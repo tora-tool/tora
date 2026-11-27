@@ -369,20 +369,18 @@ QString toIndent::indent(QString const&input)
                 return retval;
             } else {
                 TLOG(8, toNoDecorator, __HERE__) << "NOT OK" << std::endl;
-                throw QString::fromLocal8Bit("Indent failed");
+                throw tr("Indent was abandoned: the laid out text would not have been the same statement.");
             }
         }
 
     }
     catch (const ParseException &e)
     {
-        std::cerr << "ParseException: "<< std::endl << std::endl;
-        throw QString::fromLatin1("ParseException");
+        throw tr("Indent works on a single query or DML statement that parses. This text is not one.");
     }
     catch (const QString &str)
     {
-        std::cerr << "Unhandled exception: "<< std::endl << std::endl << qPrintable(str) << std::endl;
-        throw QString::fromLatin1("OtherException: ")  + str;
+        throw str;
     }
     return retval;
 }
