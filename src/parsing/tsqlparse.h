@@ -421,6 +421,16 @@ namespace SQLParser
             {
                 _mChildren.append(child);
             };
+            /** Make a token that was created below another one a child of this one.
+                For parsers that only learn where a token belongs after creating it.
+            */
+            inline void adoptChild(Token *child)
+            {
+                child->_mParent = this;
+                child->setParent(this); // the QObject parent, which deletes it
+                child->updateDepth();
+                _mChildren.append(child);
+            };
             inline void addSpacer(QPointer<Token> space)
             {
                 if (space->getPosition() < getPosition())
@@ -465,6 +475,13 @@ namespace SQLParser
             //inline const QSet<Token*>& nodeTables() const { return _mTables; };
         protected:
             friend class Statement;
+
+            void updateDepth()
+            {
+                _mDepth = _mParent ? _mParent->_mDepth + 1 : 0;
+                foreach(QPointer<Token> child, _mChildren)
+                    child->updateDepth();
+            }
 
             const static char* TokenType2Text[];
             Token* _mParent;

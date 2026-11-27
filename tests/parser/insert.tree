@@ -27,11 +27,9 @@ ROOT '' tables=T
                   TABLENAME 's'
           WHERE 'where'
             OPERATOR_BINARY '>'
-              UNASSIGNED ''
-                IDENTIFIER ''
-                  UNASSIGNED 'x'
-              UNASSIGNED ''
-                UNASSIGNED '1'
+              IDENTIFIER ''
+                UNASSIGNED 'x'
+              UNASSIGNED '1'
   <EOF> ''
 query or DML: yes
 gives back the text: yes

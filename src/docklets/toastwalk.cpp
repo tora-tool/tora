@@ -174,6 +174,21 @@ std::function<bool(Statement &source, DotGraph &target, Token &n)> table_ref = [
     return true;
 };
 
+/** The first identifier, such as alias.column, in the subtree below a token; NULL if it has none */
+static SQLParser::Token const* firstIdentifier(Statement &source, Token const *subtree)
+{
+    SQLParser::Statement::token_const_iterator i(subtree);
+    const SQLParser::Statement::token_const_iterator end(source.subtree_end(subtree));
+    while (true)
+    {
+        if (i->getTokenType() == SQLParser::Token::S_IDENTIFIER)
+            return &(*i);
+        if (i == end)
+            return nullptr;
+        i++;
+    }
+}
+
 std::function<bool(Statement &source, DotGraph &target, Token &n)> binary_operator = [](Statement &source, DotGraph &target, Token &node)
 {
     if (node.getTokenType() != Token::S_OPERATOR_BINARY
@@ -187,45 +202,10 @@ std::function<bool(Statement &source, DotGraph &target, Token &n)> binary_operat
         //  ((ANY_ELEMENT[IDENTIFIER]((filter[UNASSIGNED]))((task_id[UNASSIGNED])))))))))))
         return false;
 
-    SQLParser::Token const* firstTable = nullptr;
-    SQLParser::Token const* secondTable = nullptr;
-
-    SQLParser::Statement::token_const_iterator ch0(node.child(0));
-    SQLParser::Statement::token_const_iterator ch0_end(source.subtree_end(node.child(0)));
-    if (ch0 != ch0_end)
-        do {
-            TLOG(8, toNoDecorator, __HERE__) << "CH0:(" << ch0.depth() << '/' << node.depth() << ')' << ch0->toString() << ' ' << node.toString() << std::endl;
-
-            if (ch0->getTokenType() == SQLParser::Token::S_IDENTIFIER)
-            {
-                firstTable = &(*ch0);
-                break;
-            }
-
-            ch0++;
-        } while (ch0 != source.subtree_end(node.child(0)));
-    if (firstTable == NULL)
-        return false;
-
-    SQLParser::Statement::token_const_iterator ch1(node.child(1));
-    SQLParser::Statement::token_const_iterator ch1_end(source.subtree_end(node.child(1)));
-    if (ch1 != ch1_end)
-        do {
-            TLOG(8, toNoDecorator, __HERE__) << "CH1:(" << ch1.depth() << '/' << node.depth() << ')' << ch1->toString() << ' ' << node.toString() << std::endl;
-
-            if (ch1->getTokenType() == SQLParser::Token::S_IDENTIFIER)
-            {
-                secondTable = &(*ch1);
-                break;
-            }
-            if (node.getTokenType() != Token::S_SUBQUERY_FACTORED)
-            {
-                secondTable = &(*ch1);
-                break;
-            }
-            ch1++;
-        } while (ch1 != source.subtree_end(node.child(1)));
-    if (secondTable == nullptr)
+    // The first identifier on each side of the operator says which tables it relates
+    SQLParser::Token const* firstTable = firstIdentifier(source, node.child(0));
+    SQLParser::Token const* secondTable = firstIdentifier(source, node.child(1));
+    if (firstTable == nullptr || secondTable == nullptr)
         return false;
 
     SQLParser::Token const *t1 = source.translateAlias(firstTable->child(0)->toStringRecursive(false).toUpper(), &node);
@@ -267,7 +247,8 @@ std::function<bool(Statement &source, DotGraph &target, Token &n)> binary_operat
     }
 
     QMap<QString, QString> ea; // edge attributes
-    if (!e1.isEmpty() && !e2.isEmpty()) // TODO this is wrong
+    // A condition on columns of one table, such as a.x = a.y, joins nothing
+    if (!e1.isEmpty() && !e2.isEmpty() && e1 != e2)
     {
         target.addNewEdge(
                 e1,

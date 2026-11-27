@@ -127,7 +127,7 @@ class OracleStatement : public Statement
         QList<Token*> shapeGeneralElement(Rule *rule, Token *parent);
         QList<Token*> shapeDeclaration(Rule *rule, Token *parent, Token::TokenType nameType);
 
-        /** One token for the node: its own, or a node without text holding its tokens */
+        /** One token for the node: its own if it has just one, else a node without text holding them */
         Token* shapeOne(Node *node, Token *parent);
 
         Token* leaf(Terminal *terminal, Token *parent, Token::TokenType type);
@@ -411,13 +411,14 @@ Token* OracleStatement::firstOfType(Token *root, Token::TokenType type1, Token::
 
 Token* OracleStatement::shapeOne(Node *node, Token *parent)
 {
-    // The tokens are created before it is known how many there are, so they
-    // are always created below a node of their own. It stays when unneeded:
-    // without text it shows neither in the statement text nor in the indentation.
-    if (Terminal *terminal = asTerminal(node))
-        return leaf(terminal, parent, Token::X_UNASSIGNED);
+    QList<Token*> tokens = shape(node, parent);
+    if (tokens.size() == 1)
+        return tokens.first();
+    // Several tokens are held by a node without text, which shows neither in
+    // the statement text nor in the indentation
     Token *holder = nodeWithoutText(parent, Token::X_UNASSIGNED, "OPERAND");
-    appendAll(holder, shape(node, holder));
+    for (Token *token : tokens)
+        holder->adoptChild(token);
     return holder;
 }
 

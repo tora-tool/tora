@@ -1,0 +1,7 @@
+NODE ROOT_emp_1 label=emp e
+SUBGRAPH cluster_1 label=
+SUBGRAPH cluster_d label=d
+NODE cluster_1_emp_2 label=emp x in cluster_1
+NODE cluster_d_dept_1 label=dept in cluster_d
+EDGE cluster_1_emp_2 -- ROOT_emp_1
+EDGE ROOT_emp_1 -- cluster_d

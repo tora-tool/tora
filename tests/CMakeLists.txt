@@ -66,3 +66,30 @@ foreach(_case IN LISTS _cases)
       -DACTUAL=${CMAKE_CURRENT_BINARY_DIR}/parser.${_name}.tree
       -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
 endforeach()
+
+# Query graph: every <name>.sql under graph is parsed and what the QueryModel
+# panel would draw for it compared with <name>.graph next to it.
+add_executable(graphdump graphdump.cpp
+  ${PROJECT_SOURCE_DIR}/src/docklets/toastwalk.cpp
+  ${PROJECT_SOURCE_DIR}/src/parsing/tsqlparse.cpp
+  ${PROJECT_SOURCE_DIR}/src/parsing/tsqlparse.h
+  ${PROJECT_SOURCE_DIR}/src/parsing/tsqllexer.h
+  ${PROJECT_SOURCE_DIR}/src/parsing/tsqlparseoracle.cpp)
+# The stub of dotgraph.h has to be found before the real one
+target_include_directories(graphdump BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/stubs)
+target_include_directories(graphdump PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_BINARY_DIR})
+target_link_libraries(graphdump PRIVATE Qt6::Core plsqlgrammar)
+set_target_properties(graphdump PROPERTIES AUTOUIC OFF AUTORCC OFF)
+
+file(GLOB _cases CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/graph/*.sql)
+foreach(_case IN LISTS _cases)
+  get_filename_component(_name ${_case} NAME_WE)
+  string(REGEX REPLACE "\\.sql$" ".graph" _expected ${_case})
+  add_test(NAME graph.${_name}
+    COMMAND ${CMAKE_COMMAND}
+      -DDUMP=$<TARGET_FILE:graphdump>
+      -DINPUT=${_case}
+      -DEXPECTED=${_expected}
+      -DACTUAL=${CMAKE_CURRENT_BINARY_DIR}/graph.${_name}.graph
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
+endforeach()

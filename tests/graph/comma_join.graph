@@ -1,0 +1,7 @@
+NODE ROOT_ci_acct_1 label=ci_acct a
+NODE ROOT_ci_acct_per_1 label=ci_acct_per ap
+NODE ROOT_ci_per_1 label=ci_per p
+NODE ROOT_ci_per_name_1 label=ci_per_name n
+EDGE ROOT_ci_acct_per_1 -- ROOT_ci_acct_1
+EDGE ROOT_ci_per_1 -- ROOT_ci_acct_per_1
+EDGE ROOT_ci_per_name_1 -- ROOT_ci_per_1

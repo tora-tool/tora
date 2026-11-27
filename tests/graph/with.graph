@@ -1,0 +1,4 @@
+NODE ROOT_emp_1 label=emp e
+SUBGRAPH cluster_dept_tot label=dept_tot
+NODE cluster_dept_tot_emp_2 label=emp in cluster_dept_tot
+EDGE cluster_dept_tot -- ROOT_emp_1
