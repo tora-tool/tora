@@ -38,7 +38,7 @@
 #include "trotl_export.h"
 #include "trotl_handle.h"
 
-#include "loki/Factory_alt.h"
+#include "trotl_factory.h"
 
 namespace trotl
 {
@@ -321,10 +321,12 @@ struct TROTL_EXPORT BindPar
  *  BindVarDecl - is created by simple PL/SQL parser
  *  this factory is used for PL/SQL statements
  **/
-//class TROTL_EXPORT BindParFactTwoParm: public Util::GenericFactory<BindPar, LOKI_TYPELIST_3(unsigned int, SqlStatement&, BindVarDecl&)> {};
-//TROTL_EXPORT  typedef Loki::SingletonHolder<BindParFactTwoParm> BindParFactTwoParmSing;
-TROTL_EXPORT typedef Util::GenericFactory<BindPar, LOKI_TYPELIST_3(unsigned int, SqlStatement&, BindVarDecl&)> BindParFactTwoParm;
-class TROTL_EXPORT  BindParFactTwoParmSing: public Loki::SingletonHolder<BindParFactTwoParm> {};
+typedef GenericFactory<BindPar, tstring, unsigned int, SqlStatement&, BindVarDecl&> BindParFactTwoParm;
+struct TROTL_EXPORT BindParFactTwoParmSing
+{
+	typedef BindParFactTwoParm Factory;
+	static Factory& Instance();
+};
 
 
 /** Factory for creating instantions of BindPar structure.
@@ -332,11 +334,12 @@ class TROTL_EXPORT  BindParFactTwoParmSing: public Loki::SingletonHolder<BindPar
  *  each constructor takes three arguments - position,  SqlStatement, DescribeColumn*
  *  this factory is used in SELECT statements
  **/
-//class TROTL_EXPORT DefineParFactTwoParm: public Util::GenericFactory<BindPar, LOKI_TYPELIST_3(unsigned int, SqlStatement&, ColumnType&), int> {};
-//typedef Loki::SingletonHolder<DefineParFactTwoParm> DefineParFactTwoParmSing;
-//TROTL_EXPORT typedef Util::GenericFactory<BindPar, LOKI_TYPELIST_3(unsigned int, SqlStatement&, ColumnType&), int> DefineParFactTwoParm;
-TROTL_EXPORT typedef Util::GenericFactory<BindPar, LOKI_TYPELIST_3(unsigned int, SqlStatement&, DescribeColumn*), int> DefineParFactTwoParm;
-class TROTL_EXPORT  DefineParFactTwoParmSing: public Loki::SingletonHolder<DefineParFactTwoParm> {};
+typedef GenericFactory<BindPar, int, unsigned int, SqlStatement&, DescribeColumn*> DefineParFactTwoParm;
+struct TROTL_EXPORT DefineParFactTwoParmSing
+{
+	typedef DefineParFactTwoParm Factory;
+	static Factory& Instance();
+};
 
 
 /** Factory for creating instantions of BindPar structure.
@@ -344,10 +347,12 @@ class TROTL_EXPORT  DefineParFactTwoParmSing: public Loki::SingletonHolder<Defin
  *  each constructor takes the arguments - position,  SqlStatement, DescribeColumn*
  *  this factory will be used for complex/custom datatypes
  **/
-//class TROTL_EXPORT CustDefineParFactTwoParm: public Util::GenericFactory<BindPar, LOKI_TYPELIST_3(unsigned int, SqlStatement&, ColumnType&)> {};
-//typedef Loki::SingletonHolder<CustDefineParFactTwoParm> CustDefineParFactTwoParmSing;
-TROTL_EXPORT typedef Util::GenericFactory<BindPar, LOKI_TYPELIST_3(unsigned int, SqlStatement&, DescribeColumn*)> CustDefineParFactTwoParm;
-class TROTL_EXPORT  CustDefineParFactTwoParmSing: public Loki::SingletonHolder<CustDefineParFactTwoParm> {};
+typedef GenericFactory<BindPar, tstring, unsigned int, SqlStatement&, DescribeColumn*> CustDefineParFactTwoParm;
+struct TROTL_EXPORT CustDefineParFactTwoParmSing
+{
+	typedef CustDefineParFactTwoParm Factory;
+	static Factory& Instance();
+};
 
 };
 

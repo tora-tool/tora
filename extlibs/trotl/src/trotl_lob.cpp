@@ -43,16 +43,16 @@ namespace trotl
 {
 
 // Register Bind datatypes in factory(Bind - PL/SQL)
-Util::RegisterInFactory<BindParClob, BindParFactTwoParmSing> regBindClob("clob");
-Util::RegisterInFactory<BindParBlob, BindParFactTwoParmSing> regBindBlob("blob");
-Util::RegisterInFactory<BindParCFile, BindParFactTwoParmSing> regBindCFile("cfile");
-Util::RegisterInFactory<BindParBFile, BindParFactTwoParmSing> regBindBFile("bfile");
+RegisterInFactory<BindParClob, BindParFactTwoParmSing> regBindClob("clob");
+RegisterInFactory<BindParBlob, BindParFactTwoParmSing> regBindBlob("blob");
+RegisterInFactory<BindParCFile, BindParFactTwoParmSing> regBindCFile("cfile");
+RegisterInFactory<BindParBFile, BindParFactTwoParmSing> regBindBFile("bfile");
 
 // Register Bind datatypes in factory(Define - SELECT)
-Util::RegisterInFactory<BindParClob, DefineParFactTwoParmSing, int> regDefineNumberClob(SQLT_CLOB);
-Util::RegisterInFactory<BindParBlob, DefineParFactTwoParmSing, int> regDefineNumberBlob(SQLT_BLOB);
-Util::RegisterInFactory<BindParCFile, DefineParFactTwoParmSing, int> regDefineNumberCFile(SQLT_CFILEE);
-Util::RegisterInFactory<BindParBFile, DefineParFactTwoParmSing, int> regDefineNumberBFile(SQLT_BFILEE);
+RegisterInFactory<BindParClob, DefineParFactTwoParmSing> regDefineNumberClob(SQLT_CLOB);
+RegisterInFactory<BindParBlob, DefineParFactTwoParmSing> regDefineNumberBlob(SQLT_BLOB);
+RegisterInFactory<BindParCFile, DefineParFactTwoParmSing> regDefineNumberCFile(SQLT_CFILEE);
+RegisterInFactory<BindParBFile, DefineParFactTwoParmSing> regDefineNumberBFile(SQLT_BFILEE);
 
 BindParLob::BindParLob(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct) : BindPar(pos, stmt, ct)
 {

@@ -48,9 +48,7 @@
 #include "trotl_common.h"
 #include "trotl_error.h"
 
-#include "loki/TypeTraits.h"
-#include "loki/TypeManip.h"
-#include "loki/static_check.h"
+#include <type_traits>
 
 namespace trotl
 {
@@ -131,26 +129,10 @@ template <> inline ub4 OciHandleID<OCISession>::get_attr_id()
 {
 	return OCI_ATTR_SESSION;
 }
-template <> inline ub4 OciHandleID<OCIEnv>::get_attr_id()
-{
-	LOKI_STATIC_CHECK(1, UnsupportedHanleOPonENV);
-	return -1;
-}
-template <> inline ub4 OciHandleID<OCIError>::get_attr_id()
-{
-	LOKI_STATIC_CHECK(1, UnsupportedHanleOPonError);
-	return -1;
-}
-template <> inline ub4 OciHandleID<OCISvcCtx>::get_attr_id()
-{
-	LOKI_STATIC_CHECK(1, UnsupportedHanleOPonSvcCtx);
-	return -1;
-}
-template <> inline ub4 OciHandleID<OCIStmt>::get_attr_id()
-{
-	LOKI_STATIC_CHECK(1, UnsupportedHanleOPonSTMT);
-	return -1;
-}
+template <> ub4 OciHandleID<OCIEnv>::get_attr_id() = delete;
+template <> ub4 OciHandleID<OCIError>::get_attr_id() = delete;
+template <> ub4 OciHandleID<OCISvcCtx>::get_attr_id() = delete;
+template <> ub4 OciHandleID<OCIStmt>::get_attr_id() = delete;
 
 template <> inline ub4 OciHandleID<OCIParam>::get_type_id()
 {
@@ -358,19 +340,19 @@ struct OciHandle : public OciHandleID<TYPE>
 	RETTYPE get_attribute(ub4 attrtype)
 	{
 		RETTYPE retval;
-		if( Loki::TypeTraits<RETTYPE>::isIntegral)
+		if constexpr (std::is_integral_v<RETTYPE>)
 		{
 			sword res = OCICALL(OCIAttrGet(_handle, OciHandleID<TYPE>::get_type_id(), &retval, 0, attrtype, _env._errh));
 			oci_check_error(__TROTL_HERE__, _env._errh, res);
 			return retval;
 		}
-		else if( Loki::TypeTraits<RETTYPE>::isPointer)
+		else if constexpr (std::is_pointer_v<RETTYPE>)
 		{
 			sword res = OCICALL(OCIAttrGet(_handle, OciHandleID<TYPE>::get_type_id(), &retval, 0, attrtype, _env._errh));
 			oci_check_error(__TROTL_HERE__, _env._errh, res);
 			return retval;
 		}
-		else if( Loki::IsSameType<RETTYPE, UB10>::value)
+		else if constexpr (std::is_same_v<RETTYPE, UB10>)
 		{
 			ub1* p_retval = &retval.bytes[0];
 			ub4 infoSize = sizeof(retval.bytes);

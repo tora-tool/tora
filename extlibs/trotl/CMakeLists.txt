@@ -26,6 +26,6 @@ target_compile_definitions(trotl
   PRIVATE TROTL_MAKE_DLL
   PUBLIC EXPLICIT_EXPORT
   INTERFACE TROTL_DLL)
-target_link_libraries(trotl PUBLIC OCI::OCI tora_loki Boost::headers)
+target_link_libraries(trotl PUBLIC OCI::OCI Boost::headers)
 set_target_properties(trotl PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 install(TARGETS trotl LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/tora)

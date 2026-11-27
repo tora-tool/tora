@@ -69,14 +69,14 @@ struct OciParam : public OciSimpleHandle<OCIParam>
 	inline
 	RETTYPE get_attribute(ub4 attrtype)
 	{
-		if( Loki::TypeTraits<RETTYPE>::isIntegral)
+		if constexpr (std::is_integral_v<RETTYPE>)
 		{
 			RETTYPE retval;
 			sword res = OCICALL(OCIAttrGet(_handle, OciHandleID<OCIParam>::get_type_id(), &retval, 0, attrtype, _errh));
 			oci_check_error(__TROTL_HERE__, _errh, res);
 			return retval;
 		}
-		else if( Loki::TypeTraits<RETTYPE>::isPointer)
+		else if constexpr (std::is_pointer_v<RETTYPE>)
 		{
 			RETTYPE retval;
 			sword res = OCICALL(OCIAttrGet(_handle, OciHandleID<OCIParam>::get_type_id(), &retval, 0, attrtype, _errh));

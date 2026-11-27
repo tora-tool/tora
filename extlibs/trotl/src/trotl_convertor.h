@@ -47,7 +47,7 @@
 #include "trotl_xml.h"
 #endif
 
-#include "loki/MultiMethods.h"
+#include "trotl_factory.h"
 
 namespace trotl
 {
@@ -203,41 +203,32 @@ private:
     unsigned int _row;
 };
 
-typedef LOKI_TYPELIST_8(const BindParNumber,
-                        const BindParClob,
-                        const BindParCFile,
-                        const BindParBlob,
-                        const BindParBFile,
-                        const BindParDate,
-                        const BindParCollectionTabNum,
-                        const BindParCollectionTabVarchar)
-TL_DispatcherForReadInput;
-
-typedef LOKI_TYPELIST_6(
-                        SqlCFile,
-                        SqlClob,
-                        SqlBlob,
-                        SqlDateTime,
-                        SqlNumber,
-                        SqlCollection)
-TL_DispatcherForReadOutput;
-
-#ifdef ORACLE_HAS_XML
-typedef ::Loki::TL::Append<TL_DispatcherForReadInput, const BindParXML>::Result TL_DispatcherForReadInputX;
-typedef ::Loki::TL::Append<TL_DispatcherForReadOutput, SqlXML>::Result TL_DispatcherForReadOutputX;
-#else
-typedef TL_DispatcherForReadInput TL_DispatcherForReadInputX;
-typedef TL_DispatcherForReadOutput TL_DispatcherForReadOutputX;
-#endif
-
-typedef ::Loki::StaticDispatcher <
+typedef StaticDispatcher <
 ConvertorForRead,
 const BindPar,
-TL_DispatcherForReadInputX,
-false,
+TypeList<const BindParNumber,
+         const BindParClob,
+         const BindParCFile,
+         const BindParBlob,
+         const BindParBFile,
+         const BindParDate,
+         const BindParCollectionTabNum,
+         const BindParCollectionTabVarchar
+#ifdef ORACLE_HAS_XML
+         , const BindParXML
+#endif
+        >,
 SqlValue,
-TL_DispatcherForReadOutputX,
-void
+TypeList<SqlCFile,
+         SqlClob,
+         SqlBlob,
+         SqlDateTime,
+         SqlNumber,
+         SqlCollection
+#ifdef ORACLE_HAS_XML
+         , SqlXML
+#endif
+        >
 > DispatcherForRead;
 
 struct TROTL_EXPORT ConvertorForWrite: public Convertor
@@ -343,27 +334,21 @@ private:
  unsigned int _row;
 };
 
-typedef ::Loki::StaticDispatcher
+typedef StaticDispatcher
 <
 ConvertorForWrite,
 const SqlValue,
-
+TypeList<const SqlClob, const SqlBlob, const SqlDateTime, const SqlInt<int>
 #ifdef ORACLE_HAS_XML
-LOKI_TYPELIST_5(const SqlClob,const SqlBlob,const SqlDateTime,const SqlInt<int>, const SqlXML),
-#else
-LOKI_TYPELIST_4(const SqlClob,const SqlBlob,const SqlDateTime,const SqlInt<int>),
+         , const SqlXML
 #endif
-
-false,
+        >,
 BindPar,
-
+TypeList<BindParClob, BindParBlob, BindParDate
 #ifdef ORACLE_HAS_XML
-LOKI_TYPELIST_4(BindParClob, BindParBlob, BindParDate, BindParXML),
-#else
-LOKI_TYPELIST_3(BindParClob, BindParBlob, BindParDate),
+         , BindParXML
 #endif
-
-void
+        >
 > DispatcherForWrite;
 
 };

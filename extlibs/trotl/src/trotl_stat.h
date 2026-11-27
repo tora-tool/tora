@@ -53,8 +53,7 @@
 #include "trotl_conn.h"
 #include "trotl_parser.h"
 
-#include "loki/static_check.h"
-#include "loki/TypeTraits.h"
+#include <type_traits>
 
 // OCI_STMT_UNKNOWN is not defined in 10.x instantlient (at least on mac)
 #ifndef OCI_STMT_UNKNOWN
@@ -150,7 +149,7 @@ public:
 	template<class wrapped_type>
 	SqlStatement& operator<<(const wrapped_type &val)
 	{
-		if( ::Loki::SuperSubclassStrict<SqlValue, wrapped_type>::value )
+		if constexpr (std::is_base_of_v<SqlValue, wrapped_type> && !std::is_same_v<SqlValue, std::remove_cv_t<wrapped_type>>)
 		{
 			SqlValue const &v(val);
 			return operator <<(v);
@@ -223,7 +222,7 @@ public:
 	SqlStatement& operator>>(wrapped_type &val)
 	{
 
-		if( ::Loki::SuperSubclassStrict<SqlValue, wrapped_type>::value )
+		if constexpr (std::is_base_of_v<SqlValue, wrapped_type> && !std::is_same_v<SqlValue, std::remove_cv_t<wrapped_type>>)
 		{
 			return operator>>((SqlValue&)val);
 		}

@@ -56,7 +56,6 @@
 #define bOOlean int
 
 #ifdef __GNUC__
-#include "loki/TypeTraits.h"
 #include <stdlib.h> // atoi
 #endif
 
@@ -81,8 +80,8 @@
 
 namespace trotl
 {
-typedef TROTL_EXPORT ::std::string tstring;
-typedef TROTL_EXPORT ::std::ostringstream tostream;
+typedef ::std::string tstring;
+typedef ::std::ostringstream tostream;
 
 /// ten bytes (SID,SERIAL#) encoded
 typedef struct  UB10 { ub1 bytes[10]; } UB10;
@@ -97,47 +96,6 @@ typedef struct  UB10 { ub1 bytes[10]; } UB10;
 //#define OCICALL(x)  x; do { std::cerr << #x << std::endl; } while(0)
 #define OCICALL(x)  x
 
-#ifdef __GNUC__
-
-template <class T>
-typename ::Loki::TypeTraits<T>::ParameterType min
-(
-        T &a,
-        T &b
-)
-{
-	return (a < b) ? a : b;
-};
-
-template <class T>
-typename ::Loki::TypeTraits<T>::ParameterType min
-(
-        T a,
-        T b
-)
-{
-	return (a < b) ? a : b;
-};
-
-template <class T>
-typename ::Loki::TypeTraits<T>::ParameterType min
-(
-        typename ::Loki::TypeTraits<T>::ConstParameterType a,
-        typename ::Loki::TypeTraits<T>::ConstParameterType b
-)
-{
-	return (a < b) ? a : b;
-};
-#else
-//template <class T>
-//T min(T a, T b)
-//{
-//	return (a < b) ? a : b;
-//};
-#ifndef min
-#define min(a, b) ( (a < b) ? a : b )
-#endif
-#endif
 
 };
 

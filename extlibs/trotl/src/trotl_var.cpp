@@ -40,6 +40,27 @@
 namespace trotl
 {
 
+/* One instance of each factory lives in this library. They are created on
+ * first use, as registration happens during static initialization.
+ */
+BindParFactTwoParm& BindParFactTwoParmSing::Instance()
+{
+	static BindParFactTwoParm instance;
+	return instance;
+}
+
+DefineParFactTwoParm& DefineParFactTwoParmSing::Instance()
+{
+	static DefineParFactTwoParm instance;
+	return instance;
+}
+
+CustDefineParFactTwoParm& CustDefineParFactTwoParmSing::Instance()
+{
+	static CustDefineParFactTwoParm instance;
+	return instance;
+}
+
 // ColumnType::ColumnType(SqlStatement &stat, dvoid* handle)
 // 	: _data_type(0)
 // 	, _width(0)

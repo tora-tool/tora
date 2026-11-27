@@ -41,7 +41,7 @@
 namespace trotl
 {
 /// encapsulation of the OCIServer handle, used in OCIPL::OciLogin
-TROTL_EXPORT typedef OciHandleWrapper<OCISvcCtx> OciContext;
+typedef OciHandleWrapper<OCISvcCtx> OciContext;
 
 struct TROTL_EXPORT OracleServer : public OciHandle<OCIServer>
 {

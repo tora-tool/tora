@@ -40,10 +40,10 @@ namespace trotl
 {
 
 // // Register Bind datatypes in factory(Bind - PL/SQL)
-Util::RegisterInFactory<BindParCursor, BindParFactTwoParmSing> regBindCursor("cursor");
+RegisterInFactory<BindParCursor, BindParFactTwoParmSing> regBindCursor("cursor");
 
 // // Register Bind datatypes in factory(Define - SELECT)
-Util::RegisterInFactory<BindParCursor, DefineParFactTwoParmSing, int> regDefineCursor(SQLT_RSET);
+RegisterInFactory<BindParCursor, DefineParFactTwoParmSing> regDefineCursor(SQLT_RSET);
 
 BindParCursor::BindParCursor(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct) : BindPar(pos, stmt, ct)
 {

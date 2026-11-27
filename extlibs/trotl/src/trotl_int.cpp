@@ -41,18 +41,18 @@ namespace trotl
 {
 
 // Register Bind datatypes in factory(Bind - PL/SQL)
-Util::RegisterInFactory<BindParNumber, BindParFactTwoParmSing> regBindInt("int");
-Util::RegisterInFactory<BindParNumber, BindParFactTwoParmSing> regBindUInt("uint");
-Util::RegisterInFactory<BindParNumber, BindParFactTwoParmSing> regBindLong("long");
-Util::RegisterInFactory<BindParNumber, BindParFactTwoParmSing> regBindULong("ulong");
-Util::RegisterInFactory<BindParNumber, BindParFactTwoParmSing> regBindDouble("double");
-Util::RegisterInFactory<BindParNumber, BindParFactTwoParmSing> regBindFloat("float");
-Util::RegisterInFactory<BindParNumber, BindParFactTwoParmSing> regBaseNumber("number");
+RegisterInFactory<BindParNumber, BindParFactTwoParmSing> regBindInt("int");
+RegisterInFactory<BindParNumber, BindParFactTwoParmSing> regBindUInt("uint");
+RegisterInFactory<BindParNumber, BindParFactTwoParmSing> regBindLong("long");
+RegisterInFactory<BindParNumber, BindParFactTwoParmSing> regBindULong("ulong");
+RegisterInFactory<BindParNumber, BindParFactTwoParmSing> regBindDouble("double");
+RegisterInFactory<BindParNumber, BindParFactTwoParmSing> regBindFloat("float");
+RegisterInFactory<BindParNumber, BindParFactTwoParmSing> regBaseNumber("number");
 
 // Register Bind datatypes in factory(Define - SELECT)
 //See note at trotl_var.h:BindParNumber
-Util::RegisterInFactory<BindParNumber, DefineParFactTwoParmSing, int> regDefineNumberNUM(SQLT_NUM);
-Util::RegisterInFactory<BindParNumber, DefineParFactTwoParmSing, int> regDefineNumberVNU(SQLT_VNU);
+RegisterInFactory<BindParNumber, DefineParFactTwoParmSing> regDefineNumberNUM(SQLT_NUM);
+RegisterInFactory<BindParNumber, DefineParFactTwoParmSing> regDefineNumberVNU(SQLT_VNU);
 
 tstring TROTL_EXPORT BindParNumber::get_string(unsigned int row) const
 {

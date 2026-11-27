@@ -12,10 +12,13 @@
 #ifndef TROTL_TROTL_EXPORT_H
 #define TROTL_TROTL_EXPORT_H
 
-// $Id: foo_export.h 760 2006-10-17 20:36:13Z syntheticpp $
-
-
-#include "loki/LokiExport.h"
+#if defined(_WIN32)
+#define TROTL_EXPORT_SPEC __declspec(dllexport)
+#define TROTL_IMPORT_SPEC __declspec(dllimport)
+#else
+#define TROTL_EXPORT_SPEC __attribute__((visibility("default")))
+#define TROTL_IMPORT_SPEC
+#endif
 
 #if (defined(TROTL_MAKE_DLL) && defined(TROTL_DLL)) || \
     (defined(TROTL_MAKE_DLL) && defined(TROTL_STATIC)) || \
@@ -24,11 +27,11 @@
 #endif
 
 #ifdef TROTL_MAKE_DLL
-#define TROTL_EXPORT LOKI_EXPORT_SPEC //__declspec(dllexport)
+#define TROTL_EXPORT TROTL_EXPORT_SPEC
 #endif
 
 #ifdef TROTL_DLL
-#define TROTL_EXPORT LOKI_IMPORT_SPEC //__declspec(dllimport)
+#define TROTL_EXPORT TROTL_IMPORT_SPEC
 #endif
 
 #ifdef TROTL_STATIC

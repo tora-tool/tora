@@ -42,9 +42,9 @@ namespace trotl
 {
 
 // TODO
-//Util::RegisterInFactory<BindParSpatial, BindParFactTwoParmSing> regBindXML("MDSYS.SDO_GEOMETRY");
+//RegisterInFactory<BindParSpatial, BindParFactTwoParmSing> regBindXML("MDSYS.SDO_GEOMETRY");
 
-Util::RegisterInFactory<BindParSpatial, CustDefineParFactTwoParmSing> regCustDefineNTY_SPATIAL("MDSYS.SDO_GEOMETRY");
+RegisterInFactory<BindParSpatial, CustDefineParFactTwoParmSing> regCustDefineNTY_SPATIAL("MDSYS.SDO_GEOMETRY");
 
 BindParSpatial::BindParSpatial(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct) : BindPar(pos, stmt, ct)
 	, _global_geom_obj(NULL)

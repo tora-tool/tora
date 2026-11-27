@@ -31,6 +31,7 @@
 
 */
 
+#include <algorithm>
 #include "trotl_common.h"
 #include "trotl_export.h"
 #include "trotl_string.h"
@@ -40,18 +41,18 @@
 namespace trotl
 {
 
-Util::RegisterInFactory<BindParChar,    BindParFactTwoParmSing> regBindChar("char");
-Util::RegisterInFactory<BindParVarchar, BindParFactTwoParmSing> regBindVarchar("varchar");
+RegisterInFactory<BindParChar,    BindParFactTwoParmSing> regBindChar("char");
+RegisterInFactory<BindParVarchar, BindParFactTwoParmSing> regBindVarchar("varchar");
 
-Util::RegisterInFactory<BindParVarchar, DefineParFactTwoParmSing, int> regDefineChar1(SQLT_CHR);
-Util::RegisterInFactory<BindParChar,    DefineParFactTwoParmSing, int> regDefineChar2(SQLT_AFC);
-Util::RegisterInFactory<BindParVarchar, DefineParFactTwoParmSing, int> regDefineVarchar(SQLT_STR);
+RegisterInFactory<BindParVarchar, DefineParFactTwoParmSing> regDefineChar1(SQLT_CHR);
+RegisterInFactory<BindParChar,    DefineParFactTwoParmSing> regDefineChar2(SQLT_AFC);
+RegisterInFactory<BindParVarchar, DefineParFactTwoParmSing> regDefineVarchar(SQLT_STR);
 
-Util::RegisterInFactory<BindParRaw,     DefineParFactTwoParmSing, int> regDefineRaw(SQLT_BIN);
+RegisterInFactory<BindParRaw,     DefineParFactTwoParmSing> regDefineRaw(SQLT_BIN);
 
-Util::RegisterInFactory<BindParLong,    DefineParFactTwoParmSing, int> regDefineLong(SQLT_LNG);
+RegisterInFactory<BindParLong,    DefineParFactTwoParmSing> regDefineLong(SQLT_LNG);
 
-Util::RegisterInFactory<BindParVarchar, DefineParFactTwoParmSing, int> regDefineRid(SQLT_RDD);
+RegisterInFactory<BindParVarchar, DefineParFactTwoParmSing> regDefineRid(SQLT_RDD);
 
 BindParVarchar::BindParVarchar(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct) : BindPar(pos, stmt, ct)
 {
@@ -163,7 +164,7 @@ void BindParLong::fetch_hook(ub4 iter, ub4 idx, ub1 piece, ub4 alen, sb2 ind)
 		s.at(iter)->clear();
 		s.at(iter)->str("");
 	}
-	*s.at(iter) << tstring((char*)valuep, min(g_OCIPL_MAX_LONG - (unsigned)s.at(iter)->tellp(), alen));
+	*s.at(iter) << tstring((char*)valuep, std::min<size_t>(g_OCIPL_MAX_LONG - (unsigned)s.at(iter)->tellp(), alen));
 }
 
 // This is abandonned piece of code. for some unknown reason callback does not work well on LONG datatype

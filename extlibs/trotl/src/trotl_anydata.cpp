@@ -31,6 +31,7 @@
 
 */
 
+#include <algorithm>
 #include "trotl_common.h"
 #include "trotl_export.h"
 #include "trotl_anydata.h"
@@ -41,9 +42,9 @@ namespace trotl
 {
 
 // TODO
-//Util::RegisterInFactory<BindParANYDATA, BindParFactTwoParmSing> regBindXML("SYS.ANYDATA");
+//RegisterInFactory<BindParANYDATA, BindParFactTwoParmSing> regBindXML("SYS.ANYDATA");
 
-Util::RegisterInFactory<BindParANYDATA, CustDefineParFactTwoParmSing> regCustDefineNTY_ANYDATA("SYS.ANYDATA");
+RegisterInFactory<BindParANYDATA, CustDefineParFactTwoParmSing> regCustDefineNTY_ANYDATA("SYS.ANYDATA");
 
 BindParANYDATA::BindParANYDATA(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct) : BindPar(pos, stmt, ct)
 	, _oan_buffer(NULL)
@@ -211,7 +212,7 @@ tstring BindParANYDATA::get_string(unsigned int row) const
 		                             str_buf
 		                            ));
 		oci_check_error(__TROTL_HERE__, _stmt._errh, res1);
-		str_buf[ min( (str_len+1) , (unsigned)sizeof(str_buf) ) ] = '\0';
+		str_buf[ std::min<size_t>(str_len + 1, sizeof(str_buf)) ] = '\0';
 
 		return (const char*)str_buf;
 // 		printf("c2 is %d/%d/%d\n", day1, month1, year1);

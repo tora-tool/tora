@@ -43,14 +43,14 @@
 namespace trotl
 {
 
-Util::RegisterInFactory<BindParDate, BindParFactTwoParmSing> regBindDate("date");
+RegisterInFactory<BindParDate, BindParFactTwoParmSing> regBindDate("date");
 
-Util::RegisterInFactory<BindParDate, DefineParFactTwoParmSing, int> regDefineDAT(SQLT_DAT);
-Util::RegisterInFactory<BindParDate, DefineParFactTwoParmSing, int> regDefineODT(SQLT_ODT);
-Util::RegisterInFactory<BindParDate, DefineParFactTwoParmSing, int> regDefineDATE(SQLT_DATE);
-Util::RegisterInFactory<BindParDate, DefineParFactTwoParmSing, int> regDefineTimeStamp(SQLT_TIMESTAMP);
-Util::RegisterInFactory<BindParDate, DefineParFactTwoParmSing, int> regDefineTimeStampTZ(SQLT_TIMESTAMP_TZ);
-Util::RegisterInFactory<BindParDate, DefineParFactTwoParmSing, int> regDefineTimeStampLTZ(SQLT_TIMESTAMP_LTZ);
+RegisterInFactory<BindParDate, DefineParFactTwoParmSing> regDefineDAT(SQLT_DAT);
+RegisterInFactory<BindParDate, DefineParFactTwoParmSing> regDefineODT(SQLT_ODT);
+RegisterInFactory<BindParDate, DefineParFactTwoParmSing> regDefineDATE(SQLT_DATE);
+RegisterInFactory<BindParDate, DefineParFactTwoParmSing> regDefineTimeStamp(SQLT_TIMESTAMP);
+RegisterInFactory<BindParDate, DefineParFactTwoParmSing> regDefineTimeStampTZ(SQLT_TIMESTAMP_TZ);
+RegisterInFactory<BindParDate, DefineParFactTwoParmSing> regDefineTimeStampLTZ(SQLT_TIMESTAMP_LTZ);
 
 BindParDate::BindParDate(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct) : BindPar(pos, stmt, ct)
 {
@@ -101,7 +101,7 @@ tstring BindParDate::get_string(unsigned int row) const
 		                                 ));
 		oci_check_error(__TROTL_HERE__, _env._errh, res);
 
-		str_buf[ min( (str_len+1) , (unsigned)sizeof(str_buf) ) ] = '\0';
+		str_buf[ std::min<size_t>(str_len + 1, sizeof(str_buf)) ] = '\0';
 
 		return (const char*)str_buf;
 	}

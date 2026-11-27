@@ -39,8 +39,8 @@
 namespace trotl
 {
 
-Util::RegisterInFactory<BindParMisc, DefineParFactTwoParmSing, int> regDefineIntervalDS(SQLT_INTERVAL_DS);
-Util::RegisterInFactory<BindParMisc, DefineParFactTwoParmSing, int> regDefineIntervalYM(SQLT_INTERVAL_YM);
+RegisterInFactory<BindParMisc, DefineParFactTwoParmSing> regDefineIntervalDS(SQLT_INTERVAL_DS);
+RegisterInFactory<BindParMisc, DefineParFactTwoParmSing> regDefineIntervalYM(SQLT_INTERVAL_YM);
 
 BindParMisc::BindParMisc(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct): BindPar(pos, stmt, ct)
 {

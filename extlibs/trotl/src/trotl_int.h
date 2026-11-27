@@ -39,23 +39,8 @@
 #include "trotl_handle.h"
 #include "trotl_var.h"
 
-#include "loki/static_check.h"
-#include "loki/TypeTraits.h"
-
 #include <string.h>
-
-namespace Loki
-{
-	template<> struct IsCustomUnsignedInt<unsigned long long>
-	{
-		enum { value = 1 };
-	};
-
-	template<> struct IsCustomSignedInt<long long>
-	{
-		enum { value = 1 };
-	};
-}
+#include <type_traits>
 
 namespace trotl
 {
@@ -86,7 +71,7 @@ struct TROTL_EXPORT BindParNumber: public BindPar
 	inline
 	wrapped_int get_number(unsigned row) const
 	{
-		LOKI_STATIC_CHECK(Loki::TypeTraits<wrapped_int>::isArith, isNotNumeric);
+		static_assert(std::is_arithmetic_v<wrapped_int>, "wrapped_int must be an arithmetic type");
 
 		typedef typename Private::NumericConvertor<wrapped_int> myNumericConvertor;
 
@@ -108,7 +93,7 @@ struct TROTL_EXPORT BindParNumber: public BindPar
 	inline
 	void set_number(unsigned int row, const wrapped_int &val)
 	{
-		LOKI_STATIC_CHECK(Loki::TypeTraits<wrapped_int>::isArith, isNotNumeric);
+		static_assert(std::is_arithmetic_v<wrapped_int>, "wrapped_int must be an arithmetic type");
 
 		typedef typename Private::NumericConvertor<wrapped_int> myNumericConvertor;
 
@@ -141,9 +126,9 @@ namespace Private
 template<class user_type>
 struct NumericConvertor
 {
-	inline static void Cast(OciError &_errh, OCINumber const *number, user_type &rsl, Loki::Int2Type<false>)
+	inline static void CastToInt(OciError &_errh, OCINumber const *number, user_type &rsl)
 	{
-		LOKI_STATIC_CHECK(Loki::TypeTraits<user_type>::isIntegral, isNotIntegral);
+		static_assert(std::is_integral_v<user_type>, "user_type must be an integral type");
 
 		try
 		{
@@ -165,7 +150,7 @@ struct NumericConvertor
 					res = OCICALL(OCINumberRound (_errh, number, 0 /*decplace*/, &truncated));
 					oci_check_error(__TROTL_HERE__, _errh, res);
 					res = OCICALL(OCINumberToInt(_errh, &truncated, sizeof(user_type),
-					                             (Loki::TypeTraits<user_type>::isSignedInt ? OCI_NUMBER_SIGNED : OCI_NUMBER_UNSIGNED),
+					                             (std::is_signed_v<user_type> ? OCI_NUMBER_SIGNED : OCI_NUMBER_UNSIGNED),
 					                             &rsl
 					                            ));
 					oci_check_error(__TROTL_HERE__, _errh, res);
@@ -175,7 +160,7 @@ struct NumericConvertor
 //#endif
 			sword res = OCICALL(OCINumberToInt(_errh,
 			                                   number, sizeof(user_type),
-			                                   (Loki::TypeTraits<user_type>::isSignedInt ?
+			                                   (std::is_signed_v<user_type> ?
 			                                    OCI_NUMBER_SIGNED : OCI_NUMBER_UNSIGNED),
 			                                   &rsl
 			                                  ));
@@ -188,9 +173,9 @@ struct NumericConvertor
 		}
 	}
 
-	inline static void Cast(OciError &_errh, OCINumber const *number, user_type &rsl, Loki::Int2Type<true>)
+	inline static void CastToReal(OciError &_errh, OCINumber const *number, user_type &rsl)
 	{
-		LOKI_STATIC_CHECK(Loki::TypeTraits<user_type>::isFloat, isNotReal);
+		static_assert(std::is_floating_point_v<user_type>, "user_type must be a floating point type");
 
 		try
 		{
@@ -208,15 +193,15 @@ struct NumericConvertor
 		}
 	}
 
-	inline static void RevCast(OciError &_errh, OCINumber *number, const user_type &val, Loki::Int2Type<false>)
+	inline static void RevCastFromInt(OciError &_errh, OCINumber *number, const user_type &val)
 	{
-		LOKI_STATIC_CHECK(Loki::TypeTraits<user_type>::isIntegral, isNotIntegral);
+		static_assert(std::is_integral_v<user_type>, "user_type must be an integral type");
 
 		// try {
 		sword res = OCICALL(OCINumberFromInt (_errh,
 		                                      (CONST dvoid *) &val,
 		                                      sizeof(user_type),
-		                                      (Loki::TypeTraits<user_type>::isSignedInt ?
+		                                      (std::is_signed_v<user_type> ?
 		                                       OCI_NUMBER_SIGNED : OCI_NUMBER_UNSIGNED),
 		                                      number
 		                                     ));
@@ -227,9 +212,9 @@ struct NumericConvertor
 		// }
 	}
 
-	inline static void RevCast(OciError &_errh, OCINumber *number, const user_type &val, Loki::Int2Type<true>)
+	inline static void RevCastFromReal(OciError &_errh, OCINumber *number, const user_type &val)
 	{
-		LOKI_STATIC_CHECK(Loki::TypeTraits<user_type>::isFloat, isNotReal);
+		static_assert(std::is_floating_point_v<user_type>, "user_type must be a floating point type");
 
 		// try {
 		sword res = OCICALL(OCINumberFromReal (_errh,
@@ -246,12 +231,18 @@ struct NumericConvertor
 
 	inline static void Cast(OciError &_errh, OCINumber const *number, user_type &rsl)
 	{
-		Cast(_errh, number, rsl, Loki::Int2Type< Loki::TypeTraits<user_type>::isFloat >() );
+		if constexpr (std::is_floating_point_v<user_type>)
+			CastToReal(_errh, number, rsl);
+		else
+			CastToInt(_errh, number, rsl);
 	}
 
 	inline static void RevCast(OciError &_errh, OCINumber *number, const user_type &val)
 	{
-		RevCast(_errh, number, val, Loki::Int2Type< Loki::TypeTraits<user_type>::isFloat >() );
+		if constexpr (std::is_floating_point_v<user_type>)
+			RevCastFromReal(_errh, number, val);
+		else
+			RevCastFromInt(_errh, number, val);
 	}
 };
 
@@ -537,7 +528,7 @@ protected:
 	inline
 	wrapped_int get_number() const
 	{
-		LOKI_STATIC_CHECK(Loki::TypeTraits<wrapped_int>::isArith, isNotNumeric);
+		static_assert(std::is_arithmetic_v<wrapped_int>, "wrapped_int must be an arithmetic type");
 		typedef typename Private::NumericConvertor<wrapped_int> myNumericConvertor;
 
 		wrapped_int retval = INT_NULL;
@@ -557,7 +548,7 @@ protected:
 	void set_number(const wrapped_int &val)
 	{
 		memset(&_val, 0x00, sizeof(_val));
-		LOKI_STATIC_CHECK(Loki::TypeTraits<wrapped_int>::isArith, isNotNumeric);
+		static_assert(std::is_arithmetic_v<wrapped_int>, "wrapped_int must be an arithmetic type");
 		typedef typename Private::NumericConvertor<wrapped_int> myNumericConvertor;
 
 		myNumericConvertor::RevCast(_env._errh, &_val, val);
@@ -611,7 +602,7 @@ struct SqlInt: public SqlValue
 	inline
 	wrapped_int operator=(const SqlNumber &other)
 	{
-		LOKI_STATIC_CHECK(Loki::TypeTraits<wrapped_int>::isArith, isNotNumeric);
+		static_assert(std::is_arithmetic_v<wrapped_int>, "wrapped_int must be an arithmetic type");
 		typedef typename Private::NumericConvertor<wrapped_int> myNumericConvertor;
 
 		if(other.is_not_null())
