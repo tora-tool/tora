@@ -59,6 +59,6 @@ class toBrowserDirectoriesWidget : public toBrowserBaseWidget
 
 };
 
-//Util::RegisterInFactory<toBrowserDirectoriesWidget, toBrowserWidgetFactory> regToBrowserDirectoriesWidget(???);
+//toRegisterInFactory<toBrowserDirectoriesWidget, toBrowserWidgetFactory> regToBrowserDirectoriesWidget(???);
 
 #endif

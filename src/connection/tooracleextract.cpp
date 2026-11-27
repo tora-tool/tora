@@ -6546,4 +6546,4 @@ void toOracleExtract::describe(
     }
 }
 
-Util::RegisterInFactory<toOracleExtract, ExtractorFactorySing> regToOracleExtract("Oracle");
+toRegisterInFactory<toOracleExtract, ExtractorFactorySing> regToOracleExtract("Oracle");

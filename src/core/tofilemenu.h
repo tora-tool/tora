@@ -34,7 +34,7 @@
 
 #pragma once
 
-#include "loki/Singleton.h"
+#include "core/tosingleton.h"
 
 #include <QMenu>
 
@@ -77,4 +77,4 @@ private slots:
     void addRecentFile(const QString &filename);
 };
 
-typedef Loki::SingletonHolder<toFileMenu, Loki::CreateUsingNew, Loki::NoDestroy> toFileMenuSingle;
+typedef toSingleton<toFileMenu, toSingletonNoDestroy> toFileMenuSingle;

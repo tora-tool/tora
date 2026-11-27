@@ -199,12 +199,6 @@
 //#include "boost/thread/xtime.hpp"
 #include <boost/throw_exception.hpp>
 
-// Loki headers
-#include "loki/Factory_alt.h"
-#include <loki/Factory.h>
-#include "loki/LokiExport.h"
-#include <loki/Singleton.h>
-#include "loki/Singleton.h"
 
 // OS headers
 #include <dlfcn.h>

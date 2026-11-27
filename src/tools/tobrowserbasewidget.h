@@ -41,7 +41,7 @@
 #include <QtCore/QMap>
 #include <QtCore/QPair>
 
-#include "loki/Factory_alt.h"
+#include "core/tofactory.h"
 
 class toResult;
 class toResult2;
@@ -161,8 +161,8 @@ class toBrowserBaseWidget : public QTabWidget
 };
 
 /** Declare datatype for factory */
-typedef Util::GenericFactory<toBrowserBaseWidget, LOKI_TYPELIST_1(QWidget *), toCache::CacheEntryType> toBrowserWidgetFact;
+typedef toGenericFactory<toBrowserBaseWidget, toCache::CacheEntryType, QWidget *> toBrowserWidgetFact;
 /** This singleton represents the only instance of the factory */
-typedef Loki::SingletonHolder<toBrowserWidgetFact> toBrowserWidgetFactory;
+typedef toSingleton<toBrowserWidgetFact> toBrowserWidgetFactory;
 
 #endif

@@ -12,9 +12,9 @@
 
 /** This widget holds logging information
  * It can we owned by Splash screen or MainWindow
- * Loki does not control lifetime of this singleton. It is deleted by it's parent widget - if any
+ * The singleton does not control the lifetime of this widget. It is deleted by it's parent widget - if any
  * */
-typedef Loki::SingletonHolder<QPlainTextEdit, Loki::CreateUsingNew, Loki::NoDestroy> toLoggingWidgetSingle;
+typedef toSingleton<QPlainTextEdit, toSingletonNoDestroy> toLoggingWidgetSingle;
 
 class TORA_EXPORT toSender : public QObject
 {

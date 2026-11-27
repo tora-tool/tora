@@ -37,7 +37,7 @@
 
 #include "core/tora_export.h"
 #include "core/toconnectionoptions.h"
-#include "loki/Singleton.h"
+#include "core/tosingleton.h"
 
 #include <QtCore/QAbstractListModel>
 
@@ -98,6 +98,6 @@ class TORA_EXPORT toConnectionRegistry : public QAbstractListModel
         QList<toConnection *> m_ConnectionsList;
 };
 
-typedef Loki::SingletonHolder<toConnectionRegistry> toConnectionRegistrySing;
+typedef toSingleton<toConnectionRegistry> toConnectionRegistrySing;
 
 #endif

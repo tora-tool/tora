@@ -32,6 +32,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "editor/toworksheettext.h"
+#include "core/tosingletonimpl.h"
 #include "tools/toworksheet.h"
 #include "editor/tocomplpopup.h"
 #include "core/toconnection.h"
@@ -863,3 +864,6 @@ toEditorTypeButton::toEditorTypeButton()
     : toToggleButton(ENUM_REF(toWorksheetText, EditorTypeEnum), NULL)
 {
 }
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<toEditorTypeButton, toSingletonNoDestroy>;

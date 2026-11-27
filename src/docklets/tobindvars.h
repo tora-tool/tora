@@ -37,7 +37,7 @@
 #include "core/todocklet.h"
 #include "core/toeditwidget.h"
 #include "editor/toeditglobals.h"
-#include "loki/Singleton.h"
+#include "core/tosingleton.h"
 
 class toToolWidget;
 class toSearchReplace;

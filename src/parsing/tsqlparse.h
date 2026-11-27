@@ -8,7 +8,7 @@
 #pragma warning(disable:4251)
 #endif
 
-#include "loki/Factory_alt.h"
+#include "core/tofactory.h"
 #include "core/tora_export.h"
 
 #include <assert.h>
@@ -886,8 +886,8 @@ namespace SQLParser
 
 }; // namespace SQLParser
 
-typedef TORA_EXPORT Util::GenericFactory<SQLParser::Statement, LOKI_TYPELIST_2(const QString &, const QString&)> StatementFactTwoParm;
-class TORA_EXPORT StatementFactTwoParmSing: public ::Loki::SingletonHolder<StatementFactTwoParm> {};
+typedef toGenericFactory<SQLParser::Statement, std::string, const QString &, const QString&> StatementFactTwoParm;
+class TORA_EXPORT StatementFactTwoParmSing: public toSingleton<StatementFactTwoParm> {};
 
 #if _MSC_VER
 // restore warning level

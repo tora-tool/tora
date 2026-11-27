@@ -37,7 +37,7 @@
 #include "widgets/toscintilla.h"
 #include "widgets/topushbutton.h"
 #include "core/tocache.h"
-#include "loki/Singleton.h"
+#include "core/tosingleton.h"
 #include "core/tosyntaxanalyzer.h"
 
 #include "parsing/tsqlparse.h"
@@ -241,4 +241,4 @@ class toHighlighterTypeButton : public toToggleButton
 };
 
 // this one will be usually parented by QStatusBar
-typedef Loki::SingletonHolder<toHighlighterTypeButton, Loki::CreateUsingNew, Loki::NoDestroy> toHighlighterTypeButtonSingle;
+typedef toSingleton<toHighlighterTypeButton, toSingletonNoDestroy> toHighlighterTypeButtonSingle;

@@ -40,10 +40,10 @@
 
 #include "result/toresultsql.h"
 
-Util::RegisterInFactory<toBrowserCodeWidget, toBrowserWidgetFactory, toCache::CacheEntryType> regToBrowserCodeWidget1(toCache::FUNCTION);
-Util::RegisterInFactory<toBrowserCodeWidget, toBrowserWidgetFactory, toCache::CacheEntryType> regToBrowserCodeWidget2(toCache::PROCEDURE);
-Util::RegisterInFactory<toBrowserCodeWidget, toBrowserWidgetFactory, toCache::CacheEntryType> regToBrowserCodeWidget3(toCache::PACKAGE);
-Util::RegisterInFactory<toBrowserCodeWidget, toBrowserWidgetFactory, toCache::CacheEntryType> regToBrowserCodeWidget4(toCache::PACKAGE_BODY);
+toRegisterInFactory<toBrowserCodeWidget, toBrowserWidgetFactory> regToBrowserCodeWidget1(toCache::FUNCTION);
+toRegisterInFactory<toBrowserCodeWidget, toBrowserWidgetFactory> regToBrowserCodeWidget2(toCache::PROCEDURE);
+toRegisterInFactory<toBrowserCodeWidget, toBrowserWidgetFactory> regToBrowserCodeWidget3(toCache::PACKAGE);
+toRegisterInFactory<toBrowserCodeWidget, toBrowserWidgetFactory> regToBrowserCodeWidget4(toCache::PACKAGE_BODY);
 
 // PostgreSQL does not distinguish between Head and Body for Stored SQL
 // package code will be returnd for both Head and Body

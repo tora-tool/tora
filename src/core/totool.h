@@ -36,7 +36,7 @@
 
 #include "core/tora_export.h"
 
-#include <loki/Singleton.h>
+#include "core/tosingleton.h"
 
 #include <QtCore/QMap>
 #include <QtCore/QObject>
@@ -245,4 +245,4 @@ class toToolsRegistry: public QMap<QString, toTool *>
     private:
 };
 
-typedef Loki::SingletonHolder<toToolsRegistry> ToolsRegistrySing;
+typedef toSingleton<toToolsRegistry> ToolsRegistrySing;

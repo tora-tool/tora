@@ -794,4 +794,4 @@ Lexer::token_const_iterator OracleGuiLexer::findEndTokenOther( Lexer::token_cons
 
 };
 
-Util::RegisterInFactory<SQLLexer::OracleGuiLexer, LexerFactTwoParmSing> regOracleSQLLexStatement2("OracleGuiLexer");
+toRegisterInFactory<SQLLexer::OracleGuiLexer, LexerFactTwoParmSing> regOracleSQLLexStatement2("OracleGuiLexer");

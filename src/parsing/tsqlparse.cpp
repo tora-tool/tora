@@ -2,6 +2,7 @@
 //#include "parsing/macros.h"
 //// #include "tsqlparser_export.h"
 #include "parsing/tsqlparse.h"
+#include "core/tosingletonimpl.h"
 
 namespace SQLParser
 {
@@ -350,3 +351,7 @@ namespace SQLParser
     }
 }
 #endif
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<LexerFactTwoParm>;
+template class toSingleton<StatementFactTwoParm>;

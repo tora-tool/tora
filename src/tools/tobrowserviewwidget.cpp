@@ -43,7 +43,7 @@
 
 #include "result/toresultsql.h"
 
-Util::RegisterInFactory<toBrowserViewWidget, toBrowserWidgetFactory, toCache::CacheEntryType> regToBrowserViewWidget(toCache::VIEW);
+toRegisterInFactory<toBrowserViewWidget, toBrowserWidgetFactory> regToBrowserViewWidget(toCache::VIEW);
 
 static toSQL SQLViewSQLPgSQL("toBrowser:ViewSQL",
                              "SELECT pg_get_viewdef(c.relname)\n"

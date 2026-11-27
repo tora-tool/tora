@@ -40,7 +40,7 @@
 #include "toresultcode.h"
 #include "toresulttableview.h"
 
-Util::RegisterInFactory<toBrowserIndexWidget, toBrowserWidgetFactory, toCache::CacheEntryType> regToBrowserIndexWidget(toCache::INDEX);
+toRegisterInFactory<toBrowserIndexWidget, toBrowserWidgetFactory> regToBrowserIndexWidget(toCache::INDEX);
 
 static toSQL SQLIndexColsMySQL3("toBrowser:IndexCols",
                                 "SHOW INDEX FROM :f1<backquote>.:f2<backquote>",

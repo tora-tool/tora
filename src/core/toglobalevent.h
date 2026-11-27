@@ -35,7 +35,7 @@
 #ifndef TO_GLOBAL_EVENT_H
 #define TO_GLOBAL_EVENT_H
 
-#include "loki/Singleton.h"
+#include "core/tosingleton.h"
 #include "core/tora_export.h"
 
 #include <QtCore/QObject>
@@ -145,6 +145,6 @@ signals:
     void s_setNeedCommit(toToolWidget *tool, bool needCommit);
 };
 
-typedef Loki::SingletonHolder<toGlobalEvent> toGlobalEventSingle;
+typedef toSingleton<toGlobalEvent> toGlobalEventSingle;
 
 #endif

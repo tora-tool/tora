@@ -35,12 +35,38 @@
 #ifndef TOLISTVIEWFORMATTERFACTORY_H
 #define TOLISTVIEWFORMATTERFACTORY_H
 
-#include <loki/Factory.h>
-#include <loki/Singleton.h>
+#include "core/tosingleton.h"
 
-using Loki::Factory;
-using Loki::SingletonHolder;
+#include <map>
+#include <stdexcept>
 
-typedef SingletonHolder< Factory<toListViewFormatter, int>, Loki::CreateUsingNew, Loki::NoDestroy> toListViewFormatterFactory;
+class toListViewFormatter;
+
+/** Creates list view formatters by their toListViewFormatterIdentifier. */
+class toListViewFormatterRegistry
+{
+    public:
+        typedef toListViewFormatter* (*Creator)();
+
+        /** @return false if id was registered already */
+        bool Register(int id, Creator creator)
+        {
+            return m_creators.emplace(id, creator).second;
+        }
+
+        /** The caller owns the returned object. */
+        toListViewFormatter* CreateObject(int id) const
+        {
+            auto entry = m_creators.find(id);
+            if (entry == m_creators.end())
+                throw std::runtime_error("Unknown list view formatter type");
+            return entry->second();
+        }
+
+    private:
+        std::map<int, Creator> m_creators;
+};
+
+typedef toSingleton<toListViewFormatterRegistry, toSingletonNoDestroy> toListViewFormatterFactory;
 
 #endif

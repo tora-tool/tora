@@ -917,4 +917,4 @@ void OracleDMLStatement::addTableRef(Token const *tableRef, Token const *context
 
 }; // namespace SQLParser
 
-Util::RegisterInFactory<SQLParser::OracleDMLStatement, StatementFactTwoParmSing> regOracleDMLStatement("OracleDML");
+toRegisterInFactory<SQLParser::OracleDMLStatement, StatementFactTwoParmSing> regOracleDMLStatement("OracleDML");

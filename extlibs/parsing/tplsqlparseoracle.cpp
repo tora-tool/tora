@@ -332,4 +332,4 @@ void OraclePLSQLStatement::findDeclarations()
 
 }; // namespace SQLParser
 
-Util::RegisterInFactory<SQLParser::OraclePLSQLStatement, StatementFactTwoParmSing> regOraclePLSQLStatement("OraclePLSQL");
+toRegisterInFactory<SQLParser::OraclePLSQLStatement, StatementFactTwoParmSing> regOraclePLSQLStatement("OraclePLSQL");

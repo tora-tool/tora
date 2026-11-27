@@ -35,6 +35,7 @@
 #ifndef TOSQL_H
 #define TOSQL_H
 
+#include <list>
 #include <map>
 
 #include <QtCore/QString>

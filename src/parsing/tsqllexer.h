@@ -2,7 +2,7 @@
 #define __TSQLLEXER__
 
 #include "core/tora_export.h"
-#include "loki/Factory_alt.h"
+#include "core/tofactory.h"
 
 #include <QtCore/QString>
 #include <QtCore/QObject>
@@ -192,7 +192,7 @@ namespace SQLLexer
 
 #include "tsqllexer.inl"
 
-typedef TORA_EXPORT Util::GenericFactory<SQLLexer::Lexer, LOKI_TYPELIST_2(const QString &, const QString&)> LexerFactTwoParm;
-class TORA_EXPORT LexerFactTwoParmSing: public ::Loki::SingletonHolder<LexerFactTwoParm> {};
+typedef toGenericFactory<SQLLexer::Lexer, std::string, const QString &, const QString&> LexerFactTwoParm;
+class TORA_EXPORT LexerFactTwoParmSing: public toSingleton<LexerFactTwoParm> {};
 
 #endif

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toconfiguration.h"
+#include "core/tosingletonimpl.h"
 #include "core/utils.h"
 #include "core/toconf.h"
 #include "ts_log/ts_log_utils.h"
@@ -327,3 +328,6 @@ toConfigOptionObserver::operator QDate() const
 {
     return m_value.toDate();
 }
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<toConfiguration>;

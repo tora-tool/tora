@@ -38,7 +38,7 @@
 #include "core/toconnectionsubloan.h"
 #include "result/toresulttabledata.h"
 
-//Util::RegisterInFactory<toBrowserAccessWidget, toBrowserWidgetFactory, toCache::CacheEntryType> regToBrowserAccessWidget(???);
+//toRegisterInFactory<toBrowserAccessWidget, toBrowserWidgetFactory> regToBrowserAccessWidget(???);
 
 toBrowserAccessWidget::toBrowserAccessWidget(QWidget * parent)
     : toBrowserBaseWidget(parent)

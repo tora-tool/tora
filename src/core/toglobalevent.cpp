@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toglobalevent.h"
+#include "core/tosingletonimpl.h"
 #include "core/toeditwidget.h"
 
 #include <QtCore/QObject>
@@ -106,3 +107,6 @@ void toGlobalEvent::setNeedCommit(toToolWidget *tool, bool needCommit)
 {
     emit s_setNeedCommit(tool, needCommit);
 }
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<toGlobalEvent>;

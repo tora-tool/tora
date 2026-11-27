@@ -39,7 +39,7 @@
 #include "toresultgrants.h"
 #include "toresulttableview.h"
 
-Util::RegisterInFactory<toBrowserSequenceWidget, toBrowserWidgetFactory, toCache::CacheEntryType> regToBrowserSequenceWidget(toCache::SEQUENCE);
+toRegisterInFactory<toBrowserSequenceWidget, toBrowserWidgetFactory> regToBrowserSequenceWidget(toCache::SEQUENCE);
 
 static toSQL SQLSequenceInfoPgSQL("toBrowser:SequenceInformation",
                                   "SELECT *, substr(:f1,1) as \"Owner\" FROM :f2<noquote>",

@@ -38,7 +38,7 @@
 #include "core/tohelpcontext.h"
 #include "widgets/toconnectionwidget.h"
 
-#include <loki/Singleton.h>
+#include "core/tosingleton.h"
 
 #include <QtCore/QMap>
 #include <QtCore/QObject>

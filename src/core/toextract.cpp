@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toextract.h"
+#include "core/tosingletonimpl.h"
 #include "core/utils.h"
 #include "core/toconnection.h"
 #include "core/toconnectiontraits.h"
@@ -618,3 +619,6 @@ QString toExtract::extractor::quote(QString const& name)
     return ext.connection().getTraits().quote(name);
 }
 
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<ExtractorFactory>;

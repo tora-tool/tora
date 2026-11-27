@@ -37,6 +37,7 @@
 //
 
 #include "core/totool.h"
+#include "core/tosingletonimpl.h"
 #include "core/utils.h"
 #include "core/tologger.h"
 
@@ -256,3 +257,6 @@ QMenu* toToolsRegistry::toolsMenu(QMenu *menu) const
     TOCATCH;
     return menu;
 }
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<toToolsRegistry>;

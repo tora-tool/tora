@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/tofilemenu.h"
+#include "core/tosingletonimpl.h"
 #include "core/toconnectionregistry.h"
 #include "core/toconfiguration.h"
 #include "core/tomainwindow.h"
@@ -146,7 +147,7 @@ toFileMenu::toFileMenu()
 
 toFileMenu::~toFileMenu()
 {
-    //should be never called due to: Loki::NoDestroy
+    //should be never called due to: toSingletonNoDestroy
 }
 
 void toFileMenu::menuAboutToShow()
@@ -252,3 +253,6 @@ void toFileMenu::addRecentFile(const QString &file)
     files.append(file);
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::RecentFiles, QVariant(files));
 }
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<toFileMenu, toSingletonNoDestroy>;

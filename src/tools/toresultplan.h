@@ -34,7 +34,7 @@
 
 #pragma once
 
-#include "loki/Singleton.h"
+#include "core/tosingleton.h"
 
 #include "widgets/topushbutton.h"
 #include "core/toresult.h"
@@ -232,5 +232,5 @@ public:
 };
 
 // this one will be usually parented by QStatusBar
-typedef Loki::SingletonHolder<toExplainTypeButton, Loki::CreateUsingNew, Loki::NoDestroy> toExplainTypeButtonSingle;
+typedef toSingleton<toExplainTypeButton, toSingletonNoDestroy> toExplainTypeButtonSingle;
 

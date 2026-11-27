@@ -41,7 +41,7 @@
 #include "toresultgrants.h"
 #include "result/toresultsql.h"
 
-Util::RegisterInFactory<toBrowserTriggerWidget, toBrowserWidgetFactory, toCache::CacheEntryType> regToBrowserTriggerWidget(toCache::TRIGGER);
+toRegisterInFactory<toBrowserTriggerWidget, toBrowserWidgetFactory> regToBrowserTriggerWidget(toCache::TRIGGER);
 
 static toSQL SQLTriggerInfo("toBrowser:TriggerInfo",
                             "SELECT Owner,Trigger_Name,\n"

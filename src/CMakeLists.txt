@@ -7,6 +7,8 @@ qt_add_executable(tora
 
 if(TORA_ENABLE_ORACLE)
   target_sources(tora PRIVATE ${TORA_ORACLE_SOURCES} ${TORA_ORACLE_HEADERS} ${TORA_ORACLE_FORMS})
+  # The Oracle client finder reads OCI headers but loads the client library at run time.
+  target_include_directories(tora PRIVATE $<TARGET_PROPERTY:OCI::OCI,INTERFACE_INCLUDE_DIRECTORIES>)
 else()
   target_compile_definitions(tora PRIVATE TO_NO_ORACLE)
 endif()
@@ -36,7 +38,6 @@ target_link_libraries(tora PRIVATE
   Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::PrintSupport Qt6::Sql Qt6::Xml
   QScintilla::QScintilla
   Boost::headers
-  tora_loki
   ermodel
   ${CMAKE_DL_LIBS})
 

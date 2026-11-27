@@ -39,7 +39,7 @@
 #include <QtCore/QUrl>
 #include <QtCore/QSet>
 
-#include "loki/Singleton.h"
+#include "core/tosingleton.h"
 
 class QNetworkReply;
 class QNetworkAccessManager;
@@ -77,4 +77,4 @@ private:
 	QUrl redirectUrl(const QUrl& possibleRedirectUrl);
 };
 
-class toUpdaterSingle: public ::Loki::SingletonHolder<toUpdater, Loki::CreateUsingNew, Loki::NoDestroy> {};
+class toUpdaterSingle: public toSingleton<toUpdater, toSingletonNoDestroy> {};

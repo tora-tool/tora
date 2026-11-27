@@ -3,13 +3,13 @@
 
 #include "core/tora_export.h"
 #include "core/toconnectionprovider.h"
-#include "loki/Factory_alt.h"
+#include "core/tofactory.h"
 
 class toConnectionProvider; // See toconnectionprovider.h
 
 /** Declare datatype for Connection provider factory */
-TORA_EXPORT typedef Util::GenericFactory<toConnectionProvider, LOKI_TYPELIST_1(toConnectionProviderFinder::ConnectionProvirerParams const&)> ConnectionProvirerFact;
+typedef toGenericFactory<toConnectionProvider, std::string, toConnectionProviderFinder::ConnectionProvirerParams const&> ConnectionProvirerFact;
 /** This singleton represents the only instance of the factory */
-class TORA_EXPORT  ConnectionProvirerFactory: public Loki::SingletonHolder<ConnectionProvirerFact> {};
+class TORA_EXPORT  ConnectionProvirerFactory: public toSingleton<ConnectionProvirerFact> {};
 
 #endif

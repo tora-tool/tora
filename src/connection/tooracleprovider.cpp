@@ -377,4 +377,4 @@ toConnectionTraits* toOracleProvider::createConnectionTrait(void)
     return t;
 }
 
-Util::RegisterInFactory<toOracleProvider, ConnectionProvirerFactory> regToOracleInstantProvider(ORACLE_PROVIDER);
+toRegisterInFactory<toOracleProvider, ConnectionProvirerFactory> regToOracleInstantProvider(ORACLE_PROVIDER);

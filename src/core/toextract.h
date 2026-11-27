@@ -42,7 +42,7 @@
 #include <map>
 #include <memory>
 
-#include <loki/Factory_alt.h>
+#include "core/tofactory.h"
 
 #include <QtCore/QFile>
 #include <QtCore/QTextStream>
@@ -684,5 +684,5 @@ public:
         friend class extractor;
 };
 
-typedef TORA_EXPORT Util::GenericFactory<toExtract::extractor, LOKI_TYPELIST_1(toExtract &)> ExtractorFactory;
-class TORA_EXPORT ExtractorFactorySing: public ::Loki::SingletonHolder<ExtractorFactory> {};
+typedef toGenericFactory<toExtract::extractor, std::string, toExtract &> ExtractorFactory;
+class TORA_EXPORT ExtractorFactorySing: public toSingleton<ExtractorFactory> {};

@@ -55,7 +55,7 @@
 #include "toresulttableview.h"
 
 
-Util::RegisterInFactory<toBrowserTableWidget, toBrowserWidgetFactory, toCache::CacheEntryType> regToBrowserTableWidget(toCache::TABLE);
+toRegisterInFactory<toBrowserTableWidget, toBrowserWidgetFactory> regToBrowserTableWidget(toCache::TABLE);
 
 static toSQL SQLTableIndex("toBrowserTableWidget:TableIndex",
                            "SELECT IND.index_name AS \"Index Name\",\n"

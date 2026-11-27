@@ -63,6 +63,6 @@ class toBrowserDBLinksWidget : public toBrowserBaseWidget
         void testDBLink();
 };
 
-//Util::RegisterInFactory<toBrowserDBLinksWidget, toBrowserWidgetFactory> regToBrowserDbLinkWidget(???);
+//toRegisterInFactory<toBrowserDBLinksWidget, toBrowserWidgetFactory> regToBrowserDbLinkWidget(???);
 
 #endif

@@ -225,4 +225,4 @@ void toTeradataFinder::load(ConnectionProvirerParams const &params)
     m_CLIv2Loaded = true;
 }
 
-Util::RegisterInFactory<toTeradataFinder, ConnectionProviderFinderFactory> regToTeradataFind("Teradata");
+toRegisterInFactory<toTeradataFinder, ConnectionProviderFinderFactory> regToTeradataFind("Teradata");

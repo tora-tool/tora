@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tobrowserbasewidget.h"
+#include "core/tosingletonimpl.h"
 
 #include "core/toconnectiontraits.h"
 #include "core/utils.h"
@@ -187,3 +188,6 @@ void toBrowserBaseWidget::setType(const QString & type)
 {
     m_type = type;
 } // setType
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<toBrowserWidgetFact>;

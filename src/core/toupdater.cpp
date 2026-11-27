@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toupdater.h"
+#include "core/tosingletonimpl.h"
 #include "core/utils.h"
 #include "core/toconfiguration.h"
 #include "core/toglobalconfiguration.h"
@@ -218,3 +219,6 @@ QUrl toUpdater::redirectUrl(const QUrl& possibleRedirectUrl)
 }
 
 
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<toUpdater, toSingletonNoDestroy>;

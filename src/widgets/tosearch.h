@@ -37,7 +37,7 @@
 #include <QDockWidget>
 
 #include "core/utils.h"
-#include "loki/Singleton.h"
+#include "core/tosingleton.h"
 
 class toSearchReplace;
 class toEditWidget;
@@ -63,4 +63,4 @@ private:
 private slots:
 };
 
-class toSearchReplaceDockletSingle: public ::Loki::SingletonHolder<toSearchReplaceDocklet, Loki::CreateUsingNew, Loki::NoDestroy> {};
+class toSearchReplaceDockletSingle: public toSingleton<toSearchReplaceDocklet, toSingletonNoDestroy> {};

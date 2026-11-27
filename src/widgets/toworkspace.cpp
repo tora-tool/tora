@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "widgets/toworkspace.h"
+#include "core/tosingletonimpl.h"
 #include "widgets/totoolwidget.h"
 #include "core/totool.h"
 #include "core/toglobalevent.h"
@@ -316,3 +317,6 @@ void toWorkSpace::closeAllToolWidgets()
         break;
     }
 }
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<toWorkSpace, toSingletonNoDestroy>;

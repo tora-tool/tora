@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toconnectionregistry.h"
+#include "core/tosingletonimpl.h"
 #include "core/toconnection.h"
 #include "core/utils.h"
 #include "ts_log/ts_log_utils.h"
@@ -191,3 +192,6 @@ QList<toConnection*> const& toConnectionRegistry::connections(void) const
     return m_ConnectionsList;
 }
 
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<toConnectionRegistry>;

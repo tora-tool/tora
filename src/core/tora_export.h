@@ -15,7 +15,13 @@
 // $Id: foo_export.h 760 2006-10-17 20:36:13Z syntheticpp $
 
 
-#include "loki/LokiExport.h"
+#if defined(_WIN32)
+#define TORA_EXPORT_SPEC __declspec(dllexport)
+#define TORA_IMPORT_SPEC __declspec(dllimport)
+#else
+#define TORA_EXPORT_SPEC __attribute__((visibility("default")))
+#define TORA_IMPORT_SPEC
+#endif
 
 // Theat all the test programs the same way as the main .EXE file
 #if defined(test01_EXPORTS) \
@@ -58,11 +64,11 @@
 #endif
 
 #ifdef TORA_MAKE_DLL
-#define TORA_EXPORT LOKI_EXPORT_SPEC //__declspec(dllexport)
+#define TORA_EXPORT TORA_EXPORT_SPEC
 #endif
 
 #ifdef TORA_DLL
-#define TORA_EXPORT LOKI_IMPORT_SPEC //__declspec(dllimport)
+#define TORA_EXPORT TORA_IMPORT_SPEC
 #endif
 
 #ifdef TORA_STATIC

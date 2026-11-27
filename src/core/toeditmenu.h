@@ -34,7 +34,7 @@
 
 #pragma once
 
-#include "loki/Singleton.h"
+#include "core/tosingleton.h"
 
 #include <QMenu>
 
@@ -72,4 +72,4 @@ private:
     bool m_clipboardContent, m_pasteSupported;
 };
 
-typedef Loki::SingletonHolder<toEditMenu, Loki::CreateUsingNew, Loki::NoDestroy> toEditMenuSingle;
+typedef toSingleton<toEditMenu, toSingletonNoDestroy> toEditMenuSingle;

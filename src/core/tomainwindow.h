@@ -37,7 +37,7 @@
 
 #include "core/tora_export.h"
 #include "core/toconfenum.h"
-#include "loki/Singleton.h"
+#include "core/tosingleton.h"
 
 #include <QMainWindow>
 

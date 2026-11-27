@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "widgets/tosearch.h"
+#include "core/tosingletonimpl.h"
 #include "widgets/tosearchreplace.h"
 
 toSearchReplaceDocklet::toSearchReplaceDocklet(QWidget *parent, toWFlags flags)
@@ -81,3 +82,6 @@ void toSearchReplaceDocklet::unregisterEdit(toEditWidget *w)
 {
     m_search->unregisterEdit(w);
 }
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<toSearchReplaceDocklet, toSingletonNoDestroy>;

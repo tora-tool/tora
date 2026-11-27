@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toeditmenu.h"
+#include "core/tosingletonimpl.h"
 #include "core/toeditwidget.h"
 #include "core/toglobalevent.h"
 #include "ts_log/ts_log_utils.h"
@@ -253,3 +254,6 @@ void toEditMenu::slotAboutToShow()
 {
 	menuAboutToShow();
 }
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<toEditMenu, toSingletonNoDestroy>;

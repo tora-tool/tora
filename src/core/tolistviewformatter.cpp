@@ -33,6 +33,8 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/tolistviewformatter.h"
+#include "core/tolistviewformatterfactory.h"
+#include "core/tosingletonimpl.h"
 #include "ts_log/ts_log_utils.h"
 
 QVariant ToConfiguration::Exporter::defaultValue(int option) const
@@ -95,3 +97,6 @@ QVector<int> toListViewFormatter::selectedColumns(const QModelIndexList &selecte
 
     return ret;
 }
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<toListViewFormatterRegistry, toSingletonNoDestroy>;

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "editor/tosqltext.h"
+#include "core/tosingletonimpl.h"
 #include "editor/tosyntaxanalyzernl.h"
 #include "editor/tosyntaxanalyzermysql.h"
 #include "editor/tosyntaxanalyzeroracle.h"
@@ -717,3 +718,6 @@ toHighlighterTypeButton::toHighlighterTypeButton()
 QColor toSqlText::lightCyan =  QColor(Qt::cyan).light(180);
 QColor toSqlText::lightMagenta = QColor(Qt::magenta).light(180);
 
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<toHighlighterTypeButton, toSingletonNoDestroy>;

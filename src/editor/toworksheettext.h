@@ -249,4 +249,4 @@ class toEditorTypeButton : public toToggleButton
 };
 
 // this one will be usually parented by QStatusBar
-typedef Loki::SingletonHolder<toEditorTypeButton, Loki::CreateUsingNew, Loki::NoDestroy> toEditorTypeButtonSingle;
+typedef toSingleton<toEditorTypeButton, toSingletonNoDestroy> toEditorTypeButtonSingle;

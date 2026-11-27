@@ -137,4 +137,4 @@ void toQSqlFinder::load(ConnectionProvirerParams const &provider)
     TLOG(5, toNoDecorator, __HERE__) << "QT " << providerName << " driver \"loaded\"" << std::endl;
 }
 
-Util::RegisterInFactory<toQSqlFinder, ConnectionProviderFinderFactory> regToQSqlFind(QSQL_FINDER);
+toRegisterInFactory<toQSqlFinder, ConnectionProviderFinderFactory> regToQSqlFind(QSQL_FINDER);

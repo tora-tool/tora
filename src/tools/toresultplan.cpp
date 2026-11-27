@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toresultplan.h"
+#include "core/tosingletonimpl.h"
 
 #include "core/utils.h"
 #include "core/toeventquery.h"
@@ -770,3 +771,6 @@ void toResultPlanModel::slotQueryDone(toEventQuery*q)
 	cleanup();
 	emit queryDone(q);
 }
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<toExplainTypeButton, toSingletonNoDestroy>;

@@ -35,7 +35,7 @@
 
 #include "core/tora_export.h"
 #include "core/toconfenum.h"
-#include <loki/Singleton.h>
+#include "core/tosingleton.h"
 
 #include <QtCore/QStringList>
 #include <QtCore/QMap>
@@ -129,7 +129,7 @@ void toConfiguration::setOption <bool>(int option, bool const&);
 template<> TORA_EXPORT
 void toConfiguration::setOption <QDate>(int option, QDate const&);
 
-class TORA_EXPORT toConfigurationNewSingle: public ::Loki::SingletonHolder<toConfiguration> {};
+class TORA_EXPORT toConfigurationNewSingle: public toSingleton<toConfiguration> {};
 
 class toConfigOptionObserver : public QObject
 {

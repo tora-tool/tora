@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "main/tomain.h"
+#include "core/tosingletonimpl.h"
 #include "main/topreferences.h"
 #include "widgets/tobackgroundlabel.h"
 #include "core/toeditmenu.h"
@@ -1184,3 +1185,6 @@ void toMain::lostFocus(toEditWidget *widget)
     RowLabel->setText(QString());
     ColumnLabel->setText(QString());
 }
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<QPlainTextEdit, toSingletonNoDestroy>;

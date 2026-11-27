@@ -33,6 +33,8 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toconnectionprovider.h"
+#include "connection/absfact.h"
+#include "core/tosingletonimpl.h"
 #include "core/tooracleconst.h"
 #include "connection/absfact.h"
 
@@ -87,3 +89,9 @@ QList<QString> toConnectionProviderRegistry::providers() const
 {
     return m_registry.keys();
 }
+
+// The only instance, see core/tosingleton.h
+template class toSingleton<ConnectionProvirerFinderFact>;
+template class toSingleton<ConnectionProvirerFact>;
+template class toSingleton<toConnectionProviderRegistry>;
+template class toSingleton<toProvidersList>;

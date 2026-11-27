@@ -344,4 +344,4 @@ Lexer::token_const_iterator mySQLGuiLexer::findEndToken( Lexer::token_const_iter
 
 };
 
-Util::RegisterInFactory<SQLLexer::mySQLGuiLexer, LexerFactTwoParmSing> reMySQLLexStatement("MySQLGuiLexer");
+toRegisterInFactory<SQLLexer::mySQLGuiLexer, LexerFactTwoParmSing> reMySQLLexStatement("MySQLGuiLexer");

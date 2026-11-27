@@ -700,4 +700,4 @@ void OracleSQLStatement::addTableRef(Token const *tableRef, Token const *context
 
 }; // namespace SQLParser
 
-Util::RegisterInFactory<SQLParser::OracleSQLStatement, StatementFactTwoParmSing> regOracleSQLStatement("OracleSQL");
+toRegisterInFactory<SQLParser::OracleSQLStatement, StatementFactTwoParmSing> regOracleSQLStatement("OracleSQL");

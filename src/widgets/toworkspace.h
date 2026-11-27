@@ -35,7 +35,7 @@
 #ifndef TOWORKSPACE_H
 #define TOWORKSPACE_H
 
-#include "loki/Singleton.h"
+#include "core/tosingleton.h"
 
 #include <QWidget>
 #include <QtCore/QMap>
@@ -95,7 +95,7 @@ class toWorkSpace : public QWidget
         toToolWidget *m_lastWidget;
 };
 
-/* Loki does not control lifetime of this singleton. It is deleted by it's parent widget - if any */
-typedef Loki::SingletonHolder<toWorkSpace, Loki::CreateUsingNew, Loki::NoDestroy> toWorkSpaceSingle;
+/* The singleton does not control the lifetime of this widget. It is deleted by it's parent widget - if any */
+typedef toSingleton<toWorkSpace, toSingletonNoDestroy> toWorkSpaceSingle;
 
 #endif

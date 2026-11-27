@@ -498,7 +498,7 @@ void toOracleInstantFinder::load(ConnectionProvirerParams const &params)
     m_OCILoaded = true;
 }
 
-Util::RegisterInFactory<toOracleInstantFinder, ConnectionProviderFinderFactory> regToOracleInstantFind(ORACLE_INSTANTCLIENT);
+toRegisterInFactory<toOracleInstantFinder, ConnectionProviderFinderFactory> regToOracleInstantFind(ORACLE_INSTANTCLIENT);
 
 
 class toOracleFinder : public  toOracleInstantFinder
@@ -685,4 +685,4 @@ void toOracleFinder::loadLib(ConnectionProvirerParams const &params)
 #endif
 }
 
-Util::RegisterInFactory<toOracleFinder, ConnectionProviderFinderFactory> regToOracleFind(ORACLE_TNSCLIENT);
+toRegisterInFactory<toOracleFinder, ConnectionProviderFinderFactory> regToOracleFind(ORACLE_TNSCLIENT);

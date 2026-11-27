@@ -226,4 +226,4 @@ QString OracleLexer::currentWord(unsigned line, unsigned column)
 
 };
 
-Util::RegisterInFactory<SQLLexer::OracleLexer, LexerFactTwoParmSing> regOracleSQLLexStatement("OracleSQL");
+toRegisterInFactory<SQLLexer::OracleLexer, LexerFactTwoParmSing> regOracleSQLLexStatement("OracleSQL");

@@ -137,4 +137,4 @@ toConnectionTraits* toTeradataProvider::createConnectionTrait(void)
     return t;
 }
 
-Util::RegisterInFactory<toTeradataProvider, ConnectionProvirerFactory> regToTeradataProvider("Teradata");
+toRegisterInFactory<toTeradataProvider, ConnectionProvirerFactory> regToTeradataProvider("Teradata");

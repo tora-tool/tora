@@ -42,7 +42,7 @@
 #include <QtCore/QVariant>
 #include <QtCore/QList>
 
-#include "loki/Factory_alt.h"
+#include "core/tofactory.h"
 
 /**
    How Tora connects to a database
@@ -109,9 +109,9 @@ class toConnectionProviderFinder
 };
 
 /** Declare datatype for finder factory */
-typedef Util::GenericFactory<toConnectionProviderFinder, LOKI_TYPELIST_1(unsigned int)> ConnectionProvirerFinderFact;
+typedef toGenericFactory<toConnectionProviderFinder, std::string, unsigned int> ConnectionProvirerFinderFact;
 /** This singleton represents the only instance of the factory */
-typedef Loki::SingletonHolder<ConnectionProvirerFinderFact> ConnectionProviderFinderFactory;
+typedef toSingleton<ConnectionProvirerFinderFact> ConnectionProviderFinderFactory;
 
 /** This class holds pointers into all the dynamically loaded connection providers.
 */
@@ -128,14 +128,13 @@ class toConnectionProviderRegistry
     protected:
         /** only singleton @ref toConnectionProviderRegistrySing can create a instance of this class */
         friend class toConnectionProviderRegistrySing;
-        friend struct ::Loki::CreateUsingNew<toConnectionProviderRegistry>;
-        friend struct ::Loki::CreateUsingMalloc<toConnectionProviderRegistry>;
+        friend class toSingleton<toConnectionProviderRegistry>;
         toConnectionProviderRegistry() {};
     private:
         QMap<QString, toConnectionProvider*> m_registry;
 };
 
-class toConnectionProviderRegistrySing: public Loki::SingletonHolder<toConnectionProviderRegistry> {};
+class toConnectionProviderRegistrySing: public toSingleton<toConnectionProviderRegistry> {};
 
 /** Abstract class to be subclassed in all the dynamically loaded connection providers.
     See absfact.h
@@ -200,8 +199,6 @@ class toConnectionProvider
     protected:
         /** only singleton @ref ConnectionProvirerFact can create a instance of this class
         */
-        friend struct ::Loki::CreateUsingNew<toConnectionProvider>;
-        friend struct ::Loki::CreateUsingMalloc<toConnectionProvider>;
 
         toConnectionProvider(toConnectionProviderFinder::ConnectionProvirerParams const&) {};
         toConnectionProvider();
@@ -211,6 +208,6 @@ class toConnectionProvider
  *	those who are really loaded are held in @ref toConnectionProviderRegistrySing
  */
 typedef QList<toConnectionProviderFinder::ConnectionProvirerParams> toProvidersList;
-typedef Loki::SingletonHolder<toProvidersList> toProvidersListSing;
+typedef toSingleton<toProvidersList> toProvidersListSing;
 
 #endif

@@ -38,7 +38,7 @@
 #include "toresultgrants.h"
 #include "widgets/toresultitem.h"
 
-Util::RegisterInFactory<toBrowserSynonymWidget, toBrowserWidgetFactory, toCache::CacheEntryType> regToBrowserSynonymWidget(toCache::SYNONYM);
+toRegisterInFactory<toBrowserSynonymWidget, toBrowserWidgetFactory> regToBrowserSynonymWidget(toCache::SYNONYM);
 
 static toSQL SQLSynonymInfo("toBrowser:SynonymInformation",
                             "SELECT * FROM Sys.All_Synonyms a      \n"
