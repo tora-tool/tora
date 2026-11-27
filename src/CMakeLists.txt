@@ -51,7 +51,6 @@ target_include_directories(tora PRIVATE
   ${PROJECT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${PROJECT_BINARY_DIR}
-  ${PROJECT_SOURCE_DIR}/extlibs/libantlr3cpp-3.5.3/include
   ${PROJECT_SOURCE_DIR}/extlibs/dtl)
 
 file(RELATIVE_PATH _bin_to_prefix "/${CMAKE_INSTALL_BINDIR}" "/")
@@ -62,7 +61,6 @@ target_compile_definitions(tora PRIVATE
   # Both are relative to the directory of the executable
   PROVIDERS_RELATIVE_PATH="${_bin_to_prefix}/${CMAKE_INSTALL_LIBDIR}/tora"
   SHARE_RELATIVE_PATH="${_bin_to_prefix}/${CMAKE_INSTALL_DATADIR}/tora"
-  TSQLPARSER_DLL
   $<$<NOT:$<CONFIG:Debug>>:TOBUILDTYPE_RELEASE=1 QT_NO_DEBUG_OUTPUT>)
 
 target_link_libraries(tora PRIVATE
