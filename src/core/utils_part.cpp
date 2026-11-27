@@ -39,6 +39,7 @@
 #include "core/tomainwindow.h"
 #include <QtCore/QDir>
 #include <QtCore/QString>
+#include <QtCore/QCoreApplication>
 #include <QtCore/QStringConverter>
 #include <QFileDialog>
 #include "core/toeditorconfiguration.h"
@@ -158,6 +159,11 @@ namespace Utils
             }
         }
         return t;
+    }
+
+    QDir toProvidersDir()
+    {
+        return QDir(QDir::cleanPath(QCoreApplication::applicationDirPath() + QLatin1String("/" PROVIDERS_RELATIVE_PATH)));
     }
 
     /* Get encoding used to read/write files.

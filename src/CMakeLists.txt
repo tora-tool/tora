@@ -54,11 +54,14 @@ target_include_directories(tora PRIVATE
   ${PROJECT_SOURCE_DIR}/extlibs/libantlr3cpp-3.5.3/include
   ${PROJECT_SOURCE_DIR}/extlibs/dtl)
 
+file(RELATIVE_PATH _bin_to_prefix "/${CMAKE_INSTALL_BINDIR}" "/")
+string(REGEX REPLACE "/$" "" _bin_to_prefix "${_bin_to_prefix}")
 target_compile_definitions(tora PRIVATE
   HAVE_GITREVISION_H=1
   EXPLICIT_EXPORT
-  PROVIDERS_PATH="${CMAKE_INSTALL_FULL_LIBDIR}/tora"
-  SHARE_DIR="${CMAKE_INSTALL_FULL_DATADIR}/tora"
+  # Both are relative to the directory of the executable
+  PROVIDERS_RELATIVE_PATH="${_bin_to_prefix}/${CMAKE_INSTALL_LIBDIR}/tora"
+  SHARE_RELATIVE_PATH="${_bin_to_prefix}/${CMAKE_INSTALL_DATADIR}/tora"
   TSQLPARSER_DLL
   $<$<NOT:$<CONFIG:Debug>>:TOBUILDTYPE_RELEASE=1 QT_NO_DEBUG_OUTPUT>)
 
@@ -78,7 +81,9 @@ if(TORA_ENABLE_ORACLE)
     connection/tooracleconnection.cpp
     connection/tooraclequery.cpp
     connection/tooracledatatype.cpp)
-  target_include_directories(poracle PRIVATE ${PROJECT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_BINARY_DIR})
+  # The provider uses the Oracle settings page, whose form header uic generates for tora
+  target_include_directories(poracle PRIVATE ${PROJECT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_BINARY_DIR}
+    ${CMAKE_CURRENT_BINARY_DIR}/tora_autogen/include)
   target_compile_definitions(poracle PRIVATE HAVE_GITREVISION_H=1)
   target_link_libraries(poracle PRIVATE tora trotl Qt6::Core Qt6::Widgets)
   set_target_properties(poracle PROPERTIES PREFIX "lib" BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")

@@ -320,7 +320,6 @@ void toSqlText::indentCurrentSql() // slot
     {
 		toIndent indentInst;
         QString newSQL = indentInst.indent(stat.sql);
-        std::unique_ptr <Statement> ast = StatementFactTwoParmSing::Instance().create("OracleDML", stat.sql, "");
 
         beginUndoAction();
         setSelection(stat.posFrom, stat.posTo);

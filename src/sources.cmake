@@ -334,15 +334,6 @@ set(TORA_SOURCES
   migratetool/sqldeveloper.cpp
   migratetool/squirrelsql.cpp
   migratetool/tora3.cpp
-  parsing/OracleDML.cc
-  parsing/OracleDML.hpp
-  parsing/OracleDMLLexer.cc
-  parsing/OracleDMLLexer.hpp
-  parsing/OracleDMLTraits.hpp
-  parsing/OracleDML_OracleDMLCommons.cc
-  parsing/OracleDML_OracleDMLCommons.hpp
-  parsing/OracleDML_OracleDMLKeys.cc
-  parsing/OracleDML_OracleDMLKeys.hpp
   parsing/toindent.cpp
   parsing/tolexermysql.cpp
   parsing/tolexeroracle.cpp
@@ -353,7 +344,6 @@ set(TORA_SOURCES
   parsing/tsqllexeroracle.cpp
   parsing/tsqllexerpostgresql.cpp
   parsing/tsqlparse.cpp
-  parsing/tsqlparseoracle2.cc
   result/toresultdatasingle.cpp
   result/toresultlock.cpp
   result/toresultplan.cpp

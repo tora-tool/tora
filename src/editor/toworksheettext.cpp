@@ -821,7 +821,7 @@ void toWorksheetTextWorker::process(QString text)
     toDictionary translationMap;
     try
     {
-        std::unique_ptr <SQLParser::Statement> stat = StatementFactTwoParmSing::Instance().create("OracleDML", text, "");
+        std::unique_ptr <SQLParser::Statement> stat = SQLParser::parseStatement("OracleDML", text, "");
 		stat->scanTree();
 
         TLOG(5, toDecorator, __HERE__)

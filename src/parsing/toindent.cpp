@@ -214,7 +214,7 @@ QString toIndent::indent(QString const&input)
     QString retval;
     try
     {
-        std::unique_ptr <Statement> ast = StatementFactTwoParmSing::Instance().create("OracleDML", input, "");
+        std::unique_ptr <Statement> ast = SQLParser::parseStatement("OracleDML", input, "");
         Token const* root = ast->root();
 
         TLOG(8, toNoDecorator, __HERE__) << root->toLispStringRecursive() << std::endl;

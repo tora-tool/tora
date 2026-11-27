@@ -353,6 +353,17 @@ namespace SQLParser
 }
 #endif
 
+namespace SQLParser
+{
+    std::unique_ptr<Statement> parseStatement(const std::string &parserName, const QString &statement, const QString &name)
+    {
+        std::unique_ptr<Statement> retval = StatementFactTwoParmSing::Instance().create(parserName, statement, name);
+        if (!retval)
+            throw ParseException();
+        return retval;
+    }
+}
+
 // The only instance, see core/tosingleton.h
 template class toSingleton<LexerFactTwoParm>;
 template class toSingleton<StatementFactTwoParm>;

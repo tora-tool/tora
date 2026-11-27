@@ -109,7 +109,16 @@ void toPlanTablesView::setSQL(QString const& sql)
 {
     QSet<QString> tableNames;
     unsigned emptyAliasCnt = 0;
-    std::unique_ptr <SQLParser::Statement> source = StatementFactTwoParmSing::Instance().create("OracleDML", sql, "");
+    std::unique_ptr <SQLParser::Statement> source;
+    try
+    {
+        source = SQLParser::parseStatement("OracleDML", sql, "");
+    }
+    catch (SQLParser::ParseException const &)
+    {
+        // Not a statement the parser understands, there are no tables to show
+        return;
+    }
 
     SQLParser::Statement::token_const_iterator node;
     for (node = source->begin(); node != source->end(); ++node)

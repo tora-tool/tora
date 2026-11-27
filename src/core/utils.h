@@ -36,6 +36,7 @@
 
 #include "core/tora_export.h"
 
+#include <QtCore/QDir>
 #include <QtCore/QAtomicInt>
 #include <QtCore/QString>
 #include <QtCore/QThread>
@@ -421,6 +422,12 @@ namespace Utils
 
     /** This library has static clasess only
     */
+    /** Directory holding the connection provider plugins and the libraries
+     *  they need. It is found relative to the executable, so that a build
+     *  tree and an installation under any prefix both work.
+     */
+    QDir toProvidersDir();
+
     class toLibrary
     {
         public:

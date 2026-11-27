@@ -1719,13 +1719,13 @@ void toWorksheet::slotDescribeNew(void)
         if (PLSQL_INTRODUCERS.contains(firstWord.toUpper()))
         {
             std::cout << "PLSQL:" << std::endl;
-            stmt = StatementFactTwoParmSing::Instance().create("OraclePLSQL", txt, "");
+            stmt = SQLParser::parseStatement("OraclePLSQL", txt, "");
             std::cout << stmt->root()->toStringRecursive().toStdString() << std::endl;
         }
         else if (DML_INTRODUCERS.contains(firstWord.toUpper()))
         {
             std::cout << "SQL:" << std::endl;
-            stmt = StatementFactTwoParmSing::Instance().create("OracleDML", txt, "");
+            stmt = SQLParser::parseStatement("OracleDML", txt, "");
             std::cout << stmt->root()->toStringRecursive().toStdString() << std::endl;
         }
         else

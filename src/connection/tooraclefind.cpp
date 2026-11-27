@@ -468,7 +468,7 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
         TLOG(5, toNoDecorator, __HERE__) << strerror(retval) << std::endl;
 
     retval = unlink(TROTL_LIB);
-    retval = symlink(PROVIDERS_PATH "/../" TROTL_LIB, TROTL_LIB);
+    retval = symlink(Utils::toProvidersDir().filePath(TROTL_LIB).toStdString().c_str(), TROTL_LIB);
     if (retval)
         TLOG(5, toNoDecorator, __HERE__) << strerror(retval) << std::endl;
 
@@ -478,7 +478,7 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
         TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
 
     TLOG(5, toNoDecorator, __HERE__) << "Loading: " PROVIDER_LIB << std::endl;
-    Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(QDir(PROVIDERS_PATH), PROVIDER_LIB));
+    Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(Utils::toProvidersDir(), PROVIDER_LIB));
     if ( hmodulePOracle)
         TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
     else
@@ -672,12 +672,12 @@ void toOracleFinder::loadLib(ConnectionProvirerParams const &params)
         TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
 
     TLOG(5, toNoDecorator, __HERE__) << "Loading: " TROTL_LIB  << std::endl;
-    Utils::toLibrary::LHandle hmoduleTrotl = Utils::toLibrary::loadLibrary(QFileInfo(PROVIDERS_PATH "/../" TROTL_LIB));
+    Utils::toLibrary::LHandle hmoduleTrotl = Utils::toLibrary::loadLibrary(QFileInfo(Utils::toProvidersDir(), TROTL_LIB));
     if ( hmoduleTrotl)
         TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
 
     TLOG(5, toNoDecorator, __HERE__) << "Loading: " PROVIDER_LIB << std::endl;
-    Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(QDir(PROVIDERS_PATH), PROVIDER_LIB));
+    Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(Utils::toProvidersDir(), PROVIDER_LIB));
     if ( hmodulePOracle)
         TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
     else

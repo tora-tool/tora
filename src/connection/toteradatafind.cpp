@@ -211,7 +211,7 @@ void toTeradataFinder::loadLib(ConnectionProvirerParams const &params)
 #ifdef Q_OS_WIN32
     Utils::toLibrary::LHandle hmodulePTeradata = Utils::toLibrary::loadLibrary(QFileInfo(PROVIDER_LIB));
 #else
-    Utils::toLibrary::LHandle hmodulePTeradata = Utils::toLibrary::loadLibrary(QFileInfo(QDir(PROVIDERS_PATH), PROVIDER_LIB));
+    Utils::toLibrary::LHandle hmodulePTeradata = Utils::toLibrary::loadLibrary(QFileInfo(Utils::toProvidersDir(), PROVIDER_LIB));
 #endif
     if ( hmodulePTeradata)
         TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;

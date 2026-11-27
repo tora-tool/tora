@@ -187,8 +187,8 @@ int main(int argc, char **argv)
 #endif
 #endif
 
-#ifdef PROVIDERS_PATH
-            QCoreApplication::addLibraryPath(PROVIDERS_PATH);
+#ifdef PROVIDERS_RELATIVE_PATH
+            QCoreApplication::addLibraryPath(Utils::toProvidersDir().absolutePath());
 #endif
 
             // List of all connection provider finders

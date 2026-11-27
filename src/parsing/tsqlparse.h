@@ -12,6 +12,8 @@
 #include "core/tora_export.h"
 
 #include <assert.h>
+#include <memory>
+#include <string>
 #include <QtCore/QString>
 #include <QtCore/QList>
 #include <QtCore/QMap>
@@ -891,6 +893,15 @@ namespace SQLParser
 
 typedef toGenericFactory<SQLParser::Statement, std::string, const QString &, const QString&> StatementFactTwoParm;
 class TORA_EXPORT StatementFactTwoParmSing: public toSingleton<StatementFactTwoParm> {};
+
+namespace SQLParser
+{
+    /** Parse a statement with the parser registered as parserName, for example "OracleDML".
+     *  @throws ParseException when the text does not parse, and also when no
+     *  parser of that name is built in, which is the case for most dialects.
+     */
+    TORA_EXPORT std::unique_ptr<Statement> parseStatement(const std::string &parserName, const QString &statement, const QString &name = QString());
+}
 
 #if _MSC_VER
 // restore warning level

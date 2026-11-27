@@ -216,7 +216,7 @@ QString toConfiguration::sharePath()
     appl += QDir::separator();
     return appl;
 #else
-    return QString::fromLatin1(SHARE_DIR);
+    return QDir::cleanPath(QCoreApplication::applicationDirPath() + QLatin1String("/" SHARE_RELATIVE_PATH));
 #endif
 }
 
