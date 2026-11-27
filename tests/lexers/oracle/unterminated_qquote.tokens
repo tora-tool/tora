@@ -1,0 +1,3 @@
+SELECT_COMMAND_INTRODUCER[select]
+SPACE[ ]
+TOKEN_FAILURE[q'[not closed' from dual;\nselect 2 from dual;\n]

@@ -52,3 +52,8 @@ configure_file(cmake/gitrevision.h.in "${CMAKE_CURRENT_BINARY_DIR}/gitrevision.h
 
 add_subdirectory(extlibs)
 add_subdirectory(src)
+
+include(CTest)
+if(BUILD_TESTING)
+  add_subdirectory(tests)
+endif()

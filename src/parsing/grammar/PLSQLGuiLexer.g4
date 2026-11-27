@@ -65,11 +65,14 @@ DDL_COMMAND_INTRODUCER:
         'CREATE'      { setBlockContext(SQLLexer::BlkCtx::CREATE); }
         ;
 
+// CALL is deliberately not an introducer: the ANTLR 3 lexer dropped the word
+// altogether, so it never started a statement. TODO handle call in the TRIGGER declaration
+K_CALL:      'CALL' -> type(PLSQL_RESERVED);
+
 PLSQL_COMMAND_INTRODUCER:
-        'CALL'          // TODO handle call in the TRIGGER declaration
+        'DECLARE'   { setBlockContext(SQLLexer::BlkCtx::DECLARE); }
         ;
 
-K_DECLARE:   'DECLARE'   { setBlockContext(SQLLexer::BlkCtx::DECLARE); }   -> type(PLSQL_COMMAND_INTRODUCER);
 K_BEGIN:     'BEGIN'     { setBlockContext(SQLLexer::BlkCtx::BEGIN); }     -> type(PLSQL_COMMAND_INTRODUCER);
 K_PROCEDURE: 'PROCEDURE' { setBlockContext(SQLLexer::BlkCtx::PROCEDURE); } -> type(PLSQL_COMMAND_INTRODUCER);
 K_TYPE:      'TYPE'      { setBlockContext(SQLLexer::BlkCtx::PROCEDURE); } -> type(PLSQL_COMMAND_INTRODUCER);
@@ -994,6 +997,25 @@ CHAR_STRING_FRAGMENT
 // Perl-style quoted string, see Oracle SQL reference, chapter String Literals
 CHAR_STRING_PERL
     :   'N'? 'Q' '\'' ~[ \t\r\n] .*? '\'' {isQQuoteEnd()}? -> type(CHAR_STRING)
+    ;
+
+// A string, quoted identifier or comment that is still being typed. The rest
+// of the input (of the line, for a quoted identifier) is one failure token, so
+// that its contents are not taken for SQL.
+UNTERMINATED_CHAR_STRING_PERL
+    :   'N'? 'Q' '\'' ~[ \t\r\n] {!aheadQQuoteEnd()}? .*? EOF -> type(TOKEN_FAILURE)
+    ;
+
+UNTERMINATED_CHAR_STRING
+    :   'N'? '\'' ( ~'\'' | '\'' '\'' )* EOF -> type(TOKEN_FAILURE)
+    ;
+
+UNTERMINATED_DELIMITED_ID
+    :   '"' ( ~["\r\n] | '"' '"' )+ ( [\r\n] | EOF ) -> type(TOKEN_FAILURE)
+    ;
+
+UNTERMINATED_COMMENT_ML
+    :   '/*' ( ~'*' | '*'+ ~[*/] )* '*'* EOF -> type(TOKEN_FAILURE)
     ;
 
 LLABEL:         '<<' ;

@@ -17,10 +17,13 @@ function(tora_antlr4_lexer name)
     VERBATIM)
   set_source_files_properties(${_out}/${name}.cpp ${_out}/${name}.h PROPERTIES SKIP_AUTOGEN ON)
   target_sources(tora PRIVATE ${_out}/${name}.cpp ${_out}/${name}.h)
+  set(TORA_ANTLR4_GENERATED ${TORA_ANTLR4_GENERATED} ${_out}/${name}.cpp ${_out}/${name}.h PARENT_SCOPE)
 endfunction()
 
 tora_antlr4_lexer(PLSQLGuiLexer)
 target_include_directories(tora PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/antlr4)
+# Lets the tests wait for the generated lexers without depending on tora itself
+add_custom_target(tora_antlr4 DEPENDS ${TORA_ANTLR4_GENERATED})
 
 if(TORA_ENABLE_ORACLE)
   target_sources(tora PRIVATE ${TORA_ORACLE_SOURCES} ${TORA_ORACLE_HEADERS} ${TORA_ORACLE_FORMS})

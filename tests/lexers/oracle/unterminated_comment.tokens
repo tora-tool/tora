@@ -1,0 +1,5 @@
+SELECT_COMMAND_INTRODUCER[select]
+SPACE[ ]
+NUMBER_LIT[1]
+SPACE[ ]
+TOKEN_FAILURE[/* not closed\nfrom dual;\n]

@@ -191,6 +191,28 @@ class toGuiLexerBase : public antlr4::Lexer
             }
         }
 
+        /** The q'[ just matched (LA(-1) is its delimiter) is closed somewhere ahead. */
+        bool aheadQQuoteEnd()
+        {
+            size_t close = _input->LA(-1);
+            switch (close)
+            {
+                case U'[': close = U']'; break;
+                case U'{': close = U'}'; break;
+                case U'<': close = U'>'; break;
+                case U'(': close = U')'; break;
+                default: break;
+            }
+            for (ssize_t i = 1; ; ++i)
+            {
+                size_t c = _input->LA(i);
+                if (c == antlr4::IntStream::EOF)
+                    return false;
+                if (c == close && _input->LA(i + 1) == U'\'')
+                    return true;
+            }
+        }
+
     private:
         static bool isBlank(size_t c)
         {
