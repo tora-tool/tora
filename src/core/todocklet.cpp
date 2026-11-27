@@ -133,7 +133,7 @@ void toDocklet::showPopup(bool shown)
 
         isPopup = shown;
         raise();
-        qApp->setActiveWindow(this);            // works
+        activateWindow();            // works
         activateWindow();                       // doesn't work
         widget()->setFocus();
     }

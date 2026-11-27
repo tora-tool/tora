@@ -42,6 +42,9 @@
 #include <QtCore/QModelIndex>
 #include <QtCore/QVariant>
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("core/toeventquery.h")
+
 class toEventQuery;
 
 

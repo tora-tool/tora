@@ -285,7 +285,6 @@ set(TORA_SOURCES
   core/toglobalconfiguration.cpp
   core/toglobalevent.cpp
   core/toicons.cpp
-  core/tohelpcontext.cpp
   core/tohtml.cpp
   core/tolistviewformatter.cpp
   core/tolistviewformattercsv.cpp

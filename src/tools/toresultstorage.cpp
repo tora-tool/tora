@@ -114,15 +114,15 @@ class toResultStorageItem : public toResultViewItem
             const toResultStorageItem * o = dynamic_cast<const toResultStorageItem*>(&other);
             Q_ASSERT_X(o, "cast", "only toResultStorageItem are supported");
 
-            switch (v.type())
+            switch (v.typeId())
             {
-                case QVariant::ULongLong:
+                case QMetaType::ULongLong:
                     return v.toULongLong() < o->sortValue(column).toULongLong();
-                case QVariant::Int:
+                case QMetaType::Int:
                     return v.toInt() < o->sortValue(column).toInt();
-                case QVariant::Double:
+                case QMetaType::Double:
                     return v.toDouble() < o->sortValue(column).toDouble();
-                case QVariant::String:
+                case QMetaType::QString:
                     return v.toString() < o->sortValue(column).toString();
                 default:
                     Q_ASSERT_X(0, "compare", "more comparation is not supported now");

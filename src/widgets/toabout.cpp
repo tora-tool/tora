@@ -62,8 +62,8 @@ toAbout::toAbout(QWidget* parent, const char* name, bool modal, unsigned tab)
     // About Tab
     {
     	QFile f(":/widgets/toabout.html");
-    	f.open(QFile::ReadOnly);
-    	QString AboutText = QString::fromUtf8(f.readAll());
+    	const bool opened = f.open(QFile::ReadOnly);
+    	QString AboutText = opened ? QString::fromUtf8(f.readAll()) : QString();
     	QString buffer = AboutText.arg(QString::fromLatin1(TORAVERSION));
     	textBrowserAbout->setHtml(buffer);
     }
@@ -71,8 +71,8 @@ toAbout::toAbout(QWidget* parent, const char* name, bool modal, unsigned tab)
     // License Tab
     {
     	QFile f(":/widgets/gpl-2.0-standalone.html");
-    	f.open(QFile::ReadOnly);
-    	QString LicenseText = QString::fromUtf8(f.readAll());
+    	const bool opened = f.open(QFile::ReadOnly);
+    	QString LicenseText = opened ? QString::fromUtf8(f.readAll()) : QString();
     	textBrowserLicense->setHtml(LicenseText);
     }
 
@@ -117,8 +117,8 @@ toAbout::toAbout(QWidget* parent, const char* name, bool modal, unsigned tab)
     // NEWS tabs
     {
         QFile f(":/NEWS");
-        f.open(QFile::ReadOnly);
-        QString NewsText = QString::fromUtf8(f.readAll());
+        const bool opened = f.open(QFile::ReadOnly);
+        QString NewsText = opened ? QString::fromUtf8(f.readAll()) : QString();
         textBrowserNews->setText(NewsText);
     }
 

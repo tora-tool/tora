@@ -484,7 +484,7 @@ void toMain::updateConnectionsMenu(void)
 void toMain::windowCallback(QAction *action)
 {
     // action's parent is the window widget. get parent and raise it.
-    if (action == NULL || action->parentWidget() == NULL)
+    if (action == NULL || qobject_cast<QWidget*>(action->parent()) == NULL)
         return;
 
     if (action == windowCloseAllAct)

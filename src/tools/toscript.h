@@ -43,6 +43,9 @@
 #include <list>
 #include <algorithm>
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("widgets/totreewidget.h")
+
 class toExtract;
 class toListView;
 class toSqlText;

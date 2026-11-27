@@ -146,24 +146,25 @@ toSyntaxSetup::toSyntaxSetup(QWidget *parent, const char *name, toWFlags fl)
         IndentExample->setHighlighter(toSqlText::QsciSql);
     else
         IndentExample->setHighlighter(toSqlText::Oracle);
+    QString SqlExample;
     QFile f(":/editor/complex.sql");
-    f.open(QFile::ReadOnly);
-    QString SqlExample = QString::fromUtf8(f.readAll());
+    if (f.open(QFile::ReadOnly))
+        SqlExample = QString::fromUtf8(f.readAll());
     IndentExample->setText(indentInst.indent(SqlExample));
 
-    connect(IndentLineWidthInt, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),  [=](int newValue) { indentInst.setProperty("IndentLineWidthInt", QVariant((int)newValue)); reIndent(); });
-    connect(IndentWidthInt,     static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),  [=](int newValue) { indentInst.setProperty("IndentWidthInt",     QVariant((int)newValue)); reIndent(); });
-    connect(ReUseNewlinesBool,  &QCheckBox::stateChanged, [=](int newValue) { indentInst.setProperty("ReUseNewlinesBool", QVariant((bool)newValue)); reIndent(); });
+    connect(IndentLineWidthInt, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged), this,  [=, this](int newValue) { indentInst.setProperty("IndentLineWidthInt", QVariant((int)newValue)); reIndent(); });
+    connect(IndentWidthInt,     static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged), this,  [=, this](int newValue) { indentInst.setProperty("IndentWidthInt",     QVariant((int)newValue)); reIndent(); });
+    connect(ReUseNewlinesBool,  &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("ReUseNewlinesBool", QVariant(newValue)); reIndent(); });
 
-    connect(BreakOnSelectBool,  &QCheckBox::stateChanged, [=](int newValue) { indentInst.setProperty("BreakOnSelectBool", QVariant((bool)newValue)); reIndent(); });
-    connect(BreakOnFromBool,    &QCheckBox::stateChanged, [=](int newValue) { indentInst.setProperty("BreakOnFromBool",   QVariant((bool)newValue)); reIndent(); });
-    connect(BreakOnWhereBool,   &QCheckBox::stateChanged, [=](int newValue) { indentInst.setProperty("BreakOnWhereBool",  QVariant((bool)newValue)); reIndent(); });
-    connect(BreakOnGroupBool,   &QCheckBox::stateChanged, [=](int newValue) { indentInst.setProperty("BreakOnGroupBool",  QVariant((bool)newValue)); reIndent(); });
-    connect(BreakOnOrderBool,   &QCheckBox::stateChanged, [=](int newValue) { indentInst.setProperty("BreakOnOrderBool",  QVariant((bool)newValue)); reIndent(); });
-    connect(BreakOnModelBool,   &QCheckBox::stateChanged, [=](int newValue) { indentInst.setProperty("BreakOnModelBool",  QVariant((bool)newValue)); reIndent(); });
-    connect(BreakOnPivotBool,   &QCheckBox::stateChanged, [=](int newValue) { indentInst.setProperty("BreakOnPivotBool",  QVariant((bool)newValue)); reIndent(); });
-    //connect(BreakOnLimitBool,  &QCheckBox::stateChanged, [=](int newValue) { indentInst.setProperty("BreakOnLimitBool", QVariant((bool)newValue)); reIndent(); });
-    connect(WidthModeBool,     &QCheckBox::stateChanged, [=](int newValue) { indentInst.setProperty("WidthModeBool",     QVariant((bool)newValue));  reIndent(); });
+    connect(BreakOnSelectBool,  &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnSelectBool", QVariant(newValue)); reIndent(); });
+    connect(BreakOnFromBool,    &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnFromBool",   QVariant(newValue)); reIndent(); });
+    connect(BreakOnWhereBool,   &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnWhereBool",  QVariant(newValue)); reIndent(); });
+    connect(BreakOnGroupBool,   &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnGroupBool",  QVariant(newValue)); reIndent(); });
+    connect(BreakOnOrderBool,   &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnOrderBool",  QVariant(newValue)); reIndent(); });
+    connect(BreakOnModelBool,   &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnModelBool",  QVariant(newValue)); reIndent(); });
+    connect(BreakOnPivotBool,   &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnPivotBool",  QVariant(newValue)); reIndent(); });
+    //connect(BreakOnLimitBool,  &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnLimitBool", QVariant(newValue)); reIndent(); });
+    connect(WidthModeBool,     &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("WidthModeBool",     QVariant(newValue));  reIndent(); });
 }
 
 void toSyntaxSetup::checkFixedWidth(const QFont &fnt)

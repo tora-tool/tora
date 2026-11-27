@@ -92,7 +92,8 @@ QString toQSqlConnectionSub::version()
     {
         LockingPtr<QSqlDatabase> ptr(Connection, Lock);
 
-        QSqlQuery query = ptr->exec(toSQL::sql("toQSqlConnection:Version", ParentConnection));
+        QSqlQuery query(*ptr);
+        query.exec(toSQL::sql("toQSqlConnection:Version", ParentConnection));
         if (query.next())
         {
             if (query.isValid())
@@ -128,7 +129,8 @@ toQueryParams toQSqlConnectionSub::sessionId()
     {
         LockingPtr<QSqlDatabase> ptr(Connection, Lock);
 
-        QSqlQuery query = ptr->exec(toSQL::sql("toQSqlConnection:ConnectionID", ParentConnection));
+        QSqlQuery query(*ptr);
+        query.exec(toSQL::sql("toQSqlConnection:ConnectionID", ParentConnection));
         if (query.next() && query.isValid())
         {
             QSqlRecord record = query.record();

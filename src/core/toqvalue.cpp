@@ -200,32 +200,32 @@ QVariant const& toQValue::toQVariant() const
 
 bool toQValue::isInt() const
 {
-    return Value.type() == QVariant::Int;
+    return Value.typeId() == QMetaType::Int;
 }
 
 bool toQValue::isDouble() const
 {
-    return Value.type() == QVariant::Double;
+    return Value.typeId() == QMetaType::Double;
 }
 
 bool toQValue::isuLong() const
 {
-    return Value.type() == QVariant::ULongLong;
+    return Value.typeId() == QMetaType::ULongLong;
 }
 
 bool toQValue::isLong() const
 {
-    return Value.type() == QVariant::LongLong;
+    return Value.typeId() == QMetaType::LongLong;
 }
 
 bool toQValue::isString() const
 {
-    return Value.type() == QVariant::String;
+    return Value.typeId() == QMetaType::QString;
 }
 
 bool toQValue::isBinary() const
 {
-    return Value.type() == QVariant::ByteArray;
+    return Value.typeId() == QMetaType::QByteArray;
 }
 
 bool toQValue::isComplexType(void) const
@@ -233,7 +233,7 @@ bool toQValue::isComplexType(void) const
     //toRowDesc is special
     if (Value.canConvert<toRowDesc>())
         return false;
-    return Value.type() == QVariant::UserType;
+    return Value.typeId() >= QMetaType::User;
 }
 
 bool toQValue::isNull() const
@@ -470,7 +470,7 @@ QString toQValue::toSIsize() const
 
 bool toQValue::updateNewValue(toQValue value)
 {
-    if (Value.type() == QVariant::UserType)
+    if (Value.typeId() >= QMetaType::User)
         return false;
     if (value.isComplexType())
         return false;

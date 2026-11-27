@@ -420,11 +420,7 @@ void toTemplateSetting::editFile(void)
             }
             catch (...)
             {
-                if (TOMessageBox::warning(this,
-                                          qApp->translate("toTemplatePrefs", "Couldn't open file."),
-                                          qApp->translate("toTemplatePrefs", "Couldn't open file. Start on new file?"),
-                                          qApp->translate("toTemplatePrefs", "&Ok"),
-                                          qApp->translate("toTemplatePrefs", "Cancel")) == 1)
+                if (Utils::toAskUser(this, QMessageBox::Warning, qApp->translate("toTemplatePrefs", "Couldn't open file."), qApp->translate("toTemplatePrefs", "Couldn't open file. Start on new file?"), QStringList() << qApp->translate("toTemplatePrefs", "&Ok") << qApp->translate("toTemplatePrefs", "Cancel")) == 1)
                     return ;
             }
             toTemplateEdit edit(pairs, this);
@@ -437,10 +433,7 @@ void toTemplateSetting::editFile(void)
         }
         catch (const QString &str)
         {
-            TOMessageBox::warning(this,
-                                  qApp->translate("toTemplatePrefs", "Couldn't open file"),
-                                  str,
-                                  qApp->translate("toTemplatePrefs", "&Ok"));
+            Utils::toAskUser(this, QMessageBox::Warning, qApp->translate("toTemplatePrefs", "Couldn't open file"), str, QStringList() << qApp->translate("toTemplatePrefs", "&Ok"));
         }
     }
 }
@@ -875,7 +868,7 @@ void toTemplateSQLObject::expand(void)
                                  , toEventQuery::READ_ALL
                                 );
         connect(Query, &toEventQuery::dataAvailable, this, &toTemplateSQLObject::receiveData);
-        connect(Query, &toEventQuery::done, this, [=](toEventQuery*, unsigned long){ queryDone(); });
+        connect(Query, &toEventQuery::done, this, [=, this](toEventQuery*, unsigned long){ queryDone(); });
         Query->start();
     }
     TOCATCH

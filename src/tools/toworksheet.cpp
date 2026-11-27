@@ -1059,9 +1059,7 @@ void toWorksheet::mySQLBeforeCreate(QString &chk)
                 if (c == 1)
                 {
                     if (ask)
-                        answerYes = (TOMessageBox::information(this, tr("Drop routine?"),
-                                                               tr("Do you want to drop %1 %2?").arg(tok[1 + i]).arg(tok[2 + i]),
-                                                               tr("&Drop"), tr("Leave it and continue")) == 0);
+                        answerYes = (Utils::toAskUser(this, QMessageBox::Information, tr("Drop routine?"), tr("Do you want to drop %1 %2?").arg(tok[1 + i]).arg(tok[2 + i]), QStringList() << tr("&Drop") << tr("Leave it and continue")) == 0);
                     else
                         answerYes = true;
 
@@ -1873,9 +1871,7 @@ void toWorksheet::slotSaveLast()
 {
     if (m_lastQuery.firstWord.isEmpty())
     {
-        TOMessageBox::warning(this, tr("No SQL to save"),
-                              tr("You haven't executed any SQL yet"),
-                              tr("&Ok"));
+        Utils::toAskUser(this, QMessageBox::Warning, tr("No SQL to save"), tr("You haven't executed any SQL yet"), QStringList() << tr("&Ok"));
         return;
     }
 
@@ -2204,12 +2200,7 @@ bool toWorksheet::checkUnlockConnection()
             return true;
 
         QString str = tr("Commit work in session?");
-        switch (TOMessageBox::warning(this,
-                                      tr("Commit work?"),
-                                      str,
-                                      tr("&Commit"),
-                                      tr("&Rollback"),
-                                      tr("Cancel")))
+        switch (Utils::toAskUser(this, QMessageBox::Warning, tr("Commit work?"), str, QStringList() << tr("&Commit") << tr("&Rollback") << tr("Cancel")))
         {
             case 0:
                 (*LockedConnection)->commit();

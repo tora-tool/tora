@@ -70,9 +70,9 @@ class MySlider : public QSlider
             {
                 int newVal;
                 if (orientation() == Qt::Vertical)
-                    newVal = minimum() + ((maximum()-minimum()) * (height()-event->y())) / height();
+                    newVal = minimum() + ((maximum()-minimum()) * (height()-event->position().toPoint().y())) / height();
                 else
-                    newVal = minimum() + ((maximum()-minimum()) * event->x()) / width();
+                    newVal = minimum() + ((maximum()-minimum()) * event->position().toPoint().x()) / width();
 
                 if (invertedAppearance() == true)
                     setValue( maximum() - newVal );
@@ -153,7 +153,7 @@ toResultDrawing::Table::Table(QString const& _name)
 {
 }
 
-inline uint qHash(const toResultDrawing::Table &key, uint seed)
+inline size_t qHash(const toResultDrawing::Table &key, size_t seed)
 {
     return qHash(key.name, seed);
 }
@@ -179,7 +179,7 @@ toResultDrawing::Edge::Edge(QString const& _name, QString const& _from, QString 
 {
 }
 
-inline uint qHash(const toResultDrawing::Edge &key, uint seed)
+inline size_t qHash(const toResultDrawing::Edge &key, size_t seed)
 {
     return qHash(key.name, seed) ^ qHash(key.from, seed) ^ qHash(key.to, seed);
 }

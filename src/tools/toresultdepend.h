@@ -37,6 +37,9 @@
 
 #include "toresultview.h"
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("core/toeventquery.h")
+
 class toEventQuery;
 
 /** This widget displays information about the dependencies of an object

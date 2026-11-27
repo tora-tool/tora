@@ -47,38 +47,38 @@ toAboutCopying::toAboutCopying(QWidget* parent, const char* name)
     setupUi(this);
     {
     	QFile f(":/widgets/COPYRIGHT.TOra.txt");
-    	f.open(QFile::ReadOnly);
-    	QString LicenseText = QString::fromUtf8(f.readAll());
+    	const bool opened = f.open(QFile::ReadOnly);
+    	QString LicenseText = opened ? QString::fromUtf8(f.readAll()) : QString();
     	textTora->setPlainText(LicenseText);
     }
     {
     	QFile f(":/widgets/LICENSE.OpenSSL.txt");
-    	f.open(QFile::ReadOnly);
-    	QString LicenseText = QString::fromUtf8(f.readAll());
+    	const bool opened = f.open(QFile::ReadOnly);
+    	QString LicenseText = opened ? QString::fromUtf8(f.readAll()) : QString();
     	textOpenSSL->setPlainText(LicenseText);
     }
     {
     	QFile f(":/widgets/LICENSE.ANTLR.txt");
-    	f.open(QFile::ReadOnly);
-    	QString LicenseText = QString::fromUtf8(f.readAll());
+    	const bool opened = f.open(QFile::ReadOnly);
+    	QString LicenseText = opened ? QString::fromUtf8(f.readAll()) : QString();
     	textANTLR->setPlainText(LicenseText);
     }
     {
     	QFile f(":/widgets/LICENSE.KGraphViewer.txt");
-    	f.open(QFile::ReadOnly);
-    	QString LicenseText = QString::fromUtf8(f.readAll());
+    	const bool opened = f.open(QFile::ReadOnly);
+    	QString LicenseText = opened ? QString::fromUtf8(f.readAll()) : QString();
     	textKgraph->setPlainText(LicenseText);
     }
     {
     	QFile f(":/widgets/LICENSE.ExtendedTabs.txt");
-    	f.open(QFile::ReadOnly);
-    	QString LicenseText = QString::fromUtf8(f.readAll());
+    	const bool opened = f.open(QFile::ReadOnly);
+    	QString LicenseText = opened ? QString::fromUtf8(f.readAll()) : QString();
     	textExtendedTabs->setPlainText(LicenseText);
     }
     {
         QFile f(":/widgets/LICENSE.dtl.txt");
-        f.open(QFile::ReadOnly);
-        QString LicenseText = QString::fromUtf8(f.readAll());
+        const bool opened = f.open(QFile::ReadOnly);
+        QString LicenseText = opened ? QString::fromUtf8(f.readAll()) : QString();
         textDTL->setPlainText(LicenseText);
     }
     {
@@ -88,8 +88,8 @@ toAboutCopying::toAboutCopying(QWidget* parent, const char* name)
         if (GvToraDir.isDir() && GvToraDir.exists())
         {
             QFile f(":/widgets/LICENSE.GraphViz.txt");
-            f.open(QFile::ReadOnly);
-            QString LicenseText = QString::fromUtf8(f.readAll());
+            const bool opened = f.open(QFile::ReadOnly);
+            QString LicenseText = opened ? QString::fromUtf8(f.readAll()) : QString();
             textGraphViz->setPlainText(LicenseText);
         } else {
             tabWidget->removePage(6); // No page after this one

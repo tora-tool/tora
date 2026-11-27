@@ -1130,10 +1130,7 @@ void toStorage::offline(void)
     {
         QString reason;
         QString dsc = tr("Select mode to take tablespace %1 offline.").arg(Storage->currentTablespace());
-        switch (TOMessageBox::information(this,
-                                          tr("Tablespace offline"),
-                                          dsc,
-                                          tr("Normal"), tr("Temporary"), tr("Cancel")))
+        switch (Utils::toAskUser(this, QMessageBox::Information, tr("Tablespace offline"), dsc, QStringList() << tr("Normal") << tr("Temporary") << tr("Cancel")))
         {
             case 0:
                 reason = QString::fromLatin1("NORMAL");

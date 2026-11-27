@@ -600,8 +600,8 @@ void toLineChart::mouseReleaseEvent(QMouseEvent *e)
 //FIXME qt4:             p.setRasterOp(NotROP);
             p.drawRect(rect);
         }
-        if (MousePoint[0].x() != e->x() &&
-                MousePoint[0].y() != e->y())
+        if (MousePoint[0].x() != e->position().toPoint().x() &&
+                MousePoint[0].y() != e->position().toPoint().y())
         {
             QRect rect = fixRect(MousePoint[0], e->pos());
             int samples = countSamples();
@@ -669,7 +669,7 @@ void toLineChart::mousePressEvent(QMouseEvent *e)
                 Menu->addAction(tr("Clear Chart"), this, SLOT(clear()));
                 addMenues(Menu);
             }
-            Menu->popup(e->globalPos());
+            Menu->popup(e->globalPosition().toPoint());
         }
     }
 }

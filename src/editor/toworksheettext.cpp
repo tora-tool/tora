@@ -32,6 +32,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "editor/toworksheettext.h"
+#include "core/utils.h"
 #include "core/tosingletonimpl.h"
 #include "tools/toworksheet.h"
 #include "editor/tocomplpopup.h"
@@ -543,11 +544,8 @@ bool toWorksheetText::editOpen(const QString &suggestedFile)
         // grab focus so user can see file and decide to save
         setFocus(Qt::OtherFocusReason);
 
-        ret = TOMessageBox::information(this,
-                                            tr("Save changes?"),
-                                            tr("The editor has been changed, do you want to save them\n"
-                                               "before opening a new file?"),
-                                            tr("&Save"), tr("&Discard"), tr("New worksheet"), 0);
+        ret = Utils::toAskUser(this, QMessageBox::Information, tr("Save changes?"), tr("The editor has been changed, do you want to save them\n"
+                                               "before opening a new file?"), QStringList() << tr("&Save") << tr("&Discard") << tr("New worksheet"), 0);
         if (ret < 2)
             return false;
         else if (ret == 0)

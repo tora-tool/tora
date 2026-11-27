@@ -126,8 +126,8 @@ int main(int argc, char **argv)
 
         QTranslator torats(0);
         QString qmDir = toConfigurationNewSingle::Instance().sharePath();
-        torats.load(qmDir + QString("tora_") + toConfigurationNewSingle::Instance().option(ToConfiguration::Global::Translation).toString(), ".");
-        qApp->installTranslator(&torats);
+        if (torats.load(qmDir + QString("tora_") + toConfigurationNewSingle::Instance().option(ToConfiguration::Global::Translation).toString(), "."))
+            qApp->installTranslator(&torats);
 
         if (toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ToadBindingsBool).toBool())
         {
@@ -135,8 +135,8 @@ int main(int argc, char **argv)
             // qt4 - hot candidate for a builtin resource
 //             if (!toadbindings.load(tora_toad, sizeof(tora_toad)))
 //                 printf("Internal error, couldn't load TOAD bindings");
-            toadbindings.load(qmDir + "tora_toad.qm");
-            qApp->installTranslator(&toadbindings);
+            if (toadbindings.load(qmDir + "tora_toad.qm"))
+                qApp->installTranslator(&toadbindings);
         }
 
         {
@@ -358,26 +358,17 @@ int main(int argc, char **argv)
     catch (QString const& str)
     {
         fprintf(stderr, "Unhandled exception:\n\n%s\n", (const char *) str.toLatin1());
-        TOMessageBox::critical(NULL,
-                               qApp->translate("main", "Unhandled exception:"),
-                               str,
-                               qApp->translate("main", "Exit"));
+        Utils::toAskUser(NULL, QMessageBox::Critical, qApp->translate("main", "Unhandled exception:"), str, QStringList() << qApp->translate("main", "Exit"));
     }
     catch (std::exception const& exc)
     {
         fprintf(stderr, "Unhandled exception: %s\n\n%s\n", typeid(exc).name(), exc.what());
-        TOMessageBox::critical(NULL,
-                               qApp->translate("main", "Unhandled exception: %1").arg(typeid(exc).name()),
-                               exc.what(),
-                               qApp->translate("main", "Exit"));
+        Utils::toAskUser(NULL, QMessageBox::Critical, qApp->translate("main", "Unhandled exception: %1").arg(typeid(exc).name()), exc.what(), QStringList() << qApp->translate("main", "Exit"));
     }
     catch (...)
     {
         fprintf(stderr, "Unhandled exception");
-        TOMessageBox::critical(NULL,
-                               qApp->translate("main", "Unhandled exception"),
-                               "Unknown exception class type",
-                               qApp->translate("main", "Exit"));
+        Utils::toAskUser(NULL, QMessageBox::Critical, qApp->translate("main", "Unhandled exception"), "Unknown exception class type", QStringList() << qApp->translate("main", "Exit"));
     }
 
     return 1;

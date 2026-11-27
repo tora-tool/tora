@@ -351,25 +351,19 @@ bool toSQLEdit::splitVersion(const QString &split, QString &provider, QString &v
     int found = split.indexOf(QString::fromLatin1(":"));
     if (found < 0)
     {
-        TOMessageBox::warning(this, tr("Wrong format of version"),
-                              tr("Should be database provider:version."),
-                              tr("&Ok"));
+        Utils::toAskUser(this, QMessageBox::Warning, tr("Wrong format of version"), tr("Should be database provider:version."), QStringList() << tr("&Ok"));
         return false;
     }
     provider = split.mid(0, found).toLatin1();
     if (provider.length() == 0)
     {
-        TOMessageBox::warning(this, tr("Wrong format of version"),
-                              tr("Should be database provider:version. Can't start with :."),
-                              tr("&Ok"));
+        Utils::toAskUser(this, QMessageBox::Warning, tr("Wrong format of version"), tr("Should be database provider:version. Can't start with :."), QStringList() << tr("&Ok"));
         return false;
     }
     version = split.mid(found + 1).toLatin1();
     if (version.length() == 0)
     {
-        TOMessageBox::warning(this, tr("Wrong format of version"),
-                              tr("Should be database provider:version. Can't end with the first :."),
-                              tr("&Ok"));
+        Utils::toAskUser(this, QMessageBox::Warning, tr("Wrong format of version"), tr("Should be database provider:version. Can't end with the first :."), QStringList() << tr("&Ok"));
         return false;
     }
     return true;
@@ -407,10 +401,8 @@ void toSQLEdit::commitChanges(bool changeSelected)
     connectList(true);
     if (Description->text().isEmpty())
     {
-        TOMessageBox::warning(this, tr("Missing description"),
-                              tr("No description filled in. This is necessary to save SQL."
-                                 " Adding undescribed as description."),
-                              tr("&Ok"));
+        Utils::toAskUser(this, QMessageBox::Warning, tr("Missing description"), tr("No description filled in. This is necessary to save SQL."
+                                 " Adding undescribed as description."), QStringList() << tr("&Ok"));
         Description->setText(tr("Undescribed"));
     }
     toSQL::updateSQL(name.toLatin1(),
@@ -444,9 +436,7 @@ bool toSQLEdit::checkStore(bool justVer)
         // grab focus so user can see file and decide to save
         setFocus(Qt::OtherFocusReason);
 
-        switch (TOMessageBox::information(this, tr("Modified SQL dictionary"),
-                                          tr("Save changes into the SQL dictionary"),
-                                          tr("&Yes"), tr("&No"), tr("Cancel"), 0, 2))
+        switch (Utils::toAskUser(this, QMessageBox::Information, tr("Modified SQL dictionary"), tr("Save changes into the SQL dictionary"), QStringList() << tr("&Yes") << tr("&No") << tr("Cancel"), 0, 2))
         {
             case 0:
                 commitChanges(false);

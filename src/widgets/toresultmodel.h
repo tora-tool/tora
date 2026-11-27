@@ -46,6 +46,9 @@
 #include <QtCore/QList>
 #include <QtCore/QMap>
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("core/toeventquery.h")
+
 
 class toEventQuery;
 

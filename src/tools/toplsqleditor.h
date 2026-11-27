@@ -36,6 +36,9 @@
 
 #include "core/totool.h"
 #include "editor/todebugtext.h"
+
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("widgets/totreewidget.h")
 //#include "tosqlparse.h"
 //#include "tools/toplsqleditor.h"
 

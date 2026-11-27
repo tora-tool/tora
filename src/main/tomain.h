@@ -43,6 +43,10 @@
 #include <QtCore/QPointer>
 #include <QtCore/QMap>
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("widgets/todockbar.h")
+Q_MOC_INCLUDE("widgets/totoolwidget.h")
+
 class QComboBox;
 class QLabel;
 class QPlainTextEdit;

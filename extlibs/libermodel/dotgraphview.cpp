@@ -1143,7 +1143,7 @@ void DotGraphView::mousePressEvent(QMouseEvent* e)
       }
       emit selectionIs(QList<QString>(),QPoint());
     }
-    m_pressPos = e->globalPos();
+    m_pressPos = e->globalPosition().toPoint();
     m_pressScrollBarsPos = QPoint(horizontalScrollBar()->value(), verticalScrollBar()->value());
   }
   m_isMoving = true;
@@ -1172,7 +1172,7 @@ void DotGraphView::mouseMoveEvent(QMouseEvent* e)
   else if (e->buttons().testFlag(Qt::LeftButton))
   {
 //     kDebug() << (e->globalPos() - m_pressPos);
-    QPoint diff = e->globalPos() - m_pressPos;
+    QPoint diff = e->globalPosition().toPoint() - m_pressPos;
     horizontalScrollBar()->setValue(m_pressScrollBarsPos.x()-diff.x());
     verticalScrollBar()->setValue(m_pressScrollBarsPos.y()-diff.y());
   }

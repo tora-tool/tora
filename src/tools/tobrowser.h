@@ -45,6 +45,9 @@
 #include <QMenu>
 #include <QAction>
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("widgets/totreewidget.h")
+
 class QComboBox;
 class QTabWidget;
 class QSplitter;

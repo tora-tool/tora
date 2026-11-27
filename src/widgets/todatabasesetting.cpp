@@ -93,8 +93,7 @@ toDatabaseSetting::toDatabaseSetting(QWidget *parent, const char *name, toWFlags
     else
         NumberDecimalsInt->setEnabled(false);
 
-    QColor nullColor;
-    nullColor.setNamedColor(toConfigurationNewSingle::Instance().option(ToConfiguration::Database::IndicateEmptyColor).toString());
+    QColor nullColor = QColor::fromString(toConfigurationNewSingle::Instance().option(ToConfiguration::Database::IndicateEmptyColor).toString());
     QPalette palette = IndicateEmptyColor->palette();
     palette.setColor(IndicateEmptyColor->backgroundRole(), nullColor);
     IndicateEmptyColor->setPalette(palette);
@@ -121,10 +120,10 @@ void toDatabaseSetting::saveSetting(void)
         else if (num >= maxnum)
             maxnum = num + 1;
         if (maxnum != MaxContentInt->text().toInt())
-            TOMessageBox::information(this, tr("Invalid values"),
-                                      tr("Doesn't make sense to have max content less than initial\n"
-                                         "fetch size. Will adjust value to be higher."),
-                                      tr("&Ok"));
+            Utils::toAskUser(this, QMessageBox::Information, tr("Invalid values"),
+                             tr("Doesn't make sense to have max content less than initial\n"
+                                "fetch size. Will adjust value to be higher."),
+                             QStringList() << tr("&Ok"));
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::MaxContentInt, maxnum);
     }
 

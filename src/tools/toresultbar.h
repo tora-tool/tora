@@ -40,6 +40,9 @@
 #include <time.h>
 #include <list>
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("core/toeventquery.h")
+
 class QMenu;
 class toEventQuery;
 class toSQL;

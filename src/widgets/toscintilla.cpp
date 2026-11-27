@@ -352,7 +352,7 @@ void toScintilla::dropEvent(QDropEvent *e)
 {
     if (e->source() == this || e->source() == viewport())
     {
-        QPoint point = e->pos() - DragStart;
+        QPoint point = e->position().toPoint() - DragStart;
         // forces a reasonable drag distance
         if (point.manhattanLength() < QApplication::startDragDistance())
         {
@@ -367,8 +367,8 @@ void toScintilla::dropEvent(QDropEvent *e)
         removeSelectedText();
 
         long position = SendScintilla(SCI_POSITIONFROMPOINT,
-                                      e->pos().x(),
-                                      e->pos().y());
+                                      e->position().toPoint().x(),
+                                      e->position().toPoint().y());
         SendScintilla(SCI_SETCURRENTPOS, position);
 
         int line, index;

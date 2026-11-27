@@ -116,17 +116,17 @@ toQValue qsqlQuery::readValue(void)
         val = Query->value(Column);
         if (Query->isNull(Column))
             val.clear();
-        else if ((val.type() == QVariant::Date || val.type() == QVariant::DateTime) && val.isNull())
+        else if ((val.typeId() == QMetaType::QDate || val.typeId() == QMetaType::QDateTime) && val.isNull())
             fixEmpty = true;
     }
     if (fixEmpty)
     {
-        switch (val.type())
+        switch (val.typeId())
         {
-            case QVariant::Date:
+            case QMetaType::QDate:
                 val = QVariant(QString("0000-00-00"));
                 break;
-            case QVariant::DateTime:
+            case QMetaType::QDateTime:
                 val = QVariant(QString("0000-00-00T00:00:00"));
                 break;
             default:
@@ -235,9 +235,9 @@ toQColumnDescriptionList qsqlQuery::Describe(const QString &type, QSqlRecord rec
 
         QSqlField info = record.field(desc.Name);
 
-        switch (info.type())
+        switch (info.metaType().id())
         {
-            case QVariant::String:
+            case QMetaType::QString:
                 desc.Datatype = QString::fromLatin1("VARCHAR");
                 break;
 //		case FIELD_TYPE_DECIMAL:

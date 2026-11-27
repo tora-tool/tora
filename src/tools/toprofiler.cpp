@@ -543,11 +543,8 @@ toProfiler::toProfiler(QWidget *parent, toConnection &connection)
     }
     catch (const QString &)
     {
-        int ret = TOMessageBox::warning(this,
-                                        tr("Profiler tables doesn't exist"),
-                                        tr("Profiler tables doesn't exist. Should TOra\n"
-                                           "try to create them in the current schema?"),
-                                        tr("&Yes"), tr("&No"), QString(), 0, 1);
+        int ret = Utils::toAskUser(this, QMessageBox::Warning, tr("Profiler tables doesn't exist"), tr("Profiler tables doesn't exist. Should TOra\n"
+                                           "try to create them in the current schema?"), QStringList() << tr("&Yes") << tr("&No"), 0, 1);
         if (ret == 0)
         {
             Utils::toBusy busy;

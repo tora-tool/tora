@@ -72,7 +72,7 @@ void toSettingTab::loadSettings(QWidget *widget)
             try
             {
                 QVariant v = toConfigurationNewSingle::Instance().option(spin->objectName());
-                if (v.type() == QVariant::Int)
+                if (v.typeId() == QMetaType::Int)
                 {
                     spin->setValue(v.toInt());
                 }
@@ -92,7 +92,7 @@ void toSettingTab::loadSettings(QWidget *widget)
             try
             {
                 QVariant v = toConfigurationNewSingle::Instance().option(slider->objectName());
-                if (v.type() == QVariant::Int)
+                if (v.typeId() == QMetaType::Int)
                 {
                     slider->setValue(v.toInt());
                 }
@@ -125,7 +125,7 @@ void toSettingTab::loadSettings(QWidget *widget)
             try
             {
                 QVariant v = toConfigurationNewSingle::Instance().option(checkbox->objectName());
-                if (v.type() == QVariant::Bool)
+                if (v.typeId() == QMetaType::Bool)
                 {
                     checkbox->setChecked(v.toBool());
                 }

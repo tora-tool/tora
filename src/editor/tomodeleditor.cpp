@@ -57,7 +57,7 @@ void toModelEditor::openFile()
 void toModelEditor::saveFile()
 {
     QVariant const &data = Model->data(Current, Qt::UserRole);
-    if (data.type() == QVariant::UserType)
+    if (data.typeId() >= QMetaType::User)
     {
         QString fn;
         fn = Utils::toSaveFilename(QString(), QString(), this);
@@ -85,7 +85,7 @@ void toModelEditor::saveFile()
 QByteArray toModelEditor::nextData() const
 {
     QVariant const &data = Model->data(Current, Qt::UserRole);
-    if (data.type() == QVariant::UserType)
+    if (data.typeId() >= QMetaType::User)
     {
         toQValue::complexType *i = data.value<toQValue::complexType*>();
         QByteArray a = i->read(offset);
@@ -315,7 +315,7 @@ void toModelEditor::changePosition(QModelIndex index)
 	try
 	{
 		QVariant const &data = Model->data(Current, Qt::UserRole);
-		if (data.type() == QVariant::UserType && data.canConvert<toQValue::complexType*>())
+		if (data.typeId() >= QMetaType::User && data.canConvert<toQValue::complexType*>())
 		{
 			toQValue::complexType *i = data.value<toQValue::complexType*>();
 			setText(i->editData());

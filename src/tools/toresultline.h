@@ -40,6 +40,9 @@
 #include <list>
 #include "tools/tolinechart.h"
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("core/toeventquery.h")
+
 class QMenu;
 class toEventQuery;
 class toSQL;

@@ -54,6 +54,10 @@
 #include "ui_totemplateaddfileui.h"
 #include "ui_totemplatesetupui.h"
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("core/toeventquery.h")
+Q_MOC_INCLUDE("widgets/totreewidget.h")
+
 class toTool;
 class toTreeWidget;
 class toTreeWidgetItem;

@@ -716,7 +716,8 @@ bool toCache::loadDiskCache()
 //#warn TODO "throw something here
     quint32 usersMapSize, entryMapSize;
     QFile file(fileInfo.absoluteFilePath());
-    file.open(QIODevice::ReadOnly);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
 
     quint8 s1, s2;
     bool oRead, uRead;

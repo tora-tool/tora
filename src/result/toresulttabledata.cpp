@@ -277,11 +277,7 @@ void toResultTableData::removeFilter(bool)
 {
     if (!AllFilter)
     {
-        switch (TOMessageBox::information(
-                    this,
-                    tr("Remove filter"),
-                    tr("Remove the filter for this table only or for all tables?"),
-                    tr("&All"), tr("&This"), tr("Cancel"), 0))
+        switch (Utils::toAskUser(this, QMessageBox::Information, tr("Remove filter"), tr("Remove the filter for this table only or for all tables?"), QStringList() << tr("&All") << tr("&This") << tr("Cancel"), 0))
         {
             case 0:
                 Criteria.clear();

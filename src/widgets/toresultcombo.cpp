@@ -83,7 +83,7 @@ void toResultCombo::query(const QString &sql, toQueryParams const& param)
             }
             Query = new toEventQuery(this, connection(), sql, param, toEventQuery::READ_ALL);
             auto c1 = connect(Query, &toEventQuery::dataAvailable, this, &toResultCombo::receiveData);
-            auto c2 = connect(Query, &toEventQuery::done, this, [=](toEventQuery *q, unsigned long) { slotQueryDone(); });
+            auto c2 = connect(Query, &toEventQuery::done, this, [=, this](toEventQuery *q, unsigned long) { slotQueryDone(); });
             //connect(Query, SIGNAL(done(toEventQuery*, unsigned long)), this, SLOT(slotQueryDone()));
             Query->start();
         }

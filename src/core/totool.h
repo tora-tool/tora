@@ -44,6 +44,9 @@
 #include <QtCore/QString>
 #include <QWidget>
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("widgets/totoolwidget.h")
+
 class QPixmap;
 class QAction;
 class QFocusEvent;

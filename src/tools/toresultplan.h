@@ -41,6 +41,9 @@
 
 #include <QTreeView>
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("core/toeventquery.h")
+
 class QPlainTextEdit;
 class toEventQuery;
 class toResultCombo;

@@ -372,11 +372,7 @@ QString toSecurityUser::sql(void)
     {
         if (Password->text() != Password2->text())
         {
-            switch (TOMessageBox::warning(this,
-                                          qApp->translate("toSecurityUser", "Passwords don't match"),
-                                          qApp->translate("toSecurityUser", "The two versions of the password doesn't match"),
-                                          qApp->translate("toSecurityUser", "Don't save"),
-                                          qApp->translate("toSecurityUser", "Cancel")))
+            switch (Utils::toAskUser(this, QMessageBox::Warning, qApp->translate("toSecurityUser", "Passwords don't match"), qApp->translate("toSecurityUser", "The two versions of the password doesn't match"), QStringList() << qApp->translate("toSecurityUser", "Don't save") << qApp->translate("toSecurityUser", "Cancel")))
             {
                 case 0:
                     return QString();
@@ -643,11 +639,7 @@ QString toSecurityRole::sql(void)
     {
         if (Password->text() != Password2->text())
         {
-            switch (TOMessageBox::warning(this,
-                                          qApp->translate("toSecurityRole", "Passwords don't match"),
-                                          qApp->translate("toSecurityRole", "The two versions of the password doesn't match"),
-                                          qApp->translate("toSecurityRole", "Don't save"),
-                                          qApp->translate("toSecurityRole", "Cancel")))
+            switch (Utils::toAskUser(this, QMessageBox::Warning, qApp->translate("toSecurityRole", "Passwords don't match"), qApp->translate("toSecurityRole", "The two versions of the password doesn't match"), QStringList() << qApp->translate("toSecurityRole", "Don't save") << qApp->translate("toSecurityRole", "Cancel")))
             {
                 case 0:
                     return QString();
@@ -1387,10 +1379,7 @@ void toSecurity::changeUser(bool ask)
             QList<QString> sqlList = sql();
             if (!sqlList.isEmpty())
             {
-                switch (TOMessageBox::warning(this,
-                                              tr("Save changes?"),
-                                              tr("Save the changes made to this user?"),
-                                              tr("Save"), tr("Discard"), tr("Cancel")))
+                switch (Utils::toAskUser(this, QMessageBox::Warning, tr("Save changes?"), tr("Save the changes made to this user?"), QStringList() << tr("Save") << tr("Discard") << tr("Cancel")))
                 {
                     case 0:
                         saveChanges();
@@ -1535,10 +1524,7 @@ void toSecurity::drop()
         }
         catch (...)
         {
-            switch (TOMessageBox::warning(this,
-                                          tr("Are you sure?"),
-                                          tr("The user still owns objects, add the cascade option?"),
-                                          tr("Yes"), tr("No")))
+            switch (Utils::toAskUser(this, QMessageBox::Warning, tr("Are you sure?"), tr("The user still owns objects, add the cascade option?"), QStringList() << tr("Yes") << tr("No")))
             {
                 case 0:
                     str += QString::fromLatin1(" CASCADE");

@@ -37,6 +37,9 @@
 #include "widgets/totoolwidget.h"
 #include "editor/tosqltext.h"
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("widgets/totreewidget.h")
+
 class QTreeView;
 class QTabWidget;
 class QModelIndex;

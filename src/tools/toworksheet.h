@@ -53,6 +53,9 @@
 
 #include "core/tosyntaxanalyzer.h"
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("widgets/totreewidget.h")
+
 class QComboBox;
 class QLabel;
 class QSplitter;

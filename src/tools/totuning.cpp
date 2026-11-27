@@ -676,18 +676,11 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
     if (toConfigurationNewSingle::Instance().option(Tuning::FirstRunBool).toBool())
     {
         bool def = false;
-        if (TOMessageBox::warning(
-                    this,
-                    tr("Enable all tuning statistics"),
-                    tr("Are you sure you want to enable all tuning features.\n"
+        if (Utils::toAskUser(this, QMessageBox::Warning, tr("Enable all tuning statistics"), tr("Are you sure you want to enable all tuning features.\n"
                        "This can put heavy strain on a database and unless you\n"
                        "are the DBA you probably don't want this. Selecting\n"
                        "no here will give you the option to enable or disable\n"
-                       "tabs individually as they are needed."),
-                    tr("Yes"),
-                    tr("&No"),
-                    QString(),
-                    1) == 0)
+                       "tabs individually as they are needed."), QStringList() << tr("Yes") << tr("&No"), 1) == 0)
         {
             def = true;
         }

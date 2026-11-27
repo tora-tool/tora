@@ -33,6 +33,8 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/utils.h"
+#include <QPushButton>
+#include <QAbstractButton>
 #include <QtCore/QRegularExpression>
 #include "core/tomainwindow.h"
 #include "core/tosql.h"
@@ -303,18 +305,34 @@ namespace Utils
     	return sql_id;
     }
 
-    int toSizeDecode(const QString &str)
+    int toAskUser(QWidget *parent, QMessageBox::Icon icon, const QString &title, const QString &text,
+                  const QStringList &buttons, int defaultButton, int escapeButton)
     {
+        QMessageBox box(icon, title, text, QMessageBox::NoButton, parent);
+        QList<QAbstractButton*> added;
+        for (const QString &label : buttons)
+            added.append(box.addButton(label, QMessageBox::ActionRole));
+        if (defaultButton >= 0 && defaultButton < added.size())
+            box.setDefaultButton(qobject_cast<QPushButton*>(added.at(defaultButton)));
+        if (escapeButton >= 0 && escapeButton < added.size())
+            box.setEscapeButton(added.at(escapeButton));
+        box.exec();
+        return added.indexOf(box.clickedButton());
+    }
+
+    qint64 toSizeDecode(const QString &str)
+    {
+        const qint64 K = 1024;
         if (str == QString::fromLatin1("KB"))
-            return 1024;
+            return K;
         else if (str == QString::fromLatin1("MB"))
-            return 1024 * 1024;
+            return K * K;
         else if (str == QString::fromLatin1("GB"))
-            return 1024 * 1024 * 1024;
+            return K * K * K;
         else if (str == QString::fromLatin1("TB"))
-            return 1024 * 1024 * 1024 * 1024;
+            return K * K * K * K;
         else if (str == QString::fromLatin1("PB"))
-            return 1024 * 1024 * 1024 * 1024 * 1024;
+            return K * K * K * K * K;
         return 1;
     }
 
@@ -442,7 +460,7 @@ namespace Utils
         int state = 0;
         if (key.count() != 1)
             return false;
-        int val = key[0];
+        int val = key[0].toCombined();
         if ((val & Qt::META) == Qt::META)
             state |= Qt::META;
         if ((val & Qt::SHIFT) == Qt::SHIFT)

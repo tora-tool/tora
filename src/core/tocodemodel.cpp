@@ -453,8 +453,8 @@ void toCodeModel::refresh(toConnection &conn, const QString &owner)
                                  , toEventQuery::READ_FIRST); // really?
 
         auto c1 = connect(query, &toEventQuery::dataAvailable, this, &toCodeModel::receiveData);
-        auto c2 = connect(query, &toEventQuery::error, this, [=](toEventQuery*, const toConnection::exception &e){ queryError(e); });
-        auto c3 = connect(query, &toEventQuery::done, this, [=](toEventQuery *, unsigned long) { cleanup();});
+        auto c2 = connect(query, &toEventQuery::error, this, [=, this](toEventQuery*, const toConnection::exception &e){ queryError(e); });
+        auto c3 = connect(query, &toEventQuery::done, this, [=, this](toEventQuery *, unsigned long) { cleanup();});
 
         query->start();
     }

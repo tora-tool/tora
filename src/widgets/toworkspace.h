@@ -40,6 +40,9 @@
 #include <QWidget>
 #include <QtCore/QMap>
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("widgets/totoolwidget.h")
+
 class toToolWidget;
 
 class QTabBar;

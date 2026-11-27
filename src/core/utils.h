@@ -122,7 +122,22 @@ namespace Utils
      * everything else to 1.
      * @return Multiplier specified by string.
      */
-    int toSizeDecode(const QString &str);
+    qint64 toSizeDecode(const QString &str);
+
+    /** Show a message with one to three buttons carrying the given labels and
+     *  wait for the user to press one.
+     *  @param defaultButton index of the button Enter presses.
+     *  @param escapeButton index of the button Escape presses; with -1 Escape
+     *         does nothing unless there is only one button.
+     *  @return index of the button pressed.
+     */
+    TORA_EXPORT int toAskUser(QWidget *parent,
+                              QMessageBox::Icon icon,
+                              const QString &title,
+                              const QString &text,
+                              const QStringList &buttons,
+                              int defaultButton = 0,
+                              int escapeButton = -1);
 
     /** Check if the current widget is within the active modal widget (Or no modal widget exists)
      */

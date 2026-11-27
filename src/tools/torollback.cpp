@@ -753,11 +753,7 @@ void toRollback::dropSegment(void)
 {
     try
     {
-        if (TOMessageBox::warning(this,
-                                  tr("Drop rollback segment"),
-                                  tr("Are you sure you want to drop the segment %1.").arg(currentSegment()),
-                                  tr("&Drop"),
-                                  tr("Cancel")) == 0)
+        if (Utils::toAskUser(this, QMessageBox::Warning, tr("Drop rollback segment"), tr("Are you sure you want to drop the segment %1.").arg(currentSegment()), QStringList() << tr("&Drop") << tr("Cancel")) == 0)
         {
             QString str;
             toConnectionSubLoan conn(connection());

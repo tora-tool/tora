@@ -42,6 +42,9 @@
 #include <map>
 #include <list>
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("core/toeventquery.h")
+
 class toEventQuery;
 
 class toTuningFileIO : public QWidget

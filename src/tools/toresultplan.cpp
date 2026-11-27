@@ -620,18 +620,12 @@ void toResultPlanAbstr::queryError(toEventQuery*, toConnection::exception  const
             // if shared plan table does not exist, do not try to create it
             if (toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::SharedPlanBool).toBool())
             {
-                TOMessageBox::warning(this,
-                                      tr("Plan table doesn't exist"),
-                                      tr("Specified plan table %1 doesn't exist.").arg(planTable),
-                                      tr("&OK"));
+                Utils::toAskUser(this, QMessageBox::Warning, tr("Plan table doesn't exist"), tr("Specified plan table %1 doesn't exist.").arg(planTable), QStringList() << tr("&OK"));
             }
             else
             {
-                int ret = TOMessageBox::warning(this,
-                                                tr("Plan table doesn't exist"),
-                                                tr("Specified plan table %1 doesn't exist.\n"
-                                                   "Should TOra try to create it?").arg(planTable),
-                                                tr("&Yes"), tr("&No"), QString(), 0, 1);
+                int ret = Utils::toAskUser(this, QMessageBox::Warning, tr("Plan table doesn't exist"), tr("Specified plan table %1 doesn't exist.\n"
+                                                   "Should TOra try to create it?").arg(planTable), QStringList() << tr("&Yes") << tr("&No"), 0, 1);
                 if (ret == 0)
                 {
                     Utils::toBusy busy;

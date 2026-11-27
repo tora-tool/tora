@@ -41,6 +41,9 @@
 
 #include <QMainWindow>
 
+// Complete types for the signatures moc generates code for
+Q_MOC_INCLUDE("widgets/todockbar.h")
+
 class toDockbar;
 class toDocklet;
 

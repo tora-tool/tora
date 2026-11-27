@@ -100,12 +100,12 @@ QVariant toConfiguration::option(int optionKey)
             m_settings.beginGroup(ctx->name());
 
             QVariant prefValue = m_settings.value(m_enumToOptionMap.value(optionKey));
-            if (!prefValue.isNull() && prefValue.canConvert(defaultValue.type()) && prefValue.convert(defaultValue.type()))
+            if (!prefValue.isNull() && prefValue.canConvert(defaultValue.metaType()) && prefValue.convert(defaultValue.metaType()))
             {
                 m_configMap[optionKey] = prefValue;
             }
             // We are looking for some complex (non-scalar) type stored in configuration
-            else if (defaultValue.type() == QVariant::UserType)
+            else if (defaultValue.typeId() >= QMetaType::User)
             {
                 QVariant v;
                 m_settings.beginGroup(m_enumToOptionMap.value(optionKey));
@@ -121,7 +121,7 @@ QVariant toConfiguration::option(int optionKey)
     if (m_configMap.value(optionKey).isNull())
     {
         QVariant oldValue= ctx->toraIIValue(optionKey);
-        if (!oldValue.isNull() && oldValue.canConvert(defaultValue.type()) && oldValue.convert(defaultValue.type()))
+        if (!oldValue.isNull() && oldValue.canConvert(defaultValue.metaType()) && oldValue.convert(defaultValue.metaType()))
             m_configMap[optionKey] = oldValue;
         else
             m_configMap[optionKey] = defaultValue;
@@ -152,14 +152,14 @@ void toConfiguration::saveAll()
         // Let's pretend for a while that defaultValue's type is a String (while it is a date)
         // Avoid storing Dates in QVariant's binary format. Rather store them as ISODate.
         // This format is used by default when converting Strings back into Date
-        if (currValue.type() == QVariant::Date && currValue.type() == QVariant::Date)
+        if (currValue.typeId() == QMetaType::QDate && currValue.typeId() == QMetaType::QDate)
         {
         	currValue = QVariant(currValue.toDate().toString(Qt::ISODate));
         	defaultValue = QVariant(defaultValue.toDate().toString(Qt::ISODate));
         }
 
         // Store new value
-        if (!currValue.isNull() && currValue.canConvert(defaultValue.type()) && currValue.convert(defaultValue.type()) && currValue != defaultValue)
+        if (!currValue.isNull() && currValue.canConvert(defaultValue.metaType()) && currValue.convert(defaultValue.metaType()) && currValue != defaultValue)
         {
             m_settings.beginGroup(ctx->name());
             m_settings.setValue(key, currValue);
@@ -167,14 +167,14 @@ void toConfiguration::saveAll()
             continue;
         }
         // New value equals to defaltValue (remove it from registry);
-        else if (!currValue.isNull() && currValue.canConvert(defaultValue.type()) && currValue.convert(defaultValue.type()) && currValue == defaultValue)
+        else if (!currValue.isNull() && currValue.canConvert(defaultValue.metaType()) && currValue.convert(defaultValue.metaType()) && currValue == defaultValue)
         {
             m_settings.beginGroup(ctx->name());
             m_settings.remove(key);
             m_settings.endGroup();
             continue;
         }
-        else if ( !currValue.isNull() && currValue.type() == QVariant::UserType)
+        else if ( !currValue.isNull() && currValue.typeId() >= QMetaType::User)
         {
             m_settings.beginGroup(ctx->name());
             m_settings.beginGroup(m_enumToOptionMap.value(optionKey));
@@ -183,7 +183,7 @@ void toConfiguration::saveAll()
             m_settings.endGroup();
             continue;
         }
-        if (!prefValue.isNull() && prefValue.canConvert(defaultValue.type()) && prefValue.convert(defaultValue.type()) && prefValue != defaultValue)
+        if (!prefValue.isNull() && prefValue.canConvert(defaultValue.metaType()) && prefValue.convert(defaultValue.metaType()) && prefValue != defaultValue)
         {
             m_settings.beginGroup(ctx->name());
             m_settings.setValue(key, prefValue);
@@ -226,7 +226,7 @@ void toConfiguration::setOption <QVariant>(int option, QVariant const& newVal)
 #ifdef QT_DEBUG
     ToConfiguration::ConfigContext const* ctx = m_configContextPtrMap.value(option);
     QVariant val = ctx->defaultValue(option);
-    Q_ASSERT_X(newVal.type() == val.type(), qPrintable(__QHERE__), qPrintable(QString("Option enum: %1 oldtype: %2 newtype %3")
+    Q_ASSERT_X(newVal.typeId() == val.typeId(), qPrintable(__QHERE__), qPrintable(QString("Option enum: %1 oldtype: %2 newtype %3")
                .arg(option)
                .arg(val.typeName())
                .arg(newVal.typeName())
@@ -242,7 +242,7 @@ void toConfiguration::setOption <QString>(int option, QString const& newVal)
 #ifdef QT_DEBUG
     ToConfiguration::ConfigContext const* ctx = m_configContextPtrMap.value(option);
     QVariant val = ctx->defaultValue(option);
-    Q_ASSERT_X(QVariant::String == val.type(), qPrintable(__QHERE__), qPrintable(QString("Option enum: %1 oldtype: %2 newtype QString")
+    Q_ASSERT_X(QMetaType::QString == val.typeId(), qPrintable(__QHERE__), qPrintable(QString("Option enum: %1 oldtype: %2 newtype QString")
                .arg(option)
                .arg(val.typeName())
                                                                                 ));
@@ -257,7 +257,7 @@ void toConfiguration::setOption <int>(int option, int const&newVal)
 #ifdef QT_DEBUG
     ToConfiguration::ConfigContext const* ctx = m_configContextPtrMap.value(option);
     QVariant val = ctx->defaultValue(option);
-    Q_ASSERT_X(QVariant::Int == val.type(), qPrintable(__QHERE__), qPrintable(QString("Option enum: %1 oldtype: %2 newtype int")
+    Q_ASSERT_X(QMetaType::Int == val.typeId(), qPrintable(__QHERE__), qPrintable(QString("Option enum: %1 oldtype: %2 newtype int")
                .arg(option)
                .arg(val.typeName())
                                                                              ));
@@ -272,7 +272,7 @@ void toConfiguration::setOption <bool>(int option, bool const&newVal)
 #ifdef QT_DEBUG
     ToConfiguration::ConfigContext const* ctx = m_configContextPtrMap.value(option);
     QVariant val = ctx->defaultValue(option);
-    Q_ASSERT_X(QVariant::Bool == val.type(), qPrintable(__QHERE__), qPrintable(QString("Option enum: %1 oldtype: %2 newtype bool")
+    Q_ASSERT_X(QMetaType::Bool == val.typeId(), qPrintable(__QHERE__), qPrintable(QString("Option enum: %1 oldtype: %2 newtype bool")
                .arg(option)
                .arg(val.typeName())
                                                                               ));
@@ -287,7 +287,7 @@ void toConfiguration::setOption <QDate>(int option, QDate const&newVal)
 #ifdef QT_DEBUG
     ToConfiguration::ConfigContext const* ctx = m_configContextPtrMap.value(option);
     QVariant val = ctx->defaultValue(option);
-    Q_ASSERT_X(QVariant::Date == val.type(), qPrintable(__QHERE__), qPrintable(QString("Option enum: %1 oldtype: %2 newtype QDate")
+    Q_ASSERT_X(QMetaType::QDate == val.typeId(), qPrintable(__QHERE__), qPrintable(QString("Option enum: %1 oldtype: %2 newtype QDate")
                .arg(option)
                .arg(val.typeName())
                                                                               ));
