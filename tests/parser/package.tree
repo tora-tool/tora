@@ -46,6 +46,6 @@ ROOT ''
       UNASSIGNED 'pkg'
     UNASSIGNED ';'
   <EOF> ''
-declarations: f,p
+declarations: f(FUNCTIONNAME),p(PROCEDURENAME)
 query or DML: no
 gives back the text: yes

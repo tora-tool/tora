@@ -102,6 +102,6 @@ ROOT ''
       RESERVED 'end'
     UNASSIGNED ';'
   <EOF> ''
-declarations: c,e_bad,f,p,t_tab,v
+declarations: c(CURSORNAME),e_bad(EXCEPTIONNAME),f(FUNCTIONNAME),p(PROCEDURENAME),t_tab(DATATYPE),v(VARIABLE)
 query or DML: no
 gives back the text: yes

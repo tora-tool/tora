@@ -52,8 +52,12 @@ int main(int argc, char **argv)
     {
         std::unique_ptr<Statement> statement = SQLParser::parseStatement("OracleDML", sql);
         dump(statement->root(), 0);
-        QStringList declarations = statement->allDeclarations();
-        declarations.removeDuplicates();
+        // What the Outline panel lists: the declared names with their kind
+        QStringList declarations;
+        const QMultiMap<QString, const Token*> declared = statement->declarations();
+        for (auto i = declared.begin(); i != declared.end(); ++i)
+            if (i.value()->getTokenUsageType() == Token::Declaration)
+                declarations.append(i.key() + '(' + i.value()->getTokenTypeString() + ')');
         if (!declarations.isEmpty())
             std::cout << "declarations: " << declarations.join(',').toStdString() << "\n";
         std::cout << "query or DML: " << (statement->isQueryOrDML() ? "yes" : "no") << "\n";

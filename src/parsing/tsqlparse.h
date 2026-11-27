@@ -411,6 +411,10 @@ namespace SQLParser
             {
                 return _mUsageType;
             };
+            inline void setTokenUsageType(UsageType usage)
+            {
+                _mUsageType = usage;
+            };
 
             inline unsigned depth() const
             {
@@ -488,7 +492,7 @@ namespace SQLParser
             /*const*/ Position _mPosition;
             /*const*/ QString _mStr;
             const TokenType _mTokenType;
-            const UsageType _mUsageType;
+            UsageType _mUsageType;
             QString _mTokenATypeName; //ANTLR token type - for debugging purposes only
             // TODO use only one of them
             QList<QPointer<Token> > _mChildren;

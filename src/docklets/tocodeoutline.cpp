@@ -137,35 +137,40 @@ void toCodeOutline::timerEvent(QTimerEvent *e)
         types->clear();
         exceptions->clear();
 
-        QMultiMap<QString, const SQLParser::Token*>::const_iterator i = stat->declarations().begin();
-        for (; i != stat->declarations().end(); ++i)
+        // The names the text declares, each in the list of its kind
+        const QMultiMap<QString, const SQLParser::Token*> declarations = stat->declarations();
+        for (auto i = declarations.begin(); i != declarations.end(); ++i)
         {
-            TLOG(0, toDecorator, __HERE__) << i.key() << ' ' << i.value()->getPosition().toString() << std::endl;
-            QListWidgetItem *wi = new QListWidgetItem(i.key());
-            wi->setToolTip(i.value()->getPosition().toString());
-
             SQLParser::Token const &node = *i.value();
-            if (node.getTokenUsageType() == SQLParser::Token::Declaration)
+            if (node.getTokenUsageType() != SQLParser::Token::Declaration)
+                continue;
+
+            QListWidget *list = NULL;
+            switch (node.getTokenType())
             {
-                switch (node.getTokenType())
-                {
-                    case SQLParser::Token::L_DATATYPE:
-                        types->addItem(wi);
-                        break;
-                    case SQLParser::Token::L_FUNCTIONNAME:
-                        functions->addItem(wi);
-                        break;
-                    case SQLParser::Token::L_PROCEDURENAME:
-                        procedures->addItem(wi);
-                        break;
-                    case SQLParser::Token::L_CURSORNAME:
-                        cursors->addItem(wi);
-                        break;
-                    case SQLParser::Token::L_EXCEPTIONNAME:
-                        exceptions->addItem(wi);
-                        break;
-                }
+                case SQLParser::Token::L_DATATYPE:
+                    list = types;
+                    break;
+                case SQLParser::Token::L_FUNCTIONNAME:
+                    list = functions;
+                    break;
+                case SQLParser::Token::L_PROCEDURENAME:
+                    list = procedures;
+                    break;
+                case SQLParser::Token::L_CURSORNAME:
+                    list = cursors;
+                    break;
+                case SQLParser::Token::L_EXCEPTIONNAME:
+                    list = exceptions;
+                    break;
+                default:
+                    break;
             }
+            if (!list)
+                continue;
+
+            QListWidgetItem *wi = new QListWidgetItem(i.key(), list);
+            wi->setToolTip(node.getPosition().toString());
         }
     }
     catch ( SQLParser::ParseException const &e)

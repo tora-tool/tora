@@ -869,6 +869,7 @@ QList<Token*> OracleStatement::shapeDeclaration(Rule *rule, Token *parent, Token
             if (Terminal *terminal = onlyTerminal(child))
             {
                 Token *name = leaf(terminal, node, nameType);
+                name->setTokenUsageType(Token::Declaration);
                 node->appendChild(name);
                 _mDeclarations.insert(name->toString(), name);
                 continue;
