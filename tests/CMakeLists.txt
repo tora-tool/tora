@@ -1,8 +1,9 @@
 # Lexer regression tests.
 #
 # Every <name>.sql under lexers/<dialect> is tokenized and the result compared
-# with <name>.tokens next to it. The expected files for Oracle were checked
-# against the ANTLR 3 lexer this port replaced. To add a case, write the .sql
+# with <name>.tokens next to it. The expected files were checked against the
+# ANTLR 3 lexers this port replaced; where they differ on purpose the commit
+# that added the case says why. To add a case, write the .sql
 # file, run the dump tool on it and review the output before saving it:
 #
 #   build/tests/lexerdump_PLSQLGuiLexer < case.sql > case.tokens
@@ -32,3 +33,6 @@ function(tora_lexer_tests lexer dialect)
 endfunction()
 
 tora_lexer_tests(PLSQLGuiLexer oracle)
+tora_lexer_tests(MySQLGuiLexer mysql)
+tora_lexer_tests(MySQLLexer mysqlplain)
+tora_lexer_tests(PostgreSQLGuiLexer postgresql)

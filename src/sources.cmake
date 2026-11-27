@@ -117,6 +117,7 @@ set(TORA_HEADERS
   parsing/tolexeroracleapis.h
   parsing/tolexerpostgresql.h
   parsing/toscilexersql.h
+  parsing/toantlrlexer.h
   parsing/toguilexerbase.h
   parsing/tsqllexer.h
   result/toresultdatasingle.h
@@ -333,8 +334,6 @@ set(TORA_SOURCES
   migratetool/sqldeveloper.cpp
   migratetool/squirrelsql.cpp
   migratetool/tora3.cpp
-  parsing/MySQLGuiLexer.cc
-  parsing/MySQLLexer.cc
   parsing/OracleDML.cc
   parsing/OracleDML.hpp
   parsing/OracleDMLLexer.cc
@@ -344,17 +343,15 @@ set(TORA_SOURCES
   parsing/OracleDML_OracleDMLCommons.hpp
   parsing/OracleDML_OracleDMLKeys.cc
   parsing/OracleDML_OracleDMLKeys.hpp
-  parsing/PostgreSQLGuiLexer.cc
   parsing/toindent.cpp
   parsing/tolexermysql.cpp
   parsing/tolexeroracle.cpp
   parsing/tolexeroracleapis.cpp
   parsing/tolexerpostgresql.cpp
   parsing/toscilexersql.cpp
-  parsing/tsqllexermysql.cc
-  parsing/tsqllexermysql2.cc
+  parsing/tsqllexermysql.cpp
   parsing/tsqllexeroracle.cpp
-  parsing/tsqllexerpostgresql.cc
+  parsing/tsqllexerpostgresql.cpp
   parsing/tsqlparse.cpp
   parsing/tsqlparseoracle2.cc
   result/toresultdatasingle.cpp

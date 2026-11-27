@@ -213,6 +213,27 @@ class toGuiLexerBase : public antlr4::Lexer
             }
         }
 
+        /** The '$' just matched ends a dollar quoted string: the tag between
+         *  it and the '$' before it is the tag the string was opened with.
+         */
+        bool isDollarQuoteEnd()
+        {
+            const ssize_t current = static_cast<ssize_t>(_input->index());
+            const ssize_t start = static_cast<ssize_t>(tokenStartCharIndex);
+            // Length of the opening delimiter, including both '$'
+            ssize_t length = 2;
+            while (_input->LA(start + length - 1 - current) != U'$')
+                ++length;
+            // The closing delimiter ends at the character just matched
+            const ssize_t closing = current - length;
+            if (closing < start + length || _input->LA(closing - current) != U'$')
+                return false;
+            for (ssize_t i = 1; i < length - 1; ++i)
+                if (_input->LA(start + i - current) != _input->LA(closing + i - current))
+                    return false;
+            return true;
+        }
+
     private:
         static bool isBlank(size_t c)
         {

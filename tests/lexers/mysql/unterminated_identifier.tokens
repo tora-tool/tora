@@ -1,0 +1,3 @@
+MYSQL_RESERVED[select]
+SPACE[ ]
+TOKEN_FAILURE[`not closed\nselect 2;\n]

@@ -1,0 +1,5 @@
+REGULAR_ID[select]
+WHITE[ ]
+NUMBER_LIT[1]
+WHITE[ ]
+TOKEN_FAILURE[/* not closed\nselect 2;\n]

@@ -1,0 +1,8 @@
+KEYWORD[select]
+SPACE[ ]
+NUMBER_LIT[1]
+SEMI[;]
+NEWLINE[\n]
+KEYWORD[select]
+SPACE[ ]
+TOKEN_FAILURE['not closed\nselect 2;\n]

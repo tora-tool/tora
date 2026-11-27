@@ -21,6 +21,9 @@ function(tora_antlr4_lexer name)
 endfunction()
 
 tora_antlr4_lexer(PLSQLGuiLexer)
+tora_antlr4_lexer(MySQLGuiLexer)
+tora_antlr4_lexer(MySQLLexer)
+tora_antlr4_lexer(PostgreSQLGuiLexer)
 target_include_directories(tora PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/antlr4)
 # Lets the tests wait for the generated lexers without depending on tora itself
 add_custom_target(tora_antlr4 DEPENDS ${TORA_ANTLR4_GENERATED})

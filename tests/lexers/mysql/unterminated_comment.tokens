@@ -1,0 +1,5 @@
+MYSQL_RESERVED[select]
+SPACE[ ]
+NUMBER_LIT[1]
+SPACE[ ]
+TOKEN_FAILURE[/* not closed\nselect 2;\n]
