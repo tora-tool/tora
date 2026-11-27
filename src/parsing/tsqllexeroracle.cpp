@@ -1,16 +1,17 @@
-
-#include "parsing/PLSQLGuiLexer.hpp"
-//#include "parsing/PLSQLLexer.hpp"
-//#include "parsing/PLSQLParser.hpp"
+#include "PLSQLGuiLexer.h"
 #include "parsing/tsqllexer.h"
 
 #include <QtCore/QVector>
 
+#include <memory>
+
 namespace SQLLexer
 {
 
-using namespace Antlr3GuiImpl;
-
+/** Lexer for Oracle SQL, PL/SQL and SQL*Plus scripts used by the editor.
+ *  The tokens come from the ANTLR 4 grammar PLSQLGuiLexer.g4; this class adds
+ *  the fuzzy search for statement boundaries on top of them.
+ */
 class OracleGuiLexer : public Lexer
 {
 public:
@@ -23,9 +24,11 @@ public:
 	virtual void setStatement(const char *s, unsigned len = -1);
 	virtual void setStatement(const QString &s);
 
-	typedef PLSQLGuiLexerTraits::CommonTokenType CommonTokenType;
 	typedef SQLLexer::BlkCtx::BlockContextEnum BlockContextEnum;
 	typedef SQLLexer::BlkCtx::BlockContextEnum B;
+
+	/** Token type of the end of input, in the type Token keeps original types in */
+	static constexpr unsigned EOF_TOKEN = static_cast<unsigned>(antlr4::Token::EOF);
 
 protected:
 	virtual int size() const;                // Number of tokens - including the last EOF token
@@ -33,137 +36,69 @@ protected:
 
 private:
 	void init();
-	void clean();
 
 	token_const_iterator findEndTokenPL(token_const_iterator const &);
 	token_const_iterator findEndTokenDML(token_const_iterator const &);
 	token_const_iterator findEndTokenOther(token_const_iterator const &);
 
 	QByteArray QBAinput;
-	QByteArray QBAname;
 
-	Antlr3GuiImpl::PLSQLGuiLexerTraits::InputStreamType*    input;
-	Antlr3GuiImpl::PLSQLGuiLexer *lxr;
-	Antlr3GuiImpl::PLSQLGuiLexerTraits::TokenStreamType* tstream;
-	
-	unsigned lastLine, lastColumn, lastIndex;
+	std::unique_ptr<antlr4::ANTLRInputStream> input;
+	std::unique_ptr<PLSQLGuiLexer> lxr;
+	std::unique_ptr<antlr4::CommonTokenStream> tstream;
 
 	mutable Token retvalLA;
-	
+
 	// This template simply combines two values and return unique number to be used in switch/case
 	// See fuzzy PL/SQL parser in findEndToken
 	template<BlockContextEnum outer, BlockContextEnum inner> struct M
 	{
 		enum { value = outer * 10 + inner };
 		static unsigned combine(BlockContextEnum out, BlockContextEnum in) { return out * 10 + in; }
-	};	       
+	};
 };
 
 OracleGuiLexer::OracleGuiLexer(const QString &statement, const QString &name)
 	: Lexer(statement, name)
 	, QBAinput(statement.toUtf8())
-	, QBAname(name.toUtf8())
-	, lastLine(1)
-	, lastColumn(0)
-	, lastIndex(0)
 {
 	init();
 }
 
 OracleGuiLexer::~OracleGuiLexer()
 {
-	clean();
 }
 
 void OracleGuiLexer::init()
 {
-	input = new PLSQLGuiLexerTraits::InputStreamType(
-    		(const ANTLR_UINT8 *)QBAinput.data(),
-    		antlr3::ENC_UTF8,
-    		QBAinput.size(), //strlen(data.c_str()),
-    		(ANTLR_UINT8*)QBAname.data());
+	// Release in reverse order of dependency before creating the new chain
+	tstream.reset();
+	lxr.reset();
 
-	input->setUcaseLA(true); // ignore case
-
-	// pinput = new User::PLSQLTraits::InputStreamType(
-    	// 	(const ANTLR_UINT8 *)QBAinput.data(),
-    	// 	ANTLR_ENC_UTF8,
-    	// 	QBAinput.size(), //strlen(data.c_str()),
-    	// 	(ANTLR_UINT8*)QBAname.data());
-
-	// pinput->setUcaseLA(true); // ignore case
-
-	if (input == NULL /*|| pinput == NULL*/ )
-	{
-		// TODO throw here
-		throw Exception();
-		//exit(ANTLR_ERR_NOMEM);
-	}
-
-	lxr     = new PLSQLGuiLexer(input);
-	//plxr    = new User::PLSQLLexer(pinput);
-
-	if ( lxr == NULL /*|| plxr == NULL*/)
-	{
-		// TODO throw here
-		throw Exception();
-		//exit(ANTLR_ERR_NOMEM);
-	}
-
-	tstream = new PLSQLGuiLexerTraits::TokenStreamType(ANTLR_SIZE_HINT, lxr->get_tokSource());
-	//ptstream = new User::PLSQLTraits::TokenStreamType(ANTLR_SIZE_HINT, plxr->get_tokSource());
-
-	if (tstream == NULL /*|| ptstream == NULL*/)
-	{
-		// TODO throw here
-		//_mState = P_ERROR;
-		throw Exception();
-		//exit(ANTLR_ERR_NOMEM);
-	}
-	//_mState = P_LEXER;
+	input = std::make_unique<antlr4::ANTLRInputStream>(std::string_view(QBAinput.constData(), QBAinput.size()));
+	lxr = std::make_unique<PLSQLGuiLexer>(input.get());
+	// The grammar matches any input, there is nothing to report
+	lxr->removeErrorListeners();
+	tstream = std::make_unique<antlr4::CommonTokenStream>(lxr.get());
+	tstream->fill();
 }
 
 void OracleGuiLexer::setStatement(const char *s, unsigned len)
 {
-	clean();
-	QBAinput.clear();
-	QBAinput.append(s, len);
-	lastLine = 1;
-	lastColumn = 0;
-	lastIndex = 0;
-	init();
+	// The buffer may end in the middle of a multi-byte character
+	setStatement(QString::fromUtf8(s, len == unsigned(-1) ? -1 : int(len)));
 }
 
 void OracleGuiLexer::setStatement(const QString &statement)
 {
-	clean();
-	QBAinput.clear();
-	QBAinput.append(statement.toUtf8());
-	lastLine = 1;
-	lastColumn = 0;
-	lastIndex = 0;
+	QBAinput = statement.toUtf8();
 	init();
-}
-
-void OracleGuiLexer::clean()
-{
-	if( tstream)
-		delete tstream;
-	if( lxr)
-		delete lxr;
-	if( input)
-		delete input;
-	tstream = NULL;
-	lxr = NULL;
-	input = NULL;
 }
 
 int OracleGuiLexer::size() const
 {
-	if(tstream)
-		return tstream->getTokens()->size() + 1;
-	else
-		return 0;
+	// The token stream ends with its own EOF token
+	return tstream ? static_cast<int>(tstream->size()) : 0;
 }
 
 const Token& OracleGuiLexer::LA(int pos) const
@@ -177,190 +112,146 @@ const Token& OracleGuiLexer::LA(int pos) const
 		if (pos == 1)
 		{
 			// The buffer is empty - Only EOF_TOKEN is "present"
-			Token::TokenType type = Token::X_EOF;
-			retvalLA = Token(Position(0, 0), 0, PLSQLGuiLexer::EOF_TOKEN, type);
+			retvalLA = Token(Position(0, 0), 0, EOF_TOKEN, Token::X_EOF);
 			retvalLA.setText("EOF");
 			retvalLA.setBlockContext(NONE);
 			return retvalLA;
 		}
 
-		CommonTokenType const* token = tstream->get(pos-2);
-		if (!token)
-			throw Exception();
-
-		int line = token->get_line() - 1;
-		int column = token->get_charPositionInLine();
-		unsigned length = token->get_stopIndex() - token->get_startIndex() + 1;
-		QString txt = QString::fromUtf8(token->getText().c_str());
-		Token::TokenType type = Token::X_EOF;
-		retvalLA = Token(Position(line, column+length+1), 0, PLSQLGuiLexer::EOF_TOKEN, type);
+		antlr4::Token const* token = tstream->get(pos-2);
+		int line = token->getLine() - 1;
+		int column = token->getCharPositionInLine();
+		unsigned length = token->getText().size();
+		retvalLA = Token(Position(line, column+length+1), 0, EOF_TOKEN, Token::X_EOF);
 		retvalLA.setText("EOF");
 		retvalLA.setBlockContext(NONE);
 		return retvalLA;
 	}
 
-	CommonTokenType const* token = tstream->get(pos-1);
-	if(token)
+	antlr4::Token const* token = tstream->get(pos-1);
+	// ANTLR starts with the 1st line while QScintilla starts with the 0th
+	int line = token->getLine() - 1;
+	int column = token->getCharPositionInLine();
+	std::string text = token->getText();
+	// Length in bytes of UTF-8, which is what QScintilla counts in
+	unsigned length = text.size();
+	Token::TokenType type = Token::X_UNASSIGNED;
+
+	switch(token->getType())
 	{
-		// ANTLR3 starts with 1st while QScintilla starts with 0th
-		int line = token->get_line() - 1;
-		int column = token->get_charPositionInLine();
-		unsigned length = token->get_stopIndex() - token->get_startIndex() + 1;
-		int offset = token->get_startIndex();
-		Token::TokenType type = Token::X_UNASSIGNED;
+	case PLSQLGuiLexer::BUILDIN_FUNCTIONS:
+		type = Token::L_BUILDIN;
+		break;
+	case PLSQLGuiLexer::CHAR_STRING:
+	case PLSQLGuiLexer::DELIMITED_ID:
+	case PLSQLGuiLexer::NATIONAL_CHAR_STRING_LIT:
+		type = Token::L_STRING;
+		break;
+	case PLSQLGuiLexer::COMMENT_ML:
+		type = Token::X_COMMENT_ML;
+		break;
+	case PLSQLGuiLexer::COMMENT_SL:
+		type = Token::X_COMMENT;
+		break;
+	case PLSQLGuiLexer::TOKEN_FAILURE:
+		type = Token::X_FAILURE;
+		break;
+	case PLSQLGuiLexer::PLSQL_RESERVED:
+	case PLSQLGuiLexer::R_IF:
+	case PLSQLGuiLexer::R_THEN:
+	case PLSQLGuiLexer::R_LOOP:
+	case PLSQLGuiLexer::R_CASE:
+	case PLSQLGuiLexer::R_END:
+		type = Token::L_RESERVED;
+		break;
+	case PLSQLGuiLexer::SELECT_COMMAND_INTRODUCER:
+		type = Token::L_SELECT_INTRODUCER;
+		break;
+	case PLSQLGuiLexer::DML_COMMAND_INTRODUCER:
+		type = Token::L_DML_INTRODUCER;
+		break;
+	case PLSQLGuiLexer::DDL_COMMAND_INTRODUCER:
+		type = Token::L_DDL_INTRODUCER;
+		break;
+	case PLSQLGuiLexer::PLSQL_COMMAND_INTRODUCER:
+		type = Token::L_PL_INTRODUCER;
+		break;
+	case PLSQLGuiLexer::OTHER_COMMAND_INTRODUCER:
+		type = Token::L_OTHER_INTRODUCER;
+		break;
+	case PLSQLGuiLexer::SQLPLUS_COMMAND_INTRODUCER:
+	case PLSQLGuiLexer::SQLPLUS_COMMAND:
+	case PLSQLGuiLexer::SQLPLUS_SOLIDUS:
+		type = Token::X_ONE_LINE;
+		break;
+	case PLSQLGuiLexer::NEWLINE:
+		type = Token::X_EOL;
+		break;
+	case PLSQLGuiLexer::SPACE:
+		type = Token::X_WHITE;
+		break;
+	case PLSQLGuiLexer::LEFT_PAREN:
+		type = Token::L_LPAREN;
+		break;
+	case PLSQLGuiLexer::RIGHT_PAREN:
+		type = Token::L_RPAREN;
+		break;
+	case PLSQLGuiLexer::BINDVAR:
+		type = Token::L_BIND_VAR;
+		break;
+	case PLSQLGuiLexer::BIND_VAR_WITH_PARAMS:
+		type = Token::L_BIND_VAR_WITH_PARAMS;
+		break;
+	case PLSQLGuiLexer::REGULAR_ID:
+		type = Token::L_IDENTIFIER;
+		break;
+	case PLSQLGuiLexer::NUMBER_LIT:
+		type = Token::L_NUMBER;
+		break;
+	default:
+		type = Token::X_UNASSIGNED;
+		break;
+	}
 
-		switch(token->getType())
-		{
-		case PLSQLGuiLexer::EOF_TOKEN: 
-			type = Token::X_EOF;
-			break;
-		case PLSQLGuiLexer::BUILDIN_FUNCTIONS:
-			type = Token::L_BUILDIN;
-			break;
-		case PLSQLGuiLexer::CHAR_STRING:
-		case PLSQLGuiLexer::CHAR_STRING_PERL:
-		case PLSQLGuiLexer::DELIMITED_ID:
-		case PLSQLGuiLexer::NATIONAL_CHAR_STRING_LIT:
-			type = Token::L_STRING;
-			break;
-		case PLSQLGuiLexer::COMMENT_ML:
-//		case PLSQLGuiLexer::COMMENT_ML_PART:
-			type = Token::X_COMMENT_ML;
-			break;
-//		case PLSQLGuiLexer::COMMENT_ML_END:
-//			type = Token::X_COMMENT_ML_END;
-//			break;
-		case PLSQLGuiLexer::COMMENT_SL:
-			type = Token::X_COMMENT;
-			break;
-		case PLSQLGuiLexer::TOKEN_FAILURE:
-		case PLSQLGuiLexer::CommonTokenType::TOKEN_EOF - 1: // See UserGuiTraits recover()
-			type = Token::X_FAILURE;
-			break;
-		case PLSQLGuiLexer::PLSQL_RESERVED:
-		case PLSQLGuiLexer::R_IF:
-		case PLSQLGuiLexer::R_THEN:
-		case PLSQLGuiLexer::R_LOOP:
-		case PLSQLGuiLexer::R_CASE:
-		case PLSQLGuiLexer::R_END:
-			type = Token::L_RESERVED;
-			break;
-		case PLSQLGuiLexer::SELECT_COMMAND_INTRODUCER:
-			type = Token::L_SELECT_INTRODUCER;
-			break;
-		case PLSQLGuiLexer::DML_COMMAND_INTRODUCER:
-			type = Token::L_DML_INTRODUCER;
-			break;
-		case PLSQLGuiLexer::DDL_COMMAND_INTRODUCER:
-			type = Token::L_DDL_INTRODUCER;
-			break;
-		case PLSQLGuiLexer::PLSQL_COMMAND_INTRODUCER:
-			type = Token::L_PL_INTRODUCER;
-			break;
-		case PLSQLGuiLexer::OTHER_COMMAND_INTRODUCER:
-			type = Token::L_OTHER_INTRODUCER;
-			break;
-		case PLSQLGuiLexer::SQLPLUS_COMMAND_INTRODUCER:
-		case PLSQLGuiLexer::SQLPLUS_COMMAND:
-		case PLSQLGuiLexer::SQLPLUS_SOLIDUS:			
-			type = Token::X_ONE_LINE;
-			break;		  
-		case PLSQLGuiLexer::NEWLINE:
-			type = Token::X_EOL;
-			break;				
-		case PLSQLGuiLexer::SPACE:
-			type = Token::X_WHITE; 
-			break;
-		case PLSQLGuiLexer::LEFT_PAREN:
-			type = Token::L_LPAREN;
-			break;
-		case PLSQLGuiLexer::RIGHT_PAREN:
-			type = Token::L_RPAREN;
-			break;
-		case PLSQLGuiLexer::BINDVAR:
-			type = Token::L_BIND_VAR;
-			break;
-		case PLSQLGuiLexer::BIND_VAR_WITH_PARAMS:
-		    type = Token::L_BIND_VAR_WITH_PARAMS;
-		    break;
-		case PLSQLGuiLexer::REGULAR_ID:
-			type = Token::L_IDENTIFIER;
-			break;
-		case PLSQLGuiLexer::NUMBER_LIT:
-			type = Token::L_NUMBER;
-			break;
-		default:
-			type = Token::X_UNASSIGNED;
-			break;
-		}
-
-		retvalLA = Token(Position(line, column), length, token->getType(), type);
-		retvalLA.setText(QString::fromUtf8(token->getText().c_str()));
-		retvalLA.setBlockContext(token->getBlockContext());
+	retvalLA = Token(Position(line, column), length, static_cast<unsigned>(token->getType()), type);
+	retvalLA.setText(QString::fromUtf8(text.data(), text.size()));
+	retvalLA.setBlockContext(lxr->blockContext(token->getTokenIndex()));
 #ifdef TORA_EXPERIMENTAL
-		retvalLA._mOrigTypeText = token->getType() == PLSQLGuiLexer::EOF_TOKEN ? "EOF" : (const char *)Antlr3GuiImpl::PLSQLGuiLexerTokens::getTokenName(token->getType());
+	retvalLA._mOrigTypeText = QString::fromStdString(std::string(lxr->getVocabulary().getSymbolicName(token->getType())));
 #endif
-		return retvalLA;
-	} else
-		throw Exception();
+	return retvalLA;
 }
 
 QString OracleGuiLexer::firstWord()
 {
-	CommonTokenType const* token = tstream->LT(1);
-	if( token)
+	if (size() > 1)
 	{
-		return QString((const char*)(token->getText().c_str()));
+		std::string text = tstream->get(0)->getText();
+		return QString::fromUtf8(text.data(), text.size());
 	}
 	return QString();
 }
 
 QString OracleGuiLexer::wordAt(const Position &pos)
 {
-	unsigned line = pos.getLine();
-	unsigned column = pos.getLinePos();
+	// ANTLR starts with the 1st line while QScintilla starts with the 0th
+	size_t line = pos.getLine() + 1;
+	size_t column = pos.getLinePos();
 
-    line++; // ANTLR3 starts with 1st while QScintilla starts with 0th
-
-    QString retval;
-    //ANTLR_UINT32 i, startIndex;
-    //ANTLR_UINT32 size = tstream->getTokens()->size();
-    //User::MyTraits::CommonTokenType const* token = NULL;
-
-    //if(size == 0)
-    //    return retval;
-
-    //if( lastLine > line || (lastLine == line && lastColumn > column))
-    //{
-    //	User::MyTraits::CommonTokenType const* tokenZero = (pANTLR3_COMMON_TOKEN)lexerTokenVector->get(lexerTokenVector, 0);
-    //	retval = QString::fromUtf8((const char*)(tokenZero->getText()->chars));
-    //	startIndex = 1;
-    //} else {
-    //	User::MyTraits::CommonTokenType const* tokenZero = (pANTLR3_COMMON_TOKEN)lexerTokenVector->get(lexerTokenVector, lastIndex);
-    //	retval = QString::fromUtf8((const char*)(tokenZero->getText()->chars));
-    //	startIndex = lastIndex;
-    //}
-
-    //for (i = startIndex; i <= size; i++)
-    //{
-    //    token = (pANTLR3_COMMON_TOKEN)lexerTokenVector->get(lexerTokenVector, i);
-    //    if( token == NULL)
-    //    	break;
-
-    //    if ( token->getChannel(token) != HIDDEN)
-    //    {
-    //        lastIndex  = i;
-    //        lastLine   = token->getLine(token);
-    //        lastColumn = token->getCharPositionInLine(token);
-    //    	retval = QString::fromUtf8((const char*)(token->getText(token)->chars));
-    //    }
-
-    //    if( token->getLine(token) > line
-    //    		|| ( token->getLine(token) == line && token->getCharPositionInLine(token) > column ))
-    //    	break;	
-    //}
-
-    return retval;
+	// The last token, other than white space, starting at or before the position
+	QString retval;
+	for (antlr4::Token const* token : tstream->getTokens())
+	{
+		if (token->getType() == antlr4::Token::EOF)
+			break;
+		if (token->getLine() > line || (token->getLine() == line && token->getCharPositionInLine() > column))
+			break;
+		if (token->getType() == PLSQLGuiLexer::SPACE || token->getType() == PLSQLGuiLexer::NEWLINE)
+			continue;
+		std::string text = token->getText();
+		retval = QString::fromUtf8(text.data(), text.size());
+	}
+	return retval;
 }
 
 Lexer::token_const_iterator OracleGuiLexer::findStartToken( Lexer::token_const_iterator const &start)
@@ -719,7 +610,7 @@ Lexer::token_const_iterator OracleGuiLexer::findEndTokenDML( Lexer::token_const_
 	bool explainFound = start->getText().compare("EXPLAIN", Qt::CaseInsensitive) == 0;
 	bool forFound = false;
 	bool errorsFound = false; // insert into a(x)values (b) LOG ERRORS REJECT LIMIT UNLIMITED with y as (select 1 from dual) select * from y;
-	while(i->getOrigTokenType() != PLSQLGuiLexer::EOF_TOKEN)
+	while(i->getOrigTokenType() != EOF_TOKEN)
 	{
 		i++;
 		const QString TXT(i->getText().toUpper());
@@ -774,8 +665,8 @@ Lexer::token_const_iterator OracleGuiLexer::findEndTokenDML( Lexer::token_const_
 			if( TXT == "TYPE")
 				break;
 			// no break here
-		case PLSQLGuiLexer::EOF_TOKEN:
-		case CommonTokenType::TOKEN_INVALID:
+		case EOF_TOKEN:
+		case antlr4::Token::INVALID_TYPE:
 			goto exitLoop;
 		default:                     // any other word clear parenFound
 			parenFound = false;
@@ -789,7 +680,7 @@ Lexer::token_const_iterator OracleGuiLexer::findEndTokenDML( Lexer::token_const_
 Lexer::token_const_iterator OracleGuiLexer::findEndTokenOther( Lexer::token_const_iterator const &start)
 {
 	token_const_iterator i(start);
-	return i.consumeUntil(QSet<unsigned>() << PLSQLGuiLexer::EOF_TOKEN << PLSQLGuiLexer::SEMICOLON << PLSQLGuiLexer::SQLPLUS_SOLIDUS);
+	return i.consumeUntil(QSet<unsigned>() << EOF_TOKEN << PLSQLGuiLexer::SEMICOLON << PLSQLGuiLexer::SQLPLUS_SOLIDUS);
 }
 
 };

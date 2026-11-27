@@ -23,6 +23,9 @@ find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Network PrintSupport S
 find_package(Qt6 6.6 QUIET COMPONENTS LinguistTools)
 find_package(QScintilla REQUIRED)
 find_package(Boost 1.74 REQUIRED CONFIG)
+# ANTLR 4: the tool generates the SQL lexers at build time, the runtime is linked in
+find_package(antlr4-runtime 4.10 REQUIRED CONFIG)
+find_program(ANTLR4_EXECUTABLE NAMES antlr4 REQUIRED)
 if(TORA_ENABLE_ORACLE)
   find_package(OCI REQUIRED)
 endif()

@@ -5,6 +5,23 @@ qt_add_executable(tora
   ${TORA_SOURCES} ${TORA_HEADERS} ${TORA_FORMS}
   tora.qrc icons.qrc)
 
+# Generate a C++ lexer from an ANTLR 4 grammar in parsing/grammar and add it to tora
+function(tora_antlr4_lexer name)
+  set(_grammar ${CMAKE_CURRENT_SOURCE_DIR}/parsing/grammar/${name}.g4)
+  set(_out ${CMAKE_CURRENT_BINARY_DIR}/antlr4)
+  add_custom_command(
+    OUTPUT ${_out}/${name}.cpp ${_out}/${name}.h
+    COMMAND ${ANTLR4_EXECUTABLE} -Dlanguage=Cpp -no-listener -no-visitor -Xexact-output-dir -o ${_out} ${_grammar}
+    DEPENDS ${_grammar}
+    COMMENT "Generating ${name} with ANTLR 4"
+    VERBATIM)
+  set_source_files_properties(${_out}/${name}.cpp ${_out}/${name}.h PROPERTIES SKIP_AUTOGEN ON)
+  target_sources(tora PRIVATE ${_out}/${name}.cpp ${_out}/${name}.h)
+endfunction()
+
+tora_antlr4_lexer(PLSQLGuiLexer)
+target_include_directories(tora PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/antlr4)
+
 if(TORA_ENABLE_ORACLE)
   target_sources(tora PRIVATE ${TORA_ORACLE_SOURCES} ${TORA_ORACLE_HEADERS} ${TORA_ORACLE_FORMS})
   # The Oracle client finder reads OCI headers but loads the client library at run time.
@@ -44,6 +61,7 @@ target_link_libraries(tora PRIVATE
   QScintilla::QScintilla
   Boost::headers
   ermodel
+  antlr4_shared
   ${CMAKE_DL_LIBS})
 
 if(TORA_ENABLE_ORACLE)
