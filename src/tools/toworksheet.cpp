@@ -271,8 +271,8 @@ void toWorksheet::createActions()
     describeAct->setShortcut(Qt::Key_F4);
     connect(describeAct, SIGNAL(triggered()), this, SLOT(slotDescribe(void)));
 
-    describeActNew = new QAction(toIcons::icon("describe"),
-                                 tr("Describe under cursor(New parser)"),
+    describeActNew = new QAction(toIcons::icon("sqlid"),
+                                 tr("Show the SQL ID of the current statement"),
                                  this);
     describeActNew->setShortcut(Qt::SHIFT | Qt::Key_F4);
     connect(describeActNew, SIGNAL(triggered()), this, SLOT(slotDescribeNew(void)));
@@ -323,7 +323,7 @@ void toWorksheet::createActions()
                           this);
     connect(nextAct, SIGNAL(triggered()), this, SLOT(slotExecuteNextLog(void)));
 
-    saveLastAct = new QAction(toIcons::icon("previous"),
+    saveLastAct = new QAction(toIcons::icon("savelast"),
                               tr("Save last SQL"),
                               this);
     connect(saveLastAct, SIGNAL(triggered()), this, SLOT(slotSaveLast(void)));

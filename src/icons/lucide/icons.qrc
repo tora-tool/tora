@@ -29,6 +29,7 @@
         <file>compile.svg</file>
         <file>compilewarning.svg</file>
         <file>connect.svg</file>
+        <file>connections.svg</file>
         <file>copy.svg</file>
         <file>copyuser.svg</file>
         <file>cut.svg</file>
@@ -36,6 +37,7 @@
         <file>deindent.svg</file>
         <file>delwatch.svg</file>
         <file>describe.svg</file>
+        <file>directory.svg</file>
         <file>disbreakpoint.svg</file>
         <file>disconnect.svg</file>
         <file>down.svg</file>
@@ -74,10 +76,12 @@
         <file>nofilter.svg</file>
         <file>offline.svg</file>
         <file>online.svg</file>
+        <file>outline.svg</file>
         <file>paste.svg</file>
         <file>prevbug.svg</file>
         <file>previous.svg</file>
         <file>print.svg</file>
+        <file>querymodel.svg</file>
         <file>readtablespace.svg</file>
         <file>recall.svg</file>
         <file>redo.svg</file>
@@ -86,6 +90,7 @@
         <file>returnfrom.svg</file>
         <file>rewind.svg</file>
         <file>rollback.svg</file>
+        <file>savelast.svg</file>
         <file>saverecord.svg</file>
         <file>scansource.svg</file>
         <file>scheduler.svg</file>
@@ -95,6 +100,7 @@
         <file>shrink.svg</file>
         <file>single.svg</file>
         <file>sql.svg</file>
+        <file>sqlid.svg</file>
         <file>stepinto.svg</file>
         <file>stepover.svg</file>
         <file>stop.svg</file>

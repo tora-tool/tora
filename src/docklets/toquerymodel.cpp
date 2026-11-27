@@ -224,7 +224,7 @@ void toQueryModel::timerEvent(QTimerEvent *e)
 
 QIcon toQueryModel::icon() const
 {
-    return toIcons::icon("connect");
+    return toIcons::icon("querymodel");
 }
 
 

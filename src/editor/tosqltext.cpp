@@ -94,8 +94,6 @@ toSqlText::toSqlText(QWidget *parent, const char *name)
     // Setup QsciScintilla stuff
     // QsciScintilla::setFolding(QsciScintilla::BoxedFoldStyle);
 
-    QsciScintilla::setMarginType(2, TextMarginRightJustified);
-    QsciScintilla::setMarginWidth(2, QString("009"));
 
     m_parserTimer->setInterval(5000);   // every 5s
     m_parserTimer->setSingleShot(true); // repeat only if bg thread responded
@@ -650,31 +648,6 @@ void toSqlText::processed()
 {
     if (!m_haveFocus) // response was received after the focus was lost
         return;
-
-    Style style = OneLine;
-    unsigned lastLine = 0;
-    Q_FOREACH(const toSyntaxAnalyzer::statement &r, m_worker->statements)
-    {
-        // "clear" line numbers before the statement
-        while (lastLine < r.lineFrom)
-        {
-            setMarginText(lastLine++, QString(), Default);
-        }
-
-        // "draw" line numbers for the sql statement
-        for (unsigned int i=r.lineFrom, j=1; i <= r.lineTo; ++i, ++j)
-        {
-            setMarginText(i, QString::number(j), style);
-        }
-        lastLine = r.lineTo + 1;
-        style = style == OneLine ? OneLineAlt : OneLine;
-    }
-
-    // "clear" line numbers after the last statement
-    while (lastLine < lines())
-    {
-        setMarginText(lastLine++, QString(), Default);
-    }
 
     scheduleParsing();
 }

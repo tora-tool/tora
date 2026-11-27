@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "docklets/toviewdirectory.h"
+#include "core/toicons.h"
 #include "tools/toworksheet.h"
 #include "core/tomainwindow.h"
 #include "core/toconfiguration.h"
@@ -78,7 +79,7 @@ toViewDirectory::toViewDirectory(QWidget *parent,
 
 QIcon toViewDirectory::icon() const
 {
-    return style()->standardIcon(QStyle::SP_DirIcon);
+    return toIcons::icon("directory");
 }
 
 

@@ -181,7 +181,7 @@ void toCodeOutline::timerEvent(QTimerEvent *e)
 
 QIcon toCodeOutline::icon() const
 {
-    return toIcons::icon("connect");
+    return toIcons::icon("outline");
 }
 
 

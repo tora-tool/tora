@@ -83,7 +83,7 @@ toViewConnections::toViewConnections(QWidget *parent,
 
 QIcon toViewConnections::icon() const
 {
-    return toIcons::icon("connect");
+    return toIcons::icon("connections");
 }
 
 

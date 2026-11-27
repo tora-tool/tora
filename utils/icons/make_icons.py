@@ -74,6 +74,8 @@ ICONS = {
     'sql':            ('file-search', None, None, None),
     'insertsaved':    ('import', None, None, None),
     'eraselog':       ('eraser', None, None, None),
+    'sqlid':          ('fingerprint', None, None, None),
+    'savelast':       ('save-plus', None, None, None),
     'logging':        ('scroll-text', None, None, None),
     # connections
     'connect':        ('plug', None, GREEN, None),
@@ -137,6 +139,11 @@ ICONS = {
     'delwatch':       ('glasses', 'minus', None, RED),
     'changewatch':    ('glasses', 'pencil', None, None),
     'unittest':       ('test-tube', None, None, None),
+    # docked panels
+    'connections':    ('cable', None, None, None),
+    'outline':        ('list-tree', None, None, None),
+    'querymodel':     ('workflow', None, None, None),
+    'directory':      ('folder-tree', None, None, None),
     # tools
     'toworksheet':    ('file-code', None, None, None),
     'tobrowser':      ('database-search', None, None, None),
