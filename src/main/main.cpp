@@ -328,7 +328,10 @@ int main(int argc, char **argv)
             TLOG(1, toDecorator, __HERE__) << "	Ignored exception." << std::endl;
         }
 
-        if (toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastVersion).toString() != TORAVERSION)
+        // Show the About dialog on the first start of a release. The full version
+        // string changes with every commit, so compare only its release part.
+        const QString release = QString::fromLatin1(TORAVERSION).section('-', 0, 0);
+        if (toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastVersion).toString().section('-', 0, 0) != release)
         {
             toAbout about(NULL, "About " TOAPPNAME, true, 4);
             if (!about.exec())
