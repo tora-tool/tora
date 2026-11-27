@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "editor/tomodeleditor.h"
+#include "core/toicons.h"
 #include "core/toglobalevent.h"
 #include "core/tomainwindow.h"
 #include "core/toqvalue.h"
@@ -47,17 +48,6 @@
 #include <QCheckBox>
 #include <QAction>
 
-#include "icons/commit.xpm"
-#include "icons/copy.xpm"
-#include "icons/wordwrap.xpm"
-#include "icons/cut.xpm"
-#include "icons/fileopen.xpm"
-#include "icons/filesave.xpm"
-#include "icons/forward.xpm"
-#include "icons/next.xpm"
-#include "icons/paste.xpm"
-#include "icons/previous.xpm"
-#include "icons/rewind.xpm"
 
 void toModelEditor::openFile()
 {
@@ -146,19 +136,19 @@ toModelEditor::toModelEditor(QWidget *parent,
 
     if (Editable)
     {
-        Toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(commit_xpm))),
+        Toolbar->addAction(toIcons::icon("commit"),
                            tr("Save changes"),
                            this,
                            SLOT(store(void)));
 
         Toolbar->addSeparator();
 
-        Toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(fileopen_xpm))),
+        Toolbar->addAction(toIcons::icon("fileopen"),
                            tr("Open file"),
                            this,
                            SLOT(openFile()));
 
-        Toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(filesave_xpm))),
+        Toolbar->addAction(toIcons::icon("filesave"),
                            tr("Save file"),
                            this,
                            SLOT(saveFile()));
@@ -166,7 +156,7 @@ toModelEditor::toModelEditor(QWidget *parent,
         Toolbar->addSeparator();
 
         QAction *act =
-            Toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(cut_xpm))),
+            Toolbar->addAction(toIcons::icon("cut"),
                                tr("Cut to clipboard"),
                                Editor,
                                SLOT(cut()));
@@ -179,7 +169,7 @@ toModelEditor::toModelEditor(QWidget *parent,
     }
     else
     {
-        Toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(filesave_xpm))),
+        Toolbar->addAction(toIcons::icon("filesave"),
                            tr("Save changes"),
                            this,
                            SLOT(saveFile(void)));
@@ -187,7 +177,7 @@ toModelEditor::toModelEditor(QWidget *parent,
     }
 
     QAction *act =
-        Toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(copy_xpm))),
+        Toolbar->addAction(toIcons::icon("copy"),
                            tr("Copy to clipboard"),
                            Editor,
                            SLOT(copy()));
@@ -197,7 +187,7 @@ toModelEditor::toModelEditor(QWidget *parent,
             SLOT(setEnabled(bool)));
     act->setEnabled(false);
 
-    QAction * WordWrapAct = new QAction(QIcon(QPixmap(const_cast<const char**>(wordwrap_xpm))),
+    QAction * WordWrapAct = new QAction(toIcons::icon("wordwrap"),
                                         tr("Word Wrap"), Toolbar);
     WordWrapAct->setCheckable(true);
     WordWrapAct->setChecked(true);
@@ -211,7 +201,7 @@ toModelEditor::toModelEditor(QWidget *parent,
 
     if (Editable)
     {
-        Toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(paste_xpm))),
+        Toolbar->addAction(toIcons::icon("paste"),
                            tr("Paste from clipboard"),
                            Editor,
                            SLOT(paste()));
@@ -219,22 +209,22 @@ toModelEditor::toModelEditor(QWidget *parent,
 
     Toolbar->addSeparator();
 
-    Toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(rewind_xpm))),
+    Toolbar->addAction(toIcons::icon("rewind"),
                        tr("First column"),
                        this,
                        SLOT(firstColumn()));
 
-    Toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(previous_xpm))),
+    Toolbar->addAction(toIcons::icon("previous"),
                        tr("Previous column"),
                        this,
                        SLOT(previousColumn()));
 
-    Toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(next_xpm))),
+    Toolbar->addAction(toIcons::icon("next"),
                        tr("Next column"),
                        this,
                        SLOT(nextColumn()));
 
-    Toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(forward_xpm))),
+    Toolbar->addAction(toIcons::icon("forward"),
                        tr("Last column"),
                        this,
                        SLOT(lastColumn()));

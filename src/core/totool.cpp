@@ -37,6 +37,7 @@
 //
 
 #include "core/totool.h"
+#include "core/toicons.h"
 #include "core/tosingletonimpl.h"
 #include "core/utils.h"
 #include "core/tologger.h"
@@ -78,15 +79,14 @@ const int toTool::priority() const
     return Priority;
 }
 
-const char **toTool::pictureXPM(void)
+const char *toTool::iconName(void)
 {
-    return (const char **) NULL;  // compiler warning
+    return NULL;
 }
 
 toTool::toTool(int priority, const char *name)
     : Name(name),
       Priority(priority),
-      ButtonPicture(0),
       toolAction(0)
 {
     Key = QString::asprintf("%05d%s", priority, name);
@@ -96,18 +96,12 @@ toTool::toTool(int priority, const char *name)
 toTool::~toTool()
 {
     ToolsRegistrySing::Instance().erase(ToolsRegistrySing::Instance().find(Key));
-    delete ButtonPicture;
 }
 
-const QPixmap *toTool::toolbarImage()
+QIcon toTool::toolIcon()
 {
-    if (!ButtonPicture)
-    {
-        const char **picture = pictureXPM();
-        if (picture)
-            ButtonPicture = new QPixmap(picture);
-    }
-    return ButtonPicture;
+    const char *name = iconName();
+    return name ? toIcons::icon(QString::fromLatin1(name)) : QIcon();
 }
 
 toToolWidget* toTool::createWindow()
@@ -145,8 +139,7 @@ QAction* toTool::getAction(void)
         return toolAction;
 
     toolAction = new QAction(toMainWindow::lookup());
-    if (toolbarImage())
-        toolAction->setIcon(QIcon(QPixmap(pictureXPM())));
+    toolAction->setIcon(toolIcon());
     if (menuItem())
         toolAction->setText(menuItem());
     if (toolbarTip())
@@ -191,7 +184,7 @@ QToolBar* toToolsRegistry::toolsToolbar(QToolBar *toolbar) const
         {
             toTool *pTool = i.value();
             QAction *toolAct = pTool->getAction();
-            const QPixmap *pixmap = pTool->toolbarImage();
+            const bool pixmap = pTool->iconName() != NULL;
 
             // set the tools for the first run
             if (!cfgTools.contains(i.key()))
@@ -232,7 +225,7 @@ QMenu* toToolsRegistry::toolsMenu(QMenu *menu) const
         {
             toTool *pTool = i.value();
             QAction *toolAct = pTool->getAction();
-            const QPixmap *pixmap = pTool->toolbarImage();
+            const bool pixmap = pTool->iconName() != NULL;
             const char *menuName = pTool->menuItem();
 
             // set the tools for the first run

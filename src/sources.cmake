@@ -74,6 +74,7 @@ set(TORA_HEADERS
   core/tofilemenu.h
   core/toglobalconfiguration.h
   core/toglobalevent.h
+  core/toicons.h
   core/tohelpcontext.h
   core/tolistviewformatter.h
   core/tomainwindow.h
@@ -283,6 +284,7 @@ set(TORA_SOURCES
   core/tofilemenu.cpp
   core/toglobalconfiguration.cpp
   core/toglobalevent.cpp
+  core/toicons.cpp
   core/tohelpcontext.cpp
   core/tohtml.cpp
   core/tolistviewformatter.cpp

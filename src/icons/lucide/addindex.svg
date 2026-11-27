@@ -1,0 +1,15 @@
+<!-- TOra icon "addindex", made from Lucide 1.82.0: table-of-contents and plus. ISC license, see LICENSE.lucide -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(0 6.5) scale(0.73)" stroke="currentColor" stroke-width="2.5">
+  <path d="M16 5H3" />
+  <path d="M16 12H3" />
+  <path d="M16 19H3" />
+  <path d="M21 5h.01" />
+  <path d="M21 12h.01" />
+  <path d="M21 19h.01" />
+</g>
+<g transform="translate(13 0) scale(0.46)" stroke="#27ae60" stroke-width="4.4">
+  <path d="M5 12h14" />
+  <path d="M12 5v14" />
+</g>
+</svg>

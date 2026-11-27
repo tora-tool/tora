@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "docklets/toquerymodel.h"
+#include "core/toicons.h"
 #include <QtCore/QRegularExpression>
 #include "core/utils.h"
 #include "core/tologger.h"
@@ -223,7 +224,7 @@ void toQueryModel::timerEvent(QTimerEvent *e)
 
 QIcon toQueryModel::icon() const
 {
-    return QIcon(":/icons/connect.xpm");
+    return toIcons::icon("connect");
 }
 
 

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/tochangeconnection.h"
+#include "core/toicons.h"
 #include "core/toconnection.h"
 #include "core/toconnectionoptions.h"
 #include "core/toconnectionregistry.h"
@@ -46,10 +47,9 @@
 #include <QtGui/QPixmap>
 #include <QToolBar>
 
-#include "icons/changeconnect.xpm"
 
 toChangeConnection::toChangeConnection(QToolBar *parent, const char *name)
-    : toPopupButton(QPixmap(const_cast<const char**>(changeconnect_xpm)),
+    : toPopupButton(toIcons::icon("changeconnect"),
                     tr("Change the connection of the tool."),
                     tr("Change the connection of the tool."),
                     parent, name)

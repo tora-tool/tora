@@ -326,7 +326,7 @@ namespace Utils
 
     TODock *toAllocDock(const QString &name,
                         const QString &db,
-                        const QPixmap &pix);
+                        const QIcon &icon);
 
     void toAttachDock(TODock *dock, QWidget *container, Qt::DockWidgetArea area);
 

@@ -1,5 +1,6 @@
 
 #include "tools/tosandboxtool.h"
+#include "core/toicons.h"
 #include "core/totool.h"
 #include "core/tochangeconnection.h"
 #include "core/toconnectionregistry.h"
@@ -9,58 +10,12 @@
 #include <QLineEdit>
 #include <QAction>
 
-static const char * execute_xpm[] =
-{
-    "16 16 3 1",
-    " 	c None",
-    ".	c #000000",
-    "+	c #0FFE14",
-    "                ",
-    "                ",
-    "                ",
-    "     .          ",
-    "     ..         ",
-    "     .+.        ",
-    "     .++.       ",
-    "     .+++.      ",
-    "     .+++.      ",
-    "     .++.       ",
-    "     .+.        ",
-    "     ..         ",
-    "     .          ",
-    "                ",
-    "                ",
-    "                "
-};
 
-static const char * tosimplequery_xpm[] =
-{
-    "16 16 3 1",
-    " 	c None",
-    ".	c #000000",
-    "+	c #FFFFFF",
-    "       ......   ",
-    "      ..++++.   ",
-    "     .+.++++.   ",
-    "    .++.++++.   ",
-    "   .....++++.   ",
-    "   .++++++++.   ",
-    "   .++++++++.   ",
-    "   .++++++++.   ",
-    "   .++++++++.   ",
-    "   .++++++++.   ",
-    "   .++++++++.   ",
-    "   .++++++++.   ",
-    "   .++++++++.   ",
-    "   .++++++++.   ",
-    "   .++++++++.   ",
-    "   ..........   "
-};
 
 class toSandboxTool : public toTool
 {
     protected:
-        virtual const char **pictureXPM(void);
+        virtual const char *iconName(void);
     public:
         toSandboxTool() : toTool(10003, "Sandbox")
         { }
@@ -75,9 +30,9 @@ class toSandboxTool : public toTool
         virtual void closeWindow(toConnection &connection) {};
 };
 
-const char **toSandboxTool::pictureXPM(void)
+const char *toSandboxTool::iconName(void)
 {
-    return tosimplequery_xpm;
+    return "toworksheet";
 };
 
 
@@ -95,7 +50,7 @@ toSandbox::toSandbox(/*toTool *tool,*/ QWidget *parent, toConnection &connection
     QToolBar *toolbar = Utils::toAllocBar(this, tr("Simple Query"));
     layout()->addWidget(toolbar);
 
-    QAction *executeAct = new QAction(QPixmap(execute_xpm), tr("Execute_ current statement"), this);
+    QAction *executeAct = new QAction(toIcons::icon("execute"), tr("Execute_ current statement"), this);
     executeAct->setShortcut(QKeySequence::Refresh);
     connect(executeAct, SIGNAL(triggered()), this, SLOT(execute(void)));
 

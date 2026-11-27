@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "widgets/toworkingwidget.h"
+#include "core/toicons.h"
 #include "core/tologger.h"
 
 #include <QPushButton>
@@ -41,7 +42,6 @@
 #include <QtCore/QEvent>
 #include <QtCore/QTimer>
 
-#include "icons/stop.xpm"
 
 toWorkingWidget::toWorkingWidget(QWidget * parent)
     : QWidget(parent)
@@ -65,7 +65,7 @@ toWorkingWidget::toWorkingWidget(QWidget * parent)
     WorkingLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
     hbox->addWidget(WorkingLabel);
 
-    WorkingStop = new QPushButton(QIcon(QPixmap(stop_xpm)), tr("Stop"), HWorking);
+    WorkingStop = new QPushButton(toIcons::icon("stop"), tr("Stop"), HWorking);
     WorkingStop->setAutoFillBackground(true);
     WorkingStop->setBackgroundRole(QPalette::Window);
     WorkingStop->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
@@ -138,7 +138,7 @@ toWorkingWidgetNew::toWorkingWidgetNew(QWidget * parent)
     WorkingLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
     hbox->addWidget(WorkingLabel);
 
-    WorkingStop = new QPushButton(QIcon(QPixmap(stop_xpm)), tr("Stop"), HWorking);
+    WorkingStop = new QPushButton(toIcons::icon("stop"), tr("Stop"), HWorking);
     WorkingStop->setAutoFillBackground(true);
     WorkingStop->setBackgroundRole(QPalette::Window);
     WorkingStop->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);

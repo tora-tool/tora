@@ -364,7 +364,7 @@ class toBrowserTool : public toTool
         Q_OBJECT;
 
     protected:
-        virtual const char **pictureXPM(void);
+        virtual const char *iconName(void);
 
     public:
         toBrowserTool();

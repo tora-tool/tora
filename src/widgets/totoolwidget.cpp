@@ -182,7 +182,7 @@ QAction *toToolWidget::activationAction()
 {
     if (Action == NULL)
     {
-        Action = new QAction(QIcon(QPixmap(Tool.pictureXPM())), windowTitle(), this);
+        Action = new QAction(Tool.toolIcon(), windowTitle(), this);
         Action->setCheckable(true);
     }
     return Action;

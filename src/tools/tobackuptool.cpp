@@ -36,11 +36,10 @@
 #include "tools/tobackup.h"
 #include "core/toconnection.h"
 
-#include "icons/tobackup.xpm"
 
-const char** toBackupTool::pictureXPM(void)
+const char *toBackupTool::iconName(void)
 {
-    return const_cast<const char**>(tobackup_xpm);
+    return "tobackup";
 }
 
 toBackupTool::toBackupTool() : toTool(240, "Backup Manager")

@@ -3,7 +3,7 @@ include(sources.cmake)
 qt_add_executable(tora
   main/main.cpp
   ${TORA_SOURCES} ${TORA_HEADERS} ${TORA_FORMS}
-  tora.qrc icons.qrc)
+  tora.qrc icons.qrc icons/lucide/icons.qrc)
 
 # Generate a C++ lexer from an ANTLR 4 grammar in parsing/grammar and add it to tora
 function(tora_antlr4_lexer name)

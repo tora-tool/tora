@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toworksheetstatistic.h"
+#include "core/toicons.h"
 #include "core/utils.h"
 #include "tools/toanalyze.h"
 #include "core/toconf.h"
@@ -42,11 +43,6 @@
 #include <QToolBar>
 #include <QVBoxLayout>
 
-#include "icons/fileopen.xpm"
-#include "icons/filesave.xpm"
-#include "icons/grid.xpm"
-#include "icons/trash.xpm"
-#include "icons/tree.xpm"
 #include "tobarchart.h"
 #include "toresultview.h"
 
@@ -63,13 +59,13 @@ toWorksheetStatistic::toWorksheetStatistic(QWidget *parent)
     QToolBar *toolbar = Utils::toAllocBar(this, tr("Server Tuning"));
     vlayout->addWidget(toolbar);
 
-    toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(fileopen_xpm))),
+    toolbar->addAction(toIcons::icon("fileopen"),
                        tr("Load statistics from file"),
                        this,
                        SLOT(load(void)));
 
     SaveMenu = new QMenu(toolbar);
-    SaveMenu->setIcon(QPixmap(const_cast<const char**>(filesave_xpm)));
+    SaveMenu->setIcon(toIcons::icon("filesave"));
     SaveMenu->setTitle(tr("Save statistics to file"));
     toolbar->addAction(SaveMenu->menuAction());
     connect(SaveMenu, SIGNAL(aboutToShow()), this, SLOT(displayMenu()));
@@ -78,7 +74,7 @@ toWorksheetStatistic::toWorksheetStatistic(QWidget *parent)
     toolbar->addSeparator();
 
     RemoveMenu = new QMenu(toolbar);
-    RemoveMenu->setIcon(QPixmap(const_cast<const char**>(trash_xpm)));
+    RemoveMenu->setIcon(toIcons::icon("trash"));
     RemoveMenu->setTitle(tr("Remove statistics"));
     toolbar->addAction(RemoveMenu->menuAction());
     connect(RemoveMenu, SIGNAL(aboutToShow()), this, SLOT(displayMenu()));
@@ -91,7 +87,7 @@ toWorksheetStatistic::toWorksheetStatistic(QWidget *parent)
 
     ShowCharts = new QToolButton(toolbar);
     ShowCharts->setCheckable(true);
-    ShowCharts->setIcon(QIcon(QPixmap(const_cast<const char**>(grid_xpm))));
+    ShowCharts->setIcon(toIcons::icon("grid"));
     ShowCharts->setToolTip(tr("Display charts"));
     ShowCharts->setChecked(true);
     connect(ShowCharts, SIGNAL(toggled(bool)), this, SLOT(showCharts(bool)));
@@ -99,7 +95,7 @@ toWorksheetStatistic::toWorksheetStatistic(QWidget *parent)
 
     ShowPlans = new QToolButton(toolbar);
     ShowPlans->setCheckable(true);
-    ShowPlans->setIcon(QIcon(QPixmap(const_cast<const char**>(tree_xpm))));
+    ShowPlans->setIcon(toIcons::icon("tree"));
     ShowPlans->setToolTip(tr("Display execution plans"));
     ShowPlans->setChecked(true);
     connect(ShowPlans, SIGNAL(toggled(bool)), this, SLOT(showPlans(bool)));

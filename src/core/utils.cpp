@@ -515,9 +515,6 @@ namespace Utils
         else
             tool = new QToolBar(parent);
 
-        // Enforce smaller toolbars on mac
-        tool->setIconSize(QSize(16, 16));
-
         tool->setSizePolicy(QSizePolicy(QSizePolicy::Preferred,
                                         QSizePolicy::Fixed));
         tool->setFocusPolicy(Qt::NoFocus);
@@ -526,7 +523,7 @@ namespace Utils
 
     TODock *toAllocDock(const QString &name,
                         const QString &db,
-                        const QPixmap &pix)
+                        const QIcon &icon)
     {
         QString str = name;
         if (!db.isEmpty() && toConfigurationNewSingle::Instance().option(ToConfiguration::Global::IncludeDbCaptionBool).toBool())
@@ -538,8 +535,8 @@ namespace Utils
         dock->setFeatures(QDockWidget::DockWidgetClosable |
                           QDockWidget::DockWidgetMovable |
                           QDockWidget::DockWidgetFloatable);
-        if (!pix.isNull())
-            dock->setWindowIcon(QIcon(pix));
+        if (!icon.isNull())
+            dock->setWindowIcon(icon);
         return dock;
     }
 

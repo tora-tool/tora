@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/tofilemenu.h"
+#include "core/toicons.h"
 #include "core/tosingletonimpl.h"
 #include "core/toconnectionregistry.h"
 #include "core/toconfiguration.h"
@@ -42,17 +43,6 @@
 #include "core/toeditwidget.h"
 #include "ts_log/ts_log_utils.h"
 
-#include "icons/connect.xpm"
-#include "icons/disconnect.xpm"
-#include "icons/fileopen.xpm"
-#include "icons/filesave.xpm"
-#include "icons/print.xpm"
-#include "icons/tora.xpm"
-#include "icons/up.xpm"
-#include "icons/commit.xpm"
-#include "icons/rollback.xpm"
-#include "icons/stop.xpm"
-#include "icons/refresh.xpm"
 
 #include <QApplication>
 #include <QtGui/QClipboard>
@@ -64,19 +54,19 @@ toFileMenu::toFileMenu()
 {
     connect(this, SIGNAL(aboutToShow()), this, SLOT(slotAboutToShow()));
 
-    newConnAct = new QAction(QPixmap(const_cast<const char**>(connect_xpm)), tr("&New Connection..."), this);
+    newConnAct = new QAction(toIcons::icon("connect"), tr("&New Connection..."), this);
     newConnAct->setShortcut(Qt::CTRL | Qt::Key_G);
     newConnAct->setToolTip(tr("Create a new connection"));
 
-    closeConnAct = new QAction(QPixmap(const_cast<const char**>(disconnect_xpm)), tr("&Close Connection"), this);
+    closeConnAct = new QAction(toIcons::icon("disconnect"), tr("&Close Connection"), this);
     closeConnAct->setToolTip(tr("Disconnect"));
 
-    commitAct = new QAction(QPixmap(const_cast<const char**>(commit_xpm)), tr("&Commit Connection"), this);
+    commitAct = new QAction(toIcons::icon("commit"), tr("&Commit Connection"), this);
     commitAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_C);
     commitAct->setToolTip(tr("Commit transaction"));
     commitAct->setDisabled(true);
 
-    rollbackAct = new QAction(QPixmap(const_cast<const char**>(rollback_xpm)), tr("&Rollback Connection"), this);
+    rollbackAct = new QAction(toIcons::icon("rollback"), tr("&Rollback Connection"), this);
     rollbackAct->setShortcut(Qt::CTRL | Qt::Key_Less);
     rollbackAct->setToolTip(tr("Rollback transaction"));
     rollbackAct->setDisabled(true);
@@ -84,23 +74,23 @@ toFileMenu::toFileMenu()
     currentAct = new QAction(tr("&Current Connection"), this);
     currentAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_U);
 
-    stopAct = new QAction(QPixmap(const_cast<const char**>(stop_xpm)), tr("Stop All Queries"), this);
+    stopAct = new QAction(toIcons::icon("stop"), tr("Stop All Queries"), this);
     stopAct->setShortcut(Qt::CTRL | Qt::Key_J);
 
-    refreshAct = new QAction(QPixmap(const_cast<const char**>(refresh_xpm)), tr("Reread Object Cache"), this);
+    refreshAct = new QAction(toIcons::icon("refresh"), tr("Reread Object Cache"), this);
 
-    openAct = new QAction(QPixmap(const_cast<const char**>(fileopen_xpm)), tr("&Open File..."), this);
+    openAct = new QAction(toIcons::icon("fileopen"), tr("&Open File..."), this);
     openAct->setShortcut(QKeySequence::Open);
 
-    saveAct = new QAction(QPixmap(const_cast<const char**>(filesave_xpm)), tr("&Save File..."), this);
+    saveAct = new QAction(toIcons::icon("filesave"), tr("&Save File..."), this);
     saveAct->setShortcut(QKeySequence::Save);
 
     saveAsAct = new QAction(tr("Save &As..."), this);
     saveAsAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_W);
 
 #ifdef TORA3_SESSION
-    openSessionAct = new QAction(QPixmap(const_cast<const char**>(fileopen_xpm)), tr("Open Session..."), this);
-    saveSessionAct = new QAction(QPixmap(const_cast<const char**>(filesave_xpm)), tr("Save Session..."), this);
+    openSessionAct = new QAction(toIcons::icon("fileopen"), tr("Open Session..."), this);
+    saveSessionAct = new QAction(toIcons::icon("filesave"), tr("Save Session..."), this);
     restoreSessionAct = new QAction(tr("Restore Last Session"), this);
     closeSessionAct = new QAction(tr("Close Session"), this);
 #endif

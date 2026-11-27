@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "main/tomain.h"
+#include "core/toicons.h"
 #include "core/tosingletonimpl.h"
 #include "main/topreferences.h"
 #include "widgets/tobackgroundlabel.h"
@@ -61,7 +62,6 @@
 #include "widgets/tosearch.h"
 
 #include "icons/tora.xpm"
-#include "icons/up.xpm"
 
 #include <QComboBox>
 #include <QStatusBar>
@@ -376,7 +376,7 @@ void toMain::createStatusbar()
     ColumnLabel->setMinimumWidth(60);
 
     QToolButton *dispStatus = new toPopupButton(statusBar(), "dispStatus");
-    dispStatus->setIcon(QPixmap(const_cast<const char**>(up_xpm)));
+    dispStatus->setIcon(toIcons::icon("up"));
     statusBar()->addPermanentWidget(dispStatus, 0);
     statusMenu = new QMenu(dispStatus);
     dispStatus->setMenu(statusMenu);
@@ -1083,9 +1083,7 @@ void toMain::importData(std::map<QString, QString> &data, const QString &prefix)
             if (pTool)
             {
                 QWidget *widget = pTool->toolWindow(workspace(), *((*j).second));
-                const QPixmap *icon = pTool->toolbarImage();
-                if (icon)
-                    widget->setWindowIcon(*icon);
+                widget->setWindowIcon(pTool->toolIcon());
                 widget->show();
                 if (widget)
                 {

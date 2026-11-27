@@ -34,7 +34,6 @@
 
 #include "widgets/tosplash.h"
 
-#include "icons/largelogo.xpm"
 
 #include <QApplication>
 #include <QtGui/QPixmap>

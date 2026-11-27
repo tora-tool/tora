@@ -1,0 +1,12 @@
+<!-- TOra icon "addrollback", made from Lucide 1.82.0: undo-dot and plus. ISC license, see LICENSE.lucide -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(0 6.5) scale(0.73)" stroke="currentColor" stroke-width="2.5">
+  <path d="M21 17a9 9 0 0 0-15-6.7L3 13" />
+  <path d="M3 7v6h6" />
+  <circle cx="12" cy="17" r="1" />
+</g>
+<g transform="translate(13 0) scale(0.46)" stroke="#27ae60" stroke-width="4.4">
+  <path d="M5 12h14" />
+  <path d="M12 5v14" />
+</g>
+</svg>

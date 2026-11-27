@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toanalyze.h"
+#include "core/toicons.h"
 #include "core/utils.h"
 #include "core/totool.h"
 #include "editor/tomemoeditor.h"
@@ -46,11 +47,6 @@
 #include <QVBoxLayout>
 #include <QPlainTextEdit>
 
-#include "icons/execute.xpm"
-#include "icons/refresh.xpm"
-#include "icons/sql.xpm"
-#include "icons/stop.xpm"
-#include "icons/toanalyze.xpm"
 
 #include "connection/tooracleconfiguration.h"
 #include "toresultplan.h"
@@ -58,9 +54,9 @@
 
 class toAnalyzeTool : public toTool
 {
-        const char **pictureXPM(void) override
+        const char *iconName(void) override
         {
-            return const_cast<const char**>(toanalyze_xpm);
+            return "toanalyze";
         }
     public:
         toAnalyzeTool()
@@ -205,7 +201,7 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
     QToolBar *toolbar = Utils::toAllocBar(container, tr("Statistics Manager"));
     box->addWidget(toolbar);
 
-    toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(refresh_xpm))),
+    toolbar->addAction(toIcons::icon("refresh"),
                        tr("Refresh"),
                        this,
                        SLOT(slotRefresh()));
@@ -319,12 +315,12 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
 
     toolbar->addSeparator();
 
-    toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(execute_xpm))),
+    toolbar->addAction(toIcons::icon("execute"),
                        tr("Start analyzing"),
                        this,
                        SLOT(slotExecute()));
 
-    toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(sql_xpm))),
+    toolbar->addAction(toIcons::icon("sql"),
                        tr("Display SQL"),
                        this,
                        SLOT(slotDisplaySQL()));
@@ -336,7 +332,7 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
                                        QSizePolicy::Minimum));
 
     Stop = new QToolButton(this);
-    Stop->setIcon(QIcon(QPixmap(stop_xpm)));
+    Stop->setIcon(toIcons::icon("stop"));
     Stop->setText(tr("Stop current run"));
     Stop->setEnabled(false);
     connect(Stop, SIGNAL(triggered(QAction *)), this, SLOT(slotStop()));
@@ -385,7 +381,7 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
                 this,
                 SLOT(slotSelectPlan()));
 
-        toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(refresh_xpm))),
+        toolbar->addAction(toIcons::icon("refresh"),
                            tr("Refresh"),
                            Plans,
                            SLOT(slotRefresh()));
@@ -715,13 +711,13 @@ void toAnalyze::slotDisplayMenu(QMenu *menu)
 
     QAction *action;
 
-    action = new QAction(QIcon(QPixmap(const_cast<const char**>(sql_xpm))),
+    action = new QAction(toIcons::icon("sql"),
                          tr("Display SQL"),
                          menu);
     connect(action, SIGNAL(triggered()), this, SLOT(slotDisplaySQL()));
     menu->insertAction(before, action);
 
-    action = new QAction(QIcon(QPixmap(const_cast<const char**>(execute_xpm))),
+    action = new QAction(toIcons::icon("execute"),
                          tr("Execute"),
                          menu);
     connect(action, SIGNAL(triggered()), this, SLOT(slotExecute()));

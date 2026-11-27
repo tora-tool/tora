@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "templates/tosqledit.h"
+#include "core/toicons.h"
 #include "core/utils.h"
 #include "core/totool.h"
 #include "core/toconnection.h"
@@ -64,13 +65,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 
-#include "icons/add.xpm"
-#include "icons/commit.xpm"
-#include "icons/fileopen.xpm"
-#include "icons/filesave.xpm"
-#include "icons/tosqledit.xpm"
 
-#include "icons/trash.xpm"
 
 class toSQLEditTool : public toTool
 {
@@ -94,14 +89,14 @@ class toSQLEditTool : public toTool
             }
 
             Window = new toSQLEdit(parent, connection);
-            Window->setWindowIcon(QPixmap(const_cast<const char**>(tosqledit_xpm)));
+            Window->setWindowIcon(toIcons::icon("tosqledit"));
             return Window;
         }
 
         virtual void customSetup()
         {
             toEditMenuSingle::Instance().addAction(
-                QIcon(QPixmap(tosqledit_xpm)),
+                toIcons::icon("tosqledit"),
                 qApp->translate("toSQLEditTool", "&Edit SQL..."),
                 this,
                 SLOT(createWindow()));
@@ -169,29 +164,29 @@ toSQLEdit::toSQLEdit(QWidget *main, toConnection &connection)
     QToolBar *toolbar = Utils::toAllocBar(this, tr("SQL editor"));
     layout()->addWidget(toolbar);
 
-    toolbar->addAction(QIcon(QPixmap(fileopen_xpm)),
+    toolbar->addAction(toIcons::icon("fileopen"),
                        tr("Load SQL dictionary file"),
                        this,
                        SLOT(loadSQL()));
-    toolbar->addAction(QIcon(QPixmap(filesave_xpm)),
+    toolbar->addAction(toIcons::icon("filesave"),
                        tr("Save modified SQL to dictionary file"),
                        this,
                        SLOT(saveSQL()));
     toolbar->addSeparator();
 
     CommitButton = toolbar->addAction(
-                       QIcon(QPixmap(commit_xpm)),
+                       toIcons::icon("commit"),
                        tr("Save this entry in the dictionary"),
                        this,
                        SLOT(commitChanges()));
 
     TrashButton = toolbar->addAction(
-                      QIcon(QPixmap(trash_xpm)),
+                      toIcons::icon("trash"),
                       tr("Delete this version from the SQL dictionary"),
                       this,
                       SLOT(deleteVersion()));
 
-    toolbar->addAction(QIcon(QPixmap(add_xpm)),
+    toolbar->addAction(toIcons::icon("add"),
                        tr("Start new SQL definition"),
                        this,
                        SLOT(newSQL()));

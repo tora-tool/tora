@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toinvalid.h"
+#include "core/toicons.h"
 #include "core/utils.h"
 #include "core/tologger.h"
 #include "core/tochangeconnection.h"
@@ -55,9 +56,6 @@
 #include <QtGui/QPixmap>
 #include <QProgressDialog>
 
-#include "icons/refresh.xpm"
-#include "icons/toinvalid.xpm"
-#include "icons/compile.xpm"
 #include "toresultcode.h"
 #include "toresulttableview.h"
 #include "toresultview.h"
@@ -106,9 +104,9 @@ class toInvalidTool : public toTool
         virtual void closeWindow(toConnection &connection) {};
 
     private:
-        virtual const char **pictureXPM(void)
+        virtual const char *iconName(void)
         {
-            return const_cast<const char**>(toinvalid_xpm);
+            return "toinvalid";
         }
 };
 
@@ -125,13 +123,13 @@ toInvalid::toInvalid(QWidget *main, toConnection &connection)
 
     QAction *refreshAct =
         toolbar->addAction(
-            QIcon(QPixmap(const_cast<const char**>(refresh_xpm))),
+            toIcons::icon("refresh"),
             tr("Refresh list"),
             this,
             SLOT(refresh()));
     refreshAct->setShortcut(QKeySequence::Refresh);
 
-    toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(compile_xpm))),
+    toolbar->addAction(toIcons::icon("compile"),
                        tr("Recompile all invalid"),
                        this,
                        SLOT(recompileSelected()));

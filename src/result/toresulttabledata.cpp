@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "result/toresulttabledata.h"
+#include "core/toicons.h"
 #include "core/utils.h"
 #include "core/toconnection.h"
 #include "core/toconnectionsub.h"
@@ -49,19 +50,6 @@
 
 #include "result/toresultdatasingle.h"
 #include "tools/toresulttableviewedit.h"
-#include "icons/refresh.xpm"
-#include "icons/addrecord.xpm"
-#include "icons/canceledit.xpm"
-#include "icons/duplicaterecord.xpm"
-#include "icons/filter.xpm"
-#include "icons/forward.xpm"
-#include "icons/next.xpm"
-#include "icons/nofilter.xpm"
-#include "icons/previous.xpm"
-#include "icons/rewind.xpm"
-#include "icons/filesave.xpm"
-#include "icons/single.xpm"
-#include "icons/trash.xpm"
 
 toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags f)
     : QWidget(parent, f)
@@ -85,68 +73,68 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     singleRecordForm(false);
 
     filterAct = toolbar->addAction(
-                    QIcon(QPixmap(const_cast<const char**>(filter_xpm))),
+                    toIcons::icon("filter"),
                     tr("Define filter for editor"));
     filterAct->setCheckable(true);
     connect(filterAct, SIGNAL(triggered(bool)), this, SLOT(changeFilter(bool)));
 
     removeAct = toolbar->addAction(
-                    QIcon(QPixmap(const_cast<const char**>(nofilter_xpm))),
+                    toIcons::icon("nofilter"),
                     tr("Remove filters"));
     connect(removeAct, SIGNAL(triggered(bool)), this, SLOT(removeFilter(bool)));
 
     toolbar->addSeparator();
 
     saveAct = toolbar->addAction(
-                  QIcon(QPixmap(const_cast<const char**>(filesave_xpm))),
+                  toIcons::icon("filesave"),
                   tr("Save changes"));
     connect(saveAct, SIGNAL(triggered()), this, SLOT(save()));
     saveAct->setDisabled(true);
 
     addAct = toolbar->addAction(
-                 QIcon(QPixmap(const_cast<const char**>(addrecord_xpm))),
+                 toIcons::icon("addrecord"),
                  tr("Add a new record"));
     connect(addAct, SIGNAL(triggered()), Edit, SLOT(addRecord()));
 
     duplicateAct = toolbar->addAction(
-                       QIcon(QPixmap(const_cast<const char**>(duplicaterecord_xpm))),
+                       toIcons::icon("duplicaterecord"),
                        tr("Duplicate an existing record"));
     connect(duplicateAct, SIGNAL(triggered()), Edit, SLOT(duplicateRecord()));
 
     deleteAct = toolbar->addAction(
-                    QIcon(QPixmap(const_cast<const char**>(trash_xpm))),
+                    toIcons::icon("trash"),
                     tr("Delete current record from table"));
     connect(deleteAct, SIGNAL(triggered()), Edit, SLOT(deleteRecord()));
 
     toolbar->addSeparator();
 
     refreshAct = toolbar->addAction(
-                     QIcon(QPixmap(const_cast<const char**>(refresh_xpm))),
+                     toIcons::icon("refresh"),
                      tr("Refresh data"));
     connect(refreshAct, SIGNAL(triggered()), this, SLOT(refreshWarn()));
 
     toolbar->addSeparator();
 
     firstAct = toolbar->addAction(
-                   QIcon(QPixmap(const_cast<const char**>(rewind_xpm))),
+                   toIcons::icon("rewind"),
                    tr("Go to first row"));
 
     previousAct = toolbar->addAction(
-                      QIcon(QPixmap(const_cast<const char**>(previous_xpm))),
+                      toIcons::icon("previous"),
                       tr("Go to previous row"));
 
     nextAct = toolbar->addAction(
-                  QIcon(QPixmap(const_cast<const char**>(next_xpm))),
+                  toIcons::icon("next"),
                   tr("Go to next row"));
 
     lastAct = toolbar->addAction(
-                  QIcon(QPixmap(const_cast<const char**>(forward_xpm))),
+                  toIcons::icon("forward"),
                   tr("Go to last row"));
 
     toolbar->addSeparator();
 
     singleAct = toolbar->addAction(
-                    QIcon(QPixmap(const_cast<const char**>(single_xpm))),
+                    toIcons::icon("single"),
                     tr("Toggle between table or single record editing"));
     singleAct->setCheckable(true);
     connect(singleAct, SIGNAL(toggled(bool)), this, SLOT(singleRecordForm(bool)));

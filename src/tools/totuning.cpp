@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/totuning.h"
+#include "core/toicons.h"
 #include "tools/totuningcharts.h"
 #include "tools/totuningoverview.h"
 #include "tools/totuningfileio.h"
@@ -73,9 +74,6 @@
 #include <QGridLayout>
 #include <QtCore/QString>
 
-#include "icons/refresh.xpm"
-#include "icons/totuning.xpm"
-#include "icons/compile.xpm"
 
 #define CONF_OVERVIEW "Overview"
 #define CONF_CHART    "Charts"
@@ -164,9 +162,9 @@ public:
 class toTuningTool : public toTool
 {
 protected:
-    const char **pictureXPM(void) override
+    const char *iconName(void) override
     {
-        return const_cast<const char**>(totuning_xpm);
+        return "totuning";
     }
 public:
     toTuningTool()
@@ -705,7 +703,7 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
     layout()->addWidget(toolbar);
 
     refreshAct = toolbar->addAction(
-                     QIcon(QPixmap(const_cast<const char**>(refresh_xpm))),
+                     toIcons::icon("refresh"),
                      tr("Refresh"),
                      this,
                      SLOT(refresh()));
@@ -727,7 +725,7 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
     toolbar->addSeparator();
 
     tabMenu = new QMenu(toolbar);
-    tabMenu->setIcon(QIcon(QPixmap(const_cast<const char**>(compile_xpm))));
+    tabMenu->setIcon(toIcons::icon("compile"));
     tabMenu->setTitle(tr("Enable and disable tuning tabs"));
     toolbar->addAction(tabMenu->menuAction());
 

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tobackup.h"
+#include "core/toicons.h"
 #include "core/utils.h"
 #include "core/tologger.h"
 #include "core/tochangeconnection.h"
@@ -44,7 +45,6 @@
 #include <QToolBar>
 #include <QVBoxLayout>
 
-#include "icons/refresh.xpm"
 #include "toresulttableview.h"
 
 
@@ -323,7 +323,7 @@ toBackup::toBackup(toTool* tool, QWidget *main, toConnection &connection)
     QToolBar *toolbar = Utils::toAllocBar(this, tr("Backup Manager"));
     layout()->addWidget(toolbar);
 
-    updateAct = new QAction(QPixmap(const_cast<const char**>(refresh_xpm)),
+    updateAct = new QAction(toIcons::icon("refresh"),
                             tr("Update"), this);
     updateAct->setShortcut(QKeySequence::Refresh);
     connect(updateAct, SIGNAL(triggered()), this, SLOT(refresh(void)));

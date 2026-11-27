@@ -1,0 +1,179 @@
+
+/* BEGIN_COMMON_COPYRIGHT_HEADER
+ *
+ * TOra - An Oracle Toolkit for DBA's and developers
+ *
+ * Shared/mixed copyright is held throughout files in this product
+ *
+ * Portions Copyright (C) 2000-2001 Underscore AB
+ * Portions Copyright (C) 2003-2005 Quest Software, Inc.
+ * Portions Copyright (C) 2004-2013 Numerous Other Contributors
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation;  only version 2 of
+ * the License is valid for this program.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program as the file COPYING.txt; if not, please see
+ * http://www.gnu.org/licenses/old-licenses/gpl-2.0.txt.
+ *
+ *      As a special exception, you have permission to link this program
+ *      with the Oracle Client libraries and distribute executables, as long
+ *      as you follow the requirements of the GNU GPL in regard to all of the
+ *      software in the executable aside from Oracle client libraries.
+ *
+ * All trademarks belong to their respective owners.
+ *
+ * END_COMMON_COPYRIGHT_HEADER */
+
+
+#include "core/toicons.h"
+
+#include <QtCore/QBuffer>
+#include <QtCore/QFile>
+#include <QtCore/QHash>
+#include <QtGui/QGuiApplication>
+#include <QtGui/QIconEngine>
+#include <QtGui/QImageReader>
+#include <QtGui/QPainter>
+#include <QtGui/QPalette>
+#include <QtGui/QPixmapCache>
+
+namespace
+{
+    /** Draws an SVG icon at any size, in the colors of the current palette.
+     *
+     *  The SVG is rendered through Qt's image format plugin for SVG, which
+     *  belongs to the Qt SVG module but needs nothing of it at build time.
+     */
+    class toIconEngine : public QIconEngine
+    {
+        public:
+            explicit toIconEngine(const QString &name)
+                : m_name(name)
+            {
+                QFile file(QString::fromLatin1(":/icons/%1.svg").arg(name));
+                if (file.open(QIODevice::ReadOnly))
+                    m_svg = file.readAll();
+                else
+                    qWarning("toIcons: there is no icon named \"%s\"", qPrintable(name));
+            }
+
+            void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State state) override
+            {
+                const qreal scale = painter->device() ? painter->device()->devicePixelRatioF() : 1.0;
+                painter->drawPixmap(rect, scaledPixmap(rect.size(), mode, state, scale));
+            }
+
+            QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override
+            {
+                return scaledPixmap(size, mode, state, 1.0);
+            }
+
+            QPixmap scaledPixmap(const QSize &size, QIcon::Mode mode, QIcon::State, qreal scale) override
+            {
+                if (m_svg.isEmpty() || size.isEmpty())
+                    return QPixmap();
+
+                const QPalette palette = QGuiApplication::palette();
+                QColor color = palette.color(QPalette::Active, QPalette::WindowText);
+                if (mode == QIcon::Disabled)
+                    color = palette.color(QPalette::Disabled, QPalette::WindowText);
+                else if (mode == QIcon::Selected)
+                    color = palette.color(QPalette::Active, QPalette::HighlightedText);
+
+                // The icons are square
+                const int extent = qRound(qMin(size.width(), size.height()) * scale);
+                const QString key = QString::fromLatin1("toIcons/%1/%2/%3/%4")
+                                    .arg(m_name).arg(extent).arg(int(mode)).arg(color.name(QColor::HexArgb));
+                QPixmap pixmap;
+                if (QPixmapCache::find(key, &pixmap))
+                {
+                    pixmap.setDevicePixelRatio(scale);
+                    return pixmap;
+                }
+
+                QByteArray svg = m_svg;
+                svg.replace("currentColor", color.name().toLatin1());
+                QBuffer buffer(&svg);
+                buffer.open(QIODevice::ReadOnly);
+                QImageReader reader(&buffer, "svg");
+                reader.setScaledSize(QSize(extent, extent));
+                QImage image = reader.read();
+                if (image.isNull())
+                {
+                    static bool warned = false;
+                    if (!warned)
+                        qWarning("toIcons: cannot draw SVG icons (%s). Is the Qt SVG image plugin installed?",
+                                 qPrintable(reader.errorString()));
+                    warned = true;
+                    return QPixmap();
+                }
+
+                if (mode == QIcon::Disabled)
+                {
+                    // Also fade the fixed colors
+                    QImage faded(image.size(), QImage::Format_ARGB32_Premultiplied);
+                    faded.fill(Qt::transparent);
+                    QPainter painter(&faded);
+                    painter.setOpacity(0.5);
+                    painter.drawImage(0, 0, image);
+                    painter.end();
+                    image = faded;
+                }
+
+                pixmap = QPixmap::fromImage(image);
+                QPixmapCache::insert(key, pixmap);
+                pixmap.setDevicePixelRatio(scale);
+                return pixmap;
+            }
+
+            QSize actualSize(const QSize &size, QIcon::Mode, QIcon::State) override
+            {
+                const int extent = qMin(size.width(), size.height());
+                return QSize(extent, extent);
+            }
+
+            QIconEngine* clone() const override
+            {
+                return new toIconEngine(*this);
+            }
+
+            QString key() const override
+            {
+                return QString::fromLatin1("toIconEngine");
+            }
+
+            bool isNull() override
+            {
+                return m_svg.isEmpty();
+            }
+
+        private:
+            QString m_name;
+            QByteArray m_svg;
+    };
+}
+
+QIcon toIcons::icon(const QString &name)
+{
+    // QIcon is shared, so every user of a name gets the same engine
+    static QHash<QString, QIcon> icons;
+    auto found = icons.constFind(name);
+    if (found != icons.constEnd())
+        return *found;
+    QIcon icon(new toIconEngine(name));
+    icons.insert(name, icon);
+    return icon;
+}
+
+QPixmap toIcons::pixmap(const QString &name, int extent)
+{
+    return icon(name).pixmap(QSize(extent, extent));
+}

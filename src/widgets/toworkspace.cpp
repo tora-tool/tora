@@ -94,9 +94,7 @@ void toWorkSpace::addToolWidget(toToolWidget *toolWidget)
     i.TabBarIndex = m_tabBar->insertTab(m_tabBar->count(), toolWidget->windowTitle()); // note this emits currentIndexChanged
     m_toolsRegistry.insert(toolWidget, i);
 
-    const QPixmap *image = toolWidget->tool().toolbarImage();
-    if (image)
-        m_tabBar->setTabIcon(i.TabBarIndex, *image);
+    m_tabBar->setTabIcon(i.TabBarIndex, toolWidget->tool().toolIcon());
 
     // associate the tab with some useful QVariant data
     QVariant data = QVariant::fromValue(static_cast<QWidget*>(toolWidget));

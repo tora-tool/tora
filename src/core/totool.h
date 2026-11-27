@@ -38,6 +38,7 @@
 
 #include "core/tosingleton.h"
 
+#include <QtGui/QIcon>
 #include <QtCore/QMap>
 #include <QtCore/QObject>
 #include <QtCore/QString>
@@ -208,22 +209,20 @@ class toTool : public QObject
         virtual toToolWidget *toolWindow(QWidget *parent, toConnection &connection) = 0;
 
         /**
-         * Get the image to display in the toolbar.
-         *
-         * @return Pointer to image in toolbar or NULL if no image should be displayed.
+         * The icon of this tool, for the toolbar, menus and its windows.
+         * A null icon if the tool has none.
          */
-        virtual const QPixmap *toolbarImage();
+        QIcon toolIcon();
 
         /**
-         * Should return the xpm used to create the @ref ButtonPicture.
+         * Should return the name of the tool's icon, see @ref toIcons, or NULL.
          */
-        virtual const char **pictureXPM(void);
+        virtual const char *iconName(void);
 
     private:
         QString Name;            // Name of the tool.
         QString Key;             // Key of the tool, this is used for sorting.
         int Priority;            //Priority, used to determine in which order the tools should be listed.
-        QPixmap *ButtonPicture;  // Contain the pixmap of this tool if any. Used for the toolbar and menu entries
         QAction *toolAction;     // For inserting into menus and toolbars
 };
 

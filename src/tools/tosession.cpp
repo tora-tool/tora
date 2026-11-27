@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tosession.h"
+#include "core/toicons.h"
 #include <QtCore/QRegularExpression>
 #include "core/toconfiguration.h"
 #include "core/utils.h"
@@ -57,13 +58,6 @@
 #include <QSplitter>
 #include <QToolBar>
 
-#include "icons/add.xpm"
-#include "icons/clock.xpm"
-#include "icons/kill.xpm"
-#include "icons/minus.xpm"
-#include "icons/noclock.xpm"
-#include "icons/refresh.xpm"
-#include "icons/tosession.xpm"
 
 #include "tools/toresultbar.h"
 #include "tools/toresultstats.h"
@@ -71,8 +65,7 @@
 
 #include "result/toresultlock.h"
 
-// #include "icons/filter.xpm"
-
+// 
 #include "editor/tosyntaxanalyzernl.h"
 
 using namespace ToConfiguration;
@@ -108,9 +101,9 @@ QVariant ToConfiguration::Session::defaultValue(int option) const
 class toSessionTool : public toTool
 {
     protected:
-        const char **pictureXPM(void) override
+        const char *iconName(void) override
         {
-            return const_cast<const char**>(tosession_xpm);
+            return "tosession";
         }
     public:
         toSessionTool() : toTool(210, "Sessions")
@@ -472,7 +465,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
 
     refreshAct =
         toolbar->addAction(
-            QIcon(QPixmap(const_cast<const char**>(refresh_xpm))),
+            toIcons::icon("refresh"),
             tr("Update sessionlist(F5)\nRefresh Detail(R)"),
             this,
             SLOT(slotRefresh(void)));
@@ -497,15 +490,15 @@ toSession::toSession(QWidget *main, toConnection &connection)
 
         toolbar->addSeparator();
 
-        enableTimedAct = toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(clock_xpm))), tr("Enable timed statistics"));
+        enableTimedAct = toolbar->addAction(toIcons::icon("clock"), tr("Enable timed statistics"));
         QObject::connect(enableTimedAct, &QAction::triggered, this, [this]{ enableStatistics(true); });
 
-        disableTimedAct = toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(noclock_xpm))), tr("Disable timed statistics"));
+        disableTimedAct = toolbar->addAction(toIcons::icon("noclock"), tr("Disable timed statistics"));
         connect(disableTimedAct, &QAction::triggered, this, [this]{ enableStatistics(false); });
 
         toolbar->addSeparator();
 
-        disconnectAct =  toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(kill_xpm))), tr("Disconnect selected session"));
+        disconnectAct =  toolbar->addAction(toIcons::icon("kill"), tr("Disconnect selected session"));
         connect(disconnectAct, &QAction::triggered, this, [this]{ slotDisconnectSession(); } );
 
         toolbar->addSeparator();
@@ -515,7 +508,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
         enableTimedAct  = NULL;
         disableTimedAct = NULL;
 
-        disconnectAct =  toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(kill_xpm))), tr("Cancel selected backend"));
+        disconnectAct =  toolbar->addAction(toIcons::icon("kill"), tr("Cancel selected backend"));
         connect(disconnectAct, &QAction::triggered, this, [this]{ slotCancelBackend(); } );
     }
 
@@ -528,10 +521,10 @@ toSession::toSession(QWidget *main, toConnection &connection)
 
     toolbar->addSeparator();
 #if 0
-    auto selectAll = toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(add_xpm))), tr("Select all sessions"));
+    auto selectAll = toolbar->addAction(toIcons::icon("add"), tr("Select all sessions"));
     connect(selectAll, &QAction::triggered, this, [this]{ slotSelectAll(); } );
 
-    auto deselectAll = toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(minus_xpm))), tr("Deselect all sessions"));
+    auto deselectAll = toolbar->addAction(toIcons::icon("minus"), tr("Deselect all sessions"));
     connect(selectAll, &QAction::triggered, this, [this]{ slotSelectNone(); } );
 #endif
 

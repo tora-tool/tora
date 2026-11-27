@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tounittest.h"
+#include "core/toicons.h"
 #include "core/utils.h"
 #include "core/totool.h"
 #include "core/tologger.h"
@@ -44,8 +45,6 @@
 #include "core/toeventquery.h"
 #include "editor/tosqltext.h"
 
-#include "icons/unittest.xpm"
-#include "icons/refresh.xpm"
 
 #include <QtCore/QSettings>
 #include <QSplitter>
@@ -101,9 +100,9 @@ static toSQL SQLListPackage("toUnitTest:ListPackageMethods",
 class toUnitTestTool : public toTool
 {
     protected:
-        virtual const char **pictureXPM(void)
+        virtual const char *iconName(void)
         {
-            return const_cast<const char**>(unittest_xpm);
+            return "unittest";
         }
     public:
         toUnitTestTool()
@@ -143,7 +142,7 @@ toUnitTest::toUnitTest(QWidget * parent, toConnection &connection)
     layout()->addWidget(toolbar);
 
     QAction *refreshAct =
-        toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(refresh_xpm))),
+        toolbar->addAction(toIcons::icon("refresh"),
                            tr("Refresh list"),
                            this, SLOT(slotRefreshCodeList()));
     refreshAct->setShortcut(QKeySequence::Refresh);

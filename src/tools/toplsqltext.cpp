@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toplsqltext.h"
+#include "core/toicons.h"
 #include "tools/toplsqleditor.h"
 #include "core/utils.h"
 #include "core/tologger.h"
@@ -56,15 +57,6 @@
 #include <QSplitter>
 #include <QToolButton>
 
-#include "icons/close.xpm"
-#include "icons/compile.xpm"
-#include "icons/compilewarning.xpm"
-#include "icons/refresh.xpm"
-#include "icons/toworksheet.xpm"
-#include "icons/nextbug.xpm"
-#include "icons/prevbug.xpm"
-#include "icons/checkcode.xpm"
-#include "icons/describe.xpm"
 #include "todescribe.h"
 #include "toresultview.h"
 
@@ -72,9 +64,9 @@ class toPLSQLTool : public toTool
 {
         std::map<toConnection *, QWidget *> Windows;
 
-        virtual const char **pictureXPM(void)
+        virtual const char *iconName(void)
         {
-            return const_cast<const char**>(compile_xpm);
+            return "compile";
         }
     public:
         toPLSQLTool()
@@ -167,7 +159,7 @@ bool toPLSQL::viewSource(const QString &schema, const QString &name, const QStri
             //TODO
 //            if (editor->editor()->hasErrors())
 //                Editors->setTabIcon(Editors->indexOf(editor),
-//                                    QIcon(QPixmap(const_cast<const char**>(nextbug_xpm))));
+//                                    toIcons::icon("nextbug"));
 //            else
 //                Editors->setTabIcon(Editors->indexOf(editor), QIcon());
         }
@@ -251,7 +243,7 @@ toPLSQL::toPLSQL(QWidget *main, toConnection &connection)
     Editors->setTabPosition(QTabWidget::North);
 
     QToolButton *closeButton = new toPopupButton(Editors);
-    closeButton->setIcon(QPixmap(const_cast<const char**>(close_xpm)));
+    closeButton->setIcon(toIcons::icon("close"));
     closeButton->setFixedSize(20, 18);
     // HACK: disable closing the editor tabs with the global shortcut.
     // it raises: "QAction::eventFilter: Ambiguous shortcut overload: Ctrl+W"
@@ -278,7 +270,7 @@ toPLSQL::toPLSQL(QWidget *main, toConnection &connection)
 
 void toPLSQL::createActions(void)
 {
-    refreshAct = new QAction(QIcon(QPixmap(const_cast<const char**>(refresh_xpm))),
+    refreshAct = new QAction(toIcons::icon("refresh"),
                              tr("Refresh"),
                              this);
     connect(refreshAct,
@@ -288,13 +280,13 @@ void toPLSQL::createActions(void)
             Qt::QueuedConnection);
     refreshAct->setShortcut(QKeySequence::Refresh);
 
-    describeAct = new QAction(QPixmap(const_cast<const char**>(describe_xpm)),
+    describeAct = new QAction(toIcons::icon("describe"),
                               tr("Describe under cursor"),
                               this);
     describeAct->setShortcut(Qt::Key_F4);
     connect(describeAct, SIGNAL(triggered()), this, SLOT(describe(void)));
 
-    newSheetAct = new QAction(QIcon(QPixmap(const_cast<const char**>(toworksheet_xpm))),
+    newSheetAct = new QAction(toIcons::icon("toworksheet"),
                               tr("&New Sheet"),
                               this);
     connect(newSheetAct,
@@ -303,7 +295,7 @@ void toPLSQL::createActions(void)
             SLOT(newSheet()),
             Qt::QueuedConnection);
 
-    compileAct = new QAction(QIcon(QPixmap(const_cast<const char**>(compile_xpm))),
+    compileAct = new QAction(toIcons::icon("compile"),
                              tr("&Compile"),
                              this);
     connect(compileAct,
@@ -313,7 +305,7 @@ void toPLSQL::createActions(void)
             Qt::QueuedConnection);
     compileAct->setShortcut(Qt::Key_F9);
 
-    compileWarnAct = new QAction(QIcon(QPixmap(const_cast<const char**>(compilewarning_xpm))),
+    compileWarnAct = new QAction(toIcons::icon("compilewarning"),
                                  tr("&Compile with Warnings"),
                                  this);
     connect(compileWarnAct,
@@ -322,7 +314,7 @@ void toPLSQL::createActions(void)
             SLOT(compileWarn()),
             Qt::QueuedConnection);
 
-    closeAct = new QAction(QIcon(QPixmap(const_cast<const char**>(close_xpm))),
+    closeAct = new QAction(toIcons::icon("close"),
                            tr("Close"),
                            this);
     connect(closeAct,
@@ -339,7 +331,7 @@ void toPLSQL::createActions(void)
             SLOT(closeAllEditor()),
             Qt::QueuedConnection);
 
-    nextErrorAct = new QAction(QIcon(QPixmap(const_cast<const char**>(nextbug_xpm))),
+    nextErrorAct = new QAction(toIcons::icon("nextbug"),
                                tr("Next &Error"),
                                this);
     connect(nextErrorAct,
@@ -349,7 +341,7 @@ void toPLSQL::createActions(void)
             Qt::QueuedConnection);
     nextErrorAct->setShortcut(Qt::CTRL | Qt::Key_N);
 
-    previousErrorAct = new QAction(QIcon(QPixmap(const_cast<const char**>(prevbug_xpm))),
+    previousErrorAct = new QAction(toIcons::icon("prevbug"),
                                    tr("Pre&vious Error"),
                                    this);
     connect(previousErrorAct,
@@ -360,7 +352,7 @@ void toPLSQL::createActions(void)
     previousErrorAct->setShortcut(Qt::CTRL | Qt::Key_P);
 
     // tool button to check code
-    checkCodeAct = new QAction(QIcon(QPixmap(const_cast<const char**>(checkcode_xpm))),
+    checkCodeAct = new QAction(toIcons::icon("checkcode"),
                                tr("&Check Code"),
                                this);
     connect(checkCodeAct,

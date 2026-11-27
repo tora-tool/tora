@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include <QToolBar>
+#include "core/toicons.h"
 
 #include "tools/toer.h"
 #include "core/tologger.h"
@@ -42,8 +43,6 @@
 #include "core/tochangeconnection.h"
 #include "core/toeventquery.h"
 
-#include "icons/execute.xpm"
-#include "icons/awrtool.xpm"
 
 #include "dotgraph.h"
 #include "dotgraphview.h"
@@ -84,7 +83,7 @@ class toERSchemaTool : public toTool
     protected:
         std::map<toConnection *, QWidget *> Windows;
 
-        virtual const char **pictureXPM(void);
+        virtual const char *iconName(void);
     public:
         toERSchemaTool() : toTool(10004, "ER Schema")
         { }
@@ -125,9 +124,9 @@ class toERSchemaTool : public toTool
         }
 };
 
-const char **toERSchemaTool::pictureXPM(void)
+const char *toERSchemaTool::iconName(void)
 {
-    return const_cast<const char**>(awrtool_xpm);
+    return "awrtool";
 }
 
 static toERSchemaTool ERSchemaTool;
@@ -140,7 +139,7 @@ toERSchema::toERSchema(/*toTool *tool,*/ QWidget *parent, toConnection &_connect
     layout()->addWidget(toolbar);
 
     toolbar->addWidget(new QLabel("ER Schema view - TODO add some icons here:", toolbar));
-    toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(execute_xpm))),
+    toolbar->addAction(toIcons::icon("execute"),
                        tr("Start reversing"),
                        this,
                        SLOT(slotExecute()));

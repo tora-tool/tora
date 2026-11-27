@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/utils.h"
+#include "core/toicons.h"
 #include "docklets/tocodeoutline.h"
 #include "core/tologger.h"
 
@@ -175,7 +176,7 @@ void toCodeOutline::timerEvent(QTimerEvent *e)
 
 QIcon toCodeOutline::icon() const
 {
-    return QIcon(":/icons/connect.xpm");
+    return toIcons::icon("connect");
 }
 
 

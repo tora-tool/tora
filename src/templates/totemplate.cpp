@@ -59,7 +59,6 @@
 #include <QSplitter>
 #include <QToolBar>
 
-#include "icons/totemplate.xpm"
 
 
 typedef QMap<QString, QVariant> TemplatesMap;
@@ -458,9 +457,9 @@ class toTemplateTool : public toTool
         TODock *Dock;
         toTemplate *Window;
     protected:
-        virtual const char **pictureXPM(void)
+        virtual const char *iconName(void)
         {
-            return const_cast<const char**>(totemplate_xpm);
+            return "totemplate";
         }
     public:
         toTemplateTool()
@@ -478,7 +477,7 @@ class toTemplateTool : public toTool
         {
             if (!Dock || !Window)
             {
-                Dock = Utils::toAllocDock(qApp->translate("toTemplateTool", "Template"), QString(), *toolbarImage());
+                Dock = Utils::toAllocDock(qApp->translate("toTemplateTool", "Template"), QString(), toolIcon());
                 // fixes warning from QMainWindow::saveState
                 Dock->setObjectName("Template");
                 Window = new toTemplate(Dock);
@@ -603,7 +602,7 @@ toTemplate::toTemplate(TODock *parent)
     List->setResizeMode(toTreeWidget::AllColumns);
     Result = Utils::toAllocDock(tr("Template result"),
                                 QString(),
-                                *TemplateTool.toolbarImage());
+                                TemplateTool.toolIcon());
     // fixes warning from QMainWindow::saveState
     Result->setObjectName("templateResult");
     vbox->addWidget(List);

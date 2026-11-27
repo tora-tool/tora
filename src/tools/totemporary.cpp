@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/totemporary.h"
+#include "core/toicons.h"
 #include "core/utils.h"
 #include "core/totool.h"
 #include "core/tochangeconnection.h"
@@ -46,8 +47,6 @@
 #include <QLayout>
 #include <QSplitter>
 
-#include "icons/refresh.xpm"
-#include "icons/totemporary.xpm"
 #include "toresulttableview.h"
 
 static toSQL SQLListTemporaryObjects("toTemporary:ListTemporaryObjects",
@@ -73,9 +72,9 @@ static toSQL SQLListTemporaryObjects("toTemporary:ListTemporaryObjects",
 
 class toTemporaryTool : public toTool
 {
-        const char **pictureXPM(void) override
+        const char *iconName(void) override
         {
-            return const_cast<const char**>(totemporary_xpm);
+            return "totemporary";
         }
     public:
         toTemporaryTool()
@@ -108,7 +107,7 @@ toTemporary::toTemporary(QWidget *main, toConnection &connection)
     layout()->addWidget(toolbar);
 
     refreshAct =
-        toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(refresh_xpm))),
+        toolbar->addAction(toIcons::icon("refresh"),
                            tr("Refresh list"),
                            this,
                            SLOT(refresh()));

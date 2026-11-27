@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/torollback.h"
+#include "core/toicons.h"
 #include "ui_torollbacksettingui.h"
 #include "core/utils.h"
 #include "core/tosettingtab.h"
@@ -48,14 +49,8 @@
 #include <QtCore/QTimer>
 #include <QWidget>
 
-#include "icons/addrollback.xpm"
-#include "icons/offline.xpm"
-#include "icons/online.xpm"
-#include "icons/refresh.xpm"
-#include "icons/torollback.xpm"
 
 #include "widgets/tohelp.h"
-#include "icons/trash.xpm"
 #include "toresulttableview.h"
 #include "toresultview.h"
 
@@ -121,9 +116,9 @@ void toRollbackSetting::saveSetting(void)
 class toRollbackTool : public toTool
 {
     protected:
-        const char **pictureXPM(void) override
+        const char *iconName(void) override
         {
-            return const_cast<const char**>(torollback_xpm);
+            return "torollback";
         }
     public:
         toRollbackTool()
@@ -550,7 +545,7 @@ toRollback::toRollback(QWidget *main, toConnection &connection)
     QToolBar *toolbar = Utils::toAllocBar(this, tr("Rollback analyzer"));
     layout()->addWidget(toolbar);
 
-    UpdateSegmentsAct = new QAction(QPixmap(const_cast<const char**>(refresh_xpm)),
+    UpdateSegmentsAct = new QAction(toIcons::icon("refresh"),
                                     tr("Update segment list"), this);
     UpdateSegmentsAct->setShortcut(QKeySequence::Refresh);
     connect(UpdateSegmentsAct, SIGNAL(triggered()), this, SLOT(refresh(void)));
@@ -558,7 +553,7 @@ toRollback::toRollback(QWidget *main, toConnection &connection)
 
     toolbar->addSeparator();
 
-    enableOldAct = new QAction(QPixmap(const_cast<const char**>(torollback_xpm)),
+    enableOldAct = new QAction(toIcons::icon("torollback"),
                                tr("Enable snapshot too old detection."), this);
     enableOldAct->setCheckable(true);
     connect(enableOldAct, SIGNAL(toggled(bool)), this, SLOT(enableOld(bool)));
@@ -566,13 +561,13 @@ toRollback::toRollback(QWidget *main, toConnection &connection)
 
     toolbar->addSeparator();
 
-    OnlineAct = new QAction(QPixmap(const_cast<const char**>(online_xpm)),
+    OnlineAct = new QAction(toIcons::icon("online"),
                             tr("Take segment online"), this);
     connect(OnlineAct, SIGNAL(triggered()), this, SLOT(online(void)));
     toolbar->addAction(OnlineAct);
     OnlineAct->setEnabled(false);
 
-    OfflineAct = new QAction(QPixmap(const_cast<const char**>(offline_xpm)),
+    OfflineAct = new QAction(toIcons::icon("offline"),
                              tr("Take segment offline"), this);
     connect(OfflineAct, SIGNAL(triggered()), this, SLOT(offline(void)));
     toolbar->addAction(OfflineAct);
@@ -580,12 +575,12 @@ toRollback::toRollback(QWidget *main, toConnection &connection)
 
     toolbar->addSeparator();
 
-    NewAct = new QAction(QPixmap(const_cast<const char**>(addrollback_xpm)),
+    NewAct = new QAction(toIcons::icon("addrollback"),
                          tr("Create new rollback segment"), this);
     connect(NewAct, SIGNAL(triggered()), this, SLOT(addSegment(void)));
     toolbar->addAction(NewAct);
 
-    DropAct = new QAction(QPixmap(const_cast<const char**>(trash_xpm)),
+    DropAct = new QAction(toIcons::icon("trash"),
                           tr("Drop segment"), this);
     connect(DropAct, SIGNAL(triggered()), this, SLOT(dropSegment(void)));
     toolbar->addAction(DropAct);

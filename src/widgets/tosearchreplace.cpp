@@ -39,7 +39,6 @@
 #include "core/toeditmenu.h"
 #include "core/toeditwidget.h"
 
-#include "icons/close.xpm"
 
 #include <QAction>
 #include <QTextEdit>

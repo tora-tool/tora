@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toworksheet.h"
+#include "core/toicons.h"
 #include <QtCore/QRegularExpression>
 #include "ui_toworksheetsetupui.h"
 
@@ -87,24 +88,6 @@
 #include <QInputDialog>
 #include <QProgressDialog>
 
-#include "icons/clock.xpm"
-#include "icons/recall.xpm"
-#include "icons/describe.xpm"
-#include "icons/eraselog.xpm"
-#include "icons/lockconnection.xpm"
-#include "icons/execute.xpm"
-#include "icons/executeall.xpm"
-#include "icons/executestep.xpm"
-#include "icons/explainplan.xpm"
-#include "icons/filesave.xpm"
-#include "icons/insertsaved.xpm"
-#include "icons/previous.xpm"
-#include "icons/refresh.xpm"
-#include "icons/stop.xpm"
-#include "icons/toworksheet.xpm"
-#include "icons/up.xpm"
-#include "icons/down.xpm"
-#include "icons/tooutput.xpm"
 
 namespace ToConfiguration
 {
@@ -146,9 +129,9 @@ namespace ToConfiguration
 class toWorksheetTool : public toTool
 {
     protected:
-        virtual const char **pictureXPM(void)
+        virtual const char *iconName(void)
         {
-            return const_cast<const char**>(toworksheet_xpm);
+            return "toworksheet";
         }
     public:
         toWorksheetTool()
@@ -258,89 +241,89 @@ void toWorksheet::createActions()
     parseAct->setShortcut(Qt::CTRL | Qt::Key_F9);
     connect(parseAct, SIGNAL(triggered()), this, SLOT(slotParse(void)));
 
-    executeAct = new QAction(QPixmap(const_cast<const char**>(execute_xpm)),
+    executeAct = new QAction(toIcons::icon("execute"),
                              tr("Execute current statement"),
                              this);
     executeAct->setShortcut(Qt::CTRL | Qt::Key_Return);
     connect(executeAct, SIGNAL(triggered()), this, SLOT(slotExecute(void)));
 
-    executeStepAct = new QAction(QPixmap(const_cast<const char**>(executestep_xpm)),
+    executeStepAct = new QAction(toIcons::icon("executestep"),
                                  tr("Step through statements"),
                                  this);
     executeStepAct->setShortcut(Qt::Key_F9);
     connect(executeStepAct, SIGNAL(triggered()), this, SLOT(slotExecuteStep(void)));
 
-    executeAllAct = new QAction(QPixmap(const_cast<const char**>(executeall_xpm)),
+    executeAllAct = new QAction(toIcons::icon("executeall"),
                                 tr("Execute all statements"),
                                 this);
     executeAllAct->setShortcut(Qt::Key_F8);
     connect(executeAllAct, SIGNAL(triggered()), this, SLOT(slotExecuteAll(void)));
 
-    refreshAct = new QAction(QPixmap(const_cast<const char**>(refresh_xpm)),
+    refreshAct = new QAction(toIcons::icon("refresh"),
                              tr("Reexecute Last Statement"),
                              this);
     refreshAct->setShortcut(QKeySequence::Refresh); //NOTE: on Win and MacOSX Refresh is bound to "F5"
     connect(refreshAct, SIGNAL(triggered()), this, SLOT(slotRefreshSetup(void)));
 
-    describeAct = new QAction(QPixmap(const_cast<const char**>(describe_xpm)),
+    describeAct = new QAction(toIcons::icon("describe"),
                               tr("Describe under cursor"),
                               this);
     describeAct->setShortcut(Qt::Key_F4);
     connect(describeAct, SIGNAL(triggered()), this, SLOT(slotDescribe(void)));
 
-    describeActNew = new QAction(QPixmap(const_cast<const char**>(describe_xpm)),
+    describeActNew = new QAction(toIcons::icon("describe"),
                                  tr("Describe under cursor(New parser)"),
                                  this);
     describeActNew->setShortcut(Qt::SHIFT | Qt::Key_F4);
     connect(describeActNew, SIGNAL(triggered()), this, SLOT(slotDescribeNew(void)));
 
-    explainAct = new QAction(QPixmap(const_cast<const char**>(explainplan_xpm)),
+    explainAct = new QAction(toIcons::icon("explainplan"),
                              tr("Explain plan of current statement"),
                              this);
     explainAct->setShortcut(Qt::Key_F6);
     connect(explainAct, SIGNAL(triggered()), this, SLOT(slotExplainPlan(void)));
 
-    stopAct = new QAction(QPixmap(const_cast<const char**>(stop_xpm)),
+    stopAct = new QAction(toIcons::icon("stop"),
                           tr("Stop execution"),
                           this);
     connect(stopAct, SIGNAL(triggered()), this, SLOT(slotStop(void)));
     stopAct->setEnabled(false);
 
-    lockConnectionAct = new QAction(QPixmap(const_cast<const char**>(lockconnection_xpm)),
+    lockConnectionAct = new QAction(toIcons::icon("lockconnection"),
                                     tr("Lock connection to this worksheet"),
                                     this);
     lockConnectionAct->setCheckable(true);
     connect(lockConnectionAct, SIGNAL(toggled(bool)), this, SLOT(slotLockConnection(bool)));
 
-    outputAct = new QAction(QPixmap(const_cast<const char**>(tooutput_xpm)),
+    outputAct = new QAction(toIcons::icon("tooutput"),
                                     tr("Enable output"),
                                     this);
     outputAct->setCheckable(true);
 
     connect(outputAct, SIGNAL(toggled(bool)), this, SLOT(slotEnableOutput(bool)));
 
-    eraseAct = new QAction(QPixmap(const_cast<const char**>(eraselog_xpm)),
+    eraseAct = new QAction(toIcons::icon("eraselog"),
                            tr("Clear execution log"),
                            this);
     connect(eraseAct, SIGNAL(triggered()), this, SLOT(slotEraseLogButton(void)));
 
-    statisticAct = new QAction(QPixmap(const_cast<const char**>(clock_xpm)),
+    statisticAct = new QAction(toIcons::icon("clock"),
                                tr("Gather session statistic of execution"),
                                this);
     statisticAct->setCheckable(true);
     connect(statisticAct, SIGNAL(toggled(bool)), this, SLOT(slotEnableStatistic(bool)));
 
-    previousAct = new QAction(QPixmap(const_cast<const char**>(up_xpm)),
+    previousAct = new QAction(toIcons::icon("up"),
                               tr("Previous log entry"),
                               this);
     connect(previousAct, SIGNAL(triggered()), this, SLOT(slotExecutePreviousLog(void)));
 
-    nextAct = new QAction(QPixmap(const_cast<const char**>(down_xpm)),
+    nextAct = new QAction(toIcons::icon("down"),
                           tr("Next log entry"),
                           this);
     connect(nextAct, SIGNAL(triggered()), this, SLOT(slotExecuteNextLog(void)));
 
-    saveLastAct = new QAction(QPixmap(const_cast<const char**>(previous_xpm)),
+    saveLastAct = new QAction(toIcons::icon("previous"),
                               tr("Save last SQL"),
                               this);
     connect(saveLastAct, SIGNAL(triggered()), this, SLOT(slotSaveLast(void)));
@@ -391,7 +374,7 @@ void toWorksheet::setup(bool autoLoad)
     workToolbar->addSeparator();
     InsertSavedMenu = new toEditableMenu(workToolbar);
     InsertSavedMenu->setIcon(
-        QPixmap(const_cast<const char**>(insertsaved_xpm)));
+        toIcons::icon("insertsaved"));
     InsertSavedMenu->setTitle(tr("Insert current saved SQL"));
     workToolbar->addAction(InsertSavedMenu->menuAction());
     connect(InsertSavedMenu,
@@ -408,7 +391,7 @@ void toWorksheet::setup(bool autoLoad)
             SLOT(slotRemoveSaved(QAction *)));
 
     SavedMenu = new toEditableMenu(workToolbar);
-    SavedMenu->setIcon(QPixmap(const_cast<const char**>(recall_xpm)));
+    SavedMenu->setIcon(toIcons::icon("recall"));
     SavedMenu->setTitle(tr("Run current saved SQL"));
     workToolbar->addAction(SavedMenu->menuAction());
     connect(SavedMenu, SIGNAL(aboutToShow()), this, SLOT(slotShowSaved()));
@@ -497,7 +480,7 @@ void toWorksheet::setup(bool autoLoad)
 
     QToolBar *stattool = Utils::toAllocBar(StatTab, tr("Worksheet Statistics"));
 
-    stattool->addAction(QIcon(QPixmap(const_cast<const char**>(filesave_xpm))),
+    stattool->addAction(toIcons::icon("filesave"),
                         tr("Save statistics for later analysis"),
                         this,
                         SLOT(slotSaveStatistics(void)));

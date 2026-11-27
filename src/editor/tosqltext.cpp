@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "editor/tosqltext.h"
+#include "core/toicons.h"
 #include <QtCore/QRegularExpression>
 #include "core/tosingletonimpl.h"
 #include "editor/tosyntaxanalyzernl.h"
@@ -50,7 +51,6 @@
 #include "parsing/tsqlparse.h"
 #include "parsing/toindent.h"
 
-#include "icons/indent.xpm"
 
 #ifdef TORA_EXPERIMENTAL
 #include "parsing/tsqllexer.h"
@@ -80,7 +80,7 @@ toSqlText::toSqlText(QWidget *parent, const char *name)
     , m_parserThread(new QThread(this))
     , m_haveFocus(true)
     , m_wrap(new QAction("Wrap", this))
-    , m_indent(new QAction(QPixmap(const_cast<const char**>(indent_xpm)), "Indent", this))
+    , m_indent(new QAction(toIcons::icon("indent"), "Indent", this))
 {
     using namespace ToConfiguration;
 #if defined(Q_OS_WIN)

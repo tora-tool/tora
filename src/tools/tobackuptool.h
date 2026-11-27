@@ -32,7 +32,7 @@ class toBackupTool : public toTool
 
     protected:
         std::map<toConnection *, QWidget *> Windows;
-        const char **pictureXPM(void) override;
+        const char *iconName(void) override;
 };
 
 #endif

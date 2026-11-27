@@ -40,7 +40,6 @@
 #include "core/toeditorconfiguration.h"
 #include "core/toraversion.h"
 
-#include "icons/largelogo.xpm"
 
 #include <QtCore/QFile>
 

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tostorage.h"
+#include "core/toicons.h"
 #include <QtCore/QRegularExpression>
 #include "ui_tostorageprefsui.h"
 #include "tools/tostoragedefinition.h"
@@ -50,24 +51,8 @@
 #include <QFileDialog>
 #include <QSortFilterProxyModel>
 
-#include "icons/addfile.xpm"
-#include "icons/addtablespace.xpm"
-#include "icons/droptablespace.xpm"
-#include "icons/coalesce.xpm"
-#include "icons/eraselog.xpm"
-#include "icons/logging.xpm"
-#include "icons/modfile.xpm"
-#include "icons/modtablespace.xpm"
-#include "icons/movefile.xpm"
-#include "icons/offline.xpm"
-#include "icons/online.xpm"
-#include "icons/readtablespace.xpm"
-#include "icons/refresh.xpm"
-#include "icons/storageextents.xpm"
-#include "icons/tostorage.xpm"
 
 #include "widgets/tohelp.h"
-#include "icons/writetablespace.xpm"
 
 QVariant ToConfiguration::Storage::defaultValue(int option) const
 {
@@ -118,9 +103,9 @@ void toStorageSetting::saveSetting(void)
 class toStorageTool : public toTool
 {
     protected:
-        const char **pictureXPM(void) override
+        const char *iconName(void) override
         {
-            return const_cast<const char**>(tostorage_xpm);
+            return "tostorage";
         }
     public:
         toStorageTool()
@@ -843,7 +828,7 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
     QToolBar *toolbar = Utils::toAllocBar(this, tr("Storage manager"));
     layout()->addWidget(toolbar);
 
-    UpdateAct = new QAction(QPixmap(const_cast<const char**>(refresh_xpm)),
+    UpdateAct = new QAction(toIcons::icon("refresh"),
                             tr("Update"), this);
     connect(UpdateAct, SIGNAL(triggered()), this, SLOT(refresh()));
     UpdateAct->setShortcut(QKeySequence::Refresh);
@@ -851,7 +836,7 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
 
     toolbar->addSeparator();
 
-    ExtentAct = new QAction(QPixmap(const_cast<const char**>(storageextents_xpm)),
+    ExtentAct = new QAction(toIcons::icon("storageextents"),
                             tr("Show extent view."), this);
     ExtentAct->setCheckable(true);
     bool extents = toConfigurationNewSingle::Instance().option(ToConfiguration::Storage::DispExtentsBool).toBool();
@@ -861,7 +846,7 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
     connect(ExtentAct, SIGNAL(toggled(bool)), this, SLOT(showExtent(bool)));
     ExtentAct->setToolTip(tr("Show extent view."));
 
-    TablespaceAct = new QAction(QPixmap(const_cast<const char**>(tostorage_xpm)),
+    TablespaceAct = new QAction(toIcons::icon("tostorage"),
                                 tr("Show tablespaces or just datafiles."), this);
     TablespaceAct->setCheckable(true);
     bool tablespaces = toConfigurationNewSingle::Instance().option(ToConfiguration::Storage::DispTablespacesBool).toBool();
@@ -873,77 +858,77 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
 
     toolbar->addSeparator();
 
-    OnlineAct = new QAction(QPixmap(const_cast<const char**>(online_xpm)),
+    OnlineAct = new QAction(toIcons::icon("online"),
                             tr("Take tablespace online"), this);
     connect(OnlineAct, SIGNAL(triggered()), this, SLOT(online(void)));
     toolbar->addAction(OnlineAct);
 
-    OfflineAct = new QAction(QPixmap(const_cast<const char**>(offline_xpm)),
+    OfflineAct = new QAction(toIcons::icon("offline"),
                              tr("Take tablespace offline"), this);
     connect(OfflineAct, SIGNAL(triggered()), this, SLOT(offline(void)));
     toolbar->addAction(OfflineAct);
 
     toolbar->addSeparator();
 
-    LoggingAct = new QAction(QPixmap(const_cast<const char**>(logging_xpm)),
+    LoggingAct = new QAction(toIcons::icon("logging"),
                              tr("Set tablespace default to logging"), this);
     connect(LoggingAct, SIGNAL(triggered()), this, SLOT(logging(void)));
     toolbar->addAction(LoggingAct);
 
-    EraseLogAct = new QAction(QPixmap(const_cast<const char**>(eraselog_xpm)),
+    EraseLogAct = new QAction(toIcons::icon("eraselog"),
                               tr("Set tablespace default to no logging"), this);
     connect(EraseLogAct, SIGNAL(triggered()), this, SLOT(noLogging(void)));
     toolbar->addAction(EraseLogAct);
 
     toolbar->addSeparator();
 
-    ReadWriteAct = new QAction(QPixmap(const_cast<const char**>(writetablespace_xpm)),
+    ReadWriteAct = new QAction(toIcons::icon("writetablespace"),
                                tr("Allow read write access to tablespace"), this);
     connect(ReadWriteAct, SIGNAL(triggered()), this, SLOT(readWrite(void)));
     toolbar->addAction(ReadWriteAct);
 
-    ReadOnlyAct = new QAction(QPixmap(const_cast<const char**>(readtablespace_xpm)),
+    ReadOnlyAct = new QAction(toIcons::icon("readtablespace"),
                               tr("Set tablespace to read only"), this);
     connect(ReadOnlyAct, SIGNAL(triggered()), this, SLOT(readOnly(void)));
     toolbar->addAction(ReadOnlyAct);
 
     toolbar->addSeparator();
 
-    ModTablespaceAct = new QAction(QPixmap(const_cast<const char**>(modtablespace_xpm)),
+    ModTablespaceAct = new QAction(toIcons::icon("modtablespace"),
                                    tr("Modify tablespace"), this);
     connect(ModTablespaceAct, SIGNAL(triggered()), this, SLOT(modifyTablespace(void)));
     toolbar->addAction(ModTablespaceAct);
 
-    DropTablespaceAct = new QAction(QPixmap(const_cast<const char**>(droptablespace_xpm)),
+    DropTablespaceAct = new QAction(toIcons::icon("droptablespace"),
                                     tr("Drop tablespace"), this);
     connect(DropTablespaceAct, SIGNAL(triggered()), this, SLOT(dropTablespace(void)));
     toolbar->addAction(DropTablespaceAct);
 
-    ModFileAct = new QAction(QPixmap(const_cast<const char**>(modfile_xpm)),
+    ModFileAct = new QAction(toIcons::icon("modfile"),
                              tr("Modify file"), this);
     connect(ModFileAct, SIGNAL(triggered()), this, SLOT(modifyDatafile(void)));
     toolbar->addAction(ModFileAct);
 
     toolbar->addSeparator();
 
-    CreateTablespaceAct = new QAction(QPixmap(const_cast<const char**>(addtablespace_xpm)),
+    CreateTablespaceAct = new QAction(toIcons::icon("addtablespace"),
                                       tr("Create new tablespace"), this);
     connect(CreateTablespaceAct, SIGNAL(triggered()), this, SLOT(newTablespace(void)));
     toolbar->addAction(CreateTablespaceAct);
 
-    NewFileAct = new QAction(QPixmap(const_cast<const char**>(addfile_xpm)),
+    NewFileAct = new QAction(toIcons::icon("addfile"),
                              tr("Add datafile to tablespace"), this);
     connect(NewFileAct, SIGNAL(triggered()), this, SLOT(newDatafile(void)));
     toolbar->addAction(NewFileAct);
 
     toolbar->addSeparator();
 
-    CoalesceAct = new QAction(QPixmap(const_cast<const char**>(coalesce_xpm)),
+    CoalesceAct = new QAction(toIcons::icon("coalesce"),
                               tr("Coalesce tablespace"), this);
     connect(CoalesceAct, SIGNAL(triggered()), this, SLOT(coalesce(void)));
     toolbar->addAction(CoalesceAct);
 
-    MoveFileAct = new QAction(QPixmap(const_cast<const char**>(movefile_xpm)),
+    MoveFileAct = new QAction(toIcons::icon("movefile"),
                               tr("Move datafile"), this);
     connect(MoveFileAct, SIGNAL(triggered()), this, SLOT(moveFile(void)));
     toolbar->addAction(MoveFileAct);

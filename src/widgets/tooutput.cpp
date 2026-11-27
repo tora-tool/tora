@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include <QtGui/QKeySequence>
+#include "core/toicons.h"
 #include <QtGui/QAction>
 #include <QtWidgets/QBoxLayout>
 #include <QtWidgets/QToolBar>
@@ -51,9 +52,6 @@
 
 #include "widgets/toscintilla.h"
 
-#include "icons/eraselog.xpm"
-#include "icons/refresh.xpm"
-#include "icons/tooutput.xpm"
 
 toOutputWidget::toOutputWidget(QWidget *parent)
     : QWidget(parent)
@@ -69,7 +67,7 @@ toOutputWidget::toOutputWidget(QWidget *parent)
     Toolbar = Utils::toAllocBar(this, tr("SQL Output"));
     layout()->addWidget(Toolbar);
 
-    refreshAct = new QAction(QPixmap(const_cast<const char**>(refresh_xpm)),
+    refreshAct = new QAction(toIcons::icon("refresh"),
                              tr("Poll for output now"),
                              this);
     refreshAct->setShortcut(QKeySequence::Refresh);
@@ -78,7 +76,7 @@ toOutputWidget::toOutputWidget(QWidget *parent)
 
     Toolbar->addSeparator();
 
-    clearAct = new QAction(QIcon(QPixmap(const_cast<const char**>(eraselog_xpm))),
+    clearAct = new QAction(toIcons::icon("eraselog"),
                            tr("Clear output"),
                            this);
     clearAct->setShortcut(Qt::CTRL | Qt::Key_Backspace);

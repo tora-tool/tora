@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "docklets/toviewconnections.h"
+#include "core/toicons.h"
 #include "core/toconnectionmodel.h"
 #include "core/toconnection.h"
 #include "core/toconnectionregistry.h"
@@ -82,7 +83,7 @@ toViewConnections::toViewConnections(QWidget *parent,
 
 QIcon toViewConnections::icon() const
 {
-    return QIcon(":/icons/connect.xpm");
+    return toIcons::icon("connect");
 }
 
 

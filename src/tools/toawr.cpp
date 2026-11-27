@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toawr.h"
+#include "core/toicons.h"
 #include "core/tologger.h"
 #include "widgets/toresultcombo.h"
 #include "core/utils.h"
@@ -41,8 +42,6 @@
 #include "core/toquery.h"
 #include "core/totextview.h"
 
-#include "icons/execute.xpm"
-#include "icons/awrtool.xpm"
 
 #include <QLineEdit>
 #include <QDateEdit>
@@ -205,7 +204,7 @@ class toAWRTool : public toTool
     protected:
         std::map<toConnection *, QWidget *> Windows;
 
-        const char **pictureXPM(void) override;
+        const char *iconName(void) override;
     public:
         toAWRTool()
             : toTool(10003, "AWR")
@@ -249,9 +248,9 @@ class toAWRTool : public toTool
         }
 };
 
-const char **toAWRTool::pictureXPM(void)
+const char *toAWRTool::iconName(void)
 {
-    return const_cast<const char**>(awrtool_xpm);
+    return "awrtool";
 }
 
 static toAWRTool AWRTool;
@@ -294,13 +293,13 @@ toAWR::toAWR(/*toTool *tool,*/ QWidget *parent, toConnection &_connection)
     }
     TOCATCH;
 
-    toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(execute_xpm))),
+    toolbar->addAction(toIcons::icon("execute"),
                        tr("Generate report"),
                        this,
                        SLOT(execute()));
     toolbar->addWidget(new Utils::toSpacer());
 
-    QAction *executeAct = new QAction(QPixmap(execute_xpm), tr("Execute_ current statement"), this);
+    QAction *executeAct = new QAction(toIcons::icon("execute"), tr("Execute_ current statement"), this);
     executeAct->setShortcut(QKeySequence::Refresh);
     connect(executeAct, SIGNAL(triggered()), this, SLOT(refresh(void)));
 

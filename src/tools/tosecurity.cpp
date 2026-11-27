@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tosecurity.h"
+#include "core/toicons.h"
 #include "core/totool.h"
 #include "ui_tosecurityuserui.h"
 #include "ui_tosecurityroleui.h"
@@ -48,14 +49,6 @@
 #include <QToolBar>
 #include <QButtonGroup>
 
-#include "icons/addrole.xpm"
-#include "icons/adduser.xpm"
-#include "icons/commit.xpm"
-#include "icons/copyuser.xpm"
-#include "icons/refresh.xpm"
-#include "icons/sql.xpm"
-#include "icons/tosecurity.xpm"
-#include "icons/trash.xpm"
 
 static toSQL SQLUserInfo("toSecurity:UserInfo",
                          "SELECT Account_Status,\n"
@@ -132,9 +125,9 @@ static toSQL SQLRoleGrant("toSecurity:RoleGrant",
 class toSecurityTool : public toTool
 {
     protected:
-        const char **pictureXPM(void) override
+        const char *iconName(void) override
         {
-            return const_cast<const char**>(tosecurity_xpm);
+            return "tosecurity";
         }
     public:
         toSecurityTool()
@@ -1216,7 +1209,7 @@ toSecurity::toSecurity(QWidget *main, toConnection &connection)
     toolbar->setSizePolicy(QSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed));
     layout()->addWidget(toolbar);
 
-    UpdateListAct = new QAction(QPixmap(const_cast<const char**>(refresh_xpm)),
+    UpdateListAct = new QAction(toIcons::icon("refresh"),
                                 tr("Update user and role list"), this);
     connect(UpdateListAct, SIGNAL(triggered()), this, SLOT(refresh(void)));
     UpdateListAct->setShortcut(QKeySequence::Refresh);
@@ -1224,13 +1217,13 @@ toSecurity::toSecurity(QWidget *main, toConnection &connection)
 
     toolbar->addSeparator();
 
-    SaveAct = new QAction(QPixmap(const_cast<const char**>(commit_xpm)),
+    SaveAct = new QAction(toIcons::icon("commit"),
                           tr("Save changes"), this);
     connect(SaveAct, SIGNAL(triggered()), this, SLOT(saveChanges(void)));
     SaveAct->setShortcut(Qt::CTRL | Qt::Key_Return);
     toolbar->addAction(SaveAct);
 
-    DropAct = new QAction(QPixmap(const_cast<const char**>(trash_xpm)),
+    DropAct = new QAction(toIcons::icon("trash"),
                           tr("Remove user/role"), this);
     connect(DropAct, SIGNAL(triggered()), this, SLOT(drop(void)));
     toolbar->addAction(DropAct);
@@ -1238,19 +1231,19 @@ toSecurity::toSecurity(QWidget *main, toConnection &connection)
 
     toolbar->addSeparator();
 
-    AddUserAct = new QAction(QPixmap(const_cast<const char**>(adduser_xpm)),
+    AddUserAct = new QAction(toIcons::icon("adduser"),
                              tr("Add new user"), this);
     connect(AddUserAct, SIGNAL(triggered()), this, SLOT(addUser(void)));
     AddUserAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_U);
     toolbar->addAction(AddUserAct);
 
-    AddRoleAct = new QAction(QPixmap(const_cast<const char**>(addrole_xpm)),
+    AddRoleAct = new QAction(toIcons::icon("addrole"),
                              tr("Add new role"), this);
     connect(AddRoleAct, SIGNAL(triggered()), this, SLOT(addRole(void)));
     AddRoleAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_R);
     toolbar->addAction(AddRoleAct);
 
-    CopyAct = new QAction(QPixmap(const_cast<const char**>(copyuser_xpm)),
+    CopyAct = new QAction(toIcons::icon("copyuser"),
                           tr("Copy current user or role"), this);
     connect(CopyAct, SIGNAL(triggered()), this, SLOT(copy(void)));
     CopyAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_O);
@@ -1259,7 +1252,7 @@ toSecurity::toSecurity(QWidget *main, toConnection &connection)
 
     toolbar->addSeparator();
 
-    DisplaySQLAct = new QAction(QPixmap(const_cast<const char**>(sql_xpm)),
+    DisplaySQLAct = new QAction(toIcons::icon("sql"),
                                 tr("Display SQL needed to make current changes"), this);
     connect(DisplaySQLAct, SIGNAL(triggered()), this, SLOT(displaySQL(void)));
     DisplaySQLAct->setShortcut(Qt::Key_F4);

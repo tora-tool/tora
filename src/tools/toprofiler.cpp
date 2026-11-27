@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toprofiler.h"
+#include "core/toicons.h"
 #include "core/utils.h"
 #include "core/totool.h"
 #include "core/tochangeconnection.h"
@@ -51,9 +52,6 @@
 #include <QToolBar>
 #include <QLineEdit>
 
-#include "icons/clock.xpm"
-#include "icons/execute.xpm"
-#include "icons/refresh.xpm"
 #include "toresultlong.h"
 
 static toSQL SQLProfilerRuns("toProfiler:ProfilerRuns",
@@ -214,9 +212,9 @@ static toSQL SQLStopProfiler("toProfiler:StopProfiler",
 
 class toProfilerTool : public toTool
 {
-        const char **pictureXPM(void) override
+        const char *iconName(void) override
         {
-            return const_cast<const char**>(clock_xpm);
+            return "clock";
         }
     public:
         toProfilerTool()
@@ -463,7 +461,7 @@ toProfiler::toProfiler(QWidget *parent, toConnection &connection)
     QToolBar *toolbar = Utils::toAllocBar(this, tr("PL/SQL Profiler"));
     layout()->addWidget(toolbar);
 
-    toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(refresh_xpm))),
+    toolbar->addAction(toIcons::icon("refresh"),
                        tr("Refresh list"),
                        this,
                        SLOT(refresh()));
@@ -490,14 +488,14 @@ toProfiler::toProfiler(QWidget *parent, toConnection &connection)
 #if 0
     Background = new QToolButton(toolbar);
     Background->setToggleButton(true);
-    Background->setIconSet(QIcon(QPixmap(const_cast<const char**>(background_xpm))));
+    Background->setIconSet(toIcons::icon("background"));
     QToolTip::add
     (Background, tr("Run profiling in background"));
 
     toolbar->addSeparator();
 #endif
 
-    toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(execute_xpm))),
+    toolbar->addAction(toIcons::icon("execute"),
                        tr("Execute current profiling"),
                        this,
                        SLOT(execute()));

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tocurrent.h"
+#include "core/toicons.h"
 #include "core/utils.h"
 #include "core/tochangeconnection.h"
 #include "core/toconnection.h"
@@ -49,8 +50,6 @@
 #include <QtGui/QPixmap>
 #include <QLayout>
 
-#include "icons/refresh.xpm"
-#include "icons/tocurrent.xpm"
 
 #include "toresultparam.h"
 #include "toresultstats.h"
@@ -62,9 +61,9 @@ class toCurrentInfoTool : public toTool
     protected:
         std::map<toConnection *, QWidget *> Windows;
 
-        const char **pictureXPM(void) override
+        const char *iconName(void) override
         {
-            return const_cast<const char**>(tocurrent_xpm);
+            return "tocurrent";
         }
     public:
         toCurrentInfoTool()
@@ -122,7 +121,7 @@ toCurrent::toCurrent(QWidget *main, toConnection &connection)
     QToolBar *toolbar = Utils::toAllocBar(this, tr("Current Session"));
     layout()->addWidget(toolbar);
 
-    toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(refresh_xpm))),
+    toolbar->addAction(toIcons::icon("refresh"),
                        tr("Update"),
                        this,
                        SLOT(slotRefresh(void)));

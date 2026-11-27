@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toresultparam.h"
+#include "core/toicons.h"
 
 #include "core/utils.h"
 #include "core/tosql.h"
@@ -50,12 +51,6 @@
 #include <QtGui/QPixmap>
 #include <QVBoxLayout>
 
-#include "icons/database.xpm"
-#include "icons/filesave.xpm"
-#include "icons/scansource.xpm"
-#include "icons/tocurrent.xpm"
-#include "icons/trash.xpm"
-#include "icons/commit.xpm"
 #include "toresultlong.h"
 #include "toresultview.h"
 
@@ -119,7 +114,7 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
 
     if (connection().providerIs("Oracle"))
     {
-        Toggle->setIcon(QIcon(QPixmap(const_cast<const char**>(scansource_xpm))));
+        Toggle->setIcon(toIcons::icon("scansource"));
         connect(Toggle, SIGNAL(toggled(bool)), this, SLOT(showHidden(bool)));
         Toggle->setToolTip(
             tr("Display hidden parameters. This will only work if you are "
@@ -127,10 +122,10 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
     }
     else
     {
-        QIcon iconset(QPixmap(const_cast<const char**>(tocurrent_xpm)));
-        iconset.addPixmap(QPixmap(const_cast<const char**>(database_xpm)),
-                          QIcon::Normal,
-                          QIcon::On);
+        // Two states: the session's parameters, and the database's when switched on
+        QIcon iconset;
+        iconset.addPixmap(toIcons::pixmap("tocurrent", 48), QIcon::Normal, QIcon::Off);
+        iconset.addPixmap(toIcons::pixmap("database", 48), QIcon::Normal, QIcon::On);
         Toggle->setIcon(iconset);
         connect(Toggle, SIGNAL(toggled(bool)), this, SLOT(showGlobal(bool)));
         Toggle->setToolTip(
@@ -140,7 +135,7 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
 
     toolbar->addSeparator();
 
-    toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(filesave_xpm))),
+    toolbar->addAction(toIcons::icon("filesave"),
                        tr("Generate configuration file"),
                        this,
                        SLOT(generateFile()));
@@ -149,19 +144,19 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
 
     if (connection().providerIs("Oracle"))
     {
-        toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(database_xpm))),
+        toolbar->addAction(toIcons::icon("database"),
                            tr("Apply changes to system"),
                            this,
                            SLOT(applySystem()));
 
-        toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(tocurrent_xpm))),
+        toolbar->addAction(toIcons::icon("tocurrent"),
                            tr("Apply changes to session"),
                            this,
                            SLOT(applySession()));
     }
     else
     {
-        toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(commit_xpm))),
+        toolbar->addAction(toIcons::icon("commit"),
                            tr("Apply changes"),
                            this,
                            SLOT(applyChanges()));
@@ -171,7 +166,7 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
     {
         toolbar->addSeparator();
 
-        toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(trash_xpm))),
+        toolbar->addAction(toIcons::icon("trash"),
                            tr("Drop current changes"),
                            this,
                            SLOT(dropChanges()));

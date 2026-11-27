@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toeditmenu.h"
+#include "core/toicons.h"
 #include "core/tosingletonimpl.h"
 #include "core/toeditwidget.h"
 #include "core/toglobalevent.h"
@@ -41,12 +42,6 @@
 
 #include "main/topreferences.h"
 
-#include "icons/undo.xpm"
-#include "icons/redo.xpm"
-#include "icons/cut.xpm"
-#include "icons/copy.xpm"
-#include "icons/paste.xpm"
-#include "icons/search.xpm"
 
 #include <QApplication>
 #include <QtGui/QClipboard>
@@ -64,25 +59,25 @@ toEditMenu::toEditMenu()
 
     m_clipboardContent = mimeData->hasText() && !clipBoard->text().isEmpty();
 
-    undoAct = new QAction(QPixmap(const_cast<const char**>(undo_xpm)), tr("&Undo"), this);
+    undoAct = new QAction(toIcons::icon("undo"), tr("&Undo"), this);
     undoAct->setShortcut(QKeySequence::Undo);
 
-    redoAct = new QAction(QPixmap(const_cast<const char**>(redo_xpm)), tr("&Redo"), this);
+    redoAct = new QAction(toIcons::icon("redo"), tr("&Redo"), this);
     redoAct->setShortcut(QKeySequence::Redo);
 
-    cutAct = new QAction(QPixmap(const_cast<const char**>(cut_xpm)), tr("Cu&t"), this);
+    cutAct = new QAction(toIcons::icon("cut"), tr("Cu&t"), this);
     cutAct->setShortcut(QKeySequence::Cut);
     cutAct->setToolTip(tr("Cut to clipboard"));
 
-    copyAct = new QAction(QPixmap(const_cast<const char**>(copy_xpm)), tr("&Copy"), this);
+    copyAct = new QAction(toIcons::icon("copy"), tr("&Copy"), this);
     copyAct->setShortcut(QKeySequence::Copy);
     copyAct->setToolTip(tr("Copy to clipboard"));
 
-    pasteAct = new QAction(QPixmap(const_cast<const char**>(paste_xpm)), tr("&Paste"), this);
+    pasteAct = new QAction(toIcons::icon("paste"), tr("&Paste"), this);
     pasteAct->setShortcut(QKeySequence::Paste);
     pasteAct->setToolTip(tr("Paste from clipboard"));
 
-    searchReplaceAct = new QAction(QPixmap(const_cast<const char**>(search_xpm)), tr("&Search && Replace..."), this);
+    searchReplaceAct = new QAction(toIcons::icon("search"), tr("&Search && Replace..."), this);
     searchReplaceAct->setShortcut(QKeySequence::Find);
     searchReplaceAct->setToolTip(tr("Search & replace"));
 

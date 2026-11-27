@@ -33,10 +33,10 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toeditablemenu.h"
+#include "core/toicons.h"
 #include <QAction>
 #include <QtGui/QContextMenuEvent>
 
-#include "icons/trash.xpm"
 
 
 toEditableMenu::toEditableMenu(QWidget *parent)
@@ -62,7 +62,7 @@ void toEditableMenu::contextMenuEvent(QContextMenuEvent *event)
     {
         Context = new QMenu(this);
 
-        Remove = new QAction(QPixmap(const_cast<const char**>(trash_xpm)),
+        Remove = new QAction(toIcons::icon("trash"),
                              tr("Remove"),
                              this);
         Remove->setShortcut(QKeySequence::Delete);

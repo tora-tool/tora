@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/topiechart.h"
+#include "core/toicons.h"
 
 #include "core/utils.h"
 #include "core/tologger.h"
@@ -54,8 +55,6 @@
 
 #include "core/toeditorconfiguration.h"
 #include "tools/tolinechart.h"
-#include "icons/chart.xpm"
-#include "icons/print.xpm"
 
 
 toPieChart::toPieChart(QWidget *parent, const char *name, toWFlags f)
@@ -69,7 +68,7 @@ toPieChart::toPieChart(QWidget *parent, const char *name, toWFlags f)
     Legend = true;
     DisplayPercent = false;
 
-    setWindowIcon(QPixmap(const_cast<const char**>(chart_xpm)));
+    setWindowIcon(toIcons::icon("chart"));
     setMinimumSize(60, 60);
     Menu = NULL;
 
@@ -142,7 +141,7 @@ toPieChart::toPieChart(toPieChart *pie,
     if (name)
         setObjectName(name);
 
-    setWindowIcon(QPixmap(const_cast<const char**>(chart_xpm)));
+    setWindowIcon(toIcons::icon("chart"));
     Menu = NULL;
 
     setWindowTitle(Title);
@@ -163,7 +162,7 @@ void toPieChart::createPopupMenu(const QPoint &pos)
     {
         Menu = new QMenu(this);
 
-        Menu->addAction(QIcon(QPixmap(print_xpm)),
+        Menu->addAction(toIcons::icon("print"),
                         tr("&Print..."),
                         this,
                         SLOT(editPrint()));

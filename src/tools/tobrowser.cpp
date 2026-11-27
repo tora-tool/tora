@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tobrowser.h"
+#include "core/toicons.h"
 #include <QtCore/QRegularExpression>
 
 #include "widgets/tohelp.h"
@@ -68,27 +69,7 @@
 #include <QToolBar>
 #include <QButtonGroup>
 
-#include "icons/addindex.xpm"
-#include "icons/addtable.xpm"
-#include "icons/filter.xpm"
-#include "icons/function.xpm"
-#include "icons/index.xpm"
-#include "icons/modconstraint.xpm"
-#include "icons/modindex.xpm"
-#include "icons/modtable.xpm"
-#include "icons/nofilter.xpm"
-#include "icons/refresh.xpm"
-#include "icons/schema.xpm"
-#include "icons/sequence.xpm"
-#include "icons/synonym.xpm"
-#include "icons/table.xpm"
-#include "icons/tobrowser.xpm"
-#include "icons/view.xpm"
-#include "icons/trash.xpm"
-#include "icons/offline.xpm"
-#include "icons/online.xpm"
 #ifdef TOEXTENDED_MYSQL
-#include "icons/new.xpm"
 #endif
 
 QVariant ToConfiguration::Browser::defaultValue(int option) const
@@ -111,9 +92,9 @@ QVariant ToConfiguration::Browser::defaultValue(int option) const
     }
 }
 
-const char **toBrowserTool::pictureXPM(void)
+const char *toBrowserTool::iconName(void)
 {
-    return const_cast<const char**>(tobrowser_xpm);
+    return "tobrowser";
 }
 
 toBrowserTool::toBrowserTool()
@@ -139,11 +120,11 @@ void toBrowserTool::customSetup()
 {
 #if 0                           // todo
     QMenu *createMenu = new QMenu(toMainWidget());
-    createMenu->insertItem(QPixmap(const_cast<const char**>(modtable_xpm)), tr("&Table"),
+    createMenu->insertItem(toIcons::icon("modtable"), tr("&Table"),
                            this, SLOT(addTable()));
-    createMenu->insertItem(QPixmap(const_cast<const char**>(modindex_xpm)), tr("&Index"),
+    createMenu->insertItem(toIcons::icon("modindex"), tr("&Index"),
                            this, SLOT(addIndex()));
-    createMenu->insertItem(QPixmap(const_cast<const char**>(modconstraint_xpm)), tr("&Constraint"),
+    createMenu->insertItem(toIcons::icon("modconstraint"), tr("&Constraint"),
                            this, SLOT(addConstraint()));
     toMainWidget()->menuBar()->insertItem(tr("&Create"), createMenu, -1, toToolMenuIndex());
 #endif
@@ -890,7 +871,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     QToolBar *toolbar = Utils::toAllocBar(this, tr("DB Browser"));
     layout()->addWidget(toolbar);
 
-    refreshAct = new QAction(QPixmap(const_cast<const char**>(refresh_xpm)),
+    refreshAct = new QAction(toIcons::icon("refresh"),
                              tr("Update from DB"),
                              this);
     refreshAct->setShortcut(QKeySequence::Refresh);
@@ -902,13 +883,13 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     FilterButton = new QAction(tr("&Define filter..."), toolbar);
     FilterButton->setCheckable(true);
     FilterButton->setChecked(!Filter->isEmpty());
-    FilterButton->setIcon(QIcon(QPixmap(const_cast<const char**>(filter_xpm))));
+    FilterButton->setIcon(toIcons::icon("filter"));
     FilterButton->setToolTip(tr("Define the object filter"));
     connect(FilterButton, SIGNAL(triggered(bool)), this, SLOT(defineFilter()));
     FilterButton->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_G);
     toolbar->addAction(FilterButton);
 
-    clearFilterAct = new QAction(QPixmap(const_cast<const char**>(nofilter_xpm)),
+    clearFilterAct = new QAction(toIcons::icon("nofilter"),
                                  tr("Remove any object filter"),
                                  this);
     connect(clearFilterAct, SIGNAL(triggered()), this, SLOT(clearFilter(void)));
@@ -947,7 +928,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     QToolBar *tableToolbar = Utils::toAllocBar(tableWidget, tr("Database browser"));
     tableLayout->addWidget(tableToolbar);
 #ifdef TORA_EXPERIMENTAL
-    addTableAct = new QAction(QPixmap(const_cast<const char**>(addtable_xpm)),
+    addTableAct = new QAction(toIcons::icon("addtable"),
                               tr("Create new table"),
                               this);
     //connect(addTableAct, SIGNAL(triggered()), this, SLOT(addTable(void)));
@@ -955,19 +936,19 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
 
     tableToolbar->addSeparator();
 
-    modTableAct = new QAction(QPixmap(const_cast<const char**>(modtable_xpm)),
+    modTableAct = new QAction(toIcons::icon("modtable"),
                               tr("Modify table columns"),
                               this);
     //connect(modTableAct, SIGNAL(triggered()), this, SLOT(modifyTable(void)));
     tableToolbar->addAction(modTableAct);
 
-    modConstraintAct = new QAction(QPixmap(const_cast<const char**>(modconstraint_xpm)),
+    modConstraintAct = new QAction(toIcons::icon("modconstraint"),
                                    tr("Modify constraints"),
                                    this);
     //connect(modConstraintAct, SIGNAL(triggered()), this, SLOT(modifyConstraint(void)));
     tableToolbar->addAction(modConstraintAct);
 
-    modIndexAct = new QAction(QPixmap(const_cast<const char**>(modindex_xpm)),
+    modIndexAct = new QAction(toIcons::icon("modindex"),
                               tr("Modify indexes"),
                               this);
     //connect(modIndexAct, SIGNAL(triggered()), this, SLOT(modifyIndex(void)));
@@ -975,7 +956,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
 
     tableToolbar->addSeparator();
 
-    dropTableAct = new QAction(QPixmap(const_cast<const char**>(trash_xpm)),
+    dropTableAct = new QAction(toIcons::icon("trash"),
                                tr("Drop table"),
                                this);
     //connect(dropTableAct, SIGNAL(triggered()), this, SLOT(dropTable(void)));
@@ -983,13 +964,13 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
 
     tableToolbar->addSeparator();
 
-    enableConstraintAct = new QAction(QPixmap(const_cast<const char**>(online_xpm)),
+    enableConstraintAct = new QAction(toIcons::icon("online"),
                                       tr("Enable constraint or trigger"),
                                       this);
     //connect(enableConstraintAct, SIGNAL(triggered()), this, SLOT(enableConstraints(void)));
     tableToolbar->addAction(enableConstraintAct);
 
-    disableConstraintAct = new QAction(QPixmap(const_cast<const char**>(offline_xpm)),
+    disableConstraintAct = new QAction(toIcons::icon("offline"),
                                        tr("Disable constraint or trigger"),
                                        this);
     //connect(disableConstraintAct, SIGNAL(triggered()), this, SLOT(disableConstraints(void)));
@@ -1036,7 +1017,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     m_objectsMap[viewSplitter] = viewView;
     m_browsersMap[viewSplitter] = viewBrowserWidget;
 
-    dropViewAct = new QAction(QPixmap(const_cast<const char**>(trash_xpm)),
+    dropViewAct = new QAction(toIcons::icon("trash"),
                               tr("Drop view"),
                               this);
 #ifdef TORA_EXPERIMENTAL
@@ -1056,7 +1037,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     QToolBar * indexToolbar = Utils::toAllocBar(indexWidget, tr("Database browser"));
     indexLayout->addWidget(indexToolbar);
 #ifdef TORA_EXPERIMENTAL
-    addIndexesAct = new QAction(QPixmap(const_cast<const char**>(addindex_xpm)),
+    addIndexesAct = new QAction(toIcons::icon("addindex"),
                                 tr("Add indexes"),
                                 this);
     //connect(addIndexesAct, SIGNAL(triggered()), this, SLOT(addIndex()));
@@ -1068,7 +1049,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
 
     indexToolbar->addSeparator();
 
-    dropIndexesAct = new QAction(QPixmap(const_cast<const char**>(trash_xpm)),
+    dropIndexesAct = new QAction(toIcons::icon("trash"),
                                  tr("Drop index"),
                                  this);
     //connect(dropIndexesAct, SIGNAL(triggered()), this, SLOT(dropIndex()));
@@ -1186,7 +1167,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     dblinkView = new toBrowserSchemaTableView(dblinkWidget);
     dblinkBrowserWidget = new toBrowserDBLinksWidget(dblinkSplitter);
 
-    testDBLinkAct = new QAction(QPixmap(const_cast<const char**>(modconstraint_xpm)),
+    testDBLinkAct = new QAction(toIcons::icon("modconstraint"),
                                 tr("Test DBLink"), this);
     connect(testDBLinkAct, SIGNAL(triggered()), dblinkBrowserWidget, SLOT(testDBLink()));
     dblinkToolbar->addAction(testDBLinkAct);
@@ -1252,10 +1233,10 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     QToolBar * accessToolBar = Utils::toAllocBar(box, tr("Database browser"));
     accessLayout->addWidget(accessToolBar);
 
-    QAction * addUserAct = accessToolBar->addAction(QPixmap(const_cast<const char**>(new_xpm)),
+    QAction * addUserAct = accessToolBar->addAction(toIcons::icon("new"),
                            tr("Add user"),
                            this, SLOT(addUser()));
-    QAction * dropUserAct = accessToolBar->addAction(QPixmap(const_cast<const char**>(trash_xpm)),
+    QAction * dropUserAct = accessToolBar->addAction(toIcons::icon("trash"),
                             tr("Drop user"),
                             this, SLOT(dropUser()));
 
@@ -1743,13 +1724,13 @@ void toBrowser::displayIndexMenu(QMenu *menu)
 {
     menu->addSeparator();
 
-    menu->addAction(QIcon(trash_xpm), tr("Drop index"), this, SLOT(dropIndex()));
-    menu->addAction(QIcon(modindex_xpm), tr("Modify index"), this, SLOT(modifyIndex()));
-    menu->addAction(QIcon(addindex_xpm), tr("Create index"), this, SLOT(addIndex()));
+    menu->addAction(toIcons::icon("trash"), tr("Drop index"), this, SLOT(dropIndex()));
+    menu->addAction(toIcons::icon("modindex"), tr("Modify index"), this, SLOT(modifyIndex()));
+    menu->addAction(toIcons::icon("addindex"), tr("Create index"), this, SLOT(addIndex()));
 
     menu->addSeparator();
 
-    menu->addAction(QIcon(refresh_xpm), tr("Refresh"), this, SLOT(refresh()));
+    menu->addAction(toIcons::icon("refresh"), tr("Refresh"), this, SLOT(refresh()));
 }
 
 void toBrowser::dropSomething(const QString &type, const QString &what)
@@ -2723,12 +2704,12 @@ void toBrowser::fixIndexCols(void)
 //
 //     FilterButton = new QToolButton(toolbar);
 //     FilterButton->setCheckable(true);
-//     FilterButton->setIcon(QIcon(QPixmap(const_cast<const char**>(filter_xpm))));
+//     FilterButton->setIcon(toIcons::icon("filter"));
 //     FilterButton->setToolTip(tr("Define the object filter for database browser"));
 //     toolbar->addWidget(FilterButton);
 //     connect(FilterButton, SIGNAL(toggled(bool)), this, SLOT(defineFilter()));
 //
-//     toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(nofilter_xpm))),
+//     toolbar->addAction(toIcons::icon("nofilter"),
 //                        qApp->translate(
 //                            "toBrowser",
 //                            "Remove any object filter for database browser"),

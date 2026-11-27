@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tosgatrace.h"
+#include "core/toicons.h"
 #include "ui_tosgatracesettingui.h"
 #include "tools/tosgastatement.h"
 #include "core/tochangeconnection.h"
@@ -54,8 +55,6 @@
 #include <QFontMetrics>
 #include <QLineEdit>
 
-#include "icons/refresh.xpm"
-#include "icons/tosgatrace.xpm"
 
 #include "core/toeditorconfiguration.h"
 #include "toresulttableview.h"
@@ -87,9 +86,9 @@ class toSGATraceSetting
 class toSGATraceTool : public toTool
 {
     protected:
-        const char **pictureXPM(void) override
+        const char *iconName(void) override
         {
-            return const_cast<const char**>(tosgatrace_xpm);
+            return "tosgatrace";
         }
     public:
         toSGATraceTool()
@@ -130,7 +129,7 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
     QToolBar *toolbar = Utils::toAllocBar(this, tr("SGA trace"));
     layout()->addWidget(toolbar);
 
-    FetchAct = new QAction(QPixmap(const_cast<const char**>(refresh_xpm)),
+    FetchAct = new QAction(toIcons::icon("refresh"),
                            tr("Fetch statements in SGA"), this);
     FetchAct->setShortcut(QKeySequence::Refresh);
     connect(FetchAct, SIGNAL(triggered()), this, SLOT(refresh(void)));

@@ -34,6 +34,7 @@
 
 //
 #include "tools/toscript.h"
+#include "core/toicons.h"
 #include <QtCore/QRegularExpression>
 #include "core/utils.h"
 #include "core/totool.h"
@@ -59,17 +60,15 @@
 #include <QToolBar>
 #include <QButtonGroup>
 
-#include "icons/execute.xpm"
-#include "icons/toscript.xpm"
 #include "toresultview.h"
 
 
 class toScriptTool : public toTool
 {
     protected:
-        virtual const char **pictureXPM(void)
+        virtual const char *iconName(void)
         {
-            return const_cast<const char**>(toscript_xpm);
+            return "toscript";
         }
     public:
         toScriptTool()
@@ -115,7 +114,7 @@ toScript::toScript(QWidget *parent, toConnection &connection)
     QToolBar *toolbar = Utils::toAllocBar(this, tr("Extraction and Compare"));
     layout()->addWidget(toolbar);
 
-    toolbar->addAction(QIcon(QPixmap(const_cast<const char**>(execute_xpm))),
+    toolbar->addAction(toIcons::icon("execute"),
                        tr("Perform defined extraction"),
                        this,
                        SLOT(execute(void)));

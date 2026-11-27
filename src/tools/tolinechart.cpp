@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tolinechart.h"
+#include "core/toicons.h"
 #include <QtCore/QRegularExpression>
 
 #include "ui_tolinechartsetupui.h"
@@ -46,8 +47,6 @@
 #include <QScrollBar>
 
 #include "core/toeditorconfiguration.h"
-#include "icons/print.xpm"
-#include "icons/chart.xpm"
 
 double toLineChart::round(double round, bool up)
 {
@@ -106,7 +105,7 @@ toLineChart::toLineChart(QWidget *parent, const char *name, toWFlags f)
     if (name)
         setObjectName(name);
 
-    setWindowIcon(QPixmap((const char**)chart_xpm));
+    setWindowIcon(toIcons::icon("chart"));
     Menu = NULL;
     MinAuto = MaxAuto = true;
     MinValue = MaxValue = 0;
@@ -653,7 +652,7 @@ void toLineChart::mousePressEvent(QMouseEvent *e)
             if (!Menu)
             {
                 Menu = new QMenu(this);
-                Menu->addAction(QIcon(QPixmap(const_cast<const char**>(print_xpm))),
+                Menu->addAction(toIcons::icon("print"),
                                 tr("&Print..."),
                                 this,
                                 SLOT(editPrint()));
@@ -846,7 +845,7 @@ toLineChart::toLineChart (toLineChart *chart, QWidget *parent, const char *name,
     Enabled = chart->Enabled;
 
     setWindowTitle(Title);
-    setWindowIcon(QPixmap((const char**)chart_xpm));
+    setWindowIcon(toIcons::icon("chart"));
 
     clearZoom();
 

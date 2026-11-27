@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "toresultdrawing.h"
+#include "core/toicons.h"
 
 #include <QVBoxLayout>
 
@@ -43,7 +44,6 @@
 #include "dotgraph.h"
 #include "dotgraphview.h"
 
-#include "icons/refresh.xpm"
 
 #include <QStyle>
 #include <QSlider>
@@ -205,7 +205,7 @@ toResultDrawing::toResultDrawing(QWidget *parent, const char *name, toWFlags f)
     vbox->addWidget(toolbar);
 
     refreshAct = toolbar->addAction(
-                     QIcon(QPixmap(const_cast<const char**>(refresh_xpm))),
+                     toIcons::icon("refresh"),
                      tr("Refresh data"));
     connect(refreshAct, SIGNAL(triggered()), this, SLOT(refreshAction()));
 

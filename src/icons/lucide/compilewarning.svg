@@ -1,0 +1,11 @@
+<!-- TOra icon "compilewarning", made from Lucide 1.82.0: zap and triangle-alert. ISC license, see LICENSE.lucide -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(0 6.5) scale(0.73)" stroke="#f67400" stroke-width="2.5">
+  <path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z" />
+</g>
+<g transform="translate(13 0) scale(0.46)" stroke="#da4453" stroke-width="4.4">
+  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+  <path d="M12 9v4" />
+  <path d="M12 17h.01" />
+</g>
+</svg>

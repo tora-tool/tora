@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "main/tonewconnection.h"
+#include "core/toicons.h"
 
 #include "core/utils.h"
 #include "core/toconnectionprovider.h"
@@ -44,7 +45,6 @@
 #include "core/tomainwindow.h"
 #include "core/toglobalconfiguration.h"
 
-#include "icons/trash.xpm"
 
 #include <QMessageBox>
 #include <QHeaderView>
@@ -117,7 +117,7 @@ toNewConnection::toNewConnection(QWidget* parent, toWFlags fl)
 
     PreviousContext = new QMenu(this);
     QAction *delact = PreviousContext->addAction(
-                          QIcon(QPixmap(trash_xpm)),
+                          toIcons::icon("trash"),
                           tr("&Delete"));
     connect(delact,
             SIGNAL(triggered()),
