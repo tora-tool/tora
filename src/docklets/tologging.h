@@ -41,7 +41,6 @@
 #include "core/tosingleton.h"
 
 #include <QListView>
-#include <QDirModel>
 #include <QPlainTextEdit>
 
 class toToolWidget;
@@ -51,7 +50,7 @@ class toLoggingDocklet : public toDocklet , public toEditWidget
     Q_OBJECT;
     typedef toDocklet super;
 public:
-    toLoggingDocklet(QWidget *parent = 0, toWFlags flags = 0);
+    toLoggingDocklet(QWidget *parent = 0, toWFlags flags = {});
 
     /**
      * Get the action icon name for this docklet

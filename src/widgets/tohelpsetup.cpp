@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "widgets/tohelpsetup.h"
+#include <QtCore/QRegularExpression>
 #include "core/utils.h"
 #include "core/tohtml.h"
 #include "core/toconfiguration.h"
@@ -145,7 +146,7 @@ void toHelpSetting::oracleManuals()
         toHtml file(Utils::toReadFile(filename));
         QString dsc;
         bool inDsc = false;
-        QRegExp isToc(QString::fromLatin1("toc\\.htm?$"));
+        QRegularExpression isToc(QString::fromLatin1("toc\\.htm?$"));
         while (!file.eof())
         {
             file.nextToken();

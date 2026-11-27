@@ -33,12 +33,13 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/utils.h"
+#include <QtCore/QRegularExpression>
 #include "core/toconfiguration.h"
 #include "core/toglobalevent.h"
 #include "core/tomainwindow.h"
 #include <QtCore/QDir>
 #include <QtCore/QString>
-#include <QtCore/QTextCodec>
+#include <QtCore/QStringConverter>
 #include <QFileDialog>
 #include "core/toeditorconfiguration.h"
 
@@ -126,7 +127,7 @@ namespace Utils
 
     QString GetExtensions(void)
     {
-        static QRegExp repl(QString::fromLatin1("\\s*,\\s*"));
+        static QRegularExpression repl(QString::fromLatin1("\\s*,\\s*"));
         QString t(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::Extensions).toString());
         t.replace(repl, QString::fromLatin1(";;")); // multiple filters are separated by double semicolons
         return t;
@@ -134,18 +135,19 @@ namespace Utils
 
     static QString AddExt(QString t, const QString &filter)
     {
-        static QRegExp hasext(QString::fromLatin1("\\.[^\\/]*$"));
+        static QRegularExpression hasext(QString::fromLatin1("\\.[^\\/]*$"));
         if (t.isEmpty())
             return t;
 
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::LastDir, QVariant(t));
 
-        if (hasext.indexIn(t) < 0)
+        if (!hasext.match(t).hasMatch())
         {
-            static QRegExp findext(QString::fromLatin1("\\.[^ \t\r\n\\)\\|]*"));
+            static QRegularExpression findext(QString::fromLatin1("\\.[^ \t\r\n\\)\\|]*"));
             int len = 0;
-            int pos = findext.indexIn(filter, 0);
-            len = findext.matchedLength();
+            QRegularExpressionMatch extMatch = findext.match(filter);
+            int pos = extMatch.capturedStart();
+            len = extMatch.capturedLength();
             if (pos >= 0)
                 t += filter.mid(pos, len);
             else
@@ -160,14 +162,18 @@ namespace Utils
 
     /* Get encoding used to read/write files.
     */
-    QTextCodec * toGetCodec(void)
+    template <class Converter>
+    static Converter toGetConverter(void)
     {
         QString codecConf = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::Encoding).toString();
-        if (codecConf == "Default")
-            return QTextCodec::codecForLocale();
-        else
-            return QTextCodec::codecForName(codecConf.toLatin1());
-    } // toGetCodec
+        if (codecConf != "Default")
+        {
+            Converter converter(codecConf.toLatin1().constData());
+            if (converter.isValid())
+                return converter;
+        }
+        return Converter(QStringConverter::System);
+    } // toGetConverter
 
     QString toExpandFile(const QString &file)
     {
@@ -199,7 +205,7 @@ namespace Utils
         home = QDir::homePath();
 //#endif
 
-        ret.replace(QRegExp(QString::fromLatin1("\\$HOME")), home);
+        ret.replace(QRegularExpression(QString::fromLatin1("\\$HOME")), home);
         return ret;
     }
 
@@ -247,8 +253,8 @@ namespace Utils
 
     QString toReadFile(const QString &filename)
     {
-        QTextCodec *codec = toGetCodec();
-        return codec->toUnicode(toReadFileB(filename));
+        QStringDecoder decoder = toGetConverter<QStringDecoder>();
+        return decoder(toReadFileB(filename));
     }
 
     QByteArray toReadFileB(const QString &filename)
@@ -267,10 +273,11 @@ namespace Utils
     }
 
 // saves a QString to filename,
-// encoded according to the current locale settings
+// encoded according to the configured file encoding
     bool toWriteFile(const QString &filename, const QString &data)
     {
-        return toWriteFile(filename, data.toLocal8Bit());
+        QStringEncoder encoder = toGetConverter<QStringEncoder>();
+        return toWriteFile(filename, QByteArray(encoder(data)));
     }
 
 // saves a QByteArray (binary data) to filename
@@ -288,8 +295,6 @@ namespace Utils
                     QString("Couldn't open %1 for writing").arg(filename).toLatin1().constData()));
             return false;
         }
-        QTextCodec *codec = toGetCodec();
-
         // Check if line end type should be changed to particular one
         // Note that line end type can be changed manually via menu
         QString lineEndSetting = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LineEnd).toString();
@@ -304,10 +309,10 @@ namespace Utils
                 changeLineEnds(&ba, T_EOL_CRLF);
             else if (lineEndSetting == "Mac")
                 changeLineEnds(&ba, T_EOL_CR);
-            file.write(codec->fromUnicode(ba));
+            file.write(ba);
         }
         else
-            file.write(codec->fromUnicode(data));
+            file.write(data);
 
         if (file.error() != QFile::NoError)
         {

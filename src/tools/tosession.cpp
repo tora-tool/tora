@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tosession.h"
+#include <QtCore/QRegularExpression>
 #include "core/toconfiguration.h"
 #include "core/utils.h"
 #include "core/tochangeconnection.h"
@@ -148,7 +149,7 @@ static toSessionTool SessionTool;
 
 class toSessionFilter  : public toViewFilter
 {
-    QRegExp Filter;
+    QRegularExpression Filter;
 
     public:
         toSessionFilter()
@@ -167,14 +168,14 @@ class toSessionFilter  : public toViewFilter
         {
             if (f.isEmpty())
             {
-                QRegExp filter;
+                QRegularExpression filter;
                 Filter = filter;
             }
             else
             {
-                QRegExp filter(QString("*") + f + QString("*"),
-                               Qt::CaseInsensitive,
-                               QRegExp::Wildcard);
+                QRegularExpression filter(QRegularExpression::wildcardToRegularExpression(QString("*") + f + QString("*"),
+                                          QRegularExpression::NonPathWildcardConversion),
+                                          QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
                 Filter = filter;
             }
         }
@@ -186,7 +187,7 @@ class toSessionFilter  : public toViewFilter
          */
         virtual bool check(const toResultModel *model, const int row)
         {
-            if (Filter.isEmpty())
+            if (Filter.pattern().isEmpty())
                 return true;
 
             int rows = model->rowCount();
@@ -196,7 +197,7 @@ class toSessionFilter  : public toViewFilter
                 if (data.isEmpty())
                     continue;
 
-                if (Filter.exactMatch(data))
+                if (Filter.match(data).hasMatch())
                     return true;
             }
 
@@ -521,7 +522,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
     toolbar->addWidget(new QLabel(tr("Refresh") + " ", toolbar));
 
     Refresh = new toRefreshCombo(toolbar);
-    connect(Refresh, SIGNAL(activated(const QString &)), this, SLOT(slotChangeRefresh(const QString &)));
+    connect(Refresh, SIGNAL(textActivated(const QString &)), this, SLOT(slotChangeRefresh(const QString &)));
     connect(Refresh->timer(), &QTimer::timeout, this, [this]{ slotRefreshTabs(); });
     toolbar->addWidget(Refresh);
 

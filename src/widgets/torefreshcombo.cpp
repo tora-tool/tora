@@ -44,7 +44,7 @@ toRefreshCombo::toRefreshCombo(QWidget *parent, const QString& def)
 	slotRefreshUpdate();
 
 	connect(this,
-	        SIGNAL(activated(const QString &)),
+	        SIGNAL(textActivated(const QString &)),
 	        this,
 	        SLOT(slotRefreshUpdate()));
 }

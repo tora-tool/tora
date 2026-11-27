@@ -34,6 +34,7 @@
 
 //
 #include "tools/toscript.h"
+#include <QtCore/QRegularExpression>
 #include "core/utils.h"
 #include "core/totool.h"
 #include "core/tomainwindow.h"
@@ -51,7 +52,7 @@
 #include <QtCore/QDir>
 #include <QFileDialog>
 #include <QCompleter>
-#include <QDirModel>
+#include <QFileSystemModel>
 #include <QtCore/QSettings>
 #include <QSplitter>
 #include <QtCore/QTextStream>
@@ -159,7 +160,9 @@ toScript::toScript(QWidget *parent, toConnection &connection)
     Report->hide();
 
     QCompleter *FilenameCompleter = new QCompleter(this);
-    FilenameCompleter->setModel(new QDirModel(FilenameCompleter));
+    QFileSystemModel *filenameModel = new QFileSystemModel(FilenameCompleter);
+    filenameModel->setRootPath(QDir::rootPath());
+    FilenameCompleter->setModel(filenameModel);
     ScriptUI->Filename->setCompleter(FilenameCompleter);
 
     DropList = new toListView(hsplitter);
@@ -188,7 +191,7 @@ toScript::toScript(QWidget *parent, toConnection &connection)
     group->addButton(ScriptUI->Search, MODE_SEARCH);
     group->addButton(ScriptUI->Report, MODE_REPORT);
 
-    connect(group, SIGNAL(buttonClicked(int)), this, SLOT(changeMode(int)));
+    connect(group, SIGNAL(idClicked(int)), this, SLOT(changeMode(int)));
 
     ScriptUI->Source->setConnectionString(connection.description());
     ScriptUI->Destination->setConnectionString(connection.description());
@@ -441,7 +444,7 @@ void toScript::execute(void)
 
                     QTextStream pstream(&pfile);
 
-                    QRegExp repl("\\W+");
+                    QRegularExpression repl("\\W+");
                     for (auto i = sourceObjects.begin(); i != sourceObjects.end(); i++)
                     {
                         toExtract::ObjectList t;
@@ -517,8 +520,8 @@ void toScript::execute(void)
             WorksheetText->hide();
             Report->hide();
             SearchList->show();
-            QRegExp re(ScriptUI->SearchWord->text(), Qt::CaseInsensitive);
-            QStringList words(ScriptUI->SearchWord->text().toUpper().simplified().split(QRegExp(QString::fromLatin1(" "))));
+            QRegularExpression re(ScriptUI->SearchWord->text(), QRegularExpression::CaseInsensitiveOption);
+            QStringList words(ScriptUI->SearchWord->text().toUpper().simplified().split(QRegularExpression(QString::fromLatin1(" "))));
             QString word = ScriptUI->SearchWord->text().toUpper();
             int searchMode = 0;
             if (ScriptUI->AllWords->isChecked())
@@ -556,7 +559,7 @@ void toScript::execute(void)
                             result.insert(result.end(), *i);
                         break;
                     case 3:
-                        if (re.indexIn(ctx.last()) >= 0)
+                        if (re.match(ctx.last()).hasMatch())
                             result.insert(result.end(), *i);
                         break;
                 }

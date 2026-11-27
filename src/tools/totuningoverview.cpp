@@ -365,7 +365,7 @@ toTuningOverview::toTuningOverview(QWidget *parent)
     Charts.append(FileUsed);
     Mapper->setMapping(FileUsed, Charts.indexOf(FileUsed));
 
-    connect(Mapper, SIGNAL(mapped(int)), this, SLOT(refreshNext(int)));
+    connect(Mapper, &QSignalMapper::mappedInt, this, &std::remove_pointer_t<decltype(this)>::refreshNext);
 }
 
 toTuningOverview::~toTuningOverview()

@@ -56,7 +56,7 @@ Test13Window::Test13Window(const QString &sql)
     QMainWindow::show();
 
     parseAct = new QAction(tr("Parse"), this);
-    parseAct->setShortcut(Qt::CTRL + Qt::Key_K);
+    parseAct->setShortcut(Qt::CTRL | Qt::Key_K);
     connect(parseAct, SIGNAL(triggered()), this, SLOT(parse(void)));
 }
 

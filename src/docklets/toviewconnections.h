@@ -54,7 +54,7 @@ class toViewConnections : public toDocklet
 
     public:
         toViewConnections(QWidget *parent = 0,
-                          toWFlags flags = 0);
+                          toWFlags flags = {});
 
 
         /**

@@ -2,6 +2,7 @@
 //#include "parsing/macros.h"
 //// #include "tsqlparser_export.h"
 #include "parsing/tsqlparse.h"
+#include "parsing/tsqllexer.h"
 #include "core/tosingletonimpl.h"
 
 namespace SQLParser

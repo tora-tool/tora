@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "connection/tooraclequery.h"
+#include <QtCore/QRegularExpression>
 
 oracleQuery::oracleQuery(toQueryAbstr *query, toOracleConnectionSub *) : queryImpl(query)
 {
@@ -65,7 +66,7 @@ void oracleQuery::execute(void)
             throw QString::fromLatin1("Query aborted before started");
         Running = true;
 
-        QRegExp stripnl("\r");
+        QRegularExpression stripnl("\r");
         QString sql = this->query()->sql();
         sql.replace(stripnl, "");
 

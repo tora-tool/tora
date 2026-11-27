@@ -61,7 +61,7 @@ class toPreferences : public QDialog
         toPreferences(QWidget* parent = 0,
                       const char* name = 0,
                       bool modal = false,
-                      toWFlags fl = 0);
+                      toWFlags fl = {});
 
 
         static void displayPreferences(QWidget *parent);

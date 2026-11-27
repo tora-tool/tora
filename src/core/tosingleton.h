@@ -58,5 +58,7 @@ template <class T, class Lifetime = toSingletonAtExit>
 class toSingleton
 {
     public:
+        typedef T ObjectType;
+
         static T& Instance();
 };

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/tosql.h"
+#include <QtCore/QRegularExpression>
 #include "core/utils.h"
 #include "core/toconnection.h"
 
@@ -235,8 +236,8 @@ bool toSQL::saveSQL(const QString &filename, bool all)
     allocCheck();
     QString data;
 
-    QRegExp backslash(QString::fromLatin1("\\"));
-    QRegExp newline(QString::fromLatin1("\n"));
+    QRegularExpression backslash(QString::fromLatin1("\\"));
+    QRegularExpression newline(QString::fromLatin1("\n"));
     for (sqlMap::iterator i = Definitions->begin(); i != Definitions->end(); i++)
     {
         QString str;

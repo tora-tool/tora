@@ -148,7 +148,7 @@ toTuningCharts::toTuningCharts(QWidget *parent)
             Utils::toStatusMessage(tr("Wrong format of name on chart (%1).").arg(QString(*i)));
     }
 
-    connect(Mapper, SIGNAL(mapped(int)), this, SLOT(refreshNext(int)));
+    connect(Mapper, &QSignalMapper::mappedInt, this, &toTuningCharts::refreshNext);
 
 }
 

@@ -315,7 +315,7 @@ void toInvalid::changeSelection(void)
                 Errors[line] += (QString)errors.readValue();
                 firstErrorLine = (std::min)(firstErrorLine, line);
             }
-            Source->setErrors(Errors);
+            Source->setErrors(QMultiMap<int, QString>(Errors));
             Source->gotoLine(firstErrorLine);
         }
     }

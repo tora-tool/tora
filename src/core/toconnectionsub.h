@@ -21,7 +21,7 @@ class TORA_EXPORT toConnectionSub
     public:
 
         /** Create connection to database. */
-        toConnectionSub() : Query(NULL), Broken(false), Initialized(false), mutex(QMutex::NonRecursive) {}
+        toConnectionSub() : Query(NULL), Broken(false), Initialized(false), mutex() {}
 
         /** Close connection. */
         virtual ~toConnectionSub() {}

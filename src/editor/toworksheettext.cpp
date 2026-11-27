@@ -178,7 +178,7 @@ void toWorksheetText::keyPressEvent(QKeyEvent * e)
             removeSelectedText();
             insert(shorts.value(key).toString());
             currPosition = SendScintilla(SCI_GETCURRENTPOS);
-            SendScintilla(SCI_SETEMPTYSELECTION, currPosition + shorts.value(key).toByteArray().length());
+            SendScintilla(SCI_SETEMPTYSELECTION, static_cast<unsigned long>(currPosition + shorts.value(key).toByteArray().length()));
             e->accept();
             return;
         }
@@ -473,8 +473,7 @@ void toWorksheetText::completeWithText(QString const& text)
     removeSelectedText();
     insert(text);
     SendScintilla(SCI_SETCURRENTPOS,
-                  SendScintilla(SCI_GETCURRENTPOS) +
-                  text.length());
+                  static_cast<unsigned long>(SendScintilla(SCI_GETCURRENTPOS) + text.length()));
     pos = SendScintilla(SCI_GETCURRENTPOS);
     SendScintilla(SCI_SETSELECTIONSTART, pos, true);
     SendScintilla(SCI_SETSELECTIONEND, pos, true);
@@ -632,7 +631,7 @@ void toWorksheetText::handleBookmark()
         markerAdd(curline, m_bookmarkMarginHandle);
         m_bookmarks.append(curline);
     }
-    qSort(m_bookmarks);
+    std::sort(m_bookmarks.begin(), m_bookmarks.end());
 }
 
 void toWorksheetText::gotoPrevBookmark()

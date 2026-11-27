@@ -44,7 +44,6 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 #include <QLabel>
-#include <QtCore/QSignalMapper>
 #include <QtCore/QVariant>
 #include <QtGui/QPixmap>
 #include <QtGui/QIcon>
@@ -56,7 +55,6 @@ toWorkSpace::toWorkSpace(QWidget *parent)
     //setAutoFillBackground(true);
     //setPalette(QPalette(Qt::white));
 
-    m_signalMapper = new QSignalMapper(this);
 
     QVBoxLayout *vbox = new QVBoxLayout(this);
     vbox->setSpacing(0);
@@ -70,7 +68,6 @@ toWorkSpace::toWorkSpace(QWidget *parent)
     connect(m_tabBar, SIGNAL(currentChanged(int))   , this, SLOT(slotCurrentIndexChanged(int)));
     connect(m_tabBar, SIGNAL(tabMoved(int,int))     , this, SLOT(slotTabMoved(int,int)));
     connect(m_tabBar, SIGNAL(tabCloseRequested(int)), this, SLOT(slotTabCloseRequested(int)));
-    connect(m_signalMapper, SIGNAL(mapped(QWidget*)), this, SLOT(slotToolCaptionChanged(QWidget*)));
 
     vbox->addWidget(m_tabBar);
 
@@ -116,8 +113,7 @@ void toWorkSpace::addToolWidget(toToolWidget *toolWidget)
         m_tabBar->setCurrentIndex(i.TabBarIndex); // also sometimes called from m_tabBar->insertTab
     }
 
-    m_signalMapper->setMapping(toolWidget, toolWidget);
-    connect(toolWidget, SIGNAL(toolCaptionChanged()), m_signalMapper, SLOT(map()));
+    connect(toolWidget, &toToolWidget::toolCaptionChanged, this, [this, toolWidget]() { slotToolCaptionChanged(toolWidget); });
 
     Q_ASSERT_X(m_lastWidget != NULL, qPrintable(__QHERE__), "Tool widgets list corrupted");
     toGlobalEventSingle::Instance().toolWidgetAdded(toolWidget);

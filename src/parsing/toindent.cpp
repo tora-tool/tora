@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "parsing/toindent.h"
+#include <QtCore/QRegularExpression>
 #include "core/utils.h"
 #include "core/tologger.h"
 #include "core/toconfiguration.h"
@@ -145,7 +146,7 @@ static void indentPriv(SQLParser::Token const* root, QList<SQLParser::Token cons
 
 void toIndent::tagToken(Token const*token)
 {
-    static QRegExp TRAILING_NEWLINE("^.*[\\n\\r]+$");
+    static QRegularExpression TRAILING_NEWLINE(QRegularExpression::anchoredPattern(".*[\\n\\r]+"), QRegularExpression::DotMatchesEverythingOption);
 
     int depth = token->metadata().value("INDENT_DEPTH").toInt();
     int line = token->getPosition().getLine();
@@ -155,7 +156,7 @@ void toIndent::tagToken(Token const*token)
     // mark token / trailing newline from single line comment in toString
     if (tt == SQLParser::Token::TokenType::X_COMMENT) // comment or white char
     {
-        if (TRAILING_NEWLINE.exactMatch(word))
+        if (TRAILING_NEWLINE.match(word).hasMatch())
         {
             token->metadata().insert("TRAILING_NEWLINE", 1);
             //token->metadata().insert("LINEBREAK", 1);
@@ -528,7 +529,7 @@ QString LineBuffer::formatToken(Token const *token)
     if (token->metadata().contains("TRAILING_NEWLINE"))
         if (token->getTokenType() == SQLParser::Token::TokenType::X_COMMENT)
         {
-            word.remove(QRegExp("[\\n\\r]*$"));
+            word.remove(QRegularExpression("[\\n\\r]*$"));
         }
     return word;
 }
@@ -540,7 +541,7 @@ QString LineBuffer::formatToken(Token const *token)
 static void indentPriv(SQLParser::Token const* root, QList<SQLParser::Token const*> &list)
 {
     using namespace SQLParser;
-    QRegExp white("^[ \\n\\r\\t]*$");
+    QRegularExpression white(QRegularExpression::anchoredPattern("[ \\n\\r\\t]*"));
 
     Token const *t = root; // this sub-tree's root
 #if 0
@@ -554,7 +555,7 @@ static void indentPriv(SQLParser::Token const* root, QList<SQLParser::Token cons
     unsigned indentDepth = 0; // indentDepth counter
     while(t->parent())    // iterate to real root, compute indent depth, ignore nodes having no text
     {
-        if (!white.exactMatch(t->toString()))
+        if (!white.match(t->toString()).hasMatch())
             indentDepth++; // increase indentDepth every time parent token in non-empty
         t = t->parent();
     }
@@ -566,7 +567,7 @@ static void indentPriv(SQLParser::Token const* root, QList<SQLParser::Token cons
     // set INDENT_DEPTH for all pre spacer tokens (token on the left side from me)
     foreach(Token const *t, root->prevTokens())
     {
-        if (white.exactMatch(t->toString()))
+        if (white.match(t->toString()).hasMatch())
             continue;
 
         t->metadata().insert("INDENT_DEPTH", indentDepth);
@@ -576,7 +577,7 @@ static void indentPriv(SQLParser::Token const* root, QList<SQLParser::Token cons
     }
 
     // set INDENT_DEPTH to this subtree's root
-    if (!white.exactMatch(root->toString()))
+    if (!white.match(root->toString()).hasMatch())
     {
         root->metadata().insert("INDENT_DEPTH", indentDepth);
         me.append(root);
@@ -586,7 +587,7 @@ static void indentPriv(SQLParser::Token const* root, QList<SQLParser::Token cons
     // set INDENT_DEPTH for all pre spacer tokens (token on the right side from me)
     foreach(Token const* t, root->postTokens())
     {
-        if (white.exactMatch(t->toString()))
+        if (white.match(t->toString()).hasMatch())
             continue;
 
         t->metadata().insert("INDENT_DEPTH", indentDepth);

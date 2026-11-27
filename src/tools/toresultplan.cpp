@@ -41,6 +41,7 @@
 #include "widgets/toresultcombo.h"
 #include "widgets/toworkingwidget.h"
 #include "core/toconfiguration.h"
+#include <QtCore/QRandomGenerator>
 #include <QtCore/QTimer>
 #include <QStackedLayout>
 #include <QStatusBar>
@@ -259,20 +260,20 @@ toResultPlanModel::toResultPlanModel(toEventQuery *query, QObject *parent)
 	Query->setParent(this); // this will satisfy QObject's disposal
 
 	Headers
-	<< HeaderDesc{"Operation", 0}
-	<< HeaderDesc{"Options", 0}
-	<< HeaderDesc{"Object name", 0}
-	<< HeaderDesc{"Mode", 0}
-	<< HeaderDesc{"Cost", 0}
+	<< HeaderDesc{"Operation", Qt::Alignment()}
+	<< HeaderDesc{"Options", Qt::Alignment()}
+	<< HeaderDesc{"Object name", Qt::Alignment()}
+	<< HeaderDesc{"Mode", Qt::Alignment()}
+	<< HeaderDesc{"Cost", Qt::Alignment()}
 	<< HeaderDesc{"%CPU", Qt::AlignRight}
 	<< HeaderDesc{"Bytes", Qt::AlignRight}
 	<< HeaderDesc{"Rows",  Qt::AlignRight}
-	<< HeaderDesc{"Time", 0}
-	<< HeaderDesc{"Access pred.", 0}
-	<< HeaderDesc{"Filter pred.", 0}
+	<< HeaderDesc{"Time", Qt::Alignment()}
+	<< HeaderDesc{"Access pred.", Qt::Alignment()}
+	<< HeaderDesc{"Filter pred.", Qt::Alignment()}
 	<< HeaderDesc{"TEMP Space", Qt::AlignRight}
-	<< HeaderDesc{"Startpartition", 0}
-	<< HeaderDesc{"Endpartition", 0};
+	<< HeaderDesc{"Startpartition", Qt::Alignment()}
+	<< HeaderDesc{"Endpartition", Qt::Alignment()};
 	;
 
 	rootItem = new toPlanTreeItem("root", QList<QVariant>());
@@ -330,7 +331,7 @@ bool toResultPlanModel::setData(const QModelIndex &index, const QVariant &value,
 Qt::ItemFlags toResultPlanModel::flags(const QModelIndex &index) const
 {
     if (!index.isValid())
-        return 0;
+        return Qt::NoItemFlags;
 
     return QAbstractItemModel::flags(index);
 }
@@ -562,7 +563,7 @@ void toResultPlanAbstr::queryPlanTable(toQueryParams const& params)
 			this->LockedConnection = c;
 		}
 
-    	planId = QString::fromLatin1("TOra ") + QString::number(QDateTime::currentMSecsSinceEpoch()/1000 + qrand());
+    	planId = QString::fromLatin1("TOra ") + QString::number(QDateTime::currentMSecsSinceEpoch()/1000 + QRandomGenerator::global()->generate());
 
     	QString planTable = ToConfiguration::Oracle::planTable(conn.user());
 
@@ -716,7 +717,7 @@ void toResultPlanModel::receiveData(toEventQuery*Query)
                 int hours = (int) (seconds / 3600);
                 int mins = (int) (( seconds - hours * 3600) / 60);
                 int secs = (int) seconds - (hours * 3600 + mins * 60);
-                time.sprintf("%d:%02d:%02d", hours, mins, secs);
+                time = QString::asprintf("%d:%02d:%02d", hours, mins, secs);
             }
 
             columnData

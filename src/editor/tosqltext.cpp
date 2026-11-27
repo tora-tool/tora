@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "editor/tosqltext.h"
+#include <QtCore/QRegularExpression>
 #include "core/tosingletonimpl.h"
 #include "editor/tosyntaxanalyzernl.h"
 #include "editor/tosyntaxanalyzermysql.h"
@@ -118,7 +119,7 @@ toSqlText::toSqlText(QWidget *parent, const char *name)
     scheduleParsing();
 
     m_indent->setCheckable(true);
-    m_indent->setShortcut(Qt::CTRL + Qt::ALT + Qt::Key_Backslash);
+    m_indent->setShortcut(Qt::CTRL | Qt::ALT | Qt::Key_Backslash);
     connect(m_indent, SIGNAL(triggered()), this, SLOT(indentCurrentSql()));
 
     m_wrap->setCheckable(true);
@@ -333,13 +334,13 @@ void toSqlText::indentCurrentSql() // slot
 void toSqlText::indentPriv(SQLParser::Token const* root, QList<SQLParser::Token const*> &list)
 {
     using namespace SQLParser;
-    QRegExp white("^[ \\n\\r\\t]*$");
+    QRegularExpression white(QRegularExpression::anchoredPattern("[ \\n\\r\\t]*"));
 
     Token const*t = root;
     unsigned depth = 0;
     while(t->parent())
     {
-        if (!white.exactMatch(t->toString()))
+        if (!white.match(t->toString()).hasMatch())
             depth++;
         t = t->parent();
     }
@@ -347,20 +348,20 @@ void toSqlText::indentPriv(SQLParser::Token const* root, QList<SQLParser::Token 
     QList<SQLParser::Token const*> me, pre, post;
     foreach(Token const *t, root->prevTokens())
     {
-        if (!white.exactMatch(t->toString()))
+        if (!white.match(t->toString()).hasMatch())
         {
 	    t->metadata().insert("INDENT_DEPTH", depth);
 	    me.append(t);
         }
     }
-    if (!white.exactMatch(root->toString()))
+    if (!white.match(root->toString()).hasMatch())
     {
         root->metadata().insert("INDENT_DEPTH", depth);
         me.append(root);
     }
     foreach(Token const* t, root->postTokens())
     {
-        if (!white.exactMatch(t->toString()))
+        if (!white.match(t->toString()).hasMatch())
         {
             t->metadata().insert("INDENT_DEPTH", depth);
             me.append(t);
@@ -506,8 +507,8 @@ void toSqlText::tableAtCursor(toSqlText::Word &schema, toSqlText::Word &table)
             auto sa = words.at((std::max)(idx-2, 0));
             auto sb = words.at((std::max)(idx-1, 0)); // prev word
             auto sc = words.at((std::max)(idx, 0));  // "current" word
-            auto sd = words.at((std::min)(idx+1, words.size() -1)); // next word
-            auto se = words.at((std::min)(idx+2, words.size() -1));
+            auto sd = words.at((std::min<qsizetype>)(idx+1, words.size() -1)); // next word
+            auto se = words.at((std::min<qsizetype>)(idx+2, words.size() -1));
             if ( sc.text() == ".")
             {
             	schema = sb;
@@ -715,8 +716,8 @@ toHighlighterTypeButton::toHighlighterTypeButton()
 {
 }
 
-QColor toSqlText::lightCyan =  QColor(Qt::cyan).light(180);
-QColor toSqlText::lightMagenta = QColor(Qt::magenta).light(180);
+QColor toSqlText::lightCyan =  QColor(Qt::cyan).lighter(180);
+QColor toSqlText::lightMagenta = QColor(Qt::magenta).lighter(180);
 
 
 // The only instance, see core/tosingleton.h

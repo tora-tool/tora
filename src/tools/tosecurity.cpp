@@ -165,7 +165,7 @@ void toSecurityQuota::changeSize(void)
         if (Value->isChecked())
         {
             QString siz;
-            siz.sprintf("%.0f KB", double(Size->value()));
+            siz = QString::asprintf("%.0f KB", double(Size->value()));
             CurrentItem->setText(1, siz);
         }
         else if (None->isChecked())
@@ -195,7 +195,7 @@ toSecurityQuota::toSecurityQuota(QWidget *parent)
 
     connect(Tablespaces, SIGNAL(selectionChanged()),
             this, SLOT(changeTablespace()));
-    connect(group, SIGNAL(buttonClicked(int)),
+    connect(group, SIGNAL(idClicked(int)),
             this, SLOT(changeSize()));
     connect(Size, SIGNAL(valueChanged()),
             this, SLOT(changeSize()));
@@ -264,14 +264,14 @@ void toSecurityQuota::changeUser(const QString &user)
                 {
                     QString usedStr;
                     QString maxStr;
-                    usedStr.sprintf("%.0f KB", usedQuota / 1024);
+                    usedStr = QString::asprintf("%.0f KB", usedQuota / 1024);
                     if (maxQuota < 0)
                         maxStr = qApp->translate("toSecurityQuota", "Unlimited");
                     else if (maxQuota == 0)
                         maxStr = qApp->translate("toSecurityQuota", "None");
                     else
                     {
-                        maxStr.sprintf("%.0f KB", maxQuota / 1024);
+                        maxStr = QString::asprintf("%.0f KB", maxQuota / 1024);
                     }
                     item->setText(1, maxStr);
                     item->setText(2, usedStr);

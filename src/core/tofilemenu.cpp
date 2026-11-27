@@ -65,27 +65,27 @@ toFileMenu::toFileMenu()
     connect(this, SIGNAL(aboutToShow()), this, SLOT(slotAboutToShow()));
 
     newConnAct = new QAction(QPixmap(const_cast<const char**>(connect_xpm)), tr("&New Connection..."), this);
-    newConnAct->setShortcut(Qt::CTRL + Qt::Key_G);
+    newConnAct->setShortcut(Qt::CTRL | Qt::Key_G);
     newConnAct->setToolTip(tr("Create a new connection"));
 
     closeConnAct = new QAction(QPixmap(const_cast<const char**>(disconnect_xpm)), tr("&Close Connection"), this);
     closeConnAct->setToolTip(tr("Disconnect"));
 
     commitAct = new QAction(QPixmap(const_cast<const char**>(commit_xpm)), tr("&Commit Connection"), this);
-    commitAct->setShortcut(Qt::CTRL + Qt::SHIFT + Qt::Key_C);
+    commitAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_C);
     commitAct->setToolTip(tr("Commit transaction"));
     commitAct->setDisabled(true);
 
     rollbackAct = new QAction(QPixmap(const_cast<const char**>(rollback_xpm)), tr("&Rollback Connection"), this);
-    rollbackAct->setShortcut(Qt::CTRL + Qt::Key_Less);
+    rollbackAct->setShortcut(Qt::CTRL | Qt::Key_Less);
     rollbackAct->setToolTip(tr("Rollback transaction"));
     rollbackAct->setDisabled(true);
 
     currentAct = new QAction(tr("&Current Connection"), this);
-    currentAct->setShortcut(Qt::CTRL + Qt::SHIFT + Qt::Key_U);
+    currentAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_U);
 
     stopAct = new QAction(QPixmap(const_cast<const char**>(stop_xpm)), tr("Stop All Queries"), this);
-    stopAct->setShortcut(Qt::CTRL + Qt::Key_J);
+    stopAct->setShortcut(Qt::CTRL | Qt::Key_J);
 
     refreshAct = new QAction(QPixmap(const_cast<const char**>(refresh_xpm)), tr("Reread Object Cache"), this);
 
@@ -96,7 +96,7 @@ toFileMenu::toFileMenu()
     saveAct->setShortcut(QKeySequence::Save);
 
     saveAsAct = new QAction(tr("Save &As..."), this);
-    saveAsAct->setShortcut(Qt::CTRL + Qt::SHIFT + Qt::Key_W);
+    saveAsAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_W);
 
 #ifdef TORA3_SESSION
     openSessionAct = new QAction(QPixmap(const_cast<const char**>(fileopen_xpm)), tr("Open Session..."), this);

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toresultstorage.h"
+#include <QtCore/QRegularExpression>
 #include "core/utils.h"
 #include "core/toeventquery.h"
 #include "core/toconfiguration.h"
@@ -154,7 +155,7 @@ class toResultStorageItemDelegate: public QItemDelegate
                 int height = option.rect.height();
 
                 QString str = index.model()->data(index, Qt::DisplayRole).toString();
-                QStringList pct = str.split(QRegExp("/"));
+                QStringList pct = str.split(QRegularExpression("/"));
 
                 if (pct.count() == 3)
                 {
@@ -700,9 +701,9 @@ void toResultStorage::updateList(void)
             user /= total;
             free /= total;
             QString t;
-//             t.sprintf("%05.1f / %05.1f / %05.1f%%", (user-free)*100, free*100, (1 - user)*100);
+//             t = QString::asprintf("%05.1f / %05.1f / %05.1f%%", (user-free)*100, free*100, (1 - user)*100);
 // spaces seems better than 0-filling...
-            t.sprintf("%#5.1f / %#5.1f / %#5.1f%%", (user - free) * 100, free * 100, (1 - user) * 100);
+            t = QString::asprintf("%#5.1f / %#5.1f / %#5.1f%%", (user - free) * 100, free * 100, (1 - user) * 100);
             tablespace->setText(COL_USED_FREE_AUTO, t);
             tablespace->setSortValue(COL_USED_FREE_AUTO, (user - free) * 100);
             // end of Used/Free/Autoextend column

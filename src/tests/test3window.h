@@ -56,7 +56,7 @@ class XMdiSubWindow : public QMdiSubWindow
 {
     public:
         XMdiSubWindow( QWidget * parent = 0
-                                          , toWFlags flags = 0
+                                          , toWFlags flags = {}
                      )
             : QMdiSubWindow( parent, flags )
         {

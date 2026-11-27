@@ -596,7 +596,7 @@ toRollback::toRollback(QWidget *main, toConnection &connection)
     QLabel * lab1 = new QLabel(tr("Refresh") + " ", toolbar);
     toolbar->addWidget(lab1);
     Refresh = new toRefreshCombo(toolbar);
-    connect(Refresh, SIGNAL(activated(const QString &)), this, SLOT(changeRefresh(const QString &)));
+    connect(Refresh, SIGNAL(textActivated(const QString &)), this, SLOT(changeRefresh(const QString &)));
 	connect(Refresh->timer(), SIGNAL(timeout(void)), this, SLOT(refresh(void)));
     toolbar->addWidget(Refresh);
 

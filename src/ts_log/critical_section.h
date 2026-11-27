@@ -386,7 +386,7 @@ class qt_thread_manager
         {
                 critical_section(const critical_section &);
             public:
-                critical_section(void): QMutex(QMutex::NonRecursive) {};
+                critical_section(void): QMutex() {};
         };
 
         // automatic locking/unlocking of a resource

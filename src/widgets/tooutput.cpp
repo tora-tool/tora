@@ -33,7 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include <QtGui/QKeySequence>
-#include <QtWidgets/QAction>
+#include <QtGui/QAction>
 #include <QtWidgets/QBoxLayout>
 #include <QtWidgets/QToolBar>
 #include <QtWidgets/QLabel>
@@ -81,7 +81,7 @@ toOutputWidget::toOutputWidget(QWidget *parent)
     clearAct = new QAction(QIcon(QPixmap(const_cast<const char**>(eraselog_xpm))),
                            tr("Clear output"),
                            this);
-    clearAct->setShortcut(Qt::CTRL + Qt::Key_Backspace);
+    clearAct->setShortcut(Qt::CTRL | Qt::Key_Backspace);
     connect(clearAct, SIGNAL(triggered()), this, SLOT(clear(void)));
     Toolbar->addAction(clearAct);
 
@@ -126,10 +126,10 @@ void toOutputWidget::closeEvent(QCloseEvent *event)
 {
     try
     {
-        if (LockedConnection.data())
+        if (LockedConnection.toStrongRef())
         {
-            LockedConnection.data()->execute(SQLDisable);
-            LockedConnection.data()->delInit("OUTPUT");
+            LockedConnection.toStrongRef()->execute(SQLDisable);
+            LockedConnection.toStrongRef()->delInit("OUTPUT");
         }
     }
     TOCATCH;
@@ -151,7 +151,7 @@ void toOutputWidget::poll()
 #if 0
     try
     {
-        toQuery query(*LockedConnection.data(), SQLLines, toQueryParams());
+        toQuery query(*LockedConnection.toStrongRef(), SQLLines, toQueryParams());
         int status;
         while (!query.eof())
         {
@@ -174,7 +174,7 @@ void toOutputWidget::poll()
         bool any;
         do
         {
-            toQuery query(*LockedConnection.data(), SQLLines, toQueryParams());  // TODO FETCH FROM ALL THE CONNECTIONS IN THE POOL - impossible
+            toQuery query(*LockedConnection.toStrongRef(), SQLLines, toQueryParams());  // TODO FETCH FROM ALL THE CONNECTIONS IN THE POOL - impossible
 
             any = false;
             while (!query.eof())
@@ -213,17 +213,17 @@ void toOutputWidget::setEnabled(bool enabled)
 {
     if (enabled)
     {
-        if (LockedConnection.data())
+        if (LockedConnection.toStrongRef())
         {
-            LockedConnection.data()->execute(SQLEnable);
-            LockedConnection.data()->setInit("OUTPUT", "");
+            LockedConnection.toStrongRef()->execute(SQLEnable);
+            LockedConnection.toStrongRef()->setInit("OUTPUT", "");
         }
         Refresh->timer()->blockSignals(false);
     } else {
-        if (LockedConnection.data())
+        if (LockedConnection.toStrongRef())
         {
-            LockedConnection.data()->execute(SQLDisable);
-            LockedConnection.data()->delInit("OUTPUT");
+            LockedConnection.toStrongRef()->execute(SQLDisable);
+            LockedConnection.toStrongRef()->delInit("OUTPUT");
         }
         LockedConnection.clear();
         Refresh->timer()->blockSignals(true);

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "widgets/tohelp.h"
+#include <QtCore/QRegularExpression>
 
 #include "core/utils.h"
 #include "core/toconf.h"
@@ -286,7 +287,7 @@ QString toHelp::path(const QString &path)
         cur = "qrc:/help/toc.html";
     else
         cur = path;
-    cur.replace(QRegExp(QString::fromLatin1("[^/]+$")), QString());
+    cur.replace(QRegularExpression(QString::fromLatin1("[^/]+$")), QString());
     return cur;
 }
 
@@ -365,11 +366,11 @@ void toHelp::search(void)
 
     Searching = true;
     Result->clear();
-    QStringList words = SearchLine->text().toLower().split(QRegExp(QString::fromLatin1("\\s+")));
+    QStringList words = SearchLine->text().toLower().split(QRegularExpression(QString::fromLatin1("\\s+")));
     if (words.count() == 0)
         return ;
-    QRegExp strip(QString::fromLatin1("\\d+-\\d+\\s*,\\s+"));
-    QRegExp stripend(QString::fromLatin1(",$"));
+    QRegularExpression strip(QString::fromLatin1("\\d+-\\d+\\s*,\\s+"));
+    QRegularExpression stripend(QString::fromLatin1(",$"));
     int steps = 1;
     Progress->setValue(0);
 
@@ -518,7 +519,7 @@ void toHelp::setSelection(QTreeWidget *lst, const QString &source)
         bool any = false;
 
         QString t = source;
-        t.replace(QRegExp(QString::fromLatin1("^file:")), QString::fromLatin1(""));
+        t.replace(QRegularExpression(QString::fromLatin1("^file:")), QString::fromLatin1(""));
 
         toTreeWidgetItem *next = NULL;
         for (toTreeWidgetItem *item = lst->firstChild();item;item = next)
@@ -564,7 +565,7 @@ void toHelp::setSelection(QTreeWidget *lst, const QString &source)
         if (!any)
         {
             QString t = source;
-            t.replace(QRegExp(QString::fromLatin1("#[^#]*$")), QString());
+            t.replace(QRegularExpression(QString::fromLatin1("#[^#]*$")), QString());
             if (t != source)
                 setSelection(lst, t);
         }*/

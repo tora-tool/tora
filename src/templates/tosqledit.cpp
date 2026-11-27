@@ -253,7 +253,7 @@ toSQLEdit::toSQLEdit(QWidget *main, toConnection &connection)
 
     connectList(true);
     connect(Version,
-            SIGNAL(activated(const QString &)),
+            SIGNAL(textActivated(const QString &)),
             this,
             SLOT(changeVersion(const QString &)));
     //connect(&toGlobalEventSingle::Instance(),

@@ -147,14 +147,14 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
     Schema->refresh();
     toolbar->addWidget(Schema);
 
-    connect(Schema, SIGNAL(activated(const QString &)), this, SLOT(changeSchema(const QString &)));
+    connect(Schema, SIGNAL(textActivated(const QString &)), this, SLOT(changeSchema(const QString &)));
 
     toolbar->addSeparator();
 
     QLabel * labRef = new QLabel(tr("Refresh") + " ", toolbar);
     toolbar->addWidget(labRef);
     Refresh = new toRefreshCombo(toolbar);
-    connect(Refresh, SIGNAL(activated(const QString &)), this, SLOT(changeRefresh(const QString &)));
+    connect(Refresh, SIGNAL(textActivated(const QString &)), this, SLOT(changeRefresh(const QString &)));
 	connect(Refresh->timer(), SIGNAL(timeout(void)), this, SLOT(refresh(void)));
     toolbar->addWidget(Refresh);
 
@@ -195,7 +195,7 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
     QFont fixed(Utils::toStringToFont(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::ConfCodeFont).toString()));
     QFontMetrics mtr(fixed);
     SQL_ID->setFont(fixed);
-    SQL_ID->setMaximumWidth(mtr.width("1234567890123") + 10);
+    SQL_ID->setMaximumWidth(mtr.horizontalAdvance("1234567890123") + 10);
     SQL_ID->setMaxLength(13); // sql_id VARCHAR2(13)
     SQL_ID->setPlaceholderText("sql_id");
     connect(SQL_ID, SIGNAL(returnPressed()), this, SLOT(refresh(void)));

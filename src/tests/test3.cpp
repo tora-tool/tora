@@ -214,7 +214,7 @@ int main(int argc, char **argv)
     QString connect = QString::fromLatin1(argv[1]);
     QString user, password, database;
 
-    QStringList slashList, atList = connect.split("@", QString::SkipEmptyParts);
+    QStringList slashList, atList = connect.split("@", Qt::SkipEmptyParts);
     if ( atList.size() == 1)
         database = QString::fromLatin1(qgetenv("ORACLE_SID"));
     if ( atList.size() > 2)
@@ -222,14 +222,14 @@ int main(int argc, char **argv)
 
     if ( atList.at(0).contains("/"))
     {
-        slashList = atList.at(0).split("/", QString::SkipEmptyParts);
+        slashList = atList.at(0).split("/", Qt::SkipEmptyParts);
         user = slashList.at(0);
         password = slashList.at(1);
         database = atList.at(1);
     }
     else
     {
-        slashList = atList.at(1).split("/", QString::SkipEmptyParts);
+        slashList = atList.at(1).split("/", Qt::SkipEmptyParts);
         user = atList.at(0);
         database = slashList.at(0);
         password = slashList.at(1);

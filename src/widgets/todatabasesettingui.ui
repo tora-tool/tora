@@ -420,7 +420,7 @@
  <connections>
   <connection>
    <sender>NumberFormatInt</sender>
-   <signal>activated(QString)</signal>
+   <signal>textActivated(QString)</signal>
    <receiver>toDatabaseSettingUI</receiver>
    <slot>numberFormatChange()</slot>
    <hints>

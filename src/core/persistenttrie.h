@@ -37,7 +37,7 @@
 #include <utility>
 
 class QString;
-class QStringList;
+#include <QtCore/QStringList>
 class QDebug;
 
 namespace QmlJS

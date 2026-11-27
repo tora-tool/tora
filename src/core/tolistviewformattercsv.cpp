@@ -36,7 +36,7 @@
 #include "core/tolistviewformatterfactory.h"
 #include "core/tolistviewformatteridentifier.h"
 
-#include <QtCore/QRegExp>
+#include <QtCore/QRegularExpression>
 
 #include <iostream>
 #include <vector>
@@ -63,7 +63,7 @@ toListViewFormatterCSV::~toListViewFormatterCSV()
 
 QString toListViewFormatterCSV::QuoteString(const QString &str)
 {
-    static QRegExp quote(QString::fromLatin1("\""));
+    static QRegularExpression quote(QString::fromLatin1("\""));
     QString t = str;
     t.replace(quote, QString::fromLatin1("\"\""));
     return t;

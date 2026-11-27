@@ -95,7 +95,7 @@ toEditMenu::toEditMenu()
 #if 0
     // TODO: this part is waiting for QScintilla backend feature (yet unimplemented).
     selectBlockAct = new QAction(tr("Block Selection"), this);
-    selectBlockAct->setShortcut(Qt::CTRL + Qt::SHIFT + Qt::Key_B);
+    selectBlockAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_B);
     selectBlockAct->setCheckable(true);
 #endif
 

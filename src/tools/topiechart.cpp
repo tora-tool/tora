@@ -106,7 +106,7 @@ void toPieChart::openCopy(void)
     QWidget *newWin = new toPieChart(this,
                                      toMainWindow::lookup(),
                                      NULL,
-                                     0);
+                                     {});
 
     newWin->setAttribute(Qt::WA_DeleteOnClose);
     newWin->show();
@@ -231,7 +231,7 @@ void toPieChart::paintChart(QPainter *p, QRect rect)
                 if (j != Values.end())
                 {
                     if (DisplayPercent)
-                        sizstr.sprintf("%0.1f", 100 * (*j) / tot);
+                        sizstr = QString::asprintf("%0.1f", 100 * (*j) / tot);
                     else
                         sizstr = toQValue::formatNumber(*j);
                     sizstr += Postfix;
@@ -275,7 +275,7 @@ void toPieChart::paintChart(QPainter *p, QRect rect)
             if (j != Values.end())
             {
                 if (DisplayPercent)
-                    sizstr.sprintf("%0.1f", 100 * (*j) / tot);
+                    sizstr = QString::asprintf("%0.1f", 100 * (*j) / tot);
                 else
                     sizstr = toQValue::formatNumber(*j);
                 sizstr += Postfix;

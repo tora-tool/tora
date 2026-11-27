@@ -45,7 +45,6 @@ class toToolWidget;
 class QTabBar;
 class QLabel;
 class QStackedWidget;
-class QSignalMapper;
 
 /**
  * This widget is a replacement for buggy QMdiArea
@@ -90,7 +89,6 @@ class toWorkSpace : public QWidget
         QLabel *m_label;
 #endif
         QStackedWidget *m_stackedWidget;
-        QSignalMapper *m_signalMapper;
         ToolWindowsRegistry m_toolsRegistry;
         toToolWidget *m_lastWidget;
 };

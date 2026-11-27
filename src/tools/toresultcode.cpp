@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toresultcode.h"
+#include <QtCore/QRegularExpression>
 
 #include "core/todatabaseconfig.h"
 #include "core/utils.h"
@@ -149,12 +150,12 @@ void toResultCode::query(const QString &sql, toQueryParams const& param)
         {
             // Try to detect where create statement really starts
             m_offset = 0;
-            QStringList lines = text.split(QRegExp("\n|\r\n"));
-            QRegExp pattern(QString::fromLatin1("^\\s*[A-Z ]*%1.*%2.*").arg(type).arg(name));
+            QStringList lines = text.split(QRegularExpression("\n|\r\n"));
+            QRegularExpression pattern(QRegularExpression::anchoredPattern(QString::fromLatin1("\\s*[A-Z ]*%1.*%2.*").arg(type).arg(name)), QRegularExpression::DotMatchesEverythingOption);
             foreach(QString line, lines)
             {
 
-                if (pattern.exactMatch(line))
+                if (pattern.match(line).hasMatch())
                     break;
                 m_offset++;
             }

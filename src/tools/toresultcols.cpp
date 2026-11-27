@@ -41,7 +41,7 @@
 #include "core/toconnection.h"
 #include "core/toconnectiontraits.h"
 
-#include <QtCore/QRegExp>
+#include <QtCore/QRegularExpression>
 #include <QCheckBox>
 #include <QLabel>
 #include <QVBoxLayout>

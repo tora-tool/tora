@@ -86,7 +86,7 @@ class toNewConnection : public QDialog
 
     public:
         toNewConnection(QWidget* parent = 0,
-                        toWFlags fl = 0);
+                        toWFlags fl = {});
 
         toConnection* connection()
         {

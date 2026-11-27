@@ -314,7 +314,7 @@ void OraclePLSQLStatement::findDeclarations()
             case Token::L_PROCEDURENAME:
             case Token::L_CURSORNAME:
             case Token::L_EXCEPTIONNAME:
-                _mDeclarations.insertMulti(node.toString(), &node);
+                _mDeclarations.insert(node.toString(), &node);
                 break;
             }
         }

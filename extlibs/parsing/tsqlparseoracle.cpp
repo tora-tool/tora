@@ -691,7 +691,7 @@ void OracleSQLStatement::addTableRef(Token const *tableRef, Token const *context
                 k->getTokenType() == Token::X_ROOT)
         {
             TokenSubquery &s = static_cast<TokenSubquery&>(*k);
-            s.nodeTables().insertMulti(tableRef->toStringRecursive(false).toUpper(), const_cast<Token*>(tableRef));
+            s.nodeTables().insert(tableRef->toStringRecursive(false).toUpper(), const_cast<Token*>(tableRef));
             //std::cout << "Table ref added:" << tableOrSubquery->toStringRecursive(false).toStdString() << " context: " << k->toString().toStdString() << std::endl;
             break;
         }

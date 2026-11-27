@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toupdater.h"
+#include <QtCore/QRegularExpression>
 #include "core/tosingletonimpl.h"
 #include "core/utils.h"
 #include "core/toconfiguration.h"
@@ -151,10 +152,11 @@ void toUpdater::replyFinished(QNetworkReply* reply)
 		m_version.append(text);
 #endif
 		QString version(body);
-		QRegExp gitversionRegexp("GITVERSION\\s*\"([-a-z0-9.]+)\"");
-		int pos = gitversionRegexp.indexIn(body);
+		QRegularExpression gitversionRegexp("GITVERSION\\s*\"([-a-z0-9.]+)\"");
+		QRegularExpressionMatch gitversionMatch = gitversionRegexp.match(body);
+		int pos = gitversionMatch.capturedStart();
 		if (pos > -1) {
-		    QString gitversion = gitversionRegexp.cap(1);
+		    QString gitversion = gitversionMatch.captured(1);
 		    if (gitversion == TORAVERSION)
 		        m_version.append(QString("LastVersion version: %1\n\n").arg(gitversion));
 		    else

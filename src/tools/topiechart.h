@@ -81,7 +81,7 @@ class toPieChart : public QWidget
          */
         toPieChart(QWidget *parent = NULL,
                    const char *name = NULL,
-                   toWFlags f = 0);
+                   toWFlags f = {});
 
         virtual ~toPieChart();
 
@@ -94,7 +94,7 @@ class toPieChart : public QWidget
         toPieChart(toPieChart *pie,
                    QWidget *parent = NULL,
                    const char *name = NULL,
-                   toWFlags f = 0);
+                   toWFlags f = {});
 
         /** Set the postfix text to append the current values when they
          * are displayed in the pie.
@@ -121,7 +121,7 @@ class toPieChart : public QWidget
          *
          * @param title Title of chart.
          */
-        void setTitle(const QString &title = QString::null)
+        void setTitle(const QString &title = QString())
         {
             Title = title;
             update();

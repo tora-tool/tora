@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "docklets/toquerymodel.h"
+#include <QtCore/QRegularExpression>
 #include "core/utils.h"
 #include "core/tologger.h"
 
@@ -270,11 +271,12 @@ void toQueryModel::elementSelected(const QMap<QString,QString>&element)
 
         QString comment = element["comment"];
 
-        QRegExp commentRegexp("\\[([0-9]+),([0-9]+)\\]");
-        int pos = commentRegexp.indexIn(comment);
+        QRegularExpression commentRegexp("\\[([0-9]+),([0-9]+)\\]");
+        QRegularExpressionMatch commentMatch = commentRegexp.match(comment);
+        int pos = commentMatch.capturedStart();
         if (pos > -1) {
-            QString lineStr = commentRegexp.cap(1);
-            QString linePos = commentRegexp.cap(2);
+            QString lineStr = commentMatch.captured(1);
+            QString linePos = commentMatch.captured(2);
 
             int position = t->positionFromLineIndex(lineStr.toInt() - 1, linePos.toInt());
             t->gotoPosition(position);

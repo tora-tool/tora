@@ -41,6 +41,7 @@
 #include "widgets/totoolwidget.h"
 #include "ui_toworksheetsetupui.h"
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QTimer>
 #include <QtCore/QString>
 #include <QtCore/QSharedPointer>
@@ -275,7 +276,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         toEditableMenu *InsertSavedMenu;
 
         bool m_FirstDataReceived;
-        QTime Time;     // Timer used for query run duration (See QLabel *Started, slotPoll())
+        QElapsedTimer Time;     // Timer used for query run duration (See QLabel *Started, slotPoll())
         QTimer Poll;	// Periodically refresh duration timer "Started"
 
         QWidget *Current;

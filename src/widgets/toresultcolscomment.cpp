@@ -43,7 +43,7 @@
 #include "core/tosql.h"
 #include "core/utils.h"
 
-#include <QtCore/QRegExp>
+#include <QtCore/QRegularExpression>
 #include <QtGui/QFocusEvent>
 
 
@@ -147,7 +147,7 @@ void toResultColsComment::saveUnchanged()
             else
                 sql = SQLChangeColumnComment(conn);
             QString comment = text();
-            comment.replace(QRegExp("'"), "''");
+            comment.replace(QRegularExpression("'"), "''");
             comment = "'" + comment + "'";
 
 #ifdef TORA3_QUERY

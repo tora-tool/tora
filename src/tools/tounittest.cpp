@@ -161,7 +161,7 @@ toUnitTest::toUnitTest(QWidget * parent, toConnection &connection)
     {
         TLOG(1, toDecorator, __HERE__) << "	Ignored exception." << std::endl;
     }
-    connect(Schema, SIGNAL(activated(const QString &)),
+    connect(Schema, SIGNAL(textActivated(const QString &)),
             this, SLOT(slotChangeSchema(const QString &)));
     toolbar->addWidget(Schema);
 

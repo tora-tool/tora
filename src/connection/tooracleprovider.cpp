@@ -41,6 +41,7 @@
 #endif
 
 #include "core/toconnectionprovider.h"
+#include <QtCore/QRegularExpression>
 #include "core/tologger.h"
 #include "core/tooracleconst.h"
 #include "core/toconfiguration.h"
@@ -322,7 +323,7 @@ QList<QString> toOracleProvider::databases(const QString &host, const QString &u
                 {
                     // If the database has no name but has some SID, we use its SID instead:
                     QString tmp = tns_file.mid(parambeg, pos - parambeg);
-                    tmp.replace(QRegExp(QString::fromLatin1("\\s+")), QString());
+                    tmp.replace(QRegularExpression(QString::fromLatin1("\\s+")), QString());
                     if (tmp.toLower().startsWith(QString::fromLatin1("sid=")))
                         ret.insert(ret.end(), tmp.mid(4));
                 }
@@ -345,7 +346,7 @@ QList<QString> toOracleProvider::databases(const QString &host, const QString &u
     // whole file and have all that information.
     //! \todo The information of all databases should be stored in some structure in memory that contains all stuff that is in TNS file, so that we for example
     //        know the hostname of database, port and so on.
-    qSort(ret);
+    std::sort(ret.begin(), ret.end());
     return ret;
 }
 

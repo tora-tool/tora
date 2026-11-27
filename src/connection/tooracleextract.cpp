@@ -40,7 +40,7 @@
 #include "core/utils.h"
 
 #include <QApplication>
-#include <QtCore/QRegExp>
+#include <QtCore/QRegularExpression>
 
 #include "connection/tooracleconfiguration.h"
 
@@ -76,7 +76,7 @@ QString toOracleExtract::displaySource(
     QString re("^\\s*");
     re += type;
     re += "\\s+";
-    QRegExp StripType(re, Qt::CaseInsensitive);
+    QRegularExpression StripType(re, QRegularExpression::CaseInsensitiveOption);
 
     toConnectionSubLoan conn(connection());
     toQuery inf(conn, SQLDisplaySource, toQueryParams() << type << name << owner);
@@ -96,8 +96,9 @@ QString toOracleExtract::displaySource(
         if (first)
         {
             int len;
-            int pos = StripType.indexIn(line, 0);
-            len = StripType.matchedLength();
+            QRegularExpressionMatch stripMatch = StripType.match(line);
+            int pos = stripMatch.capturedStart();
+            len = stripMatch.capturedLength();
             if (pos != 0)
                 throw qApp->translate("toOracleExtract", "Displaying source of wrong type for %1. Got %2 expected 0.")
                 .arg(type).arg(pos);
@@ -156,7 +157,7 @@ QString toOracleExtract::partitionKeyColumns(
 
 QString toOracleExtract::prepareDB(const QString &db)
 {
-    static QRegExp quote("'");
+    static QRegularExpression quote("'");
     QString ret = db;
     ret.replace(quote, "''");
     return ret;
@@ -244,7 +245,7 @@ QString toOracleExtract::createComments(
                   arg(prepareDB((QString)inf.readValue()));
             if (PROMPT)
             {
-                QStringList lines = sql.split(QRegExp("\n|\r\n|\r"));
+                QStringList lines = sql.split(QRegularExpression("\n|\r\n|\r"));
                 foreach(QString line, lines)
                 {
                     ret += QString("PROMPT %1\n").arg(line);
@@ -265,7 +266,7 @@ QString toOracleExtract::createComments(
                   arg(prepareDB((QString)col.readValue()));
             if (PROMPT)
             {
-                QStringList lines = sql.split(QRegExp("\n|\r\n|\r"));
+                QStringList lines = sql.split(QRegularExpression("\n|\r\n|\r"));
                 foreach(QString line, lines)
                 {
                     ret += QString("PROMPT %1\n").arg(line);
@@ -938,8 +939,8 @@ QString toOracleExtract::createMViewIndex(
         return "";
     ext.setState("IsASnapIndex", true);
 
-    static QRegExp start("^INITRANS");
-    static QRegExp ignore("LOGGING");
+    static QRegularExpression start("^INITRANS");
+    static QRegularExpression ignore("LOGGING");
 
     bool started = false;
     bool done = false;
@@ -950,7 +951,7 @@ QString toOracleExtract::createMViewIndex(
 
     for (QStringList::Iterator i = linesIn.begin(); i != linesIn.end() && !done; i++)
     {
-        if (start.indexIn(*i) >= 0)
+        if (start.match(*i).hasMatch())
             started = true;
         if (started)
         {
@@ -960,7 +961,7 @@ QString toOracleExtract::createMViewIndex(
                 line.truncate(line.length() - 1);
                 done = true;
             }
-            if (ignore.indexIn(line) < 0 && line.length() > 0)
+            if (!ignore.match(line).hasMatch() && line.length() > 0)
             {
                 ret += line;
                 ret += "\n";
@@ -1065,7 +1066,7 @@ QString toOracleExtract::createMViewTable(
         return "";
     ext.setState("IsASnapTable", true);
 
-    static QRegExp parallel("^PARALLEL");
+    static QRegularExpression parallel("^PARALLEL");
 
     bool started = false;
     bool done = false;
@@ -1076,7 +1077,7 @@ QString toOracleExtract::createMViewTable(
 
     for (QStringList::Iterator i = linesIn.begin(); i != linesIn.end() && !done; i++)
     {
-        if (parallel.indexIn(*i) >= 0)
+        if (parallel.match(*i).hasMatch())
             started = true;
         if (started)
         {
@@ -2098,8 +2099,8 @@ QString toOracleExtract::indexColumns(
                                       const QString &name)
 {
     toConnectionSubLoan conn(ext.connection());
-    static QRegExp quote_regex("\"");
-    static QRegExp func("^sys_nc[0-9]+", Qt::CaseInsensitive);
+    static QRegularExpression quote_regex("\"");
+    static QRegularExpression func("^sys_nc[0-9]+", QRegularExpression::CaseInsensitiveOption);
     toQuery inf(conn, SQLIndexColumns, toQueryParams() << name << owner);
     QString ret = indent;
     ret += "(\n";
@@ -2109,7 +2110,7 @@ QString toOracleExtract::indexColumns(
         QString col = (QString)inf.readValue();
         QString asc = (QString)inf.readValue();
         QString row;
-        if (func.indexIn(col) >= 0)
+        if (func.match(col).hasMatch())
         {
             toQuery def(conn, SQLIndexFunction, toQueryParams() << name << col << owner);
             if (!def.eof())
@@ -2865,8 +2866,8 @@ void toOracleExtract::describeIndexColumns(
         const QString &owner,
         const QString &name)
 {
-    static QRegExp quote_regex("\"");
-    static QRegExp func("^sys_nc[0-9]g");
+    static QRegularExpression quote_regex("\"");
+    static QRegularExpression func("^sys_nc[0-9]g");
     toConnectionSubLoan conn(ext.connection());
     toQuery inf(conn, SQLIndexColumns, toQueryParams() << name << owner);
     int num = 1;
@@ -2875,7 +2876,7 @@ void toOracleExtract::describeIndexColumns(
         QString col = (QString)inf.readValue();
         QString asc = (QString)inf.readValue();
         QString row;
-        if (func.indexIn(col) >= 0)
+        if (func.match(col).hasMatch())
         {
             toConnectionSubLoan conn2(ext.connection());
             toQuery def(conn2, SQLIndexFunction, toQueryParams() << col << name << owner);
@@ -2986,8 +2987,8 @@ void toOracleExtract::describeMViewIndex(
         return ;
     ext.setState("IsASnapIndex", true);
 
-    static QRegExp start("^[^\001]+[\001][^\001]+[\001][^\001]+[\001]INITTRANS");
-    static QRegExp ignore("^[^\001]+[\001][^\001]+[\001][^\001]+[\001]LOGGING");
+    static QRegularExpression start("^[^\001]+[\001][^\001]+[\001][^\001]+[\001]INITTRANS");
+    static QRegularExpression ignore("^[^\001]+[\001][^\001]+[\001][^\001]+[\001]LOGGING");
 
     bool started = false;
     bool done = false;
@@ -2998,7 +2999,7 @@ void toOracleExtract::describeMViewIndex(
 
     for (std::list<QString>::iterator i = tbllst.begin(); i != tbllst.end() && !done; i++)
     {
-        if (start.indexIn(*i) >= 0)
+        if (start.match(*i).hasMatch())
             started = true;
         if (started)
             lst.insert(lst.end(), ReContext(ctx, 3, *i));
@@ -3068,7 +3069,7 @@ void toOracleExtract::describeMViewTable(
         return ;
     ext.setState("IsASnapTable", true);
     //                        Schema        Table         Name
-    static QRegExp parallel("^[^\001]+[\001][^\001]+[\001][^\001]+[\001]PARALLEL");
+    static QRegularExpression parallel("^[^\001]+[\001][^\001]+[\001][^\001]+[\001]PARALLEL");
 
     bool started = false;
     bool done = false;
@@ -3079,7 +3080,7 @@ void toOracleExtract::describeMViewTable(
 
     for (std::list<QString>::iterator i = tbllst.begin(); i != tbllst.end() && !done; i++)
     {
-        if (parallel.indexIn(*i) >= 0)
+        if (parallel.match(*i).hasMatch())
             started = true;
         if (started)
             lst.insert(lst.end(), ReContext(ctx, 3, *i));
@@ -4700,7 +4701,7 @@ void toOracleExtract::createTableContents(const QString &owner, const QString &n
             }
             beg += ") VALUES (";
 
-            QRegExp find("'");
+            QRegularExpression find("'");
 
             int row = 0;
             int maxRow = ext.getCommitDistance();
@@ -5078,8 +5079,8 @@ QString toOracleExtract::createTrigger(const QString &owner, const QString &name
 
 
     QString trgPart = trgType + " " + event;
-    QRegExp src("\\s" + trgPart + "\\s", Qt::CaseInsensitive);
-    description.replace(QRegExp("\nON"), QString("\n ON"));
+    QRegularExpression src("\\s" + trgPart + "\\s", QRegularExpression::CaseInsensitiveOption);
+    description.replace(QRegularExpression("\nON"), QString("\n ON"));
     int pos = description.indexOf(src);
     //QString columns=description;
     QString columns;
@@ -5839,7 +5840,7 @@ void toOracleExtract::describeTrigger(const QString &owner, const QString &name,
     QString src = trgType;
     src += " ";
     src += event;
-    description.replace(QRegExp("\nON"), QString("\n ON"));
+    description.replace(QRegularExpression("\nON"), QString("\n ON"));
     int pos = description.indexOf(src);
     QString columns;
     if (pos >= 0)
@@ -6028,7 +6029,7 @@ QString toOracleExtract::createMetadata( const QString &owner, const QString &na
 {
     typedef toExtract T;
     toConnectionSubLoan conn(ext.connection());
-    QRegExp leading_space("^(\n|\r\n|\r| |\t)*");
+    QRegularExpression leading_space("^(\n|\r\n|\r| |\t)*");
     QString ret;
 
 

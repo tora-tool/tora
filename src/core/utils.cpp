@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/utils.h"
+#include <QtCore/QRegularExpression>
 #include "core/tomainwindow.h"
 #include "core/tosql.h"
 #include "core/toconfiguration.h"
@@ -41,7 +42,6 @@
 #include "core/toqvalue.h"
 #include "core/toquery.h"
 
-#include <QtCore/QTextCodec>
 #include <QtCore/QThread>
 #include <QApplication>
 #include <QComboBox>
@@ -594,7 +594,7 @@ namespace Utils
         QPixmap pm;
         if (name.isNull() || name.isEmpty())
             return pm;
-        if (!QPixmapCache::find(name, pm))
+        if (!QPixmapCache::find(name, &pm))
         {
             // draw a "cool 3d" bullet here
             pm = QPixmap(16, 16);
@@ -602,7 +602,7 @@ namespace Utils
             QColor col(name);
 
             QPainter painter(&pm);
-            painter.setRenderHints(QPainter::HighQualityAntialiasing);
+            painter.setRenderHints(QPainter::Antialiasing);
             QRadialGradient brush(16 / 2, 16 / 2, 16 * 1.5, 16 / 2, 16 / 4);
             brush.setColorAt(0, col.lighter());
             brush.setColorAt(0.2, col);
@@ -986,8 +986,8 @@ namespace Utils
         QString data;
 
         {
-            // qt4        QRegExp newline(QString::fromLatin1("\n"));
-            // qt4        QRegExp backslash(QString::fromLatin1("\\"));
+            // qt4        QRegularExpression newline(QString::fromLatin1("\n"));
+            // qt4        QRegularExpression backslash(QString::fromLatin1("\\"));
             QString newline("\n");
             QString backslash("\\");
             for (std::map<QString, QString>::iterator i = pairs.begin(); i != pairs.end(); i++)

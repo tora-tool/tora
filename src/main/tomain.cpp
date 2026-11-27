@@ -462,7 +462,7 @@ void toMain::updateWindowsMenu(void)
         {
             action->setText( QString("&") + QString::number(index + 1) + QString(" ") + tool->windowTitle());
             //caption = "&" + QString::number(index + 1) + "  " + caption;
-            action->setShortcut(Qt::CTRL + Qt::Key_1 + index++);
+            action->setShortcut(QKeyCombination(Qt::CTRL, Qt::Key(Qt::Key_1 + index++)));
         }
     }
 }

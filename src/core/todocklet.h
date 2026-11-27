@@ -52,7 +52,7 @@ class toDockletHolder
     public:
         virtual ~toDockletHolder() {};
         virtual toDocklet* docklet(QWidget *parent = 0,
-                                   toWFlags flags = 0) = 0;
+                                   toWFlags flags = {}) = 0;
 };
 
 
@@ -63,7 +63,7 @@ class toDocklet : public QDockWidget
     public:
         explicit toDocklet(const QString &title,
                            QWidget *parent = 0,
-                           toWFlags flags = 0);
+                           toWFlags flags = {});
         virtual ~toDocklet() {}
 
 
@@ -163,7 +163,7 @@ class toDocklet : public QDockWidget
     {                                                           \
         public:                                                     \
             virtual toDocklet* docklet(QWidget *parent = 0,         \
-                                       toWFlags flags = 0)   \
+                                       toWFlags flags = {})   \
             {                                                       \
                 static TYPE *let = new TYPE(parent, flags);         \
                 return let;                                         \

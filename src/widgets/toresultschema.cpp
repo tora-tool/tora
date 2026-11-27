@@ -88,7 +88,7 @@ toResultSchema::toResultSchema(QWidget *parent, const char *name)
     if (SelectedFound)
         conn.setDefaultSchema(sel);
 
-    connect(this, SIGNAL(currentIndexChanged(const QString &)),
+    connect(this, SIGNAL(currentTextChanged(const QString &)),
             this, SLOT(updateLastSchema(const QString &)));
 
     connect(&(connection().getCache()), SIGNAL(userListRefreshed()),

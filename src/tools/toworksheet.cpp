@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toworksheet.h"
+#include <QtCore/QRegularExpression>
 #include "ui_toworksheetsetupui.h"
 
 //#include "tools/tosgatrace.h"
@@ -254,13 +255,13 @@ void toWorksheet::viewResources(void)
 void toWorksheet::createActions()
 {
     parseAct = new QAction(tr("Check syntax of buffer"), this);
-    parseAct->setShortcut(Qt::CTRL + Qt::Key_F9);
+    parseAct->setShortcut(Qt::CTRL | Qt::Key_F9);
     connect(parseAct, SIGNAL(triggered()), this, SLOT(slotParse(void)));
 
     executeAct = new QAction(QPixmap(const_cast<const char**>(execute_xpm)),
                              tr("Execute current statement"),
                              this);
-    executeAct->setShortcut(Qt::CTRL + Qt::Key_Return);
+    executeAct->setShortcut(Qt::CTRL | Qt::Key_Return);
     connect(executeAct, SIGNAL(triggered()), this, SLOT(slotExecute(void)));
 
     executeStepAct = new QAction(QPixmap(const_cast<const char**>(executestep_xpm)),
@@ -290,7 +291,7 @@ void toWorksheet::createActions()
     describeActNew = new QAction(QPixmap(const_cast<const char**>(describe_xpm)),
                                  tr("Describe under cursor(New parser)"),
                                  this);
-    describeActNew->setShortcut(Qt::SHIFT + Qt::Key_F4);
+    describeActNew->setShortcut(Qt::SHIFT | Qt::Key_F4);
     connect(describeActNew, SIGNAL(triggered()), this, SLOT(slotDescribeNew(void)));
 
     explainAct = new QAction(QPixmap(const_cast<const char**>(explainplan_xpm)),
@@ -429,7 +430,7 @@ void toWorksheet::setup(bool autoLoad)
 
     Schema = new toResultSchema(workToolbar);
     workToolbar->addWidget(Schema);
-    connect(Schema, SIGNAL(currentIndexChanged(const QString &)),
+    connect(Schema, SIGNAL(currentTextChanged(const QString &)),
             this, SLOT(slotSchemaChanged(const QString &)));
 
     Schema->refresh();
@@ -985,16 +986,17 @@ void toWorksheet::slotRefresh(void)
 
 bool toWorksheet::describe(toSyntaxAnalyzer::statement const& query)
 {
-	static QRegExp desc("\\s*DESC(R(I(B(E)?)?)?)?\\s+",  Qt::CaseInsensitive);
+	static QRegularExpression desc("\\s*DESC(R(I(B(E)?)?)?)?\\s+", QRegularExpression::CaseInsensitiveOption);
 
 	if (!query.firstWord.startsWith("DESC", Qt::CaseInsensitive))
 		return false;
 
-	int pos = desc.indexIn(query.sql, 0);
+	QRegularExpressionMatch descMatch = desc.match(query.sql);
+	int pos = descMatch.capturedStart();
 	if (pos == -1)
 		return false;
 
-	Editor->gotoPosition(query.posFrom + desc.matchedLength());
+	Editor->gotoPosition(query.posFrom + descMatch.capturedLength());
 	slotDescribe();
 	return true;
 }
@@ -1041,7 +1043,7 @@ void toWorksheet::mySQLBeforeCreate(QString &chk)
     // do a "poor mans" parsing as we do not actually need to parse everything
     chk.replace("(", " ");
     chk.replace("\n", " ");
-    QStringList tok = chk.split(" ", QString::SkipEmptyParts);
+    QStringList tok = chk.split(" ", Qt::SkipEmptyParts);
 
     // only for "create" statements
     if (tok[0] == "create")
@@ -2249,7 +2251,7 @@ void toWorksheet::addLog(const QString &result)
 {
     using namespace ToConfiguration;
     QString dur = duration(Time.elapsed());
-    QString now = QDateTime::currentDateTime().toString(Qt::SystemLocaleDate);
+    QString now = QLocale::system().toString(QDateTime::currentDateTime(), QLocale::ShortFormat);
     toResultViewItem *item = NULL;
 
     if (!toConfigurationNewSingle::Instance().option(Worksheet::LogMultiBool).toBool())

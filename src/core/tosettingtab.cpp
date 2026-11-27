@@ -45,8 +45,7 @@
 
 void toSettingTab::loadSettings(QWidget *widget)
 {
-    static QRegExp any(".*");
-    QList<QWidget*> lst = widget->findChildren<QWidget*>(any);
+    QList<QWidget*> lst = widget->findChildren<QWidget*>();
     Q_FOREACH(QWidget *w, lst)
     {
         qDebug() << w->objectName();
@@ -147,8 +146,7 @@ void toSettingTab::loadSettings(QWidget *widget)
 
 void toSettingTab::saveSettings(QWidget *widget)
 {
-    static QRegExp any(".*");
-    QList<QWidget*> lst = widget->findChildren<QWidget*>(any);
+    QList<QWidget*> lst = widget->findChildren<QWidget*>();
     Q_FOREACH(QWidget *w, lst)
     {
         qDebug() << w->objectName();

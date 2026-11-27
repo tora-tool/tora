@@ -51,8 +51,7 @@ toViewDirectory::toViewDirectory(QWidget *parent,
     ListView = new QListView(this);
     setFocusProxy(ListView);
 
-    Model = new QDirModel;
-    Model->setSorting(QDir::DirsFirst | QDir::Name);
+    Model = new QFileSystemModel(this);
     Model->setFilter(QDir::AllEntries);
     ListView->setModel(Model);
 
@@ -73,7 +72,7 @@ toViewDirectory::toViewDirectory(QWidget *parent,
     if (!autoload.isEmpty())
         showFile(autoload);
     else
-        findRoot(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastDir).toString());
+        findRoot(QFileInfo(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastDir).toString()));
 }
 
 
@@ -94,8 +93,7 @@ void toViewDirectory::findRoot(QFileInfo dir)
     if (!dir.isDir())
         dir = QFileInfo(dir.absoluteDir().absolutePath());
 
-    QPersistentModelIndex parent = Model->index(dir.absoluteFilePath());
-    parent = Model->index(dir.absoluteFilePath());
+    QPersistentModelIndex parent = Model->setRootPath(dir.absoluteFilePath());
     ListView->setRootIndex(parent);
     //ListView->setCurrentIndex(parent);
     // TODO this causes

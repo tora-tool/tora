@@ -347,7 +347,7 @@ void toPLSQL::createActions(void)
             this,
             SLOT(nextError()),
             Qt::QueuedConnection);
-    nextErrorAct->setShortcut(Qt::CTRL + Qt::Key_N);
+    nextErrorAct->setShortcut(Qt::CTRL | Qt::Key_N);
 
     previousErrorAct = new QAction(QIcon(QPixmap(const_cast<const char**>(prevbug_xpm))),
                                    tr("Pre&vious Error"),
@@ -357,7 +357,7 @@ void toPLSQL::createActions(void)
             this,
             SLOT(prevError()),
             Qt::QueuedConnection);
-    previousErrorAct->setShortcut(Qt::CTRL + Qt::Key_P);
+    previousErrorAct->setShortcut(Qt::CTRL | Qt::Key_P);
 
     // tool button to check code
     checkCodeAct = new QAction(QIcon(QPixmap(const_cast<const char**>(checkcode_xpm))),
@@ -368,7 +368,7 @@ void toPLSQL::createActions(void)
             this,
             SLOT(checkCode()),
             Qt::QueuedConnection);
-    checkCodeAct->setShortcut(Qt::CTRL + Qt::Key_G); // TODO: change shortcut to something meaningful :)
+    checkCodeAct->setShortcut(Qt::CTRL | Qt::Key_G); // TODO: change shortcut to something meaningful :)
 }
 
 toPLSQLWidget *toPLSQL::currentEditor(void)
@@ -641,7 +641,7 @@ toPLSQLEditor* toPLSQL::getAnotherPart(QString &pSchema, QString &pObject, QStri
 void toPLSQL::parseResults(const QString buf, QMultiMap<int, QString> &res)
 {
     // TODO: probably a problem on Mac as it has \r as new line character?
-    QStringList list = buf.split("\n", QString::SkipEmptyParts);
+    QStringList list = buf.split("\n", Qt::SkipEmptyParts);
     int j;
     for (int i = 0; i < list.size(); i++)
     {

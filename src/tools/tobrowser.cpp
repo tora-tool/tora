@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tobrowser.h"
+#include <QtCore/QRegularExpression>
 
 #include "widgets/tohelp.h"
 #include "ui_tobrowserfilterui.h"
@@ -218,7 +219,7 @@ class toBrowserFilter
         QString            Text;
         int                TablespaceType;
         std::list<QString> Tablespaces;
-        QRegExp            Match;
+        QRegularExpression            Match;
         bool               OnlyOwnSchema;
         bool               Empty;
 
@@ -246,7 +247,7 @@ class toBrowserFilter
             if (!str.isEmpty())
             {
                 Match.setPattern(str);
-                Match.setCaseSensitivity(cas ? Qt::CaseSensitive : Qt::CaseInsensitive);
+                Match.setPatternOptions(cas ? QRegularExpression::NoPatternOption : QRegularExpression::CaseInsensitiveOption);
             }
 
             storeFilterSettings();
@@ -324,7 +325,7 @@ class toBrowserFilter
             if (!Text.isEmpty())
             {
                 Match.setPattern(Text);
-                Match.setCaseSensitivity(IgnoreCase ? Qt::CaseSensitive : Qt::CaseInsensitive);
+                Match.setPatternOptions(IgnoreCase ? QRegularExpression::NoPatternOption : QRegularExpression::CaseInsensitiveOption);
             }
             int id = 1;
             std::map<QString, QString>::iterator i;
@@ -447,7 +448,7 @@ class toBrowserFilter
                     break;
                 case FilterCommaSeparated:
                     {
-                        QStringList lst = Text.split(QRegExp(QString("\\s*,\\s*")));
+                        QStringList lst = Text.split(QRegularExpression(QString("\\s*,\\s*")));
                         for (int i = 0; i < lst.count(); i++)
                             if (IgnoreCase)
                             {
@@ -460,7 +461,7 @@ class toBrowserFilter
                     break;
                 case FilterRegExp:
 // qt4             if (Match.match(str) >= 0)
-                    if (Match.indexIn(str) >= 0)
+                    if (Match.match(str).hasMatch())
                         return !Invert;
                     break;
             }
@@ -904,14 +905,14 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     FilterButton->setIcon(QIcon(QPixmap(const_cast<const char**>(filter_xpm))));
     FilterButton->setToolTip(tr("Define the object filter"));
     connect(FilterButton, SIGNAL(triggered(bool)), this, SLOT(defineFilter()));
-    FilterButton->setShortcut(Qt::CTRL + Qt::SHIFT + Qt::Key_G);
+    FilterButton->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_G);
     toolbar->addAction(FilterButton);
 
     clearFilterAct = new QAction(QPixmap(const_cast<const char**>(nofilter_xpm)),
                                  tr("Remove any object filter"),
                                  this);
     connect(clearFilterAct, SIGNAL(triggered()), this, SLOT(clearFilter(void)));
-    clearFilterAct->setShortcut(Qt::CTRL + Qt::SHIFT + Qt::Key_H);
+    clearFilterAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_H);
     toolbar->addAction(clearFilterAct);
 
     QLabel *strech;

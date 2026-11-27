@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toresultview.h"
+#include <QtCore/QRegularExpression>
 
 #include "core/utils.h"
 #include "core/tolistviewformatter.h"
@@ -105,7 +106,7 @@ void toResultViewItem::setText(int col, const QString &txt)
             ColumnCount = ns;
         }
 
-        static QRegExp number(QString::fromLatin1("^-?\\d*\\.?\\d+E?-?\\d*.?.?$"));
+        static QRegularExpression number(QString::fromLatin1("^-?\\d*\\.?\\d+E?-?\\d*.?.?$"));
 
         ColumnData[col].Data = txt;
 
@@ -115,7 +116,7 @@ void toResultViewItem::setText(int col, const QString &txt)
             ColumnData[col].KeyAsc = "\xff";
             ColumnData[col].KeyDesc = "\x00";
         }
-        else if (number.indexIn(txt) >= 0)   // qt4 match()
+        else if (number.match(txt).hasMatch())   // qt4 match()
         {
             ColumnData[col].Type = keyData::Number;
 
@@ -320,7 +321,7 @@ void toResultViewCheck::setText(int col, const QString &txt)
             ColumnCount = ns;
         }
 
-        static QRegExp number(QString::fromLatin1("^\\d*\\.?\\d+E?-?\\d*.?.?$"));
+        static QRegularExpression number(QString::fromLatin1("^\\d*\\.?\\d+E?-?\\d*.?.?$"));
 
         ColumnData[col].Data = txt;
 
@@ -331,7 +332,7 @@ void toResultViewCheck::setText(int col, const QString &txt)
             ColumnData[col].KeyDesc = "\x00";
         }
 // qt4        else if (number.match(txt) >= 0)
-        else if (number.indexIn(txt) >= 0)
+        else if (number.match(txt).hasMatch())
         {
             ColumnData[col].Type = keyData::Number;
 

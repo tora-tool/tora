@@ -38,6 +38,9 @@ namespace SQLParser
             virtual ~Translation() {};
     };
 
+    /* each instance of T_SELECT also holds a map TABLE_NAME -> TABLE_REF, the same table can be referenced more than once */
+    typedef QMultiMap<QString, Token*> TableReferences;
+
     class TORA_EXPORT ObjectCache
     {
         public:
@@ -609,11 +612,11 @@ namespace SQLParser
                 return _mAliasTranslation;
             };
 
-            inline Translation& nodeTables()
+            inline TableReferences& nodeTables()
             {
                 return _mTables;
             };
-            inline Translation const& nodeTables() const
+            inline TableReferences const& nodeTables() const
             {
                 return _mTables;
             };
@@ -631,7 +634,7 @@ namespace SQLParser
 
             /* Set of tables used in a (sub)query. This list is present only if token is of type SUBQUERY or ROOT
             */
-            Translation _mTables;
+            TableReferences _mTables;
 
             mutable QString _mNodeID;
     };
@@ -726,7 +729,7 @@ namespace SQLParser
                 return _mDeclarations.values(alias);
             };
 
-            inline const QMap<QString, const Token*> declarations() const
+            inline const QMultiMap<QString, const Token*> declarations() const
             {
                 return _mDeclarations;
             };
@@ -874,7 +877,7 @@ namespace SQLParser
             mutable Token *_mEnd;
             //QSet<QString> _mTablesSet, _mAliasesSet;
             QVector<Token const*> _mTablesList;
-            QMap<QString, const Token*> _mDeclarations;
+            QMultiMap<QString, const Token*> _mDeclarations;
             QList<Token*> _mLeaves;
     };
 

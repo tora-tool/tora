@@ -19,8 +19,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(TORA_ENABLE_ORACLE "Build the Oracle connection provider (needs OCI)" ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Network PrintSupport Sql Xml)
-find_package(Qt6 6.5 QUIET COMPONENTS LinguistTools)
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Network PrintSupport Sql Xml)
+find_package(Qt6 6.6 QUIET COMPONENTS LinguistTools)
 find_package(QScintilla REQUIRED)
 find_package(Boost 1.74 REQUIRED CONFIG)
 if(TORA_ENABLE_ORACLE)

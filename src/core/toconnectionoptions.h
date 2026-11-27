@@ -80,7 +80,7 @@ class toConnectionOptions
 
 Q_DECLARE_METATYPE(toConnectionOptions)
 
-template<> bool qMapLessThanKey<toConnectionOptions>(const toConnectionOptions &key1, const toConnectionOptions &key2);
+bool operator<(const toConnectionOptions &key1, const toConnectionOptions &key2);
 
 #endif
 
