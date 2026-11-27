@@ -1,0 +1,23 @@
+ROOT ''
+  UNASSIGNED ''
+    ROOT 'select' tables=DUAL
+      COLUMN_LIST ''
+        UNASSIGNED '1'
+      FROM 'from'
+        UNASSIGNED ''
+          UNASSIGNED ''
+            TABLE_REF '' table=dual
+              TABLENAME 'dual'
+    UNASSIGNED ';'
+    ROOT 'select' tables=DUAL
+      COLUMN_LIST ''
+        UNASSIGNED '2'
+      FROM 'from'
+        UNASSIGNED ''
+          UNASSIGNED ''
+            TABLE_REF '' table=dual
+              TABLENAME 'dual'
+    UNASSIGNED ';'
+  <EOF> ''
+query or DML: yes
+gives back the text: yes

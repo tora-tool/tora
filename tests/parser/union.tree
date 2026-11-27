@@ -1,0 +1,39 @@
+ROOT ''
+  UNASSIGNED ''
+    UNASSIGNED ''
+      ROOT 'select' tables=T1
+        COLUMN_LIST ''
+          IDENTIFIER ''
+            UNASSIGNED 'a'
+        FROM 'from'
+          UNASSIGNED ''
+            UNASSIGNED ''
+              TABLE_REF '' table=t1
+                TABLENAME 't1'
+      UNION 'union'
+        RESERVED 'all'
+        ROOT 'select' tables=T2
+          COLUMN_LIST ''
+            IDENTIFIER ''
+              UNASSIGNED 'b'
+          FROM 'from'
+            UNASSIGNED ''
+              UNASSIGNED ''
+                TABLE_REF '' table=t2
+                  TABLENAME 't2'
+      MINUS 'minus'
+        ROOT 'select' tables=T3
+          COLUMN_LIST ''
+            IDENTIFIER ''
+              UNASSIGNED 'c'
+          FROM 'from'
+            UNASSIGNED ''
+              UNASSIGNED ''
+                TABLE_REF '' table=t3
+                  TABLENAME 't3'
+        RESERVED 'order'
+          RESERVED 'by'
+          UNASSIGNED '1'
+  <EOF> ''
+query or DML: yes
+gives back the text: yes

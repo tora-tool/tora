@@ -668,7 +668,8 @@ namespace SQLParser
                 S_ALTER,
                 S_BEGIN,
                 S_DECLARE,
-                S_OTHER
+                S_OTHER,
+                S_MERGE
             };
 
             enum ParserState
@@ -683,6 +684,7 @@ namespace SQLParser
                 : _mStatement(statement)
                 , _mname(name)
                 , _mStatementType(S_NONE)
+                , _mQueryOrDML(false)
                 , _mState(P_INIT)
                 , _mAST(NULL)
                 , _mEnd(NULL)
@@ -693,6 +695,19 @@ namespace SQLParser
                 It will use ObjectCache to disambiguate column names.
             */
             virtual void scanTree() = 0;
+
+            /** Kind of the first statement of the text */
+            inline StatementType statementType() const
+            {
+                return _mStatementType;
+            }
+            /** Every statement of the text is a query or DML: SELECT, INSERT, UPDATE, DELETE, MERGE.
+                False for DDL, PL/SQL and SQL*Plus commands.
+            */
+            inline bool isQueryOrDML() const
+            {
+                return _mQueryOrDML;
+            }
 
             virtual ~Statement() {};
 
@@ -873,6 +888,7 @@ namespace SQLParser
             QString _mStatement, _mname;
             QMap<Position, Position*> _mPosition2pToken;
             StatementType _mStatementType;
+            bool _mQueryOrDML;
             ParserState _mState;
             virtual void parse() = 0;
             QPointer<Token> _mAST;

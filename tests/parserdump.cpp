@@ -1,0 +1,67 @@
+/* Parses the statement on standard input with the "OracleDML" parser and
+ * prints its token tree: one token per line, indented by depth, as
+ * TYPE 'text', followed by what the parser resolved for it:
+ *   table=NAME alias=NAME   for a table reference
+ *   alias=NAME              for a subquery
+ *   NAME=>what it stands for, and the tables used, for a query scope
+ * The last line says whether the tree gives back the statement text.
+ * Used by the parser regression tests, see tests/CMakeLists.txt.
+ */
+#include "parsing/tsqlparse.h"
+
+#include <QtCore/QCoreApplication>
+#include <QtCore/QFile>
+#include <QtCore/QStringList>
+
+#include <iostream>
+
+using namespace SQLParser;
+
+static void dump(Token const *token, int depth)
+{
+    std::cout << std::string(depth * 2, ' ') << token->getTokenTypeString() << " '" << token->toString().toStdString() << "'";
+    if (TokenTable const *table = dynamic_cast<TokenTable const*>(token))
+    {
+        std::cout << " table=" << table->tableName().toStdString();
+        if (table->nodeAlias())
+            std::cout << " alias=" << table->nodeAlias()->toString().toStdString();
+    }
+    if (TokenSubquery const *query = dynamic_cast<TokenSubquery const*>(token))
+    {
+        if (query->nodeAlias())
+            std::cout << " alias=" << query->nodeAlias()->toString().toStdString();
+        for (auto i = query->aliasTranslation().begin(); i != query->aliasTranslation().end(); ++i)
+            std::cout << " " << i.key().toStdString() << "=>" << i.value()->toStringRecursive(false).toStdString();
+        QStringList tables = query->nodeTables().keys();
+        if (!tables.isEmpty())
+            std::cout << " tables=" << tables.join(',').toStdString();
+    }
+    std::cout << "\n";
+    for (Token const *child : token->getChildren())
+        dump(child, depth + 1);
+}
+
+int main(int argc, char **argv)
+{
+    QCoreApplication application(argc, argv);
+    QFile input;
+    if (!input.open(stdin, QIODevice::ReadOnly))
+        return 1;
+    const QString sql = QString::fromUtf8(input.readAll());
+    try
+    {
+        std::unique_ptr<Statement> statement = SQLParser::parseStatement("OracleDML", sql);
+        dump(statement->root(), 0);
+        QStringList declarations = statement->allDeclarations();
+        declarations.removeDuplicates();
+        if (!declarations.isEmpty())
+            std::cout << "declarations: " << declarations.join(',').toStdString() << "\n";
+        std::cout << "query or DML: " << (statement->isQueryOrDML() ? "yes" : "no") << "\n";
+        std::cout << "gives back the text: " << (statement->root()->toStringRecursive() == sql ? "yes" : "NO") << "\n";
+    }
+    catch (ParseException const &)
+    {
+        std::cout << "does not parse\n";
+    }
+    return 0;
+}

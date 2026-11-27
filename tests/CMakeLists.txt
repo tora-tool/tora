@@ -1,4 +1,6 @@
-# Lexer regression tests.
+# Lexer and parser regression tests.
+#
+# Lexers:
 #
 # Every <name>.sql under lexers/<dialect> is tokenized and the result compared
 # with <name>.tokens next to it. The expected files were checked against the
@@ -36,3 +38,31 @@ tora_lexer_tests(PLSQLGuiLexer oracle)
 tora_lexer_tests(MySQLGuiLexer mysql)
 tora_lexer_tests(MySQLLexer mysqlplain)
 tora_lexer_tests(PostgreSQLGuiLexer postgresql)
+
+# Parser: every <name>.sql under parser is parsed and its token tree compared
+# with <name>.tree next to it. The trees for queries follow the shape the
+# ANTLR 3 parser gave them. To add a case, write the .sql file, run the dump
+# tool on it and review the output before saving it:
+#
+#   build/bin/parserdump < case.sql > case.tree
+add_executable(parserdump parserdump.cpp
+  ${PROJECT_SOURCE_DIR}/src/parsing/tsqlparse.cpp
+  ${PROJECT_SOURCE_DIR}/src/parsing/tsqlparse.h
+  ${PROJECT_SOURCE_DIR}/src/parsing/tsqllexer.h
+  ${PROJECT_SOURCE_DIR}/src/parsing/tsqlparseoracle.cpp)
+target_include_directories(parserdump PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(parserdump PRIVATE Qt6::Core plsqlgrammar)
+set_target_properties(parserdump PROPERTIES AUTOUIC OFF AUTORCC OFF)
+
+file(GLOB _cases CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/parser/*.sql)
+foreach(_case IN LISTS _cases)
+  get_filename_component(_name ${_case} NAME_WE)
+  string(REGEX REPLACE "\\.sql$" ".tree" _expected ${_case})
+  add_test(NAME parser.${_name}
+    COMMAND ${CMAKE_COMMAND}
+      -DDUMP=$<TARGET_FILE:parserdump>
+      -DINPUT=${_case}
+      -DEXPECTED=${_expected}
+      -DACTUAL=${CMAKE_CURRENT_BINARY_DIR}/parser.${_name}.tree
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
+endforeach()

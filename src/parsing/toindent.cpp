@@ -215,6 +215,10 @@ QString toIndent::indent(QString const&input)
     try
     {
         std::unique_ptr <Statement> ast = SQLParser::parseStatement("OracleDML", input, "");
+        // The layout rules below are those of a query. Laying out PL/SQL or DDL
+        // with them would only flatten it.
+        if (!ast->isQueryOrDML())
+            throw ParseException();
         Token const* root = ast->root();
 
         TLOG(8, toNoDecorator, __HERE__) << root->toLispStringRecursive() << std::endl;

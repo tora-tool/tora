@@ -1,0 +1,24 @@
+ROOT ''
+  UNASSIGNED ''
+    ROOT 'select' E=>emp tables=EMP
+      COLUMN_LIST ''
+        IDENTIFIER ''
+          UNASSIGNED 'e'
+          UNASSIGNED 'ename'
+      FROM 'from'
+        UNASSIGNED ''
+          UNASSIGNED ''
+            TABLE_REF '' table=emp alias=e
+              TABLENAME 'emp'
+            TABLEALIAS 'e'
+      WHERE 'where'
+        OPERATOR_BINARY '>'
+          UNASSIGNED ''
+            IDENTIFIER ''
+              UNASSIGNED 'e'
+              UNASSIGNED 'sal'
+          UNASSIGNED ''
+            UNASSIGNED '10'
+  <EOF> ''
+query or DML: yes
+gives back the text: yes

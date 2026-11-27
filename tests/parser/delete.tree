@@ -1,0 +1,24 @@
+ROOT '' tables=EMP
+  UNASSIGNED ''
+    UNASSIGNED ''
+      RESERVED 'delete'
+      RESERVED 'from'
+      TABLE_REF '' table=emp
+        TABLENAME 'emp'
+      WHERE 'where'
+        OPERATOR_BINARY '='
+          UNASSIGNED ''
+            IDENTIFIER ''
+              UNASSIGNED 'empno'
+          UNASSIGNED ''
+            UNASSIGNED ':id'
+        COND_AND 'and'
+          OPERATOR_BINARY '='
+            UNASSIGNED ''
+              IDENTIFIER ''
+                UNASSIGNED 'deptno'
+            UNASSIGNED ''
+              UNASSIGNED '10'
+  <EOF> ''
+query or DML: yes
+gives back the text: yes

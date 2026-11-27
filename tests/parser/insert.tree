@@ -1,0 +1,37 @@
+ROOT '' tables=T
+  UNASSIGNED ''
+    UNASSIGNED ''
+      RESERVED 'insert'
+      UNASSIGNED ''
+        RESERVED 'into'
+          TABLE_REF '' table=t
+            TABLENAME 't'
+          UNASSIGNED ''
+            UNASSIGNED '('
+              UNASSIGNED ''
+                UNASSIGNED 'a'
+                UNASSIGNED ','
+                UNASSIGNED 'b'
+              UNASSIGNED ')'
+        ROOT 'select' tables=S
+          COLUMN_LIST ''
+            IDENTIFIER ''
+              UNASSIGNED 'x'
+            UNASSIGNED ','
+              IDENTIFIER ''
+                UNASSIGNED 'y'
+          FROM 'from'
+            UNASSIGNED ''
+              UNASSIGNED ''
+                TABLE_REF '' table=s
+                  TABLENAME 's'
+          WHERE 'where'
+            OPERATOR_BINARY '>'
+              UNASSIGNED ''
+                IDENTIFIER ''
+                  UNASSIGNED 'x'
+              UNASSIGNED ''
+                UNASSIGNED '1'
+  <EOF> ''
+query or DML: yes
+gives back the text: yes

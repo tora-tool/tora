@@ -107,6 +107,7 @@ class OracleStatement : public Statement
 
         void parse();
         void attachHiddenTokens(antlr4::CommonTokenStream &tokens);
+        void classify(Rule *unit);
 
         /* Each of these creates the tokens for a part of the parse tree with
            the given parent and returns them; the caller appends them. */
@@ -114,6 +115,9 @@ class OracleStatement : public Statement
         QList<Token*> shapeChildren(Rule *rule, Token *parent, size_t from = 0);
         QList<Token*> shapeGroup(Rule *rule, Token *parent, Token::TokenType type);
         QList<Token*> shapeHoisted(Rule *rule, Token *parent, Token::TokenType type);
+        QList<Token*> shapeList(Rule *rule, Token *parent, Token::TokenType type);
+        QList<Token*> shapeJoin(Rule *rule, Token *parent);
+        bool isKeywordLedClause(Rule *rule) const;
         QList<Token*> shapeLogical(Rule *rule, Token *parent);
         QList<Token*> shapeComparison(Rule *rule, Token *parent);
         QList<Token*> shapeQueryBlock(Rule *rule, Token *parent);
@@ -127,6 +131,7 @@ class OracleStatement : public Statement
         Token* shapeOne(Node *node, Token *parent);
 
         Token* leaf(Terminal *terminal, Token *parent, Token::TokenType type);
+        Token* operatorOfSeveral(QList<Terminal*> const &parts, Token *parent, Token::TokenType type);
         Token* own(Token *token, const char *name);
         Token* nodeWithoutText(Token *parent, Token::TokenType type, const char *name);
         void appendAll(Token *parent, QList<Token*> const &children);
@@ -147,6 +152,8 @@ class OracleStatement : public Statement
         QList<TokenSubquery*> m_scopes;
         // The next query block belongs to the scope of the factoring clause it defines
         bool m_queryBlockSharesScope = false;
+        // Number of statements seen so far, and how many of them are queries or DML
+        unsigned m_units = 0, m_queryOrDmlUnits = 0;
         // The parser, while parse() runs: for the names of rules and tokens
         PlSqlParser *m_parser = nullptr;
         // Token of the tree by index of the parser token it stands for
@@ -156,7 +163,6 @@ class OracleStatement : public Statement
 OracleStatement::OracleStatement(const QString &statement, const QString &name)
     : Statement(statement, name)
 {
-    _mStatementType = S_SELECT;
     parse();
 }
 
@@ -215,6 +221,7 @@ void OracleStatement::parse()
     m_scopes.append(root);
     appendAll(root, shape(tree, root));
     attachHiddenTokens(tokens);
+    _mQueryOrDML = m_units > 0 && m_units == m_queryOrDmlUnits;
 
     // The end of the statement. Statement::end() is the last leaf, which iterating excludes.
     antlr4::Token const *last = tokens.get(tokens.size() - 1);
@@ -248,6 +255,64 @@ void OracleStatement::attachHiddenTokens(antlr4::CommonTokenStream &tokens)
         else
             leading.append(token);
     }
+}
+
+/** Note what kind of statement a unit of the script is */
+void OracleStatement::classify(Rule *unit)
+{
+    StatementType type = S_OTHER;
+    bool queryOrDml = false;
+
+    Rule *statement = unit->children.empty() ? nullptr : asRule(unit->children[0]);
+    if (statement && statement->getRuleIndex() == PlSqlParser::RuleData_manipulation_language_statements)
+    {
+        Rule *dml = statement->children.empty() ? nullptr : asRule(statement->children[0]);
+        switch (dml ? dml->getRuleIndex() : size_t(-1))
+        {
+            case PlSqlParser::RuleSelect_statement:
+                type = S_SELECT;
+                queryOrDml = true;
+                break;
+            case PlSqlParser::RuleInsert_statement:
+                type = S_INSERT;
+                queryOrDml = true;
+                break;
+            case PlSqlParser::RuleUpdate_statement:
+                type = S_UPDATE;
+                queryOrDml = true;
+                break;
+            case PlSqlParser::RuleDelete_statement:
+                type = S_DELETE;
+                queryOrDml = true;
+                break;
+            case PlSqlParser::RuleMerge_statement:
+                type = S_MERGE;
+                queryOrDml = true;
+                break;
+            default:
+                break;
+        }
+    }
+    else if (statement)
+    {
+        const std::string &name = m_parser->getRuleNames()[statement->getRuleIndex()];
+        if (statement->getRuleIndex() == PlSqlParser::RuleAnonymous_block)
+        {
+            Terminal *first = onlyTerminal(statement->children.empty() ? nullptr : statement->children[0]);
+            type = first && first->getSymbol()->getType() == PlSqlParser::DECLARE ? S_DECLARE : S_BEGIN;
+        }
+        else if (name.compare(0, 7, "create_") == 0)
+            type = S_CREATE;
+        else if (name.compare(0, 6, "alter_") == 0)
+            type = S_ALTER;
+        else if (name.compare(0, 5, "drop_") == 0)
+            type = S_DROP;
+    }
+
+    if (m_units++ == 0)
+        _mStatementType = type;
+    if (queryOrDml)
+        ++m_queryOrDmlUnits;
 }
 
 OracleStatement::Rule* OracleStatement::asRule(Node *node)
@@ -356,11 +421,73 @@ Token* OracleStatement::shapeOne(Node *node, Token *parent)
     return holder;
 }
 
+/** One token for an operator the grammar reads as several terminals: "|" "|", "<" "=" */
+Token* OracleStatement::operatorOfSeveral(QList<Terminal*> const &parts, Token *parent, Token::TokenType type)
+{
+    QString word;
+    for (Terminal *part : parts)
+        word += text(part->getSymbol());
+    Token *token = own(new Token(parent, position(parts.first()->getSymbol()), word, type), "OPERATOR");
+    for (Terminal *part : parts)
+        m_tokenByIndex.insert(part->getSymbol()->getTokenIndex(), token);
+    return token;
+}
+
 QList<Token*> OracleStatement::shapeChildren(Rule *rule, Token *parent, size_t from)
 {
+    static const QString OPERATOR_CHARACTERS = QString::fromLatin1("|<>!=^~");
+
     QList<Token*> retval;
     for (size_t i = from; i < rule->children.size(); ++i)
+    {
+        // Terminals of operator characters written without a gap are one operator
+        QList<Terminal*> run;
+        for (size_t j = i; j < rule->children.size(); ++j)
+        {
+            Terminal *terminal = asTerminal(rule->children[j]);
+            if (!terminal)
+                break;
+            antlr4::Token *symbol = terminal->getSymbol();
+            const QString word = text(symbol);
+            if (word.size() != 1 || !OPERATOR_CHARACTERS.contains(word.at(0)))
+                break;
+            if (!run.isEmpty() && run.last()->getSymbol()->getStopIndex() + 1 != symbol->getStartIndex())
+                break;
+            run.append(terminal);
+        }
+        if (run.size() > 1)
+        {
+            retval.append(operatorOfSeveral(run, parent, Token::X_UNASSIGNED));
+            i += run.size() - 1;
+            continue;
+        }
+
+        // ( ... ): the opening parenthesis is a node holding what is inside and
+        // the closing one, so that the contents are indented below it
+        Terminal *terminal = asTerminal(rule->children[i]);
+        if (terminal && terminal->getSymbol()->getType() == PlSqlParser::LEFT_PAREN)
+        {
+            size_t close = i + 1;
+            for (int depth = 1; close < rule->children.size(); ++close)
+                if (Terminal *other = asTerminal(rule->children[close]))
+                {
+                    if (other->getSymbol()->getType() == PlSqlParser::LEFT_PAREN)
+                        ++depth;
+                    else if (other->getSymbol()->getType() == PlSqlParser::RIGHT_PAREN && --depth == 0)
+                        break;
+                }
+            if (close < rule->children.size())
+            {
+                Token *paren = leaf(terminal, parent, Token::X_UNASSIGNED);
+                for (size_t j = i + 1; j <= close; ++j)
+                    appendAll(paren, shape(rule->children[j], paren));
+                retval.append(paren);
+                i = close;
+                continue;
+            }
+        }
         retval.append(shape(rule->children[i], parent));
+    }
     return retval;
 }
 
@@ -381,6 +508,60 @@ QList<Token*> OracleStatement::shapeHoisted(Rule *rule, Token *parent, Token::To
     Token *node = leaf(head, parent, type);
     appendAll(node, shapeChildren(rule, node, 1));
     return { node };
+}
+
+/** element, element, ...: every comma is a node holding the element after it */
+QList<Token*> OracleStatement::shapeList(Rule *rule, Token *parent, Token::TokenType type)
+{
+    Token *node = nodeWithoutText(parent, type, m_parser->getRuleNames()[rule->getRuleIndex()].c_str());
+    Token *comma = nullptr;
+    for (Node *child : rule->children)
+    {
+        Terminal *terminal = asTerminal(child);
+        if (terminal && terminal->getSymbol()->getType() == PlSqlParser::COMMA)
+        {
+            comma = leaf(terminal, node, Token::X_UNASSIGNED);
+            node->appendChild(comma);
+        }
+        else if (comma)
+            appendAll(comma, shape(child, comma));
+        else
+            appendAll(node, shape(child, node));
+    }
+    return { node };
+}
+
+/** [INNER | LEFT OUTER ...] JOIN table ON condition: the JOIN is the node */
+QList<Token*> OracleStatement::shapeJoin(Rule *rule, Token *parent)
+{
+    size_t joinIndex = rule->children.size();
+    for (size_t i = 0; i < rule->children.size() && joinIndex == rule->children.size(); ++i)
+        if (Terminal *terminal = asTerminal(rule->children[i]))
+            if (terminal->getSymbol()->getType() == PlSqlParser::JOIN || terminal->getSymbol()->getType() == PlSqlParser::APPLY)
+                joinIndex = i;
+    if (joinIndex == rule->children.size())
+        return shapeGroup(rule, parent, Token::L_JOINING_CLAUSE);
+
+    Token *node = leaf(asTerminal(rule->children[joinIndex]), parent, Token::L_JOINING_CLAUSE);
+    for (size_t i = 0; i < rule->children.size(); ++i)
+        if (i != joinIndex)
+            appendAll(node, shape(rule->children[i], node));
+    return { node };
+}
+
+/** A rule named ..._clause or ..._part that starts with a keyword: ORDER BY ..., ON ..., HAVING ... */
+bool OracleStatement::isKeywordLedClause(Rule *rule) const
+{
+    const std::string &name = m_parser->getRuleNames()[rule->getRuleIndex()];
+    const bool clause = (name.size() > 7 && name.compare(name.size() - 7, 7, "_clause") == 0)
+                        || (name.size() > 5 && name.compare(name.size() - 5, 5, "_part") == 0);
+    if (!clause || rule->children.size() < 2)
+        return false;
+    Terminal *head = asTerminal(rule->children[0]);
+    if (!head)
+        return false;
+    const QString word = text(head->getSymbol());
+    return !word.isEmpty() && word.at(0).isLetter();
 }
 
 /** condition AND condition: the left condition, then the AND holding the right one */
@@ -442,21 +623,13 @@ QList<Token*> OracleStatement::shapeComparison(Rule *rule, Token *parent)
         node = leaf(terminal, parent, type);
     else
     {
-        QString word;
-        Terminal *first = nullptr;
+        QList<Terminal*> parts;
         for (Node *part : opNode->children)
             if (Terminal *terminal = asTerminal(part))
-            {
-                if (!first)
-                    first = terminal;
-                word += text(terminal->getSymbol());
-            }
-        if (!first)
+                parts.append(terminal);
+        if (parts.isEmpty())
             return shapeGroup(rule, parent, Token::X_UNASSIGNED);
-        node = own(new Token(parent, position(first->getSymbol()), word, type), "OPERATOR");
-        for (Node *part : opNode->children)
-            if (Terminal *terminal = asTerminal(part))
-                m_tokenByIndex.insert(terminal->getSymbol()->getTokenIndex(), node);
+        node = operatorOfSeveral(parts, parent, type);
     }
 
     for (size_t i = 0; i < count; ++i)
@@ -475,13 +648,34 @@ QList<Token*> OracleStatement::shapeQueryBlock(Rule *rule, Token *parent)
     const bool shares = m_queryBlockSharesScope;
     m_queryBlockSharesScope = false;
 
+    // ORDER BY and what follows it sort and cut the result of the query; they
+    // stand beside the SELECT, not below it
+    size_t end = rule->children.size();
+    for (size_t i = 1; i < rule->children.size() && end == rule->children.size(); ++i)
+        if (Rule *clause = asRule(rule->children[i]))
+            switch (clause->getRuleIndex())
+            {
+                case PlSqlParser::RuleOrder_by_clause:
+                case PlSqlParser::RuleOffset_clause:
+                case PlSqlParser::RuleFetch_clause:
+                    end = i;
+                    break;
+                default:
+                    break;
+            }
+    auto shapeBody = [&](Token *owner)
+    {
+        for (size_t i = 1; i < end; ++i)
+            appendAll(owner, shape(rule->children[i], owner));
+    };
+
     antlr4::Token *symbol = head->getSymbol();
     Token *node = nullptr;
     if (shares)
     {
         // The query of a factoring clause uses the scope of the clause
         node = leaf(head, parent, Token::L_RESERVED);
-        appendAll(node, shapeChildren(rule, node, 1));
+        shapeBody(node);
     }
     else
     {
@@ -491,11 +685,15 @@ QList<Token*> OracleStatement::shapeQueryBlock(Rule *rule, Token *parent)
         own(query, "SELECT");
         m_tokenByIndex.insert(symbol->getTokenIndex(), query);
         m_scopes.append(query);
-        appendAll(query, shapeChildren(rule, query, 1));
+        shapeBody(query);
         m_scopes.removeLast();
         node = query;
     }
-    return { node };
+
+    QList<Token*> retval { node };
+    for (size_t i = end; i < rule->children.size(); ++i)
+        retval.append(shape(rule->children[i], parent));
+    return retval;
 }
 
 /** name AS (SELECT ...) of a WITH clause: a scope known by its name in the enclosing one */
@@ -699,6 +897,11 @@ QList<Token*> OracleStatement::shape(Node *node, Token *parent, Token::TokenType
 
     switch (rule->getRuleIndex())
     {
+        case PlSqlParser::RuleSql_unit:
+        case PlSqlParser::RulePlsql_unit:
+        case PlSqlParser::RuleSql_plus_command:
+            classify(rule);
+            break;
         case PlSqlParser::RuleQuery_block:
             return shapeQueryBlock(rule, parent);
         case PlSqlParser::RuleSubquery_factoring_clause:
@@ -720,11 +923,18 @@ QList<Token*> OracleStatement::shape(Node *node, Token *parent, Token::TokenType
             return shapeHoisted(rule, parent, type);
         }
         case PlSqlParser::RuleSelected_list:
-            return shapeGroup(rule, parent, Token::S_COLUMN_LIST);
+            return shapeList(rule, parent, Token::S_COLUMN_LIST);
+        case PlSqlParser::RuleTable_ref_list:
+            return shapeList(rule, parent, Token::X_UNASSIGNED);
         case PlSqlParser::RuleGroup_by_clause:
-            return shapeGroup(rule, parent, Token::S_GROUP);
+        {
+            // A node of its own type, holding the GROUP that holds the rest
+            Token *group = nodeWithoutText(parent, Token::S_GROUP, "group_by_clause");
+            appendAll(group, shapeHoisted(rule, group, Token::L_RESERVED));
+            return { group };
+        }
         case PlSqlParser::RuleJoin_clause:
-            return shapeGroup(rule, parent, Token::L_JOINING_CLAUSE);
+            return shapeJoin(rule, parent);
         case PlSqlParser::RuleTableview_name:
             return shapeTableName(rule, parent);
         case PlSqlParser::RuleTable_ref_aux:
@@ -768,6 +978,8 @@ QList<Token*> OracleStatement::shape(Node *node, Token *parent, Token::TokenType
     // A rule passing a single element on leaves no trace
     if (rule->children.size() == 1)
         return shape(rule->children[0], parent, leafType);
+    if (isKeywordLedClause(rule))
+        return shapeHoisted(rule, parent, Token::L_RESERVED);
     return shapeGroup(rule, parent, Token::X_UNASSIGNED);
 }
 

@@ -47,6 +47,7 @@ namespace SQLParser
         , "WHERE"
         , "COND_AND"
         , "COND_OR"
+        , "COND_IN"
         , "IDENTIFIER"
         , "TABLE_REF"
         , "OPERATOR_BINARY"
