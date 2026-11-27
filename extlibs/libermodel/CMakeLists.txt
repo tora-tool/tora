@@ -1,44 +1,23 @@
-
-set(ERMODEL_SRCS
+# ermodel: graph view used by the ER diagram and plan visualisation.
+add_library(ermodel STATIC
   canvasedge.cpp
   canvaselement.cpp
   canvasnode.cpp
   canvassubgraph.cpp
   dot2qtconsts.cpp
+  dotgrammar.cpp
+  dotgraph.cpp
+  DotGraphParsingHelper.cpp
+  dotgraphview.cpp
   FontsCache.cpp
   graphedge.cpp
   graphelement.cpp
   graphexporter.cpp
   graphnode.cpp
   graphsubgraph.cpp
-  dotgrammar.cpp
-  dotgraphview.cpp
-  pannerview.cpp
-  loadagraphthread.cpp
-  dotgraph.cpp
-  dotgrammar.cpp
-  DotGraphParsingHelper.cpp
-  ##simpleprintingcommand.cpp
   layoutagraphthread.cpp
-)
-
-SET(ERMODEL_MOC_CLASSES
-  canvasedge.h
-  canvaselement.h
-  canvasnode.h
-  graphelement.h
-  dotgraphview.h
-  pannerview.h
-  dotgraph.h
-)
-
-QT5_WRAP_CPP(ERMODEL_MOC_SOURCES ${ERMODEL_MOC_CLASSES})
-
-INCLUDE_DIRECTORIES(${graphviz_INCLUDE_DIRECTORIES})
-
-IF(Boost_FOUND)
-  INCLUDE_DIRECTORIES(${Boost_INCLUDE_DIRS})
-ENDIF()
-
-ADD_LIBRARY(ermodel STATIC ${ERMODEL_SRCS} ${ERMODEL_MOC_SOURCES})
-TARGET_LINK_LIBRARIES(ermodel ${graphviz_LIBRARIES} ${QT_LIBRARIES})
+  loadagraphthread.cpp
+  pannerview.cpp)
+target_include_directories(ermodel PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(ermodel PUBLIC Qt6::Widgets Qt6::PrintSupport Boost::headers)
+set_target_properties(ermodel PROPERTIES POSITION_INDEPENDENT_CODE ON)
