@@ -60,7 +60,7 @@ PannerView::PannerView(DotGraphView * parent, const char * name)
   setAttribute(Qt::WA_NoSystemBackground);
 
   // if there are ever graphic glitches to be found, remove this again
-  setOptimizationFlags(QGraphicsView::DontAdjustForAntialiasing | QGraphicsView::DontClipPainter |
+  setOptimizationFlags(QGraphicsView::DontAdjustForAntialiasing |
                         QGraphicsView::DontSavePainterState);
 
   setToolTip("View of the complete graph. Click and drag to move the visible part.");

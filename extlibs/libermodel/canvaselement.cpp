@@ -60,10 +60,10 @@ CanvasElement::CanvasElement(
   m_font = FontsCache::changeable().fromName(gelement->fontName());
 /*  kDebug() << "Creating CanvasElement for "<<gelement->id();
   kDebug() << "    data: " << wdhcf << "," << hdvcf << "," << gh << "," 
-    << scaleX << "," << scaleY << "," << xMargin << "," << yMargin << endl;*/
-//  qDebug() << "Creating CanvasElement for "<<gelement->id() << endl
-//          << "    data: " << m_wdhcf << "," << m_hdvcf << "," << m_gh << "," << m_scaleX << "," << m_scaleY << "," << m_xMargin << "," << m_yMargin << endl
-//          << "    font: " << m_font->family() << "/" << gelement->fontName() << "(" << m_font->pointSize() << ")" << endl;
+    << scaleX << "," << scaleY << "," << xMargin << "," << yMargin << Qt::endl;*/
+//  qDebug() << "Creating CanvasElement for "<<gelement->id() << Qt::endl
+//          << "    data: " << m_wdhcf << "," << m_hdvcf << "," << m_gh << "," << m_scaleX << "," << m_scaleY << "," << m_xMargin << "," << m_yMargin << Qt::endl
+//          << "    font: " << m_font->family() << "/" << gelement->fontName() << "(" << m_font->pointSize() << ")" << Qt::endl;
 
   
   if (element()->style() == "bold")
@@ -224,7 +224,7 @@ QWidget *widget)
     {
       dd << i << " ";
     }
-    dd << op.str << endl;
+    dd << op.str << Qt::endl;
   }
 //   kDebug() << msg;
 
@@ -434,7 +434,7 @@ QWidget *widget)
 //       kDebug() << element()->id() << " initial fontSize " << fontSize;
       m_font->setPointSize(fontSize);
       QFontMetrics fm(*m_font);
-      while (fm.width(dro.str) > stringWidthGoal && fontSize > 1)
+      while (fm.horizontalAdvance(dro.str) > stringWidthGoal && fontSize > 1)
       {
         fontSize--;
         m_font->setPointSize(fontSize);
@@ -448,8 +448,8 @@ QWidget *widget)
       qreal x = (m_scaleX *
                        (
                          (dro.integers[0])
-                         + (((-dro.integers[2])*(fm.width(dro.str)))/2)
-                         - ( (fm.width(dro.str))/2 )
+                         + (((-dro.integers[2])*(fm.horizontalAdvance(dro.str)))/2)
+                         - ( (fm.horizontalAdvance(dro.str))/2 )
                        )
                       )
                       + m_xMargin;

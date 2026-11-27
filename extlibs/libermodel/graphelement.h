@@ -19,6 +19,7 @@
 #ifndef GRAPH_ELEMENT_H
 #define GRAPH_ELEMENT_H
 
+#include <QObject>
 #include "dotrenderop.h"
 
 #include <QVector>
