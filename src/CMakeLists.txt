@@ -71,6 +71,7 @@ target_link_libraries(tora PRIVATE
   Boost::headers
   ermodel
   antlr4_shared
+  plsqlgrammar
   ${CMAKE_DL_LIBS})
 
 if(TORA_ENABLE_ORACLE)

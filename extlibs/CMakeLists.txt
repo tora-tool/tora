@@ -2,6 +2,7 @@
 # by a system package; nothing new should be added.
 
 add_subdirectory(libermodel)
+add_subdirectory(plsql-grammar)
 
 if(TORA_ENABLE_ORACLE)
   add_subdirectory(trotl)

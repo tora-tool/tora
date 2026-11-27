@@ -344,6 +344,7 @@ set(TORA_SOURCES
   parsing/tsqllexeroracle.cpp
   parsing/tsqllexerpostgresql.cpp
   parsing/tsqlparse.cpp
+  parsing/tsqlparseoracle.cpp
   result/toresultdatasingle.cpp
   result/toresultlock.cpp
   result/toresultplan.cpp

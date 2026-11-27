@@ -149,7 +149,8 @@ namespace SQLParser
 
     Token const* Statement::translateAlias(QString const& alias, Token const *context)
     {
-        for ( SQLParser::Statement::token_const_iterator_to_root k(context); k->parent(); ++k)
+        // Up to and including the root: names of a WITH clause are known there
+        for ( SQLParser::Statement::token_const_iterator_to_root k(context); &*k; ++k)
         {
             if ( k->getTokenType() == Token::S_SUBQUERY_NESTED ||
                     k->getTokenType() == Token::S_SUBQUERY_FACTORED ||
@@ -182,7 +183,8 @@ namespace SQLParser
 
     Token const* Statement::getTableRef(QString const& tableName, Token const *context)
     {
-        for ( SQLParser::Statement::token_const_iterator_to_root k(context); k->parent(); ++k)
+        // Up to and including the root: names of a WITH clause are known there
+        for ( SQLParser::Statement::token_const_iterator_to_root k(context); &*k; ++k)
         {
             if ( k->getTokenType() == Token::S_SUBQUERY_NESTED ||
                     k->getTokenType() == Token::S_SUBQUERY_FACTORED ||
