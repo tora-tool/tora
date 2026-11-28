@@ -93,3 +93,28 @@ foreach(_case IN LISTS _cases)
       -DACTUAL=${CMAKE_CURRENT_BINARY_DIR}/graph.${_name}.graph
       -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
 endforeach()
+
+# Outline: every <name>.sql under outline is parsed and what the Outline panel
+# would list for it compared with <name>.outline next to it.
+add_executable(outlinedump outlinedump.cpp
+  ${PROJECT_SOURCE_DIR}/src/docklets/tooutlinewalk.cpp
+  ${PROJECT_SOURCE_DIR}/src/parsing/tsqlparse.cpp
+  ${PROJECT_SOURCE_DIR}/src/parsing/tsqlparse.h
+  ${PROJECT_SOURCE_DIR}/src/parsing/tsqllexer.h
+  ${PROJECT_SOURCE_DIR}/src/parsing/tsqlparseoracle.cpp)
+target_include_directories(outlinedump PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_BINARY_DIR})
+target_link_libraries(outlinedump PRIVATE Qt6::Core plsqlgrammar)
+set_target_properties(outlinedump PROPERTIES AUTOUIC OFF AUTORCC OFF)
+
+file(GLOB _cases CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/outline/*.sql)
+foreach(_case IN LISTS _cases)
+  get_filename_component(_name ${_case} NAME_WE)
+  string(REGEX REPLACE "\\.sql$" ".outline" _expected ${_case})
+  add_test(NAME outline.${_name}
+    COMMAND ${CMAKE_COMMAND}
+      -DDUMP=$<TARGET_FILE:outlinedump>
+      -DINPUT=${_case}
+      -DEXPECTED=${_expected}
+      -DACTUAL=${CMAKE_CURRENT_BINARY_DIR}/outline.${_name}.outline
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
+endforeach()

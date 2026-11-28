@@ -35,64 +35,47 @@
 #ifndef TOCODEOUTLINE_H
 #define TOCODEOUTLINE_H
 
-
 #include "core/todocklet.h"
-#include "core/toeditwidget.h"
 
-#include <QtCore/QModelIndex>
+#include <QtCore/QPointer>
 
-class QTabWidget;
+class QLabel;
 class QListWidget;
+class QListWidgetItem;
+class QTabWidget;
 class QTimerEvent;
 
+/** Lists the procedures, functions, cursors, types and exceptions declared
+ * by the PL/SQL in the editor that has the focus. In a worksheet that is the
+ * statement the cursor is in, in any other editor the whole text.
+ * Activating an entry moves the cursor to its declaration. */
 class toCodeOutline : public toDocklet
 {
         Q_OBJECT;
 
-        class editHandlerHolder
-        {
-            public:
-                editHandlerHolder() : m_current(NULL) {};
-                virtual ~editHandlerHolder() {};
-                virtual void receivedFocus(toEditWidget *widget)
-                {
-                    m_current = widget;
-                }
-                virtual void lostFocus(toEditWidget *widget)
-                {
-                    m_current = NULL;
-                }
-                toEditWidget *m_current;
-        };
-
-    private:
-        QTabWidget *TabWidget;
-        QListWidget *procedures, *functions, *cursors, *types, *exceptions;
-
-        QString m_lastText;
-        editHandlerHolder *m_currentEditor;
-        int m_timerID;
-
-        void timerEvent(QTimerEvent *e);
     public:
         toCodeOutline(QWidget *parent = 0, toWFlags flags = {});
 
-        /**
-         * Get the action icon name for this docklet
-         *
-         */
-        virtual QIcon icon() const;
+        QIcon icon() const override;
+        QString name() const override;
 
-        /**
-         * Get the docklet's name
-         *
-         */
-        virtual QString name() const;
+    private slots:
+        void gotoEntry(QListWidgetItem *item);
 
+    private:
+        void timerEvent(QTimerEvent *e) override;
 
-    public slots:
-        void handleActivated(const QModelIndex &index);
+        QTabWidget *TabWidget;
+        QListWidget *procedures, *functions, *cursors, *types, *exceptions;
+        // Says so when the text has a syntax error and the lists may lack entries
+        QLabel *Incomplete;
+
+        // The editor the lists were filled from, and the text and first line
+        // (counted from 0) of what was parsed
+        QPointer<QWidget> m_editor;
+        QString m_lastText;
+        int m_firstLine;
+        int m_timerID;
 };
-
 
 #endif

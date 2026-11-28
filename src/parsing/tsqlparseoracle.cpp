@@ -72,11 +72,15 @@ namespace
     class ErrorCounter : public antlr4::BaseErrorListener
     {
         public:
-            void syntaxError(antlr4::Recognizer *, antlr4::Token *, size_t, size_t, const std::string &, std::exception_ptr) override
+            void syntaxError(antlr4::Recognizer *, antlr4::Token *, size_t line, size_t column, const std::string &message, std::exception_ptr) override
             {
+                if (!count)
+                    first = "line " + std::to_string(line) + ":" + std::to_string(column + 1) + " " + message;
                 ++count;
             }
             unsigned count = 0;
+            // The first error, the one the others usually follow from
+            std::string first;
     };
 
     QString text(antlr4::Token const *token)
@@ -94,7 +98,8 @@ namespace
 class OracleStatement : public Statement
 {
     public:
-        OracleStatement(const QString &statement, const QString &name);
+        /** @param tolerant build a tree from text with syntax errors too, see OracleTolerantStatement */
+        OracleStatement(const QString &statement, const QString &name, bool tolerant = false);
         ~OracleStatement() override;
 
         /** Nothing to do: tables and aliases are resolved while the tree is built */
@@ -156,12 +161,14 @@ class OracleStatement : public Statement
         unsigned m_units = 0, m_queryOrDmlUnits = 0;
         // The parser, while parse() runs: for the names of rules and tokens
         PlSqlParser *m_parser = nullptr;
+        const bool m_tolerant;
         // Token of the tree by index of the parser token it stands for
         QHash<size_t, Token*> m_tokenByIndex;
 };
 
-OracleStatement::OracleStatement(const QString &statement, const QString &name)
+OracleStatement::OracleStatement(const QString &statement, const QString &name, bool tolerant)
     : Statement(statement, name)
+    , m_tolerant(tolerant)
 {
     parse();
 }
@@ -208,10 +215,11 @@ void OracleStatement::parse()
         parser.getInterpreter<antlr4::atn::ParserATNSimulator>()->setPredictionMode(antlr4::atn::PredictionMode::LL);
         tree = parser.sql_script();
     }
-    if (errors.count)
+    _mSyntaxError = errors.first;
+    if (errors.count && !m_tolerant)
     {
         _mState = P_ERROR;
-        throw ParseException();
+        throw ParseException(errors.first);
     }
     _mState = P_PARSER;
 
@@ -985,8 +993,23 @@ QList<Token*> OracleStatement::shape(Node *node, Token *parent, Token::TokenType
     return shapeGroup(rule, parent, Token::X_UNASSIGNED);
 }
 
+/** Parses like OracleStatement, but does not give up on a syntax error: the
+ * parser skips or supplies tokens and carries on, and the tree holds what it
+ * could make of the text. For features where part of an answer is better
+ * than none, like the Outline of a package that uses something the grammar
+ * does not know. Indenting and anything else that writes the text back must
+ * not use it. */
+class OracleTolerantStatement : public OracleStatement
+{
+    public:
+        OracleTolerantStatement(const QString &statement, const QString &name)
+            : OracleStatement(statement, name, true)
+        {}
+};
+
 }; // namespace SQLParser
 
 // The grammar covers SQL and PL/SQL, the two names are historical
 toRegisterInFactory<SQLParser::OracleStatement, StatementFactTwoParmSing> regOracleDMLStatement("OracleDML");
 toRegisterInFactory<SQLParser::OracleStatement, StatementFactTwoParmSing> regOraclePLSQLStatement("OraclePLSQL");
+toRegisterInFactory<SQLParser::OracleTolerantStatement, StatementFactTwoParmSing> regOracleTolerantStatement("OracleTolerant");

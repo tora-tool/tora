@@ -63,8 +63,9 @@ int main(int argc, char **argv)
         std::cout << "query or DML: " << (statement->isQueryOrDML() ? "yes" : "no") << "\n";
         std::cout << "gives back the text: " << (statement->root()->toStringRecursive() == sql ? "yes" : "NO") << "\n";
     }
-    catch (ParseException const &)
+    catch (ParseException const &e)
     {
+        std::cerr << e.what() << '\n';
         std::cout << "does not parse\n";
     }
     return 0;

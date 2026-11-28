@@ -1,0 +1,12 @@
+3 type t_ids
+4 type t_code
+6 exception e_no_account
+9 cursor c_open
+13 function total
+15 procedure log
+22 procedure close_bill
+28 procedure close_bill
+29 procedure note
+38 function total
+39 cursor c_sum
+41 function rounded

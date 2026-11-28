@@ -665,12 +665,16 @@ namespace SQLParser
     class TORA_EXPORT ParseException: public ::std::exception
     {
         public:
-            virtual const char* what() const throw()
+            ParseException() = default;
+            /** @param message where the text stopped being valid and why, for example "line 3:14 ..." */
+            explicit ParseException(std::string message) : m_message(std::move(message)) {}
+
+            const char* what() const noexcept override
             {
-                return "";
+                return m_message.c_str();
             };
         private:
-
+            std::string m_message;
     };
 
     class TORA_EXPORT Statement //: public QObject
@@ -718,6 +722,14 @@ namespace SQLParser
             virtual void scanTree() = 0;
 
             /** Kind of the first statement of the text */
+            /** Where and why the text first stopped being valid, for example
+             * "line 3:14 missing ';' at 'end'". Empty for valid text. Only a parser
+             * that goes on after an error leaves a statement to ask. */
+            QString syntaxError() const
+            {
+                return QString::fromStdString(_mSyntaxError);
+            }
+
             inline StatementType statementType() const
             {
                 return _mStatementType;
@@ -911,6 +923,8 @@ namespace SQLParser
             StatementType _mStatementType;
             bool _mQueryOrDML;
             ParserState _mState;
+            // See syntaxError()
+            std::string _mSyntaxError;
             virtual void parse() = 0;
             QPointer<Token> _mAST;
             mutable Token *_mEnd;

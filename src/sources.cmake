@@ -313,6 +313,7 @@ set(TORA_SOURCES
   core/utils.cpp
   core/utils_part.cpp
   docklets/toastwalk.cpp
+  docklets/tooutlinewalk.cpp
   docklets/tocodeoutline.cpp
   docklets/toquerymodel.cpp
   docklets/toviewconnections.cpp

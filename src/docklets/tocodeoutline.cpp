@@ -32,27 +32,29 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
-#include "core/utils.h"
-#include "core/toicons.h"
 #include "docklets/tocodeoutline.h"
-#include "core/tologger.h"
-
+#include "docklets/tooutlinewalk.h"
+#include "core/toeditwidget.h"
+#include "core/toicons.h"
+#include "core/utils.h"
+#include "editor/tosqltext.h"
+#include "editor/toworksheettext.h"
 #include "parsing/tsqlparse.h"
 
-//#include "tomain.h"
-//#include "toconnectionmodel.h"
-
 #include <QtCore/QTimerEvent>
-#include <QListWidget>
-//#include <QListView>
-//#include <QHeaderView>
+#include <QtWidgets/QApplication>
+#include <QtCore/QRegularExpression>
+#include <QtWidgets/QLabel>
+#include <QtWidgets/QListWidget>
+#include <QtWidgets/QVBoxLayout>
+#include <QtWidgets/QTabWidget>
 
 REGISTER_VIEW("Outline", toCodeOutline);
 
 toCodeOutline::toCodeOutline(QWidget *parent,
                              toWFlags flags)
     : toDocklet(tr("Outline"), parent, flags)
-    , m_currentEditor(new editHandlerHolder())
+    , m_firstLine(0)
     , m_timerID(-1)
 {
     setObjectName("Code Outline");
@@ -60,123 +62,153 @@ toCodeOutline::toCodeOutline(QWidget *parent,
     TabWidget = new QTabWidget(this);
 
     procedures = new QListWidget();
-    TabWidget->addTab(procedures, "Procedures");
+    TabWidget->addTab(procedures, tr("Procedures"));
 
     functions = new QListWidget();
-    TabWidget->addTab(functions, "Functions");
+    TabWidget->addTab(functions, tr("Functions"));
 
     cursors = new QListWidget();
-    TabWidget->addTab(cursors, "Cursors");
+    TabWidget->addTab(cursors, tr("Cursors"));
 
     types = new QListWidget();
-    TabWidget->addTab(types, "Types");
+    TabWidget->addTab(types, tr("Types"));
 
     exceptions = new QListWidget();
-    TabWidget->addTab(exceptions, "Exceptions");
+    TabWidget->addTab(exceptions, tr("Exceptions"));
 
-    //setFocusProxy(TableView); // TODO ?? What is this??
+    for (QListWidget *list : { procedures, functions, cursors, types, exceptions })
+        connect(list, &QListWidget::itemActivated, this, &toCodeOutline::gotoEntry);
+
+    Incomplete = new QLabel(this);
+    Incomplete->setWordWrap(true);
+    Incomplete->setMargin(4);
+    Incomplete->hide();
+
+    QWidget *content = new QWidget(this);
+    QVBoxLayout *layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    layout->addWidget(TabWidget);
+    layout->addWidget(Incomplete);
+
     setFocusProxy(TabWidget);
+    setWidget(content);
 
-    //Model = toNewConnection::proxyModel();
-    //toNewConnection::connectionModel()->readConfig();
-    //TableView->setModel(Model);
-
-    //TableView->horizontalHeader()->setStretchLastSection(true);
-    //   TableView->horizontalHeader()->setHighlightSections(false);
-    //   TableView->verticalHeader()->setVisible(false);
-    //   TableView->hideColumn(0);
-    //   TableView->hideColumn(1);
-    //   TableView->hideColumn(5);
-
-    //   TableView->setSelectionBehavior(QAbstractItemView::SelectRows);
-    //   TableView->setSelectionMode(QAbstractItemView::ContiguousSelection);
-    //   TableView->setAlternatingRowColors(true);
-
-    //   connect(TableView,
-    //           SIGNAL(activated(const QModelIndex &)),
-    //           this,
-    //           SLOT(handleActivated(const QModelIndex &)));
-
-    setWidget(TabWidget);
-
-    m_timerID = startTimer(5000);
-    TLOG(0, toDecorator, __HERE__) << "void toQueryModel::timerEvent(QTimerEvent *e) fired" << std::endl;
+    m_timerID = startTimer(1000);
 }
 
 void toCodeOutline::timerEvent(QTimerEvent *e)
 {
-    QString newText;
-
-    //TLOG(0,toDecorator,__HERE__) << "void toQueryModel::timerEvent(QTimerEvent *e) fired" << std::endl;
-
-    if ( m_timerID != e->timerId())
+    if (m_timerID != e->timerId())
     {
         toDocklet::timerEvent(e);
         return;
     }
 
-    if ( m_currentEditor->m_current == NULL)
+    if (!isVisible())
         return;
 
-    newText = m_currentEditor->m_current->editText();
-    if ( newText == m_lastText)
+    // While the focus is elsewhere, for one in this panel, the lists stay as they are
+    toEditWidget *edit = toEditWidget::findEdit(QApplication::focusWidget());
+    QWidget *editor = dynamic_cast<QWidget*>(edit);
+    if (!editor)
         return;
 
-    m_lastText = newText;
-    TLOG(0, toDecorator, __HERE__) << "New text: " << std::endl << m_lastText  << std::endl;
+    QString text;
+    int firstLine = 0;
+    if (toWorksheetText *worksheet = qobject_cast<toWorksheetText*>(editor))
+    {
+        const toSyntaxAnalyzer::statement statement = worksheet->currentStatement();
+        text = statement.sql;
+        firstLine = statement.lineFrom;
+    }
+    else
+        text = edit->editText();
 
+    if (editor == m_editor && firstLine == m_firstLine && text == m_lastText)
+        return;
+
+    m_editor = editor;
+    m_firstLine = firstLine;
+    m_lastText = text;
+
+    QList<toOutlineEntry> entries;
+    QString syntaxError;
     try
     {
-        std::unique_ptr <SQLParser::Statement> stat = SQLParser::parseStatement("OraclePLSQL", m_lastText, "");
-        TLOG(0, toDecorator, __HERE__) << "Parsing ok:" << std::endl
-                                       << stat->root()->toStringRecursive().toStdString() << std::endl;
-
-        procedures->clear();
-        functions->clear();
-        cursors->clear();
-        types->clear();
-        exceptions->clear();
-
-        // The names the text declares, each in the list of its kind
-        const QMultiMap<QString, const SQLParser::Token*> declarations = stat->declarations();
-        for (auto i = declarations.begin(); i != declarations.end(); ++i)
-        {
-            SQLParser::Token const &node = *i.value();
-            if (node.getTokenUsageType() != SQLParser::Token::Declaration)
-                continue;
-
-            QListWidget *list = NULL;
-            switch (node.getTokenType())
-            {
-                case SQLParser::Token::L_DATATYPE:
-                    list = types;
-                    break;
-                case SQLParser::Token::L_FUNCTIONNAME:
-                    list = functions;
-                    break;
-                case SQLParser::Token::L_PROCEDURENAME:
-                    list = procedures;
-                    break;
-                case SQLParser::Token::L_CURSORNAME:
-                    list = cursors;
-                    break;
-                case SQLParser::Token::L_EXCEPTIONNAME:
-                    list = exceptions;
-                    break;
-                default:
-                    break;
-            }
-            if (!list)
-                continue;
-
-            QListWidgetItem *wi = new QListWidgetItem(i.key(), list);
-            wi->setToolTip(node.getPosition().toString());
-        }
+        std::unique_ptr<SQLParser::Statement> statement = SQLParser::parseStatement("OracleTolerant", text, "");
+        entries = toOutlineWalk(*statement);
+        syntaxError = statement->syntaxError();
     }
-    catch ( SQLParser::ParseException const &e)
+    catch (SQLParser::ParseException const &)
     {
-
+        // No parser for this text; keep what was listed
+        return;
     }
+
+    for (QListWidget *list : { procedures, functions, cursors, types, exceptions })
+        list->clear();
+
+    for (const toOutlineEntry &entry : std::as_const(entries))
+    {
+        QListWidget *list = nullptr;
+        switch (entry.kind)
+        {
+            case toOutlineEntry::Procedure:
+                list = procedures;
+                break;
+            case toOutlineEntry::Function:
+                list = functions;
+                break;
+            case toOutlineEntry::Cursor:
+                list = cursors;
+                break;
+            case toOutlineEntry::Type:
+                list = types;
+                break;
+            case toOutlineEntry::Exception:
+                list = exceptions;
+                break;
+        }
+        const int line = firstLine + entry.line - 1;
+        QListWidgetItem *item = new QListWidgetItem(entry.name, list);
+        item->setData(Qt::UserRole, line);
+        item->setToolTip(tr("Line %1").arg(line + 1));
+    }
+
+    if (syntaxError.isEmpty())
+        Incomplete->hide();
+    else
+    {
+        // The parser reports "line N:column message"; N counts within the parsed text
+        static const QRegularExpression where("^line (\\d+):");
+        const QRegularExpressionMatch match = where.match(syntaxError);
+        const QString line = match.hasMatch() ? QString::number(firstLine + match.captured(1).toInt()) : QString("?");
+        Incomplete->setText(tr("Syntax not understood at line %1. Entries may be missing.").arg(line));
+        Incomplete->setToolTip(syntaxError);
+        Incomplete->show();
+    }
+
+    // Show a list that has something in it
+    if (qobject_cast<QListWidget*>(TabWidget->currentWidget())->count() == 0)
+        for (QListWidget *list : { procedures, functions, cursors, types, exceptions })
+            if (list->count())
+            {
+                TabWidget->setCurrentWidget(list);
+                break;
+            }
+}
+
+void toCodeOutline::gotoEntry(QListWidgetItem *item)
+{
+    toSqlText *editor = qobject_cast<toSqlText*>(m_editor.data());
+    if (!editor)
+        return;
+
+    const int line = item->data(Qt::UserRole).toInt();
+    editor->setCursorPosition(line, 0);
+    editor->ensureLineVisible(line);
+    editor->setFocus(Qt::OtherFocusReason);
 }
 
 QIcon toCodeOutline::icon() const
@@ -184,83 +216,7 @@ QIcon toCodeOutline::icon() const
     return toIcons::icon("outline");
 }
 
-
 QString toCodeOutline::name() const
 {
     return tr("Outline");
-}
-
-
-void toCodeOutline::handleActivated(const QModelIndex &index)
-{
-    if (!index.isValid())
-        return;
-
-//    QModelIndex baseIndex = toNewConnection::proxyModel()->index(index.row(), 0);
-//    int ind = toNewConnection::proxyModel()->data(baseIndex, Qt::DisplayRole).toInt();
-//    toConnectionOptions opt = toNewConnection::connectionModel()->availableConnection(ind);
-//
-//    QString database = opt.database;
-//    QString host     = opt.host;
-//    QString provider = opt.provider;
-//
-//    if(opt.port)
-//        host += ":" + QString::number(opt.port);
-//
-//    if(provider == toNewConnection::ORACLE_INSTANT)
-//    {
-//        // create the rest of the connect string. this will work
-//        // without an ORACLE_HOME.
-//
-//        database = "//" + host + "/" + database;
-//        host = "";
-//    }
-//
-//    if(opt.provider.startsWith("Oracle"))
-//        provider = "Oracle";
-//
-//    // checks for existing connection
-//    std::list<QString> con = toMainWidget()->connections();
-//    for (std::list<QString>::iterator i = con.begin();i != con.end();i++)
-//    {
-//        try
-//        {
-//            toConnection &conn = toMainWidget()->connection(*i);
-//
-////             qDebug() << "user" << conn.user() << opt.username;
-////             qDebug() << "prov" << conn.provider() << provider;
-////             qDebug() << "host" << conn.host() << host;
-////             qDebug() << "db" << conn.database() << database;
-////             qDebug() << "schema" << conn.schema() << opt.schema;
-//
-//            if(conn.user() == opt.username &&
-//               conn.provider() == provider &&
-//               conn.host() == host &&
-//               conn.database() == database &&
-//               (opt.schema.isEmpty() || (conn.schema() == opt.schema)))
-//            {
-//                toMainWidget()->createDefault();
-//                emit activated();
-//                return;
-//            }
-//        }
-//        catch (...) {}
-//    }
-//
-//    try {
-//        toConnection *retCon = new toConnection(
-//            provider,
-//            opt.username,
-//            opt.password,
-//            host,
-//            database,
-//            opt.schema,
-//            opt.color,
-//            opt.options);
-//
-//        if(retCon)
-//            toMainWidget()->addConnection(retCon, true);
-//        emit activated();
-//    }
-//    TOCATCH;
 }
