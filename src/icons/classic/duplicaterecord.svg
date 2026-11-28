@@ -1,0 +1,7 @@
+<!-- TOra icon "duplicaterecord", redrawn from the original 16 pixel bitmap src/icons/duplicaterecord.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M0 4h10v1h-10z M2 5h1v1h-1z M4 5h1v1h-1z M6 5h1v1h-1z M0 6h10v1h-10z M1 7h1v1h-1z M5 7h1v1h-1z M8 7h1v1h-1z M0 8h10v1h-10z M0 9h1v1h-1z M2 9h1v1h-1z M5 9h1v1h-1z M7 9h1v1h-1z M9 9h1v1h-1z M0 10h10v1h-10z M3 11h1v1h-1z M5 11h1v1h-1z M8 11h1v1h-1z M0 12h10v1h-10z M3 13h1v1h-1z M5 13h2v1h-2z M9 13h1v1h-1z M0 14h10v1h-10z M0 15h1v1h-1z M4 15h1v1h-1z M6 15h1v1h-1z" fill="#FFFFFF"/>
+<path d="M0 3h11v1h-11z M10 4h1v1h-1z M0 5h2v1h-2z M3 5h1v1h-1z M5 5h1v1h-1z M7 5h4v1h-4z M10 6h1v1h-1z M0 7h1v1h-1z M2 7h3v1h-3z M6 7h2v1h-2z M9 7h2v1h-2z M10 8h1v1h-1z M1 9h1v1h-1z M3 9h2v1h-2z M6 9h1v1h-1z M8 9h1v1h-1z M10 9h1v1h-1z M10 10h1v1h-1z M0 11h3v1h-3z M4 11h1v1h-1z M6 11h2v1h-2z M9 11h2v1h-2z M10 12h1v1h-1z M0 13h3v1h-3z M4 13h1v1h-1z M7 13h2v1h-2z M10 13h1v1h-1z M10 14h1v1h-1z M1 15h3v1h-3z M5 15h1v1h-1z M7 15h4v1h-4z" fill="#000000"/>
+<rect x="7.5" y=".5" width="8" height="2" fill="#00FF00" stroke="#000000"/>
+<rect x="7.5" y="5.5" width="8" height="2" fill="#00FF00" stroke="#000000"/>
+</svg>

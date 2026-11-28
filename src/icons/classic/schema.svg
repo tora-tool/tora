@@ -1,0 +1,7 @@
+<!-- TOra icon "schema", redrawn from the original 16 pixel bitmap src/icons/schema.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<g transform="translate(5 1)"><rect width="7" height="5" fill="#0000FF"/><path d="M1.5 4 V1.5 H6" fill="none" stroke="#87CEEB"/><path d="M6.5 1 V4.5 H1" fill="none" stroke="#00008B"/></g>
+<g transform="translate(1 10)"><rect width="7" height="5" fill="#0000FF"/><path d="M1.5 4 V1.5 H6" fill="none" stroke="#87CEEB"/><path d="M6.5 1 V4.5 H1" fill="none" stroke="#00008B"/></g>
+<g transform="translate(9 10)"><rect width="7" height="5" fill="#0000FF"/><path d="M1.5 4 V1.5 H6" fill="none" stroke="#87CEEB"/><path d="M6.5 1 V4.5 H1" fill="none" stroke="#00008B"/></g>
+<path d="M8.5 6 V8.5 M4.5 10 V8.5 H12.5 V10" fill="none" stroke="#000000"/>
+</svg>

@@ -1,0 +1,9 @@
+<!-- TOra icon "canceledit", redrawn from the original 16 pixel bitmap src/icons/canceledit.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M0 4h5v1h-5z M6 4h4v1h-4z M2 5h2v1h-2z M5 5h1v1h-1z M7 5h2v1h-2z M0 6h4v1h-4z M5 6h2v1h-2z M8 6h2v1h-2z M1 7h1v1h-1z M4 7h1v1h-1z M6 7h2v1h-2z M10 7h1v1h-1z M0 8h6v1h-6z M7 8h4v1h-4z M0 9h1v1h-1z M2 9h1v1h-1z M5 9h2v1h-2z M8 9h2v1h-2z M0 10h6v1h-6z M7 10h4v1h-4z M3 11h2v1h-2z M6 11h2v1h-2z M10 11h1v1h-1z M0 12h4v1h-4z M5 12h2v1h-2z M8 12h2v1h-2z M3 13h1v1h-1z M5 13h1v1h-1z M7 13h1v1h-1z M9 13h1v1h-1z M0 14h5v1h-5z M6 14h4v1h-4z M0 15h1v1h-1z M4 15h1v1h-1z M6 15h1v1h-1z" fill="#FFFFFF"/>
+<path d="M0 3h11v1h-11z M5 4h1v1h-1z M10 4h1v1h-1z M0 5h2v1h-2z M4 5h1v1h-1z M6 5h1v1h-1z M9 5h2v1h-2z M4 6h1v1h-1z M7 6h1v1h-1z M10 6h1v1h-1z M0 7h1v1h-1z M2 7h2v1h-2z M5 7h1v1h-1z M8 7h2v1h-2z M6 8h1v1h-1z M1 9h1v1h-1z M3 9h2v1h-2z M7 9h1v1h-1z M10 9h1v1h-1z M6 10h1v1h-1z M0 11h3v1h-3z M5 11h1v1h-1z M8 11h2v1h-2z M4 12h1v1h-1z M7 12h1v1h-1z M10 12h1v1h-1z M0 13h3v1h-3z M4 13h1v1h-1z M6 13h1v1h-1z M8 13h1v1h-1z M10 13h1v1h-1z M5 14h1v1h-1z M10 14h1v1h-1z M1 15h3v1h-3z M5 15h1v1h-1z M7 15h4v1h-4z" fill="#000000"/>
+<g fill="none" stroke-linecap="square">
+<path d="M6 5.6 L12.4 12 M12.4 5.6 L6 12" stroke="#000000" stroke-width="2.8"/>
+<path d="M6 5.6 L12.4 12 M12.4 5.6 L6 12" stroke="#00FF00" stroke-width="1.2"/>
+</g>
+</svg>

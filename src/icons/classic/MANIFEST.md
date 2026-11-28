@@ -15,9 +15,20 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | SVG | Replaces | At 16 pixels | Batch | Notes |
 |---|---|---|---|---|
 | `add.svg` | `add.xpm` | `16/add.xpm` | 3 |  |
+| `addfile.svg` | `addfile.xpm` | `16/addfile.xpm` | 4 |  |
+| `addindex.svg` | `addindex.xpm` | `16/addindex.xpm` | 4 | The same picture as add.xpm, so the same drawing as add.svg. |
+| `addproject.svg` | `addproject.xpm` | `16/addproject.xpm` | 4 | The page of toworksheet.xpm, two pixels left, with the plus. |
+| `addrecord.svg` | `addrecord.xpm` | `16/addrecord.xpm` | 4 | The record icons share one page of dotted lines, taken from the parts of the originals no badge covers. |
+| `addrole.svg` | `addrole.xpm` | `16/addrole.xpm` | 4 |  |
+| `addrollback.svg` | `addrollback.xpm` | `16/addrollback.xpm` | 4 | torollback.xpm with the plus. |
+| `addtable.svg` | `addtable.xpm` | `16/addtable.xpm` | 4 | The add-icons put the plus of add.xpm, pixel for pixel, on another picture: here table.xpm moved one pixel left and down. |
+| `addtablespace.svg` | `addtablespace.xpm` | `16/addtablespace.xpm` | 4 | The tablespace icons put a badge on the drums of tostorage.xpm. |
+| `addtemplate.svg` | `addtemplate.xpm` | `16/addtemplate.xpm` | 4 | totemplate.xpm with the plus. |
+| `adduser.svg` | `adduser.xpm` | `16/adduser.xpm` | 4 |  |
 | `awrtool.svg` | `awrtool.xpm` | `16/awrtool.xpm` | 2 | The page of toworksheet.xpm with a letter A. |
 | `axis.svg` | `axis.xpm` | `16/axis.xpm` | 3 |  |
 | `background.svg` | `background.xpm` | `16/background.xpm` | 3 |  |
+| `canceledit.svg` | `canceledit.xpm` | `16/canceledit.xpm` | 4 |  |
 | `changeconnect.svg` | `changeconnect.xpm` | `16/changeconnect.xpm` | 1 | Original is 16x14, drawn one pixel down. |
 | `chart.svg` | `chart.xpm` | `16/chart.xpm` | 3 |  |
 | `clock.svg` | `clock.xpm` | `16/clock.xpm` | 1 |  |
@@ -27,11 +38,15 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `compile.svg` | `compile.xpm` | `16/compile.xpm` | 2 | The same picture as recall.xpm, so the same drawing as recall.svg. |
 | `connect.svg` | `connect.xpm` | `16/connect.xpm` | 1 | Original is 16x14, drawn one pixel down. Same plug as changeconnect. |
 | `copy.svg` | `copy.xpm` | `16/copy.xpm` | 1 |  |
+| `copyuser.svg` | `copyuser.xpm` | `16/copyuser.xpm` | 4 | Two of the person of adduser.xpm with a green equals sign. |
 | `cut.svg` | `cut.xpm` | `16/cut.xpm` | 1 |  |
+| `database.svg` | `database.xpm` | `16/database.xpm` | 4 | The bucket of commit.xpm. |
 | `deindent.svg` | `deindent.xpm` | `16/deindent.xpm` | 3 |  |
 | `describe.svg` | `describe.xpm` | `16/describe.xpm` | 1 |  |
 | `disconnect.svg` | `disconnect.xpm` | `16/disconnect.xpm` | 1 |  |
 | `down.svg` | `down.xpm` | `16/down.xpm` | 1 |  |
+| `droptablespace.svg` | `droptablespace.xpm` | `16/droptablespace.xpm` | 4 |  |
+| `duplicaterecord.svg` | `duplicaterecord.xpm` | `16/duplicaterecord.xpm` | 4 |  |
 | `eraselog.svg` | `eraselog.xpm` | `16/eraselog.xpm` | 1 |  |
 | `erschema.svg` | none: ER Schema shared `awrtool.xpm` with AWR | `16/erschema.xpm`, new | 2 | No original of its own: the ER Schema tool showed awrtool.xpm, the same icon as AWR. The page of awrtool.xpm with two linked entities in place of the A. Its 16 pixel bitmap is new, made from the pixels of awrtool.xpm. |
 | `execute.svg` | `execute.xpm` | `16/execute.xpm` | 1 |  |
@@ -42,14 +57,22 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `filesave.svg` | `filesave.xpm` | `16/filesave.xpm` | 1 | Original is 14x14, drawn one pixel in from the edges. |
 | `filter.svg` | `filter.xpm` | `16/filter.xpm` | 3 |  |
 | `forward.svg` | `forward.xpm` | `16/forward.xpm` | 3 |  |
+| `function.svg` | `function.xpm` | `16/function.xpm` | 4 | An opaque white square, as in the original. |
 | `grid.svg` | `grid.xpm` | `16/grid.xpm` | 3 | The same picture as chart.xpm, so the same drawing as chart.svg. |
 | `indent.svg` | `indent.xpm` | `16/indent.xpm` | 3 | Differs from deindent only in the direction of the small green arrow. |
+| `index.svg` | `index.xpm` | `16/index.xpm` | 4 | An opaque white square under the table, as in the original. |
 | `insertsaved.svg` | `insertsaved.xpm` | `16/insertsaved.xpm` | 1 |  |
 | `kill.svg` | `kill.xpm` | `16/kill.xpm` | 3 | The same picture as disconnect.xpm, so the same drawing as disconnect.svg. |
 | `legend.svg` | `legend.xpm` | `16/legend.xpm` | 3 |  |
 | `lockconnection.svg` | `lockconnection.xpm` | the SVG | 1 | Original is 32x32; the SVG keeps its 32 unit grid. |
 | `logging.svg` | `logging.xpm` | `16/logging.xpm` | 3 | The page of eraselog.xpm and the pencil of tosqledit.xpm. |
 | `minus.svg` | `minus.xpm` | `16/minus.xpm` | 3 |  |
+| `modconstraint.svg` | `modconstraint.xpm` | `16/modconstraint.xpm` | 4 |  |
+| `modfile.svg` | `modfile.xpm` | `16/modfile.xpm` | 4 |  |
+| `modindex.svg` | `modindex.xpm` | `16/modindex.xpm` | 4 |  |
+| `modtable.svg` | `modtable.xpm` | `16/modtable.xpm` | 4 | The mod-icons put the same gray wrench on another picture. |
+| `modtablespace.svg` | `modtablespace.xpm` | `16/modtablespace.xpm` | 4 |  |
+| `movefile.svg` | `movefile.xpm` | `16/movefile.xpm` | 4 |  |
 | `new.svg` | `new.xpm` | `16/new.xpm` | 3 | Original is 16x14, drawn one pixel down. The spark of connect.xpm. |
 | `next.svg` | `next.xpm` | `16/next.xpm` | 3 |  |
 | `noclock.svg` | `noclock.xpm` | `16/noclock.xpm` | 3 | The stopwatch of clock.xpm under a red sign. The sign is a red and pink checker in the original, drawn as red a little transparent. |
@@ -59,6 +82,7 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `paste.svg` | `paste.xpm` | `16/paste.xpm` | 1 | The two-olive checker of the clipboard is filled with the color it averages to. |
 | `previous.svg` | `previous.xpm` | `16/previous.xpm` | 3 |  |
 | `print.svg` | `print.xpm` | `16/print.xpm` | 3 | The olive and silver checker of the printer is filled with the color it averages to, as is its dotted side. |
+| `readtablespace.svg` | `readtablespace.xpm` | `16/readtablespace.xpm` | 4 |  |
 | `recall.svg` | `recall.xpm` | `16/recall.xpm` | 1 |  |
 | `redo.svg` | `redo.xpm` | `16/redo.xpm` | 1 |  |
 | `refresh.svg` | `refresh.xpm` | `16/refresh.xpm` | 1 | Original is 16x14, drawn one pixel down. |
@@ -66,12 +90,18 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `rewind.svg` | `rewind.xpm` | `16/rewind.xpm` | 3 |  |
 | `rollback.svg` | `rollback.xpm` | `16/rollback.xpm` | 1 |  |
 | `savelast.svg` | `previous.xpm (shared)` | the SVG | 1 | No original of its own: the action used previous.xpm. Floppy of filesave.xpm with the triangle of previous.xpm. |
+| `saverecord.svg` | `saverecord.xpm` | `16/saverecord.xpm` | 4 |  |
+| `schema.svg` | `schema.xpm` | `16/schema.xpm` | 4 | The boxes of explainplan.xpm, without the lens. |
 | `search.svg` | `search.xpm` | `16/search.xpm` | 1 |  |
+| `sequence.svg` | `sequence.xpm` | `16/sequence.xpm` | 4 | An opaque white square, as in the original. |
 | `shrink.svg` | `shrink.xpm` | `16/shrink.xpm` | 3 |  |
 | `single.svg` | `single.xpm` | `16/single.xpm` | 3 |  |
 | `sql.svg` | `sql.xpm` | `16/sql.xpm` | 3 | The letters SQL, the bowl of the Q a magnifying lens. |
 | `sqlid.svg` | `describe.xpm (shared)` | the SVG | 1 | No original of its own: the action used describe.xpm. Card with "ID" and the lens of describe.xpm, so it differs from describe. |
 | `stop.svg` | `stop.xpm` | `16/stop.xpm` | 1 |  |
+| `storageextents.svg` | `storageextents.xpm` | `16/storageextents.xpm` | 4 | tobrowser.xpm with a drum in place of the bucket. |
+| `synonym.svg` | `synonym.xpm` | `16/synonym.xpm` | 4 | Original is 16x11 with an opaque white background, drawn two pixels down. |
+| `table.svg` | `table.xpm` | `16/table.xpm` | 4 |  |
 | `toanalyze.svg` | `toanalyze.xpm` | `16/toanalyze.xpm` | 2 |  |
 | `tobackup.svg` | `tobackup.xpm` | `16/tobackup.xpm` | 2 |  |
 | `tobrowser.svg` | `tobrowser.xpm` | `16/tobrowser.xpm` | 2 | The small bucket of tooutput, tobrowser, toanalyze, toinvalid, toscript, totuning and tosqledit is the bucket of commit moved 3 pixels left. |
@@ -94,4 +124,6 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `undo.svg` | `undo.xpm` | `16/undo.xpm` | 1 |  |
 | `unittest.svg` | `unittest.xpm` | `16/unittest.xpm` | 2 |  |
 | `up.svg` | `up.xpm` | `16/up.xpm` | 1 |  |
+| `view.svg` | `view.xpm` | `16/view.xpm` | 4 | An opaque white square under the table, as in the original. |
 | `wordwrap.svg` | `wordwrap.xpm` | the SVG | 3 | Original is 42x42; the SVG keeps its 42 unit grid. |
+| `writetablespace.svg` | `writetablespace.xpm` | `16/writetablespace.xpm` | 4 |  |

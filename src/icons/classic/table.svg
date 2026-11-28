@@ -1,0 +1,5 @@
+<!-- TOra icon "table", redrawn from the original 16 pixel bitmap src/icons/table.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect x="1.5" y="2.5" width="12" height="11" fill="#FFFFFF" stroke="#000000"/>
+<path d="M1.5 4.5 H13.5 M1.5 7.5 H13.5 M1.5 10.5 H13.5 M5.5 2.5 V13.5 M9.5 2.5 V13.5" fill="none" stroke="#000000"/>
+</svg>

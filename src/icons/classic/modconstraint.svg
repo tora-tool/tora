@@ -1,0 +1,15 @@
+<!-- TOra icon "modconstraint", redrawn from the original 16 pixel bitmap src/icons/modconstraint.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<g fill="none">
+  <g transform="rotate(45 4.6 4.4)"><rect x=".6" y="2.6" width="8" height="3.6" rx="1.8" stroke="#000000" stroke-width="2.6"/><rect x=".6" y="2.6" width="8" height="3.6" rx="1.8" stroke="#7F7F7F" stroke-width="1.1"/></g>
+  <g transform="rotate(45 11.6 11.6)"><rect x="7.6" y="9.8" width="8" height="3.6" rx="1.8" stroke="#000000" stroke-width="2.6"/><rect x="7.6" y="9.8" width="8" height="3.6" rx="1.8" stroke="#A5A5A5" stroke-width="1.1"/></g>
+</g>
+<g fill="none" stroke-linecap="round">
+  <path d="M9 7 L12 4" stroke="#000000" stroke-width="3.2"/>
+  <circle cx="8" cy="8" r="1.6" stroke="#000000" stroke-width="2.6"/>
+  <circle cx="12.9" cy="2.4" r="1.8" fill="#4C4C4C" stroke="#000000" stroke-width="1"/>
+  <path d="M9 7 L12 4" stroke="#4C4C4C" stroke-width="2"/>
+  <circle cx="8" cy="8" r="1.6" stroke="#4C4C4C" stroke-width="1.4"/>
+  <path d="M12.3 3.5 L13.5 2.3" stroke="#000000" stroke-width=".8"/>
+</g>
+</svg>

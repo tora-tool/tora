@@ -1,0 +1,8 @@
+<!-- TOra icon "view", redrawn from the original 16 pixel bitmap src/icons/view.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect width="16" height="16" fill="#FFFFFF"/>
+<path d="M1.5 2.5 H13.5 V13.5 H1.5 Z M1.5 4.5 H13.5 M1.5 7.5 H13.5 M1.5 10.5 H13.5 M5.5 2.5 V13.5 M9.5 2.5 V13.5" fill="none" stroke="#000000"/>
+<path d="M9.8 9.4 L12.2 12.2" stroke="#000000" stroke-width="1.9"/>
+<circle cx="7.8" cy="7.2" r="2.5" fill="#5F5FFF" stroke="#000000"/>
+<path d="M5.9 8 Q6.5 9.4 7.8 9.6" fill="none" stroke="#000093" stroke-width=".9"/>
+</svg>

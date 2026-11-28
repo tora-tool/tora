@@ -1,0 +1,10 @@
+<!-- TOra icon "sequence", redrawn from the original 16 pixel bitmap src/icons/sequence.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect width="16" height="16" fill="#FFFFFF"/>
+<g fill="none" stroke="#000000">
+  <path d="M1.5 2.5 L2.5 1.5 V5.5 M1.3 5.5 H3.7"/>
+  <path d="M5.4 6.4 Q6.2 5.4 7.4 5.5 Q8.7 5.8 8.4 7.4 L5.5 10.5 H9"/>
+  <path d="M10.3 9.3 Q11.3 8 12.6 8.6 Q13.7 9.6 12 11.4 Q13.9 11.8 13.5 13.4 Q12.6 15 10.3 13.6"/>
+</g>
+<path d="M6 2.5 H13.5 V6 M11.4 4.4 L13.5 6.5 L15.6 4.4" fill="none" stroke="#0000FF"/>
+</svg>

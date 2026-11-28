@@ -1,0 +1,6 @@
+<!-- TOra icon "index", redrawn from the original 16 pixel bitmap src/icons/index.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect width="16" height="16" fill="#FFFFFF"/>
+<path d="M5.5 2.5 H13.5 V13.5 H5.5 Z M5.5 4.5 H13.5 M5.5 10.5 H13.5 M9.5 2.5 V13.5 M2 7.5 H13.5" fill="none" stroke="#000000"/>
+<path d="M2 5 L4.6 7.5 L2 10 Z" fill="#000000"/>
+</svg>
