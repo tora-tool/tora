@@ -54,6 +54,12 @@ Changes you see when using it:
 - **Keys.** The worksheet uses the keys of Toad by default (F9 statement,
   F5 script, Ctrl+E explain plan, F4 describe); TOra's own are a choice in
   the worksheet preferences.
+- **Local index.** On request TOra keeps the structure of your schema
+  (objects, columns, keys, indexes, parameters, comments; no data) in a
+  file on your computer, so that completion answers without asking the
+  database. It is read in the background and brought up to date on each
+  connect. File, Local Index builds, rebuilds or deletes it and adds other
+  schemas.
 - **Result grids.** NULL is shown as dimmed italic text instead of a colored
   cell.
 - **QueryModel panel.** Draws the joins of a query, written as ANSI joins or
@@ -148,6 +154,8 @@ daily use:
 - **QueryModel edges for ANSI joins.** Covered by a test; seen on screen only
   for the comma form.
 - Alias completion, the dark editor scheme.
+- The local index (File, Local Index): written and tested without a
+  database; not yet built against one.
 - The layout of SQL (Ctrl+Alt+\\) and its Preferences tab; the keys of Toad
   in the worksheet.
 
