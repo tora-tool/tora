@@ -43,11 +43,11 @@
 
 /** TOra's icons.
  *
- *  They are SVG files in src/icons/lucide, named after what they stand for in
- *  TOra ("commit", "addtable"), and drawn at whatever size is asked for.
- *  Lines drawn in "currentColor" take the text color of the palette, so the
- *  icons suit light and dark color schemes alike; a few icons carry a fixed
- *  color with a meaning, such as green for running a statement.
+ *  They are SVG files in src/icons/classic, named after what they stand for
+ *  in TOra ("commit", "addtable"): the original icons redrawn as vectors and
+ *  drawn at whatever size is asked for. At 16 pixels the original bitmap in
+ *  src/icons/classic/16 is drawn instead, where there is one. The README in
+ *  that directory says how they are made and how one is added.
  */
 namespace toIcons
 {

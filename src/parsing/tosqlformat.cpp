@@ -66,6 +66,18 @@
 namespace
 {
 
+// Whether a token is made of the characters that operators of several
+// characters are made of. The grammar reads some of those operators as
+// several tokens: "<<" of a label, "<=", "=>", "||". A sign is not one of
+// them: in "a<=-1" the "-" belongs to the number.
+bool isOperatorPart(const QString &word)
+{
+    for (const QChar c : word)
+        if (!QStringLiteral("<>=!^~|:*").contains(c))
+            return false;
+    return !word.isEmpty();
+}
+
 struct Doc;
 typedef std::shared_ptr<const Doc> DocPtr;
 
@@ -675,15 +687,6 @@ class Builder
                 "+", "-", "*", "/", "=", "<", ">", "!", "^", "~", "|", ",", "(", "[", ":=", "=>", "<=", ">=", "<>", "!=", "^=", "~=", "||", "**", ";"
             };
             return operators.contains(word);
-        }
-
-        // Made of the characters that operators of several characters are made of
-        static bool isOperatorPart(const QString &word)
-        {
-            for (const QChar c : word)
-                if (!QStringLiteral("<>=!^~|:*").contains(c))
-                    return false;
-            return !word.isEmpty();
         }
 
         // A sign, not a subtraction: what stands before it cannot be a value
@@ -1865,14 +1868,6 @@ class Builder
         std::vector<TokenInfo> m_info;
 };
 
-bool isOperatorCharacters(const QString &word)
-{
-    for (const QChar c : word)
-        if (c.isLetterOrNumber() || c.isSpace() || QStringLiteral("()[],;'\"_$#").contains(c))
-            return false;
-    return !word.isEmpty();
-}
-
 /** Notes the first syntax error */
 class ErrorListener : public antlr4::BaseErrorListener
 {
@@ -1992,7 +1987,7 @@ toSqlFormatResult toSqlFormat(const QString &sql, const toSqlFormatOptions &opti
         // The grammar reads some operators as several tokens, "<<" for
         // one. A space between them would make them something else.
         if (same && i > 0 && before.tokens[i - 1].stop + 1 == was.start
-                && isOperatorCharacters(before.tokens[i - 1].text) && isOperatorCharacters(was.text))
+                && isOperatorPart(before.tokens[i - 1].text) && isOperatorPart(was.text))
             same = after.tokens[i - 1].stop + 1 == is.start;
     }
     if (!same)

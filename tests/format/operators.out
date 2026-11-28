@@ -12,6 +12,16 @@ BEGIN
     NULL;
 END;
 /
+-- A sign behind a comparison is not a part of the operator
+DELETE FROM t WHERE version <= -184549376 AND obj# = -1 AND a >= +2 AND b <> -c AND d != -1;
+BEGIN
+    x := -1;
+    y := +2;
+    IF a <= -1 THEN
+        NULL;
+    END IF;
+END;
+/
 ==== Modern ====
 -- Operators that the grammar reads as several tokens stay in one piece
 BEGIN
@@ -24,5 +34,15 @@ BEGIN
     END LOOP;
     <<done>>
     NULL;
+END;
+/
+-- A sign behind a comparison is not a part of the operator
+DELETE FROM t WHERE version <= -184549376 AND obj# = -1 AND a >= +2 AND b <> -c AND d != -1;
+BEGIN
+    x := -1;
+    y := +2;
+    IF a <= -1 THEN
+        NULL;
+    END IF;
 END;
 /
