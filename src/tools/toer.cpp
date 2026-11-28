@@ -126,7 +126,7 @@ class toERSchemaTool : public toTool
 
 const char *toERSchemaTool::iconName(void)
 {
-    return "awrtool";
+    return "erschema";
 }
 
 static toERSchemaTool ERSchemaTool;

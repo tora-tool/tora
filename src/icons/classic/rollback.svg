@@ -1,0 +1,14 @@
+<!-- TOra icon "rollback", redrawn from the original 16 pixel bitmap src/icons/rollback.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<defs>
+  <linearGradient id="side" x1="4" y1="0" x2="12" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#000000"/><stop offset=".15" stop-color="#1F1F1F"/><stop offset="1" stop-color="#DFDFDF"/>
+  </linearGradient>
+</defs>
+<path d="M3.5 9 V13.5 L4.5 14.5 L5 15.5 H11 L11.5 14.5 L12.5 13.5 V9 Z" fill="url(#side)" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+<ellipse cx="7.8" cy="7.4" rx="4.3" ry="1.8" fill="#7F7F7F" stroke="#000000" stroke-width="1"/>
+<path d="M12 9.2 C13.8 8.6 14.3 7 14.3 5 C14.3 2.4 12.6 1.1 10 1.1 C7.6 1.1 5.6 2 4.2 3.6" fill="none" stroke="#000000" stroke-width="3.3" stroke-linecap="butt"/>
+<path d="M12 9.2 C13.8 8.6 14.3 7 14.3 5 C14.3 2.4 12.6 1.1 10 1.1 C7.6 1.1 5.6 2 4.2 3.6" fill="none" stroke="#F1F1F1" stroke-width="1.5"/>
+<path d="M13.6 6.5 C13.6 7.6 13.2 8.4 12.4 8.8" fill="none" stroke="#C5C5C5" stroke-width=".8"/>
+<path d="M1.5 2.2 V7.5 H6.8 Z" fill="#F1F1F1" stroke="#000000" stroke-width="1" stroke-linejoin="miter"/>
+</svg>

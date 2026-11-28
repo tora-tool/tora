@@ -1,0 +1,4 @@
+<!-- TOra icon "add", redrawn from the original 16 pixel bitmap src/icons/add.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M10.5 .5 H12.5 V3.5 H15.5 V5.5 H12.5 V8.5 H10.5 V5.5 H7.5 V3.5 H10.5 Z" fill="#00FF00" stroke="#000000" stroke-linejoin="miter"/>
+</svg>

@@ -1,0 +1,5 @@
+<!-- TOra icon "redo", redrawn from the original 16 pixel bitmap src/icons/redo.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M4 12.5 C2 11.5 1.3 9.5 1.5 7.5 C1.8 5.2 3.8 4.3 6 4.4 C8 4.5 9.6 5.6 11 7.5" fill="none" stroke="#000084" stroke-width="1.35"/>
+<path d="M15 4.5 V11 H8.5 Z" fill="#000084"/>
+</svg>

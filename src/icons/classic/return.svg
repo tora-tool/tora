@@ -1,0 +1,4 @@
+<!-- TOra icon "return", redrawn from the original 16 pixel bitmap src/icons/return.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M10.5 4.5 H13.5 V10.5 H5.5 V12.5 L2.2 9 L5.5 5.5 V7.5 H10.5 Z" fill="#FFFFFF" stroke="#000000" stroke-linejoin="miter"/>
+</svg>

@@ -1,0 +1,4 @@
+<!-- TOra icon "minus", redrawn from the original 16 pixel bitmap src/icons/minus.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect x="7.5" y="3.5" width="8" height="2" fill="#FF0000" stroke="#000000"/>
+</svg>

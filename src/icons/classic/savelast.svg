@@ -1,0 +1,10 @@
+<!-- TOra icon "savelast", no original of its own (the action used previous.xpm): the floppy of src/icons/filesave.xpm with the triangle of src/icons/previous.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<g transform="translate(0 3.4) scale(.857)">
+  <path d="M.5 .5 H13.5 V13.5 H1.5 L.5 12.5 Z" fill="#808304" stroke="#040404"/>
+  <rect x="2.5" y=".5" width="9" height="7" fill="#BFC2BF" stroke="#040404"/>
+  <rect x="3" y="9" width="9" height="4.5" fill="#040404"/>
+  <rect x="9" y="10" width="2" height="3" fill="#BFC2BF"/>
+</g>
+<path d="M9.6 3.5 L15.5 .5 V6.5 Z" fill="#DEDEDE" stroke="#383838" stroke-width=".9" stroke-linejoin="miter"/>
+</svg>

@@ -1,0 +1,11 @@
+<!-- TOra icon "close", redrawn from the original 16 pixel bitmap src/icons/close.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<defs>
+  <linearGradient id="tray" x1="2" y1="4" x2="13" y2="13" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#FFFFEE"/><stop offset=".6" stop-color="#FFEEDD"/><stop offset="1" stop-color="#EEDDCC"/>
+  </linearGradient>
+</defs>
+<path d="M.5 3.5 H15.5 V9.6 Q15.5 13.5 11.6 13.5 H4.4 Q.5 13.5 .5 9.6 Z" fill="url(#tray)" stroke="#998877" stroke-width=".9"/>
+<path d="M3.4 1.2 L10.2 9.2 M12.6 .6 L4.2 9.6" fill="none" stroke="#B03838" stroke-width="1.9" stroke-linecap="round"/>
+<path d="M3.4 1.2 L10.2 9.2 M12.6 .6 L4.2 9.6" fill="none" stroke="#CC5555" stroke-width=".7" stroke-linecap="round"/>
+</svg>

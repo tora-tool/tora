@@ -1,0 +1,4 @@
+<!-- TOra icon "checkcode", redrawn from the original 16 pixel bitmap src/icons/checkcode.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect x="1.5" y="1.5" width="13" height="13" rx="2.4" fill="#FFFF00" stroke="#777777"/><path d="M3.6 6 L5.5 5.1 L8 7.9 L10.5 5.1 L12.4 6 L8 11.2 Z" fill="#00FF00" stroke="#777777" stroke-width=".9" stroke-linejoin="round"/>
+</svg>

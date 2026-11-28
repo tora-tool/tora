@@ -85,6 +85,7 @@ namespace ToConfiguration
                 , ClipboardRHeadersBool // not displayed in the config gui (Copy format: include row headers)
                 , RamThresholdInt
                 , OutputPollingInterval // toOutput refres combo
+                , ToolbarIconSizeInt    // icons of toolbars and dock tabs: Small (16), Medium (24), Large (32)
             };
             virtual QVariant defaultValue(int) const;
 

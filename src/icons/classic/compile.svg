@@ -1,0 +1,9 @@
+<!-- TOra icon "compile", redrawn from the original 16 pixel bitmap src/icons/compile.xpm (the same picture as recall.xpm) -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<defs>
+  <linearGradient id="bolt" x1="5" y1="3" x2="11" y2="9" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#FDFDDB"/><stop offset=".45" stop-color="#FFFF32"/><stop offset="1" stop-color="#D5D500"/>
+  </linearGradient>
+</defs>
+<path d="M9.4 .9 L11.3 1.6 L7.6 6.2 H11.8 L9.4 9.9 H11.8 L7.9 13.2 L5.2 15.9 L6.6 12.5 H4.1 L6.7 9.2 H4 L4.3 6.2 Z" fill="url(#bolt)" stroke="#969600" stroke-width=".7" stroke-linejoin="round"/>
+</svg>

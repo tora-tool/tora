@@ -1,0 +1,5 @@
+<!-- TOra icon "previous", redrawn from the original 16 pixel bitmap src/icons/previous.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M13.5 2.4 L2.4 8 L13.5 13.6 Z" fill="#DEDEDE" stroke="#1A1A1A" stroke-width="1" stroke-linejoin="miter"/>
+<path d="M12.4 4.2 L4.6 8" fill="none" stroke="#F7F7F7" stroke-width=".9"/><path d="M12.4 3.9 V12.3" fill="none" stroke="#6F6F6F" stroke-width=".9"/>
+</svg>

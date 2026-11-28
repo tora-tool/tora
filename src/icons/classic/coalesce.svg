@@ -1,0 +1,8 @@
+<!-- TOra icon "coalesce", redrawn from the original 16 pixel bitmap src/icons/coalesce.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M2.5 0 V3 M1 1.5 H4 M0 3.5 H5 M2.5 3 V4.6 L.5 6.8 M2.5 4.6 L4.5 6.8" fill="none" stroke="#000000"/>
+<g transform="translate(0 8)"><path d="M2.5 0 V3 M1 1.5 H4 M0 3.5 H5 M2.5 3 V4.6 L.5 6.8 M2.5 4.6 L4.5 6.8" fill="none" stroke="#000000"/></g>
+<circle cx="12.5" cy="2.7" r="2.1" fill="#000000"/>
+<path d="M12.5 4 V10.4 L9.3 13.6 M12.5 10.4 L15.7 13.6 M9 6.5 H16" fill="none" stroke="#000000"/>
+<path d="M5.5 8.5 H7.5 V6.8 L10.6 9.5 L7.5 12.2 V10.5 H5.5 Z" fill="#FFFFFF" stroke="#000000" stroke-linejoin="miter"/>
+</svg>

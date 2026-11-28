@@ -1,0 +1,15 @@
+<!-- TOra icon "tobrowser", redrawn from the original 16 pixel bitmap src/icons/tobrowser.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<g transform="translate(-3 0)">
+<defs>
+  <linearGradient id="side" x1="4" y1="0" x2="12" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#000000"/><stop offset=".15" stop-color="#1F1F1F"/><stop offset="1" stop-color="#DFDFDF"/>
+  </linearGradient>
+</defs>
+<path d="M3.5 9 V13.5 L4.5 14.5 L5 15.5 H11 L11.5 14.5 L12.5 13.5 V9 Z" fill="url(#side)" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+<ellipse cx="7.5" cy="7" rx="4" ry="1.8" fill="#7F7F7F" stroke="#000000" stroke-width="1"/>
+</g>
+<path d="M11.3 7.8 L14.3 10.3" stroke="#000000" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="9.5" cy="4.5" r="3" fill="#5F5FFF" stroke="#000000"/>
+<path d="M7.5 5.6 Q8.3 6.9 9.6 7" fill="none" stroke="#000093" stroke-width=".9"/>
+</svg>

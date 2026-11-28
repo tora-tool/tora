@@ -1,0 +1,8 @@
+<!-- TOra icon "erschema", no original of its own (the ER Schema tool used awrtool.xpm): the page of src/icons/awrtool.xpm with two linked entities in place of the A -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M3.5 4.5 L7.5 .5 H12.5 V15.5 H3.5 Z" fill="#FFFFFF" stroke="#000000" stroke-linejoin="miter"/>
+<path d="M3.5 4.5 H7.5 V.5" fill="none" stroke="#000000"/>
+<path d="M6.5 8.5 V12.5 H7.5" fill="none" stroke="#000000"/>
+<rect x="5.5" y="6.5" width="3" height="2" fill="#0000FF" stroke="#000000"/>
+<rect x="7.5" y="11.5" width="3" height="2" fill="#0000FF" stroke="#000000"/>
+</svg>

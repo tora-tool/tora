@@ -1,0 +1,20 @@
+<!-- TOra icon "lockconnection", redrawn from the original 32 pixel bitmap src/icons/lockconnection.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 32 32">
+<defs>
+  <linearGradient id="shaft" x1="8" y1="0" x2="14" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#DD7733"/><stop offset=".22" stop-color="#FFDD66"/><stop offset=".45" stop-color="#FFBB44"/>
+    <stop offset=".55" stop-color="#CC4411"/><stop offset=".7" stop-color="#FFDD44"/><stop offset="1" stop-color="#DD7733"/>
+  </linearGradient>
+  <radialGradient id="bow" cx="14" cy="27" r="9" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#FFEE88"/><stop offset=".45" stop-color="#FFDD44"/><stop offset="1" stop-color="#FFBB11"/>
+  </radialGradient>
+</defs>
+<rect x="0" y="4" width="17" height="6" fill="#666688"/>
+<rect x="0" y="5" width="17" height="4" fill="#999966"/>
+<rect x="0" y="6" width="17" height="2" fill="#FFFF00"/>
+<rect x="16.5" y=".5" width="13" height="13" rx="1.5" fill="#996666" stroke="#778888"/>
+<rect x="18" y="2" width="10" height="10" fill="#FF0000"/>
+<path d="M28 4 h4 v2 h-4 Z M28 8 h4 v2 h-4 Z" fill="#000000"/>
+<path d="M8 18 V3 Q8 1 11 1 Q14 1 14 3 V18 Z" fill="url(#shaft)" stroke="#CC5511" stroke-width=".6"/>
+<path fill-rule="evenodd" d="M10.5 16.8 A7 7 0 1 1 10.5 30.8 A7 7 0 1 1 10.5 16.8 Z M10.5 23.9 A1.7 1.7 0 1 0 10.5 27.3 A1.7 1.7 0 1 0 10.5 23.9 Z" fill="url(#bow)" stroke="#CC5511" stroke-width=".8"/>
+</svg>

@@ -1,0 +1,6 @@
+<!-- TOra icon "torollback", redrawn from the original 16 pixel bitmap src/icons/torollback.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M12.03 10.11 A5 5 0 0 1 2.52 8.44 M2.80 6.29 A5 5 0 0 1 6.46 3.11 M8.79 3.17 A5 5 0 0 1 12.45 7.30" fill="none" stroke="#000000" stroke-width="2.3"/>
+<path d="M12.03 10.11 A5 5 0 0 1 2.52 8.44 M2.80 6.29 A5 5 0 0 1 6.46 3.11 M8.79 3.17 A5 5 0 0 1 12.45 7.30" fill="none" stroke="#FFFFFF" stroke-width=".8"/>
+<path d="M2.51 7.65 L0.96 9.49 L3.80 9.70 Z M7.24 3.01 L5.21 1.69 L5.37 4.53 Z M12.50 8.09 L13.96 6.16 L11.11 6.11 Z" fill="#FFFFFF" stroke="#000000" stroke-width=".8" stroke-linejoin="miter"/>
+</svg>

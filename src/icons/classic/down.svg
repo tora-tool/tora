@@ -1,0 +1,6 @@
+<!-- TOra icon "down", redrawn from the original 16 pixel bitmap src/icons/down.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M2.4 2.5 H13.6 L8 13.8 Z" fill="#DEDEDE" stroke="#1A1A1A" stroke-width="1" stroke-linejoin="miter"/>
+<path d="M3.6 3.6 H12.2" fill="none" stroke="#6F6F6F" stroke-width=".9"/>
+<path d="M4 4.4 L8 12.4" fill="none" stroke="#F7F7F7" stroke-width=".9"/>
+</svg>

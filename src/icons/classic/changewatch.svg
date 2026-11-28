@@ -1,0 +1,14 @@
+<!-- TOra icon "changewatch", redrawn from the original 16 pixel bitmap src/icons/changewatch.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<defs>
+  <radialGradient id="lens" cx=".38" cy=".35" r=".7">
+    <stop offset="0" stop-color="#FFFFFF"/><stop offset=".45" stop-color="#E8E8E8"/><stop offset=".8" stop-color="#A2A2A2"/><stop offset="1" stop-color="#5A5A5A"/>
+  </radialGradient>
+</defs>
+<path d="M6 7.2 H8" stroke="#262626" stroke-width="1.4"/>
+<circle cx="3.8" cy="8.3" r="3.3" fill="url(#lens)" stroke="#262626"/>
+<circle cx="10.2" cy="8.3" r="3.3" fill="url(#lens)" stroke="#262626"/>
+<path d="M12.8 .9 L15.1 3.2 L10 8.3 L7.7 6 Z" fill="#FFFFFF" stroke="#000000" stroke-linejoin="round"/>
+<path d="M7.7 6 L10 8.3 L7.6 9.4 Z" fill="#FFFFFF" stroke="#000000" stroke-linejoin="round"/>
+<path d="M12.8 .9 L15.1 3.2 L15.8 2.5 L13.5 .2 Z" fill="#8E8E8E" stroke="#000000" stroke-linejoin="round"/>
+</svg>

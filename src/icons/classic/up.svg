@@ -1,0 +1,6 @@
+<!-- TOra icon "up", redrawn from the original 16 pixel bitmap src/icons/up.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M8 2.2 L13.6 13.5 H2.4 Z" fill="#DEDEDE" stroke="#1A1A1A" stroke-width="1" stroke-linejoin="miter"/>
+<path d="M8 4.4 L3.9 12.6" fill="none" stroke="#F7F7F7" stroke-width=".9"/>
+<path d="M3.6 12.4 H12.2" fill="none" stroke="#6F6F6F" stroke-width=".9"/>
+</svg>

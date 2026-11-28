@@ -70,6 +70,7 @@
 #include <QtCore/QSettings>
 #include <QProgressBar>
 #include <QStyleFactory>
+#include "core/toiconsizestyle.h"
 #include <QApplication>
 #include <QMessageBox>
 #include <QtNetwork/QNetworkProxyFactory>
@@ -117,8 +118,8 @@ int main(int argc, char **argv)
     try
     {
         QString style(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::Style).toString());
-        if (!style.isEmpty())
-            QApplication::setStyle(QStyleFactory::create(style));
+        if (!toIconSizeStyle::setStyle(style))
+            toIconSizeStyle::setStyle();  // no such style: keep the default one, with TOra's icon sizes
 
 
 // qt4        if (getenv("LANG"))

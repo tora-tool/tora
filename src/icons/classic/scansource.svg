@@ -1,0 +1,6 @@
+<!-- TOra icon "scansource", redrawn from the original 16 pixel bitmap src/icons/scansource.xpm (the page of toworksheet.xpm) -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M3.5 4.5 L7.5 .5 H12.5 V15.5 H3.5 Z" fill="#FFFFFF" stroke="#000000" stroke-linejoin="miter"/>
+<path d="M3.5 4.5 H7.5 V.5" fill="none" stroke="#000000"/>
+<path d="M10.3 9.3 L12.6 13.2" stroke="#000000" stroke-width="1.7" stroke-linecap="round"/><circle cx="8.4" cy="7.3" r="2.6" fill="#5F5FFF" stroke="#000000"/><path d="M6.6 8.3 Q7.3 9.5 8.5 9.6" fill="none" stroke="#000093" stroke-width=".9"/>
+</svg>

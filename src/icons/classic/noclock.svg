@@ -1,0 +1,16 @@
+<!-- TOra icon "noclock", redrawn from the original 16 pixel bitmap src/icons/noclock.xpm, under a red sign -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<defs>
+  <radialGradient id="face" cx="6.6" cy="8.4" r="6.2" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#FBFAFB"/><stop offset=".55" stop-color="#DDDCDD"/><stop offset=".85" stop-color="#A3A2A3"/><stop offset="1" stop-color="#6D6E6D"/>
+  </radialGradient>
+</defs>
+<ellipse cx="8" cy="1.5" rx="2.1" ry="1.1" fill="none" stroke="#848584" stroke-width=".9"/>
+<rect x="7" y="2.3" width="2" height="2.2" fill="#141414"/>
+<circle cx="8" cy="10" r="5.6" fill="url(#face)" stroke="#303130" stroke-width="1.3"/>
+<path d="M8 10 V6.2 M8 10 L10.4 11.3" fill="none" stroke="#8B8C8B" stroke-width=".6" stroke-linecap="round"/>
+<g fill="none" stroke="#FF2020" stroke-opacity=".85">
+  <circle cx="8" cy="8.2" r="4.8" stroke-width="1.6"/>
+  <path d="M4.6 4.8 L11.4 11.6" stroke-width="1.6"/>
+</g>
+</svg>

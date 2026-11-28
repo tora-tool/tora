@@ -1,0 +1,12 @@
+<!-- TOra icon "enablebreak", redrawn from the original 16 pixel bitmap src/icons/enablebreak.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M4.5 .5 H11.5 L15.5 4.5 V11.5 L11.5 15.5 H4.5 L.5 11.5 V4.5 Z" fill="#FFFFFF" stroke="#000000" stroke-width="1" stroke-linejoin="miter"/>
+<path d="M5 2 H11 L14 5 V11 L11 14 H5 L2 11 V5 Z" fill="#FF0000"/>
+<g fill="none" stroke="#FFFFFF" stroke-width=".85" stroke-linecap="butt" stroke-linejoin="miter">
+  <path d="M5 6.4 H3.1 V8 H4.6 V9.6 H2.4"/>
+  <path d="M5.1 6.4 H7.7 M6.4 6.4 V10"/>
+  <rect x="8.2" y="6.4" width="1.8" height="3.2"/>
+  <path d="M11.1 10 V6.4 H12.9 V8.2 H11.1"/>
+</g>
+<path d="M12.5 .8 L15.3 3.6 H13.5 V12.4 H15.3 L12.5 15.2 L9.7 12.4 H11.5 V3.6 H9.7 Z" fill="#00FF00" stroke="#000000" stroke-linejoin="miter"/>
+</svg>

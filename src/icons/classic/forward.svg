@@ -1,0 +1,6 @@
+<!-- TOra icon "forward", redrawn from the original 16 pixel bitmap src/icons/forward.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M1.5 2.4 L10.5 7.6 L10.5 8.4 L1.5 13.6 Z" fill="#DEDEDE" stroke="#1A1A1A" stroke-width="1" stroke-linejoin="miter"/>
+<path d="M2.5 3.9 V12.3" fill="none" stroke="#FFFFFF" stroke-width=".9"/>
+<rect x="9.5" y="2.5" width="4" height="11" fill="#EEEEEE" stroke="#000000"/><path d="M10.5 3.5 V12.5" stroke="#FFFFFF"/><path d="M12.5 3.5 V12.5" stroke="#6F6F6F"/>
+</svg>

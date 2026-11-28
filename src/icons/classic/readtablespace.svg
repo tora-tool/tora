@@ -1,0 +1,13 @@
+<!-- TOra icon "readtablespace", redrawn from the original 16 pixel bitmap src/icons/readtablespace.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<ellipse cx="8" cy="2" rx="4.6" ry="1.6" fill="#7F7F7F" stroke="#000000"/>
+<g transform="translate(6 -2)">
+  <path d="M.5 7 V13.6 C.5 16 9.5 16 9.5 13.6 V7 Z" fill="#FFFFFF" stroke="#000000"/>
+  <path d="M.5 8.6 C.5 10.4 9.5 10.4 9.5 8.6 M.5 11.6 C.5 13.4 9.5 13.4 9.5 11.6" fill="none" stroke="#000000"/>
+  <ellipse cx="5" cy="7" rx="4.5" ry="1.6" fill="#7F7F7F" stroke="#000000"/>
+</g>
+<path d="M.5 7 V13.6 C.5 16 9.5 16 9.5 13.6 V7 Z" fill="#FFFFFF" stroke="#000000"/>
+  <path d="M.5 8.6 C.5 10.4 9.5 10.4 9.5 8.6 M.5 11.6 C.5 13.4 9.5 13.4 9.5 11.6" fill="none" stroke="#000000"/>
+  <ellipse cx="5" cy="7" rx="4.5" ry="1.6" fill="#7F7F7F" stroke="#000000"/>
+<circle cx="10.5" cy="2.9" r="2.6" fill="#5F5FFF" stroke="#000000"/><path d="M8.6 3.8 Q9.3 5.1 10.6 5.2" fill="none" stroke="#000093" stroke-width=".9"/>
+</svg>

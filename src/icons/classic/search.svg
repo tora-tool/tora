@@ -1,0 +1,14 @@
+<!-- TOra icon "search", redrawn from the original 16 pixel bitmap src/icons/search.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<defs>
+  <radialGradient id="lens" cx="4.2" cy="4" r="6" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#EAFBFA"/><stop offset=".45" stop-color="#B0EAEF"/><stop offset="1" stop-color="#43B2BC"/>
+  </radialGradient>
+  <linearGradient id="grip" x1="10.3" y1="13.3" x2="12.7" y2="10.9" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#404041"/><stop offset=".5" stop-color="#707071"/><stop offset="1" stop-color="#C3C3C3"/>
+  </linearGradient>
+</defs>
+<path d="M9.6 11.2 L13.9 15.5 L15.5 13.9 L11.2 9.6 Z" fill="url(#grip)" stroke="#000000" stroke-width=".9" stroke-linejoin="round"/>
+<path d="M8.6 9.6 L9.6 8.6 L10.9 9.9 L9.9 10.9 Z" fill="#00C0C0" stroke="#000000" stroke-width=".8"/>
+<circle cx="5" cy="5.2" r="4.4" fill="url(#lens)" stroke="#1F1F1F" stroke-width="1"/>
+</svg>

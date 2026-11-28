@@ -44,6 +44,7 @@
 #include "core/tomainwindow.h"
 #include "core/tosql.h"
 #include "core/toconfiguration.h"
+#include "core/toiconsizestyle.h"
 #include "core/toglobalevent.h"
 #include "core/toglobalconfiguration.h"
 #include "core/toqvalue.h"
@@ -59,6 +60,7 @@
 #include <QtGui/QKeyEvent>
 #include <QDockWidget>
 #include <QStyleFactory>
+#include <QProxyStyle>
 #include <QtCore/QCryptographicHash>
 
 #include <stdlib.h>
@@ -605,6 +607,9 @@ namespace Utils
     QString toGetSessionType(void)
     {
         QStyle  *style = qApp->style();
+        // TOra's style wraps the chosen one, to set icon sizes
+        if (QProxyStyle *proxy = qobject_cast<QProxyStyle*>(style))
+            style = proxy->baseStyle();
         QString  sname = style->metaObject()->className();
 
         // This is probably really slow, but who cares.
@@ -630,10 +635,7 @@ namespace Utils
 
     void toSetSessionType(const QString &str)
     {
-        QStyle *style = QStyleFactory::create(str);
-        if (style)
-            qApp->setStyle(style);
-        else
+        if (!toIconSizeStyle::setStyle(str))
             toStatusMessage(qApp->translate("toSetSessionType", "Failed to find style %1").arg(str));
     }
 

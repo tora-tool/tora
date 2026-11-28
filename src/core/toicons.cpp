@@ -51,6 +51,10 @@ namespace
      *
      *  The SVG is rendered through Qt's image format plugin for SVG, which
      *  belongs to the Qt SVG module but needs nothing of it at build time.
+     *
+     *  An icon that also has a bitmap of 16 pixels, the original drawing of
+     *  a classic icon, is drawn with that bitmap at 16 pixels and with the
+     *  SVG at every other size.
      */
     class toIconEngine : public QIconEngine
     {
@@ -63,6 +67,18 @@ namespace
                     m_svg = file.readAll();
                 else
                     qWarning("toIcons: there is no icon named \"%s\"", qPrintable(name));
+
+                // A bitmap smaller than the square is centered in it, as a button did with it
+                QImage bitmap(QString::fromLatin1(":/icons/16/%1.xpm").arg(name));
+                if (bitmap.isNull())
+                    bitmap = QImage(QString::fromLatin1(":/icons/16/%1.png").arg(name));
+                if (!bitmap.isNull() && bitmap.width() <= BitmapExtent && bitmap.height() <= BitmapExtent)
+                {
+                    m_bitmap = QImage(BitmapExtent, BitmapExtent, QImage::Format_ARGB32_Premultiplied);
+                    m_bitmap.fill(Qt::transparent);
+                    QPainter painter(&m_bitmap);
+                    painter.drawImage((BitmapExtent - bitmap.width()) / 2, (BitmapExtent - bitmap.height()) / 2, bitmap);
+                }
             }
 
             void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State state) override
@@ -99,21 +115,27 @@ namespace
                     return pixmap;
                 }
 
-                QByteArray svg = m_svg;
-                svg.replace("currentColor", color.name().toLatin1());
-                QBuffer buffer(&svg);
-                buffer.open(QIODevice::ReadOnly);
-                QImageReader reader(&buffer, "svg");
-                reader.setScaledSize(QSize(extent, extent));
-                QImage image = reader.read();
-                if (image.isNull())
+                QImage image;
+                if (extent == BitmapExtent && !m_bitmap.isNull())
+                    image = m_bitmap;
+                else
                 {
-                    static bool warned = false;
-                    if (!warned)
-                        qWarning("toIcons: cannot draw SVG icons (%s). Is the Qt SVG image plugin installed?",
-                                 qPrintable(reader.errorString()));
-                    warned = true;
-                    return QPixmap();
+                    QByteArray svg = m_svg;
+                    svg.replace("currentColor", color.name().toLatin1());
+                    QBuffer buffer(&svg);
+                    buffer.open(QIODevice::ReadOnly);
+                    QImageReader reader(&buffer, "svg");
+                    reader.setScaledSize(QSize(extent, extent));
+                    image = reader.read();
+                    if (image.isNull())
+                    {
+                        static bool warned = false;
+                        if (!warned)
+                            qWarning("toIcons: cannot draw SVG icons (%s). Is the Qt SVG image plugin installed?",
+                                     qPrintable(reader.errorString()));
+                        warned = true;
+                        return QPixmap();
+                    }
                 }
 
                 if (mode == QIcon::Disabled)
@@ -156,8 +178,11 @@ namespace
             }
 
         private:
+            static constexpr int BitmapExtent = 16;
+
             QString m_name;
             QByteArray m_svg;
+            QImage m_bitmap;  // null if the icon has no bitmap
     };
 }
 

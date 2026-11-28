@@ -1,0 +1,5 @@
+<!-- TOra icon "toworksheet", redrawn from the original 16 pixel bitmap src/icons/toworksheet.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M3.5 4.5 L7.5 .5 H12.5 V15.5 H3.5 Z" fill="#FFFFFF" stroke="#000000" stroke-linejoin="miter"/>
+<path d="M3.5 4.5 H7.5 V.5" fill="none" stroke="#000000"/>
+</svg>
