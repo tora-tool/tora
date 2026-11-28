@@ -22,7 +22,7 @@
 #include <QtCore/QVariant>
 #include <QtCore/QVector>
 
-#include <boost/iterator/iterator_facade.hpp>
+#include "core/toiteratorfacade.h"
 
 #include <iostream>
 #include <ostream>
@@ -787,11 +787,11 @@ namespace SQLParser
             Token const* translateAlias(QString const& alias, Token const *context);
             Token const* getTableRef(QString const& tableName, Token const *context);
 
-            class token_const_iterator : public boost::iterator_facade
+            class token_const_iterator : public toIteratorFacade
                 <
                 token_const_iterator ,
                 Token const,
-                boost::bidirectional_traversal_tag
+                std::bidirectional_iterator_tag
                 >
             {
                 public:
@@ -823,7 +823,7 @@ namespace SQLParser
                     };
 
                 private:
-                    friend class boost::iterator_core_access;
+                    friend class ::toIteratorCoreAccess;
 
                     void TORA_EXPORT increment();
                     void TORA_EXPORT decrement();
@@ -846,11 +846,11 @@ namespace SQLParser
 
             token_const_iterator subtree_end(Token const*) const;
 
-            class token_const_iterator_to_root : public boost::iterator_facade
+            class token_const_iterator_to_root : public toIteratorFacade
                 <
                 token_const_iterator_to_root ,
                 Token const,
-                boost::forward_traversal_tag
+                std::forward_iterator_tag
                 >
             {
                 public:
@@ -867,7 +867,7 @@ namespace SQLParser
                         return m_token;
                     };
                 private:
-                    friend class boost::iterator_core_access;
+                    friend class ::toIteratorCoreAccess;
 
                     void increment();
 
@@ -881,11 +881,11 @@ namespace SQLParser
                     Token const* m_token;
             }; // class token_const_iterator_to_root
 
-            class token_iterator_to_root : public boost::iterator_facade
+            class token_iterator_to_root : public toIteratorFacade
                 <
                 token_iterator_to_root ,
                 Token,
-                boost::forward_traversal_tag
+                std::forward_iterator_tag
                 >
             {
                 public:
@@ -902,7 +902,7 @@ namespace SQLParser
                         return m_token;
                     };
                 private:
-                    friend class boost::iterator_core_access;
+                    friend class ::toIteratorCoreAccess;
 
                     TORA_EXPORT void increment();
 

@@ -8,7 +8,7 @@
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
 #include <QtCore/QVariant>
-#include <boost/iterator/iterator_facade.hpp>
+#include "core/toiteratorfacade.h"
 
 #include "parsing/TokenAttr.hpp"
 
@@ -138,11 +138,11 @@ namespace SQLLexer
                     inline virtual const char* what() const throw();
             };
 
-            class token_const_iterator : public boost::iterator_facade
+            class token_const_iterator : public toIteratorFacade
                 <
                 token_const_iterator
                 , Token const
-                , boost::bidirectional_traversal_tag
+                , std::bidirectional_iterator_tag
                 >
             {
                 public:
@@ -165,7 +165,7 @@ namespace SQLLexer
                     token_const_iterator& operator=(const token_const_iterator& other);
 
                 private:
-                    friend class boost::iterator_core_access;
+                    friend class ::toIteratorCoreAccess;
                     inline void increment();
                     inline void decrement();
                     inline bool equal(token_const_iterator const& other) const;

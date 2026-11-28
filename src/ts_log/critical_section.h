@@ -190,101 +190,6 @@ struct win32_thread_manager
 #endif // ifdef USE_WIN32_THREAD_MANAGER
 
 
-#ifdef USE_BOOST_THREAD_MANAGER
-
-#include "boost/thread/mutex.hpp"
-#include "boost/thread/thread.hpp"
-#include "boost/function.hpp"
-#include "boost/thread/xtime.hpp"
-
-class boost_thread_manager
-{
-    public:
-        struct thread_obj_base
-        {
-            virtual void operator()() = 0;
-            ~thread_obj_base()
-            {
-                if (_me)
-                {
-                    delete _me;
-                    _me = NULL;
-                }
-            }
-            void set_name(const char*)
-            {
-                // TODO get get thread native id and then use platform dependent way
-                // boost does not support this
-            }
-            boost::thread *_me;
-        };
-
-	static inline long long getTimeOfDay()
-	{
-	    long            ns; // nanoseconds
-	    time_t          s;  // Seconds
-	    struct timespec monotime;
-	    clock_gettime(CLOCK_MONOTONIC, &monotime);
-	    s  = spec.tv_sec;
-	    return = s * 1.0e9 + ns;
-	}
-
-        static inline long long timeDeltaHook(long long delta)
-        {
-            return delta / 1.0e3; // get microseconds from nanoseconds
-        }
-	
-    private:
-        struct function_wrapper
-        {
-                function_wrapper( thread_obj_base & base) : m_base( base) {}
-                void operator()() const
-                {
-                    m_base();
-                }
-            private:
-                mutable thread_obj_base & m_base;
-        };
-    public:
-        static void sleep( int nMillisecs)
-        {
-            boost::xtime xt;
-            boost::xtime_get(&xt, boost::TIME_UTC);
-            // Sleep for n Millisecs
-            xt.nsec += 1000000 * nMillisecs + 100000 /* just in case*/;
-            boost::thread::sleep( xt);
-        }
-
-        static void create_thread( thread_obj_base & obj)
-        {
-            boost::function0< void> f = function_wrapper( obj);
-            // creates the thread
-            // boost::thread t( f);
-            obj._me = new boost::thread ( f);
-        }
-
-        static bool join_thread( thread_obj_base & obj)
-        {
-            obj._me->join();
-            delete obj._me;
-            obj._me = NULL;
-            return true;
-        }
-
-        static std::string tid(void)
-        {
-            ::std::stringstream s;
-            s << ::boost::this_thread::get_id();
-            return s.str();
-        }
-
-        typedef boost::mutex critical_section;
-        typedef boost::mutex::scoped_lock auto_lock_unlock;
-};
-
-#endif // #ifdef USE_BOOST_THREAD_MANAGER
-
-
 #ifdef USE_QT_THREAD_MANAGER
 
 #include <QtCore/QMutex>
@@ -425,12 +330,10 @@ class qt_thread_manager
 // custom thread manager
 #elif defined( USE_WIN32_THREAD_MANAGER)
 #define DEFAULT_THREAD_MANAGER win32_thread_manager
-#elif defined( USE_BOOST_THREAD_MANAGER)
-#define DEFAULT_THREAD_MANAGER boost_thread_manager
 #elif defined( USE_QT_THREAD_MANAGER)
 #define DEFAULT_THREAD_MANAGER qt_thread_manager
 #else
-#error "No thread manager. #define either of USE_WIN32_THREAD_MANAGER, USE_BOOST_THREAD_MANAGER, QT_THREAD_MANAGER"
+#error "No thread manager. #define either of USE_WIN32_THREAD_MANAGER, USE_QT_THREAD_MANAGER"
 #endif
 
 // END OF thread managers

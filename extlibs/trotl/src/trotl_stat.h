@@ -42,7 +42,6 @@
 #pragma clang diagnostic ignored "-Wunused-local-typedef"
 #endif
 
-#include <boost/ptr_container/ptr_vector.hpp>
 
 #ifdef __clang__
 #pragma clang diagnostic pop

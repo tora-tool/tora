@@ -20,21 +20,7 @@
 #include <iostream>
 #include <QtCore/QString>
 
-#ifdef __clang__
-#pragma GCC diagnostic push
-#pragma clang diagnostic ignored "-Wunused-local-typedef"
-#endif
-
-#include <boost/iostreams/device/null.hpp>
-#include <boost/iostreams/stream.hpp>
-#include <boost/iostreams/stream_buffer.hpp>
-
-#ifdef __clang__
-#pragma GCC diagnostic pop
-#endif
-
-using namespace boost;
-using namespace boost::iostreams;
+#include <streambuf>
 
 ////////////////////////////////////////////////////////////////////////////////
 // EXAMPLE USAGE
@@ -57,14 +43,18 @@ using namespace boost::iostreams;
         static internal_thread_safe_log_ownthread log(out);                    \
         return thread_safe_log(log);                                           \
     };
-/** Wrapper class for Boost's null_sink ostream
-*/
-struct s_null_sink : public boost::iostreams::stream_buffer<boost::iostreams::null_sink>
+/** A stream buffer that discards what is written to it */
+struct s_null_sink : public std::streambuf
 {
-    s_null_sink()
-    {
-        open(boost::iostreams::null_sink() );
-    }
+    protected:
+        int_type overflow(int_type c) override
+        {
+            return traits_type::not_eof(c);
+        }
+        std::streamsize xsputn(const char *, std::streamsize count) override
+        {
+            return count;
+        }
 };
 
 #define DOCKLET_LOG(lognumber)                                                \

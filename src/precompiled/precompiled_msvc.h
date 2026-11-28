@@ -189,17 +189,6 @@
 #include <vector>
 
 // Boost headers
-#include <boost/algorithm/string/predicate.hpp>
-#include "boost/function.hpp"
-#include <boost/iostreams/device/null.hpp>
-#include <boost/iostreams/stream_buffer.hpp>
-#include <boost/iostreams/stream.hpp>
-#include <boost/iterator/iterator_facade.hpp>
-#include <boost/spirit/include/classic_confix.hpp>
-//#include "boost/thread/mutex.hpp"
-//#include "boost/thread/thread.hpp"
-//#include "boost/thread/xtime.hpp"
-#include <boost/throw_exception.hpp>
 
 
 // OS headers
