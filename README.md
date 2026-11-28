@@ -213,3 +213,6 @@ third-party parts keep their own licenses, listed in
 [LICENSING-NOTES.md](LICENSING-NOTES.md).
 
 Credit for TOra belongs to its authors; see [AUTHORS](AUTHORS).
+
+The 4.x line is developed with extensive AI assistance (Claude), directed
+and tested by the maintainer.
