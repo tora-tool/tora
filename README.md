@@ -28,7 +28,7 @@ use is not affected.
 |---|---|---|
 | GUI toolkit | Qt 5 (Qt 4 remnants) | Qt 6 only, no Core5Compat |
 | Language and build | C++11, CMake 2.8 style with its own find modules | C++20, CMake 3.25+ with imported targets, Ninja |
-| Libraries | bundled QScintilla, ANTLR 3 runtime, Loki | system QScintilla, ANTLR 4 runtime and Boost; Loki removed |
+| Libraries | bundled QScintilla, ANTLR 3 runtime, Loki, dtl | system QScintilla, ANTLR 4 runtime and Boost; Loki and dtl removed |
 | SQL lexers and parser | ANTLR 3 grammars | ANTLR 4. The editor lexers are ported grammars; the statement parser uses the PL/SQL grammar of [antlr/grammars-v4](https://github.com/antlr/grammars-v4), vendored unmodified in `extlibs/plsql-grammar` |
 | Icons | 16 pixel bitmaps | one scalable set made from [Lucide](https://lucide.dev), which follows light and dark color schemes |
 | Tests | none run by the build | `ctest` runs token, parse tree, query graph and outline comparisons |
@@ -142,7 +142,8 @@ Known gaps:
 - Code that is not built yet (the extended MySQL screens, some menus of the
   old browser) still has Qt 5 era signal connections and will need the same
   work as the rest when it is brought back.
-- The bundled `dtl` and a few Boost headers are still used.
+- Boost is still needed for one thing: the graph widget of the QueryModel
+  panel reads Graphviz output with a Boost.Spirit grammar.
 - Three deprecation warnings remain (`QSqlField::typeID` in the MySQL and
   PostgreSQL providers).
 
