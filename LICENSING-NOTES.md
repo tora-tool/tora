@@ -94,7 +94,6 @@ by the same original author.
 | Component | License | Use |
 |---|---|---|
 | ANTLR 4 C++ runtime 4.13.2 | BSD-3-Clause | linked |
-| QtKeychain 0.17 | BSD-3-Clause | linked; stores the key of the AI assistant's service in the keyring of the system |
 | trotl (`extlibs/trotl`) | BSD-style | built and loaded by the Oracle plugin |
 | libermodel (`extlibs/libermodel`, from KGraphViewer) | GPL version 2 | compiled in |
 | Oracle client libraries | proprietary | loaded at run time, covered by TOra's exception |

@@ -25,7 +25,6 @@ jobs:
         run: >
           dnf -y install git gcc-c++ cmake ninja-build
           qt6-qtbase-devel qt6-qtsvg qt6-qttools-devel qscintilla-qt6-devel
-          qtkeychain-qt6-devel
           antlr4 antlr4-cpp-runtime-devel graphviz
           curl unzip libaio
 
@@ -59,7 +58,6 @@ jobs:
     env:
       QT_VERSION: 6.8.3
       QSCINTILLA_VERSION: 2.14.1
-      QTKEYCHAIN_VERSION: 0.17.0
       ANTLR_VERSION: 4.13.2
       VCPKG_DEFAULT_TRIPLET: x64-windows
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}\vcpkg-cache,readwrite
@@ -140,31 +138,6 @@ jobs:
           path: qscintilla
           key: qscintilla-${{ env.QSCINTILLA_VERSION }}-qt${{ env.QT_VERSION }}-msvc2022
 
-      # QtKeychain: the key of the AI assistant's service goes to the
-      # Credential Manager through it.
-      - name: Cache of QtKeychain
-        id: qtkeychain
-        uses: actions/cache/restore@v4
-        with:
-          path: qtkeychain
-          key: qtkeychain-${{ env.QTKEYCHAIN_VERSION }}-qt${{ env.QT_VERSION }}-msvc2022
-
-      - name: Build QtKeychain
-        if: steps.qtkeychain.outputs.cache-hit != 'true'
-        shell: cmd
-        run: |
-          git clone --depth 1 --branch %QTKEYCHAIN_VERSION% https://github.com/frankosterfeld/qtkeychain.git qtkeychain-src || exit /b 1
-          cmake -S qtkeychain-src -B qtkeychain-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_WITH_QT6=ON -DBUILD_TEST_APPLICATION=OFF -DBUILD_TRANSLATIONS=OFF -DCMAKE_INSTALL_PREFIX=%GITHUB_WORKSPACE%\qtkeychain || exit /b 1
-          cmake --build qtkeychain-build || exit /b 1
-          cmake --install qtkeychain-build || exit /b 1
-
-      - name: Save QtKeychain
-        if: steps.qtkeychain.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: qtkeychain
-          key: qtkeychain-${{ env.QTKEYCHAIN_VERSION }}-qt${{ env.QT_VERSION }}-msvc2022
-
       - name: Oracle Instant Client
         shell: pwsh
         run: |
@@ -183,7 +156,6 @@ jobs:
           "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake"
           "-DANTLR4_JAR=$env:GITHUB_WORKSPACE\antlr4.jar"
           "-DQScintilla_ROOT=$env:GITHUB_WORKSPACE\qscintilla"
-          "-DQt6Keychain_DIR=$env:GITHUB_WORKSPACE\qtkeychain\lib\cmake\Qt6Keychain"
 
       - name: Build
         shell: pwsh
@@ -200,7 +172,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force package\tora\bin | Out-Null
           Copy-Item build\bin\tora.exe, build\bin\trotl.dll, build\bin\antlr4-runtime.dll package\tora\bin\
-          Copy-Item qscintilla\bin\qscintilla2_qt6.dll, qtkeychain\bin\qt6keychain.dll package\tora\bin\
+          Copy-Item qscintilla\bin\qscintilla2_qt6.dll package\tora\bin\
           Copy-Item -Recurse build\lib package\tora\
           # QScintilla is named too: it needs Qt libraries that tora.exe does not name
           windeployqt --release --no-translations --no-compiler-runtime package\tora\bin\tora.exe package\tora\bin\qscintilla2_qt6.dll

@@ -74,4 +74,4 @@ These come after the list above.
 | Visual query builder | The QueryModel panel draws an existing query; it does not edit one | missing |
 | Tuning advice | Plans and statistics are shown; no advice. Planned through the AI assistant, without the Tuning Pack | missing |
 | Local index | The structure of chosen schemas (no data) in a SQLite file for each database and user: objects, columns, keys, indexes, parameters, comments, with search over names and comments. Built in the background on request, refreshed by `LAST_DDL_TIME` on connecting. Completion and the assistant read from it. File, Local Index | untested against a database |
-| AI assistant | Designed. In: the tools with fixed statements, the conversation loop for the Anthropic API, Amazon Bedrock and Microsoft Foundry, the key in the system keyring. The panel is not built yet | in progress |
+| AI assistant | No API and no key: TOra offers its read-only tools as an MCP server to the agent program the user runs under their own login. In: the tools, the MCP server. The dock with the agent's terminal is not built yet | in progress |

@@ -84,7 +84,6 @@ Fedora 46 (Qt 6.12, CMake 4.4).
 ```sh
 sudo dnf install git gcc-c++ cmake ninja-build \
     qt6-qtbase-devel qt6-qtsvg qt6-qttools-devel qscintilla-qt6-devel \
-    qtkeychain-qt6-devel \
     antlr4 antlr4-cpp-runtime-devel graphviz
 ```
 
@@ -132,9 +131,8 @@ cmake --install build --prefix ~/.local/tora
 
 `.github/workflows/build.yml` is the reference: it builds with Visual Studio
 2022, Qt from the Qt installer, the ANTLR runtime from vcpkg,
-QScintilla and QtKeychain from their sources and the SDK of an Oracle
-Instant Client, runs the tests, and packages the program with the Qt
-libraries it needs. The same workflow builds and tests on Fedora.
+QScintilla from its source and the SDK of an Oracle Instant Client, runs
+the tests, and packages the program with the Qt libraries it needs. The same workflow builds and tests on Fedora.
 
 The workflow keeps each Windows build for 14 days as the artifact
 `tora-windows-x64` of its run, for testers; [TESTING.md](TESTING.md) says how
@@ -190,13 +188,14 @@ What is there, what is missing and what comes first is kept in
 specifically, and work on what an Oracle developer or DBA needs comes before
 general parity with other tools.
 
-Planned, none of it started:
+Planned:
 
-- **An AI assistant panel**, docked beside the editor, that knows the schema
-  of the connected database. Its tools are to be pluggable
-  [MCP](https://modelcontextprotocol.io) servers. It is off by default,
-  works on schema metadata unless you choose to give it rows, and puts the
-  SQL it writes into the editor instead of running it.
+- **An AI assistant dock** beside the editor. TOra does not talk to a model
+  itself and takes no API key: it offers its tools - read-only lookups in
+  the schema, and putting SQL into the editor for you to run - as an
+  [MCP](https://modelcontextprotocol.io) server to the agent program you
+  run under your own login. The tools and the MCP server are in; the dock
+  is not built yet.
 - **The PL/SQL debugger.** TOra 2 had one (breakpoints, stepping, stack,
   watches); it was left out of TOra 3 and its code is in `obsolete/debug`.
   It is to be ported to the current code.
