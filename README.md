@@ -137,9 +137,6 @@ Known gaps:
   connection to a signal that Qt 6 removed fails only at run time, with
   "QObject::connect: No such signal" on the console.
 - The bundled `dtl` and a few Boost headers are still used.
-- The update check (at start-up when enabled in Preferences, and in the
-  About dialog) still asks the upstream project's download site and compares
-  with its version numbers, which mean nothing for this fork.
 - Three deprecation warnings remain (`QSqlField::typeID` in the MySQL and
   PostgreSQL providers).
 

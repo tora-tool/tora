@@ -49,6 +49,13 @@ class toUpdater : public QObject
     Q_OBJECT
 
 public:
+	/** Whether TOra looks for a newer version. Off: the address the check
+	 * asks belongs to the project this fork came from, and its answer means
+	 * nothing here. To be turned on again with an address of this fork's
+	 * releases. While off, check() does nothing and the dialogs hide what
+	 * belongs to it. */
+	static constexpr bool Enabled = false;
+
 	toUpdater();
 	virtual ~toUpdater();
 

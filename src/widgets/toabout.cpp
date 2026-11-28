@@ -105,6 +105,8 @@ toAbout::toAbout(QWidget* parent, const char* name, bool modal, unsigned tab)
         textBrowserVersion->setFont(fixed);
         textBrowserUpdate->setFont(fixed);
         textBrowserVersion->setHtml(version);
+        textBrowserUpdate->setVisible(toUpdater::Enabled);
+        updateButton->setVisible(toUpdater::Enabled);
 
 #if defined(Q_OS_WIN32)
         toUpdater &tu = toUpdaterSingle::Instance();

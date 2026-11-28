@@ -78,6 +78,9 @@ QNetworkAccessManager* toUpdater::createQNAM()
 
 void toUpdater::check(bool force)
 {
+	if (!Enabled)
+		return;
+
 	bool useUpdates = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::UpdatesCheckBool).toBool();
 	QDate lastChecked = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::UpdateLastDate).toDate();
 	int updateState = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::UpdateStateInt).toInt();

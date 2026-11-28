@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toupdater.h"
 #include "widgets/toglobalsetting.h"
 #include "core/toglobalconfiguration.h"
 #include "core/utils.h"
@@ -115,6 +116,7 @@ toGlobalSetting::toGlobalSetting(QWidget *parent, const char *name, toWFlags fl)
         setObjectName(name);
 
     setupUi(this);
+    UpdatesCheckBool->setVisible(toUpdater::Enabled);
 
     // style (load fields into ComboBox)
     Style->addItems(QStyleFactory::keys());
