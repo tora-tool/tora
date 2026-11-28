@@ -263,6 +263,12 @@ struct TROTL_EXPORT SqlNumber : public SqlValue
 		OCINumber ocinumber;
 	};
 
+	/** The environment the number belongs to: for the classes that convert from it */
+	inline OciEnv &env() const
+	{
+		return _env;
+	}
+
 	inline SqlNumber(SqlNumber const &other) : _env(other._env)
 	{
 		*this = other;
@@ -607,7 +613,7 @@ struct SqlInt: public SqlValue
 
 		if(other.is_not_null())
 		{
-			myNumericConvertor::Cast(other._env._errh, (const OCINumber*)other, _value);
+			myNumericConvertor::Cast(other.env()._errh, (const OCINumber*)other, _value);
 		}
 		else
 		{
