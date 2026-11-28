@@ -64,6 +64,7 @@
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QPushButton>
+#include <QtWidgets/QTabWidget>
 #include <QtWidgets/QStackedWidget>
 #include <QtWidgets/QVBoxLayout>
 
@@ -89,7 +90,8 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     m_mode = new QComboBox(body);
     m_mode->addItem(tr("Terminal"));
     m_mode->addItem(tr("Chat window"));
-    m_mode->setCurrentIndex(QSettings().value("Assistant/Chat", false).toBool() ? 1 : 0);
+    m_mode->addItem(tr("Both, in tabs"));
+    m_mode->setCurrentIndex(qBound(0, QSettings().value("Assistant/Mode", 0).toInt(), 2));
     chooser->addWidget(m_mode);
     m_setup = new QPushButton(tr("Set up..."), body);
     m_setup->setToolTip(tr("The command lines of an agent of your own"));
@@ -194,7 +196,7 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     connect(m_agent, &QComboBox::currentIndexChanged, this, &toAssistantDock::agentChosen);
     connect(m_mode, &QComboBox::currentIndexChanged, this, [this](int index)
     {
-        QSettings().setValue("Assistant/Chat", index == 1);
+        QSettings().setValue("Assistant/Mode", index);
         if (!m_session)
             welcome();
     });
@@ -318,6 +320,11 @@ void toAssistantDock::stop()
         m_chat->deleteLater();
         m_chat = nullptr;
     }
+    if (m_tabs)
+    {
+        m_tabs->deleteLater();
+        m_tabs = nullptr;
+    }
     if (m_session)
         m_session->deleteLater();
     m_session.clear();
@@ -333,6 +340,8 @@ QString toAssistantDock::startText() const
     const toAssistantAgent agent = toAssistantAgent::find(m_agent->currentData().toString());
     if (agent.id == "custom")
         return wantsChat() ? tr("Start the agent in a chat window") : tr("Start the agent");
+    if (wantsChat() && wantsTerminal())
+        return tr("Start %1 in the terminal and in a chat window").arg(agent.name);
     if (wantsChat())
         return tr("Start %1 in a chat window").arg(agent.name);
     return toTerminal::available() ? tr("Start %1").arg(agent.name) : tr("Open %1 in Windows Terminal").arg(agent.name);
@@ -340,7 +349,12 @@ QString toAssistantDock::startText() const
 
 bool toAssistantDock::wantsChat() const
 {
-    return m_mode->currentIndex() == 1 && m_mode->isEnabled();
+    return m_mode->currentIndex() >= 1 && m_mode->isEnabled();
+}
+
+bool toAssistantDock::wantsTerminal() const
+{
+    return m_mode->currentIndex() != 1 || !m_mode->isEnabled();
 }
 
 // An agent was chosen: what it can do here, and what is said before it is started
@@ -352,7 +366,8 @@ void toAssistantDock::agentChosen()
     m_mode->setEnabled(agent.chat());
     if (!agent.chat())
         m_mode->setCurrentIndex(0);
-    m_mode->setToolTip(agent.chat() ? tr("In the terminal the agent runs as it does anywhere. The chat window shows the conversation as text in TOra, and you type there.")
+    m_mode->setToolTip(agent.chat() ? tr("In the terminal the agent runs as it does anywhere. The chat window shows the conversation as text in TOra, and you type there. "
+                                         "With both, each has its tab; they are two conversations of their own, with the same tools on the same connection.")
                        : tr("%1 has no chat window in TOra; it runs in the terminal.").arg(agent.name));
     m_setup->setVisible(agent.id == "custom");
     if (!m_session)
@@ -540,15 +555,29 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
         }
         toAssistantConversation *conversation = claude ? static_cast<toAssistantConversation*>(new toAssistantClaudeStream)
                                                 : static_cast<toAssistantConversation*>(new toAssistantAcp);
-        m_chat = new toAssistantChat(agent.name, conversation, m_terminalPage);
-        m_terminalPage->layout()->addWidget(m_chat);
+        // in a tab beside the terminal's, if both are wanted and this build has a terminal:
+        // the dock stays as wide as it is, and one of the two is in front
+        QWidget *place = m_terminalPage;
+        if (wantsTerminal() && toTerminal::available())
+        {
+            m_tabs = new QTabWidget(m_terminalPage);
+            m_tabs->setDocumentMode(true);
+            m_terminalPage->layout()->addWidget(m_tabs);
+            place = m_tabs;
+        }
+        m_chat = new toAssistantChat(agent.name, conversation, place);
+        if (m_tabs)
+            m_tabs->addTab(m_chat, tr("Chat window"));
+        else
+            m_terminalPage->layout()->addWidget(m_chat);
         m_connectionLabel->setText(label);
         m_pages->setCurrentIndex(1);
         m_restart->show();
         m_dark->hide();
         m_chat->start(how, toAssistantLaunch::chatServers(tora, m_session->socketName()));
         m_chat->setFocus();
-        return;
+        if (!wantsTerminal())
+            return;
     }
 
     QStringList reading;
@@ -567,12 +596,30 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
 
     if (toTerminal::available())
     {
-        m_terminal = toTerminal::create(m_terminalPage);
+        m_terminal = toTerminal::create(m_tabs ? static_cast<QWidget*>(m_tabs) : m_terminalPage);
         m_terminal->setDark(m_dark->isChecked());
-        m_terminalPage->layout()->addWidget(m_terminal);
+        if (m_tabs)
+        {
+            // the terminal's tab first, and in front
+            m_tabs->insertTab(0, m_terminal, tr("Terminal"));
+            m_tabs->setCurrentIndex(0);
+        }
+        else
+            m_terminalPage->layout()->addWidget(m_terminal);
         const QString name = agent.name;
         connect(m_terminal, &toTerminal::finished, this, [this, name]()
         {
+            if (m_chat)
+            {
+                // the chat window goes on by itself
+                if (m_tabs)
+                    m_tabs->removeTab(m_tabs->indexOf(m_terminal));
+                m_terminal->deleteLater();
+                m_terminal = nullptr;
+                m_dark->hide();
+                m_activity->setText(tr("%1 in the terminal has ended; the chat window goes on.").arg(name));
+                return;
+            }
             stop();
             say(tr("<p>%1 has ended.</p>").arg(name.toHtmlEscaped()), startText());
         });
