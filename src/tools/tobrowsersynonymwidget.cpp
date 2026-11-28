@@ -97,7 +97,7 @@ void toBrowserSynonymWidget::changeConnection()
     {
         addTab(resultInfo, "Info");
         addTab(grantsView, "&Grants");
-        addTab(extractView, "Script");
+        addTab(extractView, "DD&L");
     }
     else
     {

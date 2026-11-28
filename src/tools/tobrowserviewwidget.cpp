@@ -135,7 +135,7 @@ void toBrowserViewWidget::changeConnection()
     {
         addTab(grantsView, "&Grants");
         addTab(resultDependencies, "De&pendencies");
-        addTab(extractView, "Script");
+        addTab(extractView, "DD&L");
     }
     else
     {

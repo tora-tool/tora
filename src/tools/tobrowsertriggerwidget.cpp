@@ -117,5 +117,5 @@ void toBrowserTriggerWidget::changeConnection()
     else
         dependView->setVisible(false);
 
-    addTab(extractView, "Script");
+    addTab(extractView, "DD&L");
 }

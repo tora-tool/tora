@@ -176,7 +176,7 @@ void toBrowserIndexWidget::changeConnection()
         statisticView->hide();
 
     if (c.providerIs("Oracle"))
-        addTab(extractView, "Script");
+        addTab(extractView, "DD&L");
     else
         extractView->hide();
 }

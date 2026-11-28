@@ -163,7 +163,7 @@ void toBrowserCodeWidget::changeConnection()
     if (c.providerIs("Oracle"))
     {
         addTab(dependsWidget, "De&pendencies");
-        addTab(extractView, "Script");
+        addTab(extractView, "DD&L");
     }
     else
     {

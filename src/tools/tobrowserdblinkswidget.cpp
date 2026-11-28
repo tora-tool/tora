@@ -81,7 +81,7 @@ void toBrowserDBLinksWidget::changeConnection()
     {
         addTab(resultDBLink, "Info");
         addTab(synonymsView, "&Synonyms");
-        addTab(extractDBLink, "Script");
+        addTab(extractDBLink, "DD&L");
     }
     else
     {

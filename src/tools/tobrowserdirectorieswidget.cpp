@@ -68,7 +68,7 @@ void toBrowserDirectoriesWidget::changeConnection()
     if (c.providerIs("Oracle"))
     {
         addTab(directoriesView, "&Directories");
-        addTab(extractDirectory, "Script");
+        addTab(extractDirectory, "DD&L");
     }
     else
     {

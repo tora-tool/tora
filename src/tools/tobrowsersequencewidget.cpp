@@ -90,7 +90,7 @@ void toBrowserSequenceWidget::changeConnection()
     if (c.providerIs("Oracle"))
     {
         addTab(grantsView, "&Grants");
-        addTab(extractView, "Script");
+        addTab(extractView, "DD&L");
     }
     else
     {

@@ -488,6 +488,13 @@ void toBrowserTableWidget::changeConnection()
     toConnection & c = toConnection::currentConnection(this);
 
     addTab(columnsWidget, "&Columns");
+    // The DDL of the table right after its columns: it is what "schema"
+    // means to most. The drawing of the table with what it refers to is
+    // the last tab, under the name of what it is.
+    if (c.providerIs("Oracle"))
+        addTab(extractView, "DD&L");
+    else
+        extractView->hide();
     addTab(indexView, "&Indexes");
 
     if (c.providerIs("Oracle") || c.providerIs("QPSQL"))
@@ -499,21 +506,6 @@ void toBrowserTableWidget::changeConnection()
         addTab(referencesView, "&References");
     else
         referencesView->hide();
-
-    {
-        int pos = 0;
-        if (c.providerIs("Oracle"))
-            pos = addTab(schemaView, "&Schema");
-        else
-            schemaView->hide();
-        if (!DotGraph::hasValidPath())
-        {
-            schemaView->setDisabled(true);
-            schemaView->blockSignals(true);
-            if (pos)
-                setTabEnabled(pos, false);
-        }
-    }
 
     if (c.providerIs("Oracle"))
         addTab(grantsView, "&Grants");
@@ -542,10 +534,20 @@ void toBrowserTableWidget::changeConnection()
         extentsView->hide();
     }
 
-    if (c.providerIs("Oracle"))
-        addTab(extractView, "Script");
-    else
-        extractView->hide();
+    {
+        int pos = 0;
+        if (c.providerIs("Oracle"))
+            pos = addTab(schemaView, "Diagra&m");
+        else
+            schemaView->hide();
+        if (!DotGraph::hasValidPath())
+        {
+            schemaView->setDisabled(true);
+            schemaView->blockSignals(true);
+            if (pos)
+                setTabEnabled(pos, false);
+        }
+    }
 }
 
 void toBrowserTableWidget::slotSelected(const QString& object)
