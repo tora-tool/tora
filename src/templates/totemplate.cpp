@@ -99,6 +99,10 @@ toTemplateEdit::toTemplateEdit(std::map<QString, QString> &pairs,
     TemplateMap(pairs)
 {
     setupUi(this);
+    connect(PreviewButton, &QPushButton::clicked, this, &toTemplateEdit::preview);
+    connect(TrashButton, &QPushButton::clicked, this, &toTemplateEdit::remove);
+    connect(NewButton, &QPushButton::clicked, this, &toTemplateEdit::newTemplate);
+    connect(Templates, qOverload<>(&toTreeWidget::selectionChanged), this, &toTemplateEdit::changeSelection);
     toHelp::connectDialog(this);
     LastTemplate = TemplateMap.end();
     updateFromMap();
@@ -330,6 +334,9 @@ toTemplateAddFile::toTemplateAddFile(QWidget *parent, const char *name)
         setObjectName(name);
 
     setupUi(this);
+    connect(Browse, &QPushButton::clicked, this, &toTemplateAddFile::browse);
+    connect(Root, &QLineEdit::textChanged, this, &toTemplateAddFile::valid);
+    connect(Filename, &QLineEdit::textChanged, this, &toTemplateAddFile::valid);
     OkButton->setEnabled(false);
     toHelp::connectDialog(this);
 }
@@ -360,6 +367,9 @@ toTemplateSetting::toTemplateSetting(toTool *tool, QWidget *parent, const char *
 {
 
     setupUi(this);
+    connect(EditButton, &QPushButton::clicked, this, &toTemplateSetting::editFile);
+    connect(RemoveButton, &QPushButton::clicked, this, &toTemplateSetting::delFile);
+    connect(AddButton, &QPushButton::clicked, this, &toTemplateSetting::addFile);
     TemplatesMap def = DefaultText();
 
     TemplatesMap tMap = toConfigurationNewSingle::Instance().option(ToConfiguration::Template::TemplateMap).toMap();

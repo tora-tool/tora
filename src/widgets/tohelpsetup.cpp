@@ -48,6 +48,9 @@ toHelpAddFile::toHelpAddFile(QWidget *parent, const char *name)
         setObjectName(name);
 
     setupUi(this);
+    connect(Browse, &QPushButton::clicked, this, &toHelpAddFile::browse);
+    connect(Root, &QLineEdit::textChanged, this, &toHelpAddFile::valid);
+    connect(Filename, &QLineEdit::textChanged, this, &toHelpAddFile::valid);
     OkButton->setEnabled(false);
     toHelp::connectDialog(this);
 }
@@ -80,6 +83,9 @@ toHelpSetting::toHelpSetting(toTool *tool, QWidget *parent, const char *name)
         setObjectName(name);
 
     setupUi(this);
+    connect(AddButton, &QPushButton::clicked, this, &toHelpSetting::addFile);
+    connect(RemoveButton, &QPushButton::clicked, this, &toHelpSetting::delFile);
+    connect(AddOracle, &QPushButton::clicked, this, &toHelpSetting::oracleManuals);
     toSettingTab::loadSettings(this);
 //     int tot = Tool->config("Number", "-1").toInt();
 //     if (tot != -1)

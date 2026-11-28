@@ -77,24 +77,6 @@
   <tabstop>PGSQL_HOME</tabstop>
  </tabstops>
  <resources/>
- <connections>
-  <connection>
-   <sender>SelectHome</sender>
-   <signal>clicked()</signal>
-   <receiver>toQPSQLSettingUI</receiver>
-   <slot>selectHome()</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>606</x>
-     <y>20</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>314</x>
-     <y>258</y>
-    </hint>
-   </hints>
-  </connection>
- </connections>
  <slots>
   <signal>signal1()</signal>
  </slots>

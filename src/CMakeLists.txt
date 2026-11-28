@@ -41,9 +41,6 @@ endif()
 file(GLOB _form_dirs LIST_DIRECTORIES true CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*")
 set_target_properties(tora PROPERTIES
   AUTOUIC_SEARCH_PATHS "${_form_dirs}"
-  # The forms connect to slots of the classes derived from them, which uic
-  # can only do with string based connections.
-  AUTOUIC_OPTIONS "--connections;string"
   ENABLE_EXPORTS ON
   BUILD_RPATH "$ORIGIN"
   INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/tora")

@@ -46,6 +46,7 @@ toResultListFormat::toResultListFormat(QWidget *parent, DialogType type, const c
     using namespace ToConfiguration;
 
     setupUi(this);
+    connect(formatCombo, &QComboBox::activated, this, &toResultListFormat::formatChanged);
     setModal(true);
     formatCombo->addItem(tr("Text"));
     formatCombo->addItem(tr("Tab delimited"));

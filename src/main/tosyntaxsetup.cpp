@@ -68,6 +68,14 @@ toSyntaxSetup::toSyntaxSetup(QWidget *parent, const char *name, toWFlags fl)
         setObjectName(name);
 
     setupUi(this);
+    connect(ResultExampleChoose, &QPushButton::clicked, this, &toSyntaxSetup::selectResultFont);
+    connect(CodeExampleChoose, &QPushButton::clicked, this, &toSyntaxSetup::selectFont);
+    connect(PickFontButton, &QPushButton::clicked, this, &toSyntaxSetup::selectFont);
+    connect(KeywordUpperBool, &QCheckBox::toggled, this, &toSyntaxSetup::changeUpper);
+    connect(PickFGButton, &QPushButton::clicked, this, &toSyntaxSetup::selectFGColor);
+    connect(PickBGButton, &QPushButton::clicked, this, &toSyntaxSetup::selectBGColor);
+    connect(SyntaxComponent, &QListWidget::currentItemChanged, this, &toSyntaxSetup::changeLine);
+    connect(TextExampleChoose, &QPushButton::clicked, this, &toSyntaxSetup::selectText);
 
     connect(EditorShortcutsEdit, &QAbstractButton::clicked,
             this, &toSyntaxSetup::openEditorShortcutsDialog);

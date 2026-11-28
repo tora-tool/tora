@@ -116,6 +116,14 @@ toGlobalSetting::toGlobalSetting(QWidget *parent, const char *name, toWFlags fl)
         setObjectName(name);
 
     setupUi(this);
+    connect(CacheBrowse, &QPushButton::clicked, this, &toGlobalSetting::cacheBrowse);
+    connect(SQLBrowse, &QPushButton::clicked, this, &toGlobalSetting::sqlBrowse);
+    connect(HelpBrowse, &QPushButton::clicked, this, &toGlobalSetting::helpBrowse);
+    connect(HelpBrowse_2, &QPushButton::clicked, this, &toGlobalSetting::sessionBrowse);
+    connect(OracleHomeBrowse, &QPushButton::clicked, this, &toGlobalSetting::oracleBrowse);
+    connect(MySQLHomeBrowse, &QPushButton::clicked, this, &toGlobalSetting::mysqlBrowse);
+    connect(PgSQLHomeBrowse, &QPushButton::clicked, this, &toGlobalSetting::pqsqlBrowse);
+    connect(GraphvizHomeBrowse, &QPushButton::clicked, this, &toGlobalSetting::graphvizBrowse);
     UpdatesCheckBool->setVisible(toUpdater::Enabled);
 
     // style (load fields into ComboBox)
@@ -290,6 +298,7 @@ toToolSetting::toToolSetting(QWidget *parent, const char *name, toWFlags fl)
     , toSettingTab("toolsetting.html")
 {
     setupUi(this);
+    connect(Enabled, qOverload<>(&toTreeWidget::selectionChanged), this, &toToolSetting::changeEnable);
 
     Enabled->setSorting(0);
     QMap<QString, QVariant> tMap = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::ToolsMap).toMap();

@@ -96,6 +96,9 @@ toPreferences::toPreferences(QWidget* parent, const char* name, bool modal, toWF
 {
 
     setupUi(this);
+    connect(TabSelection, &QListWidget::currentItemChanged, this, &toPreferences::selectTab);
+    connect(HelpButton, &QPushButton::clicked, this, &toPreferences::help);
+    connect(PushButton2_2, &QPushButton::clicked, this, &toPreferences::saveSetting);
 
     try
     {

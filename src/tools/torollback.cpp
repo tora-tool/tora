@@ -157,6 +157,8 @@ toRollbackDialog::toRollbackDialog(toConnection &Connection, QWidget* parent, co
     : QDialog(parent)//, name, true)
 {
     setupUi(this);
+    connect(ToolButton1, &QToolButton::clicked, this, &toRollbackDialog::displaySQL);
+    connect(Name, &QLineEdit::textChanged, this, &toRollbackDialog::valueChanged);
 
     toHelp::connectDialog(this);
 

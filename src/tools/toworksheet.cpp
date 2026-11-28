@@ -2314,6 +2314,7 @@ toWorksheetSetting::toWorksheetSetting(toTool *tool, QWidget* parent, const char
 {
 
     setupUi(this);
+    connect(FileChoose, &QPushButton::clicked, this, &toWorksheetSetting::slotChooseFile);
     toSettingTab::loadSettings(this);
 }
 

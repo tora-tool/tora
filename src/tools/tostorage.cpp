@@ -164,6 +164,10 @@ toStorageTablespace::toStorageTablespace(QWidget* parent, const char* name, toWF
     : QWidget(parent, fl)
 {
     setupUi(this);
+    connect(DefaultStorage, &QCheckBox::toggled, this, &toStorageTablespace::allowDefault);
+    connect(Permanent, &QCheckBox::toggled, this, &toStorageTablespace::permanentToggle);
+    connect(Dictionary, &QRadioButton::toggled, this, &toStorageTablespace::dictionaryToggle);
+    connect(LocalSelect, &QRadioButton::toggled, this, &toStorageTablespace::uniformToggle);
     Modify = false;
 
     if (!name)
@@ -282,6 +286,10 @@ toStorageDatafile::toStorageDatafile(bool temp, bool dispName, QWidget* parent, 
 {
 
     setupUi(this);
+    connect(AutoExtend, &QCheckBox::toggled, this, &toStorageDatafile::autoExtend);
+    connect(UnlimitedMax, &QCheckBox::toggled, this, &toStorageDatafile::maximumSize);
+    connect(PushButton1, &QPushButton::clicked, this, &toStorageDatafile::browseFile);
+    connect(Filename, &QLineEdit::textChanged, this, &toStorageDatafile::valueChanged);
 
     Modify = false;
     InitialSizeOrig = NextSizeOrig = MaximumSizeOrig = 0;
@@ -427,6 +435,9 @@ void toStorageDatafile::valueChanged(const QString &)
 
 void toStorageDialog::Setup(void)
 {
+    // every constructor ends up here
+    connect(ToolButton1, &QToolButton::clicked, this, &toStorageDialog::displaySQL);
+
     DialogTab->removeTab(DialogTab->indexOf(DefaultPage));
     toHelp::connectDialog(this);
 }

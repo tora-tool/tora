@@ -70,6 +70,8 @@ toDatabaseSetting::toDatabaseSetting(QWidget *parent, const char *name, toWFlags
     if (name)
         setObjectName(name);
     setupUi(this);
+    connect(NumberFormatInt, &QComboBox::textActivated, this, &toDatabaseSetting::numberFormatChange);
+    connect(IndicateEmptyColor, &QPushButton::clicked, this, &toDatabaseSetting::IndicateEmptyColor_clicked);
 
     connect(IndicateEmptyBool, &QAbstractButton::clicked,
             IndicateEmptyColor, &QWidget::setEnabled);
