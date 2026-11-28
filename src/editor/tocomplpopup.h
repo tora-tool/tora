@@ -35,6 +35,8 @@
 #ifndef TOCOMPLPOPUP_H
 #define TOCOMPLPOPUP_H
 
+#include "parsing/tosqlcomplete.h"
+
 #include <QWidget>
 
 class QListWidget;
@@ -51,6 +53,15 @@ class toComplPopup : public QWidget
         {
             return this->List;
         }
+
+        /** Show these offers: each a row with the icon of its kind, its name
+         * in the editor's font with the part typed so far set off, a key
+         * before a column of a primary key, and its detail (the type of a
+         * column, what a routine takes) dimmed at the right. The popup takes
+         * the width its rows need.
+         * @param typed what is typed of the name so far
+         */
+        void setItems(const QList<toCompletionItem> &items, const QString &typed, const QFont &font);
 
     public slots:
         void hide(void);

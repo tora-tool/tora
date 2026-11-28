@@ -59,6 +59,31 @@ class toCompletionSchema
         /** The columns of a table or view, in their order; empty if there is no such object */
         virtual QStringList columns(const QString &schema, const QString &object) const = 0;
 
+        /** The types of the columns of a table or view as they are declared,
+         * "VARCHAR2(10)", in the order of columns(); empty if not known */
+        virtual QStringList columnTypes(const QString &schema, const QString &object) const
+        {
+            Q_UNUSED(schema);
+            Q_UNUSED(object);
+            return QStringList();
+        }
+
+        /** The columns of the primary key of a table */
+        virtual QStringList primaryKey(const QString &schema, const QString &table) const
+        {
+            Q_UNUSED(schema);
+            Q_UNUSED(table);
+            return QStringList();
+        }
+
+        /** What kind of object a name is: "TABLE", "VIEW", "PACKAGE" and so on; empty if not known */
+        virtual QString objectType(const QString &schema, const QString &object) const
+        {
+            Q_UNUSED(schema);
+            Q_UNUSED(object);
+            return QString();
+        }
+
         /** A foreign key of a table: its columns and what they refer to */
         struct ForeignKey
         {
@@ -143,6 +168,19 @@ struct toCompletionOptions
     bool unqualifiedCalls = true;
 };
 
+/** One thing that completion offers, with what a list of offers shows beside it */
+struct toCompletionItem
+{
+    enum Kind { Other, Column, Table, View, Package, Procedure, Function, Synonym, Sequence, Type, Alias, Parameter, Condition };
+
+    QString text; // what is inserted
+    Kind kind = Other;
+    /** The type of a column, what a procedure or function takes, the table an alias stands for */
+    QString detail;
+    /** A column of the primary key of its table */
+    bool key = false;
+};
+
 struct toCompletion
 {
     enum Kind
@@ -159,6 +197,8 @@ struct toCompletion
     Kind kind = None;
     /** What can be inserted, ready to insert: in the wanted case, quoted where needed */
     QStringList items;
+    /** The same offers in the same order, each with its kind and detail */
+    QList<toCompletionItem> entries;
     /** The part of the text that an item replaces: the word typed so far, empty at the cursor */
     int replaceFrom = 0;
     int replaceTo = 0;

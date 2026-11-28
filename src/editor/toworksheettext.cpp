@@ -403,6 +403,27 @@ namespace
                 return found;
             }
 
+            QStringList columnTypes(const QString &schema, const QString &object) const override
+            {
+                QStringList types;
+                note(m_metadata.columnTypes(schema, object, types));
+                return types;
+            }
+
+            QStringList primaryKey(const QString &schema, const QString &table) const override
+            {
+                QStringList columns;
+                note(m_metadata.primaryKey(schema, table, columns));
+                return columns;
+            }
+
+            QString objectType(const QString &schema, const QString &object) const override
+            {
+                // the cache of object names has it in memory
+                toCache::CacheEntry const *entry = m_cache.findEntry(toCache::ObjectRef(schema, object, schema));
+                return entry ? toCache::cacheEntryTypeToString(entry->type) : QString();
+            }
+
             QList<QStringList> uniqueKeys(const QString &schema, const QString &table) const override
             {
                 QList<QStringList> keys;
@@ -498,7 +519,12 @@ bool toWorksheetText::completeFromSchema(bool askedFor, bool tipOnly)
     if (askedFor && found.items.size() == 1)
         completeWithText(found.items.first());
     else
-        displayCompletePopup(found.items);
+    {
+        QString typed = (before + after).mid(found.replaceFrom, found.replaceTo - found.replaceFrom);
+        if (typed.startsWith('"'))
+            typed.remove(0, 1);
+        displayCompletePopup(found.entries, typed);
+    }
     return true;
 }
 
@@ -568,6 +594,18 @@ void toWorksheetText::completeWithText(QString const& text)
 
 void toWorksheetText::displayCompletePopup(QStringList const& compleList)
 {
+    QList<toCompletionItem> items;
+    for (const QString &text : compleList)
+    {
+        toCompletionItem item;
+        item.text = text;
+        items << item;
+    }
+    displayCompletePopup(items, QString());
+}
+
+void toWorksheetText::displayCompletePopup(const QList<toCompletionItem> &items, const QString &typed)
+{
     long position, posx, posy;
     int curCol, curRow;
     this->getCursorPosition(&curRow, &curCol);
@@ -578,9 +616,9 @@ void toWorksheetText::displayCompletePopup(QStringList const& compleList)
     QPoint p(posx, posy);
     p = mapToGlobal(p);
     popup->move(p);
+    // in the editor's font, so that the names look as they will in the code
+    popup->setItems(items, typed, Utils::toStringToFont(toConfigurationNewSingle::Instance().option(Editor::ConfCodeFont).toString()));
     QListWidget *list = popup->list();
-    list->clear();
-    list->addItems(compleList);
 
     // if there's no current selection, select the first
     // item. that way arrow keys work as intended.

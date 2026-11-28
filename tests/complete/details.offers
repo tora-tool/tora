@@ -1,0 +1,41 @@
+select e.| from emp e
+  columns for '':
+    [empno] column key | NUMBER(4)
+    [ename] column | VARCHAR2(10)
+    [hiredate] column | DATE
+    [sal] column | NUMBER(7,2)
+    [deptno] column | NUMBER(2)
+select * from |
+  objects for '':
+    [acct_api] package
+    [dept] table
+    [e_seq] sequence
+    [emp] table
+    [v_emp] view
+select | from emp e, dept d
+  names for '':
+    [e] alias | EMP
+    [empno] column key | NUMBER(4)
+    [ename] column | VARCHAR2(10)
+    [hiredate] column | DATE
+    [sal] column | NUMBER(7,2)
+    [d] alias | DEPT
+    [dname] column | VARCHAR2(14 CHAR)
+    [e.deptno] column | NUMBER(2)
+    [d.deptno] column key | NUMBER(2)
+begin acct_api.| end;
+  members for '':
+    [close_account] procedure | (P_ACCT_ID IN NUMBER, P_REASON IN VARCHAR2)
+    [balance] function | (P_ACCT_ID IN NUMBER) RETURN NUMBER ...
+begin acct_api.close_account(|); end;
+  parameters for '':
+    [p_acct_id => ] parameter | IN NUMBER
+    [p_reason => ] parameter | IN VARCHAR2
+  tip at 28: CLOSE_ACCOUNT(P_ACCT_ID IN NUMBER, P_REASON IN VARCHAR2 DEFAULT)
+select * from emp e join dept d on |
+  conditions for '':
+    [d.deptno = e.deptno] condition
+select x.| from (select deptno, count(*) n from emp group by deptno) x
+  columns for '':
+    [deptno] column
+    [n] column

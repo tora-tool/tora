@@ -43,7 +43,10 @@
 // "routine SCOTT.PKG.NAME(P1 IN NUMBER, P2 OUT DATE DEFAULT) RETURN NUMBER" for
 // procedures and functions, with nothing between the dots for one that is not
 // in a package, "unique SCOTT.EMP(EMPNO)" for a primary key or unique index,
-// "common SCOTT: VERSION" for columns that most tables of a schema have)
+// "common SCOTT: VERSION" for columns that most tables of a schema have,
+// "types SCOTT.EMP: NUMBER(4);VARCHAR2(10)" for the types of columns,
+// "primary SCOTT.EMP(EMPNO)" for a primary key, "kind SCOTT.V_EMP VIEW" for
+// what is not a table)
 // and goes on with cases separated by lines "====". A case is SQL with "|"
 // where the cursor is; a first line "names upper" or "names lower" sets the
 // option for the case of names.
@@ -94,6 +97,20 @@ class Described : public toCompletionSchema
         {
             return common.value(schema);
         }
+        QStringList columnTypes(const QString &schema, const QString &object) const override
+        {
+            return types.value(schema + "." + object);
+        }
+        QStringList primaryKey(const QString &schema, const QString &table) const override
+        {
+            return primary.value(schema + "." + table);
+        }
+        QString objectType(const QString &schema, const QString &object) const override
+        {
+            return kinds.value(schema + "." + object, tables.value(schema).contains(object) ? "TABLE" : QString());
+        }
+        QMap<QString, QStringList> types, primary;
+        QMap<QString, QString> kinds;
         QMap<QString, QList<QStringList> > unique;
         QMap<QString, QStringList> common;
         QMap<QString, QList<Routine> > all;
@@ -115,9 +132,30 @@ int main()
     toCompletionOptions options;
     while (!lines.isEmpty() && (lines.first().startsWith("schema ") || lines.first().startsWith("current ")
                                 || lines.first().startsWith("foreign ") || lines.first().startsWith("routine ")
-                                || lines.first().startsWith("unique ") || lines.first().startsWith("common ")))
+                                || lines.first().startsWith("unique ") || lines.first().startsWith("common ")
+                                || lines.first().startsWith("types ") || lines.first().startsWith("primary ")
+                                || lines.first().startsWith("kind ")))
     {
         const QString line = lines.takeFirst();
+        if (line.startsWith("types "))
+        {
+            // types SCOTT.EMP: NUMBER(4);VARCHAR2(10): the types of the columns, in their order
+            schema.types[line.section(':', 0, 0).mid(6).trimmed()] = line.section(':', 1).trimmed().split(';');
+            continue;
+        }
+        if (line.startsWith("primary "))
+        {
+            // primary SCOTT.EMP(EMPNO)
+            const QRegularExpressionMatch match = QRegularExpression("^primary (\\w+\\.\\w+)\\(([^)]*)\\)").match(line);
+            schema.primary[match.captured(1)] = match.captured(2).split(',');
+            continue;
+        }
+        if (line.startsWith("kind "))
+        {
+            // kind SCOTT.V_EMP VIEW; what is described as a table is one unless said otherwise
+            schema.kinds[line.section(' ', 1, 1)] = line.section(' ', 2);
+            continue;
+        }
         if (line.startsWith("unique "))
         {
             // unique SCOTT.EMP(EMPNO): a primary key or unique index
@@ -191,6 +229,10 @@ int main()
         if (sql.isEmpty())
             continue;
         toCompletionOptions caseOptions = options;
+        // "details" as the first line of a case: each offer on a line, with its kind, detail and key mark
+        const bool details = sql.startsWith("details\n");
+        if (details)
+            sql = sql.section('\n', 1);
         if (sql.startsWith("names upper\n"))
             caseOptions.identifierCase = toSqlFormatOptions::Upper;
         else if (sql.startsWith("names lower\n"))
@@ -211,8 +253,19 @@ int main()
         if (result.kind != toCompletion::None)
             std::cout << " for '" << sql.mid(result.replaceFrom, result.replaceTo - result.replaceFrom).toStdString() << "':";
         const bool lines = result.kind == toCompletion::Conditions || result.kind == toCompletion::Parameters;
-        for (const QString &item : result.items)
-            std::cout << (lines ? "\n    [" : " ") << item.toStdString() << (lines ? "]" : "");
+        if (details)
+        {
+            static const char *const itemKinds[] = { "other", "column", "table", "view", "package", "procedure", "function",
+                                                     "synonym", "sequence", "type", "alias", "parameter", "condition" };
+            if (result.entries.size() != result.items.size())
+                std::cout << " ENTRIES AND ITEMS DIFFER IN NUMBER";
+            for (const toCompletionItem &entry : result.entries)
+                std::cout << "\n    [" << entry.text.toStdString() << "] " << itemKinds[entry.kind]
+                          << (entry.key ? " key" : "") << (entry.detail.isEmpty() ? "" : " | ") << entry.detail.toStdString();
+        }
+        else
+            for (const QString &item : result.items)
+                std::cout << (lines ? "\n    [" : " ") << item.toStdString() << (lines ? "]" : "");
         std::cout << "\n";
         for (const QString &tip : result.callTips)
             std::cout << "  tip at " << result.callAt << ": " << tip.toStdString() << "\n";

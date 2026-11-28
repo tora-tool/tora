@@ -89,6 +89,12 @@ class TORA_EXPORT toMetadata : public QObject
         /** The columns of a table or view, in their order. A synonym is followed. */
         State columns(const QString &schema, const QString &object, QStringList &columns);
 
+        /** The types of those columns as declared, "VARCHAR2(10)", in the same order */
+        State columnTypes(const QString &schema, const QString &object, QStringList &types);
+
+        /** The columns of the primary key of a table. A synonym is followed. */
+        State primaryKey(const QString &schema, const QString &table, QStringList &columns);
+
         /** The procedures and functions of a package, or, with an empty
          * package, the one of that name that stands for itself. A synonym is
          * followed. */

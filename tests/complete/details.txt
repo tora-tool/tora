@@ -1,0 +1,32 @@
+schema SCOTT: EMP(EMPNO,ENAME,HIREDATE,SAL,DEPTNO) DEPT(DEPTNO,DNAME) V_EMP(EMPNO,ENAME) ACCT_API() E_SEQ()
+types SCOTT.EMP: NUMBER(4);VARCHAR2(10);DATE;NUMBER(7,2);NUMBER(2)
+types SCOTT.DEPT: NUMBER(2);VARCHAR2(14 CHAR)
+primary SCOTT.EMP(EMPNO)
+primary SCOTT.DEPT(DEPTNO)
+kind SCOTT.V_EMP VIEW
+kind SCOTT.ACCT_API PACKAGE
+kind SCOTT.E_SEQ SEQUENCE
+routine SCOTT.ACCT_API.CLOSE_ACCOUNT(P_ACCT_ID IN NUMBER, P_REASON IN VARCHAR2 DEFAULT)
+routine SCOTT.ACCT_API.BALANCE(P_ACCT_ID IN NUMBER) RETURN NUMBER
+routine SCOTT.ACCT_API.BALANCE(P_ACCT_ID IN NUMBER, P_AS_OF IN DATE) RETURN NUMBER
+current SCOTT
+details
+select e.| from emp e
+====
+details
+select * from |
+====
+details
+select | from emp e, dept d
+====
+details
+begin acct_api.| end;
+====
+details
+begin acct_api.close_account(|); end;
+====
+details
+select * from emp e join dept d on |
+====
+details
+select x.| from (select deptno, count(*) n from emp group by deptno) x

@@ -34,6 +34,7 @@
 
 #pragma once
 
+#include "parsing/tosqlcomplete.h"
 #include <QtCore/QHash>
 #include <QtCore/QVariant>
 #include "core/toconfiguration.h"
@@ -154,6 +155,7 @@ class toWorksheetText : public toSqlText
         bool completeFromSchema(bool askedFor, bool tipOnly = false);
         void completeWithText(QString const&);
         void displayCompletePopup(QStringList const& compleList);
+        void displayCompletePopup(const QList<toCompletionItem> &items, const QString &typed);
 
         void scheduleParsing() override;
         void unScheduleParsing() override;

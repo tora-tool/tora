@@ -53,10 +53,18 @@ Q_DECLARE_METATYPE(QList<QStringList>)
 
 static toSQL SQLColumns(
     "toMetadata:Columns",
-    "select column_name from sys.all_tab_columns\n"
+    "select column_name,\n"
+    "       data_type || case\n"
+    "         when data_type in ('VARCHAR2', 'NVARCHAR2', 'CHAR', 'NCHAR')\n"
+    "           then '(' || char_length || case char_used when 'C' then ' CHAR' end || ')'\n"
+    "         when data_type = 'RAW' then '(' || data_length || ')'\n"
+    "         when data_type = 'NUMBER' and data_precision is not null\n"
+    "           then '(' || data_precision || case when data_scale > 0 then ',' || data_scale end || ')'\n"
+    "       end\n"
+    "  from sys.all_tab_columns\n"
     " where owner = :own<char[128],in> and table_name = :nam<char[128],in>\n"
     " order by column_id",
-    "The columns of a table or view in their order",
+    "The columns of a table or view in their order, with their types as declared",
     "1101",
     "Oracle"
 );
@@ -112,6 +120,18 @@ static toSQL SQLForeignKeys(
     " where c.owner = :own<char[128],in> and c.table_name = :nam<char[128],in> and c.constraint_type = 'R'\n"
     " order by c.constraint_name, cc.position",
     "The foreign keys of a table: their columns and the columns they refer to",
+    "1101",
+    "Oracle"
+);
+
+static toSQL SQLPrimaryKey(
+    "toMetadata:PrimaryKey",
+    "select cc.column_name\n"
+    "  from sys.all_constraints c\n"
+    "  join sys.all_cons_columns cc on cc.owner = c.owner and cc.constraint_name = c.constraint_name\n"
+    " where c.owner = :own<char[128],in> and c.table_name = :nam<char[128],in> and c.constraint_type = 'P'\n"
+    " order by cc.position",
+    "The columns of the primary key of a table",
     "1101",
     "Oracle"
 );
@@ -193,7 +213,7 @@ namespace
     QByteArray toJson(QChar kind, const QVariant &value)
     {
         QJsonArray array;
-        if (kind == 'C' || kind == 'M')
+        if (kind == 'C' || kind == 'M' || kind == 'P')
             array = jsonList(value.toStringList());
         else if (kind == 'U')
             for (const QStringList &key : value.value<QList<QStringList> >())
@@ -217,7 +237,7 @@ namespace
     QVariant fromJson(QChar kind, const QByteArray &json)
     {
         const QJsonArray array = QJsonDocument::fromJson(json).array();
-        if (kind == 'C' || kind == 'M')
+        if (kind == 'C' || kind == 'M' || kind == 'P')
             return listJson(array);
         if (kind == 'U')
         {
@@ -485,14 +505,60 @@ toMetadata::State toMetadata::columns(const QString &schema, const QString &obje
         fetchFollowingSynonym(schema, object,
                               [this](const QString &owner, const QString &name, std::function<void(const Rows &)> then)
         {
-            fetch(SQLColumns, toQueryParams() << owner << name, 1, then);
+            fetch(SQLColumns, toQueryParams() << owner << name, 2, then);
         },
         [this, key](const QString &owner, const QString &name, const Rows &rows)
         {
-            QStringList names;
+            // each column as its name, a tab and its type
+            QStringList named;
             for (const QList<toQValue> &row : rows)
-                names << (QString) row[0];
-            loaded(key, names, owner, name);
+                named << (QString) row[0] + "\t" + (QString) row[1];
+            loaded(key, named, owner, name);
+        });
+    });
+    for (const QString &named : m_entries.value(key).value.toStringList())
+        columns << named.section('\t', 0, 0);
+    return state;
+}
+
+toMetadata::State toMetadata::columnTypes(const QString &schema, const QString &object, QStringList &types)
+{
+    // read with the columns
+    QStringList names;
+    const State state = columns(schema, object, names);
+    types.clear();
+    for (const QString &named : m_entries.value("C:" + schema + "." + object).value.toStringList())
+        types << named.section('\t', 1);
+    return state;
+}
+
+toMetadata::State toMetadata::primaryKey(const QString &schema, const QString &table, QStringList &columns)
+{
+    columns.clear();
+    if (!supported())
+        return Ready;
+    const QString key = "P:" + schema + "." + table;
+    const State state = ensure(key, [this, key, schema, table]
+    {
+        fetchFollowingSynonym(schema, table,
+                              [this](const QString &owner, const QString &name, std::function<void(const Rows &)> then)
+        {
+            fetch(SQLTableOwner, toQueryParams() << owner << name, 1, then);
+        },
+        [this, key](const QString &owner, const QString &name, const Rows &there)
+        {
+            if (there.isEmpty())
+            {
+                loaded(key, QStringList(), owner, name);
+                return;
+            }
+            fetch(SQLPrimaryKey, toQueryParams() << owner << name, 1, [this, key, owner, name](const Rows &rows)
+            {
+                QStringList found;
+                for (const QList<toQValue> &row : rows)
+                    found << (QString) row[0];
+                loaded(key, found, owner, name);
+            });
         });
     });
     columns = m_entries.value(key).value.toStringList();

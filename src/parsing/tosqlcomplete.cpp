@@ -37,6 +37,7 @@
 
 #include "parsing/tosqlcomplete.h"
 
+#include <QtCore/QHash>
 #include <QtCore/QMap>
 #include <QtCore/QSet>
 
@@ -199,17 +200,20 @@ class Completer
                 {
                     result.kind = toCompletion::Columns;
                     names = columnsOf(*table);
+                    noteColumns(*table);
                 }
                 else if (m_schema.hasSchema(name))
                 {
                     result.kind = toCompletion::Objects;
                     names = m_schema.objects(name);
+                    m_objectsOf = name;
                 }
                 else
                 {
                     // a table that the statement does not name yet, or a package
                     result.kind = toCompletion::Columns;
                     names = m_schema.columns(m_options.currentSchema, name);
+                    noteColumns(m_options.currentSchema, name);
                     if (names.isEmpty())
                     {
                         result.kind = toCompletion::Members;
@@ -221,6 +225,7 @@ class Completer
             {
                 result.kind = toCompletion::Columns;
                 names = m_schema.columns(stored(qualifiers[0]), stored(qualifiers[1]));
+                noteColumns(stored(qualifiers[0]), stored(qualifiers[1]));
                 if (names.isEmpty())
                 {
                     result.kind = toCompletion::Members;
@@ -231,6 +236,7 @@ class Completer
             {
                 result.kind = toCompletion::Objects;
                 names = m_schema.objects(m_options.currentSchema);
+                m_objectsOf = m_options.currentSchema;
             }
             else if (qualifiers.isEmpty() && !called.isEmpty() && at >= 0
                      && (m_tokens[size_t(at)].text == "," || m_tokens[size_t(at)].end == result.callAt + 1)
@@ -240,7 +246,13 @@ class Completer
                 // At the start of an argument: the parameters not given yet, as "name => "
                 result.kind = toCompletion::Parameters;
                 for (const QString &name : std::as_const(names))
-                    result.items << written(name) + " => ";
+                {
+                    toCompletionItem entry = m_noted.value(name);
+                    entry.text = written(name) + " => ";
+                    entry.kind = toCompletionItem::Parameter;
+                    result.items << entry.text;
+                    result.entries << entry;
+                }
                 return result;
             }
             else if (qualifiers.isEmpty())
@@ -254,6 +266,13 @@ class Completer
                 {
                     result.kind = toCompletion::Conditions;
                     result.items = conditions;
+                    for (const QString &condition : std::as_const(conditions))
+                    {
+                        toCompletionItem entry;
+                        entry.text = condition;
+                        entry.kind = toCompletionItem::Condition;
+                        result.entries << entry;
+                    }
                     return result;
                 }
                 // The columns of the tables of the statement, and the names to
@@ -272,12 +291,26 @@ class Completer
                     for (const TableRef *table : std::as_const(tables))
                     {
                         if (tables.size() > 1 || !prefix.isEmpty())
+                        {
                             names << nameOf(*table);
+                            toCompletionItem alias;
+                            alias.kind = toCompletionItem::Alias;
+                            alias.detail = table->query ? QString() : table->table;
+                            if (!m_noted.contains(nameOf(*table)))
+                                m_noted.insert(nameOf(*table), alias);
+                        }
+                        noteColumns(*table);
                         for (const QString &column : columnsOf(*table))
                         {
                             if (owners.value(column) > 1 && column.startsWith(prefix, Qt::CaseInsensitive))
+                            {
                                 // in several tables: offered once for each, with the table
-                                qualified << written(nameOf(*table)) + "." + written(column);
+                                const QString text = written(nameOf(*table)) + "." + written(column);
+                                qualified << text;
+                                toCompletionItem entry = columnEntry(*table, column);
+                                entry.text = text;
+                                m_qualified.insert(text, entry);
+                            }
                             else
                                 names << column;
                         }
@@ -294,6 +327,13 @@ class Completer
                     continue;
                 seen.insert(name);
                 result.items << written(name);
+                toCompletionItem entry = m_noted.value(name);
+                entry.text = written(name);
+                if (result.kind == toCompletion::Objects)
+                    entry.kind = kindOf(m_schema.objectType(m_objectsOf, name));
+                else if (result.kind == toCompletion::Columns && entry.kind == toCompletionItem::Other)
+                    entry.kind = toCompletionItem::Column;
+                m_qualified.insert(entry.text, entry);
             }
             result.items << qualified;
             // columns stay in the order of their tables; objects go by name
@@ -304,6 +344,8 @@ class Completer
                 });
             if (result.items.isEmpty())
                 result.kind = toCompletion::None;
+            for (const QString &item : std::as_const(result.items))
+                result.entries << m_qualified.value(item);
             return result;
         }
 
@@ -511,13 +553,101 @@ class Completer
             return names;
         }
 
+        // What a list of offers shows beside the columns of a table: their types, and which are of the primary key
+        void noteColumns(const QString &schema, const QString &object)
+        {
+            const QStringList columns = m_schema.columns(schema, object), types = m_schema.columnTypes(schema, object);
+            const QStringList key = m_schema.primaryKey(schema, object);
+            for (qsizetype i = 0; i < columns.size(); ++i)
+            {
+                if (m_noted.contains(columns[i]))
+                    continue; // the first table that has the name
+                toCompletionItem entry;
+                entry.kind = toCompletionItem::Column;
+                entry.detail = types.value(i);
+                entry.key = key.contains(columns[i]);
+                m_noted.insert(columns[i], entry);
+            }
+        }
+
+        // The same for one column of one table: a name that several tables have differs between them
+        toCompletionItem columnEntry(const TableRef &table, const QString &column) const
+        {
+            toCompletionItem entry;
+            entry.kind = toCompletionItem::Column;
+            if (table.query != 0)
+                return entry;
+            const QString schema = table.schema.isEmpty() ? m_options.currentSchema : table.schema;
+            entry.detail = m_schema.columnTypes(schema, table.table).value(m_schema.columns(schema, table.table).indexOf(column));
+            entry.key = m_schema.primaryKey(schema, table.table).contains(column);
+            return entry;
+        }
+
+        void noteColumns(const TableRef &table)
+        {
+            if (table.query == 0)
+            {
+                noteColumns(table.schema.isEmpty() ? m_options.currentSchema : table.schema, table.table);
+                return;
+            }
+            for (const QString &column : columnsOf(table))
+                if (!m_noted.contains(column))
+                {
+                    toCompletionItem entry;
+                    entry.kind = toCompletionItem::Column;
+                    m_noted.insert(column, entry);
+                }
+        }
+
+        static toCompletionItem::Kind kindOf(const QString &objectType)
+        {
+            if (objectType == "TABLE")
+                return toCompletionItem::Table;
+            if (objectType == "VIEW" || objectType == "MATERIALIZED VIEW")
+                return toCompletionItem::View;
+            if (objectType == "PACKAGE" || objectType == "PACKAGE BODY")
+                return toCompletionItem::Package;
+            if (objectType == "PROCEDURE")
+                return toCompletionItem::Procedure;
+            if (objectType == "FUNCTION")
+                return toCompletionItem::Function;
+            if (objectType == "SYNONYM")
+                return toCompletionItem::Synonym;
+            if (objectType == "SEQUENCE")
+                return toCompletionItem::Sequence;
+            if (objectType == "TYPE")
+                return toCompletionItem::Type;
+            return toCompletionItem::Other;
+        }
+
+        // What a procedure or function takes, as a list shows it beside the name
+        static QString signature(const toCompletionSchema::Routine &routine)
+        {
+            QStringList parameters;
+            for (const toCompletionSchema::Parameter &parameter : routine.parameters)
+                parameters << parameter.name + " " + parameter.mode + " " + parameter.type;
+            return "(" + parameters.join(", ") + ")" + (routine.returns.isEmpty() ? QString() : " RETURN " + routine.returns);
+        }
+
         // The names of the procedures and functions of a package, each once
-        QStringList memberNames(const QString &schema, const QString &package) const
+        QStringList memberNames(const QString &schema, const QString &package)
         {
             QStringList names;
             for (const toCompletionSchema::Routine &routine : m_schema.routines(schema, package, QString()))
-                if (!names.contains(routine.name))
-                    names << routine.name;
+            {
+                if (names.contains(routine.name))
+                {
+                    // one more of the same name: the first one's signature is shown, and that there are more
+                    if (!m_noted[routine.name].detail.endsWith(QStringLiteral(" ...")))
+                        m_noted[routine.name].detail += QStringLiteral(" ...");
+                    continue;
+                }
+                names << routine.name;
+                toCompletionItem entry;
+                entry.kind = routine.returns.isEmpty() ? toCompletionItem::Procedure : toCompletionItem::Function;
+                entry.detail = signature(routine);
+                m_noted.insert(routine.name, entry);
+            }
             return names;
         }
 
@@ -567,7 +697,7 @@ class Completer
         }
 
         // The parameters of the routines called that the call does not name yet
-        QStringList parameterNames(const QList<toCompletionSchema::Routine> &routines, const QString &prefix) const
+        QStringList parameterNames(const QList<toCompletionSchema::Routine> &routines, const QString &prefix)
         {
             QSet<QString> given;
             for (size_t i = 0; i + 2 < m_tokens.size(); ++i)
@@ -578,7 +708,12 @@ class Completer
                 for (const toCompletionSchema::Parameter &parameter : routine.parameters)
                     if (!given.contains(parameter.name) && !names.contains(parameter.name)
                             && parameter.name.startsWith(prefix, Qt::CaseInsensitive))
+                    {
                         names << parameter.name;
+                        toCompletionItem entry;
+                        entry.detail = parameter.mode + " " + parameter.type;
+                        m_noted.insert(parameter.name, entry);
+                    }
             return names;
         }
 
@@ -822,6 +957,9 @@ class Completer
         QString m_reference; // what was typed last, for the case of what is offered
         int m_group = 0;
         int m_typedFrom = 0;
+        // What a list of offers shows beside a name: by the stored name, and by the text offered
+        QHash<QString, toCompletionItem> m_noted, m_qualified;
+        QString m_objectsOf;    // the schema whose objects are offered
         int m_openQuote = -1;   // where a name in double quotes that is not closed yet starts
         QString m_quotedPrefix; // what is typed of it
 };
