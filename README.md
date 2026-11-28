@@ -172,6 +172,11 @@ Known gaps:
 
 ## Roadmap
 
+What is there, what is missing and what comes first is kept in
+[docs/PARITY.md](docs/PARITY.md): TOra aims to be the better tool for Oracle
+specifically, and work on what an Oracle developer or DBA needs comes before
+general parity with other tools.
+
 Planned, none of it started:
 
 - **An AI assistant panel**, docked beside the editor, that knows the schema
