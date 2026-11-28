@@ -109,7 +109,7 @@ std::function<bool(Statement &source, DotGraph &target, Token &n)> table_ref = [
         return false;
 
     Token const* context(nullptr);
-    for(SQLParser::Statement::token_const_iterator_to_root k(&node); &*k; ++k)
+    for(SQLParser::Statement::token_const_iterator_to_root k(&node); static_cast<SQLParser::Token const*>(k); ++k)
     {
         if (k->getTokenType() == SQLParser::Token::S_SUBQUERY_FACTORED
                 || k->getTokenType() == SQLParser::Token::S_SUBQUERY_NESTED
