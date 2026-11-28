@@ -36,11 +36,16 @@
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QProcess>
+#include <QtCore/QSettings>
 #include <QtCore/QFileInfo>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QStandardPaths>
+
+#include <functional>
 
 QString toAssistantLaunch::findClaude()
 {
@@ -140,4 +145,265 @@ bool toAssistantLaunch::loggedIn(const QByteArray &statusJson, QString &why)
 QString toAssistantLaunch::installUrl()
 {
     return QStringLiteral("https://code.claude.com/docs/en/setup");
+}
+
+// ---- the agents
+
+QList<toAssistantAgent> toAssistantAgent::all()
+{
+    const auto tr = [](const char *text)
+    {
+        return QCoreApplication::translate("toAssistantAgent", text);
+    };
+    QList<toAssistantAgent> agents;
+    // Claude Code has no chat window: driving it by program is billed as an
+    // API by Anthropic, not under the user's subscription.
+    agents << toAssistantAgent { "claude", "Claude Code", { "claude" }, {}, "https://code.claude.com/docs/en/setup",
+                                 tr("Runs in the terminal only: Anthropic bills Claude Code at API rates when a program drives it.") };
+    agents << toAssistantAgent { "codex", "Codex (ChatGPT)", { "codex" }, {}, "https://github.com/openai/codex",
+                                 tr("Not yet tried with TOra. Its own sandbox and approval settings decide what it may do on this computer.") };
+    agents << toAssistantAgent { "copilot", "GitHub Copilot CLI", { "copilot" }, { "--acp" },
+                                 "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli",
+                                 tr("Not yet tried with TOra.") };
+    agents << toAssistantAgent { "gemini", "Gemini CLI", { "gemini" }, { "--acp" }, "https://github.com/google-gemini/gemini-cli",
+                                 tr("Not yet tried with TOra. It reads TOra's tools from .gemini/settings.json in the project folder, and asks you to trust that folder.") };
+    agents << toAssistantAgent { "agy", "Antigravity CLI", { "agy" }, { "acp" }, "https://antigravity.google/docs/getting-started/",
+                                 tr("Not yet tried with TOra. It reads TOra's tools from .agents/mcp_config.json in the project folder. TOra cannot switch its shell and web tools off.") };
+    agents << toAssistantAgent { "grok", "Grok", { "grok" }, { "agent", "stdio" }, "https://docs.x.ai/build/overview",
+                                 tr("Not yet tried with TOra. It reads TOra's tools from .grok/config.toml in the project folder. TOra cannot switch its shell tool off.") };
+    // What the user sets up themselves
+    toAssistantAgent custom { "custom", tr("Another agent..."), {}, {}, QString(),
+                              tr("A command of your own. {mcp_config} stands for a JSON file naming TOra's MCP server, {tora} and {socket} for its command and argument.") };
+    const QStringList chatCommand = QProcess::splitCommand(QSettings().value("Assistant/CustomChatCommand").toString());
+    const QStringList terminalCommand = QProcess::splitCommand(QSettings().value("Assistant/CustomCommand").toString());
+    if (!terminalCommand.isEmpty())
+        custom.programs << terminalCommand.first();
+    else if (!chatCommand.isEmpty())
+        custom.programs << chatCommand.first();
+    if (chatCommand.size() > 1)
+        custom.chatArguments = chatCommand.mid(1);
+    else if (!chatCommand.isEmpty())
+        custom.chatArguments << QString(); // a program that speaks the protocol without arguments
+    agents << custom;
+    return agents;
+}
+
+toAssistantAgent toAssistantAgent::find(const QString &id)
+{
+    const QList<toAssistantAgent> agents = all();
+    for (const toAssistantAgent &agent : agents)
+        if (agent.id == id)
+            return agent;
+    return agents.first();
+}
+
+QString toAssistantAgent::program() const
+{
+    for (const QString &name : programs)
+    {
+        QString found = QStandardPaths::findExecutable(name);
+        if (found.isEmpty())
+            // where installers put such programs, should the PATH of a desktop session lack them
+            found = QStandardPaths::findExecutable(name, { QDir::homePath() + "/.local/bin", QDir::homePath() + "/.claude/local",
+                                                           QDir::homePath() + "/.claude/bin", QDir::homePath() + "/.npm-global/bin",
+                                                           "/usr/local/bin" });
+        if (!found.isEmpty())
+            return found;
+    }
+    return QString();
+}
+
+namespace
+{
+    QStringList terminalEnvironment(const QStringList &systemEnvironment, bool claude)
+    {
+        QStringList environment;
+        // Claude Code is kept from billing an API. What other agents bill is their own affair, and their settings stay.
+        for (const QString &entry : claude ? toAssistantLaunch::withoutApiSettings(systemEnvironment) : systemEnvironment)
+            if (!entry.startsWith("TERM=") && !entry.startsWith("COLORTERM="))
+                environment << entry;
+        return environment << "TERM=xterm-256color" << "COLORTERM=truecolor";
+    }
+
+    // A text as a string of TOML or JSON: in quotes, with what needs it escaped
+    QString quoted(const QString &text)
+    {
+        QString result = text;
+        return "\"" + result.replace('\\', "\\\\").replace('"', "\\\"") + "\"";
+    }
+
+    // The JSON file of an agent in the project folder, with TOra's server
+    // put into its "mcpServers" and everything else in it kept.
+    QString mergeJson(const QString &file, const QJsonObject &server, const std::function<void(QJsonObject &)> &more = nullptr)
+    {
+        QJsonObject root;
+        QFile existing(file);
+        if (existing.exists())
+        {
+            if (!existing.open(QIODevice::ReadOnly))
+                return QCoreApplication::translate("toAssistantLaunch", "%1 cannot be read.").arg(QDir::toNativeSeparators(file));
+            const QByteArray content = existing.readAll();
+            existing.close();
+            QJsonParseError error;
+            const QJsonDocument document = QJsonDocument::fromJson(content, &error);
+            // a file that is not understood is not written over
+            if (!content.trimmed().isEmpty() && (error.error != QJsonParseError::NoError || !document.isObject()))
+                return QCoreApplication::translate("toAssistantLaunch", "%1 is not a JSON object; TOra does not touch it. Add TOra's server to it yourself, or move it away.")
+                       .arg(QDir::toNativeSeparators(file));
+            root = document.object();
+        }
+        QJsonObject servers = root.value("mcpServers").toObject();
+        servers.insert("tora", server);
+        root.insert("mcpServers", servers);
+        if (more)
+            more(root);
+        QDir().mkpath(QFileInfo(file).absolutePath());
+        QFile out(file);
+        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(QJsonDocument(root).toJson()) < 0)
+            return QCoreApplication::translate("toAssistantLaunch", "%1 cannot be written.").arg(QDir::toNativeSeparators(file));
+        return QString();
+    }
+
+    // The same for a TOML file: TOra's part stands between two marked lines and is replaced; the rest is kept.
+    QString mergeToml(const QString &file, const QString &block)
+    {
+        static const QString begin = "# >>> TOra's tools; this part is rewritten by TOra", end = "# <<< TOra's tools";
+        QString content;
+        QFile existing(file);
+        if (existing.exists())
+        {
+            if (!existing.open(QIODevice::ReadOnly))
+                return QCoreApplication::translate("toAssistantLaunch", "%1 cannot be read.").arg(QDir::toNativeSeparators(file));
+            content = QString::fromUtf8(existing.readAll());
+            existing.close();
+        }
+        const qsizetype from = content.indexOf(begin), to = content.indexOf(end);
+        if (from >= 0 && to > from)
+            content.remove(from, to + end.size() - from);
+        else if (content.contains("[mcp_servers.tora]"))
+            return QCoreApplication::translate("toAssistantLaunch", "%1 has a server named tora that TOra did not write; TOra does not touch it.")
+                   .arg(QDir::toNativeSeparators(file));
+        content = content.trimmed();
+        if (!content.isEmpty())
+            content += "\n\n";
+        content += begin + "\n" + block + end + "\n";
+        QDir().mkpath(QFileInfo(file).absolutePath());
+        QFile out(file);
+        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(content.toUtf8()) < 0)
+            return QCoreApplication::translate("toAssistantLaunch", "%1 cannot be written.").arg(QDir::toNativeSeparators(file));
+        return QString();
+    }
+}
+
+toAssistantLaunch toAssistantLaunch::terminal(const toAssistantAgent &agent, const QString &program, const QString &toraProgram,
+                                              const QString &socketName, const QString &mcpConfigFile, const QStringList &readingTools,
+                                              bool allowWeb, bool allowShell, const QString &workingDirectory,
+                                              const QStringList &systemEnvironment)
+{
+    if (agent.id == "claude")
+        return claudeCode(program, mcpConfigFile, readingTools, allowWeb, allowShell, workingDirectory, systemEnvironment);
+
+    toAssistantLaunch launch;
+    launch.program = program;
+    launch.workingDirectory = workingDirectory;
+    launch.environment = terminalEnvironment(systemEnvironment, false);
+    const QJsonObject server { { "command", toraProgram }, { "args", QJsonArray { "--assistant-mcp", socketName } } };
+    const QDir folder(workingDirectory);
+
+    if (agent.id == "codex")
+    {
+        // its configuration, overridden for this start alone
+        launch.arguments << "-c" << "mcp_servers.tora.command=" + quoted(toraProgram)
+                         << "-c" << "mcp_servers.tora.args=[\"--assistant-mcp\"," + quoted(socketName) + "]";
+        if (!allowWeb)
+            launch.arguments << "-c" << "web_search=\"disabled\"";
+    }
+    else if (agent.id == "copilot")
+    {
+        QJsonObject local = server;
+        local.insert("type", "local");
+        local.insert("tools", QJsonArray { "*" });
+        launch.arguments << "--additional-mcp-config"
+                         << QString::fromUtf8(QJsonDocument(QJsonObject { { "mcpServers", QJsonObject { { "tora", local } } } }).toJson(QJsonDocument::Compact));
+        if (!allowShell)
+            launch.arguments << "--deny-tool=shell";
+        if (!allowWeb)
+            launch.arguments << "--deny-tool=url";
+    }
+    else if (agent.id == "gemini")
+    {
+        launch.problem = mergeJson(folder.filePath(".gemini/settings.json"), server, [allowWeb, allowShell](QJsonObject &root)
+        {
+            // its own tools that are off: those of TOra's choosing are taken out and put in anew, the user's stay
+            QJsonObject tools = root.value("tools").toObject();
+            QJsonArray exclude;
+            for (const QJsonValue &name : tools.value("exclude").toArray())
+                if (name != "run_shell_command" && name != "web_fetch" && name != "google_web_search")
+                    exclude << name;
+            if (!allowShell)
+                exclude << "run_shell_command";
+            if (!allowWeb)
+                exclude << "web_fetch" << "google_web_search";
+            tools.insert("exclude", exclude);
+            root.insert("tools", tools);
+        });
+    }
+    else if (agent.id == "agy")
+        launch.problem = mergeJson(folder.filePath(".agents/mcp_config.json"), server);
+    else if (agent.id == "grok")
+    {
+        launch.problem = mergeToml(folder.filePath(".grok/config.toml"),
+                                   "[mcp_servers.tora]\ncommand = " + quoted(toraProgram) + "\nargs = [\"--assistant-mcp\", " + quoted(socketName) + "]\n");
+        if (!allowWeb)
+            launch.arguments << "--disable-web-search";
+    }
+    else
+    {
+        // the user's own command
+        QStringList command = QProcess::splitCommand(QSettings().value("Assistant/CustomCommand").toString());
+        if (command.isEmpty())
+        {
+            launch.problem = QCoreApplication::translate("toAssistantLaunch", "No command is set for the terminal.");
+            return launch;
+        }
+        command.removeFirst();
+        for (QString &argument : command)
+            argument.replace("{mcp_config}", mcpConfigFile).replace("{tora}", toraProgram).replace("{socket}", socketName);
+        launch.arguments = command;
+    }
+    return launch;
+}
+
+toAssistantLaunch toAssistantLaunch::chat(const toAssistantAgent &agent, const QString &program, bool allowWeb, bool allowShell,
+                                          const QString &workingDirectory, const QStringList &systemEnvironment)
+{
+    toAssistantLaunch launch;
+    launch.program = program;
+    launch.workingDirectory = workingDirectory;
+    launch.environment = systemEnvironment;
+    if (!agent.chat())
+    {
+        launch.problem = QCoreApplication::translate("toAssistantLaunch", "%1 has no chat window in TOra; use the terminal.").arg(agent.name);
+        return launch;
+    }
+    for (const QString &argument : agent.chatArguments)
+        if (!argument.isEmpty())
+            launch.arguments << argument;
+    if (agent.id == "copilot")
+    {
+        if (!allowShell)
+            launch.arguments << "--deny-tool=shell";
+        if (!allowWeb)
+            launch.arguments << "--deny-tool=url";
+    }
+    else if (agent.id == "grok" && !allowWeb)
+        launch.arguments << "--disable-web-search";
+    return launch;
+}
+
+QJsonArray toAssistantLaunch::chatServers(const QString &toraProgram, const QString &socketName)
+{
+    // a server on standard input and output has no "type"; "env" has to be there
+    return QJsonArray { QJsonObject { { "name", "tora" }, { "command", toraProgram },
+                                      { "args", QJsonArray { "--assistant-mcp", socketName } }, { "env", QJsonArray() } } };
 }

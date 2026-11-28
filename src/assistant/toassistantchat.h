@@ -1,0 +1,116 @@
+
+/* BEGIN_COMMON_COPYRIGHT_HEADER
+ *
+ * TOra - An Oracle Toolkit for DBA's and developers
+ *
+ * Shared/mixed copyright is held throughout files in this product
+ *
+ * Portions Copyright (C) 2000-2001 Underscore AB
+ * Portions Copyright (C) 2003-2005 Quest Software, Inc.
+ * Portions Copyright (C) 2004-2013 Numerous Other Contributors
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation;  only version 2 of
+ * the License is valid for this program.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program as the file COPYING.txt; if not, please see
+ * http://www.gnu.org/licenses/old-licenses/gpl-2.0.txt.
+ *
+ *      As a special exception, you have permission to link this program
+ *      with the Oracle Client libraries and distribute executables, as long
+ *      as you follow the requirements of the GNU GPL in regard to all of the
+ *      software in the executable aside from Oracle client libraries.
+ *
+ * All trademarks belong to their respective owners.
+ *
+ * END_COMMON_COPYRIGHT_HEADER */
+
+#pragma once
+
+#include "assistant/toassistantlaunch.h"
+
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonValue>
+#include <QtWidgets/QWidget>
+
+class toAssistantAcp;
+class QHBoxLayout;
+class QLabel;
+class QPlainTextEdit;
+class QProcess;
+class QPushButton;
+
+/** Shows a conversation: what the user said, what the agent answers as it
+ * arrives, the tools it uses. TOra's own interface to whatever draws it,
+ * so that there can be more than one way: today Qt's rich text, which is
+ * everywhere; a view of the system's web engine may follow.
+ */
+class toAssistantChatView : public QWidget
+{
+        Q_OBJECT;
+    public:
+        /** The view of this build */
+        static toAssistantChatView *create(QWidget *parent);
+
+        virtual void addUser(const QString &text) = 0;
+        /** A piece of the agent's answer, in Markdown; added to the answer that is being written */
+        virtual void addAnswer(const QString &chunk) = 0;
+        /** A piece of what the agent thinks */
+        virtual void addThought(const QString &chunk) = 0;
+        /** A tool it uses, or news of one shown before; empty texts leave what is shown */
+        virtual void setTool(const QString &id, const QString &title, const QString &status) = 0;
+        /** A line of TOra's own: the turn was stopped, the agent has ended */
+        virtual void addNote(const QString &text) = 0;
+        /** The answer being written is complete */
+        virtual void endAnswer() = 0;
+
+    protected:
+        explicit toAssistantChatView(QWidget *parent) : QWidget(parent) {}
+};
+
+/** The chat window of the assistant dock: an agent program that speaks the
+ * Agent Client Protocol, started here, with a view of the conversation and
+ * a field for the user to type in. What the user types is what the agent
+ * is sent; TOra adds nothing to it.
+ */
+class toAssistantChat : public QWidget
+{
+        Q_OBJECT;
+    public:
+        toAssistantChat(const QString &agentName, QWidget *parent);
+        ~toAssistantChat();
+
+        /** Start the agent and open a session with these MCP servers */
+        void start(const toAssistantLaunch &launch, const QJsonArray &mcpServers);
+
+    signals:
+        /** The agent's program has ended */
+        void finished();
+
+    protected:
+        bool eventFilter(QObject *watched, QEvent *event) override;
+
+    private:
+        void send();
+        void setBusy(bool busy);
+        void clearPermission();
+
+        QString m_agentName;
+        toAssistantChatView *m_view;
+        QPlainTextEdit *m_input;
+        QPushButton *m_send, *m_stop;
+        QWidget *m_permission;
+        QLabel *m_permissionText;
+        QHBoxLayout *m_permissionButtons;
+        QProcess *m_process;
+        toAssistantAcp *m_acp;
+        QByteArray m_pending; // of the agent's output, up to the last whole line
+        QString m_errors;     // what it wrote to standard error, for when it ends early
+};

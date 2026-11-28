@@ -7,6 +7,8 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QJsonArray>
+#include <QtCore/QFile>
+#include <QtCore/QTemporaryDir>
 
 #include <iostream>
 
@@ -67,6 +69,88 @@ int main(int argc, char **argv)
     check(!toAssistantLaunch::loggedIn("", why), "no answer counts as not logged in");
     check(!toAssistantLaunch::loggedIn("{\"loggedIn\":true,\"authMethod\":\"api_key\"}", why) && why.contains("API"), "an API key is not a login: " + why);
     check(toAssistantLaunch::installUrl().startsWith("https://"), "there is a place to read how to install");
+
+    // the other agents: each is told where TOra's tools are in its own way
+    {
+        QTemporaryDir project;
+        const QString folder = project.path();
+        const auto start = [&](const char *id, bool web, bool shell)
+        {
+            return toAssistantLaunch::terminal(toAssistantAgent::find(id), QString("/usr/bin/") + id, "/opt/tora/bin/tora", "SOCK", "/tmp/mcp.json",
+                                               { "get_context" }, web, shell, folder, system);
+        };
+        const auto read = [&](const char *name)
+        {
+            QFile file(folder + "/" + name);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        QStringList ids;
+        for (const toAssistantAgent &agent : toAssistantAgent::all())
+            ids << agent.id;
+        check(ids == (QStringList { "claude", "codex", "copilot", "gemini", "agy", "grok", "custom" }), "the agents: " + ids.join(' '));
+        check(!toAssistantAgent::find("claude").chat(), "Claude Code has no chat window: it is not to be driven by a program");
+        check(toAssistantAgent::find("copilot").chat() && toAssistantAgent::find("gemini").chat() && toAssistantAgent::find("grok").chat()
+              && !toAssistantAgent::find("codex").chat(), "which agents speak the Agent Client Protocol themselves");
+        check(start("claude", false, false).arguments.contains("--mcp-config"), "Claude Code through this door is started as before");
+
+        toAssistantLaunch codex = start("codex", false, false);
+        check(codex.problem.isEmpty() && codex.arguments.contains("mcp_servers.tora.command=\"/opt/tora/bin/tora\"")
+              && codex.arguments.contains("mcp_servers.tora.args=[\"--assistant-mcp\",\"SOCK\"]") && codex.arguments.contains("web_search=\"disabled\""),
+              "codex: " + codex.arguments.join(' '));
+        check(environment.contains("API_KEY") == false && codex.environment.join(' ').contains("ANTHROPIC_API_KEY"),
+              "another agent keeps the environment it was given: what it bills is its own affair");
+
+        toAssistantLaunch copilot = start("copilot", true, false);
+        const QJsonObject given = QJsonDocument::fromJson(copilot.arguments.value(copilot.arguments.indexOf("--additional-mcp-config") + 1).toUtf8()).object()
+                                  .value("mcpServers").toObject().value("tora").toObject();
+        check(given.value("command").toString() == "/opt/tora/bin/tora" && given.value("type").toString() == "local"
+              && copilot.arguments.contains("--deny-tool=shell") && !copilot.arguments.contains("--deny-tool=url"), "copilot: " + copilot.arguments.join(' '));
+
+        // gemini: a settings file in the folder, the user's own entries kept
+        QDir(folder).mkpath(".gemini");
+        QFile mine(folder + "/.gemini/settings.json");
+        mine.open(QIODevice::WriteOnly);
+        mine.write("{\"theme\":\"dark\",\"mcpServers\":{\"other\":{\"command\":\"x\"}},\"tools\":{\"exclude\":[\"my_tool\",\"web_fetch\"]}}");
+        mine.close();
+        check(start("gemini", false, false).problem.isEmpty(), "gemini: the file is written");
+        QJsonObject settings = QJsonDocument::fromJson(read(".gemini/settings.json")).object();
+        check(settings.value("theme").toString() == "dark" && settings.value("mcpServers").toObject().contains("other")
+              && settings.value("mcpServers").toObject().value("tora").toObject().value("args").toArray().at(1).toString() == "SOCK"
+              && settings.value("tools").toObject().value("exclude").toArray() == (QJsonArray { "my_tool", "run_shell_command", "web_fetch", "google_web_search" }),
+              "gemini: TOra's server is added, the rest is kept: " + QString::fromUtf8(read(".gemini/settings.json")).simplified());
+        start("gemini", true, true);
+        settings = QJsonDocument::fromJson(read(".gemini/settings.json")).object();
+        check(settings.value("tools").toObject().value("exclude").toArray() == QJsonArray { "my_tool" }, "gemini: with web and shell allowed only the user's own exclusion is left");
+        mine.open(QIODevice::WriteOnly | QIODevice::Truncate);
+        mine.write("this is not JSON");
+        mine.close();
+        check(!start("gemini", false, false).problem.isEmpty() && read(".gemini/settings.json") == "this is not JSON", "gemini: a file that is not understood is left alone, and said");
+
+        check(start("agy", false, false).problem.isEmpty()
+              && QJsonDocument::fromJson(read(".agents/mcp_config.json")).object().value("mcpServers").toObject().value("tora").toObject().value("command").toString() == "/opt/tora/bin/tora",
+              "agy: its file in the folder");
+
+        QDir(folder).mkpath(".grok");
+        QFile toml(folder + "/.grok/config.toml");
+        toml.open(QIODevice::WriteOnly);
+        toml.write("model = \"grok\"\n");
+        toml.close();
+        toAssistantLaunch grok = start("grok", false, false);
+        check(grok.problem.isEmpty() && grok.arguments == QStringList { "--disable-web-search" } && read(".grok/config.toml").startsWith("model = \"grok\"")
+              && read(".grok/config.toml").contains("[mcp_servers.tora]\ncommand = \"/opt/tora/bin/tora\"\nargs = [\"--assistant-mcp\", \"SOCK\"]"),
+              "grok: its part of the file, the rest kept: " + QString::fromUtf8(read(".grok/config.toml")).simplified());
+        toAssistantLaunch::terminal(toAssistantAgent::find("grok"), "/usr/bin/grok", "/opt/tora/bin/tora", "SOCK2", "/tmp/mcp.json", {}, true, false, folder, system);
+        check(read(".grok/config.toml").count("[mcp_servers.tora]") == 1 && read(".grok/config.toml").contains("SOCK2") && !read(".grok/config.toml").contains("\"SOCK\""),
+              "grok: started again, TOra's part is replaced, not added twice");
+
+        const toAssistantLaunch chat = toAssistantLaunch::chat(toAssistantAgent::find("copilot"), "/usr/bin/copilot", false, false, folder, system);
+        check(chat.problem.isEmpty() && chat.arguments == (QStringList { "--acp", "--deny-tool=shell", "--deny-tool=url" }), "copilot for the chat window: " + chat.arguments.join(' '));
+        check(toAssistantLaunch::chat(toAssistantAgent::find("grok"), "/usr/bin/grok", true, false, folder, system).arguments == (QStringList { "agent", "stdio" }), "grok for the chat window");
+        check(!toAssistantLaunch::chat(toAssistantAgent::find("claude"), "/usr/bin/claude", false, false, folder, system).problem.isEmpty(), "no chat window for Claude Code");
+        const QJsonObject server = toAssistantLaunch::chatServers("/opt/tora/bin/tora", "SOCK").at(0).toObject();
+        check(server.value("name").toString() == "tora" && server.value("command").toString() == "/opt/tora/bin/tora" && !server.contains("type")
+              && server.value("env").isArray() && server.value("args").toArray().size() == 2, "the tools as the protocol's session/new takes them");
+    }
 
     if (failures)
         std::cout << failures << " check(s) failed\n";

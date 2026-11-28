@@ -35,8 +35,42 @@
 #pragma once
 
 #include <QtCore/QByteArray>
+#include <QtCore/QJsonArray>
+#include <QtCore/QList>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
+
+/** An agent program the assistant dock can run: one the user has installed
+ * and logged in to themselves. TOra knows how each is started and how it
+ * is told where TOra's tools are; nothing else about them.
+ *
+ * What is known of the agents other than Claude Code is from their
+ * documentation: none of them has been run with TOra yet.
+ */
+struct toAssistantAgent
+{
+    QString id;   // for the settings: "claude", "codex", ...
+    QString name; // for the user
+    /** The names its program goes by */
+    QStringList programs;
+    /** How it is started to speak the Agent Client Protocol, for the chat
+     * window; empty if it does not, or may not be driven that way */
+    QStringList chatArguments;
+    QString installUrl;
+    /** What the user should know before choosing it; may be empty */
+    QString note;
+
+    bool chat() const
+    {
+        return !chatArguments.isEmpty();
+    }
+    /** Where its program is on this machine; empty if it is not installed */
+    QString program() const;
+
+    /** Those TOra knows, and one the user describes themselves ("custom") */
+    static QList<toAssistantAgent> all();
+    static toAssistantAgent find(const QString &id);
+};
 
 /** How the user's own Claude Code is started in the assistant dock.
  *
@@ -52,6 +86,27 @@ struct toAssistantLaunch
     /** The whole environment, as NAME=value */
     QStringList environment;
     QString workingDirectory;
+
+    /** Why it cannot be started, for the user; empty if it can */
+    QString problem;
+
+    /** How an agent is started in the terminal, for the user to type
+     * into, with TOra's tools. Some agents read where the tools are from a
+     * file in the folder they work in; that file is written here, only
+     * the entry "tora" in it, and what else it holds is kept.
+     * @param program from toAssistantAgent::program()
+     * @param mcpConfigFile a file of the session holding mcpConfig(), for agents that take one */
+    static toAssistantLaunch terminal(const toAssistantAgent &agent, const QString &program, const QString &toraProgram,
+                                      const QString &socketName, const QString &mcpConfigFile, const QStringList &readingTools,
+                                      bool allowWeb, bool allowShell, const QString &workingDirectory,
+                                      const QStringList &systemEnvironment);
+    /** How an agent is started for the chat window: it speaks the Agent
+     * Client Protocol on its standard input and output. The tools go to it
+     * in the protocol (chatServers), not on the command line. */
+    static toAssistantLaunch chat(const toAssistantAgent &agent, const QString &program, bool allowWeb, bool allowShell,
+                                  const QString &workingDirectory, const QStringList &systemEnvironment);
+    /** TOra's tools as the protocol's session/new takes them */
+    static QJsonArray chatServers(const QString &toraProgram, const QString &socketName);
 
     /** The claude program on this machine; empty if there is none */
     static QString findClaude();

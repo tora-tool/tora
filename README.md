@@ -210,8 +210,12 @@ Planned:
   editor, compiles it, reads the errors and fixes them, and runs scripts.
   Whether it asks you first is the agent's own setting; on a connection
   you mark as production TOra shows you every change. It never commits.
-  Only Claude Code is wired up so far, and most of this is new and
-  untried.
+  The dock has a chooser for the agent: Claude Code, Codex, GitHub Copilot
+  CLI, Gemini CLI, Antigravity CLI, Grok, or a command of your own. Agents
+  that speak the Agent Client Protocol can be shown in a chat window in
+  place of the terminal; Claude Code runs in the terminal only. Only
+  Claude Code has been run with TOra so far: the others are set up from
+  their documentation.
 - **The PL/SQL debugger.** TOra 2 had one (breakpoints, stepping, stack,
   watches); it was left out of TOra 3 and its code is in `obsolete/debug`.
   It is to be ported to the current code.

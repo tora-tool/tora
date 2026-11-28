@@ -55,6 +55,8 @@ set(TORA_HEADERS
   connection/toqpsqlsetting.h
   core/tobackground.h
   core/tocache.h
+  assistant/toassistantacp.h
+  assistant/toassistantchat.h
   assistant/toassistantlaunch.h
   assistant/toassistantmcp.h
   assistant/toassistantsession.h
@@ -277,6 +279,8 @@ set(TORA_SOURCES
   core/persistenttrie.cpp
   core/tobackground.cpp
   core/tocache.cpp
+  assistant/toassistantacp.cpp
+  assistant/toassistantchat.cpp
   assistant/toassistantlaunch.cpp
   assistant/toassistantmcp.cpp
   assistant/toassistantsession.cpp

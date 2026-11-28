@@ -253,6 +253,14 @@ target_link_libraries(assistantlaunchtest PRIVATE Qt6::Core)
 set_target_properties(assistantlaunchtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME assistantlaunch COMMAND assistantlaunchtest)
 
+# TOra's side of the Agent Client Protocol, against a stand-in for the agent.
+qt_wrap_cpp(_acp_moc ${PROJECT_SOURCE_DIR}/src/assistant/toassistantacp.h)
+add_executable(assistantacptest assistantacptest.cpp ${_acp_moc} ${PROJECT_SOURCE_DIR}/src/assistant/toassistantacp.cpp)
+target_include_directories(assistantacptest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(assistantacptest PRIVATE Qt6::Core)
+set_target_properties(assistantacptest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME assistantacp COMMAND assistantacptest)
+
 # Graphviz output: every <name>.xdot under dot is read as the QueryModel panel
 # reads what the layout program wrote, and the graph built from it compared
 # with <name>.dump. The <name>.txt files hold drawing operations, number lists

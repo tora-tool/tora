@@ -1,0 +1,417 @@
+
+/* BEGIN_COMMON_COPYRIGHT_HEADER
+ *
+ * TOra - An Oracle Toolkit for DBA's and developers
+ *
+ * Shared/mixed copyright is held throughout files in this product
+ *
+ * Portions Copyright (C) 2000-2001 Underscore AB
+ * Portions Copyright (C) 2003-2005 Quest Software, Inc.
+ * Portions Copyright (C) 2004-2013 Numerous Other Contributors
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation;  only version 2 of
+ * the License is valid for this program.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program as the file COPYING.txt; if not, please see
+ * http://www.gnu.org/licenses/old-licenses/gpl-2.0.txt.
+ *
+ *      As a special exception, you have permission to link this program
+ *      with the Oracle Client libraries and distribute executables, as long
+ *      as you follow the requirements of the GNU GPL in regard to all of the
+ *      software in the executable aside from Oracle client libraries.
+ *
+ * All trademarks belong to their respective owners.
+ *
+ * END_COMMON_COPYRIGHT_HEADER */
+
+#include "assistant/toassistantchat.h"
+
+#include "assistant/toassistantacp.h"
+
+#include <QtCore/QJsonObject>
+#include <QtCore/QProcess>
+#include <QtCore/QTimer>
+#include <QtGui/QKeyEvent>
+#include <QtGui/QTextDocument>
+#include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QLabel>
+#include <QtWidgets/QPlainTextEdit>
+#include <QtWidgets/QPushButton>
+#include <QtWidgets/QScrollBar>
+#include <QtWidgets/QTextBrowser>
+#include <QtWidgets/QVBoxLayout>
+
+namespace
+{
+    // The conversation as rich text: each piece is kept as it came, and the
+    // whole is laid out anew when something was added - at most some ten
+    // times a second, however fast the pieces of an answer arrive.
+    class RichTextView : public toAssistantChatView
+    {
+        public:
+            explicit RichTextView(QWidget *parent)
+                : toAssistantChatView(parent)
+                , m_browser(new QTextBrowser(this))
+            {
+                QVBoxLayout *layout = new QVBoxLayout(this);
+                layout->setContentsMargins(0, 0, 0, 0);
+                layout->addWidget(m_browser);
+                m_browser->setOpenExternalLinks(true);
+                m_timer.setSingleShot(true);
+                m_timer.setInterval(80);
+                connect(&m_timer, &QTimer::timeout, this, [this]() { render(); });
+            }
+
+            void addUser(const QString &text) override
+            {
+                endAnswer();
+                m_entries << Entry { User, QString(), text, QString() };
+                changed();
+            }
+            void addAnswer(const QString &chunk) override
+            {
+                if (m_entries.isEmpty() || m_entries.last().kind != Answer || m_entries.last().closed)
+                    m_entries << Entry { Answer, QString(), QString(), QString() };
+                m_entries.last().text += chunk;
+                changed();
+            }
+            void addThought(const QString &chunk) override
+            {
+                if (m_entries.isEmpty() || m_entries.last().kind != Thought)
+                    m_entries << Entry { Thought, QString(), QString(), QString() };
+                m_entries.last().text += chunk;
+                changed();
+            }
+            void setTool(const QString &id, const QString &title, const QString &status) override
+            {
+                for (Entry &entry : m_entries)
+                    if (entry.kind == Tool && entry.id == id)
+                    {
+                        if (!title.isEmpty())
+                            entry.text = title;
+                        if (!status.isEmpty())
+                            entry.status = status;
+                        changed();
+                        return;
+                    }
+                // a tool divides what was said before it from what is said after
+                endAnswer();
+                m_entries << Entry { Tool, id, title, status };
+                changed();
+            }
+            void addNote(const QString &text) override
+            {
+                endAnswer();
+                m_entries << Entry { Note, QString(), text, QString() };
+                changed();
+            }
+            void endAnswer() override
+            {
+                if (!m_entries.isEmpty() && m_entries.last().kind == Answer)
+                    m_entries.last().closed = true;
+            }
+
+        private:
+            enum Kind { User, Answer, Thought, Tool, Note };
+            struct Entry
+            {
+                Kind kind;
+                QString id, text, status;
+                bool closed = false;
+            };
+
+            void changed()
+            {
+                if (!m_timer.isActive())
+                    m_timer.start();
+            }
+
+            // Markdown to the HTML of Qt's rich text
+            static QString markdown(const QString &text)
+            {
+                QTextDocument document;
+                document.setMarkdown(text);
+                QString html = document.toHtml();
+                const qsizetype from = html.indexOf("<body"), to = html.lastIndexOf("</body>");
+                if (from < 0 || to < 0)
+                    return text.toHtmlEscaped();
+                return html.mid(html.indexOf('>', from) + 1, to - html.indexOf('>', from) - 1);
+            }
+
+            void render()
+            {
+                QScrollBar *bar = m_browser->verticalScrollBar();
+                // follow the answer as it grows, unless the user has scrolled up to read
+                const bool atEnd = bar->value() >= bar->maximum() - 4;
+                const int was = bar->value();
+                const QPalette colors = palette();
+                // less than the text, but to be read: two parts text, one part ground
+                const QColor text = colors.color(QPalette::Text), ground = colors.color(QPalette::Base);
+                const QString dim = QColor((2 * text.red() + ground.red()) / 3, (2 * text.green() + ground.green()) / 3,
+                                           (2 * text.blue() + ground.blue()) / 3).name();
+                const QString band = colors.color(QPalette::AlternateBase).name();
+                // code stands out from prose
+                m_browser->document()->setDefaultStyleSheet(QString("pre { background-color: %1; margin: 6px 0px; } code { background-color: %1; }").arg(band));
+                QString html;
+                for (const Entry &entry : std::as_const(m_entries))
+                {
+                    switch (entry.kind)
+                    {
+                        case User:
+                            html += QString("<table width=\"100%\" cellpadding=\"6\"><tr><td bgcolor=\"%1\"><b>%2</b></td></tr></table>")
+                                    .arg(band, entry.text.toHtmlEscaped().replace('\n', "<br>"));
+                            break;
+                        case Answer:
+                            html += markdown(entry.text);
+                            break;
+                        case Thought:
+                            html += QString("<p style=\"color:%1\"><i>%2</i></p>").arg(dim, entry.text.toHtmlEscaped().replace('\n', "<br>"));
+                            break;
+                        case Tool:
+                            html += QString("<p style=\"color:%1\">&#9881; %2%3</p>")
+                                    .arg(dim, entry.text.toHtmlEscaped(),
+                                         entry.status.isEmpty() || entry.status == "completed" ? QString() : " - " + entry.status.toHtmlEscaped());
+                            break;
+                        case Note:
+                            html += QString("<p style=\"color:%1\">%2</p>").arg(dim, entry.text.toHtmlEscaped());
+                            break;
+                    }
+                }
+                m_browser->setHtml(html);
+                bar->setValue(atEnd ? bar->maximum() : was);
+            }
+
+            QTextBrowser *m_browser;
+            QList<Entry> m_entries;
+            QTimer m_timer;
+    };
+}
+
+toAssistantChatView *toAssistantChatView::create(QWidget *parent)
+{
+    return new RichTextView(parent);
+}
+
+toAssistantChat::toAssistantChat(const QString &agentName, QWidget *parent)
+    : QWidget(parent)
+    , m_agentName(agentName)
+    , m_view(toAssistantChatView::create(this))
+    , m_input(new QPlainTextEdit(this))
+    , m_send(new QPushButton(tr("Send"), this))
+    , m_stop(new QPushButton(tr("Stop"), this))
+    , m_permission(new QWidget(this))
+    , m_permissionText(new QLabel(m_permission))
+    , m_permissionButtons(new QHBoxLayout)
+    , m_process(new QProcess(this))
+    , m_acp(new toAssistantAcp(this))
+{
+    QVBoxLayout *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(m_view, 1);
+
+    // where the agent asks to be allowed something
+    QVBoxLayout *permission = new QVBoxLayout(m_permission);
+    permission->setContentsMargins(6, 6, 6, 6);
+    m_permissionText->setWordWrap(true);
+    permission->addWidget(m_permissionText);
+    permission->addLayout(m_permissionButtons);
+    m_permission->setAutoFillBackground(true);
+    m_permission->setBackgroundRole(QPalette::AlternateBase);
+    m_permission->hide();
+    layout->addWidget(m_permission);
+
+    QHBoxLayout *bottom = new QHBoxLayout;
+    m_input->setPlaceholderText(tr("Ask %1. Enter sends, Shift+Enter starts a new line.").arg(agentName));
+    m_input->setMaximumHeight(90);
+    m_input->installEventFilter(this);
+    bottom->addWidget(m_input, 1);
+    QVBoxLayout *buttons = new QVBoxLayout;
+    buttons->addWidget(m_send);
+    buttons->addWidget(m_stop);
+    buttons->addStretch();
+    bottom->addLayout(buttons);
+    layout->addLayout(bottom);
+    setFocusProxy(m_input);
+    m_send->setEnabled(false);
+    m_stop->setEnabled(false);
+
+    connect(m_send, &QPushButton::clicked, this, &toAssistantChat::send);
+    connect(m_stop, &QPushButton::clicked, this, [this]()
+    {
+        clearPermission();
+        m_acp->cancel();
+    });
+
+    // the agent's lines in, TOra's lines out
+    m_acp->setSender([this](const QByteArray &line)
+    {
+        m_process->write(line + '\n');
+    });
+    connect(m_process, &QProcess::readyReadStandardOutput, this, [this]()
+    {
+        m_pending += m_process->readAllStandardOutput();
+        qsizetype end;
+        while ((end = m_pending.indexOf('\n')) >= 0)
+        {
+            const QByteArray line = m_pending.left(end).trimmed();
+            m_pending.remove(0, end + 1);
+            if (!line.isEmpty())
+                m_acp->receive(line);
+        }
+    });
+    connect(m_process, &QProcess::readyReadStandardError, this, [this]()
+    {
+        // its log; the end of it is shown if the program ends
+        m_errors = (m_errors + QString::fromUtf8(m_process->readAllStandardError())).right(2000);
+    });
+    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error)
+    {
+        if (error == QProcess::FailedToStart)
+        {
+            m_view->addNote(tr("%1 could not be started: %2").arg(m_agentName, m_process->errorString()));
+            emit finished();
+        }
+    });
+    connect(m_process, &QProcess::finished, this, [this]()
+    {
+        setBusy(false);
+        m_send->setEnabled(false);
+        clearPermission();
+        m_view->addNote(tr("%1 has ended.").arg(m_agentName) + (m_errors.trimmed().isEmpty() ? QString() : "\n" + m_errors.trimmed().right(600)));
+        emit finished();
+    });
+
+    connect(m_acp, &toAssistantAcp::started, this, [this](const QString &agent)
+    {
+        m_view->addNote(tr("Connected to %1, with TOra's tools.").arg(agent.isEmpty() ? m_agentName : agent));
+        m_send->setEnabled(true);
+        m_input->setFocus();
+    });
+    connect(m_acp, &toAssistantAcp::said, m_view, &toAssistantChatView::addAnswer);
+    connect(m_acp, &toAssistantAcp::thought, m_view, &toAssistantChatView::addThought);
+    connect(m_acp, &toAssistantAcp::toolChanged, this, [this](const QString &id, const QString &title, const QString &, const QString &status)
+    {
+        m_view->setTool(id, title, status);
+    });
+    connect(m_acp, &toAssistantAcp::turnEnded, this, [this](const QString &reason)
+    {
+        m_view->endAnswer();
+        clearPermission();
+        if (reason == "cancelled")
+            m_view->addNote(tr("Stopped."));
+        else if (reason == "max_tokens" || reason == "max_turn_requests")
+            m_view->addNote(tr("The agent reached its limit for one turn. Ask it to go on."));
+        else if (reason == "refusal")
+            m_view->addNote(tr("The agent declined."));
+        setBusy(false);
+    });
+    connect(m_acp, &toAssistantAcp::failed, this, [this](const QString &why)
+    {
+        m_view->addNote(tr("The agent reports an error: %1").arg(why));
+    });
+    connect(m_acp, &toAssistantAcp::loginNeeded, this, [this](const QString &how)
+    {
+        m_view->addNote(tr("%1 wants you to log in first%2. Start it in the terminal once, log in there, and come back.")
+                        .arg(m_agentName, how.isEmpty() ? QString() : " (" + how + ")"));
+    });
+    connect(m_acp, &toAssistantAcp::permissionAsked, this, [this](const QJsonValue &request, const QString &title, const QJsonArray &options)
+    {
+        clearPermission();
+        m_permissionText->setText(tr("%1 asks whether it may: <b>%2</b>").arg(m_agentName.toHtmlEscaped(), title.toHtmlEscaped()));
+        for (const QJsonValue &value : options)
+        {
+            const QJsonObject option = value.toObject();
+            QPushButton *button = new QPushButton(option.value("name").toString(), m_permission);
+            const QString id = option.value("optionId").toString();
+            connect(button, &QPushButton::clicked, this, [this, request, id]()
+            {
+                m_acp->answerPermission(request, id);
+                clearPermission();
+            });
+            m_permissionButtons->addWidget(button);
+        }
+        m_permissionButtons->addStretch();
+        m_permission->show();
+    });
+}
+
+toAssistantChat::~toAssistantChat()
+{
+    // without the signals: this is the end of the widget, not of a conversation to report
+    disconnect(m_process, nullptr, this, nullptr);
+    if (m_process->state() != QProcess::NotRunning)
+    {
+        m_process->closeWriteChannel(); // the protocol's way to end: its input closes
+        if (!m_process->waitForFinished(1500))
+        {
+            m_process->kill();
+            m_process->waitForFinished(1500);
+        }
+    }
+}
+
+void toAssistantChat::start(const toAssistantLaunch &launch, const QJsonArray &mcpServers)
+{
+    QProcessEnvironment environment;
+    for (const QString &entry : launch.environment)
+        environment.insert(entry.section('=', 0, 0), entry.section('=', 1));
+    m_process->setProcessEnvironment(environment);
+    m_process->setWorkingDirectory(launch.workingDirectory);
+    m_view->addNote(tr("Starting %1 ...").arg(m_agentName));
+    const QString folder = launch.workingDirectory;
+    connect(m_process, &QProcess::started, this, [this, folder, mcpServers]()
+    {
+        m_acp->start(folder, mcpServers);
+    });
+    m_process->start(launch.program, launch.arguments);
+}
+
+void toAssistantChat::send()
+{
+    const QString text = m_input->toPlainText().trimmed();
+    if (text.isEmpty() || !m_acp->ready() || m_acp->busy())
+        return;
+    m_input->clear();
+    m_view->addUser(text);
+    setBusy(true);
+    // exactly what was typed
+    m_acp->prompt(text);
+}
+
+void toAssistantChat::setBusy(bool busy)
+{
+    m_send->setEnabled(!busy && m_acp->ready());
+    m_stop->setEnabled(busy);
+}
+
+void toAssistantChat::clearPermission()
+{
+    while (QLayoutItem *item = m_permissionButtons->takeAt(0))
+    {
+        delete item->widget();
+        delete item;
+    }
+    m_permission->hide();
+}
+
+bool toAssistantChat::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_input && event->type() == QEvent::KeyPress)
+    {
+        QKeyEvent *key = static_cast<QKeyEvent*>(event);
+        if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) && !(key->modifiers() & Qt::ShiftModifier))
+        {
+            send();
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}

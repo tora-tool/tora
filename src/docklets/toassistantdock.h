@@ -41,7 +41,10 @@
 
 #include <memory>
 
+class toAssistantChat;
 class toAssistantSession;
+struct toAssistantAgent;
+class QComboBox;
 class toConnection;
 class toTerminal;
 class QLabel;
@@ -49,14 +52,16 @@ class QProcess;
 class QPushButton;
 class QStackedWidget;
 
-/** The assistant dock: the user's own Claude Code, the interactive program,
- * in a terminal beside the editor, started with TOra's tools.
+/** The assistant dock: an agent program of the user's own - Claude Code,
+ * or another that TOra knows how to start, or one the user describes -
+ * beside the editor, with TOra's tools for the current connection.
  *
- * TOra types nothing into it and sends it no prompt: the user does. What
- * TOra adds is the tools (an MCP server on the current connection) and the
- * list of Claude Code's own tools that are off. Where this build has no
- * terminal widget (Windows) the dock opens Claude Code in a terminal
- * window of the system, set up the same way.
+ * In the terminal the agent runs as it does anywhere: the user types, and
+ * TOra sends it nothing. In the chat window, for agents that speak the
+ * Agent Client Protocol, TOra shows the conversation and passes on what
+ * the user types, and nothing else. Claude Code has no chat window, as it
+ * is not to be driven by a program. Where this build has no terminal
+ * widget (Windows) the agent is opened in a terminal window of the system.
  */
 class toAssistantDock : public toDocklet
 {
@@ -76,15 +81,22 @@ class toAssistantDock : public toDocklet
         void stop();
         void editPermissions();
         void chooseFolder();
+        void agentChosen();
+        void setupCustom();
 
     private:
         void say(const QString &html, const QString &button);
         void writeBriefing();
-        void launch(toConnection &connection, const QString &claude);
+        void launch(toConnection &connection, const toAssistantAgent &agent, const QString &program);
+        void welcome();
+        QString startText() const;
+        bool wantsChat() const;
 
         QStackedWidget *m_pages;
         QLabel *m_message, *m_connectionLabel, *m_activity;
-        QPushButton *m_start, *m_restart, *m_dock, *m_dark, *m_rights, *m_folder, *m_undo;
+        QPushButton *m_start, *m_restart, *m_dock, *m_dark, *m_rights, *m_folder, *m_undo, *m_setup;
+        QComboBox *m_agent, *m_mode;
+        toAssistantChat *m_chat = nullptr;
         QWidget *m_terminalPage;
         toTerminal *m_terminal = nullptr;
         // the next start goes ahead though nobody is logged in: Claude Code asks for the login itself

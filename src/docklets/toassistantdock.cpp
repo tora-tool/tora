@@ -34,6 +34,7 @@
 
 #include "docklets/toassistantdock.h"
 
+#include "assistant/toassistantchat.h"
 #include "assistant/toassistantlaunch.h"
 #include "assistant/toassistantsession.h"
 #include "core/toconfiguration.h"
@@ -53,6 +54,8 @@
 #include <QtCore/QStandardPaths>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QFileDialog>
+#include <QtWidgets/QFormLayout>
+#include <QtWidgets/QLineEdit>
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QDialogButtonBox>
 #include <QtWidgets/QHBoxLayout>
@@ -73,11 +76,30 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     QVBoxLayout *layout = new QVBoxLayout(body);
     layout->setContentsMargins(4, 4, 4, 4);
 
+    // which agent, and how it is shown
+    QHBoxLayout *chooser = new QHBoxLayout;
+    m_agent = new QComboBox(body);
+    for (const toAssistantAgent &agent : toAssistantAgent::all())
+        m_agent->addItem(agent.id == "custom" || !agent.program().isEmpty() ? agent.name : tr("%1 (not installed)").arg(agent.name), agent.id);
+    m_agent->setCurrentIndex(qMax(0, m_agent->findData(QSettings().value("Assistant/Agent", "claude"))));
+    m_agent->setToolTip(tr("The agent program that runs here. Takes effect when it is next started."));
+    chooser->addWidget(m_agent, 1);
+    m_mode = new QComboBox(body);
+    m_mode->addItem(tr("Terminal"));
+    m_mode->addItem(tr("Chat window"));
+    m_mode->setCurrentIndex(QSettings().value("Assistant/Chat", false).toBool() ? 1 : 0);
+    chooser->addWidget(m_mode);
+    m_setup = new QPushButton(tr("Set up..."), body);
+    m_setup->setToolTip(tr("The command lines of an agent of your own"));
+    chooser->addWidget(m_setup);
+    layout->addLayout(chooser);
+    connect(m_setup, &QPushButton::clicked, this, &toAssistantDock::setupCustom);
+
     QHBoxLayout *top = new QHBoxLayout;
     m_connectionLabel = new QLabel(body);
     top->addWidget(m_connectionLabel, 1);
     m_restart = new QPushButton(tr("Restart"), body);
-    m_restart->setToolTip(tr("End Claude Code and start it again, for the connection that is current now"));
+    m_restart->setToolTip(tr("End the agent and start it again, for the connection and the choices that are current now"));
     m_restart->hide();
     top->addWidget(m_restart);
     m_rights = new QPushButton(tr("Connection type..."), body);
@@ -107,7 +129,7 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     m_dark = new QPushButton(tr("Dark"), body);
     m_dark->setCheckable(true);
     m_dark->setChecked(QSettings().value("Assistant/DarkTerminal", true).toBool());
-    m_dark->setToolTip(tr("A dark terminal. Switch it off if your Claude Code is set to a light theme (/theme)."));
+    m_dark->setToolTip(tr("A dark terminal: agents choose their colors for one. Switch it off if yours is set to a light theme (in Claude Code: /theme)."));
     top->addWidget(m_dark);
     connect(m_dark, &QPushButton::toggled, this, [this](bool dark)
     {
@@ -167,11 +189,14 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     connect(m_start, &QPushButton::clicked, this, &toAssistantDock::start);
     connect(m_restart, &QPushButton::clicked, this, &toAssistantDock::start);
 
-    say(tr("<p>Your own Claude Code runs here, with TOra's tools for the current connection: it can look up tables, columns, "
-           "keys, procedures and plans, run queries, write code into your editor, compile it and fix what does not compile, "
-           "and run scripts. What its queries return goes to the service the assistant runs on.</p>"
-           "<p>You type; TOra sends it nothing. It runs under your own login to Claude Code. TOra has no API key and asks for none.</p>"),
-        toTerminal::available() ? tr("Start Claude Code") : tr("Open Claude Code in Windows Terminal"));
+    connect(m_agent, &QComboBox::currentIndexChanged, this, &toAssistantDock::agentChosen);
+    connect(m_mode, &QComboBox::currentIndexChanged, this, [this](int index)
+    {
+        QSettings().setValue("Assistant/Chat", index == 1);
+        if (!m_session)
+            welcome();
+    });
+    agentChosen();
 }
 
 toAssistantDock::~toAssistantDock()
@@ -285,6 +310,12 @@ void toAssistantDock::stop()
         m_terminal->deleteLater();
         m_terminal = nullptr;
     }
+    if (m_chat)
+    {
+        disconnect(m_chat, nullptr, this, nullptr);
+        m_chat->deleteLater();
+        m_chat = nullptr;
+    }
     if (m_session)
         m_session->deleteLater();
     m_session.clear();
@@ -294,33 +325,114 @@ void toAssistantDock::stop()
     m_connectionLabel->clear();
 }
 
+// The words on the button that starts the agent
+QString toAssistantDock::startText() const
+{
+    const toAssistantAgent agent = toAssistantAgent::find(m_agent->currentData().toString());
+    if (agent.id == "custom")
+        return wantsChat() ? tr("Start the agent in a chat window") : tr("Start the agent");
+    if (wantsChat())
+        return tr("Start %1 in a chat window").arg(agent.name);
+    return toTerminal::available() ? tr("Start %1").arg(agent.name) : tr("Open %1 in Windows Terminal").arg(agent.name);
+}
+
+bool toAssistantDock::wantsChat() const
+{
+    return m_mode->currentIndex() == 1 && m_mode->isEnabled();
+}
+
+// An agent was chosen: what it can do here, and what is said before it is started
+void toAssistantDock::agentChosen()
+{
+    const toAssistantAgent agent = toAssistantAgent::find(m_agent->currentData().toString());
+    QSettings().setValue("Assistant/Agent", agent.id);
+    // the chat window is for agents that speak the protocol for it
+    m_mode->setEnabled(agent.chat());
+    if (!agent.chat())
+        m_mode->setCurrentIndex(0);
+    m_mode->setToolTip(agent.chat() ? tr("In the terminal the agent runs as it does anywhere. The chat window shows the same conversation as text in TOra.")
+                       : agent.id == "claude" ? tr("Claude Code runs in the terminal only: Anthropic bills it at API rates when a program drives it.")
+                       : tr("This agent has no chat window in TOra."));
+    m_setup->setVisible(agent.id == "custom");
+    if (!m_session)
+        welcome();
+}
+
+void toAssistantDock::welcome()
+{
+    const toAssistantAgent agent = toAssistantAgent::find(m_agent->currentData().toString());
+    say(tr("<p>The agent you choose above runs here, under your own login to it, with TOra's tools for the current connection: "
+           "it looks up tables, columns, keys, procedures and plans, runs queries, writes code into your editor, compiles it and "
+           "fixes what does not compile, and runs scripts. What its queries return goes to the service the agent runs on.</p>"
+           "<p>TOra has no API key and asks for none. In the terminal you type and TOra sends the agent nothing; "
+           "in the chat window TOra passes on what you type, and nothing else.</p>")
+        + (agent.note.isEmpty() ? QString() : "<p><i>" + agent.note.toHtmlEscaped() + "</i></p>"),
+        startText());
+}
+
+// The command lines of an agent of the user's own
+void toAssistantDock::setupCustom()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Another agent"));
+    QFormLayout *form = new QFormLayout(&dialog);
+    QLabel *about = new QLabel(tr("An agent program TOra does not know. In its command line, {mcp_config} stands for a JSON file that names "
+                                  "TOra's MCP server (the form Claude Code and others read), {tora} for the program that is the server "
+                                  "and {socket} for its argument after --assistant-mcp."), &dialog);
+    about->setWordWrap(true);
+    form->addRow(about);
+    QLineEdit *terminal = new QLineEdit(QSettings().value("Assistant/CustomCommand").toString(), &dialog);
+    terminal->setPlaceholderText("myagent --mcp-config {mcp_config}");
+    form->addRow(tr("In the terminal:"), terminal);
+    QLineEdit *chat = new QLineEdit(QSettings().value("Assistant/CustomChatCommand").toString(), &dialog);
+    chat->setPlaceholderText("myagent --acp");
+    chat->setToolTip(tr("How it is started to speak the Agent Client Protocol on its standard input and output. Empty if it does not."));
+    form->addRow(tr("For the chat window:"), chat);
+    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form->addRow(buttons);
+    dialog.resize(560, dialog.sizeHint().height());
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    QSettings().setValue("Assistant/CustomCommand", terminal->text().trimmed());
+    QSettings().setValue("Assistant/CustomChatCommand", chat->text().trimmed());
+    agentChosen();
+}
+
 void toAssistantDock::start()
 {
     stop();
-    const QString again = toTerminal::available() ? tr("Start Claude Code") : tr("Open Claude Code in Windows Terminal");
+    const toAssistantAgent agent = toAssistantAgent::find(m_agent->currentData().toString());
+    const QString again = startText();
     if (toConnectionRegistrySing::Instance().isEmpty())
     {
         say(tr("<p>Connect to a database first: the tools work on the current connection.</p>"), again);
         return;
     }
     toConnection &connection = toConnectionRegistrySing::Instance().currentConnection();
-    const QString link = QString("<a href=\"%1\">%1</a>").arg(toAssistantLaunch::installUrl());
-    const QString claude = toAssistantLaunch::findClaude();
-    if (claude.isEmpty())
+    const QString program = agent.program();
+    if (program.isEmpty())
     {
-        say(tr("<p><b>Claude Code is not installed</b>, or not where TOra looks for it (the PATH, <code>~/.local/bin</code>).</p>"
-               "<p>How to install it and log in: %1</p><p>Then come back and try again.</p>").arg(link), tr("Try again"));
+        if (agent.id == "custom")
+            say(tr("<p>No command is set for an agent of your own, or its program is not found. \"Set up...\" above is where it goes.</p>"), tr("Try again"));
+        else
+            say(tr("<p><b>%1 is not installed</b>, or not where TOra looks for it (the PATH, <code>~/.local/bin</code>).</p>"
+                   "<p>How to install it and log in: <a href=\"%2\">%2</a></p><p>Then come back and try again.</p>").arg(agent.name.toHtmlEscaped(), agent.installUrl),
+                tr("Try again"));
         return;
     }
-
-    if (m_loginHere)
+    if (agent.id != "claude" || m_loginHere)
     {
+        // other agents say themselves if a login is missing: in the terminal, or as an answer in the chat
         m_loginHere = false;
-        launch(connection, claude);
+        launch(connection, agent, program);
         return;
     }
 
-    // Is somebody logged in? This asks Claude Code about itself; nothing goes to a model.
+    // Claude Code: is somebody logged in, and with an account? This asks
+    // Claude Code about itself; nothing goes to a model.
+    const QString link = QString("<a href=\"%1\">%1</a>").arg(agent.installUrl);
     say(tr("<p>Checking the login of Claude Code...</p>"), QString());
     QProcess *check = new QProcess(this);
     m_check = check;
@@ -329,7 +441,7 @@ void toAssistantDock::start()
         environment.insert(entry.section('=', 0, 0), entry.section('=', 1));
     check->setProcessEnvironment(environment);
     const QPointer<toConnection> to(&connection);
-    const auto checked = [this, check, to, claude, link, again]()
+    const auto checked = [this, check, to, agent, program, link, again]()
     {
         if (m_check != check)
             return; // started anew meanwhile
@@ -353,7 +465,7 @@ void toAssistantDock::start()
             }
         }
         else
-            launch(*to, claude);
+            launch(*to, agent, program);
     };
     connect(check, &QProcess::finished, this, checked);
     connect(check, &QProcess::errorOccurred, this, [checked](QProcess::ProcessError error)
@@ -361,18 +473,18 @@ void toAssistantDock::start()
         if (error == QProcess::FailedToStart)
             checked();
     });
-    check->start(claude, { "auth", "status", "--json" });
+    check->start(program, { "auth", "status", "--json" });
 }
 
-void toAssistantDock::launch(toConnection &connection, const QString &claude)
+void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &agent, const QString &program)
 {
-    const QString again = toTerminal::available() ? tr("Start Claude Code") : tr("Open Claude Code in Windows Terminal");
+    const QString again = startText();
     m_session = new toAssistantSession(connection, this);
     // gone with its connection
-    connect(&connection, &QObject::destroyed, this, [this]()
+    connect(&connection, &QObject::destroyed, m_session, [this]()
     {
         stop();
-        say(tr("<p>The connection was closed, and Claude Code with it.</p>"), tr("Start Claude Code"));
+        say(tr("<p>The connection was closed, and the agent with it.</p>"), startText());
     });
     if (!m_session->listen())
     {
@@ -390,12 +502,13 @@ void toAssistantDock::launch(toConnection &connection, const QString &claude)
     // Where TOra's tools are, in a file that goes when the session does
     m_files.reset(new QTemporaryDir);
     const QString configFile = m_files->filePath("tora-mcp.json");
+    const QString tora = QCoreApplication::applicationFilePath();
     QFile config(configFile);
     if (!m_files->isValid() || !config.open(QIODevice::WriteOnly)
-            || config.write(toAssistantLaunch::mcpConfig(QCoreApplication::applicationFilePath(), m_session->socketName())) < 0)
+            || config.write(toAssistantLaunch::mcpConfig(tora, m_session->socketName())) < 0)
     {
         stop();
-        say(tr("<p>TOra could not write the file that tells Claude Code where its tools are.</p>"), again);
+        say(tr("<p>TOra could not write the file that tells the agent where its tools are.</p>"), again);
         return;
     }
     config.close();
@@ -406,25 +519,56 @@ void toAssistantDock::launch(toConnection &connection, const QString &claude)
     writeBriefing();
     const bool allowWeb = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantWebBool).toBool();
     const bool allowShell = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantShellBool).toBool();
+    const QString label = tr("%1 on %2").arg(agent.id == "custom" ? tr("Agent") : agent.name, connection.description(false));
+
+    if (wantsChat())
+    {
+        const toAssistantLaunch how = toAssistantLaunch::chat(agent, program, allowWeb, allowShell, directory, QProcess::systemEnvironment());
+        if (!how.problem.isEmpty())
+        {
+            stop();
+            say("<p>" + how.problem.toHtmlEscaped() + "</p>", again);
+            return;
+        }
+        m_chat = new toAssistantChat(agent.name, m_terminalPage);
+        m_terminalPage->layout()->addWidget(m_chat);
+        m_connectionLabel->setText(label);
+        m_pages->setCurrentIndex(1);
+        m_restart->show();
+        m_dark->hide();
+        m_chat->start(how, toAssistantLaunch::chatServers(tora, m_session->socketName()));
+        m_chat->setFocus();
+        return;
+    }
+
     QStringList reading;
     for (const toAssistantTool &tool : toAssistantTools::all())
         if (tool.effect == toAssistantTool::Reads)
             reading << tool.name;
-    const toAssistantLaunch how = toAssistantLaunch::claudeCode(claude, configFile, reading, allowWeb, allowShell, directory, QProcess::systemEnvironment());
-    m_connectionLabel->setText(tr("Claude Code on %1").arg(connection.description(false)));
+    const toAssistantLaunch how = toAssistantLaunch::terminal(agent, program, tora, m_session->socketName(), configFile, reading,
+                                                              allowWeb, allowShell, directory, QProcess::systemEnvironment());
+    if (!how.problem.isEmpty())
+    {
+        stop();
+        say("<p>" + how.problem.toHtmlEscaped() + "</p>", again);
+        return;
+    }
+    m_connectionLabel->setText(label);
 
     if (toTerminal::available())
     {
         m_terminal = toTerminal::create(m_terminalPage);
         m_terminal->setDark(m_dark->isChecked());
         m_terminalPage->layout()->addWidget(m_terminal);
-        connect(m_terminal, &toTerminal::finished, this, [this]()
+        const QString name = agent.name;
+        connect(m_terminal, &toTerminal::finished, this, [this, name]()
         {
             stop();
-            say(tr("<p>Claude Code has ended.</p>"), tr("Start Claude Code"));
+            say(tr("<p>%1 has ended.</p>").arg(name.toHtmlEscaped()), startText());
         });
         m_pages->setCurrentIndex(1);
         m_restart->show();
+        m_dark->show();
         m_terminal->start(how.program, how.arguments, how.environment, how.workingDirectory);
         return;
     }
@@ -440,8 +584,8 @@ void toAssistantDock::launch(toConnection &connection, const QString &claude)
     window.setArguments(QStringList { "-d", QDir::toNativeSeparators(how.workingDirectory), "--", how.program } + how.arguments);
     if (window.startDetached())
     {
-        say(tr("<p>Claude Code is open in a Windows Terminal window, with TOra's tools for %1. "
-               "Keep this dock open while you use it: the tools go with it.</p>").arg(connection.description(false).toHtmlEscaped()),
+        say(tr("<p>%1 is open in a Windows Terminal window, with TOra's tools for %2. "
+               "Keep this dock open while you use it: the tools go with it.</p>").arg(agent.name.toHtmlEscaped(), connection.description(false).toHtmlEscaped()),
             tr("Open another"));
         m_restart->hide();
     }
