@@ -95,7 +95,7 @@ void toAssistantMcp::handle(const QJsonObject &message, std::function<void(const
             { "protocolVersion", version },
             { "capabilities", QJsonObject { { "tools", QJsonObject() } } },
             { "serverInfo", QJsonObject { { "name", "tora" }, { "title", "TOra" }, { "version", "1" } } },
-            { "instructions", toAssistantTools::instructions() },
+            { "instructions", toAssistantTools::briefing() },
         }));
     }
     else if (method == "ping")
@@ -103,12 +103,14 @@ void toAssistantMcp::handle(const QJsonObject &message, std::function<void(const
     else if (method == "tools/list")
     {
         QJsonArray tools;
+        // those that change the database, the editor or a file
+        static const QStringList changing { "execute_statement", "run_script", "compile_object", "write_editor", "open_tab", "save_editor_to_file" };
         for (const toAssistantTool &tool : toAssistantTools::all())
             if (m_enabled.contains(tool.name))
                 tools << QJsonObject { { "name", tool.name }, { "description", tool.description }, { "inputSchema", tool.inputSchema },
                                        // execute_statement changes the database, if the user lets it; write_editor the editor
-                                       { "annotations", QJsonObject { { "readOnlyHint", tool.name != "execute_statement" && tool.name != "write_editor" },
-                                                                      { "destructiveHint", tool.name == "execute_statement" } } } };
+                                       { "annotations", QJsonObject { { "readOnlyHint", !changing.contains(tool.name) },
+                                                                      { "destructiveHint", tool.name == "execute_statement" || tool.name == "run_script" } } } };
         reply(response(id, QJsonObject { { "tools", tools } }));
     }
     else if (method == "tools/call")

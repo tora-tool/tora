@@ -99,6 +99,122 @@ class toAssistantContext
             QStringList columns;
         };
 
+        /** How much a connection is trusted: what the user said it is */
+        enum ConnectionType { Development, Test, Production };
+
+        /** An editor tab */
+        struct Tab
+        {
+            QString title, file;
+            bool current = false, modified = false;
+            int lines = 0;
+        };
+        /** Where the user is, for get_context */
+        struct Situation
+        {
+            QString connection, user, schema;
+            int type = Development;
+            bool readRows = true, changeData = true, web = false, shell = false;
+            QList<Tab> tabs;
+            QString selection;
+            bool uncommitted = false;
+            /** The folder the agent's own file tools work in */
+            QString projectFolder;
+        };
+        virtual Situation situation() const
+        {
+            return Situation();
+        }
+
+        /** Open a new editor tab on the connection with this text. False if that was not possible. */
+        virtual bool openTab(const QString &text)
+        {
+            Q_UNUSED(text);
+            return false;
+        }
+        /** Change the text of the active editor. Nothing is run. False if there is no editor. */
+        enum WriteMode { ReplaceAll, InsertAtCursor, ReplaceSelection };
+        virtual bool writeEditor(const QString &text, WriteMode mode)
+        {
+            Q_UNUSED(text);
+            Q_UNUSED(mode);
+            return false;
+        }
+        /** Save the text of the active editor to a file in the project folder.
+         * @param path relative to that folder @return why not, or empty; the full path in "saved" */
+        virtual QString saveEditor(const QString &path, QString &saved)
+        {
+            Q_UNUSED(path);
+            Q_UNUSED(saved);
+            return "files cannot be saved here";
+        }
+
+        /** What a CREATE statement makes */
+        struct Unit
+        {
+            QString type;  // as ALL_OBJECTS names it: "PACKAGE BODY"
+            QString owner; // empty: the connected user
+            QString name;
+        };
+        struct CompileError
+        {
+            int line = 0, position = 0;
+            QString text;
+            bool warning = false;
+        };
+        struct Compiled
+        {
+            /** The statement ran; whether the unit is valid is in status and errors */
+            bool ran = false;
+            bool declined = false;
+            /** Why it did not run, or what the database said */
+            QString message;
+            QString status; // VALID or INVALID
+            QList<CompileError> errors;
+            /** The source the object had before was kept in this file; empty if it is new */
+            QString previousSavedAs;
+        };
+        /** Run a CREATE OR REPLACE of a PL/SQL unit, view, trigger or type
+         * and report its errors. Whether the user is asked first depends on
+         * the type of the connection. The source the object had is saved
+         * before it is replaced. Not in the user's session: DDL would
+         * commit what they have open. */
+        virtual void compile(const QString &sql, const Unit &unit, std::function<void(const Compiled &)> done)
+        {
+            Q_UNUSED(sql);
+            Q_UNUSED(unit);
+            Compiled compiled;
+            compiled.message = "nothing can be compiled here";
+            done(compiled);
+        }
+
+        struct ScriptStatement
+        {
+            QString sql;
+            bool ok = false;
+            QString message;
+        };
+        struct Script
+        {
+            bool declined = false;
+            /** Why nothing was run, if so */
+            QString refused;
+            QList<ScriptStatement> statements;
+            /** What the script wrote with DBMS_OUTPUT, or why that could not be read */
+            QString output, outputError;
+        };
+        /** Run a script - statements and PL/SQL blocks - in the user's
+         * session after the user has agreed to all of it, stopping at the
+         * first that fails. Nothing is committed. */
+        virtual void runScript(const QString &script, const QString &reason, std::function<void(const Script &)> done)
+        {
+            Q_UNUSED(script);
+            Q_UNUSED(reason);
+            Script result;
+            result.refused = "scripts cannot be run here";
+            done(result);
+        }
+
         /** What became of a statement that changes something */
         struct Outcome
         {
@@ -254,6 +370,21 @@ namespace toAssistantTools
     };
     /** Looks at how the statement begins; comments in front are skipped */
     Kind classify(const QString &sql);
+    /** What a statement compiles, if it is a CREATE of a PL/SQL unit, a
+     * view, a trigger or a type. @return false if it is none
+     * @param keywordLine how many lines below the start of the statement
+     * the word PACKAGE, PROCEDURE and so on stands: line 1 of the errors */
+    bool compileTarget(const QString &sql, toAssistantContext::Unit &unit, int *keywordLine = nullptr);
+    /** A text with several units, each ended by a line with "/" alone, cut
+     * into them. @param firstLines the line of the text each begins at, from 1 */
+    QStringList splitUnits(const QString &text, QList<int> &firstLines);
+
+    /** Everything an agent is told about working in TOra: the hand-written
+     * part on how to work, and the list of tools made from the registry.
+     * Sent as the instructions of the MCP server, and written to the
+     * agent's folder as CLAUDE.md, AGENTS.md and GEMINI.md. */
+    QString briefing();
+
     /** A query that locks the rows it reads: SELECT ... FOR UPDATE */
     bool locksRows(const QString &sql);
     /** What in a statement can end the user's transaction behind their

@@ -106,6 +106,59 @@ class Fake : public toAssistantContext
             asked << QString::number(kind) + "|" + reason + "|" + sql;
             done(consent);
         }
+        Situation situation() const override
+        {
+            Situation now;
+            now.connection = "scott@testdb";
+            now.user = "SCOTT";
+            now.schema = "SCOTT";
+            now.type = connectionType;
+            now.readRows = rowsOk;
+            now.changeData = changesOk;
+            Tab tab;
+            tab.title = "Untitled";
+            tab.current = true;
+            tab.lines = 3;
+            now.tabs << tab;
+            now.selection = selected;
+            now.projectFolder = "/home/u/project";
+            return now;
+        }
+        bool openTab(const QString &text) override { whole = text; ++tabsOpened; return true; }
+        bool writeEditor(const QString &text, WriteMode mode) override
+        {
+            if (!haveEditor)
+                return false;
+            if (mode == ReplaceAll)
+                whole = text;
+            else if (mode == InsertAtCursor)
+                whole += "<cursor>" + text;
+            else
+                whole.replace(selected, text);
+            return true;
+        }
+        QString saveEditor(const QString &path, QString &saved) override
+        {
+            if (path.contains(".."))
+                return "outside the project folder";
+            saved = "/home/u/project/" + path;
+            return QString();
+        }
+        void compile(const QString &sql, const Unit &unit, std::function<void(const Compiled &)> done) override
+        {
+            compiledSql << sql;
+            compiledUnits << unit.type + " " + (unit.owner.isEmpty() ? unit.name : unit.owner + "." + unit.name);
+            done(compileAnswers.isEmpty() ? Compiled() : compileAnswers.takeFirst());
+        }
+        void runScript(const QString &script, const QString &reason, std::function<void(const Script &)> done) override
+        {
+            scripts << reason + "|" + script;
+            done(scriptAnswer);
+        }
+        int connectionType = Development, tabsOpened = 0;
+        QStringList compiledSql, compiledUnits, scripts;
+        QList<Compiled> compileAnswers;
+        Script scriptAnswer;
         QStringList queries, asked;
         Rows queryAnswer;
         Outcome consent;
@@ -162,8 +215,8 @@ int main(int argc, char **argv)
     // The tools are those of the design, no more and no fewer. A tool added
     // has to be added here too, on purpose.
     const QStringList expected = {
-        "list_objects", "describe_table", "search_schema", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
-        "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "run_query", "execute_statement", "write_editor", "sample_rows"
+        "get_context", "list_objects", "describe_table", "search_schema", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
+        "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "run_query", "execute_statement", "open_tab", "write_editor", "save_editor_to_file", "compile_object", "run_script", "sample_rows"
     };
     QStringList names, usedStatements;
     for (const toAssistantTool &tool : toAssistantTools::all())
@@ -180,11 +233,20 @@ int main(int argc, char **argv)
     }
     check(names == expected, "the tools are those expected, in their order: " + names.join(' '));
     check(toAssistantTools::find("sample_rows") && !toAssistantTools::find("sample_rows")->enabledByDefault, "sample_rows is off by default");
-    // Two tools run a statement of the model's: one only queries, the other only through the user. No third.
+    // The tools that take SQL the agent wrote are these and no others: each has its guard, tested below
+    const QStringList takeSql { "run_query", "execute_statement", "compile_object", "run_script", "write_editor", "open_tab" };
     for (const toAssistantTool &tool : toAssistantTools::all())
-        check(tool.name == "run_query" || tool.name == "execute_statement" || tool.name == "sample_rows" || tool.name == "explain_plan"
-              || !tool.inputSchema.value("properties").toObject().contains("sql") || tool.name == "write_editor",
-              tool.name + " takes no SQL of the model's");
+    {
+        check(takeSql.contains(tool.name) == tool.inputSchema.value("properties").toObject().contains("sql"),
+              tool.name + ": takes SQL of the agent's only if it is one of the tools known to");
+        check(tool.description.contains("WHEN:") && tool.description.contains("NEXT:"), tool.name + " says when to use it and what comes next");
+    }
+    // The briefing is made from the registry: a tool added shows up in it
+    const QString briefing = toAssistantTools::briefing();
+    for (const toAssistantTool &tool : toAssistantTools::all())
+        check(briefing.contains("- " + tool.name + ": "), "the briefing lists " + tool.name);
+    check(briefing.contains("compile_object -> read the errors") && briefing.contains("never commit", Qt::CaseInsensitive)
+          && briefing.contains("not into the chat") && briefing.contains("local index"), "the briefing has the loop and the rules");
 
     // The statements: each belongs to a tool; none touches what needs the
     // Diagnostics or Tuning Pack; only those around EXPLAIN PLAN write, and
@@ -445,6 +507,119 @@ int main(int argc, char **argv)
         for (const char *refused : { "commit", "rollback", "select 1 from dual", "delete from a; delete from b", "" })
             check(call("execute_statement", { { "sql", refused }, { "reason", "x" } }, fake).contains("error"), QString("execute_statement refuses: '%1'").arg(refused));
         check(fake.asked.size() == before, "and the user is not bothered with them");
+    }
+
+    // The loop: write, compile, read the errors, fix, compile again
+    {
+        using namespace toAssistantTools;
+        toAssistantContext::Unit unit;
+        int keywordLine = -1;
+        check(compileTarget("create or replace package body hr.emp_api as\nend;", unit, &keywordLine) && unit.type == "PACKAGE BODY"
+              && unit.owner == "HR" && unit.name == "EMP_API" && keywordLine == 0, "a package body with its schema: " + unit.type + " " + unit.owner + "." + unit.name);
+        check(compileTarget("-- header\n\nCREATE OR REPLACE\n  EDITIONABLE PROCEDURE \"Mixed\" is begin null; end;", unit, &keywordLine)
+              && unit.type == "PROCEDURE" && unit.owner.isEmpty() && unit.name == "Mixed" && keywordLine == 3,
+              "a quoted name; the keyword three lines below the first line of the text");
+        check(compileTarget("create or replace force view v as select 1 x from dual", unit) && unit.type == "VIEW"
+              && compileTarget("create trigger t before insert on e begin null; end;", unit) && unit.type == "TRIGGER"
+              && compileTarget("create or replace type body tb as end;", unit) && unit.type == "TYPE BODY"
+              && compileTarget("create function f return number is begin return 1; end;", unit) && unit.type == "FUNCTION", "views, triggers, types, functions");
+        check(!compileTarget("create table t (a number)", unit) && !compileTarget("drop package p", unit) && !compileTarget("select 1 from dual", unit)
+              && !compileTarget("create index i on t (a)", unit), "what does not compile is not taken for it");
+
+        QList<int> firstLines;
+        const QString both = "\ncreate or replace package p as\n  procedure a;\nend;\n/\n\ncreate or replace package body p as\n  procedure a is begin null end;\nend;\n/\n";
+        const QStringList units = splitUnits(both, firstLines);
+        check(units.size() == 2 && firstLines == (QList<int> { 2, 7 }) && units[1].startsWith("create or replace package body"),
+              QString("two units, at lines %1 and %2").arg(firstLines.value(0)).arg(firstLines.value(1)));
+
+        Fake fake;
+        fake.whole = both;
+        toAssistantContext::Compiled spec;
+        spec.ran = true;
+        spec.status = "VALID";
+        toAssistantContext::Compiled body;
+        body.ran = true;
+        body.status = "INVALID";
+        toAssistantContext::CompileError problem;
+        problem.line = 2;
+        problem.position = 29;
+        problem.text = "PLS-00103: Encountered the symbol \"END\" when expecting one of the following: ;";
+        body.errors << problem;
+        body.previousSavedAs = "/tmp/history/p.sql";
+        fake.compileAnswers << spec << body;
+        QJsonObject result = call("compile_object", {}, fake);
+        const QJsonArray compiled = result.value("compiled").toArray();
+        const QJsonObject bodyError = compiled.at(1).toObject().value("errors").toArray().at(0).toObject();
+        check(fake.compiledUnits == (QStringList { "PACKAGE P", "PACKAGE BODY P" }) && !result.value("all_valid").toBool()
+              && compiled.at(0).toObject().value("status").toString() == "VALID" && compiled.at(1).toObject().value("status").toString() == "INVALID"
+              && bodyError.value("line").toInt() == 2 && bodyError.value("position").toInt() == 29 && bodyError.value("text").toString().startsWith("PLS-00103")
+              && bodyError.value("editor_line").toInt() == 8 && compiled.at(1).toObject().value("previous_source_saved").toBool()
+              && result.value("next").toString().contains("write_editor"),
+              "compile_object compiles the editor's units in order and maps the error to the editor's line: "
+              + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(500));
+        check(!fake.compiledSql.value(0).contains("\n/") && fake.compiledSql.value(1).trimmed().endsWith("end;"), "the / is not part of what is compiled");
+
+        // fixed, and compiled again from the editor
+        check(call("write_editor", { { "sql", QString(both).replace("null end;", "null; end;") }, { "mode", "replace" } }, fake).value("placed_in_editor").toBool()
+              && fake.whole.contains("null; end;"), "write_editor in mode replace puts the fix in place of the text");
+        toAssistantContext::Compiled fixed = spec;
+        fake.compileAnswers << spec << fixed;
+        result = call("compile_object", {}, fake);
+        check(result.value("all_valid").toBool() && result.value("next").toString().contains("Test it"), "compiled again, all valid, and told to test");
+
+        // what is not a unit is not compiled, and nothing before it either
+        fake.compiledUnits.clear();
+        check(call("compile_object", { { "sql", "create or replace view v as select 1 x from dual\n/\ndrop table emp" } }, fake).contains("error")
+              && fake.compiledUnits.isEmpty(), "a text with something that is no unit is refused whole");
+        // the user says no to the spec: the body is not tried
+        toAssistantContext::Compiled no;
+        no.declined = true;
+        fake.compileAnswers.clear();
+        fake.compileAnswers << no;
+        result = call("compile_object", {}, fake);
+        check(fake.compiledUnits.size() == 1 && result.value("compiled").toArray().at(0).toObject().value("declined_by_user").toBool()
+              && !result.value("all_valid").toBool(), "a no to the first unit ends it");
+        fake.whole.clear();
+        check(call("compile_object", {}, fake).contains("error"), "nothing in the editor, nothing to compile");
+
+        // the other editor tools
+        check(call("open_tab", { { "sql", "select 1 from dual" } }, fake).value("opened").toBool() && fake.tabsOpened == 1 && fake.whole == "select 1 from dual", "open_tab");
+        call("write_editor", { { "sql", "-- more" }, { "mode", "insert" } }, fake);
+        check(fake.whole.endsWith("<cursor>-- more"), "write_editor at the cursor");
+        fake.selected = "1";
+        call("write_editor", { { "sql", "2" }, { "mode", "replace_selection" } }, fake);
+        check(fake.whole.startsWith("select 2 from dual"), "write_editor in place of the selection");
+        check(call("write_editor", { { "sql", "x" }, { "mode", "sideways" } }, fake).contains("error"), "an unknown mode is refused");
+        check(call("save_editor_to_file", { { "path", "pkg/p.pks" } }, fake).value("saved_as").toString() == "/home/u/project/pkg/p.pks"
+              && call("save_editor_to_file", { { "path", "../x" } }, fake).contains("error"), "save_editor_to_file, inside the project folder only");
+
+        result = call("get_context", {}, fake);
+        check(result.value("connection_type").toString() == "Development" && result.value("you_may").toObject().value("read_rows").toBool()
+              && result.value("editor_tabs").toArray().size() == 1 && result.value("project_folder").toString() == "/home/u/project"
+              && result.value("compile_rule").toString().contains("at once"), "get_context: " + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(300));
+        fake.connectionType = toAssistantContext::Production;
+        check(call("get_context", {}, fake).value("compile_rule").toString().contains("every time"), "get_context on production");
+
+        // run_script
+        toAssistantContext::ScriptStatement first, second;
+        first.sql = "insert into t values (1)";
+        first.ok = true;
+        first.message = "1 row processed";
+        second.sql = "begin dbms_output.put_line('hi'); end;";
+        second.ok = true;
+        fake.scriptAnswer.statements << first << second;
+        fake.scriptAnswer.output = "hi\n";
+        result = call("run_script", { { "sql", "insert into t values (1);\nbegin dbms_output.put_line('hi'); end;\n/" }, { "reason", "try it" } }, fake);
+        check(fake.scripts.size() == 1 && fake.scripts[0].startsWith("try it|insert") && result.value("all_ok").toBool()
+              && result.value("statements").toArray().size() == 2 && result.value("dbms_output").toString() == "hi\n"
+              && result.value("note").toString().contains("Nothing was committed"), "run_script: status of each statement and the output");
+        fake.scriptAnswer = toAssistantContext::Script();
+        fake.scriptAnswer.refused = "the script has a COMMIT";
+        check(call("run_script", { { "sql", "commit;" }, { "reason", "x" } }, fake).value("error").toString().contains("COMMIT"), "a refused script says why");
+        fake.changesOk = false;
+        const qsizetype scriptsBefore = fake.scripts.size();
+        check(call("run_script", { { "sql", "delete from t;" }, { "reason", "x" } }, fake).contains("error") && fake.scripts.size() == scriptsBefore,
+              "with changes switched off no script reaches the user");
     }
 
     // With a local index the catalog tools read from it and ask the database nothing
