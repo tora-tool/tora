@@ -129,6 +129,10 @@ QScintilla from its source and the SDK of an Oracle Instant Client, runs the
 tests, and packages the program with the Qt libraries it needs. The same
 workflow builds and tests on Fedora.
 
+The workflow keeps each Windows build for 14 days as the artifact
+`tora-windows-x64` of its run, for testers; [TESTING.md](TESTING.md) says how
+to use it.
+
 ## Known issues
 
 Checked so far by tests and by rendering off screen, not yet confirmed in

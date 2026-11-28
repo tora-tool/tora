@@ -176,7 +176,7 @@ jobs:
           Copy-Item -Recurse build\lib package\tora\
           # QScintilla is named too: it needs Qt libraries that tora.exe does not name
           windeployqt --release --no-translations --no-compiler-runtime package\tora\bin\tora.exe package\tora\bin\qscintilla2_qt6.dll
-          Copy-Item README.md, LICENSING-NOTES.md, COPYING package\tora\
+          Copy-Item README.md, TESTING.md, LICENSING-NOTES.md, COPYING package\tora\
 
       # Start what was packaged with nothing but Windows itself on the PATH, so
       # that a library missing from the package is noticed here. If it does
@@ -205,8 +205,10 @@ jobs:
           }
           exit 1
 
-      # For testing only. The Oracle client is not in it: install an Instant
-      # Client and put its directory on PATH.
+      # For testers: a zip file with the program and the Qt libraries, kept
+      # for 14 days. The Oracle client is not in it; TESTING.md, which is,
+      # says how to add one. The repository is private, so only its
+      # collaborators can download it.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
