@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toicons.h"
 #include "tools/toresulttableview.h"
 
 #include "widgets/toresultmodel.h"
@@ -50,6 +51,17 @@
 #include "core/todatabaseconfig.h"
 #include "core/tocontextmenu.h"
 
+#include <QtCore/QLocale>
+#include <QtWidgets/QHeaderView>
+#include <QtWidgets/QMessageBox>
+#include <QtWidgets/QVBoxLayout>
+#include <QtWidgets/QPushButton>
+#include <QtWidgets/QLabel>
+#include <QtWidgets/QCheckBox>
+#include <QtWidgets/QLineEdit>
+#include <QtWidgets/QTableWidget>
+#include <QtWidgets/QDialogButtonBox>
+#include <QtWidgets/QDialog>
 #include <QtCore/QSize>
 #include <QtCore/QTimer>
 #include <QtCore/QtDebug>
@@ -128,7 +140,13 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
     copyFormatAct = new QAction(tr("Copy in &format..."), this);
     copyTransAct = new QAction(tr("Copy &transposed"), this);
     selectAllAct = new QAction(tr("Select &all"), this);
-    exportAct    = new QAction(tr("E&xport to file..."), this);
+    exportAct    = new QAction(toIcons::icon("filesave"), tr("E&xport dataset..."), this);
+    singleAct    = new QAction(tr("&Single record viewer..."), this);
+    findAct      = new QAction(toIcons::icon("search"), tr("&Find data..."), this);
+    calculateAct = new QAction(tr("Calc&ulate selected cells"), this);
+    sizeContentsAct = new QAction(tr("To &contents"), this);
+    sizeHeadersAct = new QAction(tr("To &headings"), this);
+    resetColumnsAct = new QAction(tr("Reset colum&ns"), this);
     rowCountAct  = new QAction(tr("C&ount Rows"), this);
     readAllAct   = new QAction(tr("&Read All"), this);
 
@@ -523,6 +541,9 @@ void toResultTableView::focusOutEvent(QFocusEvent *e)
     toEditWidget::lostFocus();
 }
 
+// The menu on the right mouse button, in the order of Toad's grid: looking
+// at a value and a row, getting the rows out, copying, finding and counting,
+// then how the grid looks.
 void toResultTableView::contextMenuEvent(QContextMenuEvent *e)
 {
     QMenu *popup = new QMenu(this);
@@ -530,37 +551,50 @@ void toResultTableView::contextMenuEvent(QContextMenuEvent *e)
     // Handle parent widget's context menu fields
     toContextMenuHandler::traverse(this, popup);
 
+    const bool cell = currentIndex().isValid();
+    const bool rows = model() && model()->rowCount() > 0;
+    displayAct->setEnabled(cell);
+    singleAct->setEnabled(rows);
+    exportAct->setEnabled(rows);
+    copyAct->setEnabled(cell);
+    copyFormatAct->setEnabled(rows);
+    findAct->setEnabled(rows);
+    calculateAct->setEnabled(selectionModel() && selectionModel()->selectedIndexes().size() > 1);
+
     popup->addAction(displayAct);
-    popup->addAction(refreshAct);
+    popup->addAction(singleAct);
+    popup->addSeparator();
 
-    QMenu *just = new QMenu(tr("A&lignment"), this);
-    just->addAction(leftAct);
-    just->addAction(centerAct);
-    just->addAction(rightAct);
-    connect(just,
-            &QMenu::triggered,
-            this,
-            &toResultTableView::slotMenuCallback);
-    popup->addAction(just->menuAction());
-
+    popup->addAction(exportAct);
     popup->addSeparator();
 
     popup->addAction(copyAct);
     popup->addAction(copyFormatAct);
-
-    popup->addSeparator();
-
     popup->addAction(selectAllAct);
-
     popup->addSeparator();
 
-    popup->addAction(exportAct);
-
-    popup->addSeparator();
-
+    popup->addAction(findAct);
     popup->addAction(rowCountAct);
     popup->addAction(readAllAct);
+    popup->addAction(refreshAct);
+    popup->addSeparator();
 
+    QMenu *just = new QMenu(tr("A&lignment"), popup);
+    just->addAction(leftAct);
+    just->addAction(centerAct);
+    just->addAction(rightAct);
+    just->setEnabled(cell);
+    popup->addAction(just->menuAction());
+    QMenu *size = new QMenu(tr("Si&ze columns"), popup);
+    size->addAction(sizeContentsAct);
+    size->addAction(sizeHeadersAct);
+    popup->addAction(size->menuAction());
+    popup->addAction(resetColumnsAct);
+    popup->addSeparator();
+
+    popup->addAction(calculateAct);
+
+    // the entries of the menus under it are told by it as well
     connect(popup,
             &QMenu::triggered,
             this,
@@ -572,9 +606,241 @@ void toResultTableView::contextMenuEvent(QContextMenuEvent *e)
     delete popup;
 }
 
+// One row as a form: each column with its value, and the way to the next row and the one before
+void toResultTableView::showSingleRecord()
+{
+    if (!model() || model()->rowCount() == 0)
+        return;
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Single record"));
+    QVBoxLayout *layout = new QVBoxLayout(&dialog);
+    QLabel *where = new QLabel(&dialog);
+    layout->addWidget(where);
+    QTableWidget *form = new QTableWidget(&dialog);
+    form->setColumnCount(2);
+    form->setHorizontalHeaderLabels({ tr("Column"), tr("Value") });
+    form->horizontalHeader()->setStretchLastSection(true);
+    form->verticalHeader()->hide();
+    form->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    form->setAlternatingRowColors(true);
+    form->setWordWrap(true);
+    layout->addWidget(form);
+    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    QPushButton *previous = buttons->addButton(tr("&Previous"), QDialogButtonBox::ActionRole);
+    QPushButton *next = buttons->addButton(tr("&Next"), QDialogButtonBox::ActionRole);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    int row = currentIndex().isValid() ? currentIndex().row() : 0;
+    const int firstColumn = NumberColumn ? 1 : 0;
+    const auto show = [&]()
+    {
+        const int columns = model()->columnCount();
+        form->setRowCount(0);
+        for (int column = firstColumn; column < columns; ++column)
+        {
+            if (isColumnHidden(column))
+                continue;
+            const int line = form->rowCount();
+            form->insertRow(line);
+            form->setItem(line, 0, new QTableWidgetItem(model()->headerData(column, Qt::Horizontal).toString()));
+            form->setItem(line, 1, new QTableWidgetItem(model()->data(model()->index(row, column), Qt::DisplayRole).toString()));
+        }
+        form->resizeColumnToContents(0);
+        form->resizeRowsToContents();
+        where->setText(tr("Row %1 of %2 loaded").arg(row + 1).arg(model()->rowCount()));
+        previous->setEnabled(row > 0);
+        next->setEnabled(row + 1 < model()->rowCount());
+        // the grid follows
+        setCurrentIndex(model()->index(row, currentIndex().isValid() ? currentIndex().column() : firstColumn));
+    };
+    connect(previous, &QPushButton::clicked, &dialog, [&]() { --row; show(); });
+    connect(next, &QPushButton::clicked, &dialog, [&]() { ++row; show(); });
+    show();
+    dialog.resize(560, 520);
+    dialog.exec();
+}
+
+// Look for a text in the rows that are loaded, from the current cell on, and go to the cell that has it
+void toResultTableView::findData()
+{
+    if (!model() || model()->rowCount() == 0)
+        return;
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Find data"));
+    QVBoxLayout *layout = new QVBoxLayout(&dialog);
+    QLineEdit *text = new QLineEdit(&dialog);
+    text->setPlaceholderText(tr("Text to look for in the rows that are loaded"));
+    layout->addWidget(text);
+    QCheckBox *matchCase = new QCheckBox(tr("Match &case"), &dialog);
+    QCheckBox *wholeCell = new QCheckBox(tr("&Whole cell"), &dialog);
+    layout->addWidget(matchCase);
+    layout->addWidget(wholeCell);
+    QLabel *said = new QLabel(&dialog);
+    layout->addWidget(said);
+    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    QPushButton *next = buttons->addButton(tr("Find &next"), QDialogButtonBox::ActionRole);
+    QPushButton *previous = buttons->addButton(tr("Find &previous"), QDialogButtonBox::ActionRole);
+    next->setDefault(true);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    const auto look = [&](int step)
+    {
+        const QString wanted = text->text();
+        if (wanted.isEmpty())
+            return;
+        const int rows = model()->rowCount(), columns = model()->columnCount();
+        const int firstColumn = NumberColumn ? 1 : 0;
+        const qint64 cells = qint64(rows) * columns;
+        qint64 at = currentIndex().isValid() ? qint64(currentIndex().row()) * columns + currentIndex().column() : (step > 0 ? -1 : cells);
+        const Qt::CaseSensitivity sensitivity = matchCase->isChecked() ? Qt::CaseSensitive : Qt::CaseInsensitive;
+        for (qint64 tried = 0; tried < cells; ++tried)
+        {
+            at = (at + step + cells) % cells;
+            const int row = int(at / columns), column = int(at % columns);
+            if (column < firstColumn || isColumnHidden(column))
+                continue;
+            const QString value = model()->data(model()->index(row, column), Qt::DisplayRole).toString();
+            if (wholeCell->isChecked() ? value.compare(wanted, sensitivity) == 0 : value.contains(wanted, sensitivity))
+            {
+                const QModelIndex found = model()->index(row, column);
+                setCurrentIndex(found);
+                scrollTo(found, QAbstractItemView::PositionAtCenter);
+                said->setText(tr("Found in row %1, column %2.").arg(row + 1).arg(model()->headerData(column, Qt::Horizontal).toString()));
+                return;
+            }
+        }
+        said->setText(model()->canFetchMore(QModelIndex()) ? tr("Not found in the rows that are loaded. \"Read All\" loads the rest.") : tr("Not found."));
+    };
+    connect(next, &QPushButton::clicked, &dialog, [&]() { look(1); });
+    connect(previous, &QPushButton::clicked, &dialog, [&]() { look(-1); });
+    connect(text, &QLineEdit::returnPressed, &dialog, [&]() { look(1); });
+    dialog.resize(420, dialog.sizeHint().height());
+    dialog.exec();
+}
+
+// Count, sum, average, smallest and largest of the cells that are selected
+void toResultTableView::calculateSelected()
+{
+    const QModelIndexList selected = selectionModel() ? selectionModel()->selectedIndexes() : QModelIndexList();
+    int cells = 0, empty = 0, numbers = 0;
+    long double sum = 0, least = 0, most = 0;
+    for (const QModelIndex &index : selected)
+    {
+        if (NumberColumn && index.column() == 0)
+            continue;
+        ++cells;
+        const QVariant value = model()->data(index, Qt::EditRole);
+        const QString shown = value.toString().trimmed();
+        if (value.isNull() || shown.isEmpty())
+        {
+            ++empty;
+            continue;
+        }
+        bool ok = false;
+        const double number = shown.toDouble(&ok);
+        if (!ok)
+            continue;
+        if (numbers == 0 || number < least)
+            least = number;
+        if (numbers == 0 || number > most)
+            most = number;
+        sum += number;
+        ++numbers;
+    }
+    const QLocale locale;
+    QString text = tr("<table cellpadding=\"3\"><tr><td>Cells:</td><td align=\"right\">%1</td></tr>"
+                      "<tr><td>Empty:</td><td align=\"right\">%2</td></tr><tr><td>Numbers:</td><td align=\"right\">%3</td></tr>")
+                   .arg(locale.toString(cells), locale.toString(empty), locale.toString(numbers));
+    if (numbers > 0)
+        text += tr("<tr><td>Sum:</td><td align=\"right\">%1</td></tr><tr><td>Average:</td><td align=\"right\">%2</td></tr>"
+                   "<tr><td>Smallest:</td><td align=\"right\">%3</td></tr><tr><td>Largest:</td><td align=\"right\">%4</td></tr>")
+                .arg(locale.toString(double(sum), 'g', 15), locale.toString(double(sum / numbers), 'g', 15),
+                     locale.toString(double(least), 'g', 15), locale.toString(double(most), 'g', 15));
+    text += "</table>";
+    QMessageBox box(QMessageBox::NoIcon, tr("Selected cells"), text, QMessageBox::Ok, this);
+    box.setTextFormat(Qt::RichText);
+    box.exec();
+}
 
 void toResultTableView::slotMenuCallback(QAction *action)
 {
+    // What needs no cell first: without this the whole menu did nothing
+    // unless a cell had been clicked before.
+    if (action == exportAct)
+    {
+        editSave(false);
+        return;
+    }
+    if (action == singleAct)
+    {
+        showSingleRecord();
+        return;
+    }
+    if (action == findAct)
+    {
+        findData();
+        return;
+    }
+    if (action == calculateAct)
+    {
+        calculateSelected();
+        return;
+    }
+    if (action == sizeContentsAct)
+    {
+        resizeColumnsToContents();
+        return;
+    }
+    if (action == sizeHeadersAct)
+    {
+        // as wide as its heading, with some room
+        for (int column = 0; column < model()->columnCount(); ++column)
+            setColumnWidth(column, fontMetrics().horizontalAdvance(model()->headerData(column, Qt::Horizontal).toString()) + 24);
+        return;
+    }
+    if (action == resetColumnsAct)
+    {
+        // every column back: shown, in the order of the query, as wide as what is in it
+        QHeaderView *header = horizontalHeader();
+        for (int column = 0; column < model()->columnCount(); ++column)
+        {
+            setColumnHidden(column, false);
+            header->moveSection(header->visualIndex(column), column);
+        }
+        resizeColumnsToContents();
+        return;
+    }
+    if (action == selectAllAct)
+    {
+        editSelectAll();
+        return;
+    }
+    if (action == refreshAct)
+    {
+        refresh();
+        return;
+    }
+    if (action == readAllAct || action == rowCountAct)
+    {
+        Model->readAll();
+        if (action == rowCountAct)
+        {
+            const int count = Model->rowCount();
+            TOMessageBox::information(this, tr("Row Count"), count == 1 ? tr("1 row.") : tr("%1 rows.").arg(count));
+        }
+        return;
+    }
+    if (action == copyFormatAct)
+    {
+        toResultListFormat exp(this, toResultListFormat::TypeCopy);
+        if (!exp.exec())
+            return;
+        qApp->clipboard()->setText(exportAsText(exp.exportSettings()));
+        return;
+    }
+
     QModelIndex index = currentIndex();
     if (!index.isValid())
         return;
@@ -593,34 +859,6 @@ void toResultTableView::slotMenuCallback(QAction *action)
         Model->setAlignment(index.column(), Qt::AlignHCenter);
     else if (action == copyAct)
         editCopy();
-    else if (action == selectAllAct)
-        editSelectAll();
-    else if (action == readAllAct || action == rowCountAct)
-    {
-        Model->readAll();
-
-        if (action == rowCountAct)
-        {
-            int count = Model->rowCount();
-            TOMessageBox::information(
-                this,
-                tr("Row Count"),
-                tr("%1 row%2.").arg(count).arg(count > 1 ? "s" : 0));
-        }
-    }
-    else if (action == refreshAct)
-        refresh();
-    else if (action == exportAct)
-        editSave(false);
-    else if (action == copyFormatAct)
-    {
-        toResultListFormat exp(this, toResultListFormat::TypeCopy);
-        if (!exp.exec())
-            return;
-        QString t = exportAsText(exp.exportSettings());
-        QClipboard *clip = qApp->clipboard();
-        clip->setText(t);
-    }
 
 }
 

@@ -381,6 +381,12 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         QAction *exportAct;
         QAction *rowCountAct;
         QAction *readAllAct;
+        // as the grid of Toad has them
+        QAction *singleAct, *findAct, *calculateAct, *sizeContentsAct, *sizeHeadersAct, *resetColumnsAct;
+
+        void showSingleRecord();
+        void findData();
+        void calculateSelected();
 };
 
 
