@@ -154,6 +154,19 @@ class Fake : public toAssistantContext
         QStringList compiledSql, compiledUnits, scripts;
         QList<Compiled> compileAnswers;
         Script scriptAnswer;
+        IndexStatus indexStatus() const override { return indexState; }
+        void refreshIndex(bool full, std::function<void(const QString &, bool)> done) override
+        {
+            refreshed << (full ? "full" : "changes");
+            done("Local index checked.", true);
+        }
+        void addIndexSchema(const QString &schema, std::function<void(const QString &, bool)> done) override
+        {
+            refreshed << "add " + schema;
+            done("Local index checked: SCOTT, " + schema + ".", true);
+        }
+        IndexStatus indexState;
+        QStringList refreshed;
         QStringList queries, asked;
         Rows queryAnswer;
         Outcome consent;
@@ -210,7 +223,7 @@ int main(int argc, char **argv)
     // The tools are those of the design, no more and no fewer. A tool added
     // has to be added here too, on purpose.
     const QStringList expected = {
-        "get_context", "list_objects", "describe_table", "search_schema", "find_columns", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
+        "get_context", "list_objects", "describe_table", "search_schema", "find_columns", "index_status", "refresh_index", "add_schema_to_index", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
         "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "run_query", "execute_statement", "open_tab", "write_editor", "save_editor_to_file", "compile_object", "run_script", "sample_rows"
     };
     QStringList names, usedStatements;
@@ -241,7 +254,8 @@ int main(int argc, char **argv)
     for (const toAssistantTool &tool : toAssistantTools::all())
     {
         const bool changes = tool.name == "execute_statement" || tool.name == "run_script" || tool.name == "compile_object";
-        const bool writes = tool.name == "write_editor" || tool.name == "open_tab" || tool.name == "save_editor_to_file";
+        const bool writes = tool.name == "write_editor" || tool.name == "open_tab" || tool.name == "save_editor_to_file"
+                            || tool.name == "add_schema_to_index";
         check(tool.effect == (changes ? toAssistantTool::Changes : writes ? toAssistantTool::Writes : toAssistantTool::Reads),
               tool.name + " is marked for what it does: reads, writes the editor or a file, or changes the database");
     }
@@ -644,6 +658,30 @@ int main(int argc, char **argv)
         fake.scriptAnswer = toAssistantContext::Script();
         fake.scriptAnswer.refused = "there is no worksheet";
         check(call("run_script", { { "script", "delete from t;" }, { "reason", "x" } }, fake).value("error").toString().contains("no worksheet"), "a refusal of TOra's says why");
+    }
+
+    // The index itself: its state, a refresh, another schema
+    {
+        Fake fake;
+        fake.indexState.ownSchema = "SCOTT";
+        QJsonObject result = call("index_status", {}, fake);
+        check(!result.value("exists").toBool() && result.value("note").toString().contains("refresh_index"), "index_status without an index says how to get one");
+        fake.indexState.exists = true;
+        fake.indexState.schemas = QStringList { "SCOTT" };
+        fake.indexState.built = "2026-11-28T05:45:13";
+        fake.indexState.bytes = 8552448;
+        result = call("index_status", {}, fake);
+        check(result.value("schemas_indexed").toArray().size() == 1 && result.value("last_checked").toString() == "2026-11-28T05:45:13"
+              && result.value("size_megabytes").toString() == "8.2" && result.value("always_indexed").toString() == "SCOTT",
+              "index_status: " + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)));
+        check(call("refresh_index", {}, fake).value("done").toBool() && call("refresh_index", { { "full", true } }, fake).value("done").toBool()
+              && fake.refreshed == (QStringList { "changes", "full" }), "refresh_index: what has changed, or everything");
+        check(call("add_schema_to_index", { { "schema", "hr" } }, fake).value("result").toString().contains("HR") && fake.refreshed.last() == "add HR",
+              "add_schema_to_index takes the name as the database stores it");
+        const qsizetype before = fake.refreshed.size();
+        check(call("add_schema_to_index", { { "schema", "scott" } }, fake).value("result").toString().contains("already") && fake.refreshed.size() == before,
+              "a schema that is indexed is not added again");
+        check(call("add_schema_to_index", { { "schema", "" } }, fake).contains("error"), "no schema, no adding");
     }
 
     // With a local index the catalog tools read from it and ask the database nothing

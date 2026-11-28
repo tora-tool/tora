@@ -112,6 +112,10 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
 
         /** Put back the source the object last compiled had before; the user is asked.
          * @return what was done, or why nothing, for the user */
+        IndexStatus indexStatus() const override;
+        void refreshIndex(bool full, std::function<void(const QString &result, bool ok)> done) override;
+        void addIndexSchema(const QString &schema, std::function<void(const QString &result, bool ok)> done) override;
+
         void undoLastCompile(std::function<void(const QString &)> done);
         bool canUndoCompile() const;
         void runWithConsent(const QString &sql, int kind, const QString &reason, std::function<void(const Outcome &)> done) override;

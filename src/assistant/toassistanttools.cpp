@@ -472,6 +472,12 @@ QList<toAssistantTool> makeTools()
                           "\"what points to this table\" where there are no foreign keys declared and the column name is the link. One call answers for the whole schema: "
                           "never go through tables one by one with describe_table for this, and do not start a subagent for it. "
                           "NEXT: answer from the result; describe_table only for the few tables you need in full." },
+        { "index_status", "WHEN: the user asks about the local index, or a lookup surprises you - an object you expect is missing, or a schema is said not to be indexed. "
+                          "NEXT: refresh_index if it is old or something is missing; add_schema_to_index for a schema that is not in it." },
+        { "refresh_index", "WHEN: the user asks to refresh or rebuild the index, or objects were created or changed outside TOra since it was last checked. "
+                           "After your own compile_object TOra refreshes it by itself; you need not. NEXT: repeat the lookup that was missing something." },
+        { "add_schema_to_index", "WHEN: the user asks to index another schema, or you keep needing objects of a schema that is not indexed. "
+                                 "NEXT: search_schema, find_columns and describe_table then answer for that schema too." },
         { "get_ddl", "WHEN: you need the exact definition of an object as the database has it, for example before changing a view. NEXT: change it and compile_object." },
         { "describe_routine", "WHEN: before you call a procedure or function, for its parameters and their order. NEXT: write the call." },
         { "get_source", "WHEN: you are asked to change, explain or debug existing PL/SQL. Read it before you write. "
@@ -503,6 +509,7 @@ QList<toAssistantTool> makeTools()
     // What each tool does to the world; one that is not named here reads.
     static const QMap<QString, QPair<toAssistantTool::Effect, bool> > effects
     {
+        { "add_schema_to_index", { toAssistantTool::Writes, true } }, // a setting of TOra's, and its own file
         { "open_tab", { toAssistantTool::Writes, false } },
         { "write_editor", { toAssistantTool::Writes, false } },
         { "save_editor_to_file", { toAssistantTool::Writes, true } },
@@ -774,6 +781,68 @@ QList<toAssistantTool> makeTools()
         if (more)
             result.insert("more_exist", true);
         done(result);
+    });
+
+    add("index_status",
+        "The state of TOra's local index for this connection: whether there is one, which schemas it holds, when it was built and last checked "
+        "against the database, and how large it is. The index holds structure only - objects, columns, keys, indexes, parameters, comments - and no data.",
+        inputSchema({}), true, {},
+        [](const QJsonObject &, toAssistantContext &context, const Done &done)
+    {
+        const toAssistantContext::IndexStatus status = context.indexStatus();
+        QJsonObject result { { "exists", status.exists }, { "always_indexed", status.ownSchema },
+                             { "schemas_added_by_the_user", QJsonArray::fromStringList(status.extraSchemas) } };
+        if (status.exists)
+        {
+            result.insert("schemas_indexed", QJsonArray::fromStringList(status.schemas));
+            result.insert("built", status.built);
+            result.insert("last_checked", status.checked.isEmpty() ? status.built : status.checked);
+            result.insert("size_megabytes", QString::number(status.bytes / 1048576.0, 'f', 1));
+        }
+        else
+            result.insert("note", "There is no index yet. refresh_index builds one.");
+        if (status.busy)
+            result.insert("being_read_now", true);
+        done(result);
+    });
+
+    add("refresh_index",
+        "Bring TOra's local index up to date with the database: objects created, changed or dropped since it was last checked are read again. "
+        "With full, every indexed schema is read anew from scratch. Builds the index if there is none. It reads the data dictionary and writes "
+        "a file on the user's computer; nothing in the database is changed. Returns when it is done.",
+        inputSchema({ { "full", "boolean", "Read everything anew, not only what has changed. False if left out." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        context.refreshIndex(input.value("full").toBool(), [done](const QString &said, bool ok)
+        {
+            done(ok ? QJsonObject { { "done", true }, { "result", said } } : error(said));
+        });
+    });
+
+    add("add_schema_to_index",
+        "Add another schema to TOra's local index and read it, so that lookups and searches cover it. Only what the connected user may see "
+        "of that schema is read. The schema stays in the index for later sessions; the user can take it out under File, Local Index.",
+        inputSchema({ { "schema!", "string", "The schema (owner) to add." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        const QString schema = storedName(text(input, "schema"));
+        if (schema.isEmpty())
+        {
+            done(error("give the name of a schema"));
+            return;
+        }
+        const toAssistantContext::IndexStatus status = context.indexStatus();
+        if (status.exists && (status.schemas.contains(schema)))
+        {
+            done(QJsonObject { { "done", true }, { "result", QString("%1 is in the index already").arg(schema) } });
+            return;
+        }
+        context.addIndexSchema(schema, [done](const QString &said, bool ok)
+        {
+            done(ok ? QJsonObject { { "done", true }, { "result", said } } : error(said));
+        });
     });
 
     add("get_ddl",

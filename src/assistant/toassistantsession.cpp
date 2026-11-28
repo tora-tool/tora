@@ -715,6 +715,13 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         result->status = rows.rows.value(0).value(0);
         if (!result->ran)
             result->errors.clear(); // those of an earlier compile, not of this text
+        if (result->ran)
+        {
+            // what was compiled is in the database now: the index is to know, so that the next lookup finds it there
+            toMetadataIndexer &indexer = toMetadataIndexer::of(m_connection);
+            if (indexer.index() && !indexer.busy())
+                indexer.refresh();
+        }
         emit activity(!result->ran ? tr("Compiling %1 failed.").arg(what)
                       : result->errors.isEmpty() ? tr("Compiled %1: %2.").arg(what, result->status)
                       : tr("Compiled %1: %2, %3 error(s).").arg(what, result->status).arg(result->errors.size()));
@@ -916,6 +923,76 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
     emit activity(tr("Script running in your worksheet's session ..."));
     if (!m_running)
         next();
+}
+
+// ---- the local index
+
+toAssistantContext::IndexStatus toAssistantSession::indexStatus() const
+{
+    toMetadataIndexer &indexer = toMetadataIndexer::of(m_connection);
+    IndexStatus status;
+    status.ownSchema = indexer.ownSchema();
+    status.extraSchemas = indexer.extraSchemas();
+    status.busy = indexer.busy();
+    if (const toMetadataIndex *index = indexer.index())
+    {
+        status.schemas = index->schemas();
+        status.exists = !status.schemas.isEmpty();
+        status.built = index->note("built");
+        status.checked = index->note("checked");
+        status.bytes = index->fileSize();
+    }
+    return status;
+}
+
+void toAssistantSession::refreshIndex(bool full, std::function<void(const QString &, bool)> done)
+{
+    toMetadataIndexer &indexer = toMetadataIndexer::of(m_connection);
+    if (indexer.busy())
+    {
+        done("the index is being read just now; ask index_status in a moment", false);
+        return;
+    }
+    if (!indexer.identified())
+    {
+        done("TOra has not yet found out which database this is; try again in a moment", false);
+        return;
+    }
+    // told once, when this run is over
+    auto told = std::make_shared<QMetaObject::Connection>();
+    *told = connect(&indexer, &toMetadataIndexer::finished, this, [told, done](const QString &result, bool ok)
+    {
+        QObject::disconnect(*told);
+        done(result, ok);
+    });
+    emit activity(full ? tr("Rebuilding the local index ...") : tr("Refreshing the local index ..."));
+    // without an index there is nothing to compare with: it is built
+    const bool exists = indexer.index() && !indexer.index()->schemas().isEmpty();
+    if (full || !exists)
+        indexer.build();
+    else
+        indexer.refresh();
+}
+
+void toAssistantSession::addIndexSchema(const QString &schema, std::function<void(const QString &, bool)> done)
+{
+    toMetadataIndexer &indexer = toMetadataIndexer::of(m_connection);
+    if (!indexer.identified())
+    {
+        done("TOra has not yet found out which database this is; try again in a moment", false);
+        return;
+    }
+    if (schema != indexer.ownSchema())
+        indexer.setExtraSchemas(indexer.extraSchemas() << schema);
+    // a refresh reads the schemas that are new to the list
+    refreshIndex(false, [done, schema, this](const QString &result, bool ok)
+    {
+        const toMetadataIndex *index = toMetadataIndexer::of(m_connection).index();
+        if (ok && index && index->covers(schema) && index->objects(schema, QStringList(), QString(), 1).isEmpty())
+            done(result + " " + QString("Nothing of %1 is in it: the schema has no objects, or none the connected user may see.").arg(schema), true);
+        else
+            done(result, ok);
+    });
 }
 
 void toAssistantSession::toolCalled(const QString &name, const QJsonObject &)

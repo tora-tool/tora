@@ -159,6 +159,35 @@ class toAssistantContext
             return "files cannot be saved here";
         }
 
+        /** The local index of the connection, for the user to be told of */
+        struct IndexStatus
+        {
+            bool exists = false, busy = false;
+            QStringList schemas;      // indexed in full
+            QString ownSchema;        // always part of it
+            QStringList extraSchemas; // those the user added
+            QString built, checked;   // when, as ISO dates; empty if never
+            qint64 bytes = 0;
+        };
+        virtual IndexStatus indexStatus() const
+        {
+            return IndexStatus();
+        }
+        /** Bring the index up to date with the database, or, if full, read
+         * every schema of it anew; builds it if there is none.
+         * @param done what was done, for the user; ok false if it could not be */
+        virtual void refreshIndex(bool full, std::function<void(const QString &result, bool ok)> done)
+        {
+            Q_UNUSED(full);
+            done("there is no local index here", false);
+        }
+        /** Add a schema to those the index holds, and read it */
+        virtual void addIndexSchema(const QString &schema, std::function<void(const QString &result, bool ok)> done)
+        {
+            Q_UNUSED(schema);
+            done("there is no local index here", false);
+        }
+
         /** What a CREATE statement makes */
         struct Unit
         {
