@@ -61,6 +61,7 @@ set(TORA_HEADERS
   assistant/toassistantnetwork.h
   assistant/toassistanttools.h
   core/tometadata.h
+  core/tometadataindex.h
   core/tometadatastore.h
   core/tochangeconnection.h
   core/tocodemodel.h
@@ -278,6 +279,7 @@ set(TORA_SOURCES
   assistant/toassistantnetwork.cpp
   assistant/toassistanttools.cpp
   core/tometadata.cpp
+  core/tometadataindex.cpp
   core/tometadatastore.cpp
   core/tochangeconnection.cpp
   core/tocodemodel.cpp

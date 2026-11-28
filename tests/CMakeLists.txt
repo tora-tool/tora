@@ -214,6 +214,14 @@ target_link_libraries(metadatastoretest PRIVATE Qt6::Core Qt6::Sql)
 set_target_properties(metadatastoretest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME metadatastore COMMAND metadatastoretest)
 
+# The local index of a database's structure: what is put in, read back, and
+# searched, on a file in a temporary directory.
+add_executable(metadataindextest metadataindextest.cpp ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp)
+target_include_directories(metadataindextest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(metadataindextest PRIVATE Qt6::Core Qt6::Sql)
+set_target_properties(metadataindextest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME metadataindex COMMAND metadataindextest)
+
 # The tools of the AI assistant: which there are, what their statements may
 # touch, and what each makes of the answers of a stand-in for the database.
 add_executable(assistanttoolstest assistanttoolstest.cpp ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp)
