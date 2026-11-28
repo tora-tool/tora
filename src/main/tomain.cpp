@@ -108,7 +108,17 @@ toMain::toMain()
     setWindowIcon(QPixmap(const_cast<const char**>(tora_xpm)));
 
     restoreGeometry(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::MainWindowGeometry).toByteArray());
-    restoreState(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::MainWindowState).toByteArray());
+    const QByteArray savedState = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::MainWindowState).toByteArray();
+    if (savedState.isEmpty())
+    {
+        // A new profile starts with the whole window given to the work area.
+        // The panels are opened from the View menu, and from then on the
+        // saved layout decides.
+        foreach(toDocklet * let, toDocklet::docklets())
+        let->hide();
+    }
+    else
+        restoreState(savedState);
 
     //enableConnectionActions(false);
 
@@ -549,6 +559,9 @@ void toMain::viewCallback(QAction *action)
 
     addDockWidget(Qt::LeftDockWidgetArea, let);
     restoreDockWidget(let);
+    // Without a saved position for this panel nothing above shows it
+    let->show();
+    moveDocklet(let, dockWidgetArea(let));
 }
 
 
