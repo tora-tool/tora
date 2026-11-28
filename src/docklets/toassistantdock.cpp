@@ -53,6 +53,7 @@
 #include <QtCore/QJsonObject>
 #include <QtCore/QProcess>
 #include <QtCore/QSettings>
+#include <QtCore/QSignalBlocker>
 #include <QtCore/QStandardPaths>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QFileDialog>
@@ -196,7 +197,11 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     connect(m_mode, &QComboBox::currentIndexChanged, this, [this](int index)
     {
         QSettings().setValue("Assistant/Mode", index);
-        if (!m_session)
+        // With an agent running the change is made at once: the agent is
+        // started anew in the other form. Without one, the words change.
+        if (m_session || m_check)
+            start();
+        else
             welcome();
     });
     agentChosen();
@@ -362,8 +367,13 @@ void toAssistantDock::agentChosen()
     // the chat window is for agents that speak the protocol for it
     m_mode->setEnabled(agent.chat());
     if (!agent.chat())
+    {
+        // quietly: choosing an agent does not start one
+        const QSignalBlocker quiet(m_mode);
         m_mode->setCurrentIndex(0);
-    m_mode->setToolTip(agent.chat() ? tr("In the terminal the agent runs as it does anywhere. The chat window shows the conversation as text in TOra, and you type there. "
+    }
+    m_mode->setToolTip(agent.chat() ? tr("Changing this while the agent runs starts it anew in the other form, as a new conversation. "
+                                         "In the terminal the agent runs as it does anywhere. The chat window shows the conversation as text in TOra, and you type there. "
                                          "Beside the chat window there is a tab with the terminal, for what only the terminal can do; the agent starts there when you first open it, as a conversation of its own.")
                        : tr("%1 has no chat window in TOra; it runs in the terminal.").arg(agent.name));
     m_setup->setVisible(agent.id == "custom");
@@ -573,8 +583,10 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
             const QString name = agent.name;
             connect(m_tabs, &QTabWidget::currentChanged, this, [=, this](int index)
             {
-                m_dark->setVisible(m_tabs && m_tabs->widget(index) == m_terminalHolder);
-                if (!m_tabs || m_tabs->widget(index) != m_terminalHolder || m_terminal)
+                if (!m_tabs)
+                    return; // the tabs are being taken down
+                m_dark->setVisible(m_tabs->widget(index) == m_terminalHolder);
+                if (m_tabs->widget(index) != m_terminalHolder || m_terminal)
                     return;
                 const toAssistantLaunch inTerminal = toAssistantLaunch::terminal(agent, program, tora, socket, configFile, reading, allowWeb, allowShell,
                                                                                  directory, QProcess::systemEnvironment());
