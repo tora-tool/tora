@@ -1,0 +1,18 @@
+<!-- TOra icon "tobackup", redrawn from the original 16 pixel bitmap src/icons/tobackup.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<circle cx="8.5" cy="8.5" r="5" fill="none" stroke="#FCFCFC" stroke-width="3"/>
+<g fill="none" stroke="#AC0000" stroke-width="3">
+  <path d="M13.33 7.21 A5 5 0 0 1 12.04 12.04"/>
+  <path d="M7.21 3.67 A5 5 0 0 1 12.04 4.96"/>
+  <path d="M3.67 9.79 A5 5 0 0 1 4.96 4.96"/>
+  <path d="M9.79 13.33 A5 5 0 0 1 4.96 12.04"/>
+</g>
+<g fill="none" stroke="#DB9A9A" stroke-width=".7" opacity=".8">
+  <path d="M13.33 7.21 A5 5 0 0 1 12.04 12.04"/>
+  <path d="M7.21 3.67 A5 5 0 0 1 12.04 4.96"/>
+  <path d="M3.67 9.79 A5 5 0 0 1 4.96 4.96"/>
+  <path d="M9.79 13.33 A5 5 0 0 1 4.96 12.04"/>
+</g>
+<circle cx="8.5" cy="8.5" r="6.6" fill="none" stroke="#4C4C4C" stroke-width=".9"/>
+<circle cx="8.5" cy="8.5" r="3.4" fill="none" stroke="#4C4C4C" stroke-width=".9"/>
+</svg>

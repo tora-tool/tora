@@ -1,0 +1,22 @@
+<!-- TOra icon "toscript", redrawn from the original 16 pixel bitmap src/icons/toscript.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<g transform="translate(2.5 -2)">
+  <path d="M9.5 9 V13.5 L10 14.5 H12.5 V9 Z" fill="#BFBFBF" stroke="#000000"/>
+  <rect x="9.5" y="9" width="1" height="5" fill="#9F9F9F"/>
+  <rect x="11.5" y="9" width="1" height="5" fill="#DFDFDF"/>
+  <ellipse cx="9.5" cy="7.6" rx="3.8" ry="1.6" fill="#7F7F7F" stroke="#000000"/>
+</g>
+<g transform="translate(-3 0)">
+<defs>
+  <linearGradient id="side" x1="4" y1="0" x2="12" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#000000"/><stop offset=".15" stop-color="#1F1F1F"/><stop offset="1" stop-color="#DFDFDF"/>
+  </linearGradient>
+</defs>
+<path d="M3.5 9 V13.5 L4.5 14.5 L5 15.5 H11 L11.5 14.5 L12.5 13.5 V9 Z" fill="url(#side)" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+<ellipse cx="7.2" cy="7" rx="4" ry="1.8" fill="#7F7F7F" stroke="#000000" stroke-width="1"/>
+</g>
+<rect x="5.5" y="7.5" width="6" height="6" fill="#FFFFFF" stroke="#000000"/>
+<path d="M5.5 9.5 H11.5 M5.5 11.5 H11.5" stroke="#000000"/>
+<path d="M5.6 2.6 Q6 1 8 1 Q10.5 1 10.5 3 Q10.5 4.3 8.5 4.8 V6.8" fill="none" stroke="#000000" stroke-width="2.6"/>
+<path d="M5.6 2.6 Q6 1 8 1 Q10.5 1 10.5 3 Q10.5 4.3 8.5 4.8 V6.8" fill="none" stroke="#FFFFFF" stroke-width=".9"/>
+</svg>

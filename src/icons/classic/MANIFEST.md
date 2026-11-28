@@ -13,9 +13,11 @@ At 16 pixels TOra draws the original bitmap itself, kept unchanged in `16/`;
 
 | SVG | Replaces | At 16 pixels | Batch | Notes |
 |---|---|---|---|---|
+| `awrtool.svg` | `awrtool.xpm` | `16/awrtool.xpm` | 2 | The page of toworksheet.xpm with a letter A. |
 | `changeconnect.svg` | `changeconnect.xpm` | `16/changeconnect.xpm` | 1 | Original is 16x14, drawn one pixel down. |
 | `clock.svg` | `clock.xpm` | `16/clock.xpm` | 1 |  |
 | `commit.svg` | `commit.xpm` | `16/commit.xpm` | 1 | Same bucket as rollback and tooutput. |
+| `compile.svg` | `compile.xpm` | `16/compile.xpm` | 2 | The same picture as recall.xpm, so the same drawing as recall.svg. |
 | `connect.svg` | `connect.xpm` | `16/connect.xpm` | 1 | Original is 16x14, drawn one pixel down. Same plug as changeconnect. |
 | `copy.svg` | `copy.xpm` | `16/copy.xpm` | 1 |  |
 | `cut.svg` | `cut.xpm` | `16/cut.xpm` | 1 |  |
@@ -40,6 +42,23 @@ At 16 pixels TOra draws the original bitmap itself, kept unchanged in `16/`;
 | `search.svg` | `search.xpm` | `16/search.xpm` | 1 |  |
 | `sqlid.svg` | `describe.xpm (shared)` | the SVG | 1 | No original of its own: the action used describe.xpm. Card with "ID" and the lens of describe.xpm, so it differs from describe. |
 | `stop.svg` | `stop.xpm` | `16/stop.xpm` | 1 |  |
+| `toanalyze.svg` | `toanalyze.xpm` | `16/toanalyze.xpm` | 2 |  |
+| `tobackup.svg` | `tobackup.xpm` | `16/tobackup.xpm` | 2 |  |
+| `tobrowser.svg` | `tobrowser.xpm` | `16/tobrowser.xpm` | 2 | The small bucket of tooutput, tobrowser, toanalyze, toinvalid, toscript, totuning and tosqledit is the bucket of commit moved 3 pixels left. |
+| `tocurrent.svg` | `tocurrent.xpm` | `16/tocurrent.xpm` | 2 |  |
+| `toinvalid.svg` | `toinvalid.xpm` | `16/toinvalid.xpm` | 2 | The bolt of recall.xpm on the small bucket. |
 | `tooutput.svg` | `tooutput.xpm` | `16/tooutput.xpm` | 1 |  |
+| `torollback.svg` | `torollback.xpm` | `16/torollback.xpm` | 2 |  |
+| `toscript.svg` | `toscript.xpm` | `16/toscript.xpm` | 2 |  |
+| `tosecurity.svg` | `tosecurity.xpm` | `16/tosecurity.xpm` | 2 |  |
+| `tosession.svg` | `tosession.xpm` | `16/tosession.xpm` | 2 |  |
+| `tosgatrace.svg` | `tosgatrace.xpm` | `16/tosgatrace.xpm` | 2 | One blob drawn three times, as in the original. |
+| `tosqledit.svg` | `tosqledit.xpm` | `16/tosqledit.xpm` | 2 |  |
+| `tostorage.svg` | `tostorage.xpm` | `16/tostorage.xpm` | 2 |  |
+| `totemplate.svg` | `totemplate.xpm` | `16/totemplate.xpm` | 2 |  |
+| `totemporary.svg` | `totemporary.xpm` | `16/totemporary.xpm` | 2 |  |
+| `totuning.svg` | `totuning.xpm` | `16/totuning.xpm` | 2 |  |
+| `toworksheet.svg` | `toworksheet.xpm` | `16/toworksheet.xpm` | 2 |  |
 | `undo.svg` | `undo.xpm` | `16/undo.xpm` | 1 |  |
+| `unittest.svg` | `unittest.xpm` | `16/unittest.xpm` | 2 |  |
 | `up.svg` | `up.xpm` | `16/up.xpm` | 1 |  |

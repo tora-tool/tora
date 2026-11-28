@@ -1,0 +1,24 @@
+<!-- TOra icon "unittest", redrawn from the original 16 pixel bitmap src/icons/unittest.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<defs>
+<linearGradient id="r" x1="0" y1="0" x2="4" y2="0" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#AA2020"/><stop offset=".3" stop-color="#CE0000"/><stop offset=".7" stop-color="#CE0000"/><stop offset="1" stop-color="#AA2020"/>
+</linearGradient>
+<linearGradient id="a" x1="6" y1="0" x2="10" y2="0" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#C38020"/><stop offset=".3" stop-color="#F2D000"/><stop offset=".7" stop-color="#F2D000"/><stop offset="1" stop-color="#C38020"/>
+</linearGradient>
+<linearGradient id="g" x1="12" y1="0" x2="16" y2="0" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#1A951A"/><stop offset=".3" stop-color="#00D800"/><stop offset=".7" stop-color="#00D800"/><stop offset="1" stop-color="#1A951A"/>
+</linearGradient>
+<linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#FFFFFF" stop-opacity=".45"/><stop offset=".45" stop-color="#FFFFFF" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<rect x="0" y="10" width="4" height="4" fill="url(#r)"/>
+<rect x="6" y="6" width="4" height="8" fill="url(#a)"/>
+<rect x="12" y="2" width="4" height="12" fill="url(#g)"/>
+<rect x="0" y="10" width="4" height="4" fill="url(#shine)"/>
+<rect x="6" y="6" width="4" height="8" fill="url(#shine)"/>
+<rect x="12" y="2" width="4" height="12" fill="url(#shine)"/>
+<path d="M0 13 h4 v1 h-4 Z M6 13 h4 v1 h-4 Z M12 13 h4 v1 h-4 Z" fill="#000000" opacity=".25"/>
+</svg>

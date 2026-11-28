@@ -1,9 +1,11 @@
 <!DOCTYPE RCC>
 <RCC version="1.0">
     <qresource prefix="/icons">
+        <file>awrtool.svg</file>
         <file>changeconnect.svg</file>
         <file>clock.svg</file>
         <file>commit.svg</file>
+        <file>compile.svg</file>
         <file>connect.svg</file>
         <file>copy.svg</file>
         <file>cut.svg</file>
@@ -28,12 +30,31 @@
         <file>search.svg</file>
         <file>sqlid.svg</file>
         <file>stop.svg</file>
+        <file>toanalyze.svg</file>
+        <file>tobackup.svg</file>
+        <file>tobrowser.svg</file>
+        <file>tocurrent.svg</file>
+        <file>toinvalid.svg</file>
         <file>tooutput.svg</file>
+        <file>torollback.svg</file>
+        <file>toscript.svg</file>
+        <file>tosecurity.svg</file>
+        <file>tosession.svg</file>
+        <file>tosgatrace.svg</file>
+        <file>tosqledit.svg</file>
+        <file>tostorage.svg</file>
+        <file>totemplate.svg</file>
+        <file>totemporary.svg</file>
+        <file>totuning.svg</file>
+        <file>toworksheet.svg</file>
         <file>undo.svg</file>
+        <file>unittest.svg</file>
         <file>up.svg</file>
+        <file>16/awrtool.xpm</file>
         <file>16/changeconnect.xpm</file>
         <file>16/clock.xpm</file>
         <file>16/commit.xpm</file>
+        <file>16/compile.xpm</file>
         <file>16/connect.xpm</file>
         <file>16/copy.xpm</file>
         <file>16/cut.xpm</file>
@@ -55,8 +76,25 @@
         <file>16/rollback.xpm</file>
         <file>16/search.xpm</file>
         <file>16/stop.xpm</file>
+        <file>16/toanalyze.xpm</file>
+        <file>16/tobackup.xpm</file>
+        <file>16/tobrowser.xpm</file>
+        <file>16/tocurrent.xpm</file>
+        <file>16/toinvalid.xpm</file>
         <file>16/tooutput.xpm</file>
+        <file>16/torollback.xpm</file>
+        <file>16/toscript.xpm</file>
+        <file>16/tosecurity.xpm</file>
+        <file>16/tosession.xpm</file>
+        <file>16/tosgatrace.xpm</file>
+        <file>16/tosqledit.xpm</file>
+        <file>16/tostorage.xpm</file>
+        <file>16/totemplate.xpm</file>
+        <file>16/totemporary.xpm</file>
+        <file>16/totuning.xpm</file>
+        <file>16/toworksheet.xpm</file>
         <file>16/undo.xpm</file>
+        <file>16/unittest.xpm</file>
         <file>16/up.xpm</file>
     </qresource>
 </RCC>

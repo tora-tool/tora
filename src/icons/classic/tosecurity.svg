@@ -1,0 +1,14 @@
+<!-- TOra icon "tosecurity", redrawn from the original 16 pixel bitmap src/icons/tosecurity.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<defs>
+  <linearGradient id="body" x1="3" y1="0" x2="13" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#BCBCBC"/><stop offset=".2" stop-color="#BCBCBC"/><stop offset=".2" stop-color="#707070"/>
+    <stop offset=".8" stop-color="#707070"/><stop offset=".8" stop-color="#4C4C4C"/><stop offset="1" stop-color="#4C4C4C"/>
+  </linearGradient>
+</defs>
+<path d="M5.5 6 V4 Q5.5 1.5 8 1.5 Q10.5 1.5 10.5 4 V6" fill="none" stroke="#000000" stroke-width="2.6"/>
+<path d="M5.5 6 V4 Q5.5 1.5 8 1.5 Q10.5 1.5 10.5 4 V6" fill="none" stroke="#999999" stroke-width="1"/>
+<path d="M2.5 15 V6.5 L3.5 5.5 H12.5 L13.5 6.5 V15 L13 15.5 H3 Z" fill="url(#body)" stroke="#000000" stroke-linejoin="round"/>
+<rect x="3" y="6" width="10" height="1" fill="#4C4C4C"/>
+<path d="M2.5 7.5 H13.5" stroke="#000000"/>
+</svg>

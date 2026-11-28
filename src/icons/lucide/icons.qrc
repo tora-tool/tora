@@ -14,7 +14,6 @@
         <file>adduser.svg</file>
         <file>addwatch.svg</file>
         <file>argument.svg</file>
-        <file>awrtool.svg</file>
         <file>axis.svg</file>
         <file>background.svg</file>
         <file>breakpoint.svg</file>
@@ -24,7 +23,6 @@
         <file>checkcode.svg</file>
         <file>close.svg</file>
         <file>coalesce.svg</file>
-        <file>compile.svg</file>
         <file>compilewarning.svg</file>
         <file>connections.svg</file>
         <file>copyuser.svg</file>
@@ -91,30 +89,13 @@
         <file>synonym.svg</file>
         <file>table.svg</file>
         <file>toalert.svg</file>
-        <file>toanalyze.svg</file>
-        <file>tobackup.svg</file>
-        <file>tobrowser.svg</file>
-        <file>tocurrent.svg</file>
         <file>todebug.svg</file>
         <file>togglebreak.svg</file>
-        <file>toinvalid.svg</file>
         <file>tolongops.svg</file>
-        <file>torollback.svg</file>
-        <file>toscript.svg</file>
-        <file>tosecurity.svg</file>
-        <file>tosession.svg</file>
-        <file>tosgatrace.svg</file>
-        <file>tosqledit.svg</file>
-        <file>tostorage.svg</file>
-        <file>totemplate.svg</file>
-        <file>totemporary.svg</file>
-        <file>totuning.svg</file>
-        <file>toworksheet.svg</file>
         <file>trash.svg</file>
         <file>tree.svg</file>
         <file>type.svg</file>
         <file>typeinvalid.svg</file>
-        <file>unittest.svg</file>
         <file>view.svg</file>
         <file>wordwrap.svg</file>
         <file>writetablespace.svg</file>
