@@ -83,7 +83,9 @@ if(TORA_ENABLE_ORACLE)
   target_include_directories(poracle PRIVATE ${PROJECT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_BINARY_DIR}
     ${CMAKE_CURRENT_BINARY_DIR}/tora_autogen/include)
   target_compile_definitions(poracle PRIVATE HAVE_GITREVISION_H=1)
-  target_link_libraries(poracle PRIVATE tora trotl Qt6::Core Qt6::Widgets)
+  # QScintilla for its headers, which the editor classes the provider sees include;
+  # they are not always where Qt's are
+  target_link_libraries(poracle PRIVATE tora trotl Qt6::Core Qt6::Widgets QScintilla::QScintilla)
   add_dependencies(poracle tora_gitrevision)
   set_target_properties(poracle PROPERTIES PREFIX "lib" BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
   install(TARGETS poracle LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/tora)
