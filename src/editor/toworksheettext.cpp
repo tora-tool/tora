@@ -506,7 +506,7 @@ bool toWorksheetText::completeFromSchema(bool askedFor, bool tipOnly)
     if (!found.callTips.isEmpty())
     {
         const long at = from + (before + after).left(found.callAt).toUtf8().size();
-        SendScintilla(SCI_CALLTIPSHOW, static_cast<unsigned long>(at), found.callTips.join('\n').toUtf8().constData());
+        SendScintilla(SCI_CALLTIPSHOW, static_cast<uintptr_t>(at), found.callTips.join('\n').toUtf8().constData());
     }
     if (found.kind == toCompletion::None || tipOnly)
     {
