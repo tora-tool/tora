@@ -69,7 +69,7 @@ namespace
         " primary key (schema, tab, name)) without rowid",
         "create table routine (schema text not null, package text not null, position integer not null,"
         " name text not null, returns text, parameters text,"
-        " primary key (schema, package, position)) without rowid",
+        " primary key (schema, package, name, position)) without rowid",
         "create table synonym (schema text not null, name text not null,"
         " target_schema text, target_name text, db_link text,"
         " primary key (schema, name)) without rowid",
@@ -353,7 +353,7 @@ QList<toCompletionSchema::Routine> toMetadataIndex::routines(const QString &sche
     // an empty text, not a null one: null equals nothing
     const QString wanted = name.isNull() ? QString("") : name;
     TO_INDEX_QUERY(query, "select name, returns, parameters from routine"
-                   " where schema = ? and package = ? and (? = '' or name = ?) order by position",
+                   " where schema = ? and package = ? and (? = '' or name = ?) order by position, name",
                    schema, package.isNull() ? QString("") : package, wanted, wanted);
     while (query.next())
     {

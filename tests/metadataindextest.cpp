@@ -2,7 +2,7 @@
 // directory: what is put in is found again in the shape completion and the
 // assistant ask for, search finds names and comments, and a refresh of one
 // object leaves the rest alone.
-#include "core/tometadataindex.h"
+#include "core/tometadataindexrows.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QFile>
@@ -231,6 +231,77 @@ int main(int argc, char **argv)
         check(index.object("SCOTT", "BONUS").isEmpty(), "what is not committed is not seen");
         writer.commit();
         check(index.object("SCOTT", "BONUS").size() == 1, "what is committed is");
+    }
+
+    // the rows of the dictionary, as the indexer's statements return them
+    {
+        using namespace toMetadataIndexRows;
+        toMetadataIndex hr(dir.filePath("hr.sqlite"));
+        const Rows objects
+        {
+            { "JOBS", "TABLE", "20260101000000", "VALID" }, { "JOBS_PK", "INDEX", "20260101000000", "VALID" },
+            { "STAFF", "TABLE", "20260101000000", "VALID" }, { "HIRE", "PACKAGE", "20260101000000", "VALID" },
+            { "HIRE", "PACKAGE BODY", "20260101000000", "INVALID" }, { "AGE", "FUNCTION", "20260101000000", "VALID" },
+            { "PEOPLE", "SYNONYM", "20260101000000", "VALID" },
+        };
+        hr.begin();
+        apply(hr, Objects, "HR", objects);
+        apply(hr, NumRows, "HR", { { "JOBS", "19" }, { "STAFF", "" } });
+        apply(hr, TabComments, "HR", { { "JOBS", "Kinds of work" } });
+        apply(hr, Columns, "HR", { { "JOBS", "JOB_ID", "VARCHAR2(10)", "N" }, { "JOBS", "TITLE", "VARCHAR2(35)", "Y" },
+                                   { "STAFF", "ID", "NUMBER", "N" }, { "STAFF", "JOB_ID", "VARCHAR2(10)", "Y" },
+                                   { "STAFF", "DEPT", "NUMBER", "Y" } });
+        apply(hr, ColComments, "HR", { { "JOBS", "TITLE", "What the job is called" } });
+        apply(hr, Keys, "HR", { { "JOBS", "JOBS_PK", "P", "JOB_ID" }, { "STAFF", "STAFF_JOB", "R", "JOB_ID" },
+                                { "STAFF", "STAFF_UK", "U", "ID" }, { "STAFF", "STAFF_UK", "U", "DEPT" } });
+        apply(hr, KeyRefs, "HR", { { "STAFF", "STAFF_JOB", "HR", "JOBS", "JOB_ID" } });
+        apply(hr, Indexes, "HR", { { "JOBS", "JOBS_PK", "UNIQUE", "JOB_ID" }, { "STAFF", "STAFF_IX", "NONUNIQUE", "DEPT" },
+                                   { "STAFF", "STAFF_IX", "NONUNIQUE", "JOB_ID" } });
+        apply(hr, Routines, "HR",
+        {
+            { "AGE", "", "1", "0", "", "OUT", "NUMBER", "N" }, { "AGE", "", "1", "1", "BORN", "IN", "DATE", "N" },
+            { "HIRE", "ADD", "1", "1", "NAME", "IN", "VARCHAR2", "N" }, { "HIRE", "ADD", "1", "2", "JOB", "IN/OUT", "VARCHAR2", "Y" },
+            { "HIRE", "ADD", "2", "1", "ID", "IN", "NUMBER", "N" },
+            { "HIRE", "CLOSE", "3", "", "", "", "", "" },   // no arguments, Oracle 18 and later
+            { "HIRE", "OPEN", "4", "1", "", "IN", "", "" }, // no arguments, before
+        });
+        apply(hr, Synonyms, "HR", { { "PEOPLE", "HR", "STAFF", "" } });
+        hr.finishSchema("HR");
+        hr.commit();
+
+        check(hr.objects("HR").size() == 7 && hr.object("HR", "JOBS").value(0).numRows == 19 && hr.object("HR", "STAFF").value(0).numRows == -1
+              && hr.object("HR", "JOBS").value(0).comment == "Kinds of work", "rows: objects, row counts, comment");
+        check(hr.columns("HR", "STAFF").size() == 3 && hr.columns("HR", "JOBS").value(1).comment.startsWith("What")
+              && !hr.columns("HR", "JOBS").value(0).nullable, "rows: columns");
+        const QList<toMetadataIndex::Constraint> staff = hr.constraints("HR", "STAFF");
+        check(staff.size() == 2 && staff[0].type == 'U' && staff[0].columns == (QStringList { "ID", "DEPT" })
+              && staff[1].type == 'R' && staff[1].refTable == "JOBS" && staff[1].refColumns == QStringList { "JOB_ID" }
+              && staff[1].columns == QStringList { "JOB_ID" }, "rows: keys, the foreign key with what it points to");
+        check(hr.indexes("HR", "STAFF").size() == 1 && hr.indexes("HR", "STAFF")[0].columns.size() == 2 && hr.indexes("HR", "JOBS")[0].unique, "rows: indexes");
+        const QList<toCompletionSchema::Routine> hire = hr.routines("HR", "HIRE");
+        check(hire.size() == 4 && hire[0].name == "ADD" && hire[0].parameters.size() == 2 && hire[0].parameters[1].mode == "IN OUT"
+              && hire[0].parameters[1].hasDefault && hire[1].parameters.size() == 1 && hire[2].name == "CLOSE" && hire[2].parameters.isEmpty()
+              && hire[3].parameters.isEmpty(), "rows: the routines of a package, overloads apart");
+        const QList<toCompletionSchema::Routine> age = hr.routines("HR", "", "AGE");
+        check(age.size() == 1 && age[0].returns == "NUMBER" && age[0].parameters.size() == 1, "rows: a function that stands for itself");
+
+        check(compare(hr, "HR", objects).none(), "refresh: nothing has changed");
+        Rows now = objects;
+        now[2][2] = "20260202000000";                                       // STAFF altered
+        now[4][3] = "VALID";                                                // the status alone is no change
+        now.removeAt(5);                                                    // AGE dropped
+        now << QStringList { "NEW_V", "VIEW", "20260202000000", "VALID" };  // a new view
+        const Changes changes = compare(hr, "HR", now);
+        check(changes.dropped == QStringList { "AGE" } && changes.changed.keys() == (QStringList { "NEW_V", "STAFF" }) && !changes.indexes,
+              "refresh: one dropped, one new, one changed: " + changes.dropped.join(",") + " / " + changes.changed.keys().join(","));
+        check(changes.changed["STAFF"].contains(Columns) && changes.changed["STAFF"].contains(Indexes) && !changes.changed["STAFF"].contains(Routines),
+              "refresh: a table is read again with what hangs on it");
+        now = objects;
+        now[1][2] = "20260303000000";
+        check(compare(hr, "HR", now).indexes && compare(hr, "HR", now).changed.value("JOBS_PK").isEmpty(), "refresh: a changed index has the indexes read again");
+        now = objects;
+        now[3][2] = "20260303000000";
+        check(compare(hr, "HR", now).changed.value("HIRE") == QList<Step> { Routines }, "refresh: a package has its routines read again");
     }
 
     const QString name = toMetadataIndex::fileName("123456", "C2MPDB.example.com", "cisadm");

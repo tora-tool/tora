@@ -40,6 +40,7 @@
 #include <QtCore/QList>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
+#include <QtCore/QVariant>
 
 /** The local index of the structure of a database: a SQLite file that holds
  * what the dictionary says about the schemas the user chose, so that
@@ -170,6 +171,7 @@ class TORA_EXPORT toMetadataIndex
         void addColumn(const QString &schema, const QString &object, int position, const Column &column);
         void addConstraint(const QString &schema, const QString &table, const Constraint &constraint);
         void addIndex(const QString &schema, const QString &table, const Index &index);
+        /** @param position where it stands in its package, which tells overloads apart: its SUBPROGRAM_ID */
         void addRoutine(const QString &schema, const QString &package, int position, const toCompletionSchema::Routine &routine);
         void addSynonym(const QString &schema, const Synonym &synonym);
         void setNumRows(const QString &schema, const QString &table, qint64 numRows);
