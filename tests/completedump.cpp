@@ -42,7 +42,8 @@
 // (and lines "foreign SCOTT.EMP(DEPTNO) SCOTT.DEPT(DEPTNO)" for foreign keys,
 // "routine SCOTT.PKG.NAME(P1 IN NUMBER, P2 OUT DATE DEFAULT) RETURN NUMBER" for
 // procedures and functions, with nothing between the dots for one that is not
-// in a package)
+// in a package, "unique SCOTT.EMP(EMPNO)" for a primary key or unique index,
+// "common SCOTT: VERSION" for columns that most tables of a schema have)
 // and goes on with cases separated by lines "====". A case is SQL with "|"
 // where the cursor is; a first line "names upper" or "names lower" sets the
 // option for the case of names.
@@ -85,6 +86,16 @@ class Described : public toCompletionSchema
                     found << routine;
             return found;
         }
+        QList<QStringList> uniqueKeys(const QString &schema, const QString &table) const override
+        {
+            return unique.value(schema + "." + table);
+        }
+        QStringList commonColumns(const QString &schema, const QString &) const override
+        {
+            return common.value(schema);
+        }
+        QMap<QString, QList<QStringList> > unique;
+        QMap<QString, QStringList> common;
         QMap<QString, QList<Routine> > all;
         QMap<QString, QMap<QString, QStringList> > tables;
         QMap<QString, QList<ForeignKey> > keys;
@@ -103,9 +114,23 @@ int main()
     Described schema;
     toCompletionOptions options;
     while (!lines.isEmpty() && (lines.first().startsWith("schema ") || lines.first().startsWith("current ")
-                                || lines.first().startsWith("foreign ") || lines.first().startsWith("routine ")))
+                                || lines.first().startsWith("foreign ") || lines.first().startsWith("routine ")
+                                || lines.first().startsWith("unique ") || lines.first().startsWith("common ")))
     {
         const QString line = lines.takeFirst();
+        if (line.startsWith("unique "))
+        {
+            // unique SCOTT.EMP(EMPNO): a primary key or unique index
+            const QRegularExpressionMatch match = QRegularExpression("^unique (\\w+\\.\\w+)\\(([^)]*)\\)").match(line);
+            schema.unique[match.captured(1)] << match.captured(2).split(',');
+            continue;
+        }
+        if (line.startsWith("common "))
+        {
+            // common SCOTT: VERSION,CRE_DTTM: columns that most tables of the schema have
+            schema.common[line.section(':', 0, 0).mid(7).trimmed()] = line.section(':', 1).trimmed().split(',');
+            continue;
+        }
         if (line.startsWith("routine "))
         {
             // routine SCOTT.PKG.NAME(P1 IN NUMBER, P2 OUT VARCHAR2 DEFAULT) RETURN NUMBER

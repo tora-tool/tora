@@ -607,6 +607,54 @@ class Completer
             return table.alias.isEmpty() ? table.table : table.alias;
         }
 
+        // Join conditions for two tables without a foreign key between them:
+        // columns of the same name. A column that most tables of the schema
+        // have, a version or audit column, is no reason to join and is left
+        // out. Columns of a primary key or unique index come first: a key
+        // that both tables have whole as one condition, then the single
+        // columns of keys, then the rest.
+        template<class Condition>
+        QStringList sameNameConditions(const TableRef &joined, const TableRef &other, const Condition &condition) const
+        {
+            const auto schemaOf = [this](const TableRef &table)
+            {
+                return table.schema.isEmpty() ? m_options.currentSchema : table.schema;
+            };
+            QStringList common, everywhere;
+            QList<QStringList> keys;
+            for (const TableRef *table : { &joined, &other })
+                if (table->query == 0)
+                {
+                    everywhere << m_schema.commonColumns(schemaOf(*table), table->table);
+                    keys << m_schema.uniqueKeys(schemaOf(*table), table->table);
+                }
+            const QStringList theirs = columnsOf(other);
+            for (const QString &column : columnsOf(joined))
+                if (theirs.contains(column) && !everywhere.contains(column))
+                    common << column;
+
+            QStringList conditions, inKeys;
+            for (const QStringList &key : std::as_const(keys))
+            {
+                bool whole = !key.isEmpty();
+                for (const QString &column : key)
+                {
+                    whole = whole && common.contains(column);
+                    if (common.contains(column) && !inKeys.contains(column))
+                        inKeys << column;
+                }
+                if (whole)
+                    conditions << condition(joined, key, other, key);
+            }
+            for (const QString &column : std::as_const(inKeys))
+                conditions << condition(joined, { column }, other, { column });
+            for (const QString &column : std::as_const(common))
+                if (!inKeys.contains(column))
+                    conditions << condition(joined, { column }, other, { column });
+            conditions.removeDuplicates();
+            return conditions;
+        }
+
         // The conditions that join the table named last before the cursor to
         // the ones before it: by foreign keys where they are known, else by
         // columns of the same name.
@@ -647,12 +695,7 @@ class Completer
                             byKey << condition(*joined, key.referenced, other, key.columns);
                 }
                 if (byKey.isEmpty())
-                {
-                    const QStringList theirs = columnsOf(other);
-                    for (const QString &column : columnsOf(*joined))
-                        if (theirs.contains(column))
-                            byKey << condition(*joined, { column }, other, { column });
-                }
+                    byKey = sameNameConditions(*joined, other, condition);
                 conditions << byKey;
             }
             return conditions;

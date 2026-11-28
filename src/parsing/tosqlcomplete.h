@@ -68,13 +68,33 @@ class toCompletionSchema
         };
 
         /** The foreign keys of a table. Not every source knows them; without
-         * them join conditions are offered for columns of the same name.
+         * them join conditions are offered for columns of the same name,
+         * those of a primary key or unique index first.
          */
         virtual QList<ForeignKey> foreignKeys(const QString &schema, const QString &table) const
         {
             Q_UNUSED(schema);
             Q_UNUSED(table);
             return QList<ForeignKey>();
+        }
+
+        /** The primary key and the unique indexes of a table: the columns of each */
+        virtual QList<QStringList> uniqueKeys(const QString &schema, const QString &table) const
+        {
+            Q_UNUSED(schema);
+            Q_UNUSED(table);
+            return QList<QStringList>();
+        }
+
+        /** Column names that most tables of the table's schema have, such as
+         * a version or audit column. Two tables having one says nothing
+         * about how they are joined.
+         */
+        virtual QStringList commonColumns(const QString &schema, const QString &table) const
+        {
+            Q_UNUSED(schema);
+            Q_UNUSED(table);
+            return QStringList();
         }
 
         struct Parameter

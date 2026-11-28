@@ -90,6 +90,15 @@ class TORA_EXPORT toMetadata : public QObject
         /** The foreign keys of a table */
         State foreignKeys(const QString &schema, const QString &table, QList<ForeignKey> &keys);
 
+        /** The primary key and the unique indexes of a table: the columns of each. A synonym is followed. */
+        State uniqueKeys(const QString &schema, const QString &table, QList<QStringList> &keys);
+
+        /** The column names that more than half of the tables of the table's
+         * schema have, if that schema has ten tables or more: version and
+         * audit columns and their like. A synonym is followed to the schema
+         * the table is really in. */
+        State commonColumns(const QString &schema, const QString &table, QStringList &columns);
+
         /** Drop what was read, so that it is read again when next asked for */
         void forget();
 

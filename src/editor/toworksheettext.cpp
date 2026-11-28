@@ -403,6 +403,20 @@ namespace
                 return found;
             }
 
+            QList<QStringList> uniqueKeys(const QString &schema, const QString &table) const override
+            {
+                QList<QStringList> keys;
+                note(m_metadata.uniqueKeys(schema, table, keys));
+                return keys;
+            }
+
+            QStringList commonColumns(const QString &schema, const QString &table) const override
+            {
+                QStringList columns;
+                note(m_metadata.commonColumns(schema, table, columns));
+                return columns;
+            }
+
         private:
             void note(toMetadata::State state) const
             {

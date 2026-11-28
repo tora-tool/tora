@@ -42,6 +42,7 @@
 
 Q_DECLARE_METATYPE(QList<toCompletionSchema::Routine>)
 Q_DECLARE_METATYPE(QList<toCompletionSchema::ForeignKey>)
+Q_DECLARE_METATYPE(QList<QStringList>)
 
 static toSQL SQLColumns(
     "toMetadata:Columns",
@@ -104,6 +105,44 @@ static toSQL SQLForeignKeys(
     " where c.owner = :own<char[128],in> and c.table_name = :nam<char[128],in> and c.constraint_type = 'R'\n"
     " order by c.constraint_name, cc.position",
     "The foreign keys of a table: their columns and the columns they refer to",
+    "1101",
+    "Oracle"
+);
+
+// A primary key has a unique index, so the unique indexes are both
+static toSQL SQLUniqueKeys(
+    "toMetadata:UniqueKeys",
+    "select i.index_name, c.column_name\n"
+    "  from sys.all_indexes i\n"
+    "  join sys.all_ind_columns c on c.index_owner = i.owner and c.index_name = i.index_name\n"
+    " where i.table_owner = :own<char[128],in> and i.table_name = :nam<char[128],in> and i.uniqueness = 'UNIQUE'\n"
+    " order by i.index_name, c.column_position",
+    "The columns of the unique indexes of a table",
+    "1101",
+    "Oracle"
+);
+
+static toSQL SQLTableOwner(
+    "toMetadata:TableOwner",
+    "select owner from sys.all_tables where owner = :own<char[128],in> and table_name = :nam<char[128],in>",
+    "Whether a table is in a schema",
+    "1101",
+    "Oracle"
+);
+
+// Column names that more than half of the tables of a schema have; none for a
+// schema of fewer than ten tables, where "most" says little
+static toSQL SQLCommonColumns(
+    "toMetadata:CommonColumns",
+    "select column_name\n"
+    "  from (select c.column_name, count(*) n,\n"
+    "               (select count(*) from sys.all_tables where owner = :own<char[128],in>) total\n"
+    "          from sys.all_tab_columns c\n"
+    "          join sys.all_tables t on t.owner = c.owner and t.table_name = c.table_name\n"
+    "         where c.owner = :ow2<char[128],in>\n"
+    "         group by c.column_name)\n"
+    " where total >= 10 and n > total / 2",
+    "The column names that most tables of a schema have",
     "1101",
     "Oracle"
 );
@@ -316,6 +355,91 @@ toMetadata::State toMetadata::foreignKeys(const QString &schema, const QString &
             found.last().referenced << (QString) row[4];
         }
         store(key, QVariant::fromValue(found));
+    });
+    return Loading;
+}
+
+toMetadata::State toMetadata::uniqueKeys(const QString &schema, const QString &table, QList<QStringList> &keys)
+{
+    keys.clear();
+    if (!supported())
+        return Ready;
+    const QString key = "U:" + schema + "." + table;
+    const auto entry = m_entries.constFind(key);
+    if (entry != m_entries.constEnd())
+    {
+        keys = entry->value.value<QList<QStringList> >();
+        return entry->ready ? Ready : Loading;
+    }
+    m_entries.insert(key, Entry());
+    fetchFollowingSynonym(schema, table,
+                          [this](const QString &owner, const QString &name, std::function<void(const Rows &)> then)
+    {
+        fetch(SQLUniqueKeys, toQueryParams() << owner << name, 2, then);
+    },
+    [this, key](const Rows &rows)
+    {
+        QList<QStringList> found;
+        QString last;
+        for (const QList<toQValue> &row : rows)
+        {
+            const QString index = (QString) row[0];
+            if (found.isEmpty() || index != last)
+            {
+                found << QStringList();
+                last = index;
+            }
+            found.last() << (QString) row[1];
+        }
+        store(key, QVariant::fromValue(found));
+    });
+    return Loading;
+}
+
+toMetadata::State toMetadata::commonColumns(const QString &schema, const QString &table, QStringList &columns)
+{
+    columns.clear();
+    if (!supported())
+        return Ready;
+    const QString key = "M:" + schema + "." + table;
+    const auto entry = m_entries.constFind(key);
+    if (entry != m_entries.constEnd())
+    {
+        columns = entry->value.toStringList();
+        return entry->ready ? Ready : Loading;
+    }
+    m_entries.insert(key, Entry());
+    // the schema the table is really in, then that schema's common columns, read once for the schema
+    fetchFollowingSynonym(schema, table,
+                          [this](const QString &owner, const QString &name, std::function<void(const Rows &)> then)
+    {
+        fetch(SQLTableOwner, toQueryParams() << owner << name, 1, then);
+    },
+    [this, key](const Rows &rows)
+    {
+        if (rows.isEmpty())
+        {
+            store(key, QStringList());
+            return;
+        }
+        const QString owner = (QString) rows[0][0];
+        const QString ownerKey = "MS:" + owner;
+        const auto known = m_entries.constFind(ownerKey);
+        if (known != m_entries.constEnd() && known->ready)
+        {
+            store(key, known->value);
+            return;
+        }
+        fetch(SQLCommonColumns, toQueryParams() << owner << owner, 1, [this, key, ownerKey](const Rows &names)
+        {
+            QStringList common;
+            for (const QList<toQValue> &row : names)
+                common << (QString) row[0];
+            Entry &ownerEntry = m_entries[ownerKey];
+            ownerEntry.ready = true;
+            ownerEntry.value = common;
+            store(key, common);
+        });
     });
     return Loading;
 }

@@ -1,0 +1,25 @@
+select * from ci_acct a join ci_acct_per ap on |
+  conditions for '':
+    [ap.acct_id = a.acct_id]
+select * from ci_acct_per ap join ci_per p on |
+  conditions for '':
+    [p.per_id = ap.per_id]
+select * from ci_sa sa join ci_sa_type st on |
+  conditions for '':
+    [st.cis_division = sa.cis_division and st.sa_type_cd = sa.sa_type_cd]
+    [st.cis_division = sa.cis_division]
+    [st.sa_type_cd = sa.sa_type_cd]
+select * from ci_acct a join ci_sa sa on |
+  conditions for '':
+    [sa.acct_id = a.acct_id]
+select * from ci_acct a join ci_sa_type st on |
+  conditions for '':
+    [st.currency_cd = a.currency_cd]
+select * from ci_acct a join notes n on |
+  names for '': a acct_id setup_dt currency_cd n note_id text a.version n.version
+select * from notes n join event_log l on |
+  conditions for '':
+    [l.text = n.text]
+select * from ci_acct a join ci_acct_per ap on ap.acct_id = a.acct_id join ci_per p on |
+  conditions for '':
+    [p.per_id = ap.per_id]
