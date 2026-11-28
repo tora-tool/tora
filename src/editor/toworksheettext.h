@@ -112,6 +112,7 @@ class toWorksheetText : public toSqlText
 
         //
         void slotCompletiotionTimout();
+        void slotMetadataArrived();
 
         // Insert chosen text
         void slotCompleteFromPopup(QListWidgetItem * item);
@@ -184,9 +185,10 @@ class toWorksheetText : public toSqlText
         long m_complPosition;
         // what the choice from the popup replaces, in positions of the editor; -1 for the word at the cursor
         long m_complFrom, m_complTo;
-        // The procedures and functions looked up for completion, by
-        // "schema.package.name"; what the database said stays for the editor's life
-        QHash<QString, QVariant> m_routines;
+        // Completion asked for something that is still being read: where
+        // the cursor was (-1: not waiting) and how it was asked
+        long m_complWaitingAt;
+        bool m_complWaitingAsked, m_complWaitingTipOnly;
         int m_complLine, m_complLinePos;
 
         QString m_filename;

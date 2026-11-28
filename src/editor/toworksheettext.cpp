@@ -39,8 +39,7 @@
 #include "tools/toworksheet.h"
 #include "editor/tocomplpopup.h"
 #include "core/toconnection.h"
-#include "core/toquery.h"
-#include "core/tosql.h"
+#include "core/tometadata.h"
 #include "core/toconnectiontraits.h"
 #include "core/tologger.h"
 #include "core/toglobalevent.h"
@@ -70,6 +69,9 @@ toWorksheetText::toWorksheetText(toWorksheet *worksheet, QWidget *parent, const 
     , m_bookmarkMarginHandle(QsciScintilla::markerDefine(QsciScintilla::RightTriangle))
     , m_complFrom(-1)
     , m_complTo(-1)
+    , m_complWaitingAt(-1)
+    , m_complWaitingAsked(false)
+    , m_complWaitingTipOnly(false)
     , m_completeEnabled(toConfigurationNewSingle::Instance().option(Editor::CodeCompleteBool).toBool())
     , m_completeDelayed((toConfigurationNewSingle::Instance().option(Editor::CodeCompleteDelayInt).toInt() > 0))
     , m_parserTimer(new QTimer(this))
@@ -335,99 +337,25 @@ void toWorksheetText::slotCompletiotionTimout()
     autoCompleteFromAPIs();
 }
 
-Q_DECLARE_METATYPE(QList<toCompletionSchema::Routine>)
-
-// The procedures and functions of a package with their arguments, a row for
-// each argument; one without arguments has a row of nulls. Position 0 is
-// what a function returns.
-static toSQL SQLCompletionMembers(
-    "toWorksheetText:CompletionMembers",
-    "select p.procedure_name, nvl(p.overload, '0'), a.position, a.argument_name, a.in_out, a.data_type, a.defaulted\n"
-    "  from sys.all_procedures p\n"
-    "  left join sys.all_arguments a\n"
-    "    on a.owner = p.owner and a.package_name = p.object_name and a.object_name = p.procedure_name\n"
-    "   and nvl(a.overload, '0') = nvl(p.overload, '0') and a.data_level = 0\n"
-    " where p.owner = :own<char[128],in> and p.object_name = :pkg<char[128],in> and p.procedure_name is not null\n"
-    " order by p.subprogram_id, a.position",
-    "The procedures and functions of a package with their arguments, for code completion",
-    "1101",
-    "Oracle"
-);
-
-static toSQL SQLCompletionRoutine(
-    "toWorksheetText:CompletionRoutine",
-    "select p.object_name, '0', a.position, a.argument_name, a.in_out, a.data_type, a.defaulted\n"
-    "  from sys.all_procedures p\n"
-    "  left join sys.all_arguments a\n"
-    "    on a.owner = p.owner and a.package_name is null and a.object_name = p.object_name and a.data_level = 0\n"
-    " where p.owner = :own<char[128],in> and p.object_name = :nam<char[128],in> and p.procedure_name is null\n"
-    "   and p.object_type in ('PROCEDURE', 'FUNCTION')\n"
-    " order by a.position",
-    "A procedure or function that is not in a package with its arguments, for code completion",
-    "1101",
-    "Oracle"
-);
-
-static toSQL SQLCompletionSynonym(
-    "toWorksheetText:CompletionSynonym",
-    "select table_owner, table_name from sys.all_synonyms\n"
-    " where synonym_name = :nam<char[128],in> and owner in (:own<char[128],in>, 'PUBLIC')\n"
-    " order by decode(owner, 'PUBLIC', 1, 0)",
-    "What a synonym stands for, the schema's own before a public one, for code completion",
-    "1101",
-    "Oracle"
-);
-
 namespace
 {
-    /** The names of the database for code completion, from the cache of the connection */
+    /** The names of the database for code completion: object names from the
+     * cache of the connection, the rest from its toMetadata. What is still
+     * being read is not there yet; waiting() then says so, and the completion
+     * is run again when it has arrived.
+     */
     class CacheSchema : public toCompletionSchema
     {
         public:
-            CacheSchema(toConnection &connection, const QString &currentSchema, QHash<QString, QVariant> &routines)
-                : m_connection(connection)
-                , m_cache(connection.getCache())
+            CacheSchema(toConnection &connection, const QString &currentSchema)
+                : m_cache(connection.getCache())
+                , m_metadata(toMetadata::of(connection))
                 , m_currentSchema(currentSchema)
-                , m_routines(routines)
             {}
 
-            // TODO this asks the database from the user interface thread, once for each name
-            QList<Routine> routines(const QString &schema, const QString &package, const QString &name) const override
+            bool waiting() const
             {
-                if (!m_connection.providerIs("Oracle"))
-                    return QList<Routine>();
-                // a package is read whole, whatever name is asked for
-                const QString key = schema + "." + package + "." + (package.isEmpty() ? name : QString());
-                if (!m_routines.contains(key))
-                {
-                    QList<Routine> found = read(schema, package, name);
-                    if (found.isEmpty())
-                    {
-                        // DBMS_OUTPUT and its like are reached through synonyms
-                        try
-                        {
-                            toQList target = toQuery::readQuery(m_connection, SQLCompletionSynonym,
-                                                                toQueryParams() << (package.isEmpty() ? name : package) << schema);
-                            if (target.size() >= 2)
-                            {
-                                const QString owner = (QString) Utils::toShift(target), object = (QString) Utils::toShift(target);
-                                found = package.isEmpty() ? read(owner, QString(), object) : read(owner, object, name);
-                            }
-                        }
-                        catch (...)
-                        {
-                        }
-                    }
-                    m_routines.insert(key, QVariant::fromValue(found));
-                }
-                const QList<Routine> all = m_routines.value(key).value<QList<Routine> >();
-                if (name.isEmpty() || package.isEmpty())
-                    return all;
-                QList<Routine> named;
-                for (const Routine &routine : all)
-                    if (routine.name == name)
-                        named << routine;
-                return named;
+                return m_waiting;
             }
 
             bool hasSchema(const QString &schema) const override
@@ -442,71 +370,49 @@ namespace
 
             QStringList columns(const QString &schema, const QString &object) const override
             {
-                // Without an owner the cache looks in the current schema and follows synonyms
+                QStringList names;
+                if (m_metadata.supported())
+                {
+                    note(m_metadata.columns(schema, object, names));
+                    return names;
+                }
+                // Other databases: the cache describes the object, asking the
+                // database from the user interface thread as it always did
                 const toCache::ObjectRef ref(schema == m_currentSchema ? QString() : schema, object, schema);
                 toCache::CacheEntry const *entry = m_cache.findEntry(ref);
                 if (!entry)
-                    return QStringList();
-                // TODO this asks the database from the user interface thread
+                    return names;
                 m_cache.describeEntry(entry);
-                QStringList names;
                 const toQColumnDescriptionList columns = entry->description.value("COLUMNLIST").value<toQColumnDescriptionList>();
                 for (const toCache::ColumnDescription &column : columns)
                     names << column.Name;
                 return names;
             }
 
-        private:
-            QList<Routine> read(const QString &schema, const QString &package, const QString &name) const
+            QList<ForeignKey> foreignKeys(const QString &schema, const QString &table) const override
+            {
+                QList<ForeignKey> keys;
+                note(m_metadata.foreignKeys(schema, table, keys));
+                return keys;
+            }
+
+            QList<Routine> routines(const QString &schema, const QString &package, const QString &name) const override
             {
                 QList<Routine> found;
-                try
-                {
-                    toQList rows = package.isEmpty()
-                                   ? toQuery::readQuery(m_connection, SQLCompletionRoutine, toQueryParams() << schema << name)
-                                   : toQuery::readQuery(m_connection, SQLCompletionMembers, toQueryParams() << schema << package);
-                    QString last;
-                    while (rows.size() >= 7)
-                    {
-                        const QString routine = (QString) Utils::toShift(rows);
-                        const QString overload = (QString) Utils::toShift(rows);
-                        const toQValue position = Utils::toShift(rows);
-                        const toQValue argument = Utils::toShift(rows);
-                        const QString mode = (QString) Utils::toShift(rows);
-                        const toQValue type = Utils::toShift(rows);
-                        const QString defaulted = (QString) Utils::toShift(rows);
-                        if (found.isEmpty() || routine + "/" + overload != last)
-                        {
-                            found << Routine();
-                            found.last().name = routine;
-                            last = routine + "/" + overload;
-                        }
-                        if (type.isNull())
-                            continue; // no arguments
-                        if (argument.isNull())
-                            found.last().returns = (QString) type;
-                        else
-                        {
-                            Parameter parameter;
-                            parameter.name = (QString) argument;
-                            parameter.mode = QString(mode).replace('/', ' ');
-                            parameter.type = (QString) type;
-                            parameter.hasDefault = defaulted.startsWith('Y');
-                            found.last().parameters << parameter;
-                        }
-                    }
-                }
-                catch (...)
-                {
-                    // not allowed to see the dictionary, or not connected: nothing to offer
-                }
+                note(m_metadata.routines(schema, package, name, found));
                 return found;
             }
 
-            toConnection &m_connection;
+        private:
+            void note(toMetadata::State state) const
+            {
+                m_waiting = m_waiting || state == toMetadata::Loading;
+            }
+
             toCache &m_cache;
+            toMetadata &m_metadata;
             const QString m_currentSchema;
-            QHash<QString, QVariant> &m_routines;
+            mutable bool m_waiting = false;
     };
 }
 
@@ -515,6 +421,15 @@ void toWorksheetText::autoCompleteFromAPIs()
 {
     if (!completeFromSchema(false))
         popup->hide();
+}
+
+// What completion was waiting for has been read: run it again if the cursor is still there
+void toWorksheetText::slotMetadataArrived()
+{
+    if (m_complWaitingAt < 0 || m_complWaitingAt != currentPosition())
+        return;
+    m_complWaitingAt = -1;
+    completeFromSchema(m_complWaitingAsked, m_complWaitingTipOnly);
 }
 
 bool toWorksheetText::completeFromSchema(bool askedFor, bool tipOnly)
@@ -538,8 +453,19 @@ bool toWorksheetText::completeFromSchema(bool askedFor, bool tipOnly)
     // Only a call with a package or schema in front is looked up without
     // being asked: otherwise every "nvl(" would ask the database.
     options.unqualifiedCalls = askedFor;
-    const CacheSchema schema(connection, currentSchema, m_routines);
+    const CacheSchema schema(connection, currentSchema);
     const toCompletion found = toSqlComplete(before + after, int(before.size()), schema, options);
+
+    // Something it asked for is still being read from the database: what is
+    // known is shown now, and all of it when the rest has arrived.
+    m_complWaitingAt = -1;
+    if (schema.waiting())
+    {
+        m_complWaitingAt = position;
+        m_complWaitingAsked = askedFor;
+        m_complWaitingTipOnly = tipOnly;
+        connect(&toMetadata::of(connection), &toMetadata::arrived, this, &toWorksheetText::slotMetadataArrived, Qt::UniqueConnection);
+    }
 
     // what the procedure or function called takes, a line for each overload
     if (!found.callTips.isEmpty())
