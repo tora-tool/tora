@@ -1,0 +1,1 @@
+delete from emp where empno = :id and deptno = 10

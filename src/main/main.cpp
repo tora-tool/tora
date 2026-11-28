@@ -333,7 +333,7 @@ int main(int argc, char **argv)
         const QString release = QString::fromLatin1(TORAVERSION).section('-', 0, 0);
         if (toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastVersion).toString().section('-', 0, 0) != release)
         {
-            toAbout about(NULL, "About " TOAPPNAME, true, 4);
+            toAbout about(NULL, "About TOra", true, 4);
             if (!about.exec())
                 exit (2);
             toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::LastVersion, QString(TORAVERSION));

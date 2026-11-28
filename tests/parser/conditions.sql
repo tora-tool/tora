@@ -1,0 +1,1 @@
+select * from t where a = 1 and b <> 2 or c <= 3 and d like 'x%' and e not in (1, 2) and f is null and g between 1 and 2

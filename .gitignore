@@ -77,3 +77,5 @@ LastVersion.txt
 #             Misc                     #
 ########################################
 **/*.sql
+# the inputs of the regression tests
+!tests/**/*.sql

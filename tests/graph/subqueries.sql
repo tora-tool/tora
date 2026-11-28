@@ -1,0 +1,1 @@
+select e.ename, (select max(x.sal) from emp x where x.deptno = e.deptno) mx from emp e, (select deptno from dept where loc = 'X') d where e.deptno = d.deptno and e.sal = e.comm

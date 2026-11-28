@@ -1,0 +1,1 @@
+select f(a, g(b)) x, count(*), nvl(c, 0) || 'x', case when a = 1 then 'y' else 'z' end from t group by a having count(*) > 1 order by 1 desc

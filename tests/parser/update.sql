@@ -1,0 +1,1 @@
+update emp e set e.sal = e.sal * 1.1, e.comm = null where e.deptno in (select deptno from dept where loc = 'X')

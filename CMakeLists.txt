@@ -1,10 +1,14 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(TOra
-  VERSION 3.2.0
+  VERSION 4.0.0
   DESCRIPTION "Toolkit for Oracle"
   HOMEPAGE_URL "https://github.com/tora-tool/tora"
   LANGUAGES CXX)
+
+# What follows the number in the version TOra shows, for a pre-release. The
+# git tag of a release is "v" + number + suffix, here v4.0.0-alpha.1.
+set(TORA_VERSION_SUFFIX "-alpha.1")
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(GNUInstallDirs)
@@ -42,6 +46,7 @@ add_custom_target(tora_gitrevision ALL
     -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
     -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/gitrevision.h
     -DPROJECT_VERSION=${PROJECT_VERSION}
+    -DPROJECT_VERSION_SUFFIX=${TORA_VERSION_SUFFIX}
     -DPROJECT_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
     -DPROJECT_VERSION_MINOR=${PROJECT_VERSION_MINOR}
     -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}

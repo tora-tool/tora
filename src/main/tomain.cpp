@@ -104,7 +104,8 @@ toMain::toMain()
 
     createDocklets();
 
-    setWindowTitle(TOAPPNAME " " TORAVERSION);
+    // TOAPPNAME, "TOra3", names the settings and stays as it is; the title shows the product
+    setWindowTitle("TOra " TORAVERSION);
     setWindowIcon(QPixmap(const_cast<const char**>(tora_xpm)));
 
     restoreGeometry(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::MainWindowGeometry).toByteArray());

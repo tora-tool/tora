@@ -1,0 +1,1 @@
+select * from ci_acct

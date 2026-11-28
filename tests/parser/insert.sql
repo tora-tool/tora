@@ -1,0 +1,1 @@
+insert into t (a, b) select x, y from s where x > 1
