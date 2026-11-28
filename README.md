@@ -78,6 +78,7 @@ Fedora 46 (Qt 6.12, CMake 4.4).
 ```sh
 sudo dnf install git gcc-c++ cmake ninja-build \
     qt6-qtbase-devel qt6-qtsvg qt6-qttools-devel qscintilla-qt6-devel \
+    qtkeychain-qt6-devel \
     antlr4 antlr4-cpp-runtime-devel graphviz
 ```
 
@@ -125,9 +126,9 @@ cmake --install build --prefix ~/.local/tora
 
 `.github/workflows/build.yml` is the reference: it builds with Visual Studio
 2022, Qt from the Qt installer, the ANTLR runtime from vcpkg,
-QScintilla from its source and the SDK of an Oracle Instant Client, runs the
-tests, and packages the program with the Qt libraries it needs. The same
-workflow builds and tests on Fedora.
+QScintilla and QtKeychain from their sources and the SDK of an Oracle
+Instant Client, runs the tests, and packages the program with the Qt
+libraries it needs. The same workflow builds and tests on Fedora.
 
 The workflow keeps each Windows build for 14 days as the artifact
 `tora-windows-x64` of its run, for testers; [TESTING.md](TESTING.md) says how
