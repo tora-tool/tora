@@ -467,6 +467,10 @@ QList<toAssistantTool> makeTools()
                             "NEXT: write the code with write_editor; for a view or PL/SQL unit, compile_object." },
         { "search_schema", "WHEN: you know what something is about but not what it is called. Prefer it over querying ALL_ views with run_query. "
                            "NEXT: describe_table on the best matches." },
+        { "find_columns", "WHEN: the question is which tables or views have a column - \"where is ACCT_ID used\", \"which tables have it in their primary key\", "
+                          "\"what points to this table\" where there are no foreign keys declared and the column name is the link. One call answers for the whole schema: "
+                          "never go through tables one by one with describe_table for this, and do not start a subagent for it. "
+                          "NEXT: answer from the result; describe_table only for the few tables you need in full." },
         { "get_ddl", "WHEN: you need the exact definition of an object as the database has it, for example before changing a view. NEXT: change it and compile_object." },
         { "describe_routine", "WHEN: before you call a procedure or function, for its parameters and their order. NEXT: write the call." },
         { "get_source", "WHEN: you are asked to change, explain or debug existing PL/SQL. Read it before you write. "
@@ -693,6 +697,80 @@ QList<toAssistantTool> makeTools()
         QJsonObject result = fromIndex(*index);
         result.insert("schemas_searched", QJsonArray::fromStringList(index->schemas()));
         result.insert("matches", matches);
+        done(result);
+    });
+
+    add("find_columns",
+        "Every table and view that has a column of a given name, in one call, from TOra's local index: for each, the column's type and nullability, "
+        "its position in the primary key if it is in it (and how many columns that key has), the foreign keys it is in with the table and columns "
+        "they point to, and the indexes that contain it. Tables come before views.",
+        inputSchema({ { "name!", "string", "The column name, or a LIKE pattern such as ACCT%ID. Case does not matter unless the name is in double quotes." },
+                      { "schema", "string", "Only in this schema. All indexed schemas if left out." },
+                      { "limit", "integer", "How many columns to return at most: 300 if left out, 2000 at most." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        const toMetadataIndex *index = context.index();
+        if (!index || index->schemas().isEmpty())
+        {
+            done(error("there is no local index for this connection, which this tool reads; tell the user that File, Local Index builds one. "
+                       "Until then: run_query on ALL_TAB_COLUMNS, ALL_CONS_COLUMNS and ALL_IND_COLUMNS."));
+            return;
+        }
+        const QString name = text(input, "name");
+        if (name.isEmpty())
+        {
+            done(error("give the name of a column"));
+            return;
+        }
+        const QString schema = text(input, "schema").isEmpty() ? QString() : storedName(text(input, "schema"));
+        if (!schema.isEmpty() && !index->covers(schema))
+        {
+            done(error(QString("the schema %1 is not in the local index (indexed: %2); the user can add it under File, Local Index")
+                       .arg(schema, index->schemas().join(", "))));
+            return;
+        }
+        bool more = false;
+        // a plain name is that name: its "_" is a letter, not the wildcard of LIKE
+        QString pattern = storedName(name);
+        if (!pattern.contains('%'))
+            pattern.replace('\\', "\\\\").replace('_', "\\_");
+        const QList<toMetadataIndex::ColumnUse> found = index->findColumns(pattern, schema, qBound(1, input.value("limit").toInt(300), 2000), &more);
+        QJsonArray columns;
+        int inPrimaryKey = 0, inForeignKey = 0, tables = 0;
+        for (const toMetadataIndex::ColumnUse &use : found)
+        {
+            QJsonObject entry { { "schema", use.schema }, { use.objectType == "VIEW" ? "view" : "table", use.object },
+                                { "column", use.column.name }, { "type", use.column.type }, { "nullable", use.column.nullable } };
+            if (use.objectType != "VIEW")
+                ++tables;
+            if (use.primaryKeyPosition > 0)
+            {
+                entry.insert("primary_key_position", QString("%1 of %2").arg(use.primaryKeyPosition).arg(use.primaryKeyColumns));
+                ++inPrimaryKey;
+            }
+            QJsonArray foreignKeys;
+            for (const toMetadataIndex::Constraint &key : use.foreignKeys)
+                foreignKeys << QJsonObject { { "constraint", key.name }, { "columns", key.columns.join(", ") },
+                                             { "references", key.refSchema + "." + key.refTable + " (" + key.refColumns.join(", ") + ")" } };
+            if (!foreignKeys.isEmpty())
+            {
+                entry.insert("foreign_keys", foreignKeys);
+                ++inForeignKey;
+            }
+            QJsonArray indexes;
+            for (const toMetadataIndex::Index &each : use.indexes)
+                indexes << QString("%1%2 (%3)").arg(each.name, each.unique ? " unique" : "", each.columns.join(", "));
+            if (!indexes.isEmpty())
+                entry.insert("indexes", indexes);
+            columns << entry;
+        }
+        QJsonObject result = fromIndex(*index);
+        result.insert("summary", QString("%1 columns: %2 in tables, %3 in views; %4 in a primary key, %5 in a foreign key")
+                      .arg(found.size()).arg(tables).arg(found.size() - tables).arg(inPrimaryKey).arg(inForeignKey));
+        result.insert("columns", columns);
+        if (more)
+            result.insert("more_exist", true);
         done(result);
     });
 

@@ -400,6 +400,74 @@ QStringList toMetadataIndex::commonColumns(const QString &schema) const
     return result;
 }
 
+QList<toMetadataIndex::ColumnUse> toMetadataIndex::findColumns(const QString &nameLike, const QString &schema, int limit, bool *more) const
+{
+    QList<ColumnUse> result;
+    if (more)
+        *more = false;
+    {
+        // tables before views; a materialized view is listed as a table too, so once
+        TO_INDEX_QUERY(query, "select c.schema, c.object, min(o.type), c.name, c.type, c.nullable, c.comment"
+                       "  from col c join object o on o.schema = c.schema and o.name = c.object"
+                       "   and o.type in ('TABLE', 'VIEW', 'MATERIALIZED VIEW')"
+                       " where c.name like ? escape '\\' and (? = '' or c.schema = ?)"
+                       " group by c.schema, c.object, c.name"
+                       " order by case min(o.type) when 'VIEW' then 1 else 0 end, c.schema, c.object, c.position limit ?",
+                       nameLike, schema.isNull() ? QString("") : schema, schema.isNull() ? QString("") : schema, limit + 1);
+        while (query.next())
+        {
+            if (result.size() >= limit)
+            {
+                if (more)
+                    *more = true;
+                break;
+            }
+            ColumnUse use;
+            use.schema = query.value(0).toString();
+            use.object = query.value(1).toString();
+            use.objectType = query.value(2).toString();
+            use.column.name = query.value(3).toString();
+            use.column.type = query.value(4).toString();
+            use.column.nullable = query.value(5).toBool();
+            use.column.comment = query.value(6).toString();
+            result << use;
+        }
+    }
+    // the keys and indexes of each table, read once however many of its columns matched
+    QString lastTable;
+    QList<Constraint> keys;
+    QList<Index> tableIndexes;
+    for (ColumnUse &use : result)
+    {
+        if (use.objectType == "VIEW")
+            continue;
+        const QString table = use.schema + "\n" + use.object;
+        if (table != lastTable)
+        {
+            keys = constraints(use.schema, use.object);
+            tableIndexes = indexes(use.schema, use.object);
+            lastTable = table;
+        }
+        for (const Constraint &key : std::as_const(keys))
+        {
+            const int at = int(key.columns.indexOf(use.column.name));
+            if (at < 0)
+                continue;
+            if (key.type == 'P')
+            {
+                use.primaryKeyPosition = at + 1;
+                use.primaryKeyColumns = int(key.columns.size());
+            }
+            else if (key.type == 'R')
+                use.foreignKeys << key;
+        }
+        for (const Index &each : std::as_const(tableIndexes))
+            if (each.columns.contains(use.column.name))
+                use.indexes << each;
+    }
+    return result;
+}
+
 QList<toMetadataIndex::Hit> toMetadataIndex::search(const QString &text, int limit) const
 {
     QList<Hit> result;

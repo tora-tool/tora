@@ -210,7 +210,7 @@ int main(int argc, char **argv)
     // The tools are those of the design, no more and no fewer. A tool added
     // has to be added here too, on purpose.
     const QStringList expected = {
-        "get_context", "list_objects", "describe_table", "search_schema", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
+        "get_context", "list_objects", "describe_table", "search_schema", "find_columns", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
         "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "run_query", "execute_statement", "open_tab", "write_editor", "save_editor_to_file", "compile_object", "run_script", "sample_rows"
     };
     QStringList names, usedStatements;
@@ -704,6 +704,26 @@ int main(int argc, char **argv)
         check(call("search_schema", { { "words", "raise" } }, indexed).value("matches").toArray().at(0).toObject().value("package").toString() == "PAY",
               "search_schema finds a procedure of a package");
 
+        // which tables have a column: one call
+        result = call("find_columns", { { "name", "empno" } }, indexed);
+        QJsonObject column = result.value("columns").toArray().at(0).toObject();
+        check(indexed.ran.isEmpty() && result.value("columns").toArray().size() == 1 && column.value("table").toString() == "EMP"
+              && column.value("type").toString() == "NUMBER(4)" && !column.value("nullable").toBool()
+              && column.value("primary_key_position").toString() == "1 of 1" && column.value("indexes").toArray().at(0).toString() == "EMP_PK unique (EMPNO)"
+              && !column.contains("foreign_keys") && result.value("summary").toString().contains("1 in a primary key"),
+              "find_columns: type, key position and indexes of a column: " + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(400));
+        column = call("find_columns", { { "name", "MGR" } }, indexed).value("columns").toArray().at(0).toObject();
+        check(column.value("foreign_keys").toArray().at(0).toObject().value("references").toString() == "SCOTT.EMP (EMPNO)" && !column.contains("primary_key_position"),
+              "find_columns: a foreign key with what it points to");
+        check(call("find_columns", { { "name", "%" } }, indexed).value("columns").toArray().size() == 2
+              && call("find_columns", { { "name", "%" }, { "limit", 1 } }, indexed).value("more_exist").toBool()
+              && call("find_columns", { { "name", "nope" } }, indexed).value("columns").toArray().isEmpty(), "find_columns: a pattern, the limit, nothing found");
+        check(call("find_columns", { { "name", "M_R" } }, indexed).value("columns").toArray().isEmpty()
+              && call("find_columns", { { "name", "M_R%" } }, indexed).value("columns").toArray().size() == 1,
+              "find_columns: a plain name is taken as written, a pattern as a pattern");
+        check(call("find_columns", { { "name", "empno" }, { "schema", "hr" } }, indexed).value("error").toString().contains("not in the local index")
+              && indexed.ran.isEmpty(), "find_columns says when a schema is not indexed");
+
         // what the index does not hold is asked of the database
         call("describe_table", { { "table", "dual" } }, indexed);
         check(indexed.ran.contains("columns"), "a table the index does not have is asked of the database");
@@ -712,6 +732,7 @@ int main(int argc, char **argv)
         check(indexed.ran == QStringList({ "objects" }), "a schema that is not indexed is asked of the database");
 
         Fake none;
+        check(call("find_columns", { { "name", "empno" } }, none).value("error").toString().contains("no local index"), "find_columns without an index says so");
         check(call("search_schema", { { "words", "emp" } }, none).value("error").toString().contains("no local index"),
               "search_schema without an index says so");
     }

@@ -97,6 +97,20 @@ class TORA_EXPORT toMetadataIndex
             QString name;
             QString targetSchema, targetName, dbLink;
         };
+        /** A column found by findColumns(), with what it takes part in */
+        struct ColumnUse
+        {
+            QString schema, object;
+            QString objectType; // "TABLE", "VIEW" or "MATERIALIZED VIEW"
+            Column column;
+            /** Its place in the primary key, from 1; 0 if it is not in it. And how many columns that key has. */
+            int primaryKeyPosition = 0, primaryKeyColumns = 0;
+            /** The foreign keys it is in, each with what it points to */
+            QList<Constraint> foreignKeys;
+            /** The indexes it is in */
+            QList<Index> indexes;
+        };
+
         /** Something found by search() */
         struct Hit
         {
@@ -153,6 +167,14 @@ class TORA_EXPORT toMetadataIndex
         bool synonym(const QString &schema, const QString &name, Synonym &synonym) const;
         /** The column names that more than half of the tables of the schema have, if it has ten tables or more */
         QStringList commonColumns(const QString &schema) const;
+
+        /** The columns of a name, in every table and view that has one,
+         * each with its type and its part in keys and indexes: the answer
+         * to "which tables have column X" in one go.
+         * @param nameLike the name, or a pattern with the wildcards of LIKE
+         * @param schema only in this schema; empty for all that are indexed
+         * @param more set if there were more than limit */
+        QList<ColumnUse> findColumns(const QString &nameLike, const QString &schema = QString(), int limit = 500, bool *more = nullptr) const;
 
         /** Look for words in names and comments. Each word has to be there,
          * as a word or the beginning of one; "_" and "." separate words.
