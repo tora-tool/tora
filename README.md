@@ -13,8 +13,8 @@ Its aim is a native Linux Oracle client that builds on a current distribution
 with current tools and no compatibility layers.
 
 The version is 4.0.0-alpha.1: moving to Qt 6 with a new parser is a break
-from the 3.x line, which stays the old one. It builds and runs on Fedora 45
-against Oracle 26ai.
+from the 3.x line, which stays the old one. It builds on Fedora 45 and
+Fedora 46 and runs against Oracle 26ai.
 Only Linux has been built, and only the Oracle provider has been run.
 
 **No binaries are published.** TOra is licensed under GPL version 2 only,
@@ -60,7 +60,9 @@ Loki's singletons and factories are replaced by two small headers,
 
 ## Building on Fedora
 
-Tested on Fedora 45 (GCC 16, Qt 6.11, CMake 4.3).
+A clone built with exactly these steps passes its tests on Fedora 45 (GCC 16,
+Qt 6.11, CMake 4.3), also in a container with nothing else installed, and on
+Fedora 46 (Qt 6.12, CMake 4.4).
 
 ### 1. Packages
 
@@ -90,7 +92,7 @@ which go through Qt's SQL drivers and have not been run since the port.
 ### 3. Build, test, run
 
 ```sh
-git clone -b modernize <URL of this repository> tora
+git clone -b modernize https://github.com/mark97753/tora.git tora
 cd tora
 export ORACLE_HOME=/path/to/oracle/home      # or OCI_ROOT=/path/to/instantclient
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
@@ -115,11 +117,12 @@ cmake --install build --prefix ~/.local/tora
 Checked so far by tests and by rendering off screen, not yet confirmed in
 daily use:
 
-- **Outline panel.** It was empty in upstream and in this fork until
-  recently. The rewritten panel passes its tests; its behavior in the
-  worksheet and the PL/SQL editor against a real database is unconfirmed.
-  Packages that use syntax the grammar lacks (`CHARACTER SET any_cs`,
-  `PRAGMA interface`) are outlined only in part, and the panel says so.
+- **Outline panel.** It was empty in upstream. The rewritten panel is
+  confirmed in the worksheet, for an anonymous block against a real
+  database. Still to be checked: the PL/SQL editor, and a package body from
+  a database. Packages that use syntax the grammar lacks
+  (`CHARACTER SET any_cs`, `PRAGMA interface`) are outlined only in part,
+  and the panel says so.
 - **QueryModel edges for ANSI joins.** Covered by a test; seen on screen only
   for the comma form.
 - Alias completion, indenting (Ctrl+Alt+\\), the dark editor scheme.
@@ -139,6 +142,21 @@ Known gaps:
 - The bundled `dtl` and a few Boost headers are still used.
 - Three deprecation warnings remain (`QSqlField::typeID` in the MySQL and
   PostgreSQL providers).
+
+## Roadmap
+
+Planned, none of it started:
+
+- **An AI assistant panel**, docked beside the editor, that knows the schema
+  of the connected database. Its tools are to be pluggable
+  [MCP](https://modelcontextprotocol.io) servers. It is off by default,
+  works on schema metadata unless you choose to give it rows, and puts the
+  SQL it writes into the editor instead of running it.
+- **Windows and macOS builds.**
+- **Packaging**: RPM and DEB, once the license question is settled.
+
+Before those: the remaining items under Known issues, and continuous
+integration.
 
 ## Layout
 
