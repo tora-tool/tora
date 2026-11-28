@@ -33,7 +33,7 @@ select hr.employees.| from dual
 select * from empty.|
   nothing
 update emp set |
-  nothing
+  names for '': empno ename job deptno
 update emp set en|
   names for 'en': ename
 update e|
@@ -45,7 +45,7 @@ select en| from emp
 select e| from emp e, dept d
   names for 'e': e empno ename
 select x.| from (select * from dept) x
-  nothing
+  columns for '': deptno dname loc
 select (select d.| from dept d where d.deptno = e.deptno) from emp e
   columns for '': deptno dname loc
 select (select e.| from dept d where d.deptno = e.deptno) from emp e
@@ -73,14 +73,22 @@ select nosuch.| from dual
 select 'e.|' from emp e
   nothing
 select e.ename, | from emp e
-  nothing
+  names for '': empno ename job deptno
 select * from emp e where e.ename = 'x' and e.|
   columns for '': empno ename job deptno
 begin select e.| into x from emp e; end;
   columns for '': empno ename job deptno
 select e. | from emp e
-  nothing
+  names for '': empno ename job deptno
 select * from "E|
   objects for '"E': "EMP" "EMP_HISTORY"
 select "en| from emp
   names for '"en': "ENAME"
+select e.ename -- a comment e.|
+from emp e
+  nothing
+select /* e.| */ 1 from emp e
+  nothing
+select e.| -- behind
+from emp e
+  columns for '': empno ename job deptno

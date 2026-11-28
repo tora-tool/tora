@@ -90,3 +90,11 @@ select e. | from emp e
 select * from "E|
 ====
 select "en| from emp
+====
+select e.ename -- a comment e.|
+from emp e
+====
+select /* e.| */ 1 from emp e
+====
+select e.| -- behind
+from emp e

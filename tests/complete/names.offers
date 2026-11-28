@@ -1,0 +1,77 @@
+select | from emp
+  names for '': empno ename job mgr deptno
+select ename, | from emp e
+  names for '': empno ename job mgr deptno
+select | from emp e, dept d
+  names for '': e empno ename job mgr d dname loc e.deptno d.deptno
+select de| from emp e, dept d
+  names for 'de': e.deptno d.deptno
+select dn| from emp e, dept d
+  names for 'dn': dname
+select * from emp where |
+  names for '': empno ename job mgr deptno
+select * from emp e join dept d on d.deptno = e.deptno where d| order by 1
+  names for 'd': d dname e.deptno d.deptno
+update emp set |
+  names for '': empno ename job mgr deptno
+update emp set job = 'x' where |
+  names for '': empno ename job mgr deptno
+delete from bonus where a|
+  names for 'a': amount
+select * from emp order by |
+  names for '': empno ename job mgr deptno
+select * from emp e |
+  nothing
+select * from emp e, |
+  objects for '': bonus dept emp project
+select |
+  nothing
+select * from emp e join dept d on |
+  conditions for '':
+    d.deptno = e.deptno
+SELECT * FROM emp e JOIN dept d ON |
+  conditions for '':
+    D.DEPTNO = E.DEPTNO
+select * from dept d join emp e on |
+  conditions for '':
+    e.deptno = d.deptno
+select * from emp e join emp m on |
+  conditions for '':
+    m.mgr = e.empno
+    m.empno = e.mgr
+select * from emp e join project p on |
+  conditions for '':
+    p.lead_empno = e.empno
+select * from emp e join bonus b on |
+  conditions for '':
+    b.ename = e.ename
+select * from emp e join dept d on d.deptno = e.deptno join project p on |
+  conditions for '':
+    p.lead_empno = e.empno
+    p.deptno = d.deptno
+select * from hr.employees e join hr.departments d on |
+  conditions for '':
+    d.department_id = e.department_id
+select * from emp e join dept d on d.|
+  columns for '': deptno dname loc
+select * from emp e join dept d on de|
+  names for 'de': e.deptno d.deptno
+select x.| from (select deptno, dname as name, count(*) n, upper(loc) from dept group by deptno, dname) x
+  columns for '': deptno name n
+select x.| from (select * from dept) x
+  columns for '': deptno dname loc
+select x.| from (select d.*, e.ename from dept d, emp e) x
+  columns for '': deptno dname loc ename
+select | from (select deptno, dname from dept) x
+  names for '': deptno dname
+with big as (select empno, ename from emp where sal > 1000), small as (select deptno d from dept) select b.| from big b
+  columns for '': empno ename
+with big as (select empno, ename from emp where sal > 1000), small as (select deptno d from dept) select small.| from small
+  columns for '': d
+with big as (select empno, ename from emp) select | from big b join dept d on 1 = 1
+  names for '': b empno ename d deptno dname loc
+select * from emp e join (select deptno, dname from dept) d on |
+  conditions for '':
+    d.deptno = e.deptno
+select (select | from dept d) from emp e
+  names for '': d dname loc e empno ename job mgr d.deptno e.deptno

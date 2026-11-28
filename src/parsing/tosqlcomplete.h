@@ -36,6 +36,7 @@
 
 #include "parsing/tosqlformat.h"
 
+#include <QtCore/QList>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 
@@ -57,6 +58,24 @@ class toCompletionSchema
 
         /** The columns of a table or view, in their order; empty if there is no such object */
         virtual QStringList columns(const QString &schema, const QString &object) const = 0;
+
+        /** A foreign key of a table: its columns and what they refer to */
+        struct ForeignKey
+        {
+            QStringList columns;
+            QString schema, table;
+            QStringList referenced;
+        };
+
+        /** The foreign keys of a table. Not every source knows them; without
+         * them join conditions are offered for columns of the same name.
+         */
+        virtual QList<ForeignKey> foreignKeys(const QString &schema, const QString &table) const
+        {
+            Q_UNUSED(schema);
+            Q_UNUSED(table);
+            return QList<ForeignKey>();
+        }
 };
 
 struct toCompletionOptions
@@ -77,7 +96,8 @@ struct toCompletion
         None,
         Columns, // of one table, after "alias." or "table."
         Objects, // tables and views
-        Names    // columns of the tables of the statement, and their aliases
+        Names,   // columns of the tables of the statement, and their aliases
+        Conditions // of a join, behind ON: "d.deptno = e.deptno"
     };
 
     Kind kind = None;

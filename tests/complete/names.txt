@@ -1,0 +1,71 @@
+schema SCOTT: EMP(EMPNO,ENAME,JOB,MGR,DEPTNO) DEPT(DEPTNO,DNAME,LOC) BONUS(ENAME,AMOUNT) PROJECT(PROJECT_ID,LEAD_EMPNO,DEPTNO)
+schema HR: EMPLOYEES(EMPLOYEE_ID,LAST_NAME,DEPARTMENT_ID) DEPARTMENTS(DEPARTMENT_ID,NAME)
+foreign SCOTT.EMP(DEPTNO) SCOTT.DEPT(DEPTNO)
+foreign SCOTT.EMP(MGR) SCOTT.EMP(EMPNO)
+foreign SCOTT.PROJECT(LEAD_EMPNO) SCOTT.EMP(EMPNO)
+current SCOTT
+select | from emp
+====
+select ename, | from emp e
+====
+select | from emp e, dept d
+====
+select de| from emp e, dept d
+====
+select dn| from emp e, dept d
+====
+select * from emp where |
+====
+select * from emp e join dept d on d.deptno = e.deptno where d| order by 1
+====
+update emp set |
+====
+update emp set job = 'x' where |
+====
+delete from bonus where a|
+====
+select * from emp order by |
+====
+select * from emp e |
+====
+select * from emp e, |
+====
+select |
+====
+select * from emp e join dept d on |
+====
+SELECT * FROM emp e JOIN dept d ON |
+====
+select * from dept d join emp e on |
+====
+select * from emp e join emp m on |
+====
+select * from emp e join project p on |
+====
+select * from emp e join bonus b on |
+====
+select * from emp e join dept d on d.deptno = e.deptno join project p on |
+====
+select * from hr.employees e join hr.departments d on |
+====
+select * from emp e join dept d on d.|
+====
+select * from emp e join dept d on de|
+====
+select x.| from (select deptno, dname as name, count(*) n, upper(loc) from dept group by deptno, dname) x
+====
+select x.| from (select * from dept) x
+====
+select x.| from (select d.*, e.ename from dept d, emp e) x
+====
+select | from (select deptno, dname from dept) x
+====
+with big as (select empno, ename from emp where sal > 1000), small as (select deptno d from dept) select b.| from big b
+====
+with big as (select empno, ename from emp where sal > 1000), small as (select deptno d from dept) select small.| from small
+====
+with big as (select empno, ename from emp) select | from big b join dept d on 1 = 1
+====
+select * from emp e join (select deptno, dname from dept) d on |
+====
+select (select | from dept d) from emp e

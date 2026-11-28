@@ -39,6 +39,7 @@
 //   schema SCOTT: EMP(EMPNO,ENAME) DEPT(DEPTNO,"Mixed Case")
 //   current SCOTT
 //
+// (and lines "foreign SCOTT.EMP(DEPTNO) SCOTT.DEPT(DEPTNO)" for foreign keys)
 // and goes on with cases separated by lines "====". A case is SQL with "|"
 // where the cursor is; a first line "names upper" or "names lower" sets the
 // option for the case of names.
@@ -69,7 +70,12 @@ class Described : public toCompletionSchema
         {
             return tables.value(schema).value(object);
         }
+        QList<ForeignKey> foreignKeys(const QString &schema, const QString &table) const override
+        {
+            return keys.value(schema + "." + table);
+        }
         QMap<QString, QMap<QString, QStringList> > tables;
+        QMap<QString, QList<ForeignKey> > keys;
 };
 
 }
@@ -84,9 +90,22 @@ int main()
 
     Described schema;
     toCompletionOptions options;
-    while (!lines.isEmpty() && (lines.first().startsWith("schema ") || lines.first().startsWith("current ")))
+    while (!lines.isEmpty() && (lines.first().startsWith("schema ") || lines.first().startsWith("current ")
+                                || lines.first().startsWith("foreign ")))
     {
         const QString line = lines.takeFirst();
+        if (line.startsWith("foreign "))
+        {
+            // foreign SCOTT.EMP(DEPTNO) SCOTT.DEPT(DEPTNO)
+            const QRegularExpressionMatch match = QRegularExpression("^foreign (\\w+)\\.(\\w+)\\(([^)]*)\\) (\\w+)\\.(\\w+)\\(([^)]*)\\)").match(line);
+            toCompletionSchema::ForeignKey key;
+            key.columns = match.captured(3).split(',');
+            key.schema = match.captured(4);
+            key.table = match.captured(5);
+            key.referenced = match.captured(6).split(',');
+            schema.keys[match.captured(1) + "." + match.captured(2)] << key;
+            continue;
+        }
         if (line.startsWith("current "))
         {
             options.currentSchema = line.mid(8).trimmed();
@@ -127,12 +146,12 @@ int main()
         }
         sql.remove(cursor, 1);
         const toCompletion result = toSqlComplete(sql, cursor, schema, caseOptions);
-        static const char *const kinds[] = { "nothing", "columns", "objects", "names" };
+        static const char *const kinds[] = { "nothing", "columns", "objects", "names", "conditions" };
         std::cout << "  " << kinds[result.kind];
         if (result.kind != toCompletion::None)
             std::cout << " for '" << sql.mid(result.replaceFrom, result.replaceTo - result.replaceFrom).toStdString() << "':";
         for (const QString &item : result.items)
-            std::cout << " " << item.toStdString();
+            std::cout << (result.kind == toCompletion::Conditions ? "\n    " : " ") << item.toStdString();
         std::cout << "\n";
     }
     return 0;

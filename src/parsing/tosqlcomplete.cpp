@@ -58,6 +58,9 @@
  *    cursor if the parentheses it stands in contain the cursor, so that a
  *    subquery sees the tables of the query around it and not the other way.
  * 3. What is offered follows from the two.
+ *
+ * A subquery in the FROM clause and a query of a WITH clause are tables too.
+ * Their columns are what their select lists name.
  */
 namespace
 {
@@ -79,6 +82,7 @@ struct TableRef
     QString alias;         // as stored, or empty
     int group = 0;
     int start = 0;         // where it stands in the text
+    int query = 0;         // for a subquery or a query of WITH: its parentheses
 };
 
 bool same(const QString &a, const char *b)
@@ -134,6 +138,14 @@ class Completer
             toCompletion result;
             result.replaceFrom = result.replaceTo = m_cursor;
 
+            // nothing is completed inside a string or a comment
+            for (const auto &range : m_closed)
+                if (range.first < m_cursor && m_cursor < range.second)
+                    return result;
+            for (const auto &range : m_toLineEnd)
+                if (range.first < m_cursor && m_cursor <= range.second)
+                    return result;
+
             // the word being typed: it ends at the cursor
             int at = -1; // the last token before the cursor
             for (int i = 0; i < int(m_tokens.size()) && m_tokens[i].end <= m_cursor; ++i)
@@ -166,14 +178,16 @@ class Completer
             }
             if (m_reference.isEmpty() && !qualifiers.isEmpty() && !qualifiers.last().quoted)
                 m_reference = qualifiers.last().text;
-            if (m_reference.isEmpty() && at >= 0 && m_tokens[at].word && !m_tokens[at].quoted)
-                m_reference = m_tokens[at].text;
+            // failing that, the word typed last before it
+            for (int i = at; m_reference.isEmpty() && i >= 0; --i)
+                if (m_tokens[i].word && !m_tokens[i].quoted)
+                    m_reference = m_tokens[i].text;
 
             // what is being typed may look like a table of the statement itself: "from hr."
             m_typedFrom = qualifiers.isEmpty() ? result.replaceFrom : qualifiers.first().start;
             collectTables();
 
-            QStringList names;
+            QStringList names, qualified;
             if (qualifiers.size() == 1)
             {
                 const QString name = stored(qualifiers[0]);
@@ -181,7 +195,7 @@ class Completer
                 if (table)
                 {
                     result.kind = toCompletion::Columns;
-                    names = m_schema.columns(table->schema.isEmpty() ? m_options.currentSchema : table->schema, table->table);
+                    names = columnsOf(*table);
                 }
                 else if (m_schema.hasSchema(name))
                 {
@@ -205,16 +219,47 @@ class Completer
                 result.kind = toCompletion::Objects;
                 names = m_schema.objects(m_options.currentSchema);
             }
-            else if (qualifiers.isEmpty() && !prefix.isEmpty())
+            else if (qualifiers.isEmpty())
             {
-                // the columns of the tables of the statement, and the names to reach them by
-                result.kind = toCompletion::Names;
-                for (const TableRef &table : m_tables)
+                const QString clause = clauseAt(at);
+                const bool behindOn = at >= 0 && m_tokens[size_t(at)].word && same(m_tokens[size_t(at)].text, "ON");
+                QStringList conditions;
+                if (behindOn && prefix.isEmpty())
+                    conditions = joinConditions();
+                if (!conditions.isEmpty())
                 {
-                    if (!visible(table))
-                        continue;
-                    names << (table.alias.isEmpty() ? table.table : table.alias);
-                    names << m_schema.columns(table.schema.isEmpty() ? m_options.currentSchema : table.schema, table.table);
+                    result.kind = toCompletion::Conditions;
+                    result.items = conditions;
+                    return result;
+                }
+                // The columns of the tables of the statement, and the names to
+                // reach them by. Not where a table or its alias is being
+                // written, and not without a table to take them from.
+                if (clause != "FROM" && clause != "JOIN" && clause != "INTO")
+                {
+                    QList<const TableRef*> tables;
+                    for (const TableRef &table : m_tables)
+                        if (visible(table))
+                            tables << &table;
+                    QMap<QString, int> owners; // how many tables have a column of the name
+                    for (const TableRef *table : std::as_const(tables))
+                        for (const QString &column : columnsOf(*table))
+                            ++owners[column];
+                    for (const TableRef *table : std::as_const(tables))
+                    {
+                        if (tables.size() > 1 || !prefix.isEmpty())
+                            names << nameOf(*table);
+                        for (const QString &column : columnsOf(*table))
+                        {
+                            if (owners.value(column) > 1 && column.startsWith(prefix, Qt::CaseInsensitive))
+                                // in several tables: offered once for each, with the table
+                                qualified << written(nameOf(*table)) + "." + written(column);
+                            else
+                                names << column;
+                        }
+                    }
+                    if (!names.isEmpty() || !qualified.isEmpty())
+                        result.kind = toCompletion::Names;
                 }
             }
 
@@ -226,8 +271,9 @@ class Completer
                 seen.insert(name);
                 result.items << written(name);
             }
-            // columns stay in the order of the table; everything else by name
-            if (result.kind != toCompletion::Columns)
+            result.items << qualified;
+            // columns stay in the order of their tables; objects go by name
+            if (result.kind == toCompletion::Objects)
                 std::sort(result.items.begin(), result.items.end(), [](const QString &a, const QString &b)
                 {
                     return a.compare(b, Qt::CaseInsensitive) < 0;
@@ -265,7 +311,14 @@ class Completer
             int groups = 0;
             for (const antlr4::Token *lexed : stream.getTokens())
             {
-                if (lexed->getChannel() != antlr4::Token::DEFAULT_CHANNEL || lexed->getType() == antlr4::Token::EOF)
+                if (lexed->getType() == antlr4::Token::EOF)
+                    continue;
+                const int startAt = position(lexed->getStartIndex()), endAt = position(lexed->getStopIndex() + 1);
+                if (lexed->getType() == PlSqlLexer::SINGLE_LINE_COMMENT || lexed->getType() == PlSqlLexer::REMARK_COMMENT)
+                    m_toLineEnd.push_back({ startAt + 1, endAt });
+                else if (lexed->getType() == PlSqlLexer::MULTI_LINE_COMMENT || lexed->getType() == PlSqlLexer::CHAR_STRING)
+                    m_closed.push_back({ startAt, endAt });
+                if (lexed->getChannel() != antlr4::Token::DEFAULT_CHANNEL)
                     continue;
                 Token token;
                 token.start = position(lexed->getStartIndex());
@@ -363,8 +416,156 @@ class Completer
                 table.alias = stored(m_tokens[i++]);
         }
 
+        // WITH name AS ( ... ), name AS ( ... ): the names and their parentheses
+        void collectWithQueries()
+        {
+            for (size_t i = 0; i + 2 < m_tokens.size(); ++i)
+            {
+                const Token &name = m_tokens[i];
+                if (!name.word || !(m_tokens[i + 1].word && same(m_tokens[i + 1].text, "AS")) || m_tokens[i + 2].text != "(")
+                    continue;
+                const bool first = i > 0 && m_tokens[i - 1].word && same(m_tokens[i - 1].text, "WITH");
+                const bool further = i > 1 && m_tokens[i - 1].text == "," && m_tokens[i - 2].text == ")";
+                if ((first || further) && i + 3 < m_tokens.size())
+                    m_withQueries.insert(stored(name), m_tokens[i + 3].group);
+            }
+        }
+
+        // The columns of a table of the statement
+        QStringList columnsOf(const TableRef &table, int depth = 0) const
+        {
+            if (table.query == 0)
+                return m_schema.columns(table.schema.isEmpty() ? m_options.currentSchema : table.schema, table.table);
+            if (depth > 8)
+                return QStringList(); // a query of WITH that names itself
+
+            // What the select list of the query names. Only the tokens right
+            // in its parentheses count; those of calls and subqueries inside
+            // stand in parentheses of their own.
+            QStringList names;
+            std::vector<const Token*> item;
+            bool inList = false;
+            const auto finish = [&]
+            {
+                if (item.empty())
+                    return;
+                const Token &last = *item.back();
+                if (last.text == "*")
+                {
+                    // all columns: of one table if it is "t.*", else of every table of the query
+                    const Token *owner = item.size() >= 3 && item[item.size() - 2]->text == "." ? item[item.size() - 3] : nullptr;
+                    for (const TableRef &inner : m_tables)
+                        if (inner.group == table.query
+                                && (!owner || stored(*owner) == (inner.alias.isEmpty() ? inner.table : inner.alias)))
+                            names << columnsOf(inner, depth + 1);
+                }
+                else if (last.word)
+                    names << stored(last);
+                item.clear();
+            };
+            for (const Token &token : m_tokens)
+            {
+                if (token.group != table.query)
+                    continue;
+                if (token.word && !token.quoted && same(token.text, "SELECT"))
+                {
+                    if (inList || !names.isEmpty())
+                        break; // the second query of a UNION names the same columns
+                    inList = true;
+                }
+                else if (inList && token.word && !token.quoted && same(token.text, "FROM"))
+                {
+                    finish();
+                    inList = false;
+                }
+                else if (inList && token.text == ",")
+                    finish();
+                else if (inList)
+                    item.push_back(&token);
+            }
+            finish();
+            return names;
+        }
+
+        // The clause the place behind the token "at" is in: the last keyword
+        // that starts a clause in the same parentheses
+        QString clauseAt(int at) const
+        {
+            static const char *const clauses[] = {
+                "SELECT", "FROM", "JOIN", "ON", "WHERE", "GROUP", "HAVING", "ORDER", "SET", "VALUES", "CONNECT", "START", "INTO", "USING"
+            };
+            for (int i = at; i >= 0; --i)
+            {
+                const Token &token = m_tokens[size_t(i)];
+                if (token.group != m_group || !token.word || token.quoted)
+                    continue;
+                for (const char *clause : clauses)
+                    if (same(token.text, clause))
+                        return QLatin1String(clause);
+            }
+            return QString();
+        }
+
+        // The name a table is reached by in the statement
+        static QString nameOf(const TableRef &table)
+        {
+            return table.alias.isEmpty() ? table.table : table.alias;
+        }
+
+        // The conditions that join the table named last before the cursor to
+        // the ones before it: by foreign keys where they are known, else by
+        // columns of the same name.
+        QStringList joinConditions() const
+        {
+            const TableRef *joined = nullptr;
+            for (const TableRef &table : m_tables)
+                if (table.group == m_group && table.start < m_typedFrom && (!joined || table.start > joined->start))
+                    joined = &table;
+            if (!joined)
+                return QStringList();
+            const QString conjunction = written(QStringLiteral("AND"));
+            const auto schemaOf = [this](const TableRef &table)
+            {
+                return table.schema.isEmpty() ? m_options.currentSchema : table.schema;
+            };
+            const auto condition = [&](const TableRef &a, const QStringList &ac, const TableRef &b, const QStringList &bc)
+            {
+                QStringList parts;
+                for (qsizetype i = 0; i < ac.size() && i < bc.size(); ++i)
+                    parts << written(nameOf(a)) + "." + written(ac[i]) + " = " + written(nameOf(b)) + "." + written(bc[i]);
+                return parts.join(" " + conjunction + " ");
+            };
+
+            QStringList conditions;
+            for (const TableRef &other : m_tables)
+            {
+                if (!visible(other) || other.group != m_group || other.start >= joined->start)
+                    continue;
+                QStringList byKey;
+                if (joined->query == 0 && other.query == 0)
+                {
+                    for (const toCompletionSchema::ForeignKey &key : m_schema.foreignKeys(schemaOf(*joined), joined->table))
+                        if (key.table == other.table && key.schema == schemaOf(other))
+                            byKey << condition(*joined, key.columns, other, key.referenced);
+                    for (const toCompletionSchema::ForeignKey &key : m_schema.foreignKeys(schemaOf(other), other.table))
+                        if (key.table == joined->table && key.schema == schemaOf(*joined))
+                            byKey << condition(*joined, key.referenced, other, key.columns);
+                }
+                if (byKey.isEmpty())
+                {
+                    const QStringList theirs = columnsOf(other);
+                    for (const QString &column : columnsOf(*joined))
+                        if (theirs.contains(column))
+                            byKey << condition(*joined, { column }, other, { column });
+                }
+                conditions << byKey;
+            }
+            return conditions;
+        }
+
         void collectTables()
         {
+            collectWithQueries();
             for (size_t i = 0; i < m_tokens.size(); ++i)
             {
                 const Token &token = m_tokens[i];
@@ -387,6 +588,8 @@ class Completer
                             ++close;
                         if (close >= m_tokens.size())
                             break;
+                        table.query = m_tokens[next + 1].group;
+                        table.start = m_tokens[next].start;
                         next = close + 1;
                         table.group = group;
                         alias(next, table);
@@ -395,6 +598,8 @@ class Completer
                     }
                     else if (tableAt(next, table))
                     {
+                        if (table.schema.isEmpty())
+                            table.query = m_withQueries.value(table.table);
                         if (table.start != m_typedFrom)
                             m_tables.push_back(table);
                     }
@@ -472,7 +677,10 @@ class Completer
         const toCompletionOptions m_options;
         std::vector<Token> m_tokens;
         QMap<int, int> m_groupParent, m_groupStart, m_groupEnd;
+        // strings and comments: closed ones, and comments up to the end of the line
+        std::vector<std::pair<int, int> > m_closed, m_toLineEnd;
         QList<TableRef> m_tables;
+        QMap<QString, int> m_withQueries;
         QString m_reference; // what was typed last, for the case of what is offered
         int m_group = 0;
         int m_typedFrom = 0;
