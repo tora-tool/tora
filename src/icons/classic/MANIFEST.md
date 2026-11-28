@@ -9,7 +9,8 @@ They are the same files as in upstream TOra (tora-tool/tora, `src/icons/`).
 An SVG has the name the original had, which is also the name TOra loads it by.
 
 At 16 pixels TOra draws the original bitmap itself, kept unchanged in `16/`;
-"the SVG" in that column means there is no 16 pixel original to draw.
+"the SVG" in that column means there is no 16 pixel original to draw; "new"
+marks a 16 pixel bitmap made for an icon that had no original of its own.
 
 | SVG | Replaces | At 16 pixels | Batch | Notes |
 |---|---|---|---|---|
@@ -25,6 +26,7 @@ At 16 pixels TOra draws the original bitmap itself, kept unchanged in `16/`;
 | `disconnect.svg` | `disconnect.xpm` | `16/disconnect.xpm` | 1 |  |
 | `down.svg` | `down.xpm` | `16/down.xpm` | 1 |  |
 | `eraselog.svg` | `eraselog.xpm` | `16/eraselog.xpm` | 1 |  |
+| `erschema.svg` | none: ER Schema shared `awrtool.xpm` with AWR | `16/erschema.xpm`, new | 2 | No original of its own: the ER Schema tool showed awrtool.xpm, the same icon as AWR. The page of awrtool.xpm with two linked entities in place of the A. Its 16 pixel bitmap is new, made from the pixels of awrtool.xpm. |
 | `execute.svg` | `execute.xpm` | `16/execute.xpm` | 1 |  |
 | `executeall.svg` | `executeall.xpm` | `16/executeall.xpm` | 1 |  |
 | `executestep.svg` | `executestep.xpm` | `16/executestep.xpm` | 1 |  |

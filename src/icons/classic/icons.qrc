@@ -13,6 +13,7 @@
         <file>disconnect.svg</file>
         <file>down.svg</file>
         <file>eraselog.svg</file>
+        <file>erschema.svg</file>
         <file>execute.svg</file>
         <file>executeall.svg</file>
         <file>executestep.svg</file>
@@ -62,6 +63,7 @@
         <file>16/disconnect.xpm</file>
         <file>16/down.xpm</file>
         <file>16/eraselog.xpm</file>
+        <file>16/erschema.xpm</file>
         <file>16/execute.xpm</file>
         <file>16/executeall.xpm</file>
         <file>16/executestep.xpm</file>
