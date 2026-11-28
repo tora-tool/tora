@@ -236,6 +236,14 @@ target_link_libraries(assistantmcptest PRIVATE Qt6::Core Qt6::Network Qt6::Sql)
 set_target_properties(assistantmcptest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME assistantmcp COMMAND assistantmcptest)
 
+# How the assistant dock starts Claude Code: interactively, with TOra's
+# tools, without an API.
+add_executable(assistantlaunchtest assistantlaunchtest.cpp ${PROJECT_SOURCE_DIR}/src/assistant/toassistantlaunch.cpp)
+target_include_directories(assistantlaunchtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(assistantlaunchtest PRIVATE Qt6::Core)
+set_target_properties(assistantlaunchtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME assistantlaunch COMMAND assistantlaunchtest)
+
 # Graphviz output: every <name>.xdot under dot is read as the QueryModel panel
 # reads what the layout program wrote, and the graph built from it compared
 # with <name>.dump. The <name>.txt files hold drawing operations, number lists

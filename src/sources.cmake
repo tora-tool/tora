@@ -55,7 +55,10 @@ set(TORA_HEADERS
   connection/toqpsqlsetting.h
   core/tobackground.h
   core/tocache.h
+  assistant/toassistantlaunch.h
   assistant/toassistantmcp.h
+  assistant/toassistantsession.h
+  widgets/toterminal.h
   assistant/toassistanttools.h
   core/tometadata.h
   core/tometadataindex.h
@@ -102,6 +105,7 @@ set(TORA_HEADERS
   core/utils.h
   docklets/tocodeoutline.h
   docklets/toquerymodel.h
+  docklets/toassistantdock.h
   docklets/toviewconnections.h
   docklets/toviewdirectory.h
   editor/tocomplpopup.h
@@ -272,7 +276,10 @@ set(TORA_SOURCES
   core/persistenttrie.cpp
   core/tobackground.cpp
   core/tocache.cpp
+  assistant/toassistantlaunch.cpp
   assistant/toassistantmcp.cpp
+  assistant/toassistantsession.cpp
+  widgets/toterminal.cpp
   assistant/toassistanttools.cpp
   core/tometadata.cpp
   core/tometadataindex.cpp
@@ -335,6 +342,7 @@ set(TORA_SOURCES
   docklets/tooutlinewalk.cpp
   docklets/tocodeoutline.cpp
   docklets/toquerymodel.cpp
+  docklets/toassistantdock.cpp
   docklets/toviewconnections.cpp
   docklets/toviewdirectory.cpp
   editor/tocomplpopup.cpp

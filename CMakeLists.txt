@@ -41,6 +41,9 @@ option(TORA_ENABLE_ORACLE "Build the Oracle connection provider (needs OCI)" ON)
 find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Network PrintSupport Sql Xml)
 find_package(Qt6 6.6 QUIET COMPONENTS LinguistTools)
 find_package(QScintilla REQUIRED)
+# The terminal of the assistant dock. Where there is none (Windows) the dock
+# opens the agent in a terminal window of the system instead.
+find_package(qtermwidget6 QUIET)
 # ANTLR 4: the tool generates the SQL lexers at build time, the runtime is linked in.
 # The tool is the antlr4 command of a distribution package or, where there is
 # none, the jar from antlr.org run with Java. It has to be of the runtime's version.

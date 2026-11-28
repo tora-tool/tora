@@ -132,6 +132,8 @@ QVariant ToConfiguration::Global::defaultValue(int option) const
             return QVariant((bool)false);
         case CacheDiskBool:
             return QVariant((bool)true);
+        case AssistantWebBool:
+            return QVariant((bool)false);
         case DisplayGridlinesBool:
             return QVariant((bool)true);
         case MultiLineResultsBool:

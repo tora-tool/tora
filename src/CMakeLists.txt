@@ -70,6 +70,11 @@ target_link_libraries(tora PRIVATE
   plsqlgrammar
   ${CMAKE_DL_LIBS})
 
+if(qtermwidget6_FOUND)
+  target_link_libraries(tora PRIVATE qtermwidget6)
+  target_compile_definitions(tora PRIVATE TORA_HAVE_QTERMWIDGET)
+endif()
+
 if(TORA_ENABLE_ORACLE)
   # The Oracle provider is a plugin loaded at run time; it resolves core symbols from the executable.
   add_library(poracle MODULE

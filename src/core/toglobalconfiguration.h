@@ -63,6 +63,7 @@ namespace ToConfiguration
                 , RestoreSessionBool    // #define CONF_RESTORE_SESSION
                 , ToadBindingsBool      // #define CONF_TOAD_BINDINGS
                 , CacheDiskBool         // #define CONF_CACHE_DISK
+                , AssistantWebBool      // Claude Code in the assistant dock may use its web tools
                 , DisplayGridlinesBool  // #define CONF_DISPLAY_GRIDLINES
                 , MultiLineResultsBool  // #define CONF_MULTI_LINE_RESULTS
                 , MessageStatusbarBool  // #define CONF_MESSAGE_STATUSBAR

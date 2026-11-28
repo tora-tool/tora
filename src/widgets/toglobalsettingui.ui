@@ -254,6 +254,16 @@ lib\libpq.dll</string>
       <string>Options</string>
      </property>
      <layout class="QGridLayout" name="gridLayout">
+      <item row="11" column="0" colspan="3">
+       <widget class="QCheckBox" name="AssistantWebBool">
+        <property name="toolTip">
+         <string>Leave the web tools of Claude Code (WebFetch, WebSearch) on in the assistant dock. They are off by default: text in a database can carry instructions planted for an assistant, and the web is the way such text could send something out. Takes effect when Claude Code is next started.</string>
+        </property>
+        <property name="text">
+         <string>Assistant: allow web lookups</string>
+        </property>
+       </widget>
+      </item>
       <item row="9" column="0">
        <layout class="QHBoxLayout" name="horizontalLayout">
         <item>

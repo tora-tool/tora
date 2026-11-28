@@ -71,11 +71,20 @@
 #include <QStyleFactory>
 #include "core/toiconsizestyle.h"
 #include <QApplication>
+#include "assistant/toassistantmcp.h"
 #include <QMessageBox>
 #include <QtNetwork/QNetworkProxyFactory>
 
 int main(int argc, char **argv)
 {
+    // Started by an agent as its MCP server: carry its messages to the TOra
+    // that is running and back. No window, no settings, nothing else.
+    if (argc == 3 && !qstrcmp(argv[1], "--assistant-mcp"))
+    {
+        QCoreApplication bridge(argc, argv);
+        return toAssistantBridge(QString::fromLocal8Bit(argv[2]));
+    }
+
     QNetworkProxyFactory::setUseSystemConfiguration(true);
     toConfiguration::setQSettingsEnv();
 

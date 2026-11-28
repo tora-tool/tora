@@ -84,10 +84,13 @@ Fedora 46 (Qt 6.12, CMake 4.4).
 ```sh
 sudo dnf install git gcc-c++ cmake ninja-build \
     qt6-qtbase-devel qt6-qtsvg qt6-qttools-devel qscintilla-qt6-devel \
+    qtermwidget-devel \
     antlr4 antlr4-cpp-runtime-devel graphviz
 ```
 
 `graphviz` is needed at run time only, by the QueryModel panel.
+`qtermwidget-devel` is optional: without it the assistant dock has no
+terminal of its own.
 
 ### 2. Oracle client
 
@@ -194,8 +197,11 @@ Planned:
   itself and takes no API key: it offers its tools - read-only lookups in
   the schema, and putting SQL into the editor for you to run - as an
   [MCP](https://modelcontextprotocol.io) server to the agent program you
-  run under your own login. The tools and the MCP server are in; the dock
-  is not built yet.
+  run under your own login. The dock (View menu, Assistant) runs your own
+  interactive Claude Code in a terminal with those tools, and with its
+  tools for changing files, running programs and reaching the web switched
+  off. You type; TOra sends it nothing. On Windows it opens in Windows
+  Terminal until TOra has a terminal widget there. Written, not yet used.
 - **The PL/SQL debugger.** TOra 2 had one (breakpoints, stepping, stack,
   watches); it was left out of TOra 3 and its code is in `obsolete/debug`.
   It is to be ported to the current code.

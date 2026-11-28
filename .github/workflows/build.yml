@@ -25,6 +25,7 @@ jobs:
         run: >
           dnf -y install git gcc-c++ cmake ninja-build
           qt6-qtbase-devel qt6-qtsvg qt6-qttools-devel qscintilla-qt6-devel
+          qtermwidget-devel
           antlr4 antlr4-cpp-runtime-devel graphviz
           curl unzip libaio
 
