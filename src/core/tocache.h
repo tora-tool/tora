@@ -423,10 +423,13 @@ class TORA_EXPORT toCache : public QObject
         */
         QFileInfo cacheFile();
 
+    public:
         /** Return the directory storing files (caches) of all connections.
         * @return A string representing a full path to cache store directory
         */
         static QDir cacheDir();
+
+    private:
 
         /** Load cache information for current connection from a file on disk
         * @return True if cache was loaded

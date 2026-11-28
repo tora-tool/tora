@@ -56,6 +56,7 @@ set(TORA_HEADERS
   core/tobackground.h
   core/tocache.h
   core/tometadata.h
+  core/tometadatastore.h
   core/tochangeconnection.h
   core/tocodemodel.h
   core/toconfenum.h
@@ -267,6 +268,7 @@ set(TORA_SOURCES
   core/tobackground.cpp
   core/tocache.cpp
   core/tometadata.cpp
+  core/tometadatastore.cpp
   core/tochangeconnection.cpp
   core/tocodemodel.cpp
   core/toconfenum.cpp

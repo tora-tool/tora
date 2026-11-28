@@ -547,7 +547,8 @@ void toWorksheetText::completeWithText(QString const& text)
     if (m_complFrom >= 0)
     {
         // what the completion said it replaces: the word typed so far, with its opening quote if it has one
-        SendScintilla(SCI_SETSEL, m_complFrom, m_complTo);
+        // the casts pick one of SendScintilla's overloads; where long is 32 bits two of them fit otherwise
+        SendScintilla(SCI_SETSEL, static_cast<unsigned long>(m_complFrom), static_cast<long>(m_complTo));
         m_complFrom = m_complTo = -1;
     }
     else if (!hasSelectedText()) // the text might be already selected by tableAtCursor

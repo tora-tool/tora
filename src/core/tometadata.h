@@ -38,6 +38,7 @@
 #include "core/toqvalue.h"
 #include "parsing/tosqlcomplete.h"
 
+#include <QtCore/QDateTime>
 #include <QtCore/QHash>
 #include <QtCore/QObject>
 #include <QtCore/QVariant>
@@ -54,8 +55,14 @@ class toSQL;
  * There is one for each connection. It never makes its caller wait for the
  * database: a question it cannot answer yet is answered "Loading", the
  * database is asked in the background, and arrived() says when the answer is
- * there, so that the question can be asked again. What was read is kept
- * until forget().
+ * there, so that the question can be asked again.
+ *
+ * What was read is kept, in this run and, in a SQLite file
+ * (toMetadataStore), for later ones. It is not trusted blindly: each entry
+ * holds a mark of its object's last change in the database (the time of its
+ * last DDL), and is checked against it when first used in a run and again
+ * when it is used more than ten minutes after the last check. Not noticed is
+ * a synonym that is pointed elsewhere; forget() is for that.
  *
  * The names of objects themselves are in the cache of the connection
  * (toCache), which reads them in the background as well.
@@ -113,26 +120,37 @@ class TORA_EXPORT toMetadata : public QObject
         explicit toMetadata(toConnection &connection);
 
         typedef QList<QList<toQValue> > Rows;
+        // Asks about an object: owner, name, and where the rows go
+        typedef std::function<void(const QString &, const QString &, std::function<void(const Rows &)>)> Ask;
+        // What was found, and the owner and name it was found under
+        typedef std::function<void(const QString &, const QString &, const Rows &)> Found;
 
         // Run a statement in the background and hand its rows, each of the
         // given width, to "done". On an error there are no rows.
         void fetch(const toSQL &sql, const toQueryParams &params, int width, std::function<void(const Rows &)> done);
 
-        // Run a statement for an object; if it finds nothing and the name is
-        // a synonym, run it for what the synonym stands for.
-        void fetchFollowingSynonym(const QString &schema, const QString &name,
-                                   std::function<void(const QString &, const QString &, std::function<void(const Rows &)>)> ask,
-                                   std::function<void(const Rows &)> done);
+        // Ask about an object; if nothing is found and the name is a
+        // synonym, ask about what the synonym stands for.
+        void fetchFollowingSynonym(const QString &schema, const QString &name, const Ask &ask, const Found &done);
 
-        void store(const QString &key, const QVariant &value);
+        void changeMark(const QString &owner, const QString &object, std::function<void(const QString &)> done);
+        State ensure(const QString &key, const std::function<void()> &load);
+        void loaded(const QString &key, const QVariant &value, const QString &owner, const QString &object);
 
         struct Entry
         {
             bool ready = false;
             QVariant value;
+            // the object that was read, and the mark of its last change when it was
+            QString owner, object, changeMark;
+            QDateTime checkedAt;
+            bool checking = false;
+            std::function<void()> load;
         };
 
         toConnection &m_connection;
+        // user and database: what the store files the connection's entries under
+        const QString m_connectionId;
         QHash<QString, Entry> m_entries;
         // Counts forget(): an answer to a question from before it is dropped
         int m_generation = 0;

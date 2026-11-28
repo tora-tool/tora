@@ -36,7 +36,14 @@
 
 #include "core/toconnection.h"
 #include "core/toeventquery.h"
+#include "core/tocache.h"
+#include "core/tometadatastore.h"
 #include "core/tosql.h"
+
+#include <QtCore/QDir>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
 
 #include <memory>
 
@@ -147,6 +154,123 @@ static toSQL SQLCommonColumns(
     "Oracle"
 );
 
+// A mark that changes when the object does: the time of its last DDL, and of
+// that of its indexes with their number, since an index made or dropped does
+// not count as a change of its table.
+static toSQL SQLChangeMark(
+    "toMetadata:ChangeMark",
+    "select to_char(max(o.last_ddl_time), 'YYYYMMDDHH24MISS') || '/' || count(*)\n"
+    "  from sys.all_objects o\n"
+    " where (o.owner = :own<char[128],in> and o.object_name = :nam<char[128],in>)\n"
+    "    or (o.owner, o.object_name) in (select i.owner, i.index_name from sys.all_indexes i\n"
+    "                                     where i.table_owner = :ow2<char[128],in> and i.table_name = :na2<char[128],in>)",
+    "When an object and its indexes were last changed, and how many they are",
+    "1101",
+    "Oracle"
+);
+
+namespace
+{
+    // What is known is checked against the database again after this long
+    const int RecheckSeconds = 600;
+    // What has no object to check, the common columns of a schema, is read again after this long
+    const int ExpireSeconds = 24 * 3600;
+
+    QJsonArray jsonList(const QStringList &list)
+    {
+        return QJsonArray::fromStringList(list);
+    }
+
+    QStringList listJson(const QJsonValue &value)
+    {
+        QStringList list;
+        for (const QJsonValue &item : value.toArray())
+            list << item.toString();
+        return list;
+    }
+
+    // The kind of an entry is the first letter of its key
+    QByteArray toJson(QChar kind, const QVariant &value)
+    {
+        QJsonArray array;
+        if (kind == 'C' || kind == 'M')
+            array = jsonList(value.toStringList());
+        else if (kind == 'U')
+            for (const QStringList &key : value.value<QList<QStringList> >())
+                array << jsonList(key);
+        else if (kind == 'F')
+            for (const toCompletionSchema::ForeignKey &key : value.value<QList<toCompletionSchema::ForeignKey> >())
+                array << QJsonObject { { "columns", jsonList(key.columns) }, { "schema", key.schema }, { "table", key.table },
+                                       { "referenced", jsonList(key.referenced) } };
+        else if (kind == 'R')
+            for (const toCompletionSchema::Routine &routine : value.value<QList<toCompletionSchema::Routine> >())
+            {
+                QJsonArray parameters;
+                for (const toCompletionSchema::Parameter &parameter : routine.parameters)
+                    parameters << QJsonObject { { "name", parameter.name }, { "mode", parameter.mode }, { "type", parameter.type },
+                                                { "default", parameter.hasDefault } };
+                array << QJsonObject { { "name", routine.name }, { "returns", routine.returns }, { "parameters", parameters } };
+            }
+        return QJsonDocument(array).toJson(QJsonDocument::Compact);
+    }
+
+    QVariant fromJson(QChar kind, const QByteArray &json)
+    {
+        const QJsonArray array = QJsonDocument::fromJson(json).array();
+        if (kind == 'C' || kind == 'M')
+            return listJson(array);
+        if (kind == 'U')
+        {
+            QList<QStringList> keys;
+            for (const QJsonValue &key : array)
+                keys << listJson(key);
+            return QVariant::fromValue(keys);
+        }
+        if (kind == 'F')
+        {
+            QList<toCompletionSchema::ForeignKey> keys;
+            for (const QJsonValue &item : array)
+            {
+                const QJsonObject object = item.toObject();
+                toCompletionSchema::ForeignKey key;
+                key.columns = listJson(object["columns"]);
+                key.schema = object["schema"].toString();
+                key.table = object["table"].toString();
+                key.referenced = listJson(object["referenced"]);
+                keys << key;
+            }
+            return QVariant::fromValue(keys);
+        }
+        QList<toCompletionSchema::Routine> routines;
+        for (const QJsonValue &item : array)
+        {
+            const QJsonObject object = item.toObject();
+            toCompletionSchema::Routine routine;
+            routine.name = object["name"].toString();
+            routine.returns = object["returns"].toString();
+            for (const QJsonValue &each : object["parameters"].toArray())
+            {
+                const QJsonObject p = each.toObject();
+                toCompletionSchema::Parameter parameter;
+                parameter.name = p["name"].toString();
+                parameter.mode = p["mode"].toString();
+                parameter.type = p["type"].toString();
+                parameter.hasDefault = p["default"].toBool();
+                routine.parameters << parameter;
+            }
+            routines << routine;
+        }
+        return QVariant::fromValue(routines);
+    }
+
+    // One file for the program, beside the cache of object names
+    toMetadataStore &store()
+    {
+        static toMetadataStore theStore(toCache::cacheDir().filePath("metadata.sqlite"));
+        return theStore;
+    }
+}
+
 toMetadata &toMetadata::of(toConnection &connection)
 {
     toMetadata *found = connection.findChild<toMetadata*>(QString(), Qt::FindDirectChildrenOnly);
@@ -156,6 +280,7 @@ toMetadata &toMetadata::of(toConnection &connection)
 toMetadata::toMetadata(toConnection &connection)
     : QObject(&connection)
     , m_connection(connection)
+    , m_connectionId(connection.user() + "@" + connection.database())
 {
 }
 
@@ -168,14 +293,7 @@ void toMetadata::forget()
 {
     m_entries.clear();
     ++m_generation;
-}
-
-void toMetadata::store(const QString &key, const QVariant &value)
-{
-    Entry &entry = m_entries[key];
-    entry.ready = true;
-    entry.value = value;
-    emit arrived();
+    store().forget(m_connectionId);
 }
 
 void toMetadata::fetch(const toSQL &sql, const toQueryParams &params, int width, std::function<void(const Rows &)> done)
@@ -221,24 +339,138 @@ void toMetadata::fetch(const toSQL &sql, const toQueryParams &params, int width,
     }
 }
 
-void toMetadata::fetchFollowingSynonym(const QString &schema, const QString &name,
-                                       std::function<void(const QString &, const QString &, std::function<void(const Rows &)>)> ask,
-                                       std::function<void(const Rows &)> done)
+void toMetadata::fetchFollowingSynonym(const QString &schema, const QString &name, const Ask &ask, const Found &done)
 {
     ask(schema, name, [this, schema, name, ask, done](const Rows &rows)
     {
         if (!rows.isEmpty())
         {
-            done(rows);
+            done(schema, name, rows);
             return;
         }
-        fetch(SQLSynonym, toQueryParams() << name << schema, 2, [ask, done](const Rows &target)
+        fetch(SQLSynonym, toQueryParams() << name << schema, 2, [schema, name, ask, done](const Rows &target)
         {
             if (target.isEmpty())
-                done(Rows());
-            else
-                ask((QString) target[0][0], (QString) target[0][1], done);
+            {
+                done(schema, name, Rows());
+                return;
+            }
+            const QString owner = (QString) target[0][0], object = (QString) target[0][1];
+            ask(owner, object, [owner, object, done](const Rows &rows)
+            {
+                done(owner, object, rows);
+            });
         });
+    });
+}
+
+void toMetadata::changeMark(const QString &owner, const QString &object, std::function<void(const QString &)> done)
+{
+    fetch(SQLChangeMark, toQueryParams() << owner << object << owner << object, 1, [done](const Rows &rows)
+    {
+        done(rows.isEmpty() ? QString() : (QString) rows[0][0]);
+    });
+}
+
+// The state of an entry, starting what it takes to make it Ready:
+// - known in this run: Ready; if it was last checked long ago, it is checked
+//   again in the background and read anew if the object has changed;
+// - in the store from an earlier run: checked against the object's change
+//   mark, and taken if that is the same, else read anew;
+// - else read.
+toMetadata::State toMetadata::ensure(const QString &key, const std::function<void()> &load)
+{
+    const QDateTime now = QDateTime::currentDateTime();
+    auto known = m_entries.find(key);
+    if (known != m_entries.end())
+    {
+        Entry &entry = known.value();
+        if (entry.ready && !entry.checking && !entry.changeMark.isEmpty() && entry.checkedAt.secsTo(now) > RecheckSeconds)
+        {
+            entry.checking = true;
+            const QString was = entry.changeMark;
+            changeMark(entry.owner, entry.object, [this, key, was, load](const QString &mark)
+            {
+                auto checked = m_entries.find(key);
+                if (checked == m_entries.end())
+                    return;
+                checked->checking = false;
+                checked->checkedAt = QDateTime::currentDateTime();
+                if (!mark.isEmpty() && mark != was)
+                    load(); // the old value stays until the new one arrives
+            });
+        }
+        return entry.ready ? Ready : Loading;
+    }
+
+    Entry &entry = m_entries[key];
+    entry.load = load;
+    const toMetadataStore::Entry stored = store().get(m_connectionId, key);
+    if (stored.found && key.startsWith('M'))
+    {
+        // nothing in the database to check it against: good for a day
+        if (stored.readAt.secsTo(now) < ExpireSeconds)
+        {
+            entry.ready = true;
+            entry.value = fromJson('M', stored.value);
+            return Ready;
+        }
+    }
+    else if (stored.found && !stored.changeMark.isEmpty())
+    {
+        changeMark(stored.owner, stored.object, [this, key, stored, load](const QString &mark)
+        {
+            if (mark != stored.changeMark)
+            {
+                load();
+                return;
+            }
+            Entry &checked = m_entries[key];
+            checked.ready = true;
+            checked.value = fromJson(key.at(0), stored.value);
+            checked.owner = stored.owner;
+            checked.object = stored.object;
+            checked.changeMark = mark;
+            checked.checkedAt = QDateTime::currentDateTime();
+            emit arrived();
+        });
+        return Loading;
+    }
+    load();
+    return Loading;
+}
+
+// An entry has been read: it is Ready, and goes into the store with the
+// change mark of its object, which is asked for now.
+void toMetadata::loaded(const QString &key, const QVariant &value, const QString &owner, const QString &object)
+{
+    Entry &entry = m_entries[key];
+    entry.ready = true;
+    entry.value = value;
+    entry.owner = owner;
+    entry.object = object;
+    entry.checkedAt = QDateTime::currentDateTime();
+    emit arrived();
+
+    toMetadataStore::Entry stored;
+    stored.owner = owner;
+    stored.object = object;
+    stored.readAt = entry.checkedAt;
+    stored.value = toJson(key.at(0), value);
+    if (key.startsWith('M'))
+    {
+        store().put(m_connectionId, key, stored);
+        return;
+    }
+    changeMark(owner, object, [this, key, stored](const QString &mark)
+    {
+        auto known = m_entries.find(key);
+        if (known == m_entries.end() || mark.isEmpty())
+            return;
+        known->changeMark = mark;
+        toMetadataStore::Entry withMark = stored;
+        withMark.changeMark = mark;
+        store().put(m_connectionId, key, withMark);
     });
 }
 
@@ -248,26 +480,23 @@ toMetadata::State toMetadata::columns(const QString &schema, const QString &obje
     if (!supported())
         return Ready;
     const QString key = "C:" + schema + "." + object;
-    const auto entry = m_entries.constFind(key);
-    if (entry != m_entries.constEnd())
+    const State state = ensure(key, [this, key, schema, object]
     {
-        columns = entry->value.toStringList();
-        return entry->ready ? Ready : Loading;
-    }
-    m_entries.insert(key, Entry());
-    fetchFollowingSynonym(schema, object,
-                          [this](const QString &owner, const QString &name, std::function<void(const Rows &)> then)
-    {
-        fetch(SQLColumns, toQueryParams() << owner << name, 1, then);
-    },
-    [this, key](const Rows &rows)
-    {
-        QStringList names;
-        for (const QList<toQValue> &row : rows)
-            names << (QString) row[0];
-        store(key, names);
+        fetchFollowingSynonym(schema, object,
+                              [this](const QString &owner, const QString &name, std::function<void(const Rows &)> then)
+        {
+            fetch(SQLColumns, toQueryParams() << owner << name, 1, then);
+        },
+        [this, key](const QString &owner, const QString &name, const Rows &rows)
+        {
+            QStringList names;
+            for (const QList<toQValue> &row : rows)
+                names << (QString) row[0];
+            loaded(key, names, owner, name);
+        });
     });
-    return Loading;
+    columns = m_entries.value(key).value.toStringList();
+    return state;
 }
 
 toMetadata::State toMetadata::routines(const QString &schema, const QString &package, const QString &name, QList<Routine> &routines)
@@ -276,52 +505,49 @@ toMetadata::State toMetadata::routines(const QString &schema, const QString &pac
     if (!supported())
         return Ready;
     // a package is read whole, whatever name is asked for
-    const QString key = "R:" + schema + "." + package + "." + (package.isEmpty() ? name : QString());
-    const auto entry = m_entries.constFind(key);
-    if (entry != m_entries.constEnd())
-    {
-        for (const Routine &routine : entry->value.value<QList<Routine> >())
-            if (package.isEmpty() || name.isEmpty() || routine.name == name)
-                routines << routine;
-        return entry->ready ? Ready : Loading;
-    }
-    m_entries.insert(key, Entry());
     const bool standsAlone = package.isEmpty();
-    fetchFollowingSynonym(schema, standsAlone ? name : package,
-                          [this, standsAlone](const QString &owner, const QString &object, std::function<void(const Rows &)> then)
+    const QString key = "R:" + schema + "." + package + "." + (standsAlone ? name : QString());
+    const State state = ensure(key, [this, key, schema, package, name, standsAlone]
     {
-        fetch(standsAlone ? SQLRoutine : SQLMembers, toQueryParams() << owner << object, 7, then);
-    },
-    [this, key](const Rows &rows)
-    {
-        QList<Routine> found;
-        QString last;
-        for (const QList<toQValue> &row : rows)
+        fetchFollowingSynonym(schema, standsAlone ? name : package,
+                              [this, standsAlone](const QString &owner, const QString &object, std::function<void(const Rows &)> then)
         {
-            const QString routine = (QString) row[0], overload = (QString) row[1];
-            if (found.isEmpty() || routine + "/" + overload != last)
+            fetch(standsAlone ? SQLRoutine : SQLMembers, toQueryParams() << owner << object, 7, then);
+        },
+        [this, key](const QString &owner, const QString &object, const Rows &rows)
+        {
+            QList<Routine> found;
+            QString last;
+            for (const QList<toQValue> &row : rows)
             {
-                found << Routine();
-                found.last().name = routine;
-                last = routine + "/" + overload;
+                const QString routine = (QString) row[0], overload = (QString) row[1];
+                if (found.isEmpty() || routine + "/" + overload != last)
+                {
+                    found << Routine();
+                    found.last().name = routine;
+                    last = routine + "/" + overload;
+                }
+                if (row[5].isNull())
+                    continue; // no arguments
+                if (row[3].isNull())
+                    found.last().returns = (QString) row[5];
+                else
+                {
+                    Parameter parameter;
+                    parameter.name = (QString) row[3];
+                    parameter.mode = ((QString) row[4]).replace('/', ' ');
+                    parameter.type = (QString) row[5];
+                    parameter.hasDefault = ((QString) row[6]).startsWith('Y');
+                    found.last().parameters << parameter;
+                }
             }
-            if (row[5].isNull())
-                continue; // no arguments
-            if (row[3].isNull())
-                found.last().returns = (QString) row[5];
-            else
-            {
-                Parameter parameter;
-                parameter.name = (QString) row[3];
-                parameter.mode = ((QString) row[4]).replace('/', ' ');
-                parameter.type = (QString) row[5];
-                parameter.hasDefault = ((QString) row[6]).startsWith('Y');
-                found.last().parameters << parameter;
-            }
-        }
-        store(key, QVariant::fromValue(found));
+            loaded(key, QVariant::fromValue(found), owner, object);
+        });
     });
-    return Loading;
+    for (const Routine &routine : m_entries.value(key).value.value<QList<Routine> >())
+        if (standsAlone || name.isEmpty() || routine.name == name)
+            routines << routine;
+    return state;
 }
 
 toMetadata::State toMetadata::foreignKeys(const QString &schema, const QString &table, QList<ForeignKey> &keys)
@@ -330,33 +556,44 @@ toMetadata::State toMetadata::foreignKeys(const QString &schema, const QString &
     if (!supported())
         return Ready;
     const QString key = "F:" + schema + "." + table;
-    const auto entry = m_entries.constFind(key);
-    if (entry != m_entries.constEnd())
+    const State state = ensure(key, [this, key, schema, table]
     {
-        keys = entry->value.value<QList<ForeignKey> >();
-        return entry->ready ? Ready : Loading;
-    }
-    m_entries.insert(key, Entry());
-    fetch(SQLForeignKeys, toQueryParams() << schema << table, 5, [this, key](const Rows &rows)
-    {
-        QList<ForeignKey> found;
-        QString last;
-        for (const QList<toQValue> &row : rows)
+        fetchFollowingSynonym(schema, table,
+                              [this](const QString &owner, const QString &name, std::function<void(const Rows &)> then)
         {
-            const QString constraint = (QString) row[0];
-            if (found.isEmpty() || constraint != last)
+            // the table has to be there for a synonym not to be looked for; its keys come after
+            fetch(SQLTableOwner, toQueryParams() << owner << name, 1, then);
+        },
+        [this, key](const QString &owner, const QString &name, const Rows &there)
+        {
+            if (there.isEmpty())
             {
-                found << ForeignKey();
-                found.last().schema = (QString) row[2];
-                found.last().table = (QString) row[3];
-                last = constraint;
+                loaded(key, QVariant::fromValue(QList<ForeignKey>()), owner, name);
+                return;
             }
-            found.last().columns << (QString) row[1];
-            found.last().referenced << (QString) row[4];
-        }
-        store(key, QVariant::fromValue(found));
+            fetch(SQLForeignKeys, toQueryParams() << owner << name, 5, [this, key, owner, name](const Rows &rows)
+            {
+                QList<ForeignKey> found;
+                QString last;
+                for (const QList<toQValue> &row : rows)
+                {
+                    const QString constraint = (QString) row[0];
+                    if (found.isEmpty() || constraint != last)
+                    {
+                        found << ForeignKey();
+                        found.last().schema = (QString) row[2];
+                        found.last().table = (QString) row[3];
+                        last = constraint;
+                    }
+                    found.last().columns << (QString) row[1];
+                    found.last().referenced << (QString) row[4];
+                }
+                loaded(key, QVariant::fromValue(found), owner, name);
+            });
+        });
     });
-    return Loading;
+    keys = m_entries.value(key).value.value<QList<ForeignKey> >();
+    return state;
 }
 
 toMetadata::State toMetadata::uniqueKeys(const QString &schema, const QString &table, QList<QStringList> &keys)
@@ -365,35 +602,32 @@ toMetadata::State toMetadata::uniqueKeys(const QString &schema, const QString &t
     if (!supported())
         return Ready;
     const QString key = "U:" + schema + "." + table;
-    const auto entry = m_entries.constFind(key);
-    if (entry != m_entries.constEnd())
+    const State state = ensure(key, [this, key, schema, table]
     {
-        keys = entry->value.value<QList<QStringList> >();
-        return entry->ready ? Ready : Loading;
-    }
-    m_entries.insert(key, Entry());
-    fetchFollowingSynonym(schema, table,
-                          [this](const QString &owner, const QString &name, std::function<void(const Rows &)> then)
-    {
-        fetch(SQLUniqueKeys, toQueryParams() << owner << name, 2, then);
-    },
-    [this, key](const Rows &rows)
-    {
-        QList<QStringList> found;
-        QString last;
-        for (const QList<toQValue> &row : rows)
+        fetchFollowingSynonym(schema, table,
+                              [this](const QString &owner, const QString &name, std::function<void(const Rows &)> then)
         {
-            const QString index = (QString) row[0];
-            if (found.isEmpty() || index != last)
+            fetch(SQLUniqueKeys, toQueryParams() << owner << name, 2, then);
+        },
+        [this, key](const QString &owner, const QString &name, const Rows &rows)
+        {
+            QList<QStringList> found;
+            QString last;
+            for (const QList<toQValue> &row : rows)
             {
-                found << QStringList();
-                last = index;
+                const QString index = (QString) row[0];
+                if (found.isEmpty() || index != last)
+                {
+                    found << QStringList();
+                    last = index;
+                }
+                found.last() << (QString) row[1];
             }
-            found.last() << (QString) row[1];
-        }
-        store(key, QVariant::fromValue(found));
+            loaded(key, QVariant::fromValue(found), owner, name);
+        });
     });
-    return Loading;
+    keys = m_entries.value(key).value.value<QList<QStringList> >();
+    return state;
 }
 
 toMetadata::State toMetadata::commonColumns(const QString &schema, const QString &table, QStringList &columns)
@@ -402,44 +636,41 @@ toMetadata::State toMetadata::commonColumns(const QString &schema, const QString
     if (!supported())
         return Ready;
     const QString key = "M:" + schema + "." + table;
-    const auto entry = m_entries.constFind(key);
-    if (entry != m_entries.constEnd())
+    const State state = ensure(key, [this, key, schema, table]
     {
-        columns = entry->value.toStringList();
-        return entry->ready ? Ready : Loading;
-    }
-    m_entries.insert(key, Entry());
-    // the schema the table is really in, then that schema's common columns, read once for the schema
-    fetchFollowingSynonym(schema, table,
-                          [this](const QString &owner, const QString &name, std::function<void(const Rows &)> then)
-    {
-        fetch(SQLTableOwner, toQueryParams() << owner << name, 1, then);
-    },
-    [this, key](const Rows &rows)
-    {
-        if (rows.isEmpty())
+        // the schema the table is really in, then that schema's common columns, read once for the schema
+        fetchFollowingSynonym(schema, table,
+                              [this](const QString &owner, const QString &name, std::function<void(const Rows &)> then)
         {
-            store(key, QStringList());
-            return;
-        }
-        const QString owner = (QString) rows[0][0];
-        const QString ownerKey = "MS:" + owner;
-        const auto known = m_entries.constFind(ownerKey);
-        if (known != m_entries.constEnd() && known->ready)
+            fetch(SQLTableOwner, toQueryParams() << owner << name, 1, then);
+        },
+        [this, key](const QString &, const QString &, const Rows &rows)
         {
-            store(key, known->value);
-            return;
-        }
-        fetch(SQLCommonColumns, toQueryParams() << owner << owner, 1, [this, key, ownerKey](const Rows &names)
-        {
-            QStringList common;
-            for (const QList<toQValue> &row : names)
-                common << (QString) row[0];
-            Entry &ownerEntry = m_entries[ownerKey];
-            ownerEntry.ready = true;
-            ownerEntry.value = common;
-            store(key, common);
+            if (rows.isEmpty())
+            {
+                loaded(key, QStringList(), QString(), QString());
+                return;
+            }
+            const QString owner = (QString) rows[0][0];
+            const QString ownerKey = "S:" + owner;
+            const auto known = m_entries.constFind(ownerKey);
+            if (known != m_entries.constEnd() && known->ready)
+            {
+                loaded(key, known->value, QString(), QString());
+                return;
+            }
+            fetch(SQLCommonColumns, toQueryParams() << owner << owner, 1, [this, key, ownerKey](const Rows &names)
+            {
+                QStringList common;
+                for (const QList<toQValue> &row : names)
+                    common << (QString) row[0];
+                Entry &ownerEntry = m_entries[ownerKey];
+                ownerEntry.ready = true;
+                ownerEntry.value = common;
+                loaded(key, common, QString(), QString());
+            });
         });
     });
-    return Loading;
+    columns = m_entries.value(key).value.toStringList();
+    return state;
 }
