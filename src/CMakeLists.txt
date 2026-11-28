@@ -52,7 +52,7 @@ target_include_directories(tora PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${PROJECT_BINARY_DIR})
 
-file(RELATIVE_PATH _bin_to_prefix "/${CMAKE_INSTALL_BINDIR}" "/")
+file(RELATIVE_PATH _bin_to_prefix "${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_BINDIR}" "${CMAKE_BINARY_DIR}")
 string(REGEX REPLACE "/$" "" _bin_to_prefix "${_bin_to_prefix}")
 target_compile_definitions(tora PRIVATE
   HAVE_GITREVISION_H=1

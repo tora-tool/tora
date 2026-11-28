@@ -91,6 +91,12 @@ jobs:
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install antlr4 boost-spirit boost-bind boost-function boost-throw-exception
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" list antlr4
 
+      # The ANTLR tool needs Java 11 or later
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
       - name: ANTLR tool
         shell: pwsh
         run: curl.exe -fsSL -o antlr4.jar "https://www.antlr.org/download/antlr-$env:ANTLR_VERSION-complete.jar"
