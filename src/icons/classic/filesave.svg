@@ -1,0 +1,11 @@
+<!-- TOra icon "filesave", redrawn from the original 16 pixel bitmap src/icons/filesave.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<g transform="translate(1 1)">
+  <path d="M.5 .5 H13.5 V13.5 H1.5 L.5 12.5 Z" fill="#808304" stroke="#040404"/>
+  <rect x="2.5" y=".5" width="9" height="7" fill="#BFC2BF" stroke="#040404"/>
+  <rect x="3" y="9" width="9" height="4.5" fill="#040404"/>
+  <rect x="9" y="10" width="2" height="3" fill="#BFC2BF"/>
+  <rect x="12" y="1" width="1" height="1" fill="#BFC2BF"/>
+  <rect x="12" y="2" width="1" height="1" fill="#040404"/>
+</g>
+</svg>

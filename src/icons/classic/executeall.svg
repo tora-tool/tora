@@ -1,0 +1,5 @@
+<!-- TOra icon "executeall", redrawn from the original 16 pixel bitmap src/icons/executeall.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M5.5 .2 V8.8 L9.5 4.5 Z" fill="#0FFE14" stroke="#000000" stroke-width="1" stroke-linejoin="miter"/>
+<path d="M5.5 7.2 V15.8 L9.5 11.5 Z" fill="#0FFE14" stroke="#000000" stroke-width="1" stroke-linejoin="miter"/>
+</svg>

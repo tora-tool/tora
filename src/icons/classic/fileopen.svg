@@ -1,0 +1,9 @@
+<!-- TOra icon "fileopen", redrawn from the original 16 pixel bitmap src/icons/fileopen.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<g transform="translate(0 1)" stroke="#040404" stroke-width="1" stroke-linejoin="miter">
+  <path d="M8.5 2 Q9 .5 10.5 .5 Q12 .5 12.8 2" fill="none"/>
+  <path d="M15 1 V4 H12 Z" fill="#040404" stroke="none"/>
+  <path d="M.5 12.5 V4.5 L1.5 3.5 H3.5 L4.5 4.5 H10.5 V7.5 Z" fill="#F3F77C"/>
+  <path d="M4.5 7.5 H15.5 L10.5 12.5 H.5 L4.5 8.5 Z" fill="#808304"/>
+</g>
+</svg>

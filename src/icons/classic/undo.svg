@@ -1,0 +1,5 @@
+<!-- TOra icon "undo", redrawn from the original 16 pixel bitmap src/icons/undo.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M4 6.8 C6 4 9 3.4 11.5 3.9 C14 4.4 14.8 6.5 14.5 8.5 C14.2 10.3 13 11.2 11.5 11.6" fill="none" stroke="#000084" stroke-width="1.35"/>
+<path d="M1 4 V10 H7 Z" fill="#000084"/>
+</svg>

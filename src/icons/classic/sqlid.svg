@@ -1,0 +1,8 @@
+<!-- TOra icon "sqlid", no original of its own (the action used describe.xpm): a card with "ID" and the lens of src/icons/describe.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect x=".5" y="5.5" width="11" height="8" fill="#FFFFFF" stroke="#000000"/>
+<path d="M2.5 7.5 V11.5 M4.5 7.5 V11.5 H6 Q7.5 11.5 7.5 9.5 Q7.5 7.5 6 7.5 H4.5" fill="none" stroke="#000000" stroke-width="1"/>
+<path d="M12.6 6.4 L15.4 9.2" stroke="#000000" stroke-width="1.7" stroke-linecap="round"/>
+<circle cx="10.6" cy="3.9" r="2.9" fill="#5F5FFF" stroke="#000000"/>
+<path d="M8.7 5 Q9.4 6.2 10.6 6.3" fill="none" stroke="#000093" stroke-width=".9"/>
+</svg>

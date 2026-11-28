@@ -1,0 +1,20 @@
+<!-- TOra icon "explainplan", redrawn from the original 16 pixel bitmap src/icons/explainplan.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect x="4" y="2" width="4" height="5" fill="#0000FF"/>
+<path d="M5.5 6 V3.5 H7" fill="none" stroke="#87CEEB"/>
+<rect x="5" y="6" width="3" height="1" fill="#00008B"/>
+<path d="M7.5 6.5 V9.5 M3.5 11 V9.5 H11.5 V11" fill="none" stroke="#000000"/>
+<g>
+  <rect x="0" y="11" width="7" height="5" fill="#0000FF"/>
+  <path d="M1.5 15 V12.5 H6" fill="none" stroke="#87CEEB"/>
+  <path d="M6.5 12 V15.5 H1" fill="none" stroke="#00008B"/>
+</g>
+<g transform="translate(8 0)">
+  <rect x="0" y="11" width="7" height="5" fill="#0000FF"/>
+  <path d="M1.5 15 V12.5 H6" fill="none" stroke="#87CEEB"/>
+  <path d="M6.5 12 V15.5 H1" fill="none" stroke="#00008B"/>
+</g>
+<path d="M12.6 6.4 L15.4 9.2" stroke="#000000" stroke-width="1.7" stroke-linecap="round"/>
+<circle cx="10.6" cy="3.9" r="2.9" fill="#5F5FFF" stroke="#000000"/>
+<path d="M8.7 5 Q9.4 6.2 10.6 6.3" fill="none" stroke="#000093" stroke-width=".9"/>
+</svg>

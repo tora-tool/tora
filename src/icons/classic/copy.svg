@@ -1,0 +1,10 @@
+<!-- TOra icon "copy", redrawn from the original 16 pixel bitmap src/icons/copy.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M8.5 4 V3.5 L5.5 .5 H.5 V11.5 H6" fill="#FFFFFF" stroke="#000000"/>
+<path d="M5.5 .5 V5.5" fill="none" stroke="#000000"/>
+<path d="M2 2.5 H4 M2 4.5 H4 M2 6.5 H5 M2 8.5 H5 M2 10.5 H5" fill="none" stroke="#000000"/>
+<path d="M6.5 4.5 H10.5 L15.5 9.5 V15.5 H6.5 Z" fill="#FFFFFF" stroke="#000082"/>
+<path d="M10.5 4.5 V9.5 H15.5 Z" fill="#8B8BFD" stroke="#000082"/>
+<path d="M11 5.8 L14.2 9" fill="none" stroke="#3C3CFD"/>
+<path d="M8 6.5 H9 M8 8.5 H9 M8 10.5 H10 M8 12.5 H14 M8 14.5 H14" fill="none" stroke="#000000"/>
+</svg>

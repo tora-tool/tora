@@ -1,0 +1,13 @@
+<!-- TOra icon "disconnect", redrawn from the original 16 pixel bitmap src/icons/disconnect.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect x="0" y="2" width="7.5" height="3" fill="#7F7F7F"/>
+<rect x="0" y="3" width="7.5" height="1" fill="#FFFF00"/>
+<rect x="7" y="1" width="2" height="5" fill="#000000"/>
+<rect x="8.5" y=".5" width="6" height="6" fill="#FF0000" stroke="#7F7F7F"/>
+<path d="M14 2.5 H16 M14 4.5 H16" stroke="#000000" stroke-width="1" fill="none"/>
+<path d="M2.5 1 L5.6 7.6 M7.7 1 L5.4 7.6" stroke="#000000" stroke-width="1" fill="none"/>
+<rect x="5" y="7.5" width="2" height="1.5" fill="#000055"/>
+<rect x="5" y="9" width="2" height="3.5" fill="#000082"/>
+<ellipse cx="3.4" cy="12.4" rx="1.9" ry="2.9" fill="none" stroke="#000082"/>
+<ellipse cx="8.6" cy="12" rx="1.9" ry="2.5" fill="none" stroke="#000082"/>
+</svg>

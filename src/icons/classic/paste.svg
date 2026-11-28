@@ -1,0 +1,11 @@
+<!-- TOra icon "paste", redrawn from the original 16 pixel bitmap src/icons/paste.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M2.5 13.5 V2.5 H12.5 V7" fill="#848242" stroke="#000000"/>
+<path d="M2.5 13.5 H6" fill="none" stroke="#000000"/>
+<path d="M3.5 1.5 Q5 .5 7 .5 Q9 .5 10.5 1.5 L12 2.5 H3 Z" fill="#000000"/>
+<rect x="5" y="1" width="5" height="1.5" fill="#FFFF00"/>
+<rect x="4.5" y="2.5" width="6" height="3" fill="#C6C3C6" stroke="#000000"/>
+<path d="M6.5 7.5 H12.5 L14.5 9.5 V15.5 H6.5 Z" fill="#FFFFFF" stroke="#000084"/>
+<path d="M11.5 7.5 V10.5 H14.5" fill="none" stroke="#000084"/>
+<path d="M8 9.5 H10 M8 11.5 H10 M8 13.5 H13" fill="none" stroke="#000084"/>
+</svg>

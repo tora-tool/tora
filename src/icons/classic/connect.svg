@@ -1,0 +1,15 @@
+<!-- TOra icon "connect", redrawn from the original 16 pixel bitmap src/icons/connect.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<g transform="translate(0 1)">
+  <path d="M3.6 10.4 L.9 13.1" stroke="#7F7F7F" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+  <path d="M3.6 10.4 L1.2 12.8" stroke="#FFFF00" stroke-width=".8" fill="none"/>
+  <path d="M3.5 10.5 V6.6 Q3.5 3.2 6.6 3.2 H8 Q10.5 3.3 10.5 5.8 V7.8 L8 10.5 Z" fill="#FF0000" stroke="#7F7F7F" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M10.5 7.8 L8 10.5 H4.5" fill="none" stroke="#000000" stroke-width=".8"/>
+</g>
+<g transform="translate(11.5 5.5)">
+  <path d="M0 -4.4 V-3.2 M0 4.4 V3.2 M-4.4 0 H-3.2 M4.4 0 H3.2 M-3.1 -3.1 L-2.3 -2.3 M3.1 3.1 L2.3 2.3 M3.1 -3.1 L2.3 -2.3 M-3.1 3.1 L-2.3 2.3" stroke="#000000" stroke-width=".8" fill="none"/>
+  <path d="M0 -3.3 L.8 -1.9 L2.3 -2.3 L1.9 -.8 L3.3 0 L1.9 .8 L2.3 2.3 L.8 1.9 L0 3.3 L-.8 1.9 L-2.3 2.3 L-1.9 .8 L-3.3 0 L-1.9 -.8 L-2.3 -2.3 L-.8 -1.9 Z" fill="#FFFF00" stroke="#C5C200" stroke-width=".6" stroke-linejoin="round"/>
+  <circle r="1.5" fill="#FFFFC5"/>
+  <circle cx=".4" r=".6" fill="#FFFFFF"/>
+</g>
+</svg>

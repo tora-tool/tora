@@ -19,39 +19,23 @@
         <file>background.svg</file>
         <file>breakpoint.svg</file>
         <file>canceledit.svg</file>
-        <file>changeconnect.svg</file>
         <file>changewatch.svg</file>
         <file>chart.svg</file>
         <file>checkcode.svg</file>
-        <file>clock.svg</file>
         <file>close.svg</file>
         <file>coalesce.svg</file>
-        <file>commit.svg</file>
         <file>compile.svg</file>
         <file>compilewarning.svg</file>
-        <file>connect.svg</file>
         <file>connections.svg</file>
-        <file>copy.svg</file>
         <file>copyuser.svg</file>
-        <file>cut.svg</file>
         <file>database.svg</file>
         <file>deindent.svg</file>
         <file>delwatch.svg</file>
-        <file>describe.svg</file>
         <file>directory.svg</file>
         <file>disbreakpoint.svg</file>
-        <file>disconnect.svg</file>
-        <file>down.svg</file>
         <file>droptablespace.svg</file>
         <file>duplicaterecord.svg</file>
         <file>enablebreak.svg</file>
-        <file>eraselog.svg</file>
-        <file>execute.svg</file>
-        <file>executeall.svg</file>
-        <file>executestep.svg</file>
-        <file>explainplan.svg</file>
-        <file>fileopen.svg</file>
-        <file>filesave.svg</file>
         <file>filter.svg</file>
         <file>findnext.svg</file>
         <file>findprevious.svg</file>
@@ -61,10 +45,8 @@
         <file>grid.svg</file>
         <file>indent.svg</file>
         <file>index.svg</file>
-        <file>insertsaved.svg</file>
         <file>kill.svg</file>
         <file>legend.svg</file>
-        <file>lockconnection.svg</file>
         <file>logging.svg</file>
         <file>minus.svg</file>
         <file>modconstraint.svg</file>
@@ -83,7 +65,6 @@
         <file>outline.svg</file>
         <file>package.svg</file>
         <file>packageinvalid.svg</file>
-        <file>paste.svg</file>
         <file>prevbug.svg</file>
         <file>previous.svg</file>
         <file>print.svg</file>
@@ -91,29 +72,21 @@
         <file>procedureinvalid.svg</file>
         <file>querymodel.svg</file>
         <file>readtablespace.svg</file>
-        <file>recall.svg</file>
-        <file>redo.svg</file>
-        <file>refresh.svg</file>
         <file>replaceall.svg</file>
         <file>replacenext.svg</file>
         <file>return.svg</file>
         <file>returnfrom.svg</file>
         <file>rewind.svg</file>
-        <file>rollback.svg</file>
-        <file>savelast.svg</file>
         <file>saverecord.svg</file>
         <file>scansource.svg</file>
         <file>scheduler.svg</file>
         <file>schema.svg</file>
-        <file>search.svg</file>
         <file>sequence.svg</file>
         <file>shrink.svg</file>
         <file>single.svg</file>
         <file>sql.svg</file>
-        <file>sqlid.svg</file>
         <file>stepinto.svg</file>
         <file>stepover.svg</file>
-        <file>stop.svg</file>
         <file>storageextents.svg</file>
         <file>synonym.svg</file>
         <file>table.svg</file>
@@ -126,7 +99,6 @@
         <file>togglebreak.svg</file>
         <file>toinvalid.svg</file>
         <file>tolongops.svg</file>
-        <file>tooutput.svg</file>
         <file>torollback.svg</file>
         <file>toscript.svg</file>
         <file>tosecurity.svg</file>
@@ -142,9 +114,7 @@
         <file>tree.svg</file>
         <file>type.svg</file>
         <file>typeinvalid.svg</file>
-        <file>undo.svg</file>
         <file>unittest.svg</file>
-        <file>up.svg</file>
         <file>view.svg</file>
         <file>wordwrap.svg</file>
         <file>writetablespace.svg</file>

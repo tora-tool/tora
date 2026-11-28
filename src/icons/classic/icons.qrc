@@ -1,0 +1,35 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/icons">
+        <file>changeconnect.svg</file>
+        <file>clock.svg</file>
+        <file>commit.svg</file>
+        <file>connect.svg</file>
+        <file>copy.svg</file>
+        <file>cut.svg</file>
+        <file>describe.svg</file>
+        <file>disconnect.svg</file>
+        <file>down.svg</file>
+        <file>eraselog.svg</file>
+        <file>execute.svg</file>
+        <file>executeall.svg</file>
+        <file>executestep.svg</file>
+        <file>explainplan.svg</file>
+        <file>fileopen.svg</file>
+        <file>filesave.svg</file>
+        <file>insertsaved.svg</file>
+        <file>lockconnection.svg</file>
+        <file>paste.svg</file>
+        <file>recall.svg</file>
+        <file>redo.svg</file>
+        <file>refresh.svg</file>
+        <file>rollback.svg</file>
+        <file>savelast.svg</file>
+        <file>search.svg</file>
+        <file>sqlid.svg</file>
+        <file>stop.svg</file>
+        <file>tooutput.svg</file>
+        <file>undo.svg</file>
+        <file>up.svg</file>
+    </qresource>
+</RCC>
