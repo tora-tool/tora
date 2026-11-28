@@ -146,6 +146,7 @@ set(TORA_HEADERS
   result/toresultlock.h
   result/toresultplan.h
   result/toresultsql.h
+  result/todatafilter.h
   result/toresulttabledata.h
   result/toresultwaitchains.h
   shortcuteditor/shortcuteditordialog.h
@@ -393,6 +394,7 @@ set(TORA_SOURCES
   result/toresultlock.cpp
   result/toresultplan.cpp
   result/toresultsql.cpp
+  result/todatafilter.cpp
   result/toresulttabledata.cpp
   result/toresultwaitchains.cpp
   shortcuteditor/shortcuteditordialog.cpp

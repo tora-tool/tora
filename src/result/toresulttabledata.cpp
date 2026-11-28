@@ -32,6 +32,8 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "result/todatafilter.h"
+#include "core/tometadata.h"
 #include "result/toresulttabledata.h"
 #include "core/toicons.h"
 #include "core/utils.h"
@@ -189,7 +191,7 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
     if (filter && !Order[FilterName].isEmpty())
     {
         SQL += " ORDER BY ";
-        SQL += conn.getTraits().quote(Order[FilterName]);
+        SQL += Order[FilterName];
     }
 
     Edit->query(SQL, toQueryParams() << Owner << Table);
@@ -305,25 +307,40 @@ void toResultTableData::removeFilter(bool)
 
 void toResultTableData::changeFilter(bool checked)
 {
-    QDialog dialog(this);
-    Ui::toResultContentFilterUI filter;
-    filter.setupUi(&dialog);
-
+    Q_UNUSED(checked);
     FilterName = filterName();
 
-    filter.AllTables->setChecked(AllFilter);
-    filter.Order->setText(Order[FilterName]);
-    filter.Criteria->setText(Criteria[FilterName]);
-
-    filter.Columns->changeObject(toCache::ObjectRef(Owner, Table, Owner));
-
-    if (dialog.exec())
+    // The columns of the table and their types: from what is known of the
+    // table already, without waiting for the database; the names at least
+    // are those of the grid.
+    QStringList columns, types;
+    toMetadata &metadata = toMetadata::of(connection());
+    if (metadata.columns(Owner, Table, columns) != toMetadata::Ready || columns.isEmpty()
+            || metadata.columnTypes(Owner, Table, types) != toMetadata::Ready)
     {
-        AllFilter = filter.AllTables->isChecked();
+        columns.clear();
+        types.clear();
+        if (const QAbstractItemModel *model = Edit->model())
+            for (int column = 1; column < model->columnCount(); ++column)
+            {
+                const QString name = model->headerData(column, Qt::Horizontal).toString();
+                if (!name.isEmpty() && !columns.contains(name))
+                    columns << name;
+            }
+    }
+
+    toDataFilterDialog filter(Table, columns, types, this);
+    filter.setAllTables(AllFilter);
+    filter.setOrder(Order[FilterName]);
+    filter.setCriteria(Criteria[FilterName]);
+
+    if (filter.exec())
+    {
+        AllFilter = filter.allTables();
 
         FilterName = filterName();
-        Criteria[FilterName] = filter.Criteria->text();
-        Order[FilterName] = filter.Order->text();
+        Criteria[FilterName] = filter.criteria();
+        Order[FilterName] = filter.order();
 
         maybeSave();
         refresh();

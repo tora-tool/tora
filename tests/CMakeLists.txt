@@ -224,6 +224,14 @@ set_tests_properties(actions PROPERTIES
   ENVIRONMENT "QT_QPA_PLATFORM=offscreen;HOME=${CMAKE_CURRENT_BINARY_DIR}/actions-home;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/actions-home/config;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/actions-home/data;APPDATA=${CMAKE_CURRENT_BINARY_DIR}/actions-home;LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/actions-home"
   TIMEOUT 120)
 
+# The conditions the sort and filter dialog of the Data tab writes.
+qt_wrap_cpp(_datafilter_moc ${PROJECT_SOURCE_DIR}/src/result/todatafilter.h)
+add_executable(datafiltertest datafiltertest.cpp ${_datafilter_moc} ${PROJECT_SOURCE_DIR}/src/result/todatafilter.cpp)
+target_include_directories(datafiltertest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(datafiltertest PRIVATE Qt6::Core Qt6::Widgets)
+set_target_properties(datafiltertest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME datafilter COMMAND datafiltertest)
+
 # The local index of a database's structure: what is put in, read back, and
 # searched, on a file in a temporary directory.
 add_executable(metadataindextest metadataindextest.cpp
