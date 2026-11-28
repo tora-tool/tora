@@ -141,7 +141,7 @@ toCache::toCache(toConnection &parentConnection, QString const &description)
 {
     m_threadWorker->setObjectName("toCacheWorker thread");
     m_cacheWorker->moveToThread(m_threadWorker);
-    connect(this, SIGNAL(refreshCache()), m_cacheWorker, SLOT(process()));
+    connect(this, &toCache::refreshCache, m_cacheWorker, &toCacheWorker::process);
 }
 
 toCache::~toCache()

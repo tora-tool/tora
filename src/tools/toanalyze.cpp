@@ -204,7 +204,7 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
     toolbar->addAction(toIcons::icon("refresh"),
                        tr("Refresh"),
                        this,
-                       SLOT(slotRefresh()));
+                       &toAnalyze::slotRefresh);
 
     toolbar->addSeparator();
 
@@ -243,9 +243,9 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
         Operation->setToolTip(tr("Operation to run on the selected objects"));
         toolbar->addWidget(Operation);
         connect(Operation,
-                SIGNAL(activated(int)),
+                &QComboBox::activated,
                 this,
-                SLOT(slotChangeOperation(int)));
+                &toAnalyze::slotChangeOperation);
 
         toolbar->addWidget(
             new QLabel(" " + tr("for") + " ", toolbar));
@@ -288,9 +288,9 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
         Operation->setToolTip(tr("Operation to run on the selected objects"));
         toolbar->addWidget(Operation);
         connect(Operation,
-                SIGNAL(activated(int)),
+                &QComboBox::activated,
                 this,
-                SLOT(slotChangeOperation(int)));
+                &toAnalyze::slotChangeOperation);
 
         Sample = NULL;
         For    = NULL;
@@ -303,9 +303,9 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
         Operation->setToolTip(tr("Operation to run on the selected objects"));
         toolbar->addWidget(Operation);
         connect(Operation,
-                SIGNAL(activated(int)),
+                &QComboBox::activated,
                 this,
-                SLOT(slotChangeOperation(int)));
+                &toAnalyze::slotChangeOperation);
 
         Type   = NULL;
         Sample = NULL;
@@ -327,12 +327,12 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
     toolbar->addAction(toIcons::icon("execute"),
                        tr("Start analyzing"),
                        this,
-                       SLOT(slotExecute()));
+                       &toAnalyze::slotExecute);
 
     toolbar->addAction(toIcons::icon("sql"),
                        tr("Display SQL"),
                        this,
-                       SLOT(slotDisplaySQL()));
+                       &toAnalyze::slotDisplaySQL);
 
     Current = new QLabel(toolbar);
     Current->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -352,17 +352,17 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
     Statistics->setSelectionMode(QAbstractItemView::ExtendedSelection);
     Statistics->setReadAll(true);
     box->addWidget(Statistics);
-    connect(Statistics, SIGNAL(done()), this, SLOT(slotFillOwner()));
+    connect(Statistics, &toResultTableView::done, this, &toAnalyze::slotFillOwner);
     connect(Statistics,
             SIGNAL(slotDisplayMenu(QMenu *)),
             this,
             SLOT(slotDisplayMenu(QMenu *)));
 
     if (Analyzed)
-        connect(Analyzed, SIGNAL(activated(int)), this, SLOT(slotRefresh()));
-    connect(Schema, SIGNAL(activated(int)), this, SLOT(slotRefresh()));
+        connect(Analyzed, &QComboBox::activated, this, &toAnalyze::slotRefresh);
+    connect(Schema, &QComboBox::activated, this, &toAnalyze::slotRefresh);
     if (Type)
-        connect(Type, SIGNAL(activated(int)), this, SLOT(slotRefresh()));
+        connect(Type, &QComboBox::activated, this, &toAnalyze::slotRefresh);
 
     box->setSpacing(0);
     box->setContentsMargins(0, 0, 0, 0);
@@ -724,13 +724,13 @@ void toAnalyze::slotDisplayMenu(QMenu *menu)
     action = new QAction(toIcons::icon("sql"),
                          tr("Display SQL"),
                          menu);
-    connect(action, SIGNAL(triggered()), this, SLOT(slotDisplaySQL()));
+    connect(action, &QAction::triggered, this, &toAnalyze::slotDisplaySQL);
     menu->insertAction(before, action);
 
     action = new QAction(toIcons::icon("execute"),
                          tr("Execute"),
                          menu);
-    connect(action, SIGNAL(triggered()), this, SLOT(slotExecute()));
+    connect(action, &QAction::triggered, this, &toAnalyze::slotExecute);
     menu->insertAction(before, action);
 
     menu->insertSeparator(before);

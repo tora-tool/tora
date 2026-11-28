@@ -58,11 +58,11 @@ toChangeConnection::toChangeConnection(QToolBar *parent, const char *name)
         setObjectName("toChangeConnection in ???");
     setMenu(new QMenu(this));
     setPopupMode(QToolButton::MenuButtonPopup);
-    connect(menu(), SIGNAL(aboutToShow()), this, SLOT(popupMenu()));
+    connect(menu(), &QMenu::aboutToShow, this, &toChangeConnection::popupMenu);
     connect(menu(),
-            SIGNAL(triggered(QAction *)),
+            &QMenu::triggered,
             this,
-            SLOT(changeConnection(QAction *)));
+            &toChangeConnection::changeConnection);
 
     // addWidget manually or the layout gets weird.
     parent->addWidget(this);

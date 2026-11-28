@@ -766,9 +766,9 @@ void toListView::displayMenu(const QPoint &pos)
         centerAct = just->addAction(tr("Center"));
         rightAct  = just->addAction(tr("Right"));
         connect(just,
-                SIGNAL(triggered(QAction *)),
+                &QMenu::triggered,
                 this,
-                SLOT(menuCallback(QAction *)));
+                &toListView::menuCallback);
 
         Menu->addSeparator();
 
@@ -795,9 +795,9 @@ void toListView::displayMenu(const QPoint &pos)
         }
 
         connect(Menu,
-                SIGNAL(triggered(QAction *)),
+                &QMenu::triggered,
                 this,
-                SLOT(menuCallback(QAction *)));
+                &toListView::menuCallback);
         addMenues(Menu);
         emit displayMenu(Menu);
     }
@@ -1379,7 +1379,7 @@ void toResultView::setSorting(int col, bool asc)
         col = -1;
         toListView::setSorting(0, true);
         sort();
-        QTimer::singleShot(0, this, SLOT(checkHeading()));
+        QTimer::singleShot(0, this, &toResultView::checkHeading);
     }
     else if (SortConnected)
     {

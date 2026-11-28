@@ -95,14 +95,14 @@ void toDockbar::addDocklet(toDocklet *let, bool show)
         let->hide();
 
     connect(button,
-            SIGNAL(clicked(bool)),
+            &QAbstractButton::clicked,
             let,
-            SLOT(showPopup(bool)));
+            &toDocklet::showPopup);
 
     connect(let,
-            SIGNAL(popupVisibleToggled(bool)),
+            &toDocklet::popupVisibleToggled,
             button,
-            SLOT(setChecked(bool)));
+            &QAbstractButton::setChecked);
 }
 
 

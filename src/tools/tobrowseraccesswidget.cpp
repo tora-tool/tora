@@ -77,7 +77,7 @@ toBrowserAccessWidget::toBrowserAccessWidget(QWidget * parent)
 
     accessContent = new toResultTableData(this);
     accessContent->setObjectName("accessContent");
-    connect(accessContent, SIGNAL(changesSaved()), this, SLOT(flushPrivs()));
+    connect(accessContent, &toResultTableData::changesSaved, this, &toBrowserAccessWidget::flushPrivs);
 
 #endif
 

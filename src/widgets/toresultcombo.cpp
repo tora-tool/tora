@@ -47,8 +47,8 @@ toResultCombo::toResultCombo(QWidget *parent, const char *name)
     , Query(NULL)
 {
     setObjectName(name);
-    connect(this, SIGNAL(activated(int)),
-            this, SLOT(slotChangeSelected(void)));
+    connect(this, &QComboBox::activated,
+            this, &toResultCombo::slotChangeSelected);
     setSizeAdjustPolicy(QComboBox::AdjustToContents);
     //queryingUserlist = false;
 }

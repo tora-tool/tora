@@ -480,7 +480,7 @@ toStorageDialog::toStorageDialog(const QString &tablespace, QWidget *parent, boo
                                                  temp != QString::fromLatin1("PERMANENT") &&
                                                  temp != QString::fromLatin1("UNDO"), false, DialogTab);
                 DialogTab->addTab(Datafile, tr("Datafile"));
-                connect(Datafile, SIGNAL(validContent(bool)), this, SLOT(validContent(bool)));
+                connect(Datafile, &toStorageDatafile::validContent, this, &toStorageDialog::validContent);
             }
             TOCATCH
         }
@@ -493,7 +493,7 @@ toStorageDialog::toStorageDialog(const QString &tablespace, QWidget *parent, boo
             Drop = new toDropTablespace(DialogTab);
             DialogTab->addTab(Datafile, tr("Drop Tablespace"));
             setWindowTitle(tr("Drop Tablespace"));
-            connect(Drop, SIGNAL(validContent(bool)), this, SLOT(validContent(bool)));
+            connect(Drop, &toDropTablespace::validContent, this, &toStorageDialog::validContent);
             emit validContent(true);
         }
     }
@@ -509,8 +509,8 @@ toStorageDialog::toStorageDialog(const QString &tablespace, QWidget *parent, boo
         DialogTab->addTab(Default, tr("Default Storage"));
         Default->setEnabled(false);
         connect(Tablespace, SIGNAL(allowStorage(bool)), this, SLOT(allowStorage(bool)));
-        connect(Tablespace, SIGNAL(tempFile(bool)), Datafile, SLOT(setTempFile(bool)));
-        connect(Datafile, SIGNAL(validContent(bool)), this, SLOT(validContent(bool)));
+        connect(Tablespace, &toStorageTablespace::tempFile, Datafile, &toStorageDatafile::setTempFile);
+        connect(Datafile, &toStorageDatafile::validContent, this, &toStorageDialog::validContent);
     }
 
 }
@@ -830,7 +830,7 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
 
     UpdateAct = new QAction(toIcons::icon("refresh"),
                             tr("Update"), this);
-    connect(UpdateAct, SIGNAL(triggered()), this, SLOT(refresh()));
+    connect(UpdateAct, &QAction::triggered, this, &toStorage::refresh);
     UpdateAct->setShortcut(QKeySequence::Refresh);
     toolbar->addAction(UpdateAct);
 
@@ -843,7 +843,7 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
     if (extents)
         ExtentAct->setChecked(true);
     toolbar->addAction(ExtentAct);
-    connect(ExtentAct, SIGNAL(toggled(bool)), this, SLOT(showExtent(bool)));
+    connect(ExtentAct, &QAction::toggled, this, &toStorage::showExtent);
     ExtentAct->setToolTip(tr("Show extent view."));
 
     TablespaceAct = new QAction(toIcons::icon("tostorage"),
@@ -853,84 +853,84 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
     if (tablespaces)
         TablespaceAct->setChecked(true);
     toolbar->addAction(TablespaceAct);
-    connect(TablespaceAct, SIGNAL(toggled(bool)), this, SLOT(showTablespaces(bool)));
+    connect(TablespaceAct, &QAction::toggled, this, &toStorage::showTablespaces);
     TablespaceAct->setToolTip(tr("Show tablespaces or just datafiles."));
 
     toolbar->addSeparator();
 
     OnlineAct = new QAction(toIcons::icon("online"),
                             tr("Take tablespace online"), this);
-    connect(OnlineAct, SIGNAL(triggered()), this, SLOT(online(void)));
+    connect(OnlineAct, &QAction::triggered, this, &toStorage::online);
     toolbar->addAction(OnlineAct);
 
     OfflineAct = new QAction(toIcons::icon("offline"),
                              tr("Take tablespace offline"), this);
-    connect(OfflineAct, SIGNAL(triggered()), this, SLOT(offline(void)));
+    connect(OfflineAct, &QAction::triggered, this, &toStorage::offline);
     toolbar->addAction(OfflineAct);
 
     toolbar->addSeparator();
 
     LoggingAct = new QAction(toIcons::icon("logging"),
                              tr("Set tablespace default to logging"), this);
-    connect(LoggingAct, SIGNAL(triggered()), this, SLOT(logging(void)));
+    connect(LoggingAct, &QAction::triggered, this, &toStorage::logging);
     toolbar->addAction(LoggingAct);
 
     EraseLogAct = new QAction(toIcons::icon("eraselog"),
                               tr("Set tablespace default to no logging"), this);
-    connect(EraseLogAct, SIGNAL(triggered()), this, SLOT(noLogging(void)));
+    connect(EraseLogAct, &QAction::triggered, this, &toStorage::noLogging);
     toolbar->addAction(EraseLogAct);
 
     toolbar->addSeparator();
 
     ReadWriteAct = new QAction(toIcons::icon("writetablespace"),
                                tr("Allow read write access to tablespace"), this);
-    connect(ReadWriteAct, SIGNAL(triggered()), this, SLOT(readWrite(void)));
+    connect(ReadWriteAct, &QAction::triggered, this, &toStorage::readWrite);
     toolbar->addAction(ReadWriteAct);
 
     ReadOnlyAct = new QAction(toIcons::icon("readtablespace"),
                               tr("Set tablespace to read only"), this);
-    connect(ReadOnlyAct, SIGNAL(triggered()), this, SLOT(readOnly(void)));
+    connect(ReadOnlyAct, &QAction::triggered, this, &toStorage::readOnly);
     toolbar->addAction(ReadOnlyAct);
 
     toolbar->addSeparator();
 
     ModTablespaceAct = new QAction(toIcons::icon("modtablespace"),
                                    tr("Modify tablespace"), this);
-    connect(ModTablespaceAct, SIGNAL(triggered()), this, SLOT(modifyTablespace(void)));
+    connect(ModTablespaceAct, &QAction::triggered, this, &toStorage::modifyTablespace);
     toolbar->addAction(ModTablespaceAct);
 
     DropTablespaceAct = new QAction(toIcons::icon("droptablespace"),
                                     tr("Drop tablespace"), this);
-    connect(DropTablespaceAct, SIGNAL(triggered()), this, SLOT(dropTablespace(void)));
+    connect(DropTablespaceAct, &QAction::triggered, this, &toStorage::dropTablespace);
     toolbar->addAction(DropTablespaceAct);
 
     ModFileAct = new QAction(toIcons::icon("modfile"),
                              tr("Modify file"), this);
-    connect(ModFileAct, SIGNAL(triggered()), this, SLOT(modifyDatafile(void)));
+    connect(ModFileAct, &QAction::triggered, this, &toStorage::modifyDatafile);
     toolbar->addAction(ModFileAct);
 
     toolbar->addSeparator();
 
     CreateTablespaceAct = new QAction(toIcons::icon("addtablespace"),
                                       tr("Create new tablespace"), this);
-    connect(CreateTablespaceAct, SIGNAL(triggered()), this, SLOT(newTablespace(void)));
+    connect(CreateTablespaceAct, &QAction::triggered, this, &toStorage::newTablespace);
     toolbar->addAction(CreateTablespaceAct);
 
     NewFileAct = new QAction(toIcons::icon("addfile"),
                              tr("Add datafile to tablespace"), this);
-    connect(NewFileAct, SIGNAL(triggered()), this, SLOT(newDatafile(void)));
+    connect(NewFileAct, &QAction::triggered, this, &toStorage::newDatafile);
     toolbar->addAction(NewFileAct);
 
     toolbar->addSeparator();
 
     CoalesceAct = new QAction(toIcons::icon("coalesce"),
                               tr("Coalesce tablespace"), this);
-    connect(CoalesceAct, SIGNAL(triggered()), this, SLOT(coalesce(void)));
+    connect(CoalesceAct, &QAction::triggered, this, &toStorage::coalesce);
     toolbar->addAction(CoalesceAct);
 
     MoveFileAct = new QAction(toIcons::icon("movefile"),
                               tr("Move datafile"), this);
-    connect(MoveFileAct, SIGNAL(triggered()), this, SLOT(moveFile(void)));
+    connect(MoveFileAct, &QAction::triggered, this, &toStorage::moveFile);
     toolbar->addAction(MoveFileAct);
 
     toolbar->addWidget(new Utils::toSpacer());
@@ -957,9 +957,9 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
     Storage->setSelectionMode(toTreeWidget::Single);
 
     connect(Objects->selectionModel(),
-            SIGNAL(currentRowChanged(const QModelIndex &, const QModelIndex &)),
+            &QItemSelectionModel::currentRowChanged,
             this,
-            SLOT(selectObject(const QModelIndex &, const QModelIndex &)));
+            &toStorage::selectObject);
 
     if (!extents)
         ExtentParent->hide();

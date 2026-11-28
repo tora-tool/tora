@@ -10,7 +10,7 @@ ExtendedTabWidget::ExtendedTabWidget(QWidget *parent) : QWidget(parent)
     stackWidget = new QStackedWidget;
     stackWidget->setFrameShape(QFrame::StyledPanel);
 
-    connect(buttonGroup,  SIGNAL(idClicked(int)), this, SLOT(setCurrentIndex(int)));
+    connect(buttonGroup,  &QButtonGroup::idClicked, this, &ExtendedTabWidget::setCurrentIndex);
 
     buttonLayout = new QVBoxLayout();
     buttonLayout->setSpacing(0);

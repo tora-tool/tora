@@ -60,7 +60,7 @@ CanvasNode::CanvasNode(DotGraphView* v,
 
 {
   ///kDebug() << s->id();
-  connect(s,SIGNAL(changed()),this,SLOT(modelChanged()));
+  connect(s,&GraphElement::changed,this,&CanvasElement::modelChanged);
 
   QString tipStr;
   QString id = s->id();

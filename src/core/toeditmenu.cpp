@@ -54,8 +54,8 @@ toEditMenu::toEditMenu()
 {
     QClipboard const *clipBoard = QApplication::clipboard();
     QMimeData const *mimeData = clipBoard->mimeData();
-    connect(clipBoard, SIGNAL(dataChanged()), this, SLOT(clipBoardChanged()));
-    connect(this, SIGNAL(aboutToShow()), this, SLOT(slotAboutToShow()));
+    connect(clipBoard, &QClipboard::dataChanged, this, &toEditMenu::clipBoardChanged);
+    connect(this, &QMenu::aboutToShow, this, &toEditMenu::slotAboutToShow);
 
     // The clipboard has no data object at all on some platforms
     m_clipboardContent = mimeData && mimeData->hasText() && !clipBoard->text().isEmpty();
@@ -123,9 +123,9 @@ toEditMenu::toEditMenu()
     disableAll();
 
     connect(this,
-            SIGNAL(triggered(QAction *)),
+            &QMenu::triggered,
             this,
-            SLOT(commandCallback(QAction *)));
+            &toEditMenu::commandCallback);
 }
 
 void toEditMenu::disableAll()

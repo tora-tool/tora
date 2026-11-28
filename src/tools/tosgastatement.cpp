@@ -125,8 +125,8 @@ toSGAStatement::toSGAStatement(QWidget *parent, const char* name)
     else
         QTabWidget::tabBar()->hide();
 
-    connect(this, SIGNAL(currentChanged(int)),
-            this, SLOT(changeTab(int)));
+    connect(this, &QTabWidget::currentChanged,
+            this, &toSGAStatement::changeTab);
     CurrentTab = SQLText->view();
 }
 

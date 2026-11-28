@@ -142,7 +142,7 @@ toERSchema::toERSchema(/*toTool *tool,*/ QWidget *parent, toConnection &_connect
     toolbar->addAction(toIcons::icon("execute"),
                        tr("Start reversing"),
                        this,
-                       SLOT(slotExecute()));
+                       &toERSchema::slotExecute);
     toolbar->addWidget(new Utils::toSpacer());
 
     m_DotGraphView = new DotGraphView(NULL, this);
@@ -174,7 +174,7 @@ void toERSchema::slotExecute(void)
                                  , toQueryParams() << conn.defaultSchema()
                                  , toEventQuery::READ_ALL);
         connect(Query, &toEventQuery::dataAvailable, this, &toERSchema::receiveData);
-        connect(Query, SIGNAL(done(toEventQuery*,unsigned long)), this, SLOT(slotQueryDone()));
+        connect(Query, &toEventQuery::done, this, &toERSchema::slotQueryDone);
         Query->start();
     }
     catch (const toConnection::exception &t)

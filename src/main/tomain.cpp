@@ -136,27 +136,27 @@ toMain::toMain()
         k.value()->customSetup();
     }
 
-    connect(&Poll, SIGNAL(timeout()), this, SLOT(checkCaching()));
+    connect(&Poll, &QTimer::timeout, this, &toMain::checkCaching);
 
     // Connect this "main" window to global events dispatcher
-    connect(&toGlobalEventSingle::Instance(), SIGNAL(s_addCustomMenu(QMenu*)),
-            this, SLOT(addCustomMenu(QMenu*)));
-    connect(&toGlobalEventSingle::Instance(), SIGNAL(s_setCoordinates(int,int)),
-            this, SLOT(setCoordinates(int, int)));
-    connect(&toGlobalEventSingle::Instance(), SIGNAL(s_createDefaultTool(void)),
-            this, SLOT(createDefault()));
-    connect(&toGlobalEventSingle::Instance(), SIGNAL(s_setNeedCommit(toToolWidget*, bool)),
-            this, SLOT(setNeedCommit(toToolWidget*, bool)));
-    connect(&toGlobalEventSingle::Instance(), SIGNAL(s_checkCaching()),
-            this, SLOT(checkCaching()));
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_addCustomMenu,
+            this, &toMain::addCustomMenu);
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_setCoordinates,
+            this, &toMain::setCoordinates);
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_createDefaultTool,
+            this, &toMain::createDefault);
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_setNeedCommit,
+            this, &toMain::setNeedCommit);
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_checkCaching,
+            this, &toMain::checkCaching);
     connect(&toGlobalEventSingle::Instance(), SIGNAL(s_showMessage(QString, bool, bool)),
             this, SLOT(showMessageImpl(QString, bool, bool)), Qt::QueuedConnection);
-    connect(&toGlobalEventSingle::Instance(), SIGNAL(s_editOpenFile(QString const&)),
-            this, SLOT(editOpenFile(QString const&)));
-    connect(&toGlobalEventSingle::Instance(), SIGNAL(s_openPreferences()),
-            this, SLOT(openPreferences()));
-    connect(&toWorkSpaceSingle::Instance(), SIGNAL(activeToolChaged(toToolWidget*)),
-            this, SLOT(slotActiveToolChaged(toToolWidget*)));
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_editOpenFile,
+            this, &toMain::editOpenFile);
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_openPreferences,
+            this, &toMain::openPreferences);
+    connect(&toWorkSpaceSingle::Instance(), &toWorkSpace::activeToolChaged,
+            this, &toMain::slotActiveToolChaged);
 
 #ifdef TORA3_SESSION
     if (toConfigurationNewSingle::Instance().restoreSession())
@@ -227,18 +227,18 @@ void toMain::createActions()
 void toMain::createMenus()
 {
     menuBar()->addMenu(&fileMenu);
-    connect(fileMenu.newConnAct, SIGNAL(triggered()), this, SLOT(addConnection()));
-    connect(fileMenu.closeConnAct, SIGNAL(triggered()), this, SLOT(delCurrentConnection()));
+    connect(fileMenu.newConnAct, &QAction::triggered, this, &toMain::addConnection);
+    connect(fileMenu.closeConnAct, &QAction::triggered, this, &toMain::delCurrentConnection);
 
     connect(&fileMenu,
-            SIGNAL(triggered(QAction *)),
+            &QMenu::triggered,
             this,
-            SLOT(commandCallback(QAction *)));
+            &toMain::commandCallback);
 
     connect(fileMenu.recentMenu,
-            SIGNAL(triggered(QAction *)),
+            &QMenu::triggered,
             this,
-            SLOT(recentCallback(QAction *)));
+            &toMain::recentCallback);
 
     menuBar()->addMenu(&editMenu);
 
@@ -254,37 +254,37 @@ void toMain::createMenus()
         }
 
         connect(viewMenu,
-                SIGNAL(triggered(QAction *)),
+                &QMenu::triggered,
                 this,
-                SLOT(viewCallback(QAction *)));
+                &toMain::viewCallback);
     }
 
     toolsMenu = menuBar()->addMenu(tr("&Tools"));
     connect(toolsMenu,
-            SIGNAL(triggered(QAction *)),
+            &QMenu::triggered,
             this,
-            SLOT(commandCallback(QAction *)));
+            &toMain::commandCallback);
     ToolsRegistrySing::Instance().toolsMenu(toolsMenu);
 
     // windows menu handled separately by update function
     windowsMenu = menuBar()->addMenu(tr("&Window"));
-    connect(windowsMenu, SIGNAL(aboutToShow()), this, SLOT(updateWindowsMenu()));
+    connect(windowsMenu, &QMenu::aboutToShow, this, &toMain::updateWindowsMenu);
 
     // Refresh QAction shortcuts when tools are added/removed
-    connect(&toGlobalEventSingle::Instance(), SIGNAL(s_toolWidgetAdded(toToolWidget*)),
-            this, SLOT(updateWindowsMenu()));
-    connect(&toGlobalEventSingle::Instance(), SIGNAL(s_toolWidgetRemoved(toToolWidget*)),
-            this, SLOT(updateWindowsMenu()));
-    connect(&toGlobalEventSingle::Instance(), SIGNAL(s_toolWidgetsReordered()),
-            this, SLOT(updateWindowsMenu()));
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_toolWidgetAdded,
+            this, &toMain::updateWindowsMenu);
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_toolWidgetRemoved,
+            this, &toMain::updateWindowsMenu);
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_toolWidgetsReordered,
+            this, &toMain::updateWindowsMenu);
 
     connect(windowsMenu,
-            SIGNAL(triggered(QAction *)),
+            &QMenu::triggered,
             this,
-            SLOT(windowCallback(QAction *)));
+            &toMain::windowCallback);
 
     connectionsMenu = menuBar()->addMenu(tr("&Connection"));
-    connect(connectionsMenu, SIGNAL(aboutToShow()), this, SLOT(updateConnectionsMenu()));
+    connect(connectionsMenu, &QMenu::aboutToShow, this, &toMain::updateConnectionsMenu);
 
     helpMenu = menuBar()->addMenu(tr("&Help"));
 
@@ -295,9 +295,9 @@ void toMain::createMenus()
     helpMenu->addAction(aboutQtAct);
 
     connect(helpMenu,
-            SIGNAL(triggered(QAction *)),
+            &QMenu::triggered,
             this,
-            SLOT(commandCallback(QAction *)));
+            &toMain::commandCallback);
 }
 
 
@@ -366,7 +366,7 @@ void toMain::createStatusbar()
     MemoryLabel->setMinimumWidth(60);
 
     QTimer *timer = new QTimer(this);
-    connect(timer, SIGNAL(timeout()), this, SLOT(updateMemory()));
+    connect(timer, &QTimer::timeout, this, &toMain::updateMemory);
     timer->start(1000);
 
 #if 0
@@ -405,17 +405,17 @@ void toMain::createStatusbar()
     dispStatus->setMenu(statusMenu);
     dispStatus->setPopupMode(QToolButton::MenuButtonPopup);
     connect(statusMenu,
-            SIGNAL(aboutToShow()),
+            &QMenu::aboutToShow,
             this,
-            SLOT(updateStatusMenu()));
+            &toMain::updateStatusMenu);
     connect(statusMenu,
-            SIGNAL(triggered(QAction*)),
+            &QMenu::triggered,
             this,
-            SLOT(statusCallback(QAction*)));
+            &toMain::statusCallback);
     connect(dispStatus,
-            SIGNAL(pressed()),
+            &QAbstractButton::pressed,
             dispStatus,
-            SLOT(showMenu()));
+            &QToolButton::showMenu);
 }
 
 
@@ -452,9 +452,9 @@ void toMain::createDockbars()
             moveDocklet(let, dockWidgetArea(let));
 
         connect(let,
-                SIGNAL(dockletLocationChanged(toDocklet *, Qt::DockWidgetArea)),
+                &toDocklet::dockletLocationChanged,
                 this,
-                SLOT(moveDocklet(toDocklet *, Qt::DockWidgetArea)));
+                &toMain::moveDocklet);
     }
 
     leftDockbar->restoreState(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LeftDockbarState).toByteArray());

@@ -96,10 +96,10 @@ toRollbackSetting::toRollbackSetting(toTool *tool, QWidget* parent, const char* 
     if (name)
         setObjectName(name);
 
-    connect(OldEnableBool, SIGNAL(toggled(bool)), AlignLeftBool, SLOT(setEnabled(bool)));
-    connect(OldEnableBool, SIGNAL(toggled(bool)), NoExecBool, SLOT(setEnabled(bool)));
-    connect(OldEnableBool, SIGNAL(toggled(bool)), NeedReadBool, SLOT(setEnabled(bool)));
-    connect(OldEnableBool, SIGNAL(toggled(bool)), NeedTwoBool, SLOT(setEnabled(bool)));
+    connect(OldEnableBool, &QAbstractButton::toggled, AlignLeftBool, &QWidget::setEnabled);
+    connect(OldEnableBool, &QAbstractButton::toggled, NoExecBool, &QWidget::setEnabled);
+    connect(OldEnableBool, &QAbstractButton::toggled, NeedReadBool, &QWidget::setEnabled);
+    connect(OldEnableBool, &QAbstractButton::toggled, NeedTwoBool, &QWidget::setEnabled);
 
     toSettingTab::loadSettings(this);
     AlignLeftBool->setEnabled(OldEnableBool->isChecked());
@@ -548,7 +548,7 @@ toRollback::toRollback(QWidget *main, toConnection &connection)
     UpdateSegmentsAct = new QAction(toIcons::icon("refresh"),
                                     tr("Update segment list"), this);
     UpdateSegmentsAct->setShortcut(QKeySequence::Refresh);
-    connect(UpdateSegmentsAct, SIGNAL(triggered()), this, SLOT(refresh(void)));
+    connect(UpdateSegmentsAct, &QAction::triggered, this, &toRollback::refresh);
     toolbar->addAction(UpdateSegmentsAct);
 
     toolbar->addSeparator();
@@ -556,20 +556,20 @@ toRollback::toRollback(QWidget *main, toConnection &connection)
     enableOldAct = new QAction(toIcons::icon("torollback"),
                                tr("Enable snapshot too old detection."), this);
     enableOldAct->setCheckable(true);
-    connect(enableOldAct, SIGNAL(toggled(bool)), this, SLOT(enableOld(bool)));
+    connect(enableOldAct, &QAction::toggled, this, &toRollback::enableOld);
     toolbar->addAction(enableOldAct);
 
     toolbar->addSeparator();
 
     OnlineAct = new QAction(toIcons::icon("online"),
                             tr("Take segment online"), this);
-    connect(OnlineAct, SIGNAL(triggered()), this, SLOT(online(void)));
+    connect(OnlineAct, &QAction::triggered, this, &toRollback::online);
     toolbar->addAction(OnlineAct);
     OnlineAct->setEnabled(false);
 
     OfflineAct = new QAction(toIcons::icon("offline"),
                              tr("Take segment offline"), this);
-    connect(OfflineAct, SIGNAL(triggered()), this, SLOT(offline(void)));
+    connect(OfflineAct, &QAction::triggered, this, &toRollback::offline);
     toolbar->addAction(OfflineAct);
     OfflineAct->setEnabled(false);
 
@@ -577,12 +577,12 @@ toRollback::toRollback(QWidget *main, toConnection &connection)
 
     NewAct = new QAction(toIcons::icon("addrollback"),
                          tr("Create new rollback segment"), this);
-    connect(NewAct, SIGNAL(triggered()), this, SLOT(addSegment(void)));
+    connect(NewAct, &QAction::triggered, this, &toRollback::addSegment);
     toolbar->addAction(NewAct);
 
     DropAct = new QAction(toIcons::icon("trash"),
                           tr("Drop segment"), this);
-    connect(DropAct, SIGNAL(triggered()), this, SLOT(dropSegment(void)));
+    connect(DropAct, &QAction::triggered, this, &toRollback::dropSegment);
     toolbar->addAction(DropAct);
     DropAct->setEnabled(false);
 
@@ -592,7 +592,7 @@ toRollback::toRollback(QWidget *main, toConnection &connection)
     toolbar->addWidget(lab1);
     Refresh = new toRefreshCombo(toolbar);
     connect(Refresh, SIGNAL(textActivated(const QString &)), this, SLOT(changeRefresh(const QString &)));
-	connect(Refresh->timer(), SIGNAL(timeout(void)), this, SLOT(refresh(void)));
+	connect(Refresh->timer(), &QTimer::timeout, this, &toRollback::refresh);
     toolbar->addWidget(Refresh);
 
     toolbar->addWidget(new Utils::toSpacer());
@@ -607,8 +607,8 @@ toRollback::toRollback(QWidget *main, toConnection &connection)
     Segments->setSelectionBehavior(QAbstractItemView::SelectRows);
     connect(Segments, SIGNAL(selectionChanged()),
             this, SLOT(changeItem()));
-    connect(Segments, SIGNAL(firstResult(const QString &, const toConnection::exception &, bool)),
-            this, SLOT(updateHeaders(const QString &, const toConnection::exception &, bool)));
+    connect(Segments, &toResultTableView::firstResult,
+            this, &toRollback::updateHeaders);
 
     QTabWidget *tab = new QTabWidget(splitter);
     TransactionUsers = new toResultTableView(false, false, tab);

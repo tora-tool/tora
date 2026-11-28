@@ -126,13 +126,13 @@ toInvalid::toInvalid(QWidget *main, toConnection &connection)
             toIcons::icon("refresh"),
             tr("Refresh list"),
             this,
-            SLOT(refresh()));
+            &toInvalid::refresh);
     refreshAct->setShortcut(QKeySequence::Refresh);
 
     toolbar->addAction(toIcons::icon("compile"),
                        tr("Recompile all invalid"),
                        this,
-                       SLOT(recompileSelected()));
+                       &toInvalid::recompileSelected);
 
     toolbar->addWidget(new Utils::toSpacer());
 

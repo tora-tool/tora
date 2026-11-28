@@ -68,7 +68,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
             this,
             SLOT(updateForm()));
 
-    connect(Edit, SIGNAL(modelChanged(toResultModel*)), this, SLOT(setModel(toResultModel*)));
+    connect(Edit, &toResultTableView::modelChanged, this, &toResultTableData::setModel);
 
     singleRecordForm(false);
 
@@ -76,19 +76,19 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
                     toIcons::icon("filter"),
                     tr("Define filter for editor"));
     filterAct->setCheckable(true);
-    connect(filterAct, SIGNAL(triggered(bool)), this, SLOT(changeFilter(bool)));
+    connect(filterAct, &QAction::triggered, this, &toResultTableData::changeFilter);
 
     removeAct = toolbar->addAction(
                     toIcons::icon("nofilter"),
                     tr("Remove filters"));
-    connect(removeAct, SIGNAL(triggered(bool)), this, SLOT(removeFilter(bool)));
+    connect(removeAct, &QAction::triggered, this, &toResultTableData::removeFilter);
 
     toolbar->addSeparator();
 
     saveAct = toolbar->addAction(
                   toIcons::icon("filesave"),
                   tr("Save changes"));
-    connect(saveAct, SIGNAL(triggered()), this, SLOT(save()));
+    connect(saveAct, &QAction::triggered, this, &toResultTableData::save);
     saveAct->setDisabled(true);
 
     addAct = toolbar->addAction(
@@ -111,7 +111,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     refreshAct = toolbar->addAction(
                      toIcons::icon("refresh"),
                      tr("Refresh data"));
-    connect(refreshAct, SIGNAL(triggered()), this, SLOT(refreshWarn()));
+    connect(refreshAct, &QAction::triggered, this, &toResultTableData::refreshWarn);
 
     toolbar->addSeparator();
 
@@ -137,12 +137,12 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
                     toIcons::icon("single"),
                     tr("Toggle between table or single record editing"));
     singleAct->setCheckable(true);
-    connect(singleAct, SIGNAL(toggled(bool)), this, SLOT(singleRecordForm(bool)));
+    connect(singleAct, &QAction::toggled, this, &toResultTableData::singleRecordForm);
 
     connect(toolbar,
-            SIGNAL(actionTriggered(QAction *)),
+            &QToolBar::actionTriggered,
             this,
-            SLOT(navigate(QAction *)));
+            &toResultTableData::navigate);
 }
 
 

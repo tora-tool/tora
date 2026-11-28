@@ -110,7 +110,7 @@ toTemporary::toTemporary(QWidget *main, toConnection &connection)
         toolbar->addAction(toIcons::icon("refresh"),
                            tr("Refresh list"),
                            this,
-                           SLOT(refresh()));
+                           &toTemporary::refresh);
 
     toolbar->addWidget(new Utils::toSpacer());
 

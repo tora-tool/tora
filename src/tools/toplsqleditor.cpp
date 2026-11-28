@@ -647,13 +647,13 @@ toPLSQLWidget::toPLSQLWidget(QWidget * parent)
     layout()->addWidget(m_splitter);
 
     connect(m_editor,
-            SIGNAL(errorsChanged(const QString &, const QMultiMap<int, QString>&, const bool)),
+            &toPLSQLEditor::errorsChanged,
             this,
-            SLOT(applyResult(const QString &, const QMultiMap<int, QString>&, const bool)));
+            &toPLSQLWidget::applyResult);
     connect(m_result,
-            SIGNAL(currentItemChanged(QTreeWidgetItem *, QTreeWidgetItem *)),
+            &QTreeWidget::currentItemChanged,
             this,
-            SLOT(goToError(QTreeWidgetItem *, QTreeWidgetItem *)));
+            &toPLSQLWidget::goToError);
     connect(m_editor, SIGNAL(contentChanged()),
             this, SLOT(updateContent()));
 

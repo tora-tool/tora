@@ -52,7 +52,7 @@
 toFileMenu::toFileMenu()
     : QMenu(tr("&File"), NULL)
 {
-    connect(this, SIGNAL(aboutToShow()), this, SLOT(slotAboutToShow()));
+    connect(this, &QMenu::aboutToShow, this, &toFileMenu::slotAboutToShow);
 
     newConnAct = new QAction(toIcons::icon("connect"), tr("&New Connection..."), this);
     newConnAct->setShortcut(Qt::CTRL | Qt::Key_G);
@@ -130,11 +130,11 @@ toFileMenu::toFileMenu()
 
     updateRecent();
 
-    connect(&toGlobalEventSingle::Instance(), SIGNAL(s_addRecentFile(QString const&)), this, SLOT(addRecentFile(QString const&)));
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_addRecentFile, this, &toFileMenu::addRecentFile);
     connect(this,
-            SIGNAL(triggered(QAction *)),
+            &QMenu::triggered,
             this,
-            SLOT(commandCallback(QAction *)));
+            &toFileMenu::commandCallback);
 }
 
 toFileMenu::~toFileMenu()

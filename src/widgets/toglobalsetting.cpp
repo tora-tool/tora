@@ -65,8 +65,8 @@ ConnectionColorsDialog::ConnectionColorsDialog(QWidget * parent)
     }
     treeWidget->hideColumn(2);
 
-    connect(addButton, SIGNAL(clicked()), this, SLOT(addItem()));
-    connect(deleteButton, SIGNAL(clicked()), this, SLOT(deleteItem()));
+    connect(addButton, &QAbstractButton::clicked, this, &ConnectionColorsDialog::addItem);
+    connect(deleteButton, &QAbstractButton::clicked, this, &ConnectionColorsDialog::deleteItem);
 }
 
 void ConnectionColorsDialog::newItem(const QString & color, const QString & desc)
@@ -132,8 +132,8 @@ toGlobalSetting::toGlobalSetting(QWidget *parent, const char *name, toWFlags fl)
     GraphvizHomeDirectory->setEnabled(true);
     GraphvizHomeBrowse->setEnabled(true);
 #endif
-    connect(ColorizedConnectionsMap, SIGNAL(clicked()),
-            this, SLOT(ColorizedConnectionsConfigure_clicked()));
+    connect(ColorizedConnectionsMap, &QAbstractButton::clicked,
+            this, &toGlobalSetting::ColorizedConnectionsConfigure_clicked);
 
     int samples = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ChartSamplesInt).toInt();
     if (samples < 0)

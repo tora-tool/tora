@@ -218,7 +218,7 @@ toResultDrawing::toResultDrawing(QWidget *parent, const char *name, toWFlags f)
     slider->setTickInterval(1);
     slider->setToolTip(tr("Distance between the tables in the drawing"));
     toolbar->addWidget(slider);
-    connect(slider, SIGNAL(valueChanged(int)), this, SLOT(setDistance(int)));
+    connect(slider, &QAbstractSlider::valueChanged, this, &toResultDrawing::setDistance);
 
     m_dotGraphView = new DotGraphView(NULL, this);
     m_dotGraphView ->initEmpty();

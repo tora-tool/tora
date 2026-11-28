@@ -67,9 +67,9 @@ toResultModel::toResultModel(toEventQuery *query,
     auto c2 = connect(query, &toEventQuery::dataAvailable, this, &toResultModel::receiveData);
     auto c3 = connect(query, &toEventQuery::error, this, &toResultModel::queryError);
     connect(query,
-            SIGNAL(done(toEventQuery*, unsigned long)),
+            &toEventQuery::done,
             this,
-            SLOT(slotFetchLast(toEventQuery*, unsigned long)));
+            &toResultModel::slotFetchLast);
 #if QT_VERSION < 0x050000
     setSupportedDragActions(Qt::CopyAction);
 #endif

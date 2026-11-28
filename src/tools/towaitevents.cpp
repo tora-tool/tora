@@ -138,7 +138,7 @@ void toWaitEvents::setup(int session)
     type->addItem(tr("Count"));
     type->setToolTip(tr("Show time waited or number of waits"));
     toolbar->addWidget(type);
-    connect(type, SIGNAL(activated(int)), this, SLOT(changeType(int)));
+    connect(type, &QComboBox::activated, this, &toWaitEvents::changeType);
 
     QLabel *stretch = new QLabel(toolbar);
     toolbar->addWidget(stretch);

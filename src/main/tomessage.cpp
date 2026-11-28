@@ -58,9 +58,9 @@ toMessage::toMessage(QWidget * parent, toWFlags f)
     Message->installEventFilter(this);
 
     connect(buttonBox->button(QDialogButtonBox::Close),
-            SIGNAL(clicked()), this, SLOT(hide()));
+            &QAbstractButton::clicked, this, &QWidget::hide);
     connect(buttonBox->button(QDialogButtonBox::Reset),
-            SIGNAL(clicked()), Message, SLOT(clear()));
+            &QAbstractButton::clicked, Message, &QsciScintilla::clear);
 }
 
 void toMessage::appendText(const QString & text)

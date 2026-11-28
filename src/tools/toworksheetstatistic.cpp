@@ -62,14 +62,14 @@ toWorksheetStatistic::toWorksheetStatistic(QWidget *parent)
     toolbar->addAction(toIcons::icon("fileopen"),
                        tr("Load statistics from file"),
                        this,
-                       SLOT(load(void)));
+                       &toWorksheetStatistic::load);
 
     SaveMenu = new QMenu(toolbar);
     SaveMenu->setIcon(toIcons::icon("filesave"));
     SaveMenu->setTitle(tr("Save statistics to file"));
     toolbar->addAction(SaveMenu->menuAction());
-    connect(SaveMenu, SIGNAL(aboutToShow()), this, SLOT(displayMenu()));
-    connect(SaveMenu, SIGNAL(triggered(QAction *)), this, SLOT(save(QAction *)));
+    connect(SaveMenu, &QMenu::aboutToShow, this, &toWorksheetStatistic::displayMenu);
+    connect(SaveMenu, &QMenu::triggered, this, &toWorksheetStatistic::save);
 
     toolbar->addSeparator();
 
@@ -77,8 +77,8 @@ toWorksheetStatistic::toWorksheetStatistic(QWidget *parent)
     RemoveMenu->setIcon(toIcons::icon("trash"));
     RemoveMenu->setTitle(tr("Remove statistics"));
     toolbar->addAction(RemoveMenu->menuAction());
-    connect(RemoveMenu, SIGNAL(aboutToShow()), this, SLOT(displayMenu()));
-    connect(RemoveMenu, SIGNAL(triggered(QAction *)), this, SLOT(remove(QAction *)));
+    connect(RemoveMenu, &QMenu::aboutToShow, this, &toWorksheetStatistic::displayMenu);
+    connect(RemoveMenu, &QMenu::triggered, this, &toWorksheetStatistic::remove);
 
     Splitter = new QSplitter(Qt::Vertical, this);
     vlayout->addWidget(Splitter);
@@ -90,7 +90,7 @@ toWorksheetStatistic::toWorksheetStatistic(QWidget *parent)
     ShowCharts->setIcon(toIcons::icon("grid"));
     ShowCharts->setToolTip(tr("Display charts"));
     ShowCharts->setChecked(true);
-    connect(ShowCharts, SIGNAL(toggled(bool)), this, SLOT(showCharts(bool)));
+    connect(ShowCharts, &QAbstractButton::toggled, this, &toWorksheetStatistic::showCharts);
     toolbar->addWidget(ShowCharts);
 
     ShowPlans = new QToolButton(toolbar);
@@ -98,7 +98,7 @@ toWorksheetStatistic::toWorksheetStatistic(QWidget *parent)
     ShowPlans->setIcon(toIcons::icon("tree"));
     ShowPlans->setToolTip(tr("Display execution plans"));
     ShowPlans->setChecked(true);
-    connect(ShowPlans, SIGNAL(toggled(bool)), this, SLOT(showPlans(bool)));
+    connect(ShowPlans, &QAbstractButton::toggled, this, &toWorksheetStatistic::showPlans);
     toolbar->addWidget(ShowPlans);
 
     QWidget *w = new QWidget(toolbar);
@@ -174,7 +174,7 @@ void toWorksheetStatistic::addStatistics(std::map<QString, QString> &stats)
     cur.Plan = new toListView(cur.Charts);
     cur.Plan->importData(stats, "Plan");
 #endif
-    connect(check, SIGNAL(toggled(bool)), cur.Charts, SLOT(setHidden(bool)));
+    connect(check, &QAbstractButton::toggled, cur.Charts, &QWidget::setHidden);
 
     cur.Top->setLayout(vbox);
     hcontainer->setLayout(box);

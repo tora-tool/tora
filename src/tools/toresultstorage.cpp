@@ -660,7 +660,7 @@ void toResultStorage::query(const QString &sql, toQueryParams const& param)
                                        , args
                                        , toEventQuery::READ_ALL);
         auto c1 = connect(Files, &toEventQuery::dataAvailable, this, &toResultStorage::receiveTablespaceData);
-        connect(Tablespaces, SIGNAL(done(toEventQuery*, unsigned long)), this, SLOT(slotDoneTablespaces()));
+        connect(Tablespaces, &toEventQuery::done, this, &toResultStorage::slotDoneTablespaces);
         Tablespaces->start();
 
         Files = new toEventQuery(this
@@ -669,7 +669,7 @@ void toResultStorage::query(const QString &sql, toQueryParams const& param)
                                  , args
                                  , toEventQuery::READ_ALL);
         auto c2 = connect(Files, &toEventQuery::dataAvailable, this, &toResultStorage::receiveFilesData);
-        connect(Files, SIGNAL(done(toEventQuery*, unsigned long)), this, SLOT(slotDoneFiles()));
+        connect(Files, &toEventQuery::done, this, &toResultStorage::slotDoneFiles);
         Files->start();
     }
     TOCATCH

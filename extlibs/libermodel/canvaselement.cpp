@@ -97,9 +97,9 @@ CanvasElement::CanvasElement(
   ///m_popup->addAction(removeElementAction);
   ///connect(removeElementAction,SIGNAL(triggered(bool)),this,SLOT(slotRemoveElement()));
 
-  connect(this, SIGNAL(selected(CanvasElement*, Qt::KeyboardModifiers)), v, SLOT(slotElementSelected(CanvasElement*, Qt::KeyboardModifiers)));
+  connect(this, &CanvasElement::selected, v, &DotGraphView::slotElementSelected);
 
-  connect(this, SIGNAL(elementContextMenuEvent(const QString&, const QPoint&)), v, SLOT(slotContextMenuEvent(const QString&, const QPoint&)));
+  connect(this, &CanvasElement::elementContextMenuEvent, v, &DotGraphView::slotContextMenuEvent);
 
   setAcceptHoverEvents ( true );
 

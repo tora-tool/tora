@@ -59,14 +59,14 @@ toDocklet::toDocklet(const QString &title,
     setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
 
     connect(this,
-            SIGNAL(activated()),
+            &toDocklet::activated,
             this,
-            SLOT(childActivated()));
+            &toDocklet::childActivated);
 
     connect(this,
-            SIGNAL(dockLocationChanged(Qt::DockWidgetArea)),
+            &QDockWidget::dockLocationChanged,
             this,
-            SLOT(handleDockletLocationChanged(Qt::DockWidgetArea)));
+            &toDocklet::handleDockletLocationChanged);
 }
 
 

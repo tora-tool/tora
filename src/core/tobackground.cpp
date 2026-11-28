@@ -53,10 +53,10 @@ toBackground::toBackground(QObject* parent, const char* name)
     */
 
     {
-        connect(this, SIGNAL(SignalPause(void)), this, SLOT(pause(void)));
-        connect(this, SIGNAL(SignalUnpause(void)), this, SLOT(unpause(void)));
-        connect(this, SIGNAL(SignalSetSpeed(int)), this, SLOT(setSpeed(int)));
-        connect(this, SIGNAL(SignalSetTip(QString)), this, SLOT(setTip(QString)));
+        connect(this, &toBackground::SignalPause, this, &toBackground::pause);
+        connect(this, &toBackground::SignalUnpause, this, &toBackground::unpause);
+        connect(this, &toBackground::SignalSetSpeed, this, &toBackground::setSpeed);
+        connect(this, &toBackground::SignalSetTip, this, &toBackground::setTip);
     }
 }
 

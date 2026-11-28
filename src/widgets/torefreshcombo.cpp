@@ -45,9 +45,9 @@ toRefreshCombo::toRefreshCombo(QWidget *parent, const QString& def)
 	slotRefreshUpdate();
 
 	connect(this,
-	        SIGNAL(textActivated(const QString &)),
+	        &QComboBox::textActivated,
 	        this,
-	        SLOT(slotRefreshUpdate()));
+	        &toRefreshCombo::slotRefreshUpdate);
 }
 
 void toRefreshCombo::setRefreshInterval(QString const& interval)

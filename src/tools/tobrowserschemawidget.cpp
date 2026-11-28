@@ -45,7 +45,7 @@ toBrowserSchemaTableView::toBrowserSchemaTableView(QWidget * parent, const QStri
     ObjectType = type;
     ForceRequery = false;
     if (!type.isEmpty())
-        connect(this, SIGNAL(done()), this, SLOT(updateCache()));
+        connect(this, &toResultTableView::done, this, &toBrowserSchemaTableView::updateCache);
 }
 
 QString toBrowserSchemaTableView::objectName()
@@ -124,9 +124,9 @@ toBrowserSchemaCodeBrowser::toBrowserSchemaCodeBrowser(QWidget * parent)
 
     setAlternatingRowColors(true);
 
-    connect(this, SIGNAL(clicked(const QModelIndex &)),
-            m_model, SLOT(addChildContent(const QModelIndex &)));
-    connect(m_model, SIGNAL(dataReady()), this, SLOT(expandAll()));
+    connect(this, &QAbstractItemView::clicked,
+            m_model, &toCodeModel::addChildContent);
+    connect(m_model, &toCodeModel::dataReady, this, &QTreeView::expandAll);
 }
 
 QString toBrowserSchemaCodeBrowser::objectName()

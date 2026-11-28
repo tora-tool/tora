@@ -25,7 +25,7 @@ class TORA_EXPORT toSender : public QObject
             , initialized(false)
         {
             QPlainTextEdit const& e = toLoggingWidgetSingle::Instance();
-            connect(this, SIGNAL(send(QString const&)), &e, SLOT(appendPlainText(QString const&)), Qt::QueuedConnection);
+            connect(this, &toSender::send, &e, &QPlainTextEdit::appendPlainText, Qt::QueuedConnection);
 
             initialized = true;
         };

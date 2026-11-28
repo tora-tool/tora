@@ -90,26 +90,26 @@ toMemoEditor::toMemoEditor(QWidget *parent,
 
     QDialogButtonBox * buttonBox = new QDialogButtonBox(QDialogButtonBox::Close, Qt::Horizontal, this);
     vbox->addWidget(buttonBox);
-    connect(buttonBox, SIGNAL(rejected()), this, SLOT(close()));
+    connect(buttonBox, &QDialogButtonBox::rejected, this, &QWidget::close);
 
     if (Row >= 0 && Col >= 0 && !listView())
     {
         Toolbar->addAction(toIcons::icon("commit"),
                            tr("Save changes"),
                            this,
-                           SLOT(store(void)));
+                           &toMemoEditor::store);
 
         Toolbar->addSeparator();
 
         Toolbar->addAction(toIcons::icon("fileopen"),
                            tr("Open file"),
                            this,
-                           SLOT(openFile()));
+                           &toMemoEditor::openFile);
 
         Toolbar->addAction(toIcons::icon("filesave"),
                            tr("Save file"),
                            this,
-                           SLOT(saveFile()));
+                           &toMemoEditor::saveFile);
 
         Toolbar->addSeparator();
 
@@ -117,12 +117,12 @@ toMemoEditor::toMemoEditor(QWidget *parent,
             Toolbar->addAction(toIcons::icon("cut"),
                                tr("Cut to clipboard"),
                                Editor,
-                               SLOT(cut()));
+                               &QsciScintilla::cut);
 
         connect(Editor,
-                SIGNAL(copyAvailable(bool)),
+                &QsciScintilla::copyAvailable,
                 act,
-                SLOT(setEnabled(bool)));
+                &QAction::setEnabled);
         act->setEnabled(false);
     }
     else
@@ -130,7 +130,7 @@ toMemoEditor::toMemoEditor(QWidget *parent,
         Toolbar->addAction(toIcons::icon("filesave"),
                            tr("Save changes"),
                            this,
-                           SLOT(saveFile(void)));
+                           &toMemoEditor::saveFile);
         Toolbar->addSeparator();
     }
 
@@ -140,16 +140,16 @@ toMemoEditor::toMemoEditor(QWidget *parent,
                            Editor,
                            SLOT(copy()));
     connect(Editor,
-            SIGNAL(copyAvailable(bool)),
+            &QsciScintilla::copyAvailable,
             act,
-            SLOT(setEnabled(bool)));
+            &QAction::setEnabled);
     act->setEnabled(false);
 
     QAction * WordWrapAct = new QAction(toIcons::icon("wordwrap"),
                                         tr("Word Wrap"), Toolbar);
     WordWrapAct->setCheckable(true);
-    connect(WordWrapAct, SIGNAL(toggled(bool)),
-            Editor, SLOT(setWordWrap(bool)));
+    connect(WordWrapAct, &QAction::toggled,
+            Editor, &toScintilla::setWordWrap);
     Toolbar->addAction(WordWrapAct);
 
     QAction * XMLWrapAct = new QAction(toIcons::icon("xmlwrap"), tr("XML Format"), Toolbar);
@@ -175,22 +175,22 @@ toMemoEditor::toMemoEditor(QWidget *parent,
         Toolbar->addAction(toIcons::icon("rewind"),
                            tr("First column"),
                            this,
-                           SLOT(firstColumn()));
+                           &toMemoEditor::firstColumn);
 
         Toolbar->addAction(toIcons::icon("previous"),
                            tr("Previous column"),
                            this,
-                           SLOT(previousColumn()));
+                           &toMemoEditor::previousColumn);
 
         Toolbar->addAction(toIcons::icon("next"),
                            tr("Next column"),
                            this,
-                           SLOT(nextColumn()));
+                           &toMemoEditor::nextColumn);
 
         Toolbar->addAction(toIcons::icon("forward"),
                            tr("Last column"),
                            this,
-                           SLOT(lastColumn()));
+                           &toMemoEditor::lastColumn);
     }
 
     Toolbar->addSeparator();
@@ -198,7 +198,7 @@ toMemoEditor::toMemoEditor(QWidget *parent,
     Null = new QCheckBox(tr("NULL"), Toolbar);
     Null->setToolTip(tr("Set the value to NULL"));
     Toolbar->addWidget(Null);
-    connect(Null, SIGNAL(toggled(bool)), this, SLOT(null(bool)));
+    connect(Null, &QAbstractButton::toggled, this, &toMemoEditor::null);
     Null->setEnabled(!Editor->isReadOnly());
     Null->setFocusPolicy(Qt::StrongFocus);
 
@@ -224,9 +224,9 @@ toMemoEditor::toMemoEditor(QWidget *parent,
     readSettings();
 
     connect(this,
-            SIGNAL(finished(int)),
+            &QDialog::finished,
             this,
-            SLOT(writeSettings()));
+            &toMemoEditor::writeSettings);
 
     if (!modal)
         show();

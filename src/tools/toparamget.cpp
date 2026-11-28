@@ -57,8 +57,8 @@ toParamGet::toParamGet(QWidget *parent, const char *name)
     Container = qobject_cast<QGridLayout*>(leftWidget->layout());
     Q_ASSERT_X(Container, qPrintable(__QHERE__), "Invalid layout for leftWidget");
 
-    connect(OkButton, SIGNAL(clicked()), this, SLOT(accept()));
-    connect(CancelButton, SIGNAL(clicked()), this, SLOT(reject()));
+    connect(OkButton, &QAbstractButton::clicked, this, &QDialog::accept);
+    connect(CancelButton, &QAbstractButton::clicked, this, &QDialog::reject);
 }
 
 toQueryParams toParamGet::getParam(toConnection &conn, QWidget *parent, QString &str)
@@ -199,7 +199,7 @@ void toParamGet::createWidgetRow(const QString &fname, int rownum)
     }
 
     QCheckBox *box = new QCheckBox(tr("NULL"), this);
-    connect(box, SIGNAL(toggled(bool)), edit, SLOT(setDisabled(bool)));
+    connect(box, &QAbstractButton::toggled, edit, &QWidget::setDisabled);
     if (edit->currentText().isNull())
     {
         box->setChecked(true);
@@ -210,7 +210,7 @@ void toParamGet::createWidgetRow(const QString &fname, int rownum)
     btn->setText(tr("Edit"));
     btn->setFocusPolicy(Qt::ClickFocus);
     connect(btn, SIGNAL(clicked(int)), this, SLOT(showMemo(int)));
-    connect(box, SIGNAL(toggled(bool)), btn, SLOT(setDisabled(bool)));
+    connect(box, &QAbstractButton::toggled, btn, &QWidget::setDisabled);
     Container->addWidget(btn, rownum, 3);
     Values.insert(Values.end(), edit);
 

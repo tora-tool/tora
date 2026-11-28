@@ -73,9 +73,9 @@ toViewConnections::toViewConnections(QWidget *parent,
     TableView->setAlternatingRowColors(true);
 
     connect(TableView,
-            SIGNAL(activated(const QModelIndex &)),
+            &QAbstractItemView::activated,
             this,
-            SLOT(handleActivated(const QModelIndex &)));
+            &toViewConnections::handleActivated);
 
     setWidget(TableView);
 }

@@ -145,7 +145,7 @@ QAction* toTool::getAction(void)
     if (toolbarTip())
         toolAction->setToolTip(toolbarTip());
 
-    connect(toolAction, SIGNAL(triggered()), this, SLOT(createWindow()));
+    connect(toolAction, &QAction::triggered, this, &toTool::createWindow);
 
     return toolAction;
 }

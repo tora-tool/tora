@@ -93,9 +93,9 @@ toWorksheetText::toWorksheetText(toWorksheet *worksheet, QWidget *parent, const 
     SendScintilla(QsciScintilla::SCI_SETADDITIONALSELECTIONTYPING, true);
 
     setCaretAlpha();
-    connect(&m_caretVisible, SIGNAL(valueChanged(QVariant const&)), this, SLOT(setCaretAlpha()));
-    connect(&m_caretAlpha, SIGNAL(valueChanged(QVariant const&)), this, SLOT(setCaretAlpha()));
-    connect(m_fsWatcher, SIGNAL(fileChanged(const QString&)), this, SLOT(m_fsWatcher_fileChanged(const QString&)));
+    connect(&m_caretVisible, &toConfigOptionObserver::valueChanged, this, &toWorksheetText::setCaretAlpha);
+    connect(&m_caretAlpha, &toConfigOptionObserver::valueChanged, this, &toWorksheetText::setCaretAlpha);
+    connect(m_fsWatcher, &QFileSystemWatcher::fileChanged, this, &toWorksheetText::m_fsWatcher_fileChanged);
 
     // handle "max text width" mark
     if (toConfigurationNewSingle::Instance().option(Editor::UseMaxTextWidthMarkBool).toBool())
@@ -109,7 +109,7 @@ toWorksheetText::toWorksheetText(toWorksheet *worksheet, QWidget *parent, const 
 
 
     //connect (this, SIGNAL(cursorPositionChanged(int, int)), this, SLOT(positionChanged(int, int)));
-    connect( m_complTimer, SIGNAL(timeout()), this, SLOT(slotCompletiotionTimout()) );
+    connect( m_complTimer, &QTimer::timeout, this, &toWorksheetText::slotCompletiotionTimout );
 
     connect(&toEditorTypeButtonSingle::Instance(),
             SIGNAL(toggled(int)),
@@ -118,25 +118,25 @@ toWorksheetText::toWorksheetText(toWorksheet *worksheet, QWidget *parent, const 
 
     popup->hide();
     connect(popup->list(),
-            SIGNAL(itemClicked(QListWidgetItem*)),
+            &QListWidget::itemClicked,
             this,
-            SLOT(slotCompleteFromPopup(QListWidgetItem*)));
+            &toWorksheetText::slotCompleteFromPopup);
     connect(popup->list(),
-            SIGNAL(itemActivated(QListWidgetItem*)),
+            &QListWidget::itemActivated,
             this,
-            SLOT(slotCompleteFromPopup(QListWidgetItem*)));
+            &toWorksheetText::slotCompleteFromPopup);
 
     m_parserTimer->setInterval(5000);   // every 5s
     m_parserTimer->setSingleShot(true); // repeat only if bg thread responded
     m_parserThread->setObjectName("toWorksheetText ParserThread");
     m_worker = new toWorksheetTextWorker(NULL);
     m_worker->moveToThread(m_parserThread);
-    connect(m_parserTimer, SIGNAL(timeout()), this, SLOT(statementProcess()));
-    connect(this, SIGNAL(statementParsingRequested(QString)),  m_worker, SLOT(process(QString)));
-    connect(m_worker, SIGNAL(processed(toDictionary)), this, SLOT(statementProcessed(toDictionary)));
-    connect(m_worker, SIGNAL(finished()),  m_parserThread, SLOT(quit()));
-    connect(m_worker, SIGNAL(finished()),  m_worker, SLOT(deleteLater()));
-    connect(m_parserThread, SIGNAL(finished()),  m_parserThread, SLOT(deleteLater()));
+    connect(m_parserTimer, &QTimer::timeout, this, &toWorksheetText::statementProcess);
+    connect(this, &toWorksheetText::statementParsingRequested,  m_worker, &toWorksheetTextWorker::process);
+    connect(m_worker, &toWorksheetTextWorker::processed, this, &toWorksheetText::statementProcessed);
+    connect(m_worker, &toWorksheetTextWorker::finished,  m_parserThread, &QThread::quit);
+    connect(m_worker, &toWorksheetTextWorker::finished,  m_worker, &QObject::deleteLater);
+    connect(m_parserThread, &QThread::finished,  m_parserThread, &QObject::deleteLater);
     m_parserThread->start();
     scheduleParsing();
 }

@@ -301,7 +301,7 @@ void toConnection::connectionsMenu(QMenu *menu)
         cancel->setData(VPtr<toConnectionSub>::asQVariant(conn));
         sess->addAction(cancel);
         ConnectionActions.insert(cancel);
-        connect(sess, SIGNAL(triggered(QAction *)), this, SLOT(commandCallback(QAction *)));
+        connect(sess, &QMenu::triggered, this, &toConnection::commandCallback);
     }
     menu->addSeparator();
     QMenu *inactive = menu->addMenu(tr("Inactive connections"));
@@ -313,7 +313,7 @@ void toConnection::connectionsMenu(QMenu *menu)
         close->setData(VPtr<toConnectionSub>::asQVariant(conn));
         sess->addAction(close);
         ConnectionActions.insert(close);
-        connect(sess, SIGNAL(triggered(QAction *)), this, SLOT(commandCallback(QAction *)));
+        connect(sess, &QMenu::triggered, this, &toConnection::commandCallback);
     }
 }
 

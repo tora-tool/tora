@@ -70,14 +70,14 @@ void toFilesize::setup()
     MBSize->setChecked(true);
     layout->addWidget(MBSize);
     layout->setStretchFactor(MBSize, 1);
-    connect(MBSize, SIGNAL(toggled(bool)), this, SLOT(changeType(bool)));
+    connect(MBSize, &QAbstractButton::toggled, this, &toFilesize::changeType);
 
     KBSize = new QRadioButton(this);
     KBSize->setText(QString::fromLatin1("KB"));
     KBSize->setChecked(false);
     layout->addWidget(KBSize);
     layout->setStretchFactor(KBSize, 1);
-    connect(Value, SIGNAL(valueChanged(int)), this, SLOT(changedSize(void)));
+    connect(Value, &QSpinBox::valueChanged, this, &toFilesize::changedSize);
 }
 
 toFilesize::toFilesize(QWidget* parent, const char* name)

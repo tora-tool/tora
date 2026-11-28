@@ -90,7 +90,7 @@ toResult::toResult()
     //    the dynamic_cast does not work yet
     //
     //  - toResultObject::setup uses dynamic_cast and connects "this" to some signals
-    QTimer::singleShot(0, &Slots, SLOT(setup()));
+    QTimer::singleShot(0, &Slots, &toResultObject::setup);
 }
 
 void toResult::clearParams(void)

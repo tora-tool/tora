@@ -69,8 +69,8 @@ toSyntaxSetup::toSyntaxSetup(QWidget *parent, const char *name, toWFlags fl)
 
     setupUi(this);
 
-    connect(EditorShortcutsEdit, SIGNAL(clicked()),
-            this, SLOT(openEditorShortcutsDialog()));
+    connect(EditorShortcutsEdit, &QAbstractButton::clicked,
+            this, &toSyntaxSetup::openEditorShortcutsDialog);
 
     // Crete/Adjust additional complex widgets
     Analyzer = new toSyntaxAnalyzerNL(Example);
@@ -91,8 +91,8 @@ toSyntaxSetup::toSyntaxSetup(QWidget *parent, const char *name, toWFlags fl)
                                   "end;"));
     Example->SendScintilla(QsciScintilla::SCI_SETCARETLINEVISIBLEALWAYS, true);
 
-    connect(CaretLineBool, SIGNAL(stateChanged(int)), this, SLOT(setCaretAlpha()));
-    connect(CaretLineAlphaInt, SIGNAL(valueChanged(int)), this, SLOT(setCaretAlpha()));
+    connect(CaretLineBool, &QCheckBox::toggled, this, &toSyntaxSetup::setCaretAlpha);
+    connect(CaretLineAlphaInt, &QAbstractSlider::valueChanged, this, &toSyntaxSetup::setCaretAlpha);
 
 #pragma message WARN("TODO: Error line style & Debug line style")
 #if 0

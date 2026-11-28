@@ -99,7 +99,7 @@ class toSQLEditTool : public toTool
                 toIcons::icon("tosqledit"),
                 qApp->translate("toSQLEditTool", "&Edit SQL..."),
                 this,
-                SLOT(createWindow()));
+                &toTool::createWindow);
             ////toMainWidget()->registerSQLEditor(key());
         }
 
@@ -167,11 +167,11 @@ toSQLEdit::toSQLEdit(QWidget *main, toConnection &connection)
     toolbar->addAction(toIcons::icon("fileopen"),
                        tr("Load SQL dictionary file"),
                        this,
-                       SLOT(loadSQL()));
+                       &toSQLEdit::loadSQL);
     toolbar->addAction(toIcons::icon("filesave"),
                        tr("Save modified SQL to dictionary file"),
                        this,
-                       SLOT(saveSQL()));
+                       &toSQLEdit::saveSQL);
     toolbar->addSeparator();
 
     CommitButton = toolbar->addAction(
@@ -184,12 +184,12 @@ toSQLEdit::toSQLEdit(QWidget *main, toConnection &connection)
                       toIcons::icon("trash"),
                       tr("Delete this version from the SQL dictionary"),
                       this,
-                      SLOT(deleteVersion()));
+                      &toSQLEdit::deleteVersion);
 
     toolbar->addAction(toIcons::icon("add"),
                        tr("Start new SQL definition"),
                        this,
-                       SLOT(newSQL()));
+                       &toSQLEdit::newSQL);
 
     CommitButton->setEnabled(true);
     TrashButton->setEnabled(false);
@@ -248,9 +248,9 @@ toSQLEdit::toSQLEdit(QWidget *main, toConnection &connection)
 
     connectList(true);
     connect(Version,
-            SIGNAL(textActivated(const QString &)),
+            &QComboBox::textActivated,
             this,
-            SLOT(changeVersion(const QString &)));
+            &toSQLEdit::changeVersion);
     //connect(&toGlobalEventSingle::Instance(),
     //        SIGNAL(sqlEditor(const QString &)),
     //        this,

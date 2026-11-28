@@ -57,14 +57,14 @@ toViewDirectory::toViewDirectory(QWidget *parent,
     ListView->setModel(Model);
 
     connect(ListView,
-            SIGNAL(activated(const QModelIndex &)),
+            &QAbstractItemView::activated,
             this,
-            SLOT(handleActivated(const QModelIndex &)));
+            &toViewDirectory::handleActivated);
 
     connect(&toGlobalEventSingle::Instance(),
-            SIGNAL(s_toolWidgetAdded(toToolWidget *)),
+            &toGlobalEvent::s_toolWidgetAdded,
             this,
-            SLOT(handleToolAdded(toToolWidget *)));
+            &toViewDirectory::handleToolAdded);
 
     setWidget(ListView);
 

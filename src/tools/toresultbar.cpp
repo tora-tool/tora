@@ -66,7 +66,7 @@ void toResultBar::query(const QString &sql, toQueryParams const& param)
     {
         Query = new toEventQuery(this, connection(), sql, param, toEventQuery::READ_ALL);
         connect(Query, &toEventQuery::dataAvailable, this, &toResultBar::receiveData);
-        connect(Query, SIGNAL(done(toEventQuery*, unsigned long)), this, SLOT(queryDone()));
+        connect(Query, &toEventQuery::done, this, &toResultBar::queryDone);
         Query->start();
     }
     TOCATCH
@@ -178,7 +178,7 @@ void toResultBar::addMenues(QMenu *popup)
         popup->addSeparator();
         popup->addAction(tr("Edit SQL..."),
                          this,
-                         SLOT(editSQL()));
+                         &toResultBar::editSQL);
     }
 }
 

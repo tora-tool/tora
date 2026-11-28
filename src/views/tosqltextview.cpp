@@ -91,9 +91,9 @@ void toSqlTextView::setModel(QAbstractItemModel *model)
     m_model = model;
     QAbstractItemView::setModel(model);
     modelReset();
-    connect(model, SIGNAL(modelReset()), this, SLOT(modelReset()));
+    connect(model, &QAbstractItemModel::modelReset, this, &toSqlTextView::modelReset);
     connect(model, SIGNAL(rowsInserted(const QModelIndex &, int , int)), this, SLOT(rowsInserted(const QModelIndex &, int, int)));
-    connect(model, SIGNAL(rowsRemoved(const QModelIndex &, int, int)), this, SLOT(rowsRemoved(const QModelIndex &, int, int)));
+    connect(model, &QAbstractItemModel::rowsRemoved, this, &toSqlTextView::rowsRemoved);
     setReadOnly(true);
 }
 

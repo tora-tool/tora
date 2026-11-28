@@ -116,7 +116,7 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
     Finished        = false;
 
     Working = new toWorkingWidget(this);
-    connect(Working, SIGNAL(stop()), this, SLOT(slotStop()));
+    connect(Working, &toWorkingWidget::stop, this, &toResultTableView::slotStop);
     Working->hide(); // hide by default
 
     displayAct   = new QAction(tr("&Display in editor..."), this);
@@ -152,13 +152,13 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
     setWordWrap(false);
 
     connect(horizontalHeader(),
-            SIGNAL(sectionResized(int, int, int)),
+            &QHeaderView::sectionResized,
             this,
-            SLOT(slotColumnWasResized(int, int, int)));
+            &toResultTableView::slotColumnWasResized);
     connect(this,
-            SIGNAL(doubleClicked(const QModelIndex &)),
+            &QAbstractItemView::doubleClicked,
             this,
-            SLOT(slotHandleDoubleClick(const QModelIndex &)));
+            &toResultTableView::slotHandleDoubleClick);
 
     setDragEnabled(true);
     setDropIndicatorShown(true);
@@ -201,7 +201,7 @@ void toResultTableView::query(const QString &sql, toQueryParams const& param)
         Working->hide();
 
         // sets visible true but won't show if parent is hidden
-        QTimer::singleShot(300, Working, SLOT(forceShow()));
+        QTimer::singleShot(300, Working, &toWorkingWidget::forceShow);
 
         toEventQuery *query = new toEventQuery(this
                                                , connection()
@@ -214,12 +214,12 @@ void toResultTableView::query(const QString &sql, toQueryParams const& param)
         toResultModel *model = allocModel(query);
         setModel(model);
 
-        connect(Model, SIGNAL(done()), this, SLOT(slotHandleDone()));
-        connect(Model, SIGNAL(modelReset()), this, SLOT(slotHandleReset()));
-        connect(Model,
-                SIGNAL(firstResult(const toConnection::exception &, bool)),
+        connect(Model.data(), &toResultModel::done, this, &toResultTableView::slotHandleDone);
+        connect(Model.data(), &QAbstractItemModel::modelReset, this, &toResultTableView::slotHandleReset);
+        connect(Model.data(),
+                &toResultModel::firstResult,
                 this,
-                SLOT(slotHandleFirst(const toConnection::exception &, bool)));
+                &toResultTableView::slotHandleFirst);
         setSortingEnabled(true);
         query->start();
     }
@@ -266,7 +266,7 @@ void toResultTableView::querySub(QSharedPointer<toConnectionSubLoan> &con, const
 
         // sets visible true but won't show if parent is hidden
         QTimer t(this);
-        t.singleShot(300, Working, SLOT(forceShow()));
+        t.singleShot(300, Working, &toWorkingWidget::forceShow);
 
         toEventQuery *query = new toEventQuery(this
                                                , con
@@ -279,12 +279,12 @@ void toResultTableView::querySub(QSharedPointer<toConnectionSubLoan> &con, const
         toResultModel *model = allocModel(query);
         setModel(model);
 
-        connect(Model, SIGNAL(done()), this, SLOT(slotHandleDone()));
-        connect(Model, SIGNAL(modelReset()), this, SLOT(slotHandleReset()));
-        connect(Model,
-                SIGNAL(firstResult(const toConnection::exception &, bool)),
+        connect(Model.data(), &toResultModel::done, this, &toResultTableView::slotHandleDone);
+        connect(Model.data(), &QAbstractItemModel::modelReset, this, &toResultTableView::slotHandleReset);
+        connect(Model.data(),
+                &toResultModel::firstResult,
                 this,
-                SLOT(slotHandleFirst(const toConnection::exception &, bool)));
+                &toResultTableView::slotHandleFirst);
         setSortingEnabled(true);
         query->start();
     }
@@ -538,9 +538,9 @@ void toResultTableView::contextMenuEvent(QContextMenuEvent *e)
     just->addAction(centerAct);
     just->addAction(rightAct);
     connect(just,
-            SIGNAL(triggered(QAction *)),
+            &QMenu::triggered,
             this,
-            SLOT(slotMenuCallback(QAction *)));
+            &toResultTableView::slotMenuCallback);
     popup->addAction(just->menuAction());
 
     popup->addSeparator();
@@ -562,9 +562,9 @@ void toResultTableView::contextMenuEvent(QContextMenuEvent *e)
     popup->addAction(readAllAct);
 
     connect(popup,
-            SIGNAL(triggered(QAction *)),
+            &QMenu::triggered,
             this,
-            SLOT(slotMenuCallback(QAction *)));
+            &toResultTableView::slotMenuCallback);
 
     // Display and "run" the menu
     e->accept();
@@ -726,9 +726,9 @@ void toResultTableView::setModel(toResultModel *model)
     // because height of rows do not "move" together with their rows when sorting.
     if (toConfigurationNewSingle::Instance().option(ToConfiguration::Global::MultiLineResultsBool).toBool())
         connect(model,
-                SIGNAL(dataChanged(const QModelIndex &, const QModelIndex &)),
+                &QAbstractItemModel::dataChanged,
                 this,
-                SLOT(resizeRowsToContents()));
+                &QTableView::resizeRowsToContents);
     emit modelChanged(model);
 }
 

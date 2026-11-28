@@ -117,7 +117,7 @@ void toResultPlanView::queryStarted()
 {
 	Ready = false;
 	// sets visible true but won't show if parent is hidden
-	QTimer::singleShot(300, Working, SLOT(forceShow()));
+	QTimer::singleShot(300, Working, &toWorkingWidget::forceShow);
 }
 
 void toResultPlanView::queryDone()
@@ -481,7 +481,7 @@ void toResultPlanAbstr::queryCursorPlan(toQueryParams const& params)
 
     // Allocate the model
 	model = new toResultPlanModel(Query, this);
-	connect(model, SIGNAL(queryDone(toEventQuery*)), this, SLOT(queryDone(toEventQuery*)));
+	connect(model.data(), &toResultPlanModel::queryDone, this, &toResultPlanAbstr::queryDone);
 	planTreeView->setModel(model);
 	planTreeView->queryStarted();
 	sql_id = params.at(0);
@@ -504,7 +504,7 @@ void toResultPlanAbstr::queryDone(toEventQuery*)
 		CursorChildSel = new toResultCombo(planTreeView, "toResultPlan");
 		CursorChildSel->setSQL(SQLVSQLChildSel);
 		CursorChildSel->setSelectedData(child_id);
-		connect(CursorChildSel, SIGNAL(done()), this, SLOT(childComboReady())); //Wait for cursor children combo to fill
+		connect(CursorChildSel, &toResultCombo::done, this, &toResultPlanAbstr::childComboReady); //Wait for cursor children combo to fill
 		try
 		{
 			CursorChildSel->refreshWithParams(toQueryParams() << sql_id);
@@ -537,7 +537,7 @@ void toResultPlanAbstr::childComboReady()
 
 	model->setData(model->rootIndex(), SInfo, Qt::DisplayRole);
 	planTreeView->setIndexWidget(model->rootIndex().sibling(0,2), CursorChildSel);
-	connect(CursorChildSel, SIGNAL(currentIndexChanged(int)), this, SLOT(childComboChanged(int)));
+	connect(CursorChildSel, &QComboBox::currentIndexChanged, this, &toResultPlanAbstr::childComboChanged);
 }
 
 void toResultPlanAbstr::childComboChanged(int NewIndex)
@@ -573,7 +573,7 @@ void toResultPlanAbstr::queryPlanTable(toQueryParams const& params)
     	.arg(params.first());
 
     	explainQuery = new toEventQuery(this, LockedConnection, explain, toQueryParams(), toEventQuery::READ_ALL);
-        connect(explainQuery, SIGNAL(done(toEventQuery*, unsigned long)), this, SLOT(explainDone(toEventQuery*)));
+        connect(explainQuery.data(), &toEventQuery::done, this, &toResultPlanAbstr::explainDone);
         auto c2 = connect(explainQuery, &toEventQuery::error, this, &toResultPlanAbstr::queryError);
     	Explaining = true;
     	explainQuery->start();
@@ -600,7 +600,7 @@ void toResultPlanAbstr::explainDone(toEventQuery*q)
     	                                       , toEventQuery::READ_ALL);
 
     	model = new toResultPlanModel(Query, this);
-    	connect(model, SIGNAL(queryDone(toEventQuery*)), this, SLOT(queryDone(toEventQuery*)));
+    	connect(model.data(), &toResultPlanModel::queryDone, this, &toResultPlanAbstr::queryDone);
     	planTreeView->setModel(model);
 
     	Query->start();

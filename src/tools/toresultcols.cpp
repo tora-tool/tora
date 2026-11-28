@@ -464,7 +464,7 @@ void toResultCols::setup(const char *name)
     hbox->addWidget(Edit);
     Edit->setSizePolicy(QSizePolicy(QSizePolicy::Fixed,
                                     QSizePolicy::Maximum));
-    connect(Edit, SIGNAL(toggled(bool)), this, SLOT(editComment(bool)));
+    connect(Edit, &QAbstractButton::toggled, this, &toResultCols::editComment);
 
     hbox->setContentsMargins(2, 2, 2, 2);
     hbox->setSpacing(5);

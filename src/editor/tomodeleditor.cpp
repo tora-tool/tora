@@ -132,26 +132,26 @@ toModelEditor::toModelEditor(QWidget *parent,
 
     QDialogButtonBox * buttonBox = new QDialogButtonBox(QDialogButtonBox::Close, Qt::Horizontal, this);
     vbox->addWidget(buttonBox);
-    connect(buttonBox, SIGNAL(rejected()), this, SLOT(close()));
+    connect(buttonBox, &QDialogButtonBox::rejected, this, &QWidget::close);
 
     if (Editable)
     {
         Toolbar->addAction(toIcons::icon("commit"),
                            tr("Save changes"),
                            this,
-                           SLOT(store(void)));
+                           &toModelEditor::store);
 
         Toolbar->addSeparator();
 
         Toolbar->addAction(toIcons::icon("fileopen"),
                            tr("Open file"),
                            this,
-                           SLOT(openFile()));
+                           &toModelEditor::openFile);
 
         Toolbar->addAction(toIcons::icon("filesave"),
                            tr("Save file"),
                            this,
-                           SLOT(saveFile()));
+                           &toModelEditor::saveFile);
 
         Toolbar->addSeparator();
 
@@ -159,12 +159,12 @@ toModelEditor::toModelEditor(QWidget *parent,
             Toolbar->addAction(toIcons::icon("cut"),
                                tr("Cut to clipboard"),
                                Editor,
-                               SLOT(cut()));
+                               &QsciScintilla::cut);
 
         connect(Editor,
-                SIGNAL(copyAvailable(bool)),
+                &QsciScintilla::copyAvailable,
                 act,
-                SLOT(setEnabled(bool)));
+                &QAction::setEnabled);
         act->setEnabled(false);
     }
     else
@@ -172,7 +172,7 @@ toModelEditor::toModelEditor(QWidget *parent,
         Toolbar->addAction(toIcons::icon("filesave"),
                            tr("Save changes"),
                            this,
-                           SLOT(saveFile(void)));
+                           &toModelEditor::saveFile);
         Toolbar->addSeparator();
     }
 
@@ -182,16 +182,16 @@ toModelEditor::toModelEditor(QWidget *parent,
                            Editor,
                            SLOT(copy()));
     connect(Editor,
-            SIGNAL(copyAvailable(bool)),
+            &QsciScintilla::copyAvailable,
             act,
-            SLOT(setEnabled(bool)));
+            &QAction::setEnabled);
     act->setEnabled(false);
 
     QAction * WordWrapAct = new QAction(toIcons::icon("wordwrap"),
                                         tr("Word Wrap"), Toolbar);
     WordWrapAct->setCheckable(true);
     WordWrapAct->setChecked(true);
-    connect(WordWrapAct, SIGNAL(toggled(bool)), Editor, SLOT(setWordWrap(bool)));
+    connect(WordWrapAct, &QAction::toggled, Editor, &toScintilla::setWordWrap);
     Toolbar->addAction(WordWrapAct);
 
     QAction * XMLWrapAct = new QAction(toIcons::icon("xmlwrap"), tr("XML Format"), Toolbar);
@@ -212,29 +212,29 @@ toModelEditor::toModelEditor(QWidget *parent,
     Toolbar->addAction(toIcons::icon("rewind"),
                        tr("First column"),
                        this,
-                       SLOT(firstColumn()));
+                       &toModelEditor::firstColumn);
 
     Toolbar->addAction(toIcons::icon("previous"),
                        tr("Previous column"),
                        this,
-                       SLOT(previousColumn()));
+                       &toModelEditor::previousColumn);
 
     Toolbar->addAction(toIcons::icon("next"),
                        tr("Next column"),
                        this,
-                       SLOT(nextColumn()));
+                       &toModelEditor::nextColumn);
 
     Toolbar->addAction(toIcons::icon("forward"),
                        tr("Last column"),
                        this,
-                       SLOT(lastColumn()));
+                       &toModelEditor::lastColumn);
 
     Toolbar->addSeparator();
 
     NullCheck = new QCheckBox(tr("NULL"), Toolbar);
     NullCheck->setToolTip(tr("Set the value to NULL"));
     Toolbar->addWidget(NullCheck);
-    connect(NullCheck, SIGNAL(toggled(bool)), this, SLOT(setNull(bool)));
+    connect(NullCheck, &QAbstractButton::toggled, this, &toModelEditor::setNull);
     NullCheck->setEnabled(!Editor->isReadOnly());
     NullCheck->setFocusPolicy(Qt::StrongFocus);
 
@@ -246,7 +246,7 @@ toModelEditor::toModelEditor(QWidget *parent,
 
     readSettings();
 
-    connect(this, SIGNAL(finished(int)), this, SLOT(writeSettings()));
+    connect(this, &QDialog::finished, this, &toModelEditor::writeSettings);
 
     changePosition(Current);
     if (!modal)

@@ -107,16 +107,16 @@ void toResultDataSingle::changeSource(toResultModelEdit *model, int _row)
         grid->setColumnStretch(col++, 1);
 
         QCheckBox *box = new QCheckBox(("NULL"), this);
-        connect(box, SIGNAL(toggled(bool)), edit, SLOT(setDisabled(bool)));
+        connect(box, &QAbstractButton::toggled, edit, &QWidget::setDisabled);
         grid->addWidget(box, row, col++);
 
         toParamGetButton *btn = new toParamGetButton(row, this);
         btn->setText(tr("Edit"));
         btn->setSizePolicy(QSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed));
         connect(btn, SIGNAL(clicked(int)), this, SLOT(showMemo(int)));
-        connect(box, SIGNAL(toggled(bool)), btn, SLOT(setDisabled(bool)));
-        connect(box, SIGNAL(toggled(bool)), this, SLOT(saveRow()));
-        connect(edit, SIGNAL(editingFinished()), this, SLOT(saveRow()));
+        connect(box, &QAbstractButton::toggled, btn, &QWidget::setDisabled);
+        connect(box, &QAbstractButton::toggled, this, &toResultDataSingle::saveRow);
+        connect(edit, &QLineEdit::editingFinished, this, &toResultDataSingle::saveRow);
         grid->addWidget(btn, row, col++);
 
         Value.append(edit);
@@ -129,10 +129,10 @@ void toResultDataSingle::changeSource(toResultModelEdit *model, int _row)
 
     changeRow(Row);
 
-    connect(Model,
-            SIGNAL(dataChanged(const QModelIndex &, const QModelIndex &)),
+    connect(Model.data(),
+            &QAbstractItemModel::dataChanged,
             this,
-            SLOT(dataChanged(const QModelIndex &, const QModelIndex &)));
+            &toResultDataSingle::dataChanged);
 }
 
 

@@ -103,12 +103,12 @@ toSqlText::toSqlText(QWidget *parent, const char *name)
     m_parserThread->setObjectName("toSqlText ParserThread");
     m_worker = new toSqlTextWorker(NULL);
     m_worker->moveToThread(m_parserThread);
-    connect(m_parserTimer, SIGNAL(timeout()), this, SLOT(process()));
-    connect(this, SIGNAL(parsingRequested(QString)),  m_worker, SLOT(process(QString)));
-    connect(m_worker, SIGNAL(processed()), this, SLOT(processed()));
-    connect(m_worker, SIGNAL(finished()),  m_parserThread, SLOT(quit()));
-    connect(m_worker, SIGNAL(finished()),  m_worker, SLOT(deleteLater()));
-    connect(m_parserThread, SIGNAL(finished()),  m_parserThread, SLOT(deleteLater()));
+    connect(m_parserTimer, &QTimer::timeout, this, &toSqlText::process);
+    connect(this, &toSqlText::parsingRequested,  m_worker, &toSqlTextWorker::process);
+    connect(m_worker, &toSqlTextWorker::processed, this, &toSqlText::processed);
+    connect(m_worker, &toSqlTextWorker::finished,  m_parserThread, &QThread::quit);
+    connect(m_worker, &toSqlTextWorker::finished,  m_worker, &QObject::deleteLater);
+    connect(m_parserThread, &QThread::finished,  m_parserThread, &QObject::deleteLater);
 
     // Connect signals&slots
     connect(&toHighlighterTypeButtonSingle::Instance(),
@@ -121,10 +121,10 @@ toSqlText::toSqlText(QWidget *parent, const char *name)
 
     m_indent->setCheckable(true);
     m_indent->setShortcut(Qt::CTRL | Qt::ALT | Qt::Key_Backslash);
-    connect(m_indent, SIGNAL(triggered()), this, SLOT(indentCurrentSql()));
+    connect(m_indent, &QAction::triggered, this, &toSqlText::indentCurrentSql);
 
     m_wrap->setCheckable(true);
-    connect(m_wrap, SIGNAL(toggled(bool)), this, SLOT(setWordWrap(bool)));
+    connect(m_wrap, &QAction::toggled, this, &toScintilla::setWordWrap);
 }
 
 void toSqlText::keyPressEvent(QKeyEvent * e)
@@ -661,7 +661,7 @@ toSyntaxAnalyzer::statement toSqlText::currentStatement() const
 void toSqlText::focusInEvent(QFocusEvent *e)
 {
 #ifdef QT_DEBUG
-    QTimer::singleShot(1000, this, SLOT(reportFocus()));
+    QTimer::singleShot(1000, this, &toSqlText::reportFocus);
 #endif
 
     m_haveFocus = true;

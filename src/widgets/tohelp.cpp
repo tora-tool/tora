@@ -106,21 +106,21 @@ toHelp::toHelp(QWidget *parent, QString name, bool modal)
     if (!modal)
         Window = this;
 
-    connect(SearchLine, SIGNAL(returnPressed()), this, SLOT(search()));
-    connect(Sections, SIGNAL(currentItemChanged( QTreeWidgetItem *, QTreeWidgetItem *)),
-            this, SLOT(changeContent( QTreeWidgetItem *, QTreeWidgetItem *)));
-    connect(Result, SIGNAL(currentItemChanged( QTreeWidgetItem *, QTreeWidgetItem *)),
-            this, SLOT(changeContent( QTreeWidgetItem *, QTreeWidgetItem *)));
-    connect(Help, SIGNAL(textChanged(void)),
-            this, SLOT(removeSelection(void)));
-    connect(Help, SIGNAL(backwardAvailable(bool)),
-            backButton, SLOT(setEnabled(bool)));
-    connect(backButton, SIGNAL(clicked(void)),
-            Help, SLOT(backward(void)));
-    connect(Help, SIGNAL(forwardAvailable(bool)),
-            forwardButton, SLOT(setEnabled(bool)));
-    connect(forwardButton, SIGNAL(clicked(void)),
-            Help, SLOT(forward(void)));
+    connect(SearchLine, &QLineEdit::returnPressed, this, &toHelp::search);
+    connect(Sections, &QTreeWidget::currentItemChanged,
+            this, &toHelp::changeContent);
+    connect(Result, &QTreeWidget::currentItemChanged,
+            this, &toHelp::changeContent);
+    connect(Help, &QTextEdit::textChanged,
+            this, &toHelp::removeSelection);
+    connect(Help, &QTextBrowser::backwardAvailable,
+            backButton, &QWidget::setEnabled);
+    connect(backButton, &QAbstractButton::clicked,
+            Help, &QTextBrowser::backward);
+    connect(Help, &QTextBrowser::forwardAvailable,
+            forwardButton, &QWidget::setEnabled);
+    connect(forwardButton, &QAbstractButton::clicked,
+            Help, &QTextBrowser::forward);
 
     std::map<QString, QString> Dsc;
     Dsc[tr(TOAPPNAME " manual")] = QString("qrc:/help/toc.html");
@@ -334,15 +334,15 @@ void toHelp::connectDialog(QDialog *dialog)
     QAction *a = new QAction(dialog);
     a->setShortcut(Utils::toKeySequence(tr("F1", "Dialog|Help")));
     connect(a,
-            SIGNAL(triggered()),
+            &QAction::triggered,
             &HelpTool,
-            SLOT(displayHelp()));
+            &toHelpTool::displayHelp);
 }
 
 void toHelp::changeContent(QTreeWidgetItem * item, QTreeWidgetItem *)
 {
-    disconnect(Help, SIGNAL(textChanged(void)),
-               this, SLOT(removeSelection(void)));
+    disconnect(Help, &QTextEdit::textChanged,
+               this, &toHelp::removeSelection);
 
     if (item && !item->text(2).isEmpty())
     {
@@ -355,8 +355,8 @@ void toHelp::changeContent(QTreeWidgetItem * item, QTreeWidgetItem *)
             Help->setSource("file://" + item->text(2));
     }
 
-    connect(Help, SIGNAL(textChanged(void)),
-            this, SLOT(removeSelection(void)));
+    connect(Help, &QTextEdit::textChanged,
+            this, &toHelp::removeSelection);
 }
 
 void toHelp::search(void)

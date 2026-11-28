@@ -240,61 +240,61 @@ void toWorksheet::createActions()
 {
     parseAct = new QAction(tr("Check syntax of buffer"), this);
     parseAct->setShortcut(Qt::CTRL | Qt::Key_F9);
-    connect(parseAct, SIGNAL(triggered()), this, SLOT(slotParse(void)));
+    connect(parseAct, &QAction::triggered, this, &toWorksheet::slotParse);
 
     executeAct = new QAction(toIcons::icon("execute"),
                              tr("Execute current statement"),
                              this);
     executeAct->setShortcut(Qt::CTRL | Qt::Key_Return);
-    connect(executeAct, SIGNAL(triggered()), this, SLOT(slotExecute(void)));
+    connect(executeAct, &QAction::triggered, this, &toWorksheet::slotExecute);
 
     executeStepAct = new QAction(toIcons::icon("executestep"),
                                  tr("Step through statements"),
                                  this);
     executeStepAct->setShortcut(Qt::Key_F9);
-    connect(executeStepAct, SIGNAL(triggered()), this, SLOT(slotExecuteStep(void)));
+    connect(executeStepAct, &QAction::triggered, this, &toWorksheet::slotExecuteStep);
 
     executeAllAct = new QAction(toIcons::icon("executeall"),
                                 tr("Execute all statements"),
                                 this);
     executeAllAct->setShortcut(Qt::Key_F8);
-    connect(executeAllAct, SIGNAL(triggered()), this, SLOT(slotExecuteAll(void)));
+    connect(executeAllAct, &QAction::triggered, this, &toWorksheet::slotExecuteAll);
 
     refreshAct = new QAction(toIcons::icon("refresh"),
                              tr("Reexecute Last Statement"),
                              this);
     refreshAct->setShortcut(QKeySequence::Refresh); //NOTE: on Win and MacOSX Refresh is bound to "F5"
-    connect(refreshAct, SIGNAL(triggered()), this, SLOT(slotRefreshSetup(void)));
+    connect(refreshAct, &QAction::triggered, this, &toWorksheet::slotRefreshSetup);
 
     describeAct = new QAction(toIcons::icon("describe"),
                               tr("Describe under cursor"),
                               this);
     describeAct->setShortcut(Qt::Key_F4);
-    connect(describeAct, SIGNAL(triggered()), this, SLOT(slotDescribe(void)));
+    connect(describeAct, &QAction::triggered, this, &toWorksheet::slotDescribe);
 
     describeActNew = new QAction(toIcons::icon("sqlid"),
                                  tr("Show the SQL ID of the current statement"),
                                  this);
     describeActNew->setShortcut(Qt::SHIFT | Qt::Key_F4);
-    connect(describeActNew, SIGNAL(triggered()), this, SLOT(slotDescribeNew(void)));
+    connect(describeActNew, &QAction::triggered, this, &toWorksheet::slotDescribeNew);
 
     explainAct = new QAction(toIcons::icon("explainplan"),
                              tr("Explain plan of current statement"),
                              this);
     explainAct->setShortcut(Qt::Key_F6);
-    connect(explainAct, SIGNAL(triggered()), this, SLOT(slotExplainPlan(void)));
+    connect(explainAct, &QAction::triggered, this, &toWorksheet::slotExplainPlan);
 
     stopAct = new QAction(toIcons::icon("stop"),
                           tr("Stop execution"),
                           this);
-    connect(stopAct, SIGNAL(triggered()), this, SLOT(slotStop(void)));
+    connect(stopAct, &QAction::triggered, this, &toWorksheet::slotStop);
     stopAct->setEnabled(false);
 
     lockConnectionAct = new QAction(toIcons::icon("lockconnection"),
                                     tr("Lock connection to this worksheet"),
                                     this);
     lockConnectionAct->setCheckable(true);
-    connect(lockConnectionAct, SIGNAL(toggled(bool)), this, SLOT(slotLockConnection(bool)));
+    connect(lockConnectionAct, &QAction::toggled, this, &toWorksheet::slotLockConnection);
 
     // The main window has these too, with the shortcuts. Here they are next to Run.
     commitAct = new QAction(toIcons::icon("commit"), tr("Commit"), this);
@@ -326,33 +326,33 @@ void toWorksheet::createActions()
                                     this);
     outputAct->setCheckable(true);
 
-    connect(outputAct, SIGNAL(toggled(bool)), this, SLOT(slotEnableOutput(bool)));
+    connect(outputAct, &QAction::toggled, this, &toWorksheet::slotEnableOutput);
 
     eraseAct = new QAction(toIcons::icon("eraselog"),
                            tr("Clear execution log"),
                            this);
-    connect(eraseAct, SIGNAL(triggered()), this, SLOT(slotEraseLogButton(void)));
+    connect(eraseAct, &QAction::triggered, this, &toWorksheet::slotEraseLogButton);
 
     statisticAct = new QAction(toIcons::icon("clock"),
                                tr("Gather session statistic of execution"),
                                this);
     statisticAct->setCheckable(true);
-    connect(statisticAct, SIGNAL(toggled(bool)), this, SLOT(slotEnableStatistic(bool)));
+    connect(statisticAct, &QAction::toggled, this, &toWorksheet::slotEnableStatistic);
 
     previousAct = new QAction(toIcons::icon("up"),
                               tr("Previous log entry"),
                               this);
-    connect(previousAct, SIGNAL(triggered()), this, SLOT(slotExecutePreviousLog(void)));
+    connect(previousAct, &QAction::triggered, this, &toWorksheet::slotExecutePreviousLog);
 
     nextAct = new QAction(toIcons::icon("down"),
                           tr("Next log entry"),
                           this);
-    connect(nextAct, SIGNAL(triggered()), this, SLOT(slotExecuteNextLog(void)));
+    connect(nextAct, &QAction::triggered, this, &toWorksheet::slotExecuteNextLog);
 
     saveLastAct = new QAction(toIcons::icon("savelast"),
                               tr("Save last SQL"),
                               this);
-    connect(saveLastAct, SIGNAL(triggered()), this, SLOT(slotSaveLast(void)));
+    connect(saveLastAct, &QAction::triggered, this, &toWorksheet::slotSaveLast);
 }
 
 
@@ -398,7 +398,7 @@ void toWorksheet::setup(bool autoLoad)
     Refresh->setFocusPolicy(Qt::NoFocus);
 
     // enable refresh button from statisticAct
-    connect(statisticAct, SIGNAL(toggled(bool)), Refresh, SLOT(setEnabled(bool)));
+    connect(statisticAct, &QAction::toggled, Refresh, &QWidget::setEnabled);
 
     workToolbar->addSeparator();
     workToolbar->addAction(previousAct);
@@ -411,31 +411,31 @@ void toWorksheet::setup(bool autoLoad)
     InsertSavedMenu->setTitle(tr("Insert current saved SQL"));
     workToolbar->addAction(InsertSavedMenu->menuAction());
     connect(InsertSavedMenu,
-            SIGNAL(aboutToShow()),
+            &QMenu::aboutToShow,
             this,
-            SLOT(slotShowInsertSaved()));
+            &toWorksheet::slotShowInsertSaved);
     connect(InsertSavedMenu,
-            SIGNAL(triggered(QAction *)),
+            &QMenu::triggered,
             this,
-            SLOT(slotInsertSaved(QAction *)));
+            &toWorksheet::slotInsertSaved);
     connect(InsertSavedMenu,
-            SIGNAL(actionRemoved(QAction *)),
+            &toEditableMenu::actionRemoved,
             this,
-            SLOT(slotRemoveSaved(QAction *)));
+            &toWorksheet::slotRemoveSaved);
 
     SavedMenu = new toEditableMenu(workToolbar);
     SavedMenu->setIcon(toIcons::icon("recall"));
     SavedMenu->setTitle(tr("Run current saved SQL"));
     workToolbar->addAction(SavedMenu->menuAction());
-    connect(SavedMenu, SIGNAL(aboutToShow()), this, SLOT(slotShowSaved()));
+    connect(SavedMenu, &QMenu::aboutToShow, this, &toWorksheet::slotShowSaved);
     connect(SavedMenu,
-            SIGNAL(triggered(QAction *)),
+            &QMenu::triggered,
             this,
-            SLOT(slotExecuteSaved(QAction *)));
+            &toWorksheet::slotExecuteSaved);
     connect(SavedMenu,
-            SIGNAL(actionRemoved(QAction *)),
+            &toEditableMenu::actionRemoved,
             this,
-            SLOT(slotRemoveSaved(QAction *)));
+            &toWorksheet::slotRemoveSaved);
 
     workToolbar->addAction(saveLastAct);
 
@@ -446,15 +446,15 @@ void toWorksheet::setup(bool autoLoad)
 
     Schema = new toResultSchema(workToolbar);
     workToolbar->addWidget(Schema);
-    connect(Schema, SIGNAL(currentTextChanged(const QString &)),
-            this, SLOT(slotSchemaChanged(const QString &)));
+    connect(Schema, &QComboBox::currentTextChanged,
+            this, &toWorksheet::slotSchemaChanged);
 
     Schema->refresh();
 
     new toChangeConnection(workToolbar);
 
     RefreshSeconds = 60;
-    connect(&RefreshTimer, SIGNAL(timeout()), this, SLOT(slotRefresh()));
+    connect(&RefreshTimer, &QTimer::timeout, this, &toWorksheet::slotRefresh);
 
     LastID = 0;
 
@@ -465,13 +465,13 @@ void toWorksheet::setup(bool autoLoad)
 	Editor = new toWorksheetText(this, EditSplitter);
     // stop any running query when a file is loaded
     connect(Editor, SIGNAL(fileOpened()), this, SLOT(slotStop()));
-    connect(Editor, SIGNAL(modificationChanged(bool)), this, SLOT(slotSetCaption()));
+    connect(Editor, &QsciScintilla::modificationChanged, this, &toWorksheet::slotSetCaption);
 
     ResultTab = new toTabWidget(EditSplitter);
 
     Current = Result = new toResultTableView(false, true, ResultTab, "ResultTab");
     ResultTab->addTab(Result, tr("&Result"));
-    connect(Result, SIGNAL(done(void)), this, SLOT(slotQueryDone(void)));
+    connect(Result, &toResultTableView::done, this, &toWorksheet::slotQueryDone);
     connect(Result,
             SIGNAL(firstResult(const QString &,
                                const toConnection::exception &,
@@ -480,7 +480,7 @@ void toWorksheet::setup(bool autoLoad)
             SLOT(slotFirstResult(const QString &,
                                  const toConnection::exception &,
                                  bool)));
-    connect(Result, SIGNAL(modelChanged(toResultModel*)), this, SLOT(slotRefreshModel(toResultModel*)));
+    connect(Result, &toResultTableView::modelChanged, this, &toWorksheet::slotRefreshModel);
     connect(Result,
             SIGNAL(firstResult(const QString &,
                                const toConnection::exception &,
@@ -516,7 +516,7 @@ void toWorksheet::setup(bool autoLoad)
     stattool->addAction(toIcons::icon("filesave"),
                         tr("Save statistics for later analysis"),
                         this,
-                        SLOT(slotSaveStatistics(void)));
+                        &toWorksheet::slotSaveStatistics);
 
     QLabel *statlabel = new QLabel(stattool);
     stattool->addWidget(statlabel);
@@ -590,8 +590,8 @@ void toWorksheet::setup(bool autoLoad)
     Output = new toOutputWidget(this);
     ResultTab->addTab(Output, tr("Output"));
 
-    connect(ResultTab, SIGNAL(currentChanged(int)),
-            this, SLOT(slotChangeResult(int)));
+    connect(ResultTab, &QTabWidget::currentChanged,
+            this, &toWorksheet::slotChangeResult);
 
     if (autoLoad && !toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::AutoLoad).toString().isEmpty())
     {
@@ -616,7 +616,7 @@ void toWorksheet::setup(bool autoLoad)
 
     connect(this, SIGNAL(connectionChange()), this, SLOT(slotConnectionChanged()));
 
-    connect(&Poll, SIGNAL(timeout()), this, SLOT(slotPoll()));
+    connect(&Poll, &QTimer::timeout, this, &toWorksheet::slotPoll);
     connect(this, SIGNAL(connectionChange()), this, SLOT(slotChangeConnection()));
 
     ///setFocusProxy(Editor);
@@ -2183,7 +2183,7 @@ void toWorksheet::slotRefreshModel(class toResultModel *model)
 {
 	ResultModel = model;
 	if (ResultModel)
-		connect(ResultModel, SIGNAL(lastResult(const QString &, bool)), this, SLOT(slotLastResult(const QString &, bool)));
+		connect(ResultModel, &toResultModel::lastResult, this, &toWorksheet::slotLastResult);
 }
 
 void toWorksheet::lockConnection()

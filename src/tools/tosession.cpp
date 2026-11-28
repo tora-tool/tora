@@ -468,7 +468,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
             toIcons::icon("refresh"),
             tr("Update sessionlist(F5)\nRefresh Detail(R)"),
             this,
-            SLOT(slotRefresh(void)));
+            &toSession::slotRefresh);
     refreshAct->setShortcut(QKeySequence::Refresh);
 
     connect(this, SIGNAL(connectionChange(void)), this, SLOT(slotRefresh(void)));
@@ -487,7 +487,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
         Select->setToolTip(tr("Sessions to show"));
         toolbar->addWidget(Select);
 
-        connect(Select, SIGNAL(activated(int)), this, SLOT(slotRefresh()));
+        connect(Select, &QComboBox::activated, this, &toSession::slotRefresh);
 
         toolbar->addSeparator();
 
@@ -538,9 +538,9 @@ toSession::toSession(QWidget *main, toConnection &connection)
     toolbar->addWidget(filter);
 
     connect(filter,
-            SIGNAL(textChanged(const QString &)),
+            &QLineEdit::textChanged,
             this,
-            SLOT(slotFilterChanged(const QString &)));
+            &toSession::slotFilterChanged);
 
     toolbar->addWidget(new Utils::toSpacer());
 
@@ -1155,13 +1155,13 @@ toSessionDisconnect::toSessionDisconnect(toResultTableView *sessionView, QWidget
         break;
     }
 
-    connect(DisconnectBtn, SIGNAL(clicked()), this, SLOT(slotExecuteAll()));
-    connect(CopyBtn, SIGNAL(clicked()), this, SLOT(slotCopy()));
-    connect(CancelBtn, SIGNAL(clicked()), this, SLOT(reject()));
+    connect(DisconnectBtn, &QAbstractButton::clicked, this, &toSessionDisconnect::slotExecuteAll);
+    connect(CopyBtn, &QAbstractButton::clicked, this, &toSessionDisconnect::slotCopy);
+    connect(CancelBtn, &QAbstractButton::clicked, this, &QDialog::reject);
 
-    connect(DisconnectRdio, SIGNAL(pressed()), this, SLOT(slotKillDisconnect()));
-    connect(KillRdio, SIGNAL(pressed()), this, SLOT(slotKill()));
-    connect(KImmediateRdio, SIGNAL(pressed()), this, SLOT(slotKillImmediate()));
+    connect(DisconnectRdio, &QAbstractButton::pressed, this, &toSessionDisconnect::slotKillDisconnect);
+    connect(KillRdio, &QAbstractButton::pressed, this, &toSessionDisconnect::slotKill);
+    connect(KImmediateRdio, &QAbstractButton::pressed, this, &toSessionDisconnect::slotKillImmediate);
 }
 
 void toSessionDisconnect::slotKillDisconnect()
@@ -1253,16 +1253,16 @@ toSessionSetting::toSessionSetting(toTool *tool, QWidget* parent, const char* na
 
     SQLText->setMarginWidth(2, 0);
 
-    connect(radioButtonKillProc, SIGNAL(toggled(bool)), this, SLOT(killProcToggled(bool)));
-    connect(radioButtonKillProc, SIGNAL(toggled(bool)), this, SLOT(composeKillProc()));
-    connect(KillProcName, SIGNAL(textChanged(const QString&)), this, SLOT(composeKillProc()));
-    connect(KillProcSID, SIGNAL(textChanged(const QString&)), this, SLOT(composeKillProc()));
-    connect(KillProcSerial, SIGNAL(textChanged(const QString&)), this, SLOT(composeKillProc()));
-    connect(KillProcInstance, SIGNAL(textChanged(const QString&)), this, SLOT(composeKillProc()));
-    connect(KillProcImmediate, SIGNAL(textChanged(const QString&)), this, SLOT(composeKillProc()));
+    connect(radioButtonKillProc, &QAbstractButton::toggled, this, &toSessionSetting::killProcToggled);
+    connect(radioButtonKillProc, &QAbstractButton::toggled, this, &toSessionSetting::composeKillProc);
+    connect(KillProcName, &QLineEdit::textChanged, this, &toSessionSetting::composeKillProc);
+    connect(KillProcSID, &QLineEdit::textChanged, this, &toSessionSetting::composeKillProc);
+    connect(KillProcSerial, &QLineEdit::textChanged, this, &toSessionSetting::composeKillProc);
+    connect(KillProcInstance, &QLineEdit::textChanged, this, &toSessionSetting::composeKillProc);
+    connect(KillProcImmediate, &QLineEdit::textChanged, this, &toSessionSetting::composeKillProc);
     connect(KillProcInstance, SIGNAL(stateChanged(int)), this, SLOT(composeKillProc()));
-    connect(KillProcInstanceBool, SIGNAL(stateChanged(int)), this, SLOT(composeKillProc()));
-    connect(KillProcImmediateBool, SIGNAL(stateChanged(int)), this, SLOT(composeKillProc()));
+    connect(KillProcInstanceBool, &QCheckBox::toggled, this, &toSessionSetting::composeKillProc);
+    connect(KillProcImmediateBool, &QCheckBox::toggled, this, &toSessionSetting::composeKillProc);
 
     toSettingTab::loadSettings(this);
     radioButtonAlter->setChecked(!toConfigurationNewSingle::Instance().option(Session::KillProcUseKillProcBool).toBool());

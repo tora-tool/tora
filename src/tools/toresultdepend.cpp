@@ -114,7 +114,7 @@ void toResultDepend::query(const QString &sql, toQueryParams const& param)
                                  , param
                                  , toEventQuery::READ_ALL);
         auto c1 = connect(Query, &toEventQuery::dataAvailable, this, &toResultDepend::receiveData);
-        connect(Query, SIGNAL(done(toEventQuery*,unsigned long)), this, SLOT(slotQueryDone()));
+        connect(Query, &toEventQuery::done, this, &toResultDepend::slotQueryDone);
         Query->start();
     }
     TOCATCH
@@ -198,7 +198,7 @@ void toResultDepend::slotQueryDone(void)
                                  , param
                                  , toEventQuery::READ_ALL);
         auto c1 = connect(Query, &toEventQuery::dataAvailable, this, &toResultDepend::receiveData);
-        connect(Query, SIGNAL(done(toEventQuery*,unsigned long)), this, SLOT(slotQueryDone()));
+        connect(Query, &toEventQuery::done, this, &toResultDepend::slotQueryDone);
         Query->start();
     }
     resizeColumnsToContents();

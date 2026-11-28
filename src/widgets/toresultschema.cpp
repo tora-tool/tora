@@ -89,11 +89,11 @@ toResultSchema::toResultSchema(QWidget *parent, const char *name)
     if (SelectedFound)
         conn.setDefaultSchema(sel);
 
-    connect(this, SIGNAL(currentTextChanged(const QString &)),
-            this, SLOT(updateLastSchema(const QString &)));
+    connect(this, &QComboBox::currentTextChanged,
+            this, &toResultSchema::updateLastSchema);
 
-    connect(&(connection().getCache()), SIGNAL(userListRefreshed()),
-            this, SLOT(slotUsersFromCache()));
+    connect(&(connection().getCache()), &toCache::userListRefreshed,
+            this, &toResultSchema::slotUsersFromCache);
     setFocusPolicy(Qt::NoFocus);
 }
 

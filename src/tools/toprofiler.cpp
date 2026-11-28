@@ -464,7 +464,7 @@ toProfiler::toProfiler(QWidget *parent, toConnection &connection)
     toolbar->addAction(toIcons::icon("refresh"),
                        tr("Refresh list"),
                        this,
-                       SLOT(refresh()));
+                       &toProfiler::refresh);
 
     toolbar->addSeparator();
 
@@ -500,7 +500,7 @@ toProfiler::toProfiler(QWidget *parent, toConnection &connection)
     toolbar->addAction(toIcons::icon("execute"),
                        tr("Execute current profiling"),
                        this,
-                       SLOT(execute()));
+                       &toProfiler::execute);
 
     toolbar->addWidget(new Utils::toSpacer());
 
@@ -526,14 +526,14 @@ toProfiler::toProfiler(QWidget *parent, toConnection &connection)
     vbox->addWidget(vsplit);
     Info = new toResultItem(2, vsplit);
     Info->setSQL(SQLRunInfo);
-    connect(Run, SIGNAL(activated(int)), this, SLOT(changeRun()));
+    connect(Run, &QComboBox::activated, this, &toProfiler::changeRun);
     Units = new toProfilerUnits(vsplit);
     Units->setReadAll(true);
     Units->setSelectionMode(toTreeWidget::Single);
     connect(Units, SIGNAL(selectionChanged()), this, SLOT(changeObject()));
     Lines = new toProfilerSource(Result);
     Lines->setReadAll(true);
-    connect(Lines, SIGNAL(done()), this, SLOT(calcTotals()));
+    connect(Lines, &toResultLong::done, this, &toProfiler::calcTotals);
 
     LastUnit = CurrentRun = 0;
 //     show();
@@ -561,13 +561,13 @@ toProfiler::toProfiler(QWidget *parent, toConnection &connection)
             catch (const QString &str)
             {
                 Utils::toStatusMessage(str);
-                QTimer::singleShot(0, this, SLOT(noTables()));
+                QTimer::singleShot(0, this, &toProfiler::noTables);
                 return ;
             }
         }
         else
         {
-            QTimer::singleShot(0, this, SLOT(noTables()));
+            QTimer::singleShot(0, this, &toProfiler::noTables);
             return ;
         }
     }

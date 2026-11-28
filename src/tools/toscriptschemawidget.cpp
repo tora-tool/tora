@@ -64,15 +64,15 @@ toScriptSchemaWidget::toScriptSchemaWidget(QWidget * parent)
 
     ConnectionComboBox->setModel(&toConnectionRegistrySing::Instance());
 
-    connect(ConnectionComboBox, SIGNAL(currentIndexChanged(int)),
-            this, SLOT(changeConnection(int)));
-    connect(SchemaComboBox, SIGNAL(currentIndexChanged(int)),
-            this, SLOT(changeSchema(int)));
+    connect(ConnectionComboBox, &QComboBox::currentIndexChanged,
+            this, &toScriptSchemaWidget::changeConnection);
+    connect(SchemaComboBox, &QComboBox::currentIndexChanged,
+            this, &toScriptSchemaWidget::changeSchema);
 
     connect(ObjectsView->selectionModel(),
-            SIGNAL(selectionChanged(const QItemSelection &, const QItemSelection &)),
+            &QItemSelectionModel::selectionChanged,
             this,
-            SLOT(objectsView_selectionChanged(const QItemSelection &, const QItemSelection &)));
+            &toScriptSchemaWidget::objectsView_selectionChanged);
 };
 
 void toScriptSchemaWidget::setTitle(const QString & text)

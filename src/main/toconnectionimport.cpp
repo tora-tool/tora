@@ -61,8 +61,8 @@ toConnectionImport::toConnectionImport(QWidget * parent)
 
     tableView->setModel(availableModel);
 
-    connect(toolComboBox, SIGNAL(currentIndexChanged(int)), this, SLOT(toolComboBox_changed(int)));
-    connect(runButton, SIGNAL(clicked()), this, SLOT(refreshAvailable()));
+    connect(toolComboBox, &QComboBox::currentIndexChanged, this, &toConnectionImport::toolComboBox_changed);
+    connect(runButton, &QAbstractButton::clicked, this, &toConnectionImport::refreshAvailable);
 }
 
 void toConnectionImport::toolComboBox_changed(int ix)

@@ -21,14 +21,14 @@ ShortcutEditorDialog::ShortcutEditorDialog(QWidget * parent)
     tableView->setModel(model);
     tableView->resizeColumnsToContents();
 
-    connect(removeAllButton, SIGNAL(clicked()), this, SLOT(removeAllButton_clicked()));
-    connect(removeButton, SIGNAL(clicked()), this, SLOT(removeButton_clicked()));
-    connect(addButton, SIGNAL(clicked()), this, SLOT(addButton_clicked()));
-    connect(model, SIGNAL(keysNotUnique(QString)), this, SLOT(keysNotUnique(QString)));
-    connect(buttonBox, SIGNAL(accepted()), this, SLOT(acceptDialog()));
+    connect(removeAllButton, &QAbstractButton::clicked, this, &ShortcutEditorDialog::removeAllButton_clicked);
+    connect(removeButton, &QAbstractButton::clicked, this, &ShortcutEditorDialog::removeButton_clicked);
+    connect(addButton, &QAbstractButton::clicked, this, &ShortcutEditorDialog::addButton_clicked);
+    connect(model, &ShortcutModel::keysNotUnique, this, &ShortcutEditorDialog::keysNotUnique);
+    connect(buttonBox, &QDialogButtonBox::accepted, this, &ShortcutEditorDialog::acceptDialog);
 
-    connect(exportButton, SIGNAL(clicked()), this, SLOT(exportButton_clicked()));
-    connect(importButton, SIGNAL(clicked()), this, SLOT(importButton_clicked()));
+    connect(exportButton, &QAbstractButton::clicked, this, &ShortcutEditorDialog::exportButton_clicked);
+    connect(importButton, &QAbstractButton::clicked, this, &ShortcutEditorDialog::importButton_clicked);
 }
 
 ShortcutEditorDialog::~ShortcutEditorDialog()

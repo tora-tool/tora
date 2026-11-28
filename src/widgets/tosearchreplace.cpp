@@ -59,20 +59,20 @@ toSearchReplace::toSearchReplace(QWidget *parent)
 
     QAction *action = new QAction(this);
     action->setShortcut(QKeySequence::HelpContents);
-    connect(action, SIGNAL(triggered()), this, SLOT(displayHelp()));
+    connect(action, &QAction::triggered, this, &toSearchReplace::displayHelp);
 
     action = new QAction(Replace);
     action->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_R);
     Replace->addAction(action);
 
-    connect(SearchNext, SIGNAL(clicked()), this, SLOT(act_searchNext()));
-    connect(SearchPrevious, SIGNAL(clicked()), this, SLOT(act_searchPrevious()));
-    connect(Replace, SIGNAL(clicked()), this, SLOT(act_replace()));
-    connect(ReplaceAll, SIGNAL(clicked()), this, SLOT(act_replaceAll()));
-    connect(SearchText, SIGNAL(editTextChanged(const QString &)), this, SLOT(act_searchChanged(const QString &)));
+    connect(SearchNext, &QAbstractButton::clicked, this, &toSearchReplace::act_searchNext);
+    connect(SearchPrevious, &QAbstractButton::clicked, this, &toSearchReplace::act_searchPrevious);
+    connect(Replace, &QAbstractButton::clicked, this, &toSearchReplace::act_replace);
+    connect(ReplaceAll, &QAbstractButton::clicked, this, &toSearchReplace::act_replaceAll);
+    connect(SearchText, &QComboBox::editTextChanged, this, &toSearchReplace::act_searchChanged);
 
-    connect(SearchText->lineEdit(), SIGNAL(returnPressed()), this, SLOT(act_searchNext()));
-    connect(ReplacementText->lineEdit(), SIGNAL(returnPressed()), this, SLOT(act_replace()));
+    connect(SearchText->lineEdit(), &QLineEdit::returnPressed, this, &toSearchReplace::act_searchNext);
+    connect(ReplacementText->lineEdit(), &QLineEdit::returnPressed, this, &toSearchReplace::act_replace);
 
     SearchText->installEventFilter(this);
     ReplacementText->installEventFilter(this);

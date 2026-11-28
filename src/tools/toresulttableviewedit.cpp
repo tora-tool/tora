@@ -91,14 +91,14 @@ void toResultTableViewEdit::query(const QString &SQL, toQueryParams const& param
     toResultModelEdit *model = editModel();
 
     connect(model,
-            SIGNAL(rowsInserted(const QModelIndex &, int, int)),
+            &QAbstractItemModel::rowsInserted,
             this,
-            SLOT(handleNewRows(const QModelIndex &, int, int)));
+            &toResultTableViewEdit::handleNewRows);
 
     connect(model,
-            SIGNAL(modelReset()),
+            &QAbstractItemModel::modelReset,
             this,
-            SLOT(revertChanges()));
+            &toResultTableViewEdit::revertChanges);
 
     verticalHeader()->setVisible(true);
 }

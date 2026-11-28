@@ -109,9 +109,9 @@ void toPlainTextView::setModel(QAbstractItemModel *model)
 {
     m_model = model;
     modelReset();
-    connect(model, SIGNAL(modelReset()), this, SLOT(modelReset()));
-    connect(model, SIGNAL(rowsInserted(const QModelIndex &, int , int)), this, SLOT(rowsInserted(const QModelIndex &, int, int)));
-    connect(model, SIGNAL(rowsRemoved(const QModelIndex &, int, int)), this, SLOT(rowsRemoved(const QModelIndex &, int, int)));
+    connect(model, &QAbstractItemModel::modelReset, this, &toPlainTextView::modelReset);
+    connect(model, &QAbstractItemModel::rowsInserted, this, &toPlainTextView::rowsInserted);
+    connect(model, &QAbstractItemModel::rowsRemoved, this, &toPlainTextView::rowsRemoved);
     setReadOnly(true);
 }
 

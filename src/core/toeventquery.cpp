@@ -121,38 +121,38 @@ void toEventQuery::start()
     Thread->Slave = Worker;
 
     // Connect to Worker's API
-    connect(Worker, SIGNAL(headers(toQColumnDescriptionList &, int)),      //  BG -> main
-            this, SLOT(slotDesc(toQColumnDescriptionList &, int)));
+    connect(Worker, &toEventQueryWorker::headers,      //  BG -> main
+            this, &toEventQuery::slotDesc);
 
-    connect(Worker, SIGNAL(data(const ValuesList &)),                      //  BG -> main
-            this, SLOT(slotData(const ValuesList &)));
+    connect(Worker, &toEventQueryWorker::data,                      //  BG -> main
+            this, &toEventQuery::slotData);
 
-    connect(Worker, SIGNAL(error(const toConnection::exception &)),        //  BG -> main
-            this, SLOT(slotError(const toConnection::exception &)));
+    connect(Worker, &toEventQueryWorker::error,        //  BG -> main
+            this, &toEventQuery::slotError);
 
-    connect(Worker, SIGNAL(workDone()),                                    //  BG -> main
-            this, SLOT(slotFinished()));
+    connect(Worker, &toEventQueryWorker::workDone,                                    //  BG -> main
+            this, &toEventQuery::slotFinished);
 
-    connect(Worker, SIGNAL(rowsProcessed(unsigned long)),                  //  BG -> main
-            this, SLOT(slotRowsProcessed(unsigned long)));
+    connect(Worker, &toEventQueryWorker::rowsProcessed,                  //  BG -> main
+            this, &toEventQuery::slotRowsProcessed);
 
-    connect(this,   SIGNAL(dataRequested()),  Worker, SLOT(slotRead()));   // main -> BG
+    connect(this,   &toEventQuery::dataRequested,  Worker, &toEventQueryWorker::slotRead);   // main -> BG
 
-    connect(this,   SIGNAL(consumed()),       Worker, SLOT(slotRead()));   // main -> BG
+    connect(this,   &toEventQuery::consumed,       Worker, &toEventQueryWorker::slotRead);   // main -> BG
 
     // Connect to QThread's API
     //  error handling
-    connect(Worker, SIGNAL(error(toConnection::exception const &))         //  BG -> main
-            , this, SLOT(slotError(toConnection::exception const &)));
+    connect(Worker, &toEventQueryWorker::error         //  BG -> main
+            , this, &toEventQuery::slotError);
     //  initization
-    connect(Thread, SIGNAL(started()),        Worker, SLOT(init()));       // main -> BG
-    connect(Worker, SIGNAL(started()),        this,   SLOT(slotStarted()));// BG   -> main
+    connect(Thread, &QThread::started,        Worker, &toEventQueryWorker::init);       // main -> BG
+    connect(Worker, &toEventQueryWorker::started,        this,   &toEventQuery::slotStarted);// BG   -> main
     //  finish
-    connect(Worker, SIGNAL(finished()),       Thread, SLOT(quit()));          // BG -> BG?? (quit event loop)
-    connect(Worker, SIGNAL(finished()),       Worker, SLOT(deleteLater()));   // BG -> BG
-    connect(Thread, SIGNAL(finished()),       Thread, SLOT(deleteLater()));   // BG -> main
-    connect(Thread, SIGNAL(destroyed()),      this,   SLOT(slotThreadEnd())); // main -> main
-    connect(this,   SIGNAL(stopRequested()),  Worker, SLOT(slotStop()));      // main -> BG
+    connect(Worker, &toEventQueryWorker::finished,       Thread, &QThread::quit);          // BG -> BG?? (quit event loop)
+    connect(Worker, &toEventQueryWorker::finished,       Worker, &QObject::deleteLater);   // BG -> BG
+    connect(Thread, &QThread::finished,       Thread, &QObject::deleteLater);   // BG -> main
+    connect(Thread, &QObject::destroyed,      this,   &toEventQuery::slotThreadEnd); // main -> main
+    connect(this,   &toEventQuery::stopRequested,  Worker, &toEventQueryWorker::slotStop);      // main -> BG
 
     TLOG(7, toDecorator, __HERE__) << "toEventQuery start" << std::endl;
     // finally start the thread

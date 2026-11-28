@@ -192,9 +192,9 @@ toPLSQL::toPLSQL(QWidget *main, toConnection &connection)
     Schema = new toResultSchema(toolbar, "PLSQLEditorSchemaCombo");
     toolbar->addWidget(Schema);
     connect(Schema,
-            SIGNAL(activated(int)),
+            &QComboBox::activated,
             this,
-            SLOT(changeSchema(int)));
+            &toPLSQL::changeSchema);
 
     toolbar->addSeparator();
 
@@ -275,9 +275,9 @@ void toPLSQL::createActions(void)
                              tr("Refresh"),
                              this);
     connect(refreshAct,
-            SIGNAL(triggered()),
+            &QAction::triggered,
             this,
-            SLOT(refresh()),
+            &toPLSQL::refresh,
             Qt::QueuedConnection);
     refreshAct->setShortcut(QKeySequence::Refresh);
 
@@ -285,24 +285,24 @@ void toPLSQL::createActions(void)
                               tr("Describe under cursor"),
                               this);
     describeAct->setShortcut(Qt::Key_F4);
-    connect(describeAct, SIGNAL(triggered()), this, SLOT(describe(void)));
+    connect(describeAct, &QAction::triggered, this, &toPLSQL::describe);
 
     newSheetAct = new QAction(toIcons::icon("toworksheet"),
                               tr("&New Sheet"),
                               this);
     connect(newSheetAct,
-            SIGNAL(triggered()),
+            &QAction::triggered,
             this,
-            SLOT(newSheet()),
+            &toPLSQL::newSheet,
             Qt::QueuedConnection);
 
     compileAct = new QAction(toIcons::icon("compile"),
                              tr("&Compile"),
                              this);
     connect(compileAct,
-            SIGNAL(triggered()),
+            &QAction::triggered,
             this,
-            SLOT(compile()),
+            &toPLSQL::compile,
             Qt::QueuedConnection);
     compileAct->setShortcut(Qt::Key_F9);
 
@@ -310,9 +310,9 @@ void toPLSQL::createActions(void)
                                  tr("&Compile with Warnings"),
                                  this);
     connect(compileWarnAct,
-            SIGNAL(triggered()),
+            &QAction::triggered,
             this,
-            SLOT(compileWarn()),
+            &toPLSQL::compileWarn,
             Qt::QueuedConnection);
 
     closeAct = new QAction(toIcons::icon("close"),
@@ -327,18 +327,18 @@ void toPLSQL::createActions(void)
     closeAllAct = new QAction(tr("Close All"),
                               this);
     connect(closeAllAct,
-            SIGNAL(triggered()),
+            &QAction::triggered,
             this,
-            SLOT(closeAllEditor()),
+            &toPLSQL::closeAllEditor,
             Qt::QueuedConnection);
 
     nextErrorAct = new QAction(toIcons::icon("nextbug"),
                                tr("Next &Error"),
                                this);
     connect(nextErrorAct,
-            SIGNAL(triggered()),
+            &QAction::triggered,
             this,
-            SLOT(nextError()),
+            &toPLSQL::nextError,
             Qt::QueuedConnection);
     nextErrorAct->setShortcut(Qt::CTRL | Qt::Key_N);
 
@@ -346,9 +346,9 @@ void toPLSQL::createActions(void)
                                    tr("Pre&vious Error"),
                                    this);
     connect(previousErrorAct,
-            SIGNAL(triggered()),
+            &QAction::triggered,
             this,
-            SLOT(prevError()),
+            &toPLSQL::prevError,
             Qt::QueuedConnection);
     previousErrorAct->setShortcut(Qt::CTRL | Qt::Key_P);
 
@@ -357,9 +357,9 @@ void toPLSQL::createActions(void)
                                tr("&Check Code"),
                                this);
     connect(checkCodeAct,
-            SIGNAL(triggered()),
+            &QAction::triggered,
             this,
-            SLOT(checkCode()),
+            &toPLSQL::checkCode,
             Qt::QueuedConnection);
     checkCodeAct->setShortcut(Qt::CTRL | Qt::Key_G); // TODO: change shortcut to something meaningful :)
 }

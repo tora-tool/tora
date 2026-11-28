@@ -76,10 +76,10 @@ CanvasEdge::CanvasEdge(DotGraphView* view, GraphEdge* e,
   /// connect(removeEdgeAction,SIGNAL(triggered(bool)),this,SLOT(slotRemoveEdge()));
   
   
-  connect(e,SIGNAL(changed()),this,SLOT(modelChanged()));
-  connect(this, SIGNAL(selected(CanvasEdge*, Qt::KeyboardModifiers)), view, SLOT(slotEdgeSelected(CanvasEdge*, Qt::KeyboardModifiers)));
+  connect(e,&GraphElement::changed,this,&CanvasEdge::modelChanged);
+  connect(this, &CanvasEdge::selected, view, &DotGraphView::slotEdgeSelected);
   
-  connect(this, SIGNAL(edgeContextMenuEvent(const QString&, const QPoint&)), view, SLOT(slotContextMenuEvent(const QString&, const QPoint&)));
+  connect(this, &CanvasEdge::edgeContextMenuEvent, view, &DotGraphView::slotContextMenuEvent);
 
   ///kDebug() << "connect slotElementHoverEnter";
 

@@ -115,7 +115,7 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
     if (connection().providerIs("Oracle"))
     {
         Toggle->setIcon(toIcons::icon("scansource"));
-        connect(Toggle, SIGNAL(toggled(bool)), this, SLOT(showHidden(bool)));
+        connect(Toggle, &QAbstractButton::toggled, this, &toResultParam::showHidden);
         Toggle->setToolTip(
             tr("Display hidden parameters. This will only work if you are "
                "logged in as the sys user."));
@@ -127,7 +127,7 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
         iconset.addPixmap(toIcons::pixmap("tocurrent", 48), QIcon::Normal, QIcon::Off);
         iconset.addPixmap(toIcons::pixmap("database", 48), QIcon::Normal, QIcon::On);
         Toggle->setIcon(iconset);
-        connect(Toggle, SIGNAL(toggled(bool)), this, SLOT(showGlobal(bool)));
+        connect(Toggle, &QAbstractButton::toggled, this, &toResultParam::showGlobal);
         Toggle->setToolTip(
             tr("Switch between global and session variables to show."));
     }
@@ -138,7 +138,7 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
     toolbar->addAction(toIcons::icon("filesave"),
                        tr("Generate configuration file"),
                        this,
-                       SLOT(generateFile()));
+                       &toResultParam::generateFile);
 
     toolbar->addSeparator();
 
@@ -147,19 +147,19 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
         toolbar->addAction(toIcons::icon("database"),
                            tr("Apply changes to system"),
                            this,
-                           SLOT(applySystem()));
+                           &toResultParam::applySystem);
 
         toolbar->addAction(toIcons::icon("tocurrent"),
                            tr("Apply changes to session"),
                            this,
-                           SLOT(applySession()));
+                           &toResultParam::applySession);
     }
     else
     {
         toolbar->addAction(toIcons::icon("commit"),
                            tr("Apply changes"),
                            this,
-                           SLOT(applyChanges()));
+                           &toResultParam::applyChanges);
     }
 
     if (connection().providerIs("Oracle"))
@@ -169,7 +169,7 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
         toolbar->addAction(toIcons::icon("trash"),
                            tr("Drop current changes"),
                            this,
-                           SLOT(dropChanges()));
+                           &toResultParam::dropChanges);
     }
 
     toolbar->addWidget(new Utils::toSpacer());
@@ -291,8 +291,8 @@ void toResultParam::generateFile(void)
             str += item->text(0) + " = '" + item->text(1) + "'\n";
         }
     }
-    connect(new toMemoEditor(this, str, 0, 0), SIGNAL(changeData(int, int, const QString &)),
-            this, SLOT(changedData(int, int, const QString &)));
+    connect(new toMemoEditor(this, str, 0, 0), &toMemoEditor::changeData,
+            this, &toResultParam::changedData);
 }
 
 void toResultParam::applySession(void)

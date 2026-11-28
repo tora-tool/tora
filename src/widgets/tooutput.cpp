@@ -71,7 +71,7 @@ toOutputWidget::toOutputWidget(QWidget *parent)
                              tr("Poll for output now"),
                              this);
     refreshAct->setShortcut(QKeySequence::Refresh);
-    connect(refreshAct, SIGNAL(triggered()), this, SLOT(refresh(void)));
+    connect(refreshAct, &QAction::triggered, this, &toOutputWidget::refresh);
     Toolbar->addAction(refreshAct);
 
     Toolbar->addSeparator();
@@ -80,7 +80,7 @@ toOutputWidget::toOutputWidget(QWidget *parent)
                            tr("Clear output"),
                            this);
     clearAct->setShortcut(Qt::CTRL | Qt::Key_Backspace);
-    connect(clearAct, SIGNAL(triggered()), this, SLOT(clear(void)));
+    connect(clearAct, &QAction::triggered, this, &toOutputWidget::clear);
     Toolbar->addAction(clearAct);
 
     Toolbar->addSeparator();
@@ -89,7 +89,7 @@ toOutputWidget::toOutputWidget(QWidget *parent)
 
     Refresh = new toRefreshCombo(Toolbar, toConfigurationNewSingle::Instance().option(Global::OutputPollingInterval).toString());
     Toolbar->addWidget(Refresh);
-    connect(Refresh->timer(), SIGNAL(timeout(void)), this, SLOT(refresh(void)));
+    connect(Refresh->timer(), &QTimer::timeout, this, &toOutputWidget::refresh);
 
     Toolbar->addWidget(new Utils::toSpacer());
 

@@ -133,8 +133,8 @@ DotGraphView::DotGraphView(QActionGroup* actions, QWidget* parent) :
   
   connect(m_birdEyeView, SIGNAL(zoomRectMovedTo(QPointF)),
           this, SLOT(zoomRectMovedTo(QPointF)));
-  connect(m_birdEyeView, SIGNAL(zoomRectMoveFinished()),
-          this, SLOT(zoomRectMoveFinished()));
+  connect(m_birdEyeView, &PannerView::zoomRectMoveFinished,
+          this, &DotGraphView::zoomRectMoveFinished);
 
   setWhatsThis(  
     "<h1>GraphViz dot format graph visualization</h1>"
@@ -171,9 +171,9 @@ DotGraphView::DotGraphView(QActionGroup* actions, QWidget* parent) :
   setDragMode(NoDrag);
   setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing | QPainter::SmoothPixmapTransform);
 
-  connect(this, SIGNAL(removeEdge(const QString&)), m_graph, SLOT(removeEdge(const QString&)));
-  connect(this, SIGNAL(removeNodeNamed(const QString&)), m_graph, SLOT(removeNodeNamed(const QString&)));
-  connect(this, SIGNAL(removeElement(const QString&)), m_graph, SLOT(removeElement(const QString&)));
+  connect(this, &DotGraphView::removeEdge, m_graph, &DotGraph::removeEdge);
+  connect(this, &DotGraphView::removeNodeNamed, m_graph, &DotGraph::removeNodeNamed);
+  connect(this, &DotGraphView::removeElement, m_graph, &DotGraph::removeElement);
 #ifdef GV_LIB
   connect(&m_loadThread, SIGNAL(finished()), this, SLOT(slotAGraphReadFinished()));
   connect(&m_layoutThread, SIGNAL(finished()), this, SLOT(slotAGraphLayoutFinished()));
@@ -226,8 +226,8 @@ DotGraphView::DotGraphView(QWidget* parent) :
 
   connect(m_birdEyeView, SIGNAL(zoomRectMovedTo(QPointF)),
           this, SLOT(zoomRectMovedTo(QPointF)));
-  connect(m_birdEyeView, SIGNAL(zoomRectMoveFinished()),
-          this, SLOT(zoomRectMoveFinished()));
+  connect(m_birdEyeView, &PannerView::zoomRectMoveFinished,
+          this, &DotGraphView::zoomRectMoveFinished);
 
   setWhatsThis(
     "<h1>GraphViz dot format graph visualization</h1>"
@@ -264,9 +264,9 @@ DotGraphView::DotGraphView(QWidget* parent) :
   setDragMode(NoDrag);
   setRenderHint(QPainter::Antialiasing);
 
-  connect(this, SIGNAL(removeEdge(const QString&)), m_graph, SLOT(removeEdge(const QString&)));
-  connect(this, SIGNAL(removeNodeNamed(const QString&)), m_graph, SLOT(removeNodeNamed(const QString&)));
-  connect(this, SIGNAL(removeElement(const QString&)), m_graph, SLOT(removeElement(const QString&)));
+  connect(this, &DotGraphView::removeEdge, m_graph, &DotGraph::removeEdge);
+  connect(this, &DotGraphView::removeNodeNamed, m_graph, &DotGraph::removeNodeNamed);
+  connect(this, &DotGraphView::removeElement, m_graph, &DotGraph::removeElement);
 #ifdef GV_LIB
   connect(&m_loadThread, SIGNAL(finished()), this, SLOT(slotAGraphReadFinished()));
   connect(&m_layoutThread, SIGNAL(finished()), this, SLOT(slotAGraphLayoutFinished()));
@@ -308,9 +308,9 @@ bool DotGraphView::initEmpty()
   if (m_graph != 0)
     delete m_graph;
   m_graph = new DotGraph();
-  connect(m_graph,SIGNAL(readyToDisplay()),this,SLOT(displayGraph()));
-  connect(this, SIGNAL(removeEdge(const QString&)), m_graph, SLOT(removeEdge(const QString&)));
-  connect(this, SIGNAL(removeNodeNamed(const QString&)), m_graph, SLOT(removeNodeNamed(const QString&)));
+  connect(m_graph,&DotGraph::readyToDisplay,this,&DotGraphView::displayGraph);
+  connect(this, &DotGraphView::removeEdge, m_graph, &DotGraph::removeEdge);
+  connect(this, &DotGraphView::removeNodeNamed, m_graph, &DotGraph::removeNodeNamed);
 //   connect(this, SIGNAL(removeElement(const QString&)), m_graph, SLOT(removeElement(const QString&)));
 
   if (m_readWrite)
@@ -353,10 +353,10 @@ bool DotGraphView::loadDot(const QString& dotFileName)
   if (m_graph != 0)
     delete m_graph;
   m_graph = new DotGraph(layoutCommand,dotFileName);
-  connect(m_graph,SIGNAL(readyToDisplay()),this,SLOT(displayGraph()));
-  connect(this, SIGNAL(removeEdge(const QString&)), m_graph, SLOT(removeEdge(const QString&)));
-  connect(this, SIGNAL(removeNodeNamed(const QString&)), m_graph, SLOT(removeNodeNamed(const QString&)));
-  connect(this, SIGNAL(removeElement(const QString&)), m_graph, SLOT(removeElement(const QString&)));
+  connect(m_graph,&DotGraph::readyToDisplay,this,&DotGraphView::displayGraph);
+  connect(this, &DotGraphView::removeEdge, m_graph, &DotGraph::removeEdge);
+  connect(this, &DotGraphView::removeNodeNamed, m_graph, &DotGraph::removeNodeNamed);
+  connect(this, &DotGraphView::removeElement, m_graph, &DotGraph::removeElement);
 
   if (m_readWrite)
   {
@@ -412,10 +412,10 @@ bool DotGraphView::loadXDotText(const QString& text)
   if (m_graph != 0)
     delete m_graph;
   m_graph = new DotGraph(layoutCommand,"???");
-  connect(m_graph,SIGNAL(readyToDisplay()),this,SLOT(displayGraph()));
-  connect(this, SIGNAL(removeEdge(const QString&)), m_graph, SLOT(removeEdge(const QString&)));
-  connect(this, SIGNAL(removeNodeNamed(const QString&)), m_graph, SLOT(removeNodeNamed(const QString&)));
-  connect(this, SIGNAL(removeElement(const QString&)), m_graph, SLOT(removeElement(const QString&)));
+  connect(m_graph,&DotGraph::readyToDisplay,this,&DotGraphView::displayGraph);
+  connect(this, &DotGraphView::removeEdge, m_graph, &DotGraph::removeEdge);
+  connect(this, &DotGraphView::removeNodeNamed, m_graph, &DotGraph::removeNodeNamed);
+  connect(this, &DotGraphView::removeElement, m_graph, &DotGraph::removeElement);
 
   if (m_readWrite)
   {
@@ -1535,8 +1535,8 @@ void DotGraphView::setupPopup()
   ///QAction* rlc = layoutPopup->addAction("Reset layout command to default"), this, SLOT(slotLayoutReset()));
   ///rlc->setWhatsThis("Resets the layout command to use to the default depending on the graph type (directed or not).");
   
-  m_popup->addAction(QIcon("zoom-in"), "Zoom In", this, SLOT(zoomIn()));
-  m_popup->addAction(QIcon("zoom-out"), "Zoom Out", this, SLOT(zoomOut()));
+  m_popup->addAction(QIcon("zoom-in"), "Zoom In", this, &DotGraphView::zoomIn);
+  m_popup->addAction(QIcon("zoom-out"), "Zoom Out", this, &DotGraphView::zoomOut);
                         
   ///m_popup->insertSeparator();
   
@@ -1552,7 +1552,7 @@ void DotGraphView::setupPopup()
   QAction* exportToImageAction = new QAction("Export As Image",this);
   exportToImageAction->setWhatsThis("Export the graph to an image file (currently PNG only.)");
   ///actionCollection()->addAction("export_image", exportToImageAction);
-  connect(exportToImageAction,SIGNAL(triggered(bool)), this, SLOT(slotExportImage()));
+  connect(exportToImageAction,&QAction::triggered, this, &DotGraphView::slotExportImage);
   
   ///file_exportMenu->addAction(exportToImageAction);
   m_popup->addAction(exportToImageAction);

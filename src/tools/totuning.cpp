@@ -699,7 +699,7 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
                      toIcons::icon("refresh"),
                      tr("Refresh"),
                      this,
-                     SLOT(refresh()));
+                     &toTuning::refresh);
     refreshAct->setShortcut(QKeySequence::Refresh);
 
     toolbar->addSeparator();
@@ -707,7 +707,7 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
     toolbar->addWidget(new QLabel(tr("Refresh") + " ", toolbar));
 
     Refresh = new toRefreshCombo(toolbar);
-    connect(Refresh->timer(), SIGNAL(timeout(void)), this, SLOT(refresh(void)));
+    connect(Refresh->timer(), &QTimer::timeout, this, &toTuning::refresh);
     toolbar->addWidget(Refresh);
 
     // used in pulldown menu
@@ -722,11 +722,11 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
     tabMenu->setTitle(tr("Enable and disable tuning tabs"));
     toolbar->addAction(tabMenu->menuAction());
 
-    connect(tabMenu, SIGNAL(aboutToShow()), this, SLOT(showTabMenu()));
+    connect(tabMenu, &QMenu::aboutToShow, this, &toTuning::showTabMenu);
     connect(tabMenu,
-            SIGNAL(triggered(QAction *)),
+            &QMenu::triggered,
             this,
-            SLOT(enableTabMenu(QAction *)));
+            &toTuning::enableTabMenu);
 
     QLabel *stretch = new QLabel(toolbar);
     toolbar->addWidget(stretch);
@@ -791,7 +791,7 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
 
     LastTab = NULL;
 
-    connect(Tabs, SIGNAL(currentChanged(int)), this, SLOT(changeTab(int)));
+    connect(Tabs, &QTabWidget::currentChanged, this, &toTuning::changeTab);
     ToolMenu = NULL;
 
     if (!toConfigurationNewSingle::Instance().option(Tuning::OverviewBool).toBool())

@@ -87,8 +87,8 @@ void toTableSelect::setup()
     Schema->refresh();
     if (!SelectedTable.isNull())
         setTable(SelectedTable);
-    connect(Schema, SIGNAL(activated(int)), this, SLOT(changeSchema()));
-    connect(Table, SIGNAL(activated(int)), this, SLOT(changeTable()));
+    connect(Schema, &QComboBox::activated, this, &toTableSelect::changeSchema);
+    connect(Table, &QComboBox::activated, this, &toTableSelect::changeTable);
 }
 
 toTableSelect::toTableSelect(QWidget *parent, const char *name)
@@ -97,7 +97,7 @@ toTableSelect::toTableSelect(QWidget *parent, const char *name)
     , Table(NULL)
 {
     setObjectName(name);
-    QTimer::singleShot(0, this, SLOT(setup()));
+    QTimer::singleShot(0, this, &toTableSelect::setup);
 }
 
 void toTableSelect::setTable(const QString &table)

@@ -59,7 +59,7 @@ void toResultPie::query(const QString &sql, const toQueryParams &param)
     {
         Query = new toEventQuery(this, connection(), sql, param, toEventQuery::READ_ALL);
         connect(Query, &toEventQuery::dataAvailable, this, &toResultPie::receiveData);
-        connect(Query, SIGNAL(done(toEventQuery*, unsigned long)), this, SLOT(queryDone()));
+        connect(Query, &toEventQuery::done, this, &toResultPie::queryDone);
         Query->start();
     }
     TOCATCH

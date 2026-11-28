@@ -71,8 +71,8 @@ toDatabaseSetting::toDatabaseSetting(QWidget *parent, const char *name, toWFlags
         setObjectName(name);
     setupUi(this);
 
-    connect(IndicateEmptyBool, SIGNAL(clicked(bool)),
-            IndicateEmptyColor, SLOT(setEnabled(bool)));
+    connect(IndicateEmptyBool, &QAbstractButton::clicked,
+            IndicateEmptyColor, &QWidget::setEnabled);
 
     toSettingTab::loadSettings(this);
 

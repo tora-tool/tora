@@ -134,8 +134,8 @@ toLineChart::toLineChart(QWidget *parent, const char *name, toWFlags f)
     Horizontal->hide();
     Vertical = new QScrollBar(Qt::Vertical, this);
     Vertical->hide();
-    connect(Vertical, SIGNAL(valueChanged(int)), this, SLOT(verticalChange(int)));
-    connect(Horizontal, SIGNAL(valueChanged(int)), this, SLOT(horizontalChange(int)));
+    connect(Vertical, &QAbstractSlider::valueChanged, this, &toLineChart::verticalChange);
+    connect(Horizontal, &QAbstractSlider::valueChanged, this, &toLineChart::horizontalChange);
 }
 
 void toLineChart::addValues(std::list<double> &value, const QString &xValue)
@@ -399,11 +399,11 @@ void toLineChart::paintAxis(QPainter *p, QRect &rect)
                                         rect.bottom() - 1,
                                         rect.width() - 3,
                                         Horizontal->sizeHint().height());
-                disconnect(Horizontal, SIGNAL(valueChanged(int)), this, SLOT(horizontalChange(int)));
+                disconnect(Horizontal, &QAbstractSlider::valueChanged, this, &toLineChart::horizontalChange);
                 Horizontal->setMinimum(0);
                 Horizontal->setMaximum(count - UseSamples);
                 Horizontal->setValue(count - UseSamples - SkipSamples);
-                connect(Horizontal, SIGNAL(valueChanged(int)), this, SLOT(horizontalChange(int)));
+                connect(Horizontal, &QAbstractSlider::valueChanged, this, &toLineChart::horizontalChange);
 //                 Horizontal->setSteps(1, UseSamples); - qt4 no equivalent found
                 Horizontal->show();
             }
@@ -417,13 +417,13 @@ void toLineChart::paintAxis(QPainter *p, QRect &rect)
                                       rect.top() + 2,
                                       Vertical->sizeHint().width(),
                                       rect.height() - 3);
-                disconnect(Vertical, SIGNAL(valueChanged(int)), this, SLOT(verticalChange(int)));
+                disconnect(Vertical, &QAbstractSlider::valueChanged, this, &toLineChart::verticalChange);
                 Vertical->setMinimum(0);
                 Vertical->setMaximum(part - 100);
 
                 Vertical->setValue(int(100 * (MaxValue - zMaxValue) / (zMaxValue - zMinValue)));
 
-                connect(Vertical, SIGNAL(valueChanged(int)), this, SLOT(verticalChange(int)));
+                connect(Vertical, &QAbstractSlider::valueChanged, this, &toLineChart::verticalChange);
 //                 Vertical->setSteps(10, 100);
                 Vertical->show();
             }
@@ -662,11 +662,11 @@ void toLineChart::mousePressEvent(QMouseEvent *e)
 
 #pragma message WARN("TODO/FIXME: deprecated!")
 //                Menu->addAction(tr("&Chart Manager..."), this, SLOT(chartSetup()));
-                Menu->addAction(tr("&Properties..."), this, SLOT(setup()));
+                Menu->addAction(tr("&Properties..."), this, &toLineChart::setup);
 
                 Menu->addSeparator();
 
-                Menu->addAction(tr("Clear Chart"), this, SLOT(clear()));
+                Menu->addAction(tr("Clear Chart"), this, &toLineChart::clear);
                 addMenues(Menu);
             }
             Menu->popup(e->globalPosition().toPoint());
@@ -855,8 +855,8 @@ toLineChart::toLineChart (toLineChart *chart, QWidget *parent, const char *name,
     Horizontal->hide();
     Vertical = new QScrollBar(Qt::Vertical, this);
     Vertical->hide();
-    connect(Vertical, SIGNAL(valueChanged(int)), this, SLOT(verticalChange(int)));
-    connect(Horizontal, SIGNAL(valueChanged(int)), this, SLOT(horizontalChange(int)));
+    connect(Vertical, &QAbstractSlider::valueChanged, this, &toLineChart::verticalChange);
+    connect(Horizontal, &QAbstractSlider::valueChanged, this, &toLineChart::horizontalChange);
 
     // Use list font
     QString str(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::ListTextFont).toString());

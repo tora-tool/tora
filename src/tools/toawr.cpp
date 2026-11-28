@@ -276,10 +276,10 @@ toAWR::toAWR(/*toTool *tool,*/ QWidget *parent, toConnection &_connection)
     enddate = new QDateTimeEdit(QDate::currentDate());
     enddate->setCalendarPopup(true);
 
-    connect(dbid, SIGNAL(activated(int)), this, SLOT(instanceChanged(int)));
-    connect(dbid, SIGNAL(done()), this, SLOT(instanceRead()));
-    connect(startdate, SIGNAL(dateChanged(QDate)), this, SLOT(startDateChanged(QDate)));
-    connect(enddate, SIGNAL(dateChanged(QDate)), this, SLOT(endDateChanged(QDate)));
+    connect(dbid, &QComboBox::activated, this, &toAWR::instanceChanged);
+    connect(dbid, &toResultCombo::done, this, &toAWR::instanceRead);
+    connect(startdate, &QDateTimeEdit::dateChanged, this, &toAWR::startDateChanged);
+    connect(enddate, &QDateTimeEdit::dateChanged, this, &toAWR::endDateChanged);
 
     dbid->setToolTip(tr("Database instance"));
     toolbar->addWidget(dbid);
@@ -301,7 +301,7 @@ toAWR::toAWR(/*toTool *tool,*/ QWidget *parent, toConnection &_connection)
     toolbar->addAction(toIcons::icon("execute"),
                        tr("Generate report"),
                        this,
-                       SLOT(execute()));
+                       &toAWR::execute);
     toolbar->addWidget(new Utils::toSpacer());
 
     QAction *executeAct = new QAction(toIcons::icon("execute"), tr("Execute_ current statement"), this);

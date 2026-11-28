@@ -326,7 +326,7 @@ toBackup::toBackup(toTool* tool, QWidget *main, toConnection &connection)
     updateAct = new QAction(toIcons::icon("refresh"),
                             tr("Update"), this);
     updateAct->setShortcut(QKeySequence::Refresh);
-    connect(updateAct, SIGNAL(triggered()), this, SLOT(refresh(void)));
+    connect(updateAct, &QAction::triggered, this, &toBackup::refresh);
     toolbar->addAction(updateAct);
 
     toolbar->addWidget(new Utils::toSpacer());
@@ -384,12 +384,12 @@ toBackup::toBackup(toTool* tool, QWidget *main, toConnection &connection)
     //         this, SLOT(windowActivated(QMdiSubWindow *)));
 
     refresh();
-    QTimer::singleShot(0, this, SLOT(slotCorruptedBlocksCount()));
-    QTimer::singleShot(0, this, SLOT(slotUpdateLabel()));
+    QTimer::singleShot(0, this, &toBackup::slotCorruptedBlocksCount);
+    QTimer::singleShot(0, this, &toBackup::slotUpdateLabel);
 
     connect(this, SIGNAL(connectionChange()), this, SLOT(slotCorruptedBlocksCount()));
     connect(this, SIGNAL(connectionChange()), this, SLOT(slotUpdateLabel()));
-    connect(Tabs, SIGNAL(currentChanged(int)), this, SLOT(refresh()));
+    connect(Tabs, &QTabWidget::currentChanged, this, &toBackup::refresh);
 
     setFocusProxy(Tabs);
 }

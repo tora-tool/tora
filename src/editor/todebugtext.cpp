@@ -44,7 +44,7 @@ toDebugText::toDebugText(QWidget *parent, const char *name)
     , m_staticHandle(QsciScintilla::markerDefine(QsciScintilla::Background))
     , m_staticMarginHandle(QsciScintilla::markerDefine(QsciScintilla::Circle))
 {
-    connect(this, SIGNAL(cursorPositionChanged(int, int)), this, SLOT(setStatusMessage(void )));
+    connect(this, &QsciScintilla::cursorPositionChanged, this, &toDebugText::setStatusMessage);
 }
 
 toDebugText::~toDebugText()
@@ -143,7 +143,7 @@ void toDebugText::setStatusMessage(void)
         m_message.text = err.value();
 
     // Call Utils::statusMessage asynchronously (see QSciMessage)
-    QTimer::singleShot(0, &m_message, SLOT(notify()));
+    QTimer::singleShot(0, &m_message, &QSciMessage::notify);
 }
 
 void toDebugText::setCurrentDebugLine(int current)

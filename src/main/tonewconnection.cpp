@@ -120,14 +120,14 @@ toNewConnection::toNewConnection(QWidget* parent, toWFlags fl)
                           toIcons::icon("trash"),
                           tr("&Delete"));
     connect(delact,
-            SIGNAL(triggered()),
+            &QAction::triggered,
             this,
-            SLOT(historyDelete()));
+            &toNewConnection::historyDelete);
 
     connect(Previous,
-            SIGNAL(customContextMenuRequested(const QPoint &)),
+            &QWidget::customContextMenuRequested,
             this,
-            SLOT(previousMenu(const QPoint &)));
+            &toNewConnection::previousMenu);
 
     Settings.beginGroup("connections");
     readSettings();
@@ -137,36 +137,36 @@ toNewConnection::toNewConnection(QWidget* parent, toWFlags fl)
     Previous->verticalHeader()->setVisible(false);
 
     connect(Previous->selectionModel(),
-            SIGNAL(currentRowChanged(const QModelIndex &, const QModelIndex &)),
+            &QItemSelectionModel::currentRowChanged,
             this,
-            SLOT(previousCellChanged(const QModelIndex &)));
+            &toNewConnection::previousCellChanged);
 
     connect(Provider,
-            SIGNAL(currentIndexChanged(int)),
+            &QComboBox::currentIndexChanged,
             this,
-            SLOT(changeProvider(int)));
+            &toNewConnection::changeProvider);
 
     connect(Previous,
-            SIGNAL(doubleClicked(const QModelIndex &)),
+            &QAbstractItemView::doubleClicked,
             this,
-            SLOT(accept()));
+            &QDialog::accept);
 
     connect(Host,
-            SIGNAL(editTextChanged(QString)),
+            &QComboBox::editTextChanged,
             this,
-            SLOT(changeHost()));
+            &toNewConnection::changeHost);
 
-    connect(ImportButton, SIGNAL(clicked()),
-            this, SLOT(importButton_clicked()));
+    connect(ImportButton, &QAbstractButton::clicked,
+            this, &toNewConnection::importButton_clicked);
 
-    connect(searchEdit, SIGNAL(textEdited(const QString &)),
-            this, SLOT(searchEdit_textEdited(const QString &)));
+    connect(searchEdit, &QLineEdit::textEdited,
+            this, &toNewConnection::searchEdit_textEdited);
 
-    connect(testConnectionButton, SIGNAL(clicked()),
-            this, SLOT(testConnectionButton_clicked()));
+    connect(testConnectionButton, &QAbstractButton::clicked,
+            this, &toNewConnection::testConnectionButton_clicked);
 
-    connect(saveConnectionButton, SIGNAL(clicked()),
-            this, SLOT(saveConnectionButton_clicked()));
+    connect(saveConnectionButton, &QAbstractButton::clicked,
+            this, &toNewConnection::saveConnectionButton_clicked);
 
     // must make sure this gets called manually.
     changeProvider(Provider->currentIndex());

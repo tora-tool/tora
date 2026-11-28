@@ -98,7 +98,7 @@ toTuningFileIO::toTuningFileIO(QWidget *parent)
             combo->addItem(tr("Tablespace timing"));
         }
         vbox->addWidget(combo);
-        connect(combo, SIGNAL(activated(int)), this, SLOT(changeCharts(int)));
+        connect(combo, &QComboBox::activated, this, &toTuningFileIO::changeCharts);
 
         FileReads       = new QWidget(Box);
         FileTime        = new QWidget(Box);

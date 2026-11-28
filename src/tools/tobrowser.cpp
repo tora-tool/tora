@@ -875,7 +875,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
                              tr("Update from DB"),
                              this);
     refreshAct->setShortcut(QKeySequence::Refresh);
-    connect(refreshAct, SIGNAL(triggered()), this, SLOT(refresh(void)));
+    connect(refreshAct, &QAction::triggered, this, &toBrowser::refresh);
     toolbar->addAction(refreshAct);
 
     toolbar->addSeparator();
@@ -885,14 +885,14 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     FilterButton->setChecked(!Filter->isEmpty());
     FilterButton->setIcon(toIcons::icon("filter"));
     FilterButton->setToolTip(tr("Define the object filter"));
-    connect(FilterButton, SIGNAL(triggered(bool)), this, SLOT(defineFilter()));
+    connect(FilterButton, &QAction::triggered, this, &toBrowser::defineFilter);
     FilterButton->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_G);
     toolbar->addAction(FilterButton);
 
     clearFilterAct = new QAction(toIcons::icon("nofilter"),
                                  tr("Remove any object filter"),
                                  this);
-    connect(clearFilterAct, SIGNAL(triggered()), this, SLOT(clearFilter(void)));
+    connect(clearFilterAct, &QAction::triggered, this, &toBrowser::clearFilter);
     clearFilterAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_H);
     toolbar->addAction(clearFilterAct);
 
@@ -903,8 +903,8 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
                                       QSizePolicy::Minimum));
 
     Schema = new toResultSchema(toolbar);
-    connect(Schema, SIGNAL(activated(int)),
-            this, SLOT(changeSchema(int)));
+    connect(Schema, &QComboBox::activated,
+            this, &toBrowser::changeSchema);
     toolbar->addWidget(Schema);
 
     toolbar->addWidget(new QLabel(toolbar));
@@ -990,8 +990,8 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
 
     connect(tableView, SIGNAL(selectionChanged()), this, SLOT(changeItem()));
     //connect(tableView, SIGNAL(displayMenu(QMenu *)), this, SLOT(displayTableMenu(QMenu *)));
-    connect(tableBrowserWidget, SIGNAL(selected(const QString&)), this, SLOT(slotSelected(const QString&)));
-    connect(this,      SIGNAL(filterChanged(toViewFilter*)), tableView, SLOT(setFilter(toViewFilter*)));
+    connect(tableBrowserWidget, &toBrowserBaseWidget::selected, this, &toBrowser::slotSelected);
+    connect(this,      &toBrowser::filterChanged, tableView, &toResultTableView::setFilter);
 
     m_objectsMap[tableSplitter] = tableView;
     m_browsersMap[tableSplitter] = tableBrowserWidget;
@@ -1007,7 +1007,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     connect(viewView, SIGNAL(selectionChanged()), this, SLOT(changeItem()));
     // connect context menu for views
     connect(viewView, SIGNAL(displayMenu(QMenu *)), this, SLOT(displayViewMenu(QMenu *)));
-    connect(this,     SIGNAL(filterChanged(toViewFilter*)), viewView, SLOT(setFilter(toViewFilter*)));
+    connect(this,     &toBrowser::filterChanged, viewView, &toResultTableView::setFilter);
 
     viewSplitter->setStretchFactor(viewSplitter->indexOf(viewView), 0);
 
@@ -1061,7 +1061,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     indexView->setSQL(SQLListIndex);
     connect(indexView, SIGNAL(selectionChanged()),   this, SLOT(changeItem()));
     //connect(indexView, SIGNAL(displayMenu(QMenu *)), this, SLOT(displayIndexMenu(QMenu *)));
-    connect(this,      SIGNAL(filterChanged(toViewFilter*)), indexView, SLOT(setFilter(toViewFilter*)));
+    connect(this,      &toBrowser::filterChanged, indexView, &toResultTableView::setFilter);
 
     indexWidget->resize(FIRST_WIDTH, indexView->height());
     indexSplitter->setStretchFactor(indexSplitter->indexOf(indexWidget), 0);
@@ -1081,7 +1081,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     sequenceView->setSQL(SQLListSequence);
     sequenceView->resize(FIRST_WIDTH, sequenceView->height());
     connect(sequenceView, SIGNAL(selectionChanged()), this, SLOT(changeItem()));
-    connect(this,         SIGNAL(filterChanged(toViewFilter*)), sequenceView, SLOT(setFilter(toViewFilter*)));
+    connect(this,         &toBrowser::filterChanged, sequenceView, &toResultTableView::setFilter);
 
     sequenceSplitter->setStretchFactor(sequenceSplitter->indexOf(sequenceView), 0);
 
@@ -1101,7 +1101,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     synonymView->setSQL(SQLListSynonym);
     synonymView->resize(FIRST_WIDTH, synonymView->height());
     connect(synonymView, SIGNAL(selectionChanged()), this, SLOT(changeItem()));
-    connect(this,        SIGNAL(filterChanged(toViewFilter*)), synonymView, SLOT(setFilter(toViewFilter*)));
+    connect(this,        &toBrowser::filterChanged, synonymView, &toResultTableView::setFilter);
 
     synonymSplitter->setStretchFactor(synonymSplitter->indexOf(synonymView), 0);
 
@@ -1120,7 +1120,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
 //     codeView->setSQL(SQLListSQL);
     codeView->resize(FIRST_WIDTH * 2, codeView->height());
     connect(codeView, SIGNAL(clicked(const QModelIndex &)),  this, SLOT(changeItem(const QModelIndex &)));
-    connect(this, SIGNAL(filterChanged(toViewFilter*)), codeView, SLOT(setFilter(toViewFilter*)));
+    connect(this, &toBrowser::filterChanged, codeView, &toBrowserSchemaCodeBrowser::setFilter);
 
     codeSplitter->setStretchFactor(codeSplitter->indexOf(codeView), 0);
 
@@ -1140,7 +1140,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     triggerView->setSQL(SQLListTrigger);
     triggerView->resize(FIRST_WIDTH, triggerView->height());
     connect(triggerView, SIGNAL(selectionChanged()), this, SLOT(changeItem()));
-    connect(this, SIGNAL(filterChanged(toViewFilter*)), triggerView, SLOT(setFilter(toViewFilter*)));
+    connect(this, &toBrowser::filterChanged, triggerView, &toResultTableView::setFilter);
 
     triggerSplitter->setStretchFactor(triggerSplitter->indexOf(triggerView), 0);
 
@@ -1169,7 +1169,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
 
     testDBLinkAct = new QAction(toIcons::icon("modconstraint"),
                                 tr("Test DBLink"), this);
-    connect(testDBLinkAct, SIGNAL(triggered()), dblinkBrowserWidget, SLOT(testDBLink()));
+    connect(testDBLinkAct, &QAction::triggered, dblinkBrowserWidget, &toBrowserDBLinksWidget::testDBLink);
     dblinkToolbar->addAction(testDBLinkAct);
 
     dblinkLayout->addWidget(dblinkView);
@@ -1179,7 +1179,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
 
     connect(dblinkView, SIGNAL(selectionChanged()), this, SLOT(changeItem()));
     // connect(dblinkView, SIGNAL(displayMenu(QMenu *)), this, SLOT(displayIndexMenu(QMenu *)));
-    connect(this, SIGNAL(filterChanged(toViewFilter*)), dblinkView, SLOT(setFilter(toViewFilter*)));
+    connect(this, &toBrowser::filterChanged, dblinkView, &toResultTableView::setFilter);
 
     dblinkWidget->resize(FIRST_WIDTH, dblinkView->height());
     dblinkSplitter->setStretchFactor(dblinkSplitter->indexOf(dblinkView), 0);
@@ -1208,7 +1208,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
 
     connect(directoriesView, SIGNAL(selectionChanged()), this, SLOT(changeItem()));
     // connect(directoriesView, SIGNAL(displayMenu(QMenu *)), this, SLOT(displayIndexMenu(QMenu *)));
-    connect(this, SIGNAL(filterChanged(toViewFilter*)), directoriesView, SLOT(setFilter(toViewFilter*)));
+    connect(this, &toBrowser::filterChanged, directoriesView, &toResultTableView::setFilter);
 
     directoriesWidget->resize(FIRST_WIDTH, directoriesView->height());
     directoriesSplitter->setStretchFactor(directoriesSplitter->indexOf(directoriesView), 0);
@@ -1261,7 +1261,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     m_browsersMap[accessSplitter] = accessBrowserWidget;
 
     connect(accessView, SIGNAL(selectionChanged()), this, SLOT(changeItem()));
-    connect(this, SIGNAL(filterChanged(toViewFilter*)), accessView, SLOT(setFilter(toViewFilter*)));
+    connect(this, &toBrowser::filterChanged, accessView, &toResultTableView::setFilter);
 
     // End of tabs. Now the common things are comming...
     ToolMenu = NULL;

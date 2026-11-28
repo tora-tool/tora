@@ -47,8 +47,8 @@ toBrowserBaseWidget::toBrowserBaseWidget(QWidget * parent)
 {
     setObjectName("toBrowserBaseWidget");
 
-    connect(this, SIGNAL(currentChanged(int)),
-            this, SLOT(tabWidget_currentChanged(int)));
+    connect(this, &QTabWidget::currentChanged,
+            this, &toBrowserBaseWidget::tabWidget_currentChanged);
 }
 
 bool toBrowserBaseWidget::maybeSave()

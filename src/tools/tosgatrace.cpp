@@ -132,7 +132,7 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
     FetchAct = new QAction(toIcons::icon("refresh"),
                            tr("Fetch statements in SGA"), this);
     FetchAct->setShortcut(QKeySequence::Refresh);
-    connect(FetchAct, SIGNAL(triggered()), this, SLOT(refresh(void)));
+    connect(FetchAct, &QAction::triggered, this, &toSGATrace::refresh);
     toolbar->addAction(FetchAct);
 
     toolbar->addSeparator();
@@ -146,7 +146,7 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
     Schema->refresh();
     toolbar->addWidget(Schema);
 
-    connect(Schema, SIGNAL(textActivated(const QString &)), this, SLOT(changeSchema(const QString &)));
+    connect(Schema, &QComboBox::textActivated, this, &toSGATrace::changeSchema);
 
     toolbar->addSeparator();
 
@@ -154,7 +154,7 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
     toolbar->addWidget(labRef);
     Refresh = new toRefreshCombo(toolbar);
     connect(Refresh, SIGNAL(textActivated(const QString &)), this, SLOT(changeRefresh(const QString &)));
-	connect(Refresh->timer(), SIGNAL(timeout(void)), this, SLOT(refresh(void)));
+	connect(Refresh->timer(), &QTimer::timeout, this, &toSGATrace::refresh);
     toolbar->addWidget(Refresh);
 
     toolbar->addSeparator();
@@ -199,7 +199,7 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
     SQL_ID->setMaximumWidth(mtr.horizontalAdvance("1234567890123") + 10);
     SQL_ID->setMaxLength(13); // sql_id VARCHAR2(13)
     SQL_ID->setPlaceholderText("sql_id");
-    connect(SQL_ID, SIGNAL(returnPressed()), this, SLOT(refresh(void)));
+    connect(SQL_ID, &QLineEdit::returnPressed, this, &toSGATrace::refresh);
     SQL_ID->setToolTip(tr("Show only the statement with this SQL ID"));
     toolbar->addWidget(SQL_ID);
 

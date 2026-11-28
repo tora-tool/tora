@@ -74,9 +74,9 @@ toPieChart::toPieChart(QWidget *parent, const char *name, toWFlags f)
 
     setContextMenuPolicy(Qt::CustomContextMenu);
     connect(this,
-            SIGNAL(customContextMenuRequested(const QPoint &)),
+            &QWidget::customContextMenuRequested,
             this,
-            SLOT(createPopupMenu(const QPoint &)));
+            &toPieChart::createPopupMenu);
 
     setMinimumSize(60, 60);
     // Use list font
@@ -169,7 +169,7 @@ void toPieChart::createPopupMenu(const QPoint &pos)
 
         Menu->addAction(tr("&Open in new window"),
                         this,
-                        SLOT(openCopy()));
+                        &toPieChart::openCopy);
     }
 
     Menu->exec(QCursor::pos());
@@ -398,10 +398,10 @@ toPieConnector::toPieConnector(toPieChart *pieChart, toLineChart *lineChart)
     Flow = false;
     LastStamp = 0;
 
-    connect(PieChart, SIGNAL(destroyed()), this, SLOT(deleteLater()));
-    connect(LineChart, SIGNAL(destroyed()), this, SLOT(deleteLater()));
-    connect(PieChart, SIGNAL(newValues(std::list<double> &, std::list<QString> &)),
-            this, SLOT(newValues(std::list<double> &, std::list<QString> &)));
+    connect(PieChart, &QObject::destroyed, this, &QObject::deleteLater);
+    connect(LineChart, &QObject::destroyed, this, &QObject::deleteLater);
+    connect(PieChart, &toPieChart::newValues,
+            this, &toPieConnector::newValues);
 }
 
 void toPieConnector::newValues(std::list<double> &values, std::list<QString> &labels)

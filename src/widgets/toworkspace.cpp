@@ -65,9 +65,9 @@ toWorkSpace::toWorkSpace(QWidget *parent)
     m_tabBar->setTabsClosable(true);
     m_tabBar->setMovable(true);
     m_tabBar->setFocusPolicy(Qt::NoFocus);
-    connect(m_tabBar, SIGNAL(currentChanged(int))   , this, SLOT(slotCurrentIndexChanged(int)));
-    connect(m_tabBar, SIGNAL(tabMoved(int,int))     , this, SLOT(slotTabMoved(int,int)));
-    connect(m_tabBar, SIGNAL(tabCloseRequested(int)), this, SLOT(slotTabCloseRequested(int)));
+    connect(m_tabBar, &QTabBar::currentChanged   , this, &toWorkSpace::slotCurrentIndexChanged);
+    connect(m_tabBar, &QTabBar::tabMoved     , this, &toWorkSpace::slotTabMoved);
+    connect(m_tabBar, &QTabBar::tabCloseRequested, this, &toWorkSpace::slotTabCloseRequested);
 
     vbox->addWidget(m_tabBar);
 

@@ -48,34 +48,34 @@ toTreeWidget::toTreeWidget(QWidget *parent,
         setObjectName(name);
 
     connect(this,
-            SIGNAL(itemSelectionChanged()),
+            &QTreeWidget::itemSelectionChanged,
             this,
-            SLOT(handleSelectionChange()));
+            &toTreeWidget::handleSelectionChange);
 
     connect(this,
-            SIGNAL(itemDoubleClicked(QTreeWidgetItem *, int)),
+            &QTreeWidget::itemDoubleClicked,
             this,
-            SLOT(handleDoubleClick(QTreeWidgetItem *, int)));
+            &toTreeWidget::handleDoubleClick);
 
     connect(this,
-            SIGNAL(itemClicked(QTreeWidgetItem *, int)),
+            &QTreeWidget::itemClicked,
             this,
-            SLOT(handleClick(QTreeWidgetItem *, int)));
+            &toTreeWidget::handleClick);
 
     connect(this,
-            SIGNAL(itemExpanded(QTreeWidgetItem *)),
+            &QTreeWidget::itemExpanded,
             this,
-            SLOT(handleExpanded(QTreeWidgetItem *)));
+            &toTreeWidget::handleExpanded);
 
     connect(this,
-            SIGNAL(itemCollapsed(QTreeWidgetItem *)),
+            &QTreeWidget::itemCollapsed,
             this,
-            SLOT(handleCollapsed(QTreeWidgetItem *)));
+            &toTreeWidget::handleCollapsed);
 
     connect(this,
-            SIGNAL(itemActivated(QTreeWidgetItem *, int)),
+            &QTreeWidget::itemActivated,
             this,
-            SLOT(handleActivated(QTreeWidgetItem *, int)));
+            &toTreeWidget::handleActivated);
 
     columnResize = NoColumn;      // q3listview default
 }

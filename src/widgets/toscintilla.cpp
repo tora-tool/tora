@@ -105,8 +105,8 @@ toScintilla::toScintilla(QWidget *parent, const char *name)
     super::setIndicatorDrawUnder(true, m_searchIndicator);
     // end of search all occurrences
 
-    connect(this, SIGNAL(linesChanged()), this, SLOT(slotLinesChanged()));
-    connect(this, SIGNAL(cursorPositionChanged(int, int)), this, SLOT(setCoordinates(int, int)));
+    connect(this, &QsciScintilla::linesChanged, this, &toScintilla::slotLinesChanged);
+    connect(this, &QsciScintilla::cursorPositionChanged, this, &toScintilla::setCoordinates);
 
     // sets default tab width
     super::setTabWidth(toConfigurationNewSingle::Instance().option(Editor::TabStopInt).toInt());

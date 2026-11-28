@@ -97,13 +97,13 @@ toResultColsComment::toResultColsComment(QWidget *parent)
     : QLineEdit(parent), Changed(false)
 {
     connect(this,
-            SIGNAL(textChanged(const QString &)),
+            &QLineEdit::textChanged,
             this,
-            SLOT(commentChanged()));
+            &toResultColsComment::commentChanged);
     connect(this,
-            SIGNAL(editingFinished()),
+            &QLineEdit::editingFinished,
             this,
-            SLOT(saveUnchanged()));
+            &toResultColsComment::saveUnchanged);
 }
 
 
@@ -113,17 +113,17 @@ void toResultColsComment::setComment(bool table,
 {
     saveUnchanged();
     disconnect(this,
-               SIGNAL(textChanged(const QString &)),
+               &QLineEdit::textChanged,
                this,
-               SLOT(commentChanged()));
+               &toResultColsComment::commentChanged);
     Table = table;
     Name = name;
     Changed = false;
     setText(comment);
     connect(this,
-            SIGNAL(textChanged(const QString &)),
+            &QLineEdit::textChanged,
             this,
-            SLOT(commentChanged()));
+            &toResultColsComment::commentChanged);
 }
 
 

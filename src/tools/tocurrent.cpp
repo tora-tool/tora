@@ -124,7 +124,7 @@ toCurrent::toCurrent(QWidget *main, toConnection &connection)
     toolbar->addAction(toIcons::icon("refresh"),
                        tr("Update"),
                        this,
-                       SLOT(slotRefresh(void)));
+                       &toCurrent::slotRefresh);
 
     toolbar->addWidget(new Utils::toSpacer());
 

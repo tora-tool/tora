@@ -63,7 +63,7 @@ toOracleSetting::toOracleSetting(QWidget *parent)
     }
     UnlimitedBool->setEnabled(true);
 
-    connect(UseDbmsMetadataBool, SIGNAL(toggled(bool)), this, SLOT(dbmsMetadataClicked(bool)));
+    connect(UseDbmsMetadataBool, &QAbstractButton::toggled, this, &toOracleSetting::dbmsMetadataClicked);
     dbmsMetadataClicked(UseDbmsMetadataBool->isChecked());
     try
     {

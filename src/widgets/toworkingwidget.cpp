@@ -71,7 +71,7 @@ toWorkingWidget::toWorkingWidget(QWidget * parent)
     WorkingStop->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
     WorkingStop->setEnabled(false);
 
-    connect(WorkingStop, SIGNAL(clicked()), this, SLOT(stopWorking()));
+    connect(WorkingStop, &QAbstractButton::clicked, this, &toWorkingWidget::stopWorking);
 
     hbox->addWidget(WorkingStop);
 
@@ -144,7 +144,7 @@ toWorkingWidgetNew::toWorkingWidgetNew(QWidget * parent)
     WorkingStop->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
     WorkingStop->setEnabled(CurrentType == Interactive);
 
-    connect(WorkingStop, SIGNAL(clicked()), this, SLOT(stopWorking()));
+    connect(WorkingStop, &QAbstractButton::clicked, this, &toWorkingWidgetNew::stopWorking);
 
     hbox->addWidget(WorkingStop);
 
@@ -216,7 +216,7 @@ bool toWorkingWidgetNew::eventFilter(QObject *obj, QEvent *event)
 void toWorkingWidgetNew::display()
 {
     parentWidget()->installEventFilter(this);
-    QTimer::singleShot(300, this, SLOT(forceShow()));
+    QTimer::singleShot(300, this, &toWorkingWidgetNew::forceShow);
     TLOG(4, toDecorator, __HERE__) << "display" << std::endl;
 }
 

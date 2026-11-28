@@ -144,7 +144,7 @@ toUnitTest::toUnitTest(QWidget * parent, toConnection &connection)
     QAction *refreshAct =
         toolbar->addAction(toIcons::icon("refresh"),
                            tr("Refresh list"),
-                           this, SLOT(slotRefreshCodeList()));
+                           this, &toUnitTest::slotRefreshCodeList);
     refreshAct->setShortcut(QKeySequence::Refresh);
 
     toolbar->addWidget(new Utils::toSpacer());
@@ -160,8 +160,8 @@ toUnitTest::toUnitTest(QWidget * parent, toConnection &connection)
     {
         TLOG(1, toDecorator, __HERE__) << "	Ignored exception." << std::endl;
     }
-    connect(Schema, SIGNAL(textActivated(const QString &)),
-            this, SLOT(slotChangeSchema(const QString &)));
+    connect(Schema, &QComboBox::textActivated,
+            this, &toUnitTest::slotChangeSchema);
     toolbar->addWidget(Schema);
 
     new toChangeConnection(toolbar, "UTchangeConnection");
@@ -175,8 +175,8 @@ toUnitTest::toUnitTest(QWidget * parent, toConnection &connection)
     codeList = new QTreeView(splitter);
     codeModel = new toCodeModel(codeList);
     codeList->setModel(codeModel);
-    connect(codeList, SIGNAL(doubleClicked(const QModelIndex &)),
-            this, SLOT(slotChangePackage(const QModelIndex &)));
+    connect(codeList, &QAbstractItemView::doubleClicked,
+            this, &toUnitTest::slotChangePackage);
 
     packageList = new toResultTableView(true, false,
                                         codeSplitter, "packageList");
@@ -305,7 +305,7 @@ void toUnitTest::slotPackageListSelectionChanged()
         }
         m_model = new toResultModel(query,this);
         m_model->readAll();
-        connect(m_model, SIGNAL(done()), this, SLOT(slotHandleDone()));
+        connect(m_model, &toResultModel::done, this, &toUnitTest::slotHandleDone);
         query->start();
     }
     TOCATCH

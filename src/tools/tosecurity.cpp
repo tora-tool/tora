@@ -188,12 +188,12 @@ toSecurityQuota::toSecurityQuota(QWidget *parent)
 
     connect(Tablespaces, SIGNAL(selectionChanged()),
             this, SLOT(changeTablespace()));
-    connect(group, SIGNAL(idClicked(int)),
-            this, SLOT(changeSize()));
-    connect(Size, SIGNAL(valueChanged()),
-            this, SLOT(changeSize()));
-    connect(Value, SIGNAL(toggled(bool)),
-            Size, SLOT(setEnabled(bool)));
+    connect(group, &QButtonGroup::idClicked,
+            this, &toSecurityQuota::changeSize);
+    connect(Size, &toFilesize::valueChanged,
+            this, &toSecurityQuota::changeSize);
+    connect(Value, &QAbstractButton::toggled,
+            Size, &QWidget::setEnabled);
 }
 
 void toSecurityQuota::update(void)
@@ -1203,7 +1203,7 @@ toSecurity::toSecurity(QWidget *main, toConnection &connection)
 
     UpdateListAct = new QAction(toIcons::icon("refresh"),
                                 tr("Update user and role list"), this);
-    connect(UpdateListAct, SIGNAL(triggered()), this, SLOT(refresh(void)));
+    connect(UpdateListAct, &QAction::triggered, this, &toSecurity::refresh);
     UpdateListAct->setShortcut(QKeySequence::Refresh);
     toolbar->addAction(UpdateListAct);
 
@@ -1211,13 +1211,13 @@ toSecurity::toSecurity(QWidget *main, toConnection &connection)
 
     SaveAct = new QAction(toIcons::icon("commit"),
                           tr("Save changes"), this);
-    connect(SaveAct, SIGNAL(triggered()), this, SLOT(saveChanges(void)));
+    connect(SaveAct, &QAction::triggered, this, &toSecurity::saveChanges);
     SaveAct->setShortcut(Qt::CTRL | Qt::Key_Return);
     toolbar->addAction(SaveAct);
 
     DropAct = new QAction(toIcons::icon("trash"),
                           tr("Remove user/role"), this);
-    connect(DropAct, SIGNAL(triggered()), this, SLOT(drop(void)));
+    connect(DropAct, &QAction::triggered, this, &toSecurity::drop);
     toolbar->addAction(DropAct);
     DropAct->setEnabled(false);
 
@@ -1225,19 +1225,19 @@ toSecurity::toSecurity(QWidget *main, toConnection &connection)
 
     AddUserAct = new QAction(toIcons::icon("adduser"),
                              tr("Add new user"), this);
-    connect(AddUserAct, SIGNAL(triggered()), this, SLOT(addUser(void)));
+    connect(AddUserAct, &QAction::triggered, this, &toSecurity::addUser);
     AddUserAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_U);
     toolbar->addAction(AddUserAct);
 
     AddRoleAct = new QAction(toIcons::icon("addrole"),
                              tr("Add new role"), this);
-    connect(AddRoleAct, SIGNAL(triggered()), this, SLOT(addRole(void)));
+    connect(AddRoleAct, &QAction::triggered, this, &toSecurity::addRole);
     AddRoleAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_R);
     toolbar->addAction(AddRoleAct);
 
     CopyAct = new QAction(toIcons::icon("copyuser"),
                           tr("Copy current user or role"), this);
-    connect(CopyAct, SIGNAL(triggered()), this, SLOT(copy(void)));
+    connect(CopyAct, &QAction::triggered, this, &toSecurity::copy);
     CopyAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_O);
     toolbar->addAction(CopyAct);
     CopyAct->setEnabled(false);
@@ -1246,7 +1246,7 @@ toSecurity::toSecurity(QWidget *main, toConnection &connection)
 
     DisplaySQLAct = new QAction(toIcons::icon("sql"),
                                 tr("Display SQL needed to make current changes"), this);
-    connect(DisplaySQLAct, SIGNAL(triggered()), this, SLOT(displaySQL(void)));
+    connect(DisplaySQLAct, &QAction::triggered, this, &toSecurity::displaySQL);
     DisplaySQLAct->setShortcut(Qt::Key_F4);
     toolbar->addAction(DisplaySQLAct);
 

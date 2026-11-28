@@ -92,7 +92,7 @@ void toResultLong::query(const QString &sql, const toQueryParams &param)
                                  , toEventQuery::READ_ALL
                                 );
         connect(Query, &toEventQuery::dataAvailable, this, &toResultLong::receiveData);
-        connect(Query, SIGNAL(done(toEventQuery*, unsigned long)), this, SLOT(slotQueryDone()));
+        connect(Query, &toEventQuery::done, this, &toResultLong::slotQueryDone);
         if (ReadAll)
         {
             MaxNumber = -1;

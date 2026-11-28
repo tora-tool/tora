@@ -69,9 +69,9 @@ void toEditableMenu::contextMenuEvent(QContextMenuEvent *event)
         Context->addAction(Remove);
 
         connect(Remove,
-                SIGNAL(triggered()),
+                &QAction::triggered,
                 this,
-                SLOT(remove()));
+                &toEditableMenu::remove);
     }
 
     Context->exec(QCursor::pos());
