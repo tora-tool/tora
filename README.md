@@ -167,6 +167,10 @@ Planned, none of it started:
 - **The PL/SQL debugger.** TOra 2 had one (breakpoints, stepping, stack,
   watches); it was left out of TOra 3 and its code is in `obsolete/debug`.
   It is to be ported to the current code.
+- **Closing the gap to commercial tools**: code completion for columns,
+  package members and parameters; a formatter for PL/SQL and DDL; import
+  and export (Excel, CSV, Data Pump, SQL*Loader, data comparison); a visual
+  query builder; tuning advice and plan comparison.
 - **A Windows release and a macOS build.** Windows already builds, see
   above.
 - **Packaging**: RPM and DEB, once the license question is settled.
