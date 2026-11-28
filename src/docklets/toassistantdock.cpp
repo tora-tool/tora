@@ -51,6 +51,9 @@
 #include <QtCore/QProcess>
 #include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
+#include <QtWidgets/QCheckBox>
+#include <QtWidgets/QDialog>
+#include <QtWidgets/QDialogButtonBox>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QMainWindow>
@@ -76,6 +79,10 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     m_restart->setToolTip(tr("End Claude Code and start it again, for the connection that is current now"));
     m_restart->hide();
     top->addWidget(m_restart);
+    m_rights = new QPushButton(tr("Permissions..."), body);
+    m_rights->setToolTip(tr("What the assistant may do on the current connection: see rows, ask to change data"));
+    top->addWidget(m_rights);
+    connect(m_rights, &QPushButton::clicked, this, &toAssistantDock::editPermissions);
     // Claude Code picks its colors for a dark terminal unless its own theme
     // says otherwise (/theme): pale on a light ground. So dark it is, with a
     // way out for who has set Claude Code to a light theme.
@@ -128,7 +135,9 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
 
     m_activity = new QLabel(body);
     layout->addWidget(m_activity);
-    QLabel *notice = new QLabel(tr("TOra's tools are read-only; other MCP servers you have configured keep their own permissions."), body);
+    QLabel *notice = new QLabel(tr("Through TOra the assistant can look things up and run queries, which cannot change anything. "
+                                   "A statement that changes data or objects is shown to you first and runs only if you agree; "
+                                   "it never commits for you. Other MCP servers you have configured keep their own permissions."), body);
     notice->setWordWrap(true);
     QFont small = notice->font();
     small.setPointSizeF(small.pointSizeF() * 0.9);
@@ -140,8 +149,9 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     connect(m_restart, &QPushButton::clicked, this, &toAssistantDock::start);
 
     say(tr("<p>Your own Claude Code runs here, with TOra's tools for the current connection: it can look up tables, columns, "
-           "keys, procedures and plans, read what is in your editor, and put SQL into the editor for you to run. "
-           "It cannot run SQL, and it does not see rows of your tables.</p>"
+           "keys, procedures and plans, run queries, read what is in your editor and write code into it. "
+           "To change data or objects it has to ask you, statement by statement. "
+           "What its queries return goes to the service the assistant runs on.</p>"
            "<p>You type; TOra sends it nothing. It runs under your own login to Claude Code. TOra has no API key and asks for none.</p>"),
         toTerminal::available() ? tr("Start Claude Code") : tr("Open Claude Code in Windows Terminal"));
 }
@@ -168,6 +178,52 @@ int toAssistantDock::defaultWidth() const
 QString toAssistantDock::name() const
 {
     return tr("Assistant");
+}
+
+// What the assistant may do on the current connection. Read anew by every
+// tool call, so a change holds at once, for an agent that is running too.
+void toAssistantDock::editPermissions()
+{
+    if (toConnectionRegistrySing::Instance().isEmpty())
+        return;
+    toConnection &connection = toConnectionRegistrySing::Instance().currentConnection();
+    toAssistantPermissions permissions = toAssistantPermissions::of(connection);
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Assistant permissions"));
+    QVBoxLayout *layout = new QVBoxLayout(&dialog);
+    layout->addWidget(new QLabel(tr("For %1:").arg(connection.description(false)), &dialog));
+    QCheckBox *production = new QCheckBox(tr("This is a &production connection"), &dialog);
+    production->setToolTip(tr("Marks the connection in the dialog that asks before a change, and switches both of the following off until you switch them on."));
+    QCheckBox *rows = new QCheckBox(tr("Assistant may &read rows"), &dialog);
+    rows->setToolTip(tr("Its queries return rows, which go to the service the assistant runs on. If off, a query gives it the columns, the number of rows and the plan only."));
+    QCheckBox *changes = new QCheckBox(tr("Assistant may &change data"), &dialog);
+    changes->setToolTip(tr("It may ask to run statements that change data or objects. You are shown each one and decide. If off, it is refused without asking you."));
+    production->setChecked(permissions.production);
+    rows->setChecked(permissions.readRows);
+    changes->setChecked(permissions.changeData);
+    connect(production, &QCheckBox::toggled, &dialog, [rows, changes](bool on)
+    {
+        // marking it production switches both off; unmarking, on
+        rows->setChecked(!on);
+        changes->setChecked(!on);
+    });
+    layout->addWidget(production);
+    layout->addWidget(rows);
+    layout->addWidget(changes);
+    QLabel *note = new QLabel(tr("Whatever is set here, a statement that changes something runs only after you have seen it and agreed, and is never committed for you."), &dialog);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    permissions.production = production->isChecked();
+    permissions.readRows = rows->isChecked();
+    permissions.changeData = changes->isChecked();
+    permissions.store(connection);
 }
 
 void toAssistantDock::say(const QString &html, const QString &button)

@@ -34,6 +34,8 @@
 
 #include "assistant/toassistantsession.h"
 
+#include "core/toconfiguration.h"
+#include "core/todatabaseconfig.h"
 #include "core/toconnection.h"
 #include "core/toconnectionsubloan.h"
 #include "core/toeventquery.h"
@@ -41,6 +43,11 @@
 #include "editor/toworksheettext.h"
 #include "tools/toworksheet.h"
 #include "widgets/toworkspace.h"
+
+#include <QtCore/QSettings>
+#include <QtCore/QTimer>
+#include <QtWidgets/QMessageBox>
+#include <QtWidgets/QPushButton>
 
 #include <memory>
 
@@ -116,20 +123,45 @@ void toAssistantSession::next()
                 *values << (value.isNull() ? QString() : (QString) value);
             }
         };
+        // A statement with a limit of time is canceled when that is over
+        auto timedOut = std::make_shared<bool>(false);
+        QTimer *limit = nullptr;
+        if (job.timeoutSeconds > 0)
+        {
+            limit = new QTimer(query);
+            limit->setSingleShot(true);
+            connect(limit, &QTimer::timeout, query, [query, timedOut]()
+            {
+                *timedOut = true;
+                query->stop();
+            });
+            limit->start(job.timeoutSeconds * 1000);
+        }
         connect(query, &toEventQuery::dataAvailable, this, read);
-        connect(query, &toEventQuery::error, this, [this, query, failed](toEventQuery*, const toConnection::exception &problem)
+        connect(query, &toEventQuery::error, this, [this, query, failed, timedOut, job](toEventQuery*, const toConnection::exception &problem)
         {
             disconnect(query, nullptr, this, nullptr);
             query->deleteLater();
-            failed(problem);
+            failed(*timedOut ? tr("canceled: it ran longer than %1 seconds. Narrow the query or ask for a longer limit.").arg(job.timeoutSeconds)
+                   : QString(problem));
         });
-        connect(query, &toEventQuery::done, this, [this, query, values, read, job](toEventQuery *q, unsigned long)
+        connect(query, &toEventQuery::done, this, [this, query, values, read, job, timedOut](toEventQuery *q, unsigned long)
         {
             read(q);
             const qsizetype width = qsizetype(q->columnCount());
             disconnect(query, nullptr, this, nullptr);
             query->deleteLater();
             Rows rows;
+            if (*timedOut)
+            {
+                rows.ok = false;
+                rows.error = tr("canceled: it ran longer than %1 seconds. Narrow the query or ask for a longer limit.").arg(job.timeoutSeconds);
+                job.done(rows);
+                next();
+                return;
+            }
+            for (const auto &column : q->describe())
+                rows.columns << column.Name;
             if (width > 0)
                 for (qsizetype i = 0; i + width <= values->size(); i += width)
                 {
@@ -225,9 +257,168 @@ bool toAssistantSession::proposeSql(const QString &sql, const QString &note)
     return true;
 }
 
+// The agent's own query. The transaction is read only for as long as it
+// runs, so that whatever the statement is, it changes nothing; the rollback
+// after it ends that transaction, whether the query worked or not.
+void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSeconds, std::function<void(const Rows &)> done)
+{
+    QString statement = sql.trimmed();
+    while (statement.endsWith(';') || statement.endsWith('/'))
+        statement.chop(1);
+
+    Job readOnly, query, end;
+    auto result = std::make_shared<Rows>();
+    readOnly.sql = "set transaction read only";
+    readOnly.done = [result](const Rows &rows)
+    {
+        if (!rows.ok)
+            *result = rows; // then the query is not to count
+    };
+    query.sql = statement;
+    query.maxRows = maxRows;
+    query.timeoutSeconds = timeoutSeconds;
+    query.done = [result](const Rows &rows)
+    {
+        if (result->ok)
+            *result = rows;
+        else
+        {
+            // no read-only transaction, so what came back is not handed on
+            result->rows.clear();
+            result->error = "the read-only transaction could not be started: " + result->error;
+        }
+    };
+    end.sql = "rollback";
+    end.done = [result, done](const Rows &)
+    {
+        done(*result);
+    };
+    m_jobs << readOnly << query << end;
+    emit activity(tr("Query running (read only) ..."));
+    if (!m_running)
+        next();
+}
+
+void toAssistantSession::runWithConsent(const QString &sql, int kind, const QString &reason, std::function<void(const Outcome &)> done)
+{
+    Outcome outcome;
+    if (!changesAllowed())
+    {
+        outcome.message = "the user has switched off changes by the assistant for this connection";
+        done(outcome);
+        return;
+    }
+    toWorksheet *sheet = worksheet();
+    if (!sheet)
+    {
+        outcome.message = "there is no worksheet of this connection in front in TOra to run it in; ask the user to open one";
+        done(outcome);
+        return;
+    }
+
+    QString what;
+    switch (kind)
+    {
+        case toAssistantTools::Change:
+            what = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool).toBool()
+                   ? tr("This changes data. Your setting \"auto commit\" is on: it will be committed at once.")
+                   : tr("This changes data. It runs in the session of your worksheet and is not committed: "
+                        "afterwards it is yours to Commit or Roll back.");
+            break;
+        case toAssistantTools::Block:
+            what = tr("This is PL/SQL. It can change anything it has the rights for, and may commit by itself.");
+            break;
+        default:
+            what = tr("Oracle commits this at once, together with anything uncommitted in the session of your worksheet. "
+                      "It cannot be rolled back.");
+    }
+    // What may end the transaction behind the user's back
+    const QStringList risks = toAssistantTools::mayCommit(sql);
+    if (!risks.isEmpty() && kind != toAssistantTools::Definition)
+        what += " " + tr("It may commit on its own: it has %1.").arg(risks.join(", "));
+    const bool production = toAssistantPermissions::of(m_connection).production;
+    // This dialog is the one gate: an agent may be set to run its tools
+    // without asking. There is no way to switch it off, on any connection.
+    QMessageBox box(production ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to run a statement"),
+                    production ? tr("The assistant wants to run this on %1, which you have marked as PRODUCTION:").arg(m_connection.description(false))
+                    : tr("The assistant wants to run this on %1:").arg(m_connection.description(false)),
+                    QMessageBox::NoButton, sheet->window());
+    box.setInformativeText(QString("<pre>%1</pre><p>%4</p><p><b>%2</b></p>%3")
+                           .arg(sql.toHtmlEscaped(), what.toHtmlEscaped(),
+                                reason.isEmpty() ? QString() : tr("<p>Its reason: %1</p>").arg(reason.toHtmlEscaped()),
+                                tr("It runs exactly as shown; there are no bind values.")));
+    box.setTextFormat(Qt::RichText);
+    QPushButton *run = box.addButton(tr("Run it"), QMessageBox::ActionRole);
+    QPushButton *no = box.addButton(tr("Don't run"), QMessageBox::RejectRole);
+    box.setDefaultButton(no);
+    box.setEscapeButton(no);
+    emit activity(tr("Waiting for your answer about a statement ..."));
+    box.exec();
+    if (box.clickedButton() != run)
+    {
+        outcome.declined = true;
+        emit activity(tr("You declined a statement; it was not run."));
+        done(outcome);
+        return;
+    }
+
+    // into the editor, so that what ran is there to see, then run as the user would
+    proposeSql(sql, reason);
+    emit activity(tr("Statement running in your worksheet ..."));
+    const QPointer<toAssistantSession> self(this);
+    sheet->runForAssistant(sql, [self, done](bool error, const QString &message)
+    {
+        Outcome ran;
+        ran.ran = !error;
+        ran.message = message;
+        if (self)
+            emit self->activity(error ? tr("The statement failed.") : tr("The statement ran; nothing was committed for you."));
+        done(ran);
+    });
+}
+
 bool toAssistantSession::sampleRowsAllowed() const
 {
-    return false; // the switch for it is not built yet; rows of tables stay unread
+    return rowsAllowed();
+}
+
+bool toAssistantSession::rowsAllowed() const
+{
+    return toAssistantPermissions::of(m_connection).readRows;
+}
+
+bool toAssistantSession::changesAllowed() const
+{
+    return toAssistantPermissions::of(m_connection).changeData;
+}
+
+namespace
+{
+    QString permissionsKey(const toConnection &connection, const char *name)
+    {
+        QString id = connection.user().toUpper() + "@" + connection.database();
+        id.replace('/', '_').replace('\\', '_');
+        return "Assistant/" + id + "/" + QLatin1String(name);
+    }
+}
+
+toAssistantPermissions toAssistantPermissions::of(const toConnection &connection)
+{
+    const QSettings settings;
+    toAssistantPermissions permissions;
+    permissions.production = settings.value(permissionsKey(connection, "production"), false).toBool();
+    // off on a production connection until the user says otherwise
+    permissions.readRows = settings.value(permissionsKey(connection, "readRows"), !permissions.production).toBool();
+    permissions.changeData = settings.value(permissionsKey(connection, "changeData"), !permissions.production).toBool();
+    return permissions;
+}
+
+void toAssistantPermissions::store(const toConnection &connection) const
+{
+    QSettings settings;
+    settings.setValue(permissionsKey(connection, "production"), production);
+    settings.setValue(permissionsKey(connection, "readRows"), readRows);
+    settings.setValue(permissionsKey(connection, "changeData"), changeData);
 }
 
 bool toAssistantSession::hasTransaction() const
@@ -248,6 +439,6 @@ void toAssistantSession::toolCalled(const QString &name, const QJsonObject &)
 
 void toAssistantSession::toolAnswered(const QString &name, const QJsonObject &, bool failed)
 {
-    if (name != "propose_sql" || failed)
+    if (name != "write_editor" || failed)
         emit activity(failed ? tr("Tool: %1 could not answer").arg(name) : tr("Tool: %1 answered").arg(name));
 }

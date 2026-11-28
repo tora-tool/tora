@@ -85,6 +85,30 @@ class Fake : public toAssistantContext
             proposed = note + "|" + sql;
             return haveEditor;
         }
+        bool rowsAllowed() const override { return rowsOk; }
+        bool changesAllowed() const override { return changesOk; }
+        bool rowsOk = true, changesOk = true;
+        int lastTimeout = 0;
+        void runQuery(const QString &sql, int maxRows, int timeoutSeconds, std::function<void(const Rows &)> done) override
+        {
+            lastTimeout = timeoutSeconds;
+            queries << sql;
+            Rows rows = queryAnswer;
+            if (rows.rows.size() > maxRows)
+            {
+                rows.rows = rows.rows.mid(0, maxRows);
+                rows.truncated = true;
+            }
+            done(rows);
+        }
+        void runWithConsent(const QString &sql, int kind, const QString &reason, std::function<void(const Outcome &)> done) override
+        {
+            asked << QString::number(kind) + "|" + reason + "|" + sql;
+            done(consent);
+        }
+        QStringList queries, asked;
+        Rows queryAnswer;
+        Outcome consent;
         QString editorText() const override { return whole; }
         QString editorSelection() const override { return selected; }
         QString connectionLabel() const override { return "scott@testdb"; }
@@ -139,7 +163,7 @@ int main(int argc, char **argv)
     // has to be added here too, on purpose.
     const QStringList expected = {
         "list_objects", "describe_table", "search_schema", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
-        "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "propose_sql", "sample_rows"
+        "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "run_query", "execute_statement", "write_editor", "sample_rows"
     };
     QStringList names, usedStatements;
     for (const toAssistantTool &tool : toAssistantTools::all())
@@ -156,7 +180,11 @@ int main(int argc, char **argv)
     }
     check(names == expected, "the tools are those expected, in their order: " + names.join(' '));
     check(toAssistantTools::find("sample_rows") && !toAssistantTools::find("sample_rows")->enabledByDefault, "sample_rows is off by default");
-    check(toAssistantTools::find("run_query") == nullptr, "there is no tool that runs a statement of the model's");
+    // Two tools run a statement of the model's: one only queries, the other only through the user. No third.
+    for (const toAssistantTool &tool : toAssistantTools::all())
+        check(tool.name == "run_query" || tool.name == "execute_statement" || tool.name == "sample_rows" || tool.name == "explain_plan"
+              || !tool.inputSchema.value("properties").toObject().contains("sql") || tool.name == "write_editor",
+              tool.name + " takes no SQL of the model's");
 
     // The statements: each belongs to a tool; none touches what needs the
     // Diagnostics or Tuning Pack; only those around EXPLAIN PLAN write, and
@@ -269,13 +297,13 @@ int main(int argc, char **argv)
         Fake empty;
         check(call("explain_plan", {}, empty).contains("error") && empty.ran.isEmpty(), "with nothing in the editor it runs nothing");
     }
-    // propose_sql and read_editor do not touch the database
+    // write_editor and read_editor do not touch the database
     {
         Fake fake;
         fake.editor = "select 1 from dual";
         check(call("read_editor", {}, fake).value("sql").toString() == "select 1 from dual", "read_editor gives the editor's statement");
-        call("propose_sql", { { "sql", "delete from emp" }, { "note", "empties EMP" } }, fake);
-        check(fake.proposed == "empties EMP|delete from emp" && fake.ran.isEmpty(), "propose_sql hands the SQL to the editor and runs nothing");
+        call("write_editor", { { "sql", "delete from emp" }, { "note", "empties EMP" } }, fake);
+        check(fake.proposed == "empties EMP|delete from emp" && fake.ran.isEmpty(), "write_editor hands the SQL to the editor and runs nothing");
     }
     // sample_rows: only if allowed, and only for a name that is one
     {
@@ -322,13 +350,101 @@ int main(int argc, char **argv)
         looking.whole = QString(70000, 'x');
         check(call("read_editor", {}, looking).value("text_truncated").toBool(), "a very long text is cut and said to be");
         looking.haveEditor = false;
-        check(call("propose_sql", { { "sql", "select 1 from dual" } }, looking).contains("error"), "propose_sql without an editor says so");
+        check(call("write_editor", { { "sql", "select 1 from dual" } }, looking).contains("error"), "write_editor without an editor says so");
 
         QStringList values;
         const QString bound = toAssistantTools::positionalBinds("select ':1', \":2\" from t where a = :2 and b = :1 and c = :2 and d = to_char(x, 'HH24:MI')",
                                                                 { "one", "two" }, values);
         check(bound == "select ':1', \":2\" from t where a = :b1<char[4000],in> and b = :b2<char[4000],in> and c = :b3<char[4000],in> and d = to_char(x, 'HH24:MI')"
               && values == (QStringList { "two", "one", "two" }), "binds are named apart, in the order of their places; quotes are left alone: " + bound);
+    }
+
+    // What the agent may run: queries as they are, anything else only through the user
+    {
+        using namespace toAssistantTools;
+        check(classify("select 1 from dual") == Query && classify("  -- why\n/* x */ SELECT 1 FROM dual;") == Query
+              && classify("with t as (select 1 from dual) select * from t") == Query && classify("(select 1 from dual)") == Query,
+              "queries are known, with comments in front");
+        check(classify("with function f return number is begin return 1; end; select f from dual") == Block, "a query with PL/SQL in it is not a plain query");
+        check(classify("insert into t values (1)") == Change && classify("update t set a = 'x; delete from t'") == Change
+              && classify("delete t") == Change && classify("merge into t using s on (1=1) when matched then update set a = 1") == Change, "changes of data");
+        check(classify("drop table t") == Definition && classify("truncate table t") == Definition && classify("grant dba to scott") == Definition
+              && classify("alter session set nls_date_format = 'x'") == Definition
+              && classify("create or replace procedure p is begin null; end;") == Definition, "DDL and all else");
+        check(classify("begin delete from t; end;") == Block && classify("declare x number; begin null; end;") == Block && classify("call p()") == Block, "PL/SQL");
+        check(classify("commit") == Transaction && classify("ROLLBACK;") == Transaction && classify("set transaction read write") == Transaction
+              && classify("savepoint a") == Transaction, "commit and rollback are the user's");
+        check(classify("select 1 from dual; drop table t") == Several && classify("update t set a = 1; commit") == Several
+              && classify("select ';' from dual") == Query && classify("select 1 from dual -- ; drop table t") == Query, "more than one statement is seen, a semicolon in a text or comment is not one");
+        check(classify("") == Empty && classify(" -- nothing\n") == Empty, "nothing");
+
+        Fake fake;
+        fake.queryAnswer.columns = QStringList { "ENAME", "SAL" };
+        fake.queryAnswer.rows = { { "KING", "5000" }, { "SCOTT", "" }, { QString(3000, 'x'), "1" } };
+        QJsonObject result = call("run_query", { { "sql", "select ename, sal from emp" }, { "max_rows", 2 } }, fake);
+        check(fake.queries == QStringList { "select ename, sal from emp" } && result.value("row_count").toInt() == 2
+              && result.value("more_rows_exist").toBool() && result.value("columns").toArray().size() == 2
+              && result.value("rows").toArray().at(0).toArray().at(0).toString() == "KING", "run_query returns columns and rows up to the limit");
+        check(call("run_query", { { "sql", "select 1 from dual" } }, fake).value("long_values_cut").toBool(), "a very long value is cut and said to be");
+        fake.queries.clear();
+        for (const char *refused : { "delete from emp", "drop table emp", "begin null; end;", "commit", "select 1 from dual; delete from emp",
+                                     "with function f return number is begin return 1; end; select f from dual" })
+            check(call("run_query", { { "sql", refused } }, fake).contains("error"), QString("run_query refuses: %1").arg(refused));
+        check(fake.queries.isEmpty() && fake.asked.isEmpty(), "and none of them reached the database or the user");
+
+        check(fake.lastTimeout == 30, "a query has thirty seconds unless told otherwise");
+        call("run_query", { { "sql", "select 1 from dual" }, { "timeout_seconds", 9999 } }, fake);
+        check(fake.lastTimeout == 120, "and never more than two minutes");
+        fake.queries.clear();
+        check(call("run_query", { { "sql", "select * from emp for update" } }, fake).value("error").toString().contains("FOR UPDATE")
+              && call("run_query", { { "sql", "select * from emp\nFOR  UPDATE of sal nowait" } }, fake).contains("error") && fake.queries.isEmpty(),
+              "a query that locks rows is refused");
+        check(!locksRows("select 'for update' from dual") && !locksRows("select 1 from dual -- for update"), "FOR UPDATE in a text or comment is none");
+
+        // rows switched off: shape, count and plan
+        fake.rowsOk = false;
+        fake.queryAnswer.rows = { { "14" } };
+        fake.answer("plan_display", { { "Plan hash value: 1" }, { "| TABLE ACCESS FULL | EMP |" } });
+        result = call("run_query", { { "sql", "select ename, sal from emp;" } }, fake);
+        check(fake.queries == (QStringList { "select * from (select ename, sal from emp) where 1 = 0", "select count(*) from (select ename, sal from emp)" })
+              && !result.contains("rows") && result.contains("rows_withheld") && result.value("row_count").toString() == "14"
+              && result.value("plan").toString().contains("TABLE ACCESS FULL") && result.value("columns").toArray().size() == 2,
+              "with rows switched off run_query gives columns, count and plan, no row: " + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(300));
+        fake.rowsOk = true;
+
+        check(mayCommit("begin update t set a = 1; commit; end;").contains("COMMIT")
+              && mayCommit("begin execute immediate 'truncate table t'; end;").contains("EXECUTE IMMEDIATE")
+              && mayCommit("insert into t@remote select * from s").contains("a database link")
+              && mayCommit("begin pkg.do_it(1); end;").contains("a call of PKG.DO_IT")
+              && mayCommit("call cleanup()").contains("a call of CLEANUP")
+              && mayCommit("declare pragma autonomous_transaction; begin null; end;").contains("an autonomous transaction"),
+              "what may commit on its own is flagged");
+        check(mayCommit("update emp set ename = 'commit; rollback' where mail = 'a@b.c'").isEmpty()
+              && mayCommit("begin null; end;").isEmpty() && mayCommit("delete from emp where sal > 10").isEmpty(), "and what cannot is not");
+
+        fake.changesOk = false;
+        check(call("execute_statement", { { "sql", "delete from emp" }, { "reason", "x" } }, fake).value("error").toString().contains("switched off")
+              && fake.asked.isEmpty(), "with changes switched off nothing is even asked");
+        fake.changesOk = true;
+
+        fake.consent.ran = true;
+        fake.consent.message = "3 rows processed";
+        result = call("execute_statement", { { "sql", "update emp set sal = sal * 2" }, { "reason", "double the pay" } }, fake);
+        check(fake.asked.size() == 1 && fake.asked[0].endsWith("|double the pay|update emp set sal = sal * 2") && result.value("ran").toBool()
+              && !result.value("committed").toBool() && result.value("note").toString().contains("Not committed"), "a change goes to the user, and is said to be uncommitted");
+        result = call("execute_statement", { { "sql", "drop table emp" }, { "reason", "clean up" } }, fake);
+        check(result.value("committed").toBool(), "DDL is said to be committed");
+        fake.consent = toAssistantContext::Outcome();
+        fake.consent.declined = true;
+        result = call("execute_statement", { { "sql", "delete from emp" }, { "reason", "x" } }, fake);
+        check(!result.value("ran").toBool() && result.value("declined_by_user").toBool() && !result.contains("error"), "a no of the user is passed on as that");
+        fake.consent = toAssistantContext::Outcome();
+        fake.consent.message = "ORA-00942: table or view does not exist";
+        check(call("execute_statement", { { "sql", "delete from nope" }, { "reason", "x" } }, fake).value("error").toString().contains("ORA-00942"), "an error of the database is passed on");
+        const qsizetype before = fake.asked.size();
+        for (const char *refused : { "commit", "rollback", "select 1 from dual", "delete from a; delete from b", "" })
+            check(call("execute_statement", { { "sql", refused }, { "reason", "x" } }, fake).contains("error"), QString("execute_statement refuses: '%1'").arg(refused));
+        check(fake.asked.size() == before, "and the user is not bothered with them");
     }
 
     // With a local index the catalog tools read from it and ask the database nothing

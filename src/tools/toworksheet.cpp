@@ -1131,6 +1131,29 @@ void toWorksheet::mySQLBeforeCreate(QString &chk)
     }
 } // mySQLBeforeCreate
 
+void toWorksheet::runForAssistant(const QString &sql, std::function<void(bool, const QString &)> done)
+{
+    if (Editor->analyzer()->getStatements(sql).isEmpty())
+    {
+        done(true, tr("TOra does not take this for a statement"));
+        return;
+    }
+    m_assistantDone = std::move(done);
+    try
+    {
+        query(sql, Normal);
+    }
+    catch (...)
+    {
+        if (m_assistantDone)
+        {
+            const auto failed = std::move(m_assistantDone);
+            m_assistantDone = nullptr;
+            failed(true, tr("the statement could not be started"));
+        }
+    }
+}
+
 void toWorksheet::query(QString const& text, execTypeEnum execType)
 {
     toSyntaxAnalyzer *analyzer = Editor->analyzer();
@@ -1434,6 +1457,25 @@ void toWorksheet::slotFirstResult(const QString &sql,
     Poll.stop();
 
     m_FirstDataReceived = true;
+
+    if (m_assistantDone)
+    {
+        const auto tell = std::move(m_assistantDone);
+        m_assistantDone = nullptr;
+        // What it left open holds locks until the user commits or rolls
+        // back: show that, for a PL/SQL block as for an UPDATE.
+        if (!error)
+        {
+            try
+            {
+                setNeedCommit(this->hasTransaction());
+            }
+            catch (...)
+            {
+            }
+        }
+        tell(error, (QString) result);
+    }
 
     if (error && result.offset() >= 0 && toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::MoveToErrorBool).toBool())
         Editor->setCursorPosition(m_lastQuery.lineFrom + result.line() - 1, result.column() - 1);

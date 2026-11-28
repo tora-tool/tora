@@ -74,6 +74,7 @@ class toAssistantDock : public toDocklet
     private slots:
         void start();
         void stop();
+        void editPermissions();
 
     private:
         void say(const QString &html, const QString &button);
@@ -81,7 +82,7 @@ class toAssistantDock : public toDocklet
 
         QStackedWidget *m_pages;
         QLabel *m_message, *m_connectionLabel, *m_activity;
-        QPushButton *m_start, *m_restart, *m_dock, *m_dark;
+        QPushButton *m_start, *m_restart, *m_dock, *m_dark, *m_rights;
         QWidget *m_terminalPage;
         toTerminal *m_terminal = nullptr;
         // the next start goes ahead though nobody is logged in: Claude Code asks for the login itself

@@ -105,7 +105,7 @@ int main(int argc, char **argv)
         check(tool.toObject().value("inputSchema").toObject().value("type").toString() == "object" && !tool.toObject().value("description").toString().isEmpty(),
               names.last() + " is listed with a description and a schema");
     }
-    check(names.contains("describe_table") && names.contains("propose_sql") && names.contains("search_schema"), "the tools are listed: " + names.join(' '));
+    check(names.contains("describe_table") && names.contains("write_editor") && names.contains("run_query") && names.contains("search_schema"), "the tools are listed: " + names.join(' '));
     check(!names.contains("sample_rows"), "sample_rows is not listed unless switched on");
 
     answer = ask(mcp, request(5, "tools/call", { { "name", "list_objects" }, { "arguments", QJsonObject { { "name_like", "E%" } } } }));

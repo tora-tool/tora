@@ -34,6 +34,7 @@
 
 #pragma once
 
+#include <functional>
 #include "core/toconnection.h"
 #include "core/toconfenum.h"
 #include "core/tosettingtab.h"
@@ -126,6 +127,12 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         bool hasTransaction() const override;
 
         toWorksheetText *editor(void);
+
+        /** Run one statement as if the user had, with its result shown
+         * here and its transaction the worksheet's, and say how it went:
+         * for the assistant, after the user has agreed to the statement.
+         * @param done error: it failed; message: what the database said */
+        void runForAssistant(const QString &sql, std::function<void(bool error, const QString &message)> done);
 
         bool canHandle(const toConnection &) override;
 
@@ -302,6 +309,8 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
                 *statisticAct, *previousAct, *nextAct, *saveLastAct;
 
         QSharedPointer<toConnectionSubLoan> LockedConnection;
+        // waits for the outcome of a statement run for the assistant
+        std::function<void(bool, const QString &)> m_assistantDone;
         bool lockConnectionActClicked;
 
         /** Tell the buttons of this worksheet and the main window whether

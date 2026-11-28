@@ -44,6 +44,23 @@ class toConnection;
 class toConnectionSubLoan;
 class toWorksheet;
 
+/** What the user lets the assistant do on a connection; kept in the
+ * settings for the user and database of the connection.
+ *
+ * A connection the user has marked as production starts with both
+ * switched off: no rows are shown to the assistant and it may not ask to
+ * change anything, until the user says otherwise.
+ */
+struct toAssistantPermissions
+{
+    bool production = false;
+    bool readRows = true;
+    bool changeData = true;
+
+    static toAssistantPermissions of(const toConnection &connection);
+    void store(const toConnection &connection) const;
+};
+
 /** What the assistant's tools work on while the dock runs an agent for a
  * connection: a session of the database of its own, the active worksheet
  * of that connection, and the MCP server the agent reaches the tools
@@ -74,6 +91,10 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QString editorSelection() const override;
         QString connectionLabel() const override;
         bool proposeSql(const QString &sql, const QString &note) override;
+        void runQuery(const QString &sql, int maxRows, int timeoutSeconds, std::function<void(const Rows &)> done) override;
+        bool rowsAllowed() const override;
+        bool changesAllowed() const override;
+        void runWithConsent(const QString &sql, int kind, const QString &reason, std::function<void(const Outcome &)> done) override;
         bool sampleRowsAllowed() const override;
         bool hasTransaction() const override;
         const toMetadataIndex *index() const override;
@@ -91,7 +112,8 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         {
             QString sql;
             QStringList values;
-            int maxRows;
+            int maxRows = 0;
+            int timeoutSeconds = 0; // 0: none
             std::function<void(const Rows &)> done;
         };
         void next();

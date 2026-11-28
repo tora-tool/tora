@@ -46,14 +46,20 @@ class toMetadataIndex;
 
 /* The tools of the AI assistant.
  *
- * A model that assists in TOra sees the database through these tools and
- * through nothing else. Each tool is code here with statements that are
- * fixed: what the model supplies are names and numbers, which are bound,
- * never text that becomes part of a statement. Two tools are exceptions and
- * say so: explain_plan explains the statement the user has in the editor,
- * and sample_rows reads from a table whose name has been checked letter by
- * letter. propose_sql takes SQL from the model and gives it to the editor,
- * where the user may run it; the tool runs nothing.
+ * An agent that assists in TOra sees the database through these tools and
+ * through nothing else. Most are lookups: code here with statements that are
+ * fixed, where what the agent supplies are names and numbers, which are
+ * bound, never text that becomes part of a statement. explain_plan explains
+ * the statement the user has in the editor, and sample_rows reads from a
+ * table whose name has been checked letter by letter.
+ *
+ * Three tools take SQL the agent wrote, each with its own guard:
+ * - run_query runs one query, and only a query (see classify), in a
+ *   transaction that is read only;
+ * - execute_statement hands a statement that changes something to the
+ *   user, who is shown it and decides; it runs in the user's session and
+ *   is not committed for them. COMMIT and ROLLBACK are never run;
+ * - write_editor puts code into the editor and runs nothing.
  *
  * No statement here reads AWR, ASH or the DBA_HIST views, which need the
  * Diagnostics or Tuning Pack of Oracle; tests/assistanttoolstest.cpp checks
@@ -89,7 +95,66 @@ class toAssistantContext
             QList<QStringList> rows;
             /** There were more rows than asked for */
             bool truncated = false;
+            /** The names of the columns, where the statement is not one of the tools' own */
+            QStringList columns;
         };
+
+        /** What became of a statement that changes something */
+        struct Outcome
+        {
+            /** The user was shown the statement and said no */
+            bool declined = false;
+            /** It ran without an error */
+            bool ran = false;
+            /** What the database said: the rows changed, or the error */
+            QString message;
+        };
+
+        /** The user lets the assistant see rows of this connection's tables.
+         * If not, run_query gives the columns, the number of rows and the
+         * plan of a query, and no row. */
+        virtual bool rowsAllowed() const
+        {
+            return true;
+        }
+        /** The user lets the assistant ask to change data and objects on
+         * this connection. If not, execute_statement is refused outright. */
+        virtual bool changesAllowed() const
+        {
+            return true;
+        }
+
+        /** Run a query the agent wrote, in a transaction that is read only,
+         * so that nothing can be changed through it, and hand over at most
+         * maxRows rows with the names of their columns. In a session of its
+         * own, never the user's: a transaction can be made read only at its
+         * start alone. A query that runs longer than timeoutSeconds is
+         * canceled. */
+        virtual void runQuery(const QString &sql, int maxRows, int timeoutSeconds, std::function<void(const Rows &)> done)
+        {
+            Q_UNUSED(sql);
+            Q_UNUSED(maxRows);
+            Q_UNUSED(timeoutSeconds);
+            Rows rows;
+            rows.ok = false;
+            rows.error = "queries cannot be run here";
+            done(rows);
+        }
+
+        /** A statement the agent wrote that changes data or objects: show
+         * it to the user with what kind of statement it is, and run it in
+         * the user's own session only if they say so. It is never
+         * committed for them.
+         * @param kind from toAssistantTools::classify */
+        virtual void runWithConsent(const QString &sql, int kind, const QString &reason, std::function<void(const Outcome &)> done)
+        {
+            Q_UNUSED(sql);
+            Q_UNUSED(kind);
+            Q_UNUSED(reason);
+            Outcome outcome;
+            outcome.message = "statements cannot be run here";
+            done(outcome);
+        }
 
         /** Run a statement in the session of the worksheet and hand over
          * its rows, at most maxRows of them. statementText is the
@@ -175,6 +240,27 @@ namespace toAssistantTools
     /** What it is told of the connection: a name for it (never a connect
      * string), the kind and version of the database, the current schema */
     QString connectionFacts(const QString &alias, const QString &database, const QString &currentSchema);
+
+    /** What kind of statement the agent wants run */
+    enum Kind
+    {
+        Empty,
+        Query,       // SELECT, or WITH without PL/SQL in it: run_query
+        Change,      // INSERT, UPDATE, DELETE, MERGE: can be rolled back
+        Definition,  // DDL and everything else: Oracle commits it at once
+        Block,       // PL/SQL: may do anything
+        Transaction, // COMMIT, ROLLBACK, SAVEPOINT, SET TRANSACTION: the user's alone, never run
+        Several      // more than one statement: not run
+    };
+    /** Looks at how the statement begins; comments in front are skipped */
+    Kind classify(const QString &sql);
+    /** A query that locks the rows it reads: SELECT ... FOR UPDATE */
+    bool locksRows(const QString &sql);
+    /** What in a statement can end the user's transaction behind their
+     * back, each as a few words for the user: COMMIT, ROLLBACK, EXECUTE
+     * IMMEDIATE, a database link, a call of a procedure. Empty if nothing
+     * of the kind is seen; which is no proof that there is none. */
+    QStringList mayCommit(const QString &sql);
 
     /** A statement of a tool has its values as :1, :2 and so on, each maybe
      * more than once. Oracle's interface here wants every place named apart

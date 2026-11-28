@@ -106,8 +106,9 @@ void toAssistantMcp::handle(const QJsonObject &message, std::function<void(const
         for (const toAssistantTool &tool : toAssistantTools::all())
             if (m_enabled.contains(tool.name))
                 tools << QJsonObject { { "name", tool.name }, { "description", tool.description }, { "inputSchema", tool.inputSchema },
-                                       // all but propose_sql only read; that one writes to the editor, not to the database
-                                       { "annotations", QJsonObject { { "readOnlyHint", tool.name != "propose_sql" } } } };
+                                       // execute_statement changes the database, if the user lets it; write_editor the editor
+                                       { "annotations", QJsonObject { { "readOnlyHint", tool.name != "execute_statement" && tool.name != "write_editor" },
+                                                                      { "destructiveHint", tool.name == "execute_statement" } } } };
         reply(response(id, QJsonObject { { "tools", tools } }));
     }
     else if (method == "tools/call")
