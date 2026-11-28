@@ -236,6 +236,18 @@ target_link_libraries(assistantagenttest PRIVATE Qt6::Core Qt6::Sql)
 set_target_properties(assistantagenttest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME assistantagent COMMAND assistantagenttest)
 
+# TOra's tools as a Model Context Protocol server, for whatever agent
+# program the user has: the messages, and the same over the local socket.
+qt_wrap_cpp(_mcp_moc ${PROJECT_SOURCE_DIR}/src/assistant/toassistantmcp.h)
+add_executable(assistantmcptest assistantmcptest.cpp ${_mcp_moc}
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistantmcp.cpp
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp
+  ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp)
+target_include_directories(assistantmcptest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(assistantmcptest PRIVATE Qt6::Core Qt6::Network Qt6::Sql)
+set_target_properties(assistantmcptest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME assistantmcp COMMAND assistantmcptest)
+
 # Graphviz output: every <name>.xdot under dot is read as the QueryModel panel
 # reads what the layout program wrote, and the graph built from it compared
 # with <name>.dump. The <name>.txt files hold drawing operations, number lists

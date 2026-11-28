@@ -153,6 +153,13 @@ namespace toAssistantTools
     /** The statement of an id, or null */
     const toAssistantStatement *statement(const QString &id);
 
+    /** What a model is told about its place in TOra: what it can and cannot
+     * do there. The same for every agent and service. */
+    QString instructions();
+    /** What it is told of the connection: a name for it (never a connect
+     * string), the kind and version of the database, the current schema */
+    QString connectionFacts(const QString &alias, const QString &database, const QString &currentSchema);
+
     /** The tools as the Messages API takes them: name, description, input_schema.
      * @param enabled the names of the tools to include
      */

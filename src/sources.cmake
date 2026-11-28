@@ -58,6 +58,7 @@ set(TORA_HEADERS
   assistant/toassistantagent.h
   assistant/toassistantbackend.h
   assistant/toassistantkeys.h
+  assistant/toassistantmcp.h
   assistant/toassistantnetwork.h
   assistant/toassistanttools.h
   core/tometadata.h
@@ -278,6 +279,7 @@ set(TORA_SOURCES
   assistant/toassistantagent.cpp
   assistant/toassistantbackend.cpp
   assistant/toassistantkeys.cpp
+  assistant/toassistantmcp.cpp
   assistant/toassistantnetwork.cpp
   assistant/toassistanttools.cpp
   core/tometadata.cpp
