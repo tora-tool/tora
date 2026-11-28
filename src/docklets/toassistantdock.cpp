@@ -148,7 +148,17 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     m_dock->setVisible(isFloating());
     top->addWidget(m_dock);
     layout->addLayout(top);
-    connect(this, &QDockWidget::topLevelChanged, m_dock, &QWidget::setVisible);
+    // Only while the window floats. Asked anew whenever the dock is put
+    // somewhere or shown: when it is made it belongs to no window yet and
+    // counts as floating, and being put into the main window is not told
+    // as a change of that.
+    const auto showDockButton = [this]()
+    {
+        m_dock->setVisible(isFloating());
+    };
+    connect(this, &QDockWidget::topLevelChanged, this, showDockButton);
+    connect(this, &QDockWidget::dockLocationChanged, this, showDockButton);
+    connect(this, &QDockWidget::visibilityChanged, this, showDockButton);
     connect(m_dock, &QPushButton::clicked, this, [this]()
     {
         if (QMainWindow *window = qobject_cast<QMainWindow*>(parentWidget()))
