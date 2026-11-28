@@ -12,28 +12,36 @@
         <file>addtablespace.svg</file>
         <file>addtemplate.svg</file>
         <file>adduser.svg</file>
+        <file>addwatch.svg</file>
         <file>awrtool.svg</file>
         <file>axis.svg</file>
         <file>background.svg</file>
+        <file>breakpoint.svg</file>
         <file>canceledit.svg</file>
         <file>changeconnect.svg</file>
+        <file>changewatch.svg</file>
         <file>chart.svg</file>
+        <file>checkcode.svg</file>
         <file>clock.svg</file>
         <file>close.svg</file>
         <file>coalesce.svg</file>
         <file>commit.svg</file>
         <file>compile.svg</file>
+        <file>compilewarning.svg</file>
         <file>connect.svg</file>
         <file>copy.svg</file>
         <file>copyuser.svg</file>
         <file>cut.svg</file>
         <file>database.svg</file>
         <file>deindent.svg</file>
+        <file>delwatch.svg</file>
         <file>describe.svg</file>
+        <file>disbreakpoint.svg</file>
         <file>disconnect.svg</file>
         <file>down.svg</file>
         <file>droptablespace.svg</file>
         <file>duplicaterecord.svg</file>
+        <file>enablebreak.svg</file>
         <file>eraselog.svg</file>
         <file>erschema.svg</file>
         <file>execute.svg</file>
@@ -62,11 +70,13 @@
         <file>movefile.svg</file>
         <file>new.svg</file>
         <file>next.svg</file>
+        <file>nextbug.svg</file>
         <file>noclock.svg</file>
         <file>nofilter.svg</file>
         <file>offline.svg</file>
         <file>online.svg</file>
         <file>paste.svg</file>
+        <file>prevbug.svg</file>
         <file>previous.svg</file>
         <file>print.svg</file>
         <file>readtablespace.svg</file>
@@ -74,10 +84,13 @@
         <file>redo.svg</file>
         <file>refresh.svg</file>
         <file>return.svg</file>
+        <file>returnfrom.svg</file>
         <file>rewind.svg</file>
         <file>rollback.svg</file>
         <file>savelast.svg</file>
         <file>saverecord.svg</file>
+        <file>scansource.svg</file>
+        <file>scheduler.svg</file>
         <file>schema.svg</file>
         <file>search.svg</file>
         <file>sequence.svg</file>
@@ -85,15 +98,21 @@
         <file>single.svg</file>
         <file>sql.svg</file>
         <file>sqlid.svg</file>
+        <file>stepinto.svg</file>
+        <file>stepover.svg</file>
         <file>stop.svg</file>
         <file>storageextents.svg</file>
         <file>synonym.svg</file>
         <file>table.svg</file>
+        <file>toalert.svg</file>
         <file>toanalyze.svg</file>
         <file>tobackup.svg</file>
         <file>tobrowser.svg</file>
         <file>tocurrent.svg</file>
+        <file>todebug.svg</file>
+        <file>togglebreak.svg</file>
         <file>toinvalid.svg</file>
+        <file>tolongops.svg</file>
         <file>tooutput.svg</file>
         <file>torollback.svg</file>
         <file>toscript.svg</file>
@@ -125,28 +144,36 @@
         <file>16/addtablespace.xpm</file>
         <file>16/addtemplate.xpm</file>
         <file>16/adduser.xpm</file>
+        <file>16/addwatch.xpm</file>
         <file>16/awrtool.xpm</file>
         <file>16/axis.xpm</file>
         <file>16/background.xpm</file>
+        <file>16/breakpoint.xpm</file>
         <file>16/canceledit.xpm</file>
         <file>16/changeconnect.xpm</file>
+        <file>16/changewatch.xpm</file>
         <file>16/chart.xpm</file>
+        <file>16/checkcode.xpm</file>
         <file>16/clock.xpm</file>
         <file>16/close.xpm</file>
         <file>16/coalesce.xpm</file>
         <file>16/commit.xpm</file>
         <file>16/compile.xpm</file>
+        <file>16/compilewarning.xpm</file>
         <file>16/connect.xpm</file>
         <file>16/copy.xpm</file>
         <file>16/copyuser.xpm</file>
         <file>16/cut.xpm</file>
         <file>16/database.xpm</file>
         <file>16/deindent.xpm</file>
+        <file>16/delwatch.xpm</file>
         <file>16/describe.xpm</file>
+        <file>16/disbreakpoint.xpm</file>
         <file>16/disconnect.xpm</file>
         <file>16/down.xpm</file>
         <file>16/droptablespace.xpm</file>
         <file>16/duplicaterecord.xpm</file>
+        <file>16/enablebreak.xpm</file>
         <file>16/eraselog.xpm</file>
         <file>16/erschema.xpm</file>
         <file>16/execute.xpm</file>
@@ -174,11 +201,13 @@
         <file>16/movefile.xpm</file>
         <file>16/new.xpm</file>
         <file>16/next.xpm</file>
+        <file>16/nextbug.xpm</file>
         <file>16/noclock.xpm</file>
         <file>16/nofilter.xpm</file>
         <file>16/offline.xpm</file>
         <file>16/online.xpm</file>
         <file>16/paste.xpm</file>
+        <file>16/prevbug.xpm</file>
         <file>16/previous.xpm</file>
         <file>16/print.xpm</file>
         <file>16/readtablespace.xpm</file>
@@ -186,24 +215,32 @@
         <file>16/redo.xpm</file>
         <file>16/refresh.xpm</file>
         <file>16/return.xpm</file>
+        <file>16/returnfrom.xpm</file>
         <file>16/rewind.xpm</file>
         <file>16/rollback.xpm</file>
         <file>16/saverecord.xpm</file>
+        <file>16/scansource.xpm</file>
         <file>16/schema.xpm</file>
         <file>16/search.xpm</file>
         <file>16/sequence.xpm</file>
         <file>16/shrink.xpm</file>
         <file>16/single.xpm</file>
         <file>16/sql.xpm</file>
+        <file>16/stepinto.xpm</file>
+        <file>16/stepover.xpm</file>
         <file>16/stop.xpm</file>
         <file>16/storageextents.xpm</file>
         <file>16/synonym.xpm</file>
         <file>16/table.xpm</file>
+        <file>16/toalert.xpm</file>
         <file>16/toanalyze.xpm</file>
         <file>16/tobackup.xpm</file>
         <file>16/tobrowser.xpm</file>
         <file>16/tocurrent.xpm</file>
+        <file>16/todebug.xpm</file>
+        <file>16/togglebreak.xpm</file>
         <file>16/toinvalid.xpm</file>
+        <file>16/tolongops.xpm</file>
         <file>16/tooutput.xpm</file>
         <file>16/torollback.xpm</file>
         <file>16/toscript.xpm</file>

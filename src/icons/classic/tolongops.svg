@@ -1,0 +1,9 @@
+<!-- TOra icon "tolongops", redrawn from the original 16 pixel bitmap src/icons/tolongops.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<g fill="none" stroke="#000000">
+  <path d="M10 1 H16 M10 8 H16" stroke-width="2"/>
+  <path d="M15.2 2 L10.6 7" stroke-width="1.4"/>
+  <path d="M6 5.5 H10 M9.6 6 L6.4 9.6 M6 10.5 H10"/>
+  <path d="M3 11.5 H6 M5.6 12 L3.4 14.6 M3 15.5 H6"/>
+</g>
+</svg>

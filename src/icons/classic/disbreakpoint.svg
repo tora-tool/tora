@@ -1,0 +1,4 @@
+<!-- TOra icon "disbreakpoint", redrawn from the original 8 pixel bitmap src/icons/disbreakpoint.xpm, centered in 16 as a button showed it -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><g transform="translate(4 4)">
+<circle cx="4" cy="4" r="3.5" fill="#BEBEBE" stroke="#000000"/><circle cx="4" cy="4" r="1.9" fill="#BE0000"/>
+</g></svg>

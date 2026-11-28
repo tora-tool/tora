@@ -1,0 +1,26 @@
+<!-- TOra icon "scheduler", redrawn from the original 32 pixel bitmap src/icons/scheduler.xpm; the SVG keeps its 32 unit grid -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 32 32">
+<defs>
+  <linearGradient id="top" x1="0" y1="1" x2="0" y2="10" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#22882A"/><stop offset=".5" stop-color="#55BB44"/><stop offset="1" stop-color="#11771A"/>
+  </linearGradient>
+  <linearGradient id="ring" x1="0" y1="0" x2="0" y2="5" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#999999"/><stop offset=".5" stop-color="#EEEEEE"/><stop offset="1" stop-color="#777777"/>
+  </linearGradient>
+</defs>
+<path d="M.5 3.5 H31.5 V26 L26 31.5 H.5 Z" fill="#F4F4F4" stroke="#000000"/>
+<rect x="1" y="4" width="30" height="5.5" fill="url(#top)"/>
+<path d="M1 9.5 H31" stroke="#0A5A10"/>
+<rect x="21" y="6" width="5" height="2" fill="#88CC88" opacity=".7"/>
+<g fill="url(#ring)" stroke="#555555" stroke-width=".8">
+  <rect x="4" y=".5" width="4" height="4.5" rx="1"/>
+  <rect x="23" y=".5" width="4" height="4.5" rx="1"/>
+</g>
+<path d="M4 12.5 H28 M4 16.5 H28 M4 20.5 H28 M4 24.5 H28 M4 28.5 H24 M4.5 12 V29 M8.5 12 V29 M12.5 12 V29 M16.5 12 V29 M20.5 12 V29 M24.5 12 V28 M28.5 12 V24" fill="none" stroke="#B4B4B4"/>
+<g fill="#FFFFFF" stroke="#DD0000" stroke-width="1.2">
+  <rect x="10.5" y="16.5" width="8" height="4"/>
+  <rect x="18.5" y="20.5" width="4" height="4"/>
+  <rect x="22.5" y="24.5" width="4" height="4"/>
+</g>
+<path d="M26 31.5 V26 H31.5 Z" fill="#DDDDDD" stroke="#000000" stroke-linejoin="round"/>
+</svg>

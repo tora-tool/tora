@@ -1,0 +1,12 @@
+<!-- TOra icon "toalert", redrawn from the original 16 pixel bitmap src/icons/toalert.xpm (the bucket of commit.xpm) -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<defs>
+  <linearGradient id="side" x1="4" y1="0" x2="12" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#000000"/><stop offset=".15" stop-color="#1F1F1F"/><stop offset="1" stop-color="#DFDFDF"/>
+  </linearGradient>
+</defs>
+<path d="M3.5 9 V13.5 L4.5 14.5 L5 15.5 H11 L11.5 14.5 L12.5 13.5 V9 Z" fill="url(#side)" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+<ellipse cx="8" cy="7.9" rx="4.4" ry="1.6" fill="#7F7F7F" stroke="#000000" stroke-width="1"/>
+<path d="M5.5 1.5 H10.5 V5.5 L9.5 6.5 V9 H6.5 V6.5 L5.5 5.5 Z" fill="#FFFF00" stroke="#000000" stroke-linejoin="miter"/>
+<rect x="6.5" y="11.5" width="3" height="3" rx=".6" fill="#FFFF00" stroke="#000000"/>
+</svg>
