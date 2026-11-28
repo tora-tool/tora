@@ -50,6 +50,7 @@
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QTextBrowser>
+#include <QtWidgets/QToolButton>
 #include <QtWidgets/QVBoxLayout>
 
 namespace
@@ -226,6 +227,13 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
     QVBoxLayout *buttons = new QVBoxLayout;
     buttons->addWidget(m_send);
     buttons->addWidget(m_stop);
+    // to the terminal, for what only the agent's terminal can do
+    QToolButton *terminal = new QToolButton(this);
+    terminal->setText(">_");
+    terminal->setAutoRaise(true);
+    terminal->setToolTip(tr("Switch to the terminal: the agent starts again there and picks the conversation up, where it can"));
+    connect(terminal, &QToolButton::clicked, this, &toAssistantChat::terminalWanted);
+    buttons->addWidget(terminal, 0, Qt::AlignRight);
     buttons->addStretch();
     bottom->addLayout(buttons);
     layout->addLayout(bottom);

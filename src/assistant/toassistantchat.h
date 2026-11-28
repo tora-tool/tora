@@ -95,6 +95,8 @@ class toAssistantChat : public QWidget
     signals:
         /** The agent's program has ended */
         void finished();
+        /** The user wants the agent in the terminal instead */
+        void terminalWanted();
 
     protected:
         bool eventFilter(QObject *watched, QEvent *event) override;

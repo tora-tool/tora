@@ -45,8 +45,8 @@ class toAssistantChat;
 class toAssistantSession;
 struct toAssistantAgent;
 struct toAssistantLaunch;
-class QComboBox;
-class QTabWidget;
+class QAction;
+class QToolButton;
 class toConnection;
 class toTerminal;
 class QLabel;
@@ -77,6 +77,11 @@ class toAssistantDock : public toDocklet
         /** At the right, over the whole height of the window, wide enough for a terminal */
         Qt::DockWidgetArea defaultArea() const override;
         int defaultWidth() const override;
+        /** No tab at the side: the dock is open there itself, and the View menu shows and hides it */
+        bool hasSideTab() const override
+        {
+            return false;
+        }
 
     private slots:
         void start();
@@ -84,6 +89,8 @@ class toAssistantDock : public toDocklet
         void editPermissions();
         void chooseFolder();
         void agentChosen();
+        void showConnection();
+        void toggleForm();
         void setupCustom();
 
     private:
@@ -93,17 +100,22 @@ class toAssistantDock : public toDocklet
         void welcome();
         QString startText() const;
         bool wantsChat() const;
+        void showRunning(bool running);
         bool openInSystemTerminal(const toAssistantLaunch &how);
 
         QStackedWidget *m_pages;
         QLabel *m_message, *m_connectionLabel, *m_activity;
-        QPushButton *m_start, *m_restart, *m_dock, *m_dark, *m_rights, *m_folder, *m_undo, *m_setup;
-        QComboBox *m_agent, *m_mode;
+        QPushButton *m_start;
+        // the header: the agent, the type of the connection, a new session, restart
+        QToolButton *m_agent, *m_badge, *m_new, *m_restart;
+        // in its menu
+        QAction *m_toggle, *m_setup, *m_undo, *m_dark;
+        QString m_agentId;
+        // the agent is shown in the chat window, not in the terminal
+        bool m_chatForm = false;
+        // the next start picks the conversation up again, where the agent can
+        bool m_resume = false;
         toAssistantChat *m_chat = nullptr;
-        // beside the chat window: holds it and the terminal, a tab each
-        QTabWidget *m_tabs = nullptr;
-        // the page of the terminal's tab; the terminal is made in it when the tab is first opened
-        QWidget *m_terminalHolder = nullptr;
         QWidget *m_terminalPage;
         toTerminal *m_terminal = nullptr;
         // the next start goes ahead though nobody is logged in: Claude Code asks for the login itself

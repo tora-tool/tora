@@ -266,6 +266,8 @@ jobs:
             curl -fsSL -o "$RUNNER_TEMP/oracle/$part.dmg" "$ORACLE_DOWNLOADS/mac/instantclient/instantclient-$part-macos-arm64.dmg"
             volume=$(hdiutil attach -nobrowse -readonly "$RUNNER_TEMP/oracle/$part.dmg" | tail -1 | awk -F'\t' '{print $NF}')
             cp -R "$volume"/* "$RUNNER_TEMP/oracle/instantclient/"
+            # the files are read only, and the two images share a few: the next copy has to be able to replace them
+            chmod -R u+w "$RUNNER_TEMP/oracle/instantclient"
             hdiutil detach -quiet "$volume"
           done
           echo "OCI_ROOT=$RUNNER_TEMP/oracle/instantclient" >> "$GITHUB_ENV"

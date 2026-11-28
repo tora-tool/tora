@@ -44,6 +44,7 @@
 #include "core/toconnectionregistry.h"
 #include "core/toglobalconfiguration.h"
 #include "core/toicons.h"
+#include "main/topreferences.h"
 #include "widgets/toterminal.h"
 
 #include <QtCore/QCoreApplication>
@@ -65,7 +66,9 @@
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QPushButton>
-#include <QtWidgets/QTabWidget>
+#include <QtWidgets/QFrame>
+#include <QtWidgets/QMenu>
+#include <QtWidgets/QToolButton>
 #include <QtWidgets/QStackedWidget>
 #include <QtWidgets/QVBoxLayout>
 
@@ -78,47 +81,96 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
 
     QWidget *body = new QWidget(this);
     QVBoxLayout *layout = new QVBoxLayout(body);
-    layout->setContentsMargins(4, 4, 4, 4);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
 
-    // which agent, and how it is shown
-    QHBoxLayout *chooser = new QHBoxLayout;
-    m_agent = new QComboBox(body);
+    // ---- One thin row: the agent, what the connection is, and a few buttons
+    QWidget *header = new QWidget(body);
+    QHBoxLayout *top = new QHBoxLayout(header);
+    top->setContentsMargins(6, 3, 4, 3);
+    top->setSpacing(4);
+    const auto flat = [header](const QString &tip)
+    {
+        QToolButton *button = new QToolButton(header);
+        button->setAutoRaise(true);
+        button->setToolTip(tip);
+        button->setFocusPolicy(Qt::NoFocus);
+        return button;
+    };
+
+    m_agentId = QSettings().value("Assistant/Agent", "claude").toString();
+    m_agent = flat(tr("The agent program that runs here. Choosing another takes effect when it is next started."));
+    m_agent->setPopupMode(QToolButton::InstantPopup);
+    m_agent->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    QFont strong = m_agent->font();
+    strong.setBold(true);
+    m_agent->setFont(strong);
+    // its own arrow is in its text
+    m_agent->setStyleSheet("QToolButton::menu-indicator { image: none; }");
+    QMenu *agents = new QMenu(m_agent);
     for (const toAssistantAgent &agent : toAssistantAgent::all())
-        m_agent->addItem(agent.id == "custom" || !agent.program().isEmpty() ? agent.name : tr("%1 (not installed)").arg(agent.name), agent.id);
-    m_agent->setCurrentIndex(qMax(0, m_agent->findData(QSettings().value("Assistant/Agent", "claude"))));
-    m_agent->setToolTip(tr("The agent program that runs here. Takes effect when it is next started."));
-    chooser->addWidget(m_agent, 1);
-    m_mode = new QComboBox(body);
-    m_mode->addItem(tr("Terminal"));
-    m_mode->addItem(tr("Chat window"));
-    m_mode->setCurrentIndex(qBound(0, QSettings().value("Assistant/Mode", toTerminal::available() ? 0 : 1).toInt(), 1));
-    chooser->addWidget(m_mode);
-    m_setup = new QPushButton(tr("Set up..."), body);
-    m_setup->setToolTip(tr("The command lines of an agent of your own"));
-    chooser->addWidget(m_setup);
-    layout->addLayout(chooser);
-    connect(m_setup, &QPushButton::clicked, this, &toAssistantDock::setupCustom);
+    {
+        QAction *choose = agents->addAction(agent.id == "custom" || !agent.program().isEmpty() ? agent.name : tr("%1 (not installed)").arg(agent.name));
+        const QString id = agent.id;
+        connect(choose, &QAction::triggered, this, [this, id]()
+        {
+            m_agentId = id;
+            agentChosen();
+        });
+    }
+    m_agent->setMenu(agents);
+    top->addWidget(m_agent);
 
-    QHBoxLayout *top = new QHBoxLayout;
-    m_connectionLabel = new QLabel(body);
-    top->addWidget(m_connectionLabel, 1);
-    m_restart = new QPushButton(tr("Restart"), body);
-    m_restart->setToolTip(tr("End the agent and start it again, for the connection and the choices that are current now"));
-    m_restart->hide();
+    // DEV, TEST or PROD: what TOra holds the agent to on this connection; a click changes it
+    m_badge = flat(QString());
+    m_badge->setPopupMode(QToolButton::InstantPopup);
+    m_badge->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    QMenu *types = new QMenu(m_badge);
+    static const char *const typeNames[] =
+    {
+        QT_TR_NOOP("Development: TOra asks nothing"),
+        QT_TR_NOOP("Test: TOra asks once for each object the assistant compiles"),
+        QT_TR_NOOP("Production: TOra shows you every change before it runs"),
+    };
+    for (int type = 0; type < 3; ++type)
+        connect(types->addAction(tr(typeNames[type])), &QAction::triggered, this, [this, type]()
+    {
+        if (toConnectionRegistrySing::Instance().isEmpty())
+            return;
+        toConnection &connection = toConnectionRegistrySing::Instance().currentConnection();
+        toAssistantPermissions permissions = toAssistantPermissions::of(connection);
+        permissions.type = type;
+        permissions.store(connection);
+        showConnection();
+    });
+    m_badge->setMenu(types);
+    top->addWidget(m_badge);
+    top->addStretch(1);
+
+    m_new = flat(tr("New chat: end this conversation with the agent and start a fresh one"));
+    m_new->setIcon(toIcons::icon("add"));
+    top->addWidget(m_new);
+    // not "restart": beside a database tool that would be read as restarting the database
+    m_restart = flat(tr("Reload the agent and continue this chat, where the agent can. For when it hangs, or after changing a setting. The database is not touched."));
+    m_restart->setIcon(toIcons::icon("refresh"));
     top->addWidget(m_restart);
-    m_rights = new QPushButton(tr("Connection type..."), body);
-    m_rights->setToolTip(tr("Whether the current connection is a development, a test or a production one: what TOra itself asks you before the assistant changes something"));
-    top->addWidget(m_rights);
-    connect(m_rights, &QPushButton::clicked, this, &toAssistantDock::editPermissions);
-    m_folder = new QPushButton(tr("Folder..."), body);
-    m_folder->setToolTip(tr("The folder the agent works in: %1").arg(QDir::toNativeSeparators(toAssistantPermissions::projectFolder())));
-    top->addWidget(m_folder);
-    connect(m_folder, &QPushButton::clicked, this, &toAssistantDock::chooseFolder);
-    m_undo = new QPushButton(tr("Undo last compile"), body);
+
+    QToolButton *more = flat(tr("More"));
+    more->setText(QString::fromUtf8("\u22ef"));
+    more->setPopupMode(QToolButton::InstantPopup);
+    more->setStyleSheet("QToolButton::menu-indicator { image: none; }");
+    QMenu *menu = new QMenu(more);
+    m_toggle = menu->addAction(QString());
+    connect(m_toggle, &QAction::triggered, this, &toAssistantDock::toggleForm);
+    menu->addSeparator();
+    connect(menu->addAction(tr("&Folder...")), &QAction::triggered, this, &toAssistantDock::chooseFolder);
+    connect(menu->addAction(tr("&Connection type...")), &QAction::triggered, this, &toAssistantDock::editPermissions);
+    m_setup = menu->addAction(tr("&Set up the agent's command..."));
+    connect(m_setup, &QAction::triggered, this, &toAssistantDock::setupCustom);
+    m_undo = menu->addAction(tr("&Undo last compile"));
     m_undo->setToolTip(tr("Put back the source an object had before the assistant last compiled it"));
-    m_undo->hide();
-    top->addWidget(m_undo);
-    connect(m_undo, &QPushButton::clicked, this, [this]()
+    m_undo->setVisible(false);
+    connect(m_undo, &QAction::triggered, this, [this]()
     {
         if (m_session)
             m_session->undoLastCompile([this](const QString &result)
@@ -127,51 +179,51 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
                 m_activity->setText(result);
         });
     });
-    // Claude Code picks its colors for a dark terminal unless its own theme
-    // says otherwise (/theme): pale on a light ground. So dark it is, with a
-    // way out for who has set Claude Code to a light theme.
-    m_dark = new QPushButton(tr("Dark"), body);
+    // Agents pick their colors for a dark terminal unless their own theme
+    // says otherwise: pale on a light ground. So dark it is, with a way out.
+    m_dark = menu->addAction(tr("&Dark terminal"));
     m_dark->setCheckable(true);
     m_dark->setChecked(QSettings().value("Assistant/DarkTerminal", true).toBool());
-    m_dark->setToolTip(tr("A dark terminal: agents choose their colors for one. Switch it off if yours is set to a light theme (in Claude Code: /theme)."));
-    top->addWidget(m_dark);
-    connect(m_dark, &QPushButton::toggled, this, [this](bool dark)
+    connect(m_dark, &QAction::toggled, this, [this](bool dark)
     {
         QSettings().setValue("Assistant/DarkTerminal", dark);
         if (m_terminal)
             m_terminal->setDark(dark);
     });
-    // A floating window is put back at the side with one click; dragging
-    // it there does not work on every desktop.
-    m_dock = new QPushButton(tr("Dock at the side"), body);
-    m_dock->setToolTip(tr("Put this window into the right side of the main window, over its whole height"));
-    m_dock->setVisible(isFloating());
-    top->addWidget(m_dock);
-    layout->addLayout(top);
-    // Only while the window floats. Asked anew whenever the dock is put
-    // somewhere or shown: when it is made it belongs to no window yet and
-    // counts as floating, and being put into the main window is not told
-    // as a change of that.
-    const auto showDockButton = [this]()
-    {
-        m_dock->setVisible(isFloating());
-    };
-    connect(this, &QDockWidget::topLevelChanged, this, showDockButton);
-    connect(this, &QDockWidget::dockLocationChanged, this, showDockButton);
-    connect(this, &QDockWidget::visibilityChanged, this, showDockButton);
-    connect(m_dock, &QPushButton::clicked, this, [this]()
+    menu->addSeparator();
+    QMenu *position = menu->addMenu(tr("Dock &position"));
+    const auto place = [this](Qt::DockWidgetArea area)
     {
         if (QMainWindow *window = qobject_cast<QMainWindow*>(parentWidget()))
         {
-            window->addDockWidget(Qt::RightDockWidgetArea, this);
+            window->addDockWidget(area, this);
             setFloating(false);
             window->resizeDocks({ this }, { defaultWidth() }, Qt::Horizontal);
         }
+    };
+    connect(position->addAction(tr("At the &right")), &QAction::triggered, this, [place]() { place(Qt::RightDockWidgetArea); });
+    connect(position->addAction(tr("At the &left")), &QAction::triggered, this, [place]() { place(Qt::LeftDockWidgetArea); });
+    connect(position->addAction(tr("&Floating window")), &QAction::triggered, this, [this]() { setFloating(true); });
+    connect(menu->addAction(tr("&Preferences...")), &QAction::triggered, this, [this]()
+    {
+        toPreferences::displayPreferences(window());
     });
+    more->setMenu(menu);
+    top->addWidget(more);
+    layout->addWidget(header);
 
+    QFrame *rule = new QFrame(body);
+    rule->setFrameShape(QFrame::HLine);
+    rule->setFrameShadow(QFrame::Plain);
+    rule->setStyleSheet("color: palette(mid);");
+    rule->setFixedHeight(1);
+    layout->addWidget(rule);
+
+    // ---- The agent, or what is said in its place
     m_pages = new QStackedWidget(body);
     QWidget *messagePage = new QWidget(m_pages);
     QVBoxLayout *messageLayout = new QVBoxLayout(messagePage);
+    messageLayout->setContentsMargins(12, 12, 12, 12);
     m_message = new QLabel(messagePage);
     m_message->setWordWrap(true);
     m_message->setTextFormat(Qt::RichText);
@@ -187,34 +239,78 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     m_pages->addWidget(m_terminalPage);
     layout->addWidget(m_pages, 1);
 
-    m_activity = new QLabel(body);
-    layout->addWidget(m_activity);
-    QLabel *notice = new QLabel(tr("The assistant works in TOra for you: it looks things up, runs queries, writes and compiles code, runs scripts. "
-                                   "Whether it asks you first is set in the agent itself; on a connection you have marked as production TOra shows you every change. "
-                                   "It never commits for you. Other MCP servers you have configured keep their own permissions."), body);
-    notice->setWordWrap(true);
-    QFont smaller = notice->font();
-    smaller.setPointSizeF(smaller.pointSizeF() * 0.9);
-    notice->setFont(smaller);
-    layout->addWidget(notice);
+    // ---- Under it, small and muted: the connection, and what the agent has TOra do
+    QWidget *footer = new QWidget(body);
+    QHBoxLayout *foot = new QHBoxLayout(footer);
+    foot->setContentsMargins(8, 2, 8, 3);
+    m_connectionLabel = new QLabel(footer);
+    m_activity = new QLabel(footer);
+    m_activity->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    for (QLabel *label : { m_connectionLabel, m_activity })
+    {
+        QFont small = label->font();
+        small.setPointSizeF(small.pointSizeF() * 0.85);
+        label->setFont(small);
+        label->setForegroundRole(QPalette::PlaceholderText);
+    }
+    foot->addWidget(m_connectionLabel);
+    foot->addWidget(m_activity, 1);
+    layout->addWidget(footer);
 
     setWidget(body);
     writeBriefing();
     connect(m_start, &QPushButton::clicked, this, &toAssistantDock::start);
-    connect(m_restart, &QPushButton::clicked, this, &toAssistantDock::start);
-
-    connect(m_agent, &QComboBox::currentIndexChanged, this, &toAssistantDock::agentChosen);
-    connect(m_mode, &QComboBox::currentIndexChanged, this, [this](int index)
+    connect(m_new, &QToolButton::clicked, this, &toAssistantDock::start);
+    connect(m_restart, &QToolButton::clicked, this, [this]()
     {
-        QSettings().setValue("Assistant/Mode", index);
-        // With an agent running the change is made at once: the agent is
-        // started anew in the other form. Without one, the words change.
-        if (m_session || m_check)
-            start();
-        else
-            welcome();
+        m_resume = true;
+        start();
     });
+    // the badge and the label follow the connection that is current
+    connect(&toConnectionRegistrySing::Instance(), qOverload<int>(&toConnectionRegistry::activeConnectionChanged), this, &toAssistantDock::showConnection);
+    connect(&toConnectionRegistrySing::Instance(), &QAbstractItemModel::rowsRemoved, this, &toAssistantDock::showConnection);
+
+    m_chatForm = QSettings().value("Assistant/Mode", toTerminal::available() ? 0 : 1).toInt() == 1;
     agentChosen();
+    showConnection();
+}
+
+// The connection in the footer, and its type as the badge in the header
+void toAssistantDock::showConnection()
+{
+    if (toConnectionRegistrySing::Instance().isEmpty())
+    {
+        m_badge->hide();
+        m_connectionLabel->clear();
+        return;
+    }
+    toConnection &connection = toConnectionRegistrySing::Instance().currentConnection();
+    static const char *const names[] = { "DEV", "TEST", "PROD" };
+    // green, amber, red: dark enough for white letters
+    static const char *const colors[] = { "#2e7d32", "#b26a00", "#c62828" };
+    const int type = toAssistantPermissions::of(connection).type;
+    m_badge->setText(QString::fromLatin1(names[type]));
+    m_badge->setStyleSheet(QString("QToolButton { background-color: %1; color: white; font-weight: bold; border: none; border-radius: 7px;"
+                                   " padding: 0px 7px; } QToolButton::menu-indicator { image: none; }").arg(QLatin1String(colors[type])));
+    m_badge->setToolTip(type == toAssistantContext::Development ? tr("A development connection: TOra itself asks you nothing before the assistant changes something. Click to change.")
+                        : type == toAssistantContext::Test ? tr("A test connection: TOra asks you once for each object the assistant compiles. Click to change.")
+                        : tr("A production connection: TOra shows you every change before it runs. Click to change."));
+    m_badge->show();
+    m_connectionLabel->setText(connection.description(false));
+}
+
+// From the terminal to the chat window or back. With an agent running it is
+// started anew in the other form, picking the conversation up where it can.
+void toAssistantDock::toggleForm()
+{
+    m_chatForm = !m_chatForm;
+    QSettings().setValue("Assistant/Mode", m_chatForm ? 1 : 0);
+    agentChosen();
+    if (m_session || m_check)
+    {
+        m_resume = true;
+        start();
+    }
 }
 
 toAssistantDock::~toAssistantDock()
@@ -283,7 +379,7 @@ void toAssistantDock::chooseFolder()
         return;
     toAssistantPermissions::setProjectFolder(folder);
     writeBriefing();
-    m_folder->setToolTip(tr("The folder the agent works in: %1. Takes effect when the agent is next started.").arg(QDir::toNativeSeparators(folder)));
+    m_activity->setText(tr("The agent works in %1 from its next start.").arg(QDir::toNativeSeparators(folder)));
 }
 
 // What an agent should know of TOra, as the files agents read on their own
@@ -316,7 +412,7 @@ void toAssistantDock::say(const QString &html, const QString &button)
     m_start->setText(button);
     m_start->setVisible(!button.isEmpty());
     m_pages->setCurrentIndex(0);
-    m_restart->hide();
+    showRunning(false);
 }
 
 void toAssistantDock::stop()
@@ -334,25 +430,19 @@ void toAssistantDock::stop()
         m_chat->deleteLater();
         m_chat = nullptr;
     }
-    if (m_tabs)
-    {
-        m_tabs->deleteLater();
-        m_tabs = nullptr;
-        m_terminalHolder = nullptr;
-    }
     if (m_session)
         m_session->deleteLater();
     m_session.clear();
     m_files.reset();
     m_activity->clear();
-    m_undo->hide();
-    m_connectionLabel->clear();
+    m_undo->setVisible(false);
+    showRunning(false);
 }
 
 // The words on the button that starts the agent
 QString toAssistantDock::startText() const
 {
-    const toAssistantAgent agent = toAssistantAgent::find(m_agent->currentData().toString());
+    const toAssistantAgent agent = toAssistantAgent::find(m_agentId);
     if (agent.id == "custom")
         return wantsChat() ? tr("Start the agent in a chat window") : tr("Start the agent");
     if (wantsChat())
@@ -366,26 +456,25 @@ QString toAssistantDock::startText() const
 
 bool toAssistantDock::wantsChat() const
 {
-    return m_mode->currentIndex() == 1 && m_mode->isEnabled();
+    return m_chatForm && toAssistantAgent::find(m_agentId).chat();
+}
+
+// The buttons that belong to an agent that runs
+void toAssistantDock::showRunning(bool running)
+{
+    m_new->setVisible(running);
+    m_restart->setVisible(running);
 }
 
 // An agent was chosen: what it can do here, and what is said before it is started
 void toAssistantDock::agentChosen()
 {
-    const toAssistantAgent agent = toAssistantAgent::find(m_agent->currentData().toString());
+    const toAssistantAgent agent = toAssistantAgent::find(m_agentId);
     QSettings().setValue("Assistant/Agent", agent.id);
-    // the chat window is for agents that speak the protocol for it
-    m_mode->setEnabled(agent.chat());
-    if (!agent.chat())
-    {
-        // quietly: choosing an agent does not start one
-        const QSignalBlocker quiet(m_mode);
-        m_mode->setCurrentIndex(0);
-    }
-    m_mode->setToolTip(agent.chat() ? tr("Changing this while the agent runs starts it anew in the other form, as a new conversation. "
-                                         "In the terminal the agent runs as it does anywhere. The chat window shows the conversation as text in TOra, and you type there. "
-                                         "Beside the chat window there is a tab with the terminal, for what only the terminal can do; the agent starts there when you first open it, as a conversation of its own.")
-                       : tr("%1 has no chat window in TOra; it runs in the terminal.").arg(agent.name));
+    m_agent->setText(agent.id == "custom" ? tr("Agent") + QString::fromUtf8(" \u25be") : agent.name + QString::fromUtf8(" \u25be"));
+    // the chat window is for agents that can be talked to by a program
+    m_toggle->setEnabled(agent.chat());
+    m_toggle->setText(wantsChat() ? tr("Switch to the &terminal") : tr("Switch to the &chat window"));
     m_setup->setVisible(agent.id == "custom");
     if (!m_session)
         welcome();
@@ -393,7 +482,7 @@ void toAssistantDock::agentChosen()
 
 void toAssistantDock::welcome()
 {
-    const toAssistantAgent agent = toAssistantAgent::find(m_agent->currentData().toString());
+    const toAssistantAgent agent = toAssistantAgent::find(m_agentId);
     say(tr("<p>The agent you choose above runs here, under your own login to it, with TOra's tools for the current connection: "
            "it looks up tables, columns, keys, procedures and plans, runs queries, writes code into your editor, compiles it and "
            "fixes what does not compile, and runs scripts. What its queries return goes to the service the agent runs on.</p>"
@@ -436,7 +525,7 @@ void toAssistantDock::setupCustom()
 void toAssistantDock::start()
 {
     stop();
-    const toAssistantAgent agent = toAssistantAgent::find(m_agent->currentData().toString());
+    const toAssistantAgent agent = toAssistantAgent::find(m_agentId);
     const QString again = startText();
     if (toConnectionRegistrySing::Instance().isEmpty())
     {
@@ -537,6 +626,9 @@ void toAssistantDock::start()
 
 void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &agent, const QString &program)
 {
+    // asked for by Restart and by changing between terminal and chat window; good for this start alone
+    const bool resume = m_resume;
+    m_resume = false;
     const QString again = startText();
     m_session = new toAssistantSession(connection, this);
     // gone with its connection
@@ -578,7 +670,6 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
     writeBriefing();
     const bool allowWeb = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantWebBool).toBool();
     const bool allowShell = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantShellBool).toBool();
-    const QString label = tr("%1 on %2").arg(agent.id == "custom" ? tr("Agent") : agent.name, connection.description(false));
 
     if (wantsChat())
     {
@@ -587,7 +678,7 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
             if (tool.effect == toAssistantTool::Reads)
                 reading << tool.name;
         const bool claude = agent.id == "claude";
-        const toAssistantLaunch how = claude
+        toAssistantLaunch how = claude
                                       ? toAssistantLaunch::claudeChat(program, configFile, reading, allowWeb, allowShell, directory, QProcess::systemEnvironment())
                                       : toAssistantLaunch::chat(agent, program, allowWeb, allowShell, directory, QProcess::systemEnvironment());
         if (!how.problem.isEmpty())
@@ -596,62 +687,16 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
             say("<p>" + how.problem.toHtmlEscaped() + "</p>", again);
             return;
         }
+        if (resume && claude)
+            how.arguments << "--continue";
         toAssistantConversation *conversation = claude ? static_cast<toAssistantConversation*>(new toAssistantClaudeStream)
                                                 : static_cast<toAssistantConversation*>(new toAssistantAcp);
-        // Beside the chat window a tab for the terminal, where this build
-        // has one: some things only the terminal can do. One of the two is
-        // in front, and the agent is started in the terminal only when its
-        // tab is first opened.
-        if (toTerminal::available())
-        {
-            m_tabs = new QTabWidget(m_terminalPage);
-            m_tabs->setDocumentMode(true);
-            m_terminalPage->layout()->addWidget(m_tabs);
-        }
-        m_chat = new toAssistantChat(agent.name, conversation, m_tabs ? static_cast<QWidget*>(m_tabs) : m_terminalPage);
-        if (m_tabs)
-        {
-            m_tabs->addTab(m_chat, tr("Chat window"));
-            m_terminalHolder = new QWidget(m_tabs);
-            (new QVBoxLayout(m_terminalHolder))->setContentsMargins(0, 0, 0, 0);
-            m_tabs->addTab(m_terminalHolder, tr("Terminal"));
-            const QString socket = m_session->socketName();
-            const QString name = agent.name;
-            connect(m_tabs, &QTabWidget::currentChanged, this, [=, this](int index)
-            {
-                if (!m_tabs)
-                    return; // the tabs are being taken down
-                m_dark->setVisible(m_tabs->widget(index) == m_terminalHolder);
-                if (m_tabs->widget(index) != m_terminalHolder || m_terminal)
-                    return;
-                const toAssistantLaunch inTerminal = toAssistantLaunch::terminal(agent, program, tora, socket, configFile, reading, allowWeb, allowShell,
-                                                                                 directory, QProcess::systemEnvironment());
-                if (!inTerminal.problem.isEmpty())
-                {
-                    m_activity->setText(inTerminal.problem);
-                    return;
-                }
-                m_terminal = toTerminal::create(m_terminalHolder);
-                m_terminal->setDark(m_dark->isChecked());
-                m_terminalHolder->layout()->addWidget(m_terminal);
-                connect(m_terminal, &toTerminal::finished, this, [this, name]()
-                {
-                    // the tab stays: opened again, the agent starts anew in it
-                    m_terminal->deleteLater();
-                    m_terminal = nullptr;
-                    if (m_tabs)
-                        m_tabs->setCurrentWidget(m_chat);
-                    m_activity->setText(tr("%1 in the terminal has ended. Open the Terminal tab to start it again.").arg(name));
-                });
-                m_terminal->start(inTerminal.program, inTerminal.arguments, inTerminal.environment, inTerminal.workingDirectory);
-            });
-        }
-        else
-            m_terminalPage->layout()->addWidget(m_chat);
-        m_connectionLabel->setText(label);
+        m_chat = new toAssistantChat(agent.name, conversation, m_terminalPage);
+        m_terminalPage->layout()->addWidget(m_chat);
+        connect(m_chat, &toAssistantChat::terminalWanted, this, &toAssistantDock::toggleForm);
         m_pages->setCurrentIndex(1);
-        m_restart->show();
-        m_dark->hide();
+        showRunning(true);
+        m_dark->setVisible(false);
         m_chat->start(how, toAssistantLaunch::chatServers(tora, m_session->socketName()));
         m_chat->setFocus();
         return;
@@ -661,15 +706,16 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
     for (const toAssistantTool &tool : toAssistantTools::all())
         if (tool.effect == toAssistantTool::Reads)
             reading << tool.name;
-    const toAssistantLaunch how = toAssistantLaunch::terminal(agent, program, tora, m_session->socketName(), configFile, reading,
-                                                              allowWeb, allowShell, directory, QProcess::systemEnvironment());
+    toAssistantLaunch how = toAssistantLaunch::terminal(agent, program, tora, m_session->socketName(), configFile, reading,
+                                                        allowWeb, allowShell, directory, QProcess::systemEnvironment());
+    if (resume && agent.id == "claude")
+        how.arguments << "--continue"; // the last conversation in this folder
     if (!how.problem.isEmpty())
     {
         stop();
         say("<p>" + how.problem.toHtmlEscaped() + "</p>", again);
         return;
     }
-    m_connectionLabel->setText(label);
 
     if (toTerminal::available())
     {
@@ -683,8 +729,8 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
             say(tr("<p>%1 has ended.</p>").arg(name.toHtmlEscaped()), startText());
         });
         m_pages->setCurrentIndex(1);
-        m_restart->show();
-        m_dark->show();
+        showRunning(true);
+        m_dark->setVisible(true);
         m_terminal->start(how.program, how.arguments, how.environment, how.workingDirectory);
         return;
     }
@@ -696,7 +742,7 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
                "Keep this dock open while you use it: the tools go with it.</p>"
                "<p>To talk to it here in TOra, choose \"Chat window\" above.</p>").arg(agent.name.toHtmlEscaped(), connection.description(false).toHtmlEscaped()),
             tr("Open another"));
-        m_restart->hide();
+        showRunning(false);
     }
     else
     {

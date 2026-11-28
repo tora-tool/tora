@@ -71,6 +71,13 @@ class toDocklet : public QDockWidget
         {
             return Qt::LeftDockWidgetArea;
         }
+        /** Whether the docklet has a tab in the bar at the side of the main
+         * window, which shows and hides it. A docklet that is open at that
+         * side anyway, with a way of its own to be closed, can do without. */
+        virtual bool hasSideTab() const
+        {
+            return true;
+        }
         /** The width it gets when first shown; 0 to leave that to the layout */
         virtual int defaultWidth() const
         {

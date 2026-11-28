@@ -593,6 +593,13 @@ void toMain::viewCallback(QAction *action)
 
 void toMain::moveDocklet(toDocklet *let, Qt::DockWidgetArea area)
 {
+    if (!let->hasSideTab())
+    {
+        // none at either side
+        leftDockbar->removeDocklet(let);
+        rightDockbar->removeDocklet(let);
+        return;
+    }
     if (area == Qt::LeftDockWidgetArea)
     {
         rightDockbar->removeDocklet(let);
