@@ -351,8 +351,7 @@ void toAssistantDock::agentChosen()
     if (!agent.chat())
         m_mode->setCurrentIndex(0);
     m_mode->setToolTip(agent.chat() ? tr("In the terminal the agent runs as it does anywhere. The chat window shows the same conversation as text in TOra.")
-                       : agent.id == "claude" ? tr("Claude Code runs in the terminal only: Anthropic bills it at API rates when a program drives it.")
-                       : tr("This agent has no chat window in TOra."));
+                       : tr("The chat window is for agents that speak the Agent Client Protocol; %1 runs in the terminal.").arg(agent.name));
     m_setup->setVisible(agent.id == "custom");
     if (!m_session)
         welcome();

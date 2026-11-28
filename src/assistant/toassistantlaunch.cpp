@@ -158,8 +158,7 @@ QList<toAssistantAgent> toAssistantAgent::all()
     QList<toAssistantAgent> agents;
     // Claude Code has no chat window: driving it by program is billed as an
     // API by Anthropic, not under the user's subscription.
-    agents << toAssistantAgent { "claude", "Claude Code", { "claude" }, {}, "https://code.claude.com/docs/en/setup",
-                                 tr("Runs in the terminal only: Anthropic bills Claude Code at API rates when a program drives it.") };
+    agents << toAssistantAgent { "claude", "Claude Code", { "claude" }, {}, "https://code.claude.com/docs/en/setup", QString() };
     agents << toAssistantAgent { "codex", "Codex (ChatGPT)", { "codex" }, {}, "https://github.com/openai/codex",
                                  tr("Not yet tried with TOra. Its own sandbox and approval settings decide what it may do on this computer.") };
     agents << toAssistantAgent { "copilot", "GitHub Copilot CLI", { "copilot" }, { "--acp" },
