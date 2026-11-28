@@ -62,6 +62,7 @@ set(TORA_HEADERS
   assistant/toassistanttools.h
   core/tometadata.h
   core/tometadataindex.h
+  core/toscriptsplit.h
   core/tometadataindexer.h
   core/tometadataindexrows.h
   core/tochangeconnection.h
@@ -283,6 +284,7 @@ set(TORA_SOURCES
   assistant/toassistanttools.cpp
   core/tometadata.cpp
   core/tometadataindex.cpp
+  core/toscriptsplit.cpp
   core/tometadataindexer.cpp
   core/tometadataindexrows.cpp
   core/tochangeconnection.cpp

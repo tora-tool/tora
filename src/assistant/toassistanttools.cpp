@@ -35,6 +35,7 @@
 #include "assistant/toassistanttools.h"
 
 #include "core/tometadataindex.h"
+#include "core/toscriptsplit.h"
 
 #include <QtCore/QDateTime>
 #include <QtCore/QMap>
@@ -1409,37 +1410,9 @@ const QList<toAssistantStatement> &toAssistantTools::statements()
 
 namespace
 {
-    // A statement without its comments, and with what is in quotes blanked,
-    // so that a ";" or a word in a text counts for nothing; in upper case,
-    // one blank between words.
     QString bareSql(const QString &sql)
     {
-        QString bare;
-        for (qsizetype i = 0; i < sql.size(); ++i)
-        {
-            const QChar c = sql[i];
-            if (c == '-' && sql.mid(i, 2) == "--")
-            {
-                while (i < sql.size() && sql[i] != '\n')
-                    ++i;
-                bare += ' ';
-            }
-            else if (c == '/' && sql.mid(i, 2) == "/*")
-            {
-                const qsizetype end = sql.indexOf("*/", i + 2);
-                i = end < 0 ? sql.size() : end + 1;
-                bare += ' ';
-            }
-            else if (c == '\'' || c == '"')
-            {
-                const qsizetype end = sql.indexOf(c, i + 1);
-                i = end < 0 ? sql.size() : end;
-                bare += "''";
-            }
-            else
-                bare += c;
-        }
-        return bare.simplified().toUpper();
+        return toScriptSplit::bare(sql);
     }
 }
 
@@ -1508,100 +1481,10 @@ QStringList toAssistantTools::splitUnits(const QString &text, QList<int> &firstL
 
 QStringList toAssistantTools::splitScript(const QString &script)
 {
-    // A statement that begins like this is PL/SQL: its semicolons are its own
-    static const QRegularExpression unit(
-        "^(?:BEGIN\\b|DECLARE\\b|<<|WITH (?:FUNCTION|PROCEDURE)\\b|"
-        "CREATE (?:OR REPLACE )?(?:(?:NON)?EDITIONABLE )?(?:(?:NO )?FORCE )?(?:(?:NON)?EDITIONABLE )?"
-        "(?:PACKAGE|PROCEDURE|FUNCTION|TRIGGER|TYPE|LIBRARY)\\b)");
     QStringList statements;
-    QString current;
-    const auto close = [&statements, &current](bool keepSemicolons)
-    {
-        QString statement = current.trimmed();
-        current.clear();
-        if (!keepSemicolons)
-            while (statement.endsWith(';'))
-                statement.chop(1);
-        // what is left may be comments alone
-        if (!bareSql(statement).isEmpty())
-            statements << statement;
-    };
-    enum { Code, LineComment, BlockComment, Text, Name, QuotedText } state = Code;
-    QChar quoteEnd;
-    for (const QString &line : script.split('\n'))
-    {
-        if (state == LineComment)
-            state = Code;
-        if (state == Code && line.trimmed() == "/")
-        {
-            close(unit.match(bareSql(current)).hasMatch());
-            continue;
-        }
-        for (qsizetype i = 0; i < line.size(); ++i)
-        {
-            const QChar c = line[i];
-            const QChar next = i + 1 < line.size() ? line[i + 1] : QChar();
-            current += c;
-            switch (state)
-            {
-                case Code:
-                    if (c == '-' && next == '-')
-                        state = LineComment;
-                    else if (c == '/' && next == '*')
-                    {
-                        state = BlockComment;
-                        current += next;
-                        ++i;
-                    }
-                    else if ((c == 'q' || c == 'Q') && next == '\'' && i + 2 < line.size()
-                             && (i == 0 || !(line[i - 1].isLetterOrNumber() || line[i - 1] == '_')))
-                    {
-                        // q'[ ... ]': ends at the closing bracket and a quote
-                        const QChar open = line[i + 2];
-                        quoteEnd = open == '[' ? QChar(']') : open == '(' ? QChar(')') : open == '{' ? QChar('}') : open == '<' ? QChar('>') : open;
-                        current += next;
-                        current += open;
-                        i += 2;
-                        state = QuotedText;
-                    }
-                    else if (c == '\'')
-                        state = Text;
-                    else if (c == '"')
-                        state = Name;
-                    else if (c == ';' && !unit.match(bareSql(current)).hasMatch())
-                        close(false);
-                    break;
-                case LineComment:
-                    break;
-                case BlockComment:
-                    if (c == '*' && next == '/')
-                    {
-                        current += next;
-                        ++i;
-                        state = Code;
-                    }
-                    break;
-                case Text:
-                    if (c == '\'')
-                        state = Code; // a doubled quote opens the text again at once
-                    break;
-                case Name:
-                    if (c == '"')
-                        state = Code;
-                    break;
-                case QuotedText:
-                    if (c == quoteEnd && next == '\'')
-                    {
-                        current += next;
-                        ++i;
-                        state = Code;
-                    }
-                    break;
-            }
-        }
-        current += '\n';
-    }
-    close(unit.match(bareSql(current)).hasMatch());
+    for (const toScriptSplit::Statement &statement : toScriptSplit::split(script))
+        if (!statement.sqlplus) // SET SERVEROUTPUT ON and its like mean nothing to the database
+            statements << statement.sql;
     return statements;
 }
 

@@ -1,0 +1,116 @@
+// Checks the cutting of a script into its statements, as the worksheet's Run
+// Script and the assistant's run_script do it: by the rules of SQL*Plus.
+#include "core/toscriptsplit.h"
+
+#include <QtCore/QCoreApplication>
+#include <QtCore/QStringList>
+
+#include <iostream>
+
+namespace
+{
+int failures = 0;
+
+void check(bool ok, const QString &what)
+{
+    if (!ok)
+    {
+        std::cout << "FAILED: " << what.toStdString() << "\n";
+        ++failures;
+    }
+}
+
+QString shape(const QList<toScriptSplit::Statement> &statements)
+{
+    QStringList parts;
+    for (const toScriptSplit::Statement &each : statements)
+        parts << QString("%1-%2%3%4").arg(each.firstLine).arg(each.lastLine).arg(each.block ? "b" : "").arg(each.sqlplus ? "p" : "");
+    return parts.join(' ');
+}
+}
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    using namespace toScriptSplit;
+
+    // A package body with blank lines between its procedures: one statement.
+    // (Cut by blank lines it would be three pieces, none of which compiles.)
+    const QString body =
+        "create or replace package body emp_api as\n"   // 1
+        "\n"                                             // 2
+        "  procedure hire(p_name varchar2) is\n"         // 3
+        "  begin\n"                                      // 4
+        "    insert into emp (ename) values (p_name);\n" // 5
+        "  end hire;\n"                                  // 6
+        "\n"                                             // 7
+        "\n"                                             // 8
+        "  procedure fire(p_id number) is\n"             // 9
+        "  begin\n"                                      // 10
+        "    delete from emp where empno = p_id;\n"      // 11
+        "\n"                                             // 12
+        "    if sql%rowcount = 0 then\n"                 // 13
+        "      raise no_data_found;\n"                   // 14
+        "    end if;\n"                                  // 15
+        "  end fire;\n"                                  // 16
+        "\n"                                             // 17
+        "end emp_api;\n"                                 // 18
+        "/\n";                                           // 19
+    QList<Statement> cut = split(body);
+    check(cut.size() == 1 && cut[0].block && cut[0].firstLine == 1 && cut[0].lastLine == 18 && cut[0].sql.startsWith("create or replace package body emp_api")
+          && cut[0].sql.endsWith("end emp_api;") && cut[0].sql.contains("procedure fire") && cut[0].sql.count('\n') == 17,
+          "a package body with blank lines between its procedures is one statement, lines 1 to 18: " + shape(cut));
+
+    // A script that mixes plain SQL, a block and a CREATE ended by "/"
+    const QString mixed =
+        "set serveroutput on\n"                               // 1
+        "-- set up\n"                                         // 2
+        "insert into emp (ename)\n"                           // 3
+        "values ('KING; the first');\n"                       // 4
+        "\n"                                                  // 5
+        "update emp set ename = upper(ename); select count(*) from emp;\n"  // 6
+        "begin\n"                                             // 7
+        "  for r in (select ename from emp) loop\n"           // 8
+        "    dbms_output.put_line(r.ename);\n"                // 9
+        "\n"                                                  // 10
+        "  end loop;\n"                                       // 11
+        "end;\n"                                              // 12
+        "/\n"                                                 // 13
+        "create or replace function emp_count return number is\n"  // 14
+        "  n number;\n"                                       // 15
+        "begin\n"                                             // 16
+        "  select count(*) into n from emp;\n"                // 17
+        "  return n;\n"                                       // 18
+        "end;\n"                                              // 19
+        "/\n"                                                 // 20
+        "exec dbms_output.put_line(emp_count)\n"              // 21
+        "select emp_count from dual\n"                        // 22
+        "/\n"                                                 // 23
+        "create table t (a number, b varchar2(10));\n"        // 24
+        "drop table t";                                        // 25
+    cut = split(mixed);
+    check(shape(cut) == "1-1p 2-4 6-6 6-6 7-12b 14-19b 21-21b 22-22 24-24 25-25", "the mixed script, by lines: " + shape(cut));
+    check(cut.size() == 10 && cut[0].sql == "set serveroutput on" && cut[1].sql.endsWith("values ('KING; the first')")
+          && cut[2].sql == "update emp set ename = upper(ename)" && cut[3].sql == "select count(*) from emp"
+          && cut[4].sql.startsWith("begin") && cut[4].sql.endsWith("end;") && cut[5].sql.startsWith("create or replace function") && cut[5].sql.endsWith("end;")
+          && cut[6].sql == "BEGIN dbms_output.put_line(emp_count); END;" && cut[7].sql == "select emp_count from dual"
+          && cut[8].sql == "create table t (a number, b varchar2(10))" && cut[9].sql == "drop table t",
+          "the mixed script: statements without their semicolon, blocks with theirs, EXEC as a block");
+
+    // SET that is SQL is not a command of SQL*Plus
+    cut = split("set transaction read only;\nset role all;\nSET FEEDBACK OFF\nprompt hello; world\n@other.sql\n");
+    check(shape(cut) == "1-1 2-2 3-3p 4-4p 5-5p" && cut[0].sql == "set transaction read only" && cut[3].sql == "prompt hello; world",
+          "SET TRANSACTION and SET ROLE are statements; SET FEEDBACK, PROMPT and @file are lines of SQL*Plus: " + shape(cut));
+
+    // quotes and comments end nothing; a type needs its slash
+    cut = split("select q'{a;b}' x, 'it''s; fine' y, \"odd;name\" from dual /* not; here */ -- nor; here\n;\ncreate type t as object (a number);\n/\n");
+    check(shape(cut) == "1-2 3-3b" && cut[1].sql == "create type t as object (a number);", "texts, names and comments with semicolons; a type: " + shape(cut));
+    check(split("").isEmpty() && split("\n\n-- nothing\n/\n").isEmpty(), "nothing to run");
+    check(bare("select 'a' /* b */ from dual -- c") == "SELECT '' FROM DUAL", "bare: " + bare("select 'a' /* b */ from dual -- c"));
+
+    if (failures)
+        std::cout << failures << " check(s) failed\n";
+    else
+        std::cout << "script split: ok\n";
+    return failures ? 1 : 0;
+}

@@ -54,6 +54,15 @@ Changes you see when using it:
 - **Keys.** The worksheet uses the keys of Toad by default (F9 statement,
   F5 script, Ctrl+E explain plan, F4 describe); TOra's own are a choice in
   the worksheet preferences.
+- **Run Script (F5).** A script is cut into its statements the way
+  SQL\*Plus does it: a PL/SQL block or a CREATE of a package, procedure,
+  function, trigger or type runs to a line with `/` alone, blank lines and
+  semicolons included; any other statement ends at its semicolon. Before,
+  it was cut at blank lines, which broke a package body with a blank line
+  between two procedures. Lines of SQL\*Plus such as `SET SERVEROUTPUT ON`
+  are passed over, and `EXEC name(...)` is run as a block. Executing the
+  statement at the cursor (F9, Ctrl+Enter) still goes by blank lines, as in
+  Toad.
 - **Local index.** On request TOra keeps the structure of your schema
   (objects, columns, keys, indexes, parameters, comments; no data) in a
   file on your computer, so that completion answers without asking the

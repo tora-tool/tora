@@ -206,6 +206,15 @@ foreach(_case IN LISTS _cases)
       -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
 endforeach()
 
+# A script cut into statements by the rules of SQL*Plus, as Run Script does
+# it: a package body with blank lines, a script that mixes SQL, a block and
+# a CREATE ended by "/".
+add_executable(scriptsplittest scriptsplittest.cpp ${PROJECT_SOURCE_DIR}/src/core/toscriptsplit.cpp)
+target_include_directories(scriptsplittest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(scriptsplittest PRIVATE Qt6::Core)
+set_target_properties(scriptsplittest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME scriptsplit COMMAND scriptsplittest)
+
 # The local index of a database's structure: what is put in, read back, and
 # searched, on a file in a temporary directory.
 add_executable(metadataindextest metadataindextest.cpp
@@ -218,7 +227,7 @@ add_test(NAME metadataindex COMMAND metadataindextest)
 # The tools of the AI assistant: which there are, what their statements may
 # touch, and what each makes of the answers of a stand-in for the database.
 add_executable(assistanttoolstest assistanttoolstest.cpp
-  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp)
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${PROJECT_SOURCE_DIR}/src/core/toscriptsplit.cpp ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp)
 target_include_directories(assistanttoolstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(assistanttoolstest PRIVATE Qt6::Core Qt6::Sql)
 set_target_properties(assistanttoolstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
@@ -229,7 +238,7 @@ add_test(NAME assistanttools COMMAND assistanttoolstest)
 qt_wrap_cpp(_mcp_moc ${PROJECT_SOURCE_DIR}/src/assistant/toassistantmcp.h)
 add_executable(assistantmcptest assistantmcptest.cpp ${_mcp_moc}
   ${PROJECT_SOURCE_DIR}/src/assistant/toassistantmcp.cpp
-  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${PROJECT_SOURCE_DIR}/src/core/toscriptsplit.cpp
   ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp)
 target_include_directories(assistantmcptest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(assistantmcptest PRIVATE Qt6::Core Qt6::Network Qt6::Sql)

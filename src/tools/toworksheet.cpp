@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toworksheet.h"
+#include "core/toscriptsplit.h"
 #include "core/toicons.h"
 #include <QtWidgets/QToolButton>
 #include <QtCore/QRegularExpression>
@@ -1596,13 +1597,16 @@ void toWorksheet::slotToggleStatistic(void)
 }
 
 
+// Run Script: every statement of the editor from the line of the cursor on,
+// one after the other. The script is cut by the rules of SQL*Plus
+// (toScriptSplit): a package body with blank lines in it is one statement,
+// ended by its "/". Executing the statement at the cursor goes by blank
+// lines instead, and is not touched by this.
 void toWorksheet::slotExecuteAll()
 {
-    /* TODO get analyzer from Editor->editor() */
-    toSyntaxAnalyzerNL analyzer(Editor);
-    toSyntaxAnalyzer::statementList stats = analyzer.getStatements(Editor->text());
+    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(Editor->text());
 
-    int cpos, cline, lastLinePos;
+    int cpos, cline, lastLinePos = 0;
     Editor->getCursorPosition(&cline, &cpos);
 
     QProgressDialog dialog(tr("Executing all statements"),
@@ -1610,17 +1614,38 @@ void toWorksheet::slotExecuteAll()
                            0,
                            Editor->lines(),
                            this);
-    for (toSyntaxAnalyzer::statement stat : std::as_const(stats))
+    for (const toScriptSplit::Statement &each : statements)
     {
-        dialog.setValue(stat.lineFrom);
+        // the editor counts its lines from 0
+        const int lineFrom = each.firstLine - 1, lineTo = each.lastLine - 1;
+        dialog.setValue(lineFrom);
         qApp->processEvents();
         if (dialog.wasCanceled())
             break;
 
-        if ( stat.lineTo < cline)
+        if (lineTo < cline)
             continue;
 
-        analyzer.sanitizeStatement(stat);
+        toSyntaxAnalyzer::statement stat(lineFrom, lineTo);
+        stat.sql = each.sql;
+        stat.posFrom = Editor->SendScintilla(QsciScintilla::SCI_POSITIONFROMLINE, lineFrom);
+        stat.posTo = Editor->SendScintilla(QsciScintilla::SCI_GETLINEENDPOSITION, lineTo);
+        const QString bare = toScriptSplit::bare(each.sql);
+        stat.firstWord = bare.section(' ', 0, 0);
+        static const QRegularExpression code("^CREATE (?:OR REPLACE )?(?:(?:NON)?EDITIONABLE )?(?:PACKAGE|PROCEDURE|FUNCTION|TRIGGER|TYPE|LIBRARY)\\b");
+        if (each.sqlplus)
+            stat.statementType = toSyntaxAnalyzer::SQLPLUS;
+        else if (stat.firstWord == "SELECT" || stat.firstWord == "WITH")
+            stat.statementType = toSyntaxAnalyzer::SELECT;
+        else if (stat.firstWord == "INSERT" || stat.firstWord == "UPDATE" || stat.firstWord == "DELETE" || stat.firstWord == "MERGE")
+            stat.statementType = toSyntaxAnalyzer::DML;
+        else if (each.block && !code.match(bare).hasMatch())
+            stat.statementType = toSyntaxAnalyzer::PLSQL;
+        else if (stat.firstWord == "CREATE" || stat.firstWord == "ALTER" || stat.firstWord == "DROP" || stat.firstWord == "TRUNCATE"
+                 || stat.firstWord == "RENAME" || stat.firstWord == "GRANT" || stat.firstWord == "REVOKE" || stat.firstWord == "COMMENT")
+            stat.statementType = toSyntaxAnalyzer::DDL;
+        else
+            stat.statementType = toSyntaxAnalyzer::OTHER;
 
         try
         {
@@ -1637,7 +1662,7 @@ void toWorksheet::slotExecuteAll()
                 if (toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::ExecLogBool).toBool())
                     if (last->firstChild())
                         History[LastID] = last;
-        lastLinePos = stat.lineTo;
+        lastLinePos = lineTo;
     }
 
     Editor->setSelection(cline, 0, lastLinePos+1, 0);
