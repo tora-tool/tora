@@ -236,7 +236,7 @@ class Printer
                         newLine(command.indent);
                         break;
                     case Doc::BlankLine:
-                        newLine(0);
+                        newLine(command.indent);
                         break;
                     case Doc::Concat:
                         for (auto part = doc.parts.rbegin(); part != doc.parts.rend(); ++part)
@@ -480,11 +480,27 @@ struct TokenInfo
 class Builder
 {
     public:
-        Builder(antlr4::CommonTokenStream &tokens, const toSqlFormatOptions &options)
+        Builder(antlr4::CommonTokenStream &tokens, const std::vector<std::string> &ruleNames, const toSqlFormatOptions &options)
             : m_tokens(tokens.getTokens())
             , m_options(options)
             , m_info(m_tokens.size())
         {
+            // The rules whose opening parenthesis follows a name without a
+            // space: calls, the arguments of built-in functions, the
+            // precision of a type. All others get one: "emp (empno)".
+            static const char *const callLike[] = {
+                "function", "argument", "element_part", "datatype", "precision", "type_spec", "outer_join", "cursor_loop",
+                "open_statement", "constant", "collection_expression", "xml", "json", "cast", "pragma"
+            };
+            for (size_t i = 0; i < ruleNames.size(); ++i)
+                for (const char *part : callLike)
+                    if (ruleNames[i].find(part) != std::string::npos)
+                        m_callRules.insert(i);
+            // The rules whose list in parentheses is long by nature and goes
+            // on lines of its own in both styles: the partitions of a table
+            for (size_t i = 0; i < ruleNames.size(); ++i)
+                if (ruleNames[i].find("partitions") != std::string::npos || ruleNames[i].find("subpartition_template") != std::string::npos)
+                    m_blockRules.insert(i);
             attachComments();
         }
 
@@ -619,6 +635,12 @@ class Builder
                 bool isWord = !word.isEmpty() && (word[0].isLetter() || word[0] == '_');
                 for (const QChar c : word)
                     isWord = isWord && (c.isLetterOrNumber() || c == '_' || c == '$' || c == '#');
+                // %TYPE, %ROWTYPE, %FOUND and their like are one token with the percent sign
+                if (word.size() > 1 && word[0] == '%' && token->getType() != PlSqlLexer::REGULAR_ID)
+                {
+                    m_info[index].keyword = true;
+                    return;
+                }
                 m_info[index].keyword = isWord && token->getType() != PlSqlLexer::REGULAR_ID
                                         && !nameRules.contains(m_info[index].rule);
                 m_info[index].name = isWord && !m_info[index].keyword;
@@ -655,6 +677,15 @@ class Builder
             return operators.contains(word);
         }
 
+        // Made of the characters that operators of several characters are made of
+        static bool isOperatorPart(const QString &word)
+        {
+            for (const QChar c : word)
+                if (!QStringLiteral("<>=!^~|:*").contains(c))
+                    return false;
+            return !word.isEmpty();
+        }
+
         // A sign, not a subtraction: what stands before it cannot be a value
         bool isSign(const antlr4::Token *token) const
         {
@@ -677,11 +708,9 @@ class Builder
                 "ALL", "AND", "ANY", "AS", "BETWEEN", "BY", "CASE", "CHECK", "DEFAULT", "DELETE", "DISTINCT", "ELSE", "ELSIF",
                 "ESCAPE", "EXCEPT", "EXISTS", "FOR", "FROM", "GROUP", "HAVING", "IF", "IMMEDIATE", "IN", "INSERT", "INTERSECT",
                 "INTO", "IS", "JOIN", "KEEP", "KEY", "LIKE", "LOOP", "MATCHED", "MERGE", "MINUS", "NOT", "OF", "ON", "ONLY",
-                "OR", "OVER", "PRIOR", "RETURN", "RETURNING", "SELECT", "SET", "SOME", "THEN", "TO", "UNION", "UNIQUE",
+                "OR", "OVER", "PRIOR", "RECORD", "RETURN", "RETURNING", "SELECT", "SET", "SOME", "THEN", "TO", "UNION", "UNIQUE",
                 "UPDATE", "USING", "VALUES", "WHEN", "WHERE", "WHILE", "WITH"
             };
-            // rules whose parenthesis is not that of a call
-            static const QSet<size_t> spacedRules = { PlSqlParser::RuleParen_column_list, PlSqlParser::RuleSubquery_basic_elements };
 
             const QString l = text(left), r = text(right);
             if (noSpaceBefore.contains(r) || noSpaceAfter.contains(l) || r.startsWith('%'))
@@ -690,13 +719,21 @@ class Builder
                 return true;
             if (r == "(")
             {
-                if (spacedRules.contains(info(right).rule) || isOperator(l))
+                if (!m_callRules.contains(info(right).rule) || isOperator(l))
                     return false;
                 return !(info(left).keyword && spaced.contains(l.toUpper()));
             }
+            // <<label>>
+            if ((info(left).rule == PlSqlParser::RuleLabel_declaration && l == "<")
+                    || (info(right).rule == PlSqlParser::RuleLabel_declaration && r == ">"))
+                return true;
             if (l == ":" && right->getType() == PlSqlLexer::UNSIGNED_INTEGER)
                 return true;
             if (pairs.contains(l + r) && left->getStopIndex() + 1 == right->getStartIndex())
+                return true;
+            // Other operators and marks of several tokens, such as the "<<" of
+            // a label: what was written without a space stays so
+            if (left->getStopIndex() + 1 == right->getStartIndex() && isOperatorPart(l) && isOperatorPart(r))
                 return true;
             return false;
         }
@@ -839,7 +876,7 @@ class Builder
                 DocPtr doc;
                 if (!inner)
                     doc = concat({ all[i].doc, all[close].doc });
-                else if (toad())
+                else if (toad() && !(m_blockRules.contains(info(all[i].first).rule) && inner->kind == Doc::Group))
                     doc = group(concat({ all[i].doc, align(inner), all[close].doc }));
                 else
                     doc = group(concat({ all[i].doc, nest(concat({ leaf(Doc::SoftLine), inner })), leaf(Doc::SoftLine), all[close].doc }));
@@ -1282,6 +1319,163 @@ class Builder
                 series.push_back(wholeClause(part.doc));
         }
 
+        // A line break before a part. An empty line that stood before the part stays.
+        void hardLine(std::vector<DocPtr> &parts, const Item &next) const
+        {
+            parts.push_back(leaf(Doc::HardLine));
+            if (info(next.first).blankBefore)
+                parts.push_back(leaf(Doc::BlankLine));
+        }
+
+        // Statements or declarations: each on a line of its own
+        DocPtr statements(Rule *rule)
+        {
+            const Items all = items(rule);
+            std::vector<DocPtr> parts;
+            for (size_t i = 0; i < all.size(); ++i)
+            {
+                if (i > 0 && !all[i].is(";"))
+                    hardLine(parts, all[i]);
+                parts.push_back(all[i].doc);
+            }
+            return concat(std::move(parts));
+        }
+
+        // A block and what is built like one: a procedure, a package.
+        //   PROCEDURE p (a NUMBER) IS      the header, up to IS or AS
+        //       n NUMBER;                  what is declared, indented
+        //   BEGIN
+        //       ...                        the statements, indented
+        //   EXCEPTION
+        //       WHEN ...                   the handlers, indented
+        //   END p;
+        DocPtr sectioned(Rule *rule)
+        {
+            const Items all = items(rule);
+            std::vector<DocPtr> parts, inside;
+            Items header;
+            enum { Header, Inside, Tail } mode = Header;
+            const auto flush = [&]
+            {
+                if (!header.empty())
+                    parts.push_back(sequence(header));
+                header.clear();
+                if (!inside.empty())
+                    parts.push_back(nest(concat(std::move(inside))));
+                inside.clear();
+            };
+            const auto ownLine = [&](const Item &part)
+            {
+                flush();
+                if (!parts.empty())
+                    hardLine(parts, part);
+                parts.push_back(part.doc);
+            };
+            for (const Item &part : all)
+            {
+                const bool keyword = part.isTerminal() && info(part.first).keyword;
+                if (part.is(";"))
+                {
+                    flush();
+                    parts.push_back(part.doc);
+                }
+                else if (keyword && mode == Header && (isKeyword(part.first, "IS") || isKeyword(part.first, "AS")))
+                {
+                    header.push_back(part);
+                    flush();
+                    mode = Inside;
+                }
+                else if (keyword && (isKeyword(part.first, "DECLARE") || isKeyword(part.first, "BEGIN") || isKeyword(part.first, "EXCEPTION")))
+                {
+                    ownLine(part);
+                    mode = Inside;
+                }
+                else if (keyword && isKeyword(part.first, "END"))
+                {
+                    ownLine(part);
+                    mode = Tail;
+                }
+                else if (part.rule() == PlSqlParser::RuleBody || part.rule() == PlSqlParser::RuleTiming_point_section)
+                    ownLine(part); // BEGIN ... END of a procedure: not indented below its header
+                else if (mode == Header)
+                    header.push_back(part);
+                else if (mode == Inside)
+                {
+                    hardLine(inside, part);
+                    inside.push_back(part.doc);
+                }
+                else
+                {
+                    parts.push_back(text(" "));
+                    parts.push_back(part.doc);
+                }
+            }
+            flush();
+            return concat(std::move(parts));
+        }
+
+        // A statement with statements inside: IF, a loop, CASE, and their branches.
+        //   IF a THEN            the header
+        //       ...              the statements, indented
+        //   ELSIF b THEN         a branch, built the same way
+        //       ...
+        //   END IF;
+        // The branches of CASE are indented below it.
+        DocPtr headed(Rule *rule)
+        {
+            static const QSet<size_t> branches = {
+                PlSqlParser::RuleElsif_part, PlSqlParser::RuleElse_part, PlSqlParser::RuleSimple_case_when_part_statement,
+                PlSqlParser::RuleSearched_case_when_part_statement, PlSqlParser::RuleCase_else_part_statement
+            };
+            const bool isCase = rule->getRuleIndex() == PlSqlParser::RuleSimple_case_statement
+                                || rule->getRuleIndex() == PlSqlParser::RuleSearched_case_statement;
+            const Items all = items(rule);
+            std::vector<DocPtr> parts;
+            Items header;
+            bool tail = false;
+            const auto flush = [&]
+            {
+                if (!header.empty())
+                    parts.push_back(sequence(header));
+                header.clear();
+            };
+            for (const Item &part : all)
+            {
+                if (part.rule() == PlSqlParser::RuleSeq_of_statements)
+                {
+                    flush();
+                    std::vector<DocPtr> body;
+                    hardLine(body, part);
+                    body.push_back(part.doc);
+                    parts.push_back(nest(concat(std::move(body))));
+                }
+                else if (branches.contains(part.rule()))
+                {
+                    flush();
+                    std::vector<DocPtr> branch;
+                    hardLine(branch, part);
+                    branch.push_back(part.doc);
+                    parts.push_back(isCase ? nest(concat(std::move(branch))) : concat(std::move(branch)));
+                }
+                else if (part.isTerminal() && isKeyword(part.first, "END"))
+                {
+                    flush();
+                    parts.push_back(leaf(Doc::HardLine));
+                    parts.push_back(part.doc);
+                    tail = true;
+                }
+                else if (tail)
+                {
+                    parts.push_back(text(" "));
+                    parts.push_back(part.doc);
+                }
+                else
+                    header.push_back(part);
+            }
+            flush();
+            return concat(std::move(parts));
+        }
+
         // Conditions joined by AND and OR: on one line, or a line for each
         void logicalOperands(Rule *rule, std::vector<DocPtr> &parts)
         {
@@ -1321,6 +1515,135 @@ class Builder
                     {
                         if (i > 0)
                             parts.push_back(leaf(Doc::HardLine));
+                        parts.push_back(all[i].doc);
+                    }
+                    return concat(std::move(parts));
+                }
+
+                case PlSqlParser::RuleSeq_of_statements:
+                case PlSqlParser::RuleSeq_of_declare_specs:
+                    return statements(rule);
+
+                case PlSqlParser::RuleAnonymous_block:
+                case PlSqlParser::RuleBlock:
+                case PlSqlParser::RuleBody:
+                case PlSqlParser::RuleTrigger_block:
+                case PlSqlParser::RuleTps_block:
+                case PlSqlParser::RuleCompound_trigger_block:
+                case PlSqlParser::RuleCreate_procedure_body:
+                case PlSqlParser::RuleCreate_function_body:
+                case PlSqlParser::RuleProcedure_body:
+                case PlSqlParser::RuleFunction_body:
+                case PlSqlParser::RuleCreate_package:
+                case PlSqlParser::RuleCreate_package_body:
+                    return sectioned(rule);
+
+                case PlSqlParser::RuleIf_statement:
+                case PlSqlParser::RuleElsif_part:
+                case PlSqlParser::RuleElse_part:
+                case PlSqlParser::RuleLoop_statement:
+                case PlSqlParser::RuleSimple_case_statement:
+                case PlSqlParser::RuleSearched_case_statement:
+                case PlSqlParser::RuleSimple_case_when_part_statement:
+                case PlSqlParser::RuleSearched_case_when_part_statement:
+                case PlSqlParser::RuleCase_else_part_statement:
+                case PlSqlParser::RuleException_handler:
+                    return headed(rule);
+
+                case PlSqlParser::RuleCursor_declaration:
+                case PlSqlParser::RuleForall_statement:
+                case PlSqlParser::RuleCreate_view:
+                case PlSqlParser::RuleCreate_trigger:
+                {
+                    // A header and a statement: CURSOR c IS / SELECT ..., on
+                    // one line if they fit. The body of a trigger always
+                    // starts a line.
+                    static const QSet<size_t> statementRules = {
+                        PlSqlParser::RuleSelect_statement, PlSqlParser::RuleSelect_only_statement,
+                        PlSqlParser::RuleData_manipulation_language_statements, PlSqlParser::RuleExecute_immediate,
+                        PlSqlParser::RuleTrigger_body
+                    };
+                    const Items all = items(rule);
+                    size_t at = 0;
+                    while (at < all.size() && !statementRules.contains(all[at].rule()))
+                        ++at;
+                    if (at == 0 || at >= all.size())
+                        break;
+                    DocPtr tail = at + 1 < all.size() ? sequence(all, at + 1, all.size()) : nullptr;
+                    const bool glued = at + 1 < all.size() && joined(all[at].last, all[at + 1].first);
+                    if (all[at].rule() == PlSqlParser::RuleTrigger_body)
+                        return concat({ sequence(all, 0, at), leaf(Doc::HardLine), all[at].doc, tail && !glued ? text(" ") : nullptr, tail });
+                    return group(concat({ sequence(all, 0, at), nest(concat({ leaf(Doc::Line), all[at].doc })),
+                                          tail && !glued ? leaf(Doc::Line) : nullptr, tail }));
+                }
+
+                case PlSqlParser::RuleCreate_table:
+                {
+                    // CREATE TABLE t (            Toad: the parenthesis on a line of its own
+                    //     a NUMBER,
+                    //     b DATE
+                    // )
+                    // TABLESPACE users
+                    const Items all = items(rule);
+                    size_t table = 0;
+                    while (table < all.size() && all[table].rule() != PlSqlParser::RuleRelational_table)
+                        ++table;
+                    if (table == 0 || table >= all.size() || !all[table].first || text(all[table].first) != "(")
+                        break;
+                    std::vector<DocPtr> parts { sequence(all, 0, table), toad() ? leaf(Doc::HardLine) : text(" "), all[table].doc };
+                    for (size_t i = table + 1; i < all.size(); ++i)
+                    {
+                        parts.push_back(leaf(Doc::HardLine));
+                        parts.push_back(all[i].doc);
+                    }
+                    return concat(std::move(parts));
+                }
+
+                case PlSqlParser::RuleRelational_table_properties:
+                case PlSqlParser::RulePhysical_properties:
+                {
+                    // TABLESPACE ..., PARTITION BY ... and their like: a line each
+                    const Items all = items(rule);
+                    std::vector<DocPtr> parts;
+                    for (size_t i = 0; i < all.size(); ++i)
+                    {
+                        if (i > 0)
+                            parts.push_back(leaf(Doc::HardLine));
+                        parts.push_back(all[i].doc);
+                    }
+                    return concat(std::move(parts));
+                }
+
+                case PlSqlParser::RuleRelational_table:
+                {
+                    // The columns and constraints: always a line each
+                    const Items all = items(rule);
+                    size_t close = 0;
+                    for (int depth = 0; close < all.size(); ++close)
+                    {
+                        if (all[close].is("("))
+                            ++depth;
+                        else if (all[close].is(")") && --depth == 0)
+                            break;
+                    }
+                    if (all.empty() || !all[0].is("(") || close >= all.size())
+                        break;
+                    std::vector<DocPtr> inside;
+                    size_t begin = 1;
+                    for (size_t i = 1; i <= close; ++i)
+                    {
+                        if (i < close && !all[i].is(","))
+                            continue;
+                        inside.push_back(leaf(Doc::HardLine));
+                        inside.push_back(sequence(all, begin, i));
+                        if (i < close)
+                            inside.push_back(all[i].doc);
+                        begin = i + 1;
+                    }
+                    std::vector<DocPtr> parts { all[0].doc, nest(concat(std::move(inside))), leaf(Doc::HardLine), all[close].doc };
+                    for (size_t i = close + 1; i < all.size(); ++i)
+                    {
+                        parts.push_back(leaf(Doc::HardLine));
                         parts.push_back(all[i].doc);
                     }
                     return concat(std::move(parts));
@@ -1537,8 +1860,18 @@ class Builder
 
         const std::vector<antlr4::Token*> m_tokens;
         const toSqlFormatOptions m_options;
+        QSet<size_t> m_callRules;
+        QSet<size_t> m_blockRules;
         std::vector<TokenInfo> m_info;
 };
+
+bool isOperatorCharacters(const QString &word)
+{
+    for (const QChar c : word)
+        if (c.isLetterOrNumber() || c.isSpace() || QStringLiteral("()[],;'\"_$#").contains(c))
+            return false;
+    return !word.isEmpty();
+}
 
 /** Notes the first syntax error */
 class ErrorListener : public antlr4::BaseErrorListener
@@ -1566,6 +1899,7 @@ struct Lexed
         size_t type;
         QString text;
         size_t index; // in the stream
+        size_t start, stop; // in the text
     };
     QList<Token> tokens;
     QStringList comments;
@@ -1584,7 +1918,7 @@ struct Lexed
                 continue;
             QString string = ::text(token);
             if (token->getChannel() == antlr4::Token::DEFAULT_CHANNEL)
-                tokens << Token { token->getType(), string, token->getTokenIndex() };
+                tokens << Token { token->getType(), string, token->getTokenIndex(), token->getStartIndex(), token->getStopIndex() };
             else if (isComment(token))
             {
                 while (!string.isEmpty() && string.back().isSpace())
@@ -1641,24 +1975,7 @@ toSqlFormatResult toSqlFormat(const QString &sql, const toSqlFormatOptions &opti
         return result;
     }
 
-    if (options.queriesAndDmlOnly)
-        for (antlr4::tree::ParseTree *child : tree->children)
-        {
-            // script_unit, sql_unit, data_manipulation_language_statements
-            Rule *unit = dynamic_cast<Rule*>(child);
-            if (!unit || unit->getRuleIndex() == PlSqlParser::RuleTerminator)
-                continue;
-            Rule *kind = unit->children.size() == 1 ? dynamic_cast<Rule*>(unit->children[0]) : nullptr;
-            Rule *statement = kind && kind->children.size() == 1 ? dynamic_cast<Rule*>(kind->children[0]) : nullptr;
-            if (!statement || kind->getRuleIndex() != PlSqlParser::RuleSql_unit
-                    || statement->getRuleIndex() != PlSqlParser::RuleData_manipulation_language_statements)
-            {
-                result.error = QCoreApplication::translate("toSqlFormat", "The text was not laid out: so far that is done for queries and for INSERT, UPDATE, DELETE and MERGE, not for PL/SQL or DDL.");
-                return result;
-            }
-        }
-
-    Builder builder(tokens, options);
+    Builder builder(tokens, parser.getRuleNames(), options);
     QString laidOut = Printer(options.lineWidth, options.indentWidth).print(builder.build(tree));
     if (source.endsWith('\n'))
         laidOut += '\n';
@@ -1672,6 +1989,11 @@ toSqlFormatResult toSqlFormat(const QString &sql, const toSqlFormatOptions &opti
         same = was.type == is.type
                && (was.text == is.text
                    || (builder.caseMayChange(was.index) && was.text.compare(is.text, Qt::CaseInsensitive) == 0));
+        // The grammar reads some operators as several tokens, "<<" for
+        // one. A space between them would make them something else.
+        if (same && i > 0 && before.tokens[i - 1].stop + 1 == was.start
+                && isOperatorCharacters(before.tokens[i - 1].text) && isOperatorCharacters(was.text))
+            same = after.tokens[i - 1].stop + 1 == is.start;
     }
     if (!same)
     {

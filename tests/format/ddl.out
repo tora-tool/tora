@@ -1,0 +1,78 @@
+==== Toad ====
+-- width 78
+CREATE TABLE scott.emp
+(
+    empno NUMBER(4) NOT NULL,
+    ename VARCHAR2(10 CHAR) DEFAULT 'x',
+    hiredate DATE,
+    sal NUMBER(7, 2) CHECK (sal > 0),
+    deptno NUMBER(2) CONSTRAINT emp_dept_fk REFERENCES dept (deptno) ON DELETE
+        CASCADE,
+    CONSTRAINT emp_pk PRIMARY KEY (empno) USING INDEX TABLESPACE users,
+    CONSTRAINT emp_uk UNIQUE (ename, hiredate)
+)
+TABLESPACE users PCTFREE 10 NOLOGGING
+PARTITION BY RANGE (empno) (
+    PARTITION p1 VALUES LESS THAN (100),
+    PARTITION p2 VALUES LESS THAN (MAXVALUE)
+);
+CREATE GLOBAL TEMPORARY TABLE tt
+(
+    a NUMBER
+)
+ON COMMIT DELETE ROWS;
+CREATE TABLE c AS SELECT * FROM emp;
+CREATE UNIQUE INDEX emp_i1 ON emp (ename, upper(job)) TABLESPACE users ONLINE;
+CREATE OR REPLACE FORCE VIEW v_emp (id, name) AS
+    SELECT empno, ename FROM emp WHERE deptno = 10
+WITH READ ONLY;
+CREATE OR REPLACE VIEW v_long AS
+    SELECT e.empno, e.ename, d.dname, d.loc
+      FROM emp e JOIN dept d ON d.deptno = e.deptno
+     WHERE e.sal > 1000;
+ALTER TABLE emp ADD (comm NUMBER(7, 2), bonus NUMBER DEFAULT 0 NOT NULL);
+ALTER TABLE emp MODIFY ename VARCHAR2(20);
+GRANT SELECT, INSERT, UPDATE ON emp TO scott, hr WITH GRANT OPTION;
+COMMENT ON COLUMN emp.ename IS 'the name';
+DROP TABLE emp CASCADE CONSTRAINTS PURGE;
+CREATE SEQUENCE s START WITH 1 INCREMENT BY 1 NOCACHE;
+CREATE OR REPLACE SYNONYM e FOR scott.emp;
+TRUNCATE TABLE t;
+==== Modern ====
+-- width 78
+CREATE TABLE scott.emp (
+    empno NUMBER(4) NOT NULL,
+    ename VARCHAR2(10 CHAR) DEFAULT 'x',
+    hiredate DATE,
+    sal NUMBER(7, 2) CHECK (sal > 0),
+    deptno NUMBER(2) CONSTRAINT emp_dept_fk REFERENCES dept (deptno) ON DELETE
+        CASCADE,
+    CONSTRAINT emp_pk PRIMARY KEY (empno) USING INDEX TABLESPACE users,
+    CONSTRAINT emp_uk UNIQUE (ename, hiredate)
+)
+TABLESPACE users PCTFREE 10 NOLOGGING
+PARTITION BY RANGE (empno) (
+    PARTITION p1 VALUES LESS THAN (100),
+    PARTITION p2 VALUES LESS THAN (MAXVALUE)
+);
+CREATE GLOBAL TEMPORARY TABLE tt (
+    a NUMBER
+)
+ON COMMIT DELETE ROWS;
+CREATE TABLE c AS SELECT * FROM emp;
+CREATE UNIQUE INDEX emp_i1 ON emp (ename, upper(job)) TABLESPACE users ONLINE;
+CREATE OR REPLACE FORCE VIEW v_emp (id, name) AS
+    SELECT empno, ename FROM emp WHERE deptno = 10
+WITH READ ONLY;
+CREATE OR REPLACE VIEW v_long AS
+    SELECT e.empno, e.ename, d.dname, d.loc
+    FROM emp e JOIN dept d ON d.deptno = e.deptno
+    WHERE e.sal > 1000;
+ALTER TABLE emp ADD (comm NUMBER(7, 2), bonus NUMBER DEFAULT 0 NOT NULL);
+ALTER TABLE emp MODIFY ename VARCHAR2(20);
+GRANT SELECT, INSERT, UPDATE ON emp TO scott, hr WITH GRANT OPTION;
+COMMENT ON COLUMN emp.ename IS 'the name';
+DROP TABLE emp CASCADE CONSTRAINTS PURGE;
+CREATE SEQUENCE s START WITH 1 INCREMENT BY 1 NOCACHE;
+CREATE OR REPLACE SYNONYM e FOR scott.emp;
+TRUNCATE TABLE t;

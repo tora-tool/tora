@@ -74,11 +74,6 @@ struct toSqlFormatOptions
     Case keywordCase = Upper;
     /** Of names that are not in double quotes */
     Case identifierCase = Unchanged;
-    /** Refuse text that holds anything but queries and statements that change
-     * data. There are no layout rules for PL/SQL and DDL yet; laid out with
-     * the general ones they would only be filled into lines.
-     */
-    bool queriesAndDmlOnly = true;
 };
 
 struct toSqlFormatResult

@@ -1,0 +1,28 @@
+==== Toad ====
+-- Operators that the grammar reads as several tokens stay in one piece
+BEGIN
+    <<outer>> FOR i IN 1..2 LOOP
+        EXIT outer WHEN a <= b OR c <> d OR e != f OR g >= h OR i ^= j;
+        x := y ** 2;
+        s := a || b;
+        p(n => 1);
+        GOTO done;
+    END LOOP;
+    <<done>>
+    NULL;
+END;
+/
+==== Modern ====
+-- Operators that the grammar reads as several tokens stay in one piece
+BEGIN
+    <<outer>> FOR i IN 1..2 LOOP
+        EXIT outer WHEN a <= b OR c <> d OR e != f OR g >= h OR i ^= j;
+        x := y ** 2;
+        s := a || b;
+        p(n => 1);
+        GOTO done;
+    END LOOP;
+    <<done>>
+    NULL;
+END;
+/

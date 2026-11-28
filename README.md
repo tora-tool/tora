@@ -31,7 +31,7 @@ use is not affected.
 | Libraries | bundled QScintilla, ANTLR 3 runtime, Loki, dtl | system QScintilla and ANTLR 4 runtime; Loki, dtl and Boost removed |
 | SQL lexers and parser | ANTLR 3 grammars | ANTLR 4. The editor lexers are ported grammars; the statement parser uses the PL/SQL grammar of [antlr/grammars-v4](https://github.com/antlr/grammars-v4), vendored unmodified in `extlibs/plsql-grammar` |
 | Icons | 16 pixel bitmaps, toolbars fixed at 16 pixels | the original icons redrawn as SVG, sharp at any size, the original bitmaps kept for 16 pixels; toolbar icons 24 pixels by default, Small, Medium or Large under Preferences, Global |
-| Tests | none run by the build | `ctest` runs token, parse tree, query graph, outline, diff and Graphviz output comparisons |
+| Tests | none run by the build | `ctest` runs token, parse tree, query graph, outline, diff, Graphviz output and layout comparisons |
 
 Changes you see when using it:
 
@@ -45,6 +45,15 @@ Changes you see when using it:
   Changes made by a PL/SQL block are noticed too. Closing a worksheet,
   disconnecting or quitting with changes pending asks whether to commit,
   roll back or cancel.
+- **Layout of SQL (Ctrl+Alt+\\).** A new formatter for queries, DML, PL/SQL
+  and DDL, in two styles: "Toad", with the keywords of the clauses ending in
+  one column, and "Modern". Keyword case, the case of names, line width and
+  indent width are options under Preferences, Editor, Layout. It changes
+  white space and, if asked, case, and nothing else: the result is compared
+  with the original token by token and refused if anything else differs.
+- **Keys.** The worksheet uses the keys of Toad by default (F9 statement,
+  F5 script, Ctrl+E explain plan, F4 describe); TOra's own are a choice in
+  the worksheet preferences.
 - **Result grids.** NULL is shown as dimmed italic text instead of a colored
   cell.
 - **QueryModel panel.** Draws the joins of a query, written as ANSI joins or
@@ -133,11 +142,17 @@ daily use:
   and the panel says so.
 - **QueryModel edges for ANSI joins.** Covered by a test; seen on screen only
   for the comma form.
-- Alias completion, indenting (Ctrl+Alt+\\), the dark editor scheme.
+- Alias completion, the dark editor scheme.
+- The layout of SQL (Ctrl+Alt+\\) and its Preferences tab; the keys of Toad
+  in the worksheet.
 
 Known gaps:
 
-- The indenter handles queries and DML. It leaves PL/SQL and DDL alone.
+- The formatter lays out CREATE TABLE and views with rules of their own;
+  other DDL gets the general rules, which fill lines. It does not align
+  the columns of declarations. Text the grammar does not parse (about one
+  statement in twenty of Oracle's own scripts) is left as it is, with a
+  message.
 - The Oracle highlighter colors a one-letter alias `a` as a keyword.
 - The MySQL and PostgreSQL providers are compiled but untested.
 - Windows: built and tested by the workflow, and the packaged program
@@ -168,7 +183,7 @@ Planned, none of it started:
   watches); it was left out of TOra 3 and its code is in `obsolete/debug`.
   It is to be ported to the current code.
 - **Closing the gap to commercial tools**: code completion for columns,
-  package members and parameters; a formatter for PL/SQL and DDL; import
+  package members and parameters; import
   and export (Excel, CSV, Data Pump, SQL*Loader, data comparison); a visual
   query builder; tuning advice and plan comparison.
 - **A Windows release and a macOS build.** Windows already builds, see

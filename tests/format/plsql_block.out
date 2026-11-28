@@ -1,0 +1,138 @@
+==== Toad ====
+-- width 78
+DECLARE
+    CURSOR c_acct (p_min NUMBER) IS
+        SELECT acct_id, bal FROM ci_acct WHERE bal > p_min ORDER BY acct_id;
+    v_count PLS_INTEGER := 0;
+    v_name VARCHAR2(100);
+    e_too_many EXCEPTION;
+
+    -- a local procedure
+    PROCEDURE show (p_text IN VARCHAR2, p_level IN NUMBER DEFAULT 1) IS
+    BEGIN
+        dbms_output.put_line(lpad(' ', p_level) || p_text);
+    END show;
+    FUNCTION cnt RETURN NUMBER IS
+        n NUMBER;
+    BEGIN
+        SELECT COUNT(*) INTO n FROM ci_acct;
+        RETURN n;
+    EXCEPTION
+        WHEN no_data_found THEN
+            RETURN 0;
+    END;
+BEGIN
+    FOR r IN c_acct(100) LOOP
+        v_count := v_count + 1;
+        IF r.bal > 1000 AND v_count < 10 THEN
+            show('big ' || r.acct_id, 2);
+        ELSIF r.bal > 500 THEN
+            show('medium');
+        ELSE
+            NULL;
+        END IF;
+    END LOOP;
+
+    WHILE v_count > 0 LOOP
+        v_count := v_count - 1;
+        EXIT WHEN v_count = 5;
+    END LOOP;
+    CASE v_count
+        WHEN 0 THEN
+            show('none');
+        WHEN 1 THEN
+            show('one');
+        ELSE
+            show('many');
+    END CASE;
+    UPDATE ci_acct SET bal = 0 WHERE acct_id = :id RETURNING bal INTO v_count;
+    FORALL i IN 1..10 INSERT INTO t VALUES (i);
+    EXECUTE IMMEDIATE 'truncate table t';
+    BEGIN
+        SELECT name INTO v_name FROM dual;
+    EXCEPTION
+        WHEN no_data_found THEN
+            v_name := NULL;
+        WHEN others THEN
+            RAISE;
+    END;
+    IF v_count > 100 THEN
+        RAISE e_too_many;
+    END IF;
+EXCEPTION
+    WHEN e_too_many OR too_many_rows THEN
+        show('too many');
+        ROLLBACK;
+    WHEN others THEN
+        raise_application_error(-20001, 'failed: ' || sqlerrm);
+END;
+/
+==== Modern ====
+-- width 78
+DECLARE
+    CURSOR c_acct (p_min NUMBER) IS
+        SELECT acct_id, bal FROM ci_acct WHERE bal > p_min ORDER BY acct_id;
+    v_count PLS_INTEGER := 0;
+    v_name VARCHAR2(100);
+    e_too_many EXCEPTION;
+
+    -- a local procedure
+    PROCEDURE show (p_text IN VARCHAR2, p_level IN NUMBER DEFAULT 1) IS
+    BEGIN
+        dbms_output.put_line(lpad(' ', p_level) || p_text);
+    END show;
+    FUNCTION cnt RETURN NUMBER IS
+        n NUMBER;
+    BEGIN
+        SELECT COUNT(*) INTO n FROM ci_acct;
+        RETURN n;
+    EXCEPTION
+        WHEN no_data_found THEN
+            RETURN 0;
+    END;
+BEGIN
+    FOR r IN c_acct(100) LOOP
+        v_count := v_count + 1;
+        IF r.bal > 1000 AND v_count < 10 THEN
+            show('big ' || r.acct_id, 2);
+        ELSIF r.bal > 500 THEN
+            show('medium');
+        ELSE
+            NULL;
+        END IF;
+    END LOOP;
+
+    WHILE v_count > 0 LOOP
+        v_count := v_count - 1;
+        EXIT WHEN v_count = 5;
+    END LOOP;
+    CASE v_count
+        WHEN 0 THEN
+            show('none');
+        WHEN 1 THEN
+            show('one');
+        ELSE
+            show('many');
+    END CASE;
+    UPDATE ci_acct SET bal = 0 WHERE acct_id = :id RETURNING bal INTO v_count;
+    FORALL i IN 1..10 INSERT INTO t VALUES (i);
+    EXECUTE IMMEDIATE 'truncate table t';
+    BEGIN
+        SELECT name INTO v_name FROM dual;
+    EXCEPTION
+        WHEN no_data_found THEN
+            v_name := NULL;
+        WHEN others THEN
+            RAISE;
+    END;
+    IF v_count > 100 THEN
+        RAISE e_too_many;
+    END IF;
+EXCEPTION
+    WHEN e_too_many OR too_many_rows THEN
+        show('too many');
+        ROLLBACK;
+    WHEN others THEN
+        raise_application_error(-20001, 'failed: ' || sqlerrm);
+END;
+/

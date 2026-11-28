@@ -96,9 +96,6 @@ int main(int argc, char **argv)
     bool toad = true, modern = true;
     for (int i = 1; i < argc; ++i)
     {
-        // PL/SQL and DDL too, for which there are no layout rules yet
-        if (QByteArray(argv[i]) == "--all")
-            options.queriesAndDmlOnly = false;
         if (QByteArray(argv[i]) == "--toad")
             modern = false;
         if (QByteArray(argv[i]) == "--modern")
