@@ -281,6 +281,8 @@ jobs:
             echo "TOra ended by itself"; grep -v '^dyld\[' tora.err | tail -40; exit 1
           fi
           kill $pid
+          [ -f "$app/Contents/PlugIns/imageformats/libqsvg.dylib" ] || { echo "the SVG image plugin is not in the package: no icons"; exit 1; }
+          if grep 'cannot draw SVG icons' tora.err; then echo "TOra could not draw its icons"; exit 1; fi
           grep -q 'libporacle.so' tora.err || { echo "the Oracle provider was not loaded"; grep -v '^dyld\[' tora.err | tail -40; exit 1; }
           if grep '^dyld\[' tora.err | grep -E '/opt/homebrew|/usr/local/(Cellar|opt)'; then
             echo "a library was loaded from the build machine"; exit 1

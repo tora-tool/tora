@@ -147,8 +147,20 @@ if(APPLE)
         -executable=$<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/libtrotl.dylib)
       set(_deploy_depends poracle)
     endif()
+    # TOra's icons are SVG, read through Qt's image plugin for that format.
+    # macdeployqt brings the plugins of the modules a program links; TOra
+    # links none of Qt SVG, so the plugin is put there first, and
+    # macdeployqt then sees to what it needs.
+    execute_process(COMMAND ${_qmake} -query QT_INSTALL_PLUGINS OUTPUT_VARIABLE _qt_plugins OUTPUT_STRIP_TRAILING_WHITESPACE)
+    set(_svg_plugin ${_qt_plugins}/imageformats/libqsvg.dylib)
+    if(NOT EXISTS ${_svg_plugin})
+      message(FATAL_ERROR "The SVG image plugin of Qt is not at ${_svg_plugin}: TOra.app would have no icons. Install Qt SVG.")
+    endif()
     add_custom_target(macdeploy
-      COMMAND ${MACDEPLOYQT} $<TARGET_BUNDLE_DIR:tora> ${_deploy_plugins} -verbose=1
+      COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/imageformats
+      COMMAND ${CMAKE_COMMAND} -E copy ${_svg_plugin} $<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/imageformats/libqsvg.dylib
+      COMMAND ${MACDEPLOYQT} $<TARGET_BUNDLE_DIR:tora> ${_deploy_plugins}
+              -executable=$<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/imageformats/libqsvg.dylib -verbose=1
       COMMAND codesign --force --deep --sign - $<TARGET_BUNDLE_DIR:tora>
       DEPENDS tora ${_deploy_depends}
       COMMENT "Completing TOra.app with macdeployqt and signing it ad hoc"
