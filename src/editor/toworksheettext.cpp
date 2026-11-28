@@ -32,6 +32,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "editor/toworksheettext.h"
+#include "core/toeditortheme.h"
 #include "core/utils.h"
 #include "core/tosingletonimpl.h"
 #include "tools/toworksheet.h"
@@ -281,6 +282,7 @@ void toWorksheetText::setCaretAlpha()
     if ((bool)m_caretVisible)
     {
         QsciScintilla::setCaretLineVisible(true);
+        QsciScintilla::setCaretLineBackgroundColor(toEditorTheme::colors().caretLine);
         // This is only required until transparency fixes in QScintilla go into stable release
         //QsciScintilla::SendScintilla(QsciScintilla::SCI_SETCARETLINEBACKALPHA, QsciScintilla::SC_ALPHA_NOALPHA);
         QsciScintilla::SendScintilla(QsciScintilla::SCI_SETCARETLINEBACKALPHA, (int)m_caretAlpha);

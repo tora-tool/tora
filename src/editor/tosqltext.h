@@ -128,6 +128,9 @@ class toSqlText : public toScintilla
         virtual ~toSqlText();
 
         virtual void setHighlighter(toSqlText::HighlighterTypeEnum);
+
+        /** Apply the colors, font, line spacing and brace matching of the editor theme and options */
+        void applyTheme();
         HighlighterTypeEnum getHighlighter(void);
 
         /**
@@ -153,6 +156,7 @@ class toSqlText : public toScintilla
     private slots:
         void indentCurrentSql();
         void setHighlighter(int);
+        void highlightBindVariables();
         void process();
         void processed();
 

@@ -72,6 +72,9 @@ namespace ToConfiguration
                 , Extensions            // #define CONF_EXTENSIONS
                 // 2nd tab
                 , EditStyleMap          // #define CONF_EDIT_STYLE
+                , ColorSchemeInt        // toEditorTheme::Scheme
+                , LineSpacingInt        // extra pixels between lines
+                , MatchBracesBool       // highlight the parenthesis matching the one at the cursor
                 // 3rd tab Indent
                 , IndentLineWidthInt = 3500
                 , IndentWidthInt

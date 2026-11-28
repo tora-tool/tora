@@ -272,7 +272,7 @@ void toScintilla::copy()
 {
     QsciScintilla::copy();
     QMimeData *md = new QMimeData();
-    QString txt = QApplication::clipboard()->mimeData()->text();
+    QString txt = QApplication::clipboard()->text();
     QString mime;
     md->setText(txt);
 

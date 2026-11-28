@@ -68,6 +68,7 @@ set(TORA_HEADERS
   core/toeditablemenu.h
   core/toeditmenu.h
   core/toeditorconfiguration.h
+  core/toeditortheme.h
   core/toeventquery.h
   core/toeventqueryworker.h
   core/toextract.h
@@ -277,6 +278,7 @@ set(TORA_SOURCES
   core/toeditablemenu.cpp
   core/toeditmenu.cpp
   core/toeditorconfiguration.cpp
+  core/toeditortheme.cpp
   core/toeditwidget.cpp
   core/toeventquery.cpp
   core/toeventqueryworker.cpp

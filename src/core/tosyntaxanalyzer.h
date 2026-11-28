@@ -128,7 +128,8 @@ class toSyntaxAnalyzer : public QObject
 
             //! A keyword defined in keyword set number 6.  The class must be
             //! sub-classed and re-implement keywords() to make use of this style.
-            ////KeywordSet6 = 20,
+            ////KeywordSet6 = 20,               - the style number is used for bind variables
+            BindVariable = 20,
 
             //! A keyword defined in keyword set number 7.  The class must be
             //! sub-classed and re-implement keywords() to make use of this style.

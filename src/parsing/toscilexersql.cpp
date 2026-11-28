@@ -32,6 +32,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "parsing/toscilexersql.h"
+#include "core/toeditortheme.h"
 #include "core/toeditorconfiguration.h"
 #include "core/tostyle.h"
 #include "core/toconfiguration.h"
@@ -42,7 +43,7 @@ toSciLexerSQL::toSciLexerSQL(QObject *parent)
 	: QsciLexerSQL(parent)
 {
 
-    toStylesMap stylesMap = toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::EditStyleMap).value<toStylesMap>();
+    toStylesMap stylesMap = toEditorTheme::styles();
     QFont font(stylesMap.value(QsciLexerSQL::Default).Font);
     Q_FOREACH(int key, stylesMap.keys())
     {

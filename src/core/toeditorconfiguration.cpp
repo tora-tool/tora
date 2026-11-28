@@ -33,6 +33,9 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toeditorconfiguration.h"
+#include "core/toeditortheme.h"
+#include <QtGui/QGuiApplication>
+#include <QtGui/QPalette>
 
 #include "core/utils.h"
 #include "ts_log/ts_log_utils.h"
@@ -55,7 +58,7 @@ QVariant ToConfiguration::Editor::defaultValue(int option) const
         case CaretLineBool:
             return QVariant((bool) true);
         case CaretLineAlphaInt:
-            return QVariant((int) 50);
+            return QVariant((int) 40);
         case UseMaxTextWidthMarkBool:
             return QVariant((bool) false);
         case MaxTextWidthMarkInt:
@@ -100,49 +103,22 @@ QVariant ToConfiguration::Editor::defaultValue(int option) const
         case ConfTextFont:
             return QVariant(QString(""));
         case ConfCodeFont:
-            {
-                QFont fo;
-                QFont mono;
-#if defined(Q_OS_WIN)
-                mono = QFont("Courier New", 10);
-#elif defined(Q_OS_MAC)
-                mono = QFont("Courier", 12);
-#else
-                // TODO
-#endif
-                mono.setStyleHint(QFont::Monospace, QFont::NoAntialias);
-                fo = mono.resolve(fo);
-                QString fontName = fo.toString();
-
-                return QVariant(fontName);
-            }
+            return QVariant(toEditorTheme::defaultCodeFont().toString());
         case ListTextFont:
             return QVariant(QString(""));
         case Extensions:
             return QVariant(QString("SQL (*.sql *.pkg *.pkb), Text (*.txt), All (*)"));
         // 2nd tab
         case EditStyleMap:
-            {
-                static toStylesMap retval;
-                QPalette const& palette = QApplication::palette();
-                QColor windowText = palette.color(QPalette::WindowText);
-                if (!retval.isEmpty())
-                    return QVariant::fromValue(retval);
-                QMetaEnum StyleNameEnum(ENUM_REF(toSyntaxAnalyzer,WordClassEnum));
-                QsciLexerSQL *l = new QsciLexerSQL(NULL);
-                for (int idx = 0; idx < StyleNameEnum.keyCount(); idx++)
-                {
-                    QColor fg = l->color((int)StyleNameEnum.value(idx)).lighter(windowText.lightness());
-                    QColor bg = l->paper((int)StyleNameEnum.value(idx));
-                    QFont fo = Utils::toStringToFont(defaultValue(ConfCodeFont).toString());
-
-                    QString styleName = StyleNameEnum.key(idx);
-                    int styleNameEnum = StyleNameEnum.value(idx);
-                    retval.insert(styleNameEnum, toStyle(styleName, fg, bg, fo));
-                }
-                delete l;
-                return QVariant::fromValue(retval);
-            }
+            // The user's own styles start out as the scheme of the desktop
+            return QVariant::fromValue(toEditorTheme::builtinStyles(QGuiApplication::palette().color(QPalette::Base).lightness() < 128,
+                                                                     Utils::toStringToFont(defaultValue(ConfCodeFont).toString())));
+        case ColorSchemeInt:
+            return QVariant((int) toEditorTheme::FollowDesktop);
+        case LineSpacingInt:
+            return QVariant((int) 2);
+        case MatchBracesBool:
+            return QVariant((bool) true);
         // 3rd tab
         case IndentLineWidthInt: return QVariant((int) 160);
         case IndentWidthInt:  return QVariant((int) 3);

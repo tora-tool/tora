@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "parsing/tolexerpostgresql.h"
+#include "core/toeditortheme.h"
 #include "parsing/tolexeroracleapis.h"
 #include "core/utils.h"
 #include "core/toconfiguration.h"
@@ -66,7 +67,7 @@ toLexerPostgreSQL::toLexerPostgreSQL(QObject *parent)
 
     setAPIs(new toLexerOracleAPIs(this));
 
-    toStylesMap stylesMap = toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::EditStyleMap).value<toStylesMap>();
+    toStylesMap stylesMap = toEditorTheme::styles();
     QFont font(stylesMap.value(QsciLexerSQL::Default).Font);
     // each style used has to have description set to non-empty string, otherwise it will be ignored by QScintilla
     Q_FOREACH(int style, stylesMap.keys())

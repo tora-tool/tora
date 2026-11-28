@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "parsing/tolexeroracle.h"
+#include "core/toeditortheme.h"
 #include "parsing/tolexeroracleapis.h"
 #include "core/utils.h"
 #include "core/toconfiguration.h"
@@ -66,7 +67,7 @@ toLexerOracle::toLexerOracle(QObject *parent)
 
     setAPIs(new toLexerOracleAPIs(this));
 
-    toStylesMap stylesMap = toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::EditStyleMap).value<toStylesMap>();
+    toStylesMap stylesMap = toEditorTheme::styles();
     QFont font(stylesMap.value(QsciLexerSQL::Default).Font);
     // each style used has to have description set to non-empty string, otherwise it will be ignored by QScintilla
     Q_FOREACH(int style, stylesMap.keys())
@@ -252,7 +253,12 @@ void toLexerOracle::styleText(int start, int end)
                 setStyling(len2, Builtin);
                 break;
             case SQLLexer::Token::L_STRING:
-                setStyling(len2, Identifier);
+                // The lexer has one type for 'text' and "Quoted Identifier"
+                setStyling(len2, node.getText().startsWith('"') ? toSyntaxAnalyzer::DoubleQuotedString : toSyntaxAnalyzer::SingleQuotedString);
+                break;
+            case SQLLexer::Token::L_BIND_VAR:
+            case SQLLexer::Token::L_BIND_VAR_WITH_PARAMS:
+                setStyling(len2, toSyntaxAnalyzer::BindVariable);
                 break;
             case SQLLexer::Token::X_FAILURE:
                 setStyling(len2, Failure);

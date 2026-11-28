@@ -57,7 +57,8 @@ toEditMenu::toEditMenu()
     connect(clipBoard, SIGNAL(dataChanged()), this, SLOT(clipBoardChanged()));
     connect(this, SIGNAL(aboutToShow()), this, SLOT(slotAboutToShow()));
 
-    m_clipboardContent = mimeData->hasText() && !clipBoard->text().isEmpty();
+    // The clipboard has no data object at all on some platforms
+    m_clipboardContent = mimeData && mimeData->hasText() && !clipBoard->text().isEmpty();
 
     undoAct = new QAction(toIcons::icon("undo"), tr("&Undo"), this);
     undoAct->setShortcut(QKeySequence::Undo);
@@ -213,8 +214,7 @@ void toEditMenu::clipBoardChanged()
 {
     QClipboard const *clipBoard = QApplication::clipboard();
     QMimeData const *mimeData = clipBoard->mimeData();
-    m_clipboardContent = mimeData->hasText();
-    m_clipboardContent = m_clipboardContent && !clipBoard->text().isEmpty();
+    m_clipboardContent = mimeData && mimeData->hasText() && !clipBoard->text().isEmpty();
 
     // NOTE: lauzy workaround for Ubuntu - Signal QMenu::aboutToShow is not triggered when using globalmenu
     //slotAboutToShow();

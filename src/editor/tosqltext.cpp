@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "editor/tosqltext.h"
+#include "core/toeditortheme.h"
 #include "core/toicons.h"
 #include <QtCore/QRegularExpression>
 #include "core/tosingletonimpl.h"
@@ -94,6 +95,8 @@ toSqlText::toSqlText(QWidget *parent, const char *name)
     // Setup QsciScintilla stuff
     // QsciScintilla::setFolding(QsciScintilla::BoxedFoldStyle);
 
+
+    connect(this, &QsciScintilla::textChanged, this, &toSqlText::highlightBindVariables);
 
     m_parserTimer->setInterval(5000);   // every 5s
     m_parserTimer->setSingleShot(true); // repeat only if bg thread responded
@@ -285,24 +288,7 @@ void toSqlText::setHighlighter(HighlighterTypeEnum h)
     if (lexer) // delete the "old" lexer - if any
         delete lexer;
 
-    if (super::lexer())
-    {
-    	QPalette const& palette = QApplication::palette();
-        declareStyle(Default,
-                     QColor(Qt::black),
-                     palette.color(QPalette::AlternateBase),
-                     mono);
-    	declareStyle(OneLine,
-                     QColor(Qt::black),
-                     QColor(toSqlText::lightCyan),
-                     mono);
-        declareStyle(OneLineAlt,
-                     QColor(Qt::black),
-                     QColor(toSqlText::lightMagenta),
-                     mono);
-    }
-
-    setFont(Utils::toStringToFont(toConfigurationNewSingle::Instance().option(Editor::ConfCodeFont).toString()));
+    applyTheme();
     //update(); gets called by setFont
 }
 
@@ -381,6 +367,122 @@ void toSqlText::indentPriv(SQLParser::Token const* root, QList<SQLParser::Token 
     list.append(post);
 }
 #endif
+// Indicator number used to color bind variables, see QsciScintilla docs; 9 marks search results
+static const int BIND_INDICATOR = 10;
+
+/** Colors, font, line spacing and brace matching, from the theme and the options */
+void toSqlText::applyTheme()
+{
+    using namespace ToConfiguration;
+    const toEditorTheme::Colors colors = toEditorTheme::colors();
+    const QFont font = Utils::toStringToFont(toConfigurationNewSingle::Instance().option(Editor::ConfCodeFont).toString());
+
+    if (QsciLexer *lexer = super::lexer())
+    {
+        lexer->setDefaultPaper(colors.paper);
+        lexer->setDefaultColor(colors.text);
+    }
+    else
+    {
+        setPaper(colors.paper);
+        setColor(colors.text);
+    }
+    setFont(font);
+    setMarginsFont(font);
+    setMarginsBackgroundColor(colors.marginPaper);
+    setMarginsForegroundColor(colors.marginText);
+    setCaretForegroundColor(colors.text);
+    setCaretLineBackgroundColor(colors.caretLine);
+    // The tint is the color at the strength of the option; without it the line is a solid bar
+    SendScintilla(QsciScintilla::SCI_SETCARETLINEBACKALPHA, toConfigurationNewSingle::Instance().option(Editor::CaretLineAlphaInt).toInt());
+
+    // A little air between the lines, split above and below the text
+    const int spacing = qBound(0, toConfigurationNewSingle::Instance().option(Editor::LineSpacingInt).toInt(), 20);
+    SendScintilla(QsciScintilla::SCI_SETEXTRAASCENT, spacing - spacing / 2);
+    SendScintilla(QsciScintilla::SCI_SETEXTRADESCENT, spacing / 2);
+
+    if (toConfigurationNewSingle::Instance().option(Editor::MatchBracesBool).toBool())
+    {
+        setBraceMatching(QsciScintilla::SloppyBraceMatch);
+        setMatchedBraceBackgroundColor(colors.matchedBrace);
+        setMatchedBraceForegroundColor(colors.text);
+        setUnmatchedBraceBackgroundColor(colors.paper);
+        setUnmatchedBraceForegroundColor(colors.unmatchedBrace);
+    }
+    else
+        setBraceMatching(QsciScintilla::NoBraceMatch);
+
+    SendScintilla(QsciScintilla::SCI_INDICSETSTYLE, BIND_INDICATOR, QsciScintilla::INDIC_TEXTFORE);
+    SendScintilla(QsciScintilla::SCI_INDICSETFORE, BIND_INDICATOR, colors.bindVariable);
+    highlightBindVariables();
+}
+
+/** Color the bind variables (:name, :1, :"Name").
+ *  QScintilla's SQL lexer has no style for them, so they are marked with an
+ *  indicator that changes the text color. TOra's own lexers style them.
+ */
+void toSqlText::highlightBindVariables()
+{
+    const QByteArray utf8 = text().toUtf8();
+    const int length = utf8.size();
+    SendScintilla(QsciScintilla::SCI_SETINDICATORCURRENT, BIND_INDICATOR);
+    SendScintilla(QsciScintilla::SCI_INDICATORCLEARRANGE, 0, length);
+    if (highlighterType != QsciSql || length > 2 * 1024 * 1024)
+        return;
+
+    auto isWord = [](char c)
+    {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$' || c == '#';
+    };
+    const char *t = utf8.constData();
+    for (int i = 0; i < length; )
+    {
+        const char c = t[i];
+        if (c == '\'' || c == '"')
+        {
+            // 'text' and "Quoted Identifier"; a doubled quote stays inside
+            for (++i; i < length; ++i)
+                if (t[i] == c)
+                {
+                    if (i + 1 < length && t[i + 1] == c)
+                        ++i;
+                    else
+                        break;
+                }
+            ++i;
+        }
+        else if (c == '-' && i + 1 < length && t[i + 1] == '-')
+        {
+            while (i < length && t[i] != '\n')
+                ++i;
+        }
+        else if (c == '/' && i + 1 < length && t[i + 1] == '*')
+        {
+            for (i += 2; i + 1 < length && !(t[i] == '*' && t[i + 1] == '/'); ++i)
+                ;
+            i += 2;
+        }
+        else if (c == ':' && (i == 0 || (t[i - 1] != ':' && !isWord(t[i - 1]))))
+        {
+            int end = i + 1;
+            if (end < length && t[end] == '"')
+            {
+                for (++end; end < length && t[end] != '"' && t[end] != '\n'; ++end)
+                    ;
+                end = (end < length && t[end] == '"') ? end + 1 : i + 1;
+            }
+            else
+                while (end < length && isWord(t[end]))
+                    ++end;
+            if (end > i + 1)
+                SendScintilla(QsciScintilla::SCI_INDICATORFILLRANGE, i, end - i);
+            i = end;
+        }
+        else
+            ++i;
+    }
+}
+
 void toSqlText::setHighlighter(int h) // slot
 {
     QWidget *focus = qApp->focusWidget();
