@@ -252,9 +252,9 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     m_activity->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     for (QLabel *label : { m_connectionLabel, m_activity })
     {
-        QFont small = label->font();
-        small.setPointSizeF(small.pointSizeF() * 0.85);
-        label->setFont(small);
+        QFont reduced = label->font();
+        reduced.setPointSizeF(reduced.pointSizeF() * 0.85);
+        label->setFont(reduced);
         label->setForegroundRole(QPalette::PlaceholderText);
     }
     foot->addWidget(m_connectionLabel);
