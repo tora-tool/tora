@@ -1,0 +1,164 @@
+name: build
+
+on:
+  push:
+    branches: [modernize, 'ci-*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Where Oracle offers the current Instant Client. The build only reads the
+  # SDK; nothing of it is kept or packaged.
+  ORACLE_DOWNLOADS: https://download.oracle.com/otn_software
+
+jobs:
+  linux:
+    name: Fedora 45
+    runs-on: ubuntu-24.04
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Packages
+        run: >
+          dnf -y install git gcc-c++ cmake ninja-build
+          qt6-qtbase-devel qt6-qtsvg qt6-qttools-devel qscintilla-qt6-devel
+          boost-devel antlr4 antlr4-cpp-runtime-devel graphviz
+          curl unzip libaio
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Oracle Instant Client
+        run: |
+          mkdir -p /opt/oracle && cd /opt/oracle
+          for part in basic sdk; do
+            curl -fsSL -o $part.zip $ORACLE_DOWNLOADS/linux/instantclient/instantclient-$part-linuxx64.zip
+            unzip -q -o $part.zip
+          done
+          echo "OCI_ROOT=$(echo /opt/oracle/instantclient_*)" >> $GITHUB_ENV
+
+      - name: Configure
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+
+      - name: Build
+        run: ninja -C build -k 0
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  windows:
+    name: Windows, MSVC 2022
+    runs-on: windows-2022
+    env:
+      QT_VERSION: 6.8.3
+      QSCINTILLA_VERSION: 2.14.1
+      ANTLR_VERSION: 4.13.2
+      VCPKG_DEFAULT_TRIPLET: x64-windows
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}\vcpkg-cache,readwrite
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Cache of vcpkg packages
+        uses: actions/cache@v4
+        with:
+          path: vcpkg-cache
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('.github/workflows/build.yml') }}
+          restore-keys: vcpkg-${{ runner.os }}-
+
+      - name: ANTLR runtime and Boost
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install antlr4 boost-spirit boost-bind boost-function boost-throw-exception
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" list antlr4
+
+      - name: ANTLR tool
+        shell: pwsh
+        run: curl.exe -fsSL -o antlr4.jar "https://www.antlr.org/download/antlr-$env:ANTLR_VERSION-complete.jar"
+
+      - name: Cache of QScintilla
+        id: qscintilla
+        uses: actions/cache@v4
+        with:
+          path: qscintilla
+          key: qscintilla-${{ env.QSCINTILLA_VERSION }}-qt${{ env.QT_VERSION }}-msvc2022
+
+      - name: Build QScintilla
+        if: steps.qscintilla.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          curl.exe -fsSL -o qsci.zip https://www.riverbankcomputing.com/static/Downloads/QScintilla/%QSCINTILLA_VERSION%/QScintilla_src-%QSCINTILLA_VERSION%.zip || exit /b 1
+          tar -xf qsci.zip || exit /b 1
+          cd QScintilla_src-%QSCINTILLA_VERSION%\src || exit /b 1
+          qmake qscintilla.pro CONFIG+=release || exit /b 1
+          nmake /nologo release || exit /b 1
+          mkdir %GITHUB_WORKSPACE%\qscintilla\include\Qsci %GITHUB_WORKSPACE%\qscintilla\lib %GITHUB_WORKSPACE%\qscintilla\bin
+          copy Qsci\*.h %GITHUB_WORKSPACE%\qscintilla\include\Qsci\ || exit /b 1
+          copy release\qscintilla2_qt6.lib %GITHUB_WORKSPACE%\qscintilla\lib\ || exit /b 1
+          copy release\qscintilla2_qt6.dll %GITHUB_WORKSPACE%\qscintilla\bin\ || exit /b 1
+
+      - name: Oracle Instant Client
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force oracle | Out-Null
+          foreach ($part in 'basic', 'sdk') {
+            curl.exe -fsSL -o "oracle\$part.zip" "$env:ORACLE_DOWNLOADS/nt/instantclient/instantclient-$part-windows.zip"
+            Expand-Archive -Force "oracle\$part.zip" oracle
+          }
+          $root = (Get-ChildItem oracle -Directory -Filter 'instantclient_*' | Select-Object -First 1).FullName
+          "OCI_ROOT=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Configure
+        shell: pwsh
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake"
+          "-DANTLR4_JAR=$env:GITHUB_WORKSPACE\antlr4.jar"
+          "-DQScintilla_ROOT=$env:GITHUB_WORKSPACE\qscintilla"
+
+      - name: Build
+        shell: pwsh
+        run: ninja -C build -k 0
+
+      - name: Test
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:GITHUB_WORKSPACE\qscintilla\bin;$env:PATH"
+          ctest --test-dir build --output-on-failure
+
+      - name: Package
+        shell: pwsh
+        run: |
+          windeployqt --release --no-translations build\bin\tora.exe
+          Copy-Item qscintilla\bin\qscintilla2_qt6.dll build\bin\
+          New-Item -ItemType Directory -Force package\tora | Out-Null
+          Copy-Item -Recurse build\bin package\tora\
+          Copy-Item -Recurse build\lib package\tora\
+          Copy-Item README.md, LICENSING-NOTES.md, COPYING package\tora\
+
+      # For testing only. The Oracle client is not in it: install an Instant
+      # Client and put its directory on PATH.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tora-windows-x64
+          path: package
+          retention-days: 14

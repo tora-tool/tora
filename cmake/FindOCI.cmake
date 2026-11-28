@@ -5,8 +5,9 @@ set(_oci_roots ${OCI_ROOT} $ENV{OCI_ROOT} $ENV{ORACLE_HOME})
 find_path(OCI_INCLUDE_DIR NAMES oci.h
   HINTS ${_oci_roots} PATH_SUFFIXES rdbms/public sdk/include include
   PATHS /usr/include/oracle PATH_SUFFIXES client64 client)
-find_library(OCI_LIBRARY NAMES clntsh
-  HINTS ${_oci_roots} PATH_SUFFIXES lib .
+# Windows: the import library oci.lib of the SDK
+find_library(OCI_LIBRARY NAMES clntsh oci
+  HINTS ${_oci_roots} PATH_SUFFIXES lib . sdk/lib/msvc oci/lib/msvc
   PATHS /usr/lib/oracle PATH_SUFFIXES client64/lib client/lib)
 include(FindPackageHandleStandardArgs)
 find_package_handle_standard_args(OCI REQUIRED_VARS OCI_LIBRARY OCI_INCLUDE_DIR)

@@ -11,7 +11,7 @@ function(tora_antlr4_lexer name)
   set(_out ${CMAKE_CURRENT_BINARY_DIR}/antlr4)
   add_custom_command(
     OUTPUT ${_out}/${name}.cpp ${_out}/${name}.h
-    COMMAND ${ANTLR4_EXECUTABLE} -Dlanguage=Cpp -no-listener -no-visitor -Xexact-output-dir -o ${_out} ${_grammar}
+    COMMAND ${ANTLR4_COMMAND} -Dlanguage=Cpp -no-listener -no-visitor -Xexact-output-dir -o ${_out} ${_grammar}
     DEPENDS ${_grammar}
     COMMENT "Generating ${name} with ANTLR 4"
     VERBATIM)
@@ -42,6 +42,8 @@ file(GLOB _form_dirs LIST_DIRECTORIES true CONFIGURE_DEPENDS "${CMAKE_CURRENT_SO
 set_target_properties(tora PROPERTIES
   AUTOUIC_SEARCH_PATHS "${_form_dirs}"
   ENABLE_EXPORTS ON
+  # no console window on Windows
+  WIN32_EXECUTABLE ON
   BUILD_RPATH "$ORIGIN"
   INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/tora")
 
@@ -66,7 +68,7 @@ target_link_libraries(tora PRIVATE
   QScintilla::QScintilla
   Boost::headers
   ermodel
-  antlr4_shared
+  tora_antlr4_runtime
   plsqlgrammar
   ${CMAKE_DL_LIBS})
 
@@ -89,4 +91,6 @@ if(TORA_ENABLE_ORACLE)
 endif()
 
 install(TARGETS tora RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES tora.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+if(UNIX AND NOT APPLE)
+  install(FILES tora.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+endif()

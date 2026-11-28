@@ -9,7 +9,7 @@ add_custom_command(
   OUTPUT ${_generated}
   COMMAND ${CMAKE_COMMAND} -E make_directory ${_gen}
   COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_CURRENT_SOURCE_DIR} -DOUT=${_gen} -P ${CMAKE_CURRENT_SOURCE_DIR}/prepare.cmake
-  COMMAND ${ANTLR4_EXECUTABLE} -Dlanguage=Cpp -no-listener -no-visitor -Xexact-output-dir -o ${_gen} -lib ${_gen}
+  COMMAND ${ANTLR4_COMMAND} -Dlanguage=Cpp -no-listener -no-visitor -Xexact-output-dir -o ${_gen} -lib ${_gen}
           ${_gen}/PlSqlLexer.g4 ${_gen}/PlSqlParser.g4
   DEPENDS ${_grammars} ${CMAKE_CURRENT_SOURCE_DIR}/prepare.cmake
   COMMENT "Generating the PL/SQL parser with ANTLR 4"
@@ -17,7 +17,7 @@ add_custom_command(
 
 add_library(plsqlgrammar STATIC ${_generated} PlSqlParserBase.cpp PlSqlLexerBase.h PlSqlParserBase.h)
 target_include_directories(plsqlgrammar SYSTEM PUBLIC ${_gen} ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(plsqlgrammar PUBLIC antlr4_shared)
+target_link_libraries(plsqlgrammar PUBLIC tora_antlr4_runtime)
 set_target_properties(plsqlgrammar PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF POSITION_INDEPENDENT_CODE ON)
 # The generated parser is one 11 MB source file. Debug information for it
 # takes gigabytes of memory to produce and is of no use.

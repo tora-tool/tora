@@ -28,4 +28,7 @@ target_compile_definitions(trotl
   INTERFACE TROTL_DLL)
 target_link_libraries(trotl PUBLIC OCI::OCI Boost::headers)
 set_target_properties(trotl PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
-install(TARGETS trotl LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/tora)
+# A DLL goes next to the executable, where Windows looks for it
+install(TARGETS trotl
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/tora
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

@@ -17,7 +17,7 @@ function(tora_lexer_tests lexer dialect)
   add_dependencies(lexerdump_${lexer} tora_antlr4)
   target_compile_definitions(lexerdump_${lexer} PRIVATE LEXER_HEADER="${lexer}.h" LEXER_CLASS=${lexer})
   target_include_directories(lexerdump_${lexer} PRIVATE ${_gen} ${PROJECT_SOURCE_DIR}/src)
-  target_link_libraries(lexerdump_${lexer} PRIVATE antlr4_shared)
+  target_link_libraries(lexerdump_${lexer} PRIVATE tora_antlr4_runtime)
   set_target_properties(lexerdump_${lexer} PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 
   file(GLOB _cases CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/lexers/${dialect}/*.sql)

@@ -21,6 +21,12 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_LIBDIR}/t
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+if(MSVC)
+  # Sources are UTF-8; the generated PL/SQL parser needs more sections than an
+  # object file has by default.
+  add_compile_options(/utf-8 /bigobj /permissive- /Zc:__cplusplus)
+  add_compile_definitions(NOMINMAX _CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES)
+endif()
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
@@ -32,9 +38,25 @@ find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Network PrintSupport S
 find_package(Qt6 6.6 QUIET COMPONENTS LinguistTools)
 find_package(QScintilla REQUIRED)
 find_package(Boost 1.74 REQUIRED CONFIG)
-# ANTLR 4: the tool generates the SQL lexers at build time, the runtime is linked in
+# ANTLR 4: the tool generates the SQL lexers at build time, the runtime is linked in.
+# The tool is the antlr4 command of a distribution package or, where there is
+# none, the jar from antlr.org run with Java. It has to be of the runtime's version.
 find_package(antlr4-runtime 4.10 REQUIRED CONFIG)
-find_program(ANTLR4_EXECUTABLE NAMES antlr4 REQUIRED)
+set(ANTLR4_JAR "" CACHE FILEPATH "The ANTLR 4 tool as a jar; empty to use the antlr4 command")
+if(ANTLR4_JAR)
+  find_package(Java REQUIRED COMPONENTS Runtime)
+  set(ANTLR4_COMMAND ${Java_JAVA_EXECUTABLE} -jar ${ANTLR4_JAR})
+else()
+  find_program(ANTLR4_EXECUTABLE NAMES antlr4 REQUIRED)
+  set(ANTLR4_COMMAND ${ANTLR4_EXECUTABLE})
+endif()
+# The runtime as a shared library where there is one, else the static one
+add_library(tora_antlr4_runtime INTERFACE)
+if(TARGET antlr4_shared)
+  target_link_libraries(tora_antlr4_runtime INTERFACE antlr4_shared)
+else()
+  target_link_libraries(tora_antlr4_runtime INTERFACE antlr4_static)
+endif()
 if(TORA_ENABLE_ORACLE)
   find_package(OCI REQUIRED)
 endif()
