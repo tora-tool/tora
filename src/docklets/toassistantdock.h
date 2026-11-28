@@ -39,6 +39,7 @@
 #include <QtCore/QPointer>
 #include <QtCore/QTemporaryDir>
 
+#include <functional>
 #include <memory>
 
 class toAssistantChat;
@@ -47,6 +48,7 @@ struct toAssistantAgent;
 struct toAssistantLaunch;
 class QAction;
 class QToolButton;
+class QTabWidget;
 class toConnection;
 class toTerminal;
 class QLabel;
@@ -91,6 +93,7 @@ class toAssistantDock : public toDocklet
         void agentChosen();
         void showConnection();
         void toggleForm();
+        void closeTerminalTab();
         void setupCustom();
 
     private:
@@ -116,6 +119,10 @@ class toAssistantDock : public toDocklet
         // the next start picks the conversation up again, where the agent can
         bool m_resume = false;
         toAssistantChat *m_chat = nullptr;
+        // holds the chat window and, when it is open, the terminal: a tab each
+        QTabWidget *m_tabs = nullptr;
+        // starts the terminal in its tab; set while a chat window runs
+        std::function<void()> m_openTerminal;
         QWidget *m_terminalPage;
         toTerminal *m_terminal = nullptr;
         // the next start goes ahead though nobody is logged in: Claude Code asks for the login itself

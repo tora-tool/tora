@@ -48,6 +48,8 @@
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QPushButton>
+#include <QtWidgets/QFrame>
+#include <QtGui/QFontMetrics>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QTextBrowser>
 #include <QtWidgets/QToolButton>
@@ -69,6 +71,9 @@ namespace
                 layout->setContentsMargins(0, 0, 0, 0);
                 layout->addWidget(m_browser);
                 m_browser->setOpenExternalLinks(true);
+                // no box around it: the conversation is the window
+                m_browser->setFrameShape(QFrame::NoFrame);
+                m_browser->document()->setDocumentMargin(10);
                 m_timer.setSingleShot(true);
                 m_timer.setInterval(80);
                 connect(&m_timer, &QTimer::timeout, this, [this]() { render(); });
@@ -117,6 +122,11 @@ namespace
                 m_entries << Entry { Note, QString(), text, QString() };
                 changed();
             }
+            void setCodeFont(const QFont &font) override
+            {
+                m_codeFont = font;
+                changed();
+            }
             void endAnswer() override
             {
                 if (!m_entries.isEmpty() && m_entries.last().kind == Answer)
@@ -163,7 +173,9 @@ namespace
                                            (2 * text.blue() + ground.blue()) / 3).name();
                 const QString band = colors.color(QPalette::AlternateBase).name();
                 // code stands out from prose
-                m_browser->document()->setDefaultStyleSheet(QString("pre { background-color: %1; margin: 6px 0px; } code { background-color: %1; }").arg(band));
+                const QString family = m_codeFont.family().isEmpty() ? QString("monospace") : m_codeFont.family();
+                m_browser->document()->setDefaultStyleSheet(QString("pre { background-color: %1; margin: 6px 0px; font-family: '%2'; }"
+                                                                    " code { background-color: %1; font-family: '%2'; }").arg(band, family));
                 QString html;
                 for (const Entry &entry : std::as_const(m_entries))
                 {
@@ -194,6 +206,7 @@ namespace
             }
 
             QTextBrowser *m_browser;
+            QFont m_codeFont;
             QList<Entry> m_entries;
             QTimer m_timer;
     };
@@ -209,8 +222,7 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
     , m_agentName(agentName)
     , m_view(toAssistantChatView::create(this))
     , m_input(new QPlainTextEdit(this))
-    , m_send(new QPushButton(tr("Send"), this))
-    , m_stop(new QPushButton(tr("Stop"), this))
+    , m_send(new QToolButton(this))
     , m_process(new QProcess(this))
     , m_acp(conversation)
 {
@@ -219,31 +231,46 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_view, 1);
 
+    // The field to type in, at the bottom: as high as what is in it, up to
+    // a few lines. Beside it one button, which sends, or stops a turn that
+    // runs; and the way to the terminal.
+    QFrame *rule = new QFrame(this);
+    rule->setFrameShape(QFrame::HLine);
+    rule->setFrameShadow(QFrame::Plain);
+    rule->setStyleSheet("color: palette(mid);");
+    rule->setFixedHeight(1);
+    layout->addWidget(rule);
     QHBoxLayout *bottom = new QHBoxLayout;
+    bottom->setContentsMargins(8, 6, 6, 4);
+    bottom->setSpacing(4);
     m_input->setPlaceholderText(tr("Ask %1. Enter sends, Shift+Enter starts a new line.").arg(agentName));
-    m_input->setMaximumHeight(90);
+    m_input->setFrameShape(QFrame::NoFrame);
+    m_input->setTabChangesFocus(true);
     m_input->installEventFilter(this);
+    connect(m_input, &QPlainTextEdit::textChanged, this, &toAssistantChat::fitInput);
     bottom->addWidget(m_input, 1);
-    QVBoxLayout *buttons = new QVBoxLayout;
-    buttons->addWidget(m_send);
-    buttons->addWidget(m_stop);
-    // to the terminal, for what only the agent's terminal can do
+    m_send->setAutoRaise(true);
+    m_send->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    bottom->addWidget(m_send, 0, Qt::AlignBottom);
     QToolButton *terminal = new QToolButton(this);
     terminal->setText(">_");
     terminal->setAutoRaise(true);
-    terminal->setToolTip(tr("Switch to the terminal: the agent starts again there and picks the conversation up, where it can"));
+    terminal->setToolTip(tr("The terminal, in a tab beside this: for what only the agent's own terminal can do"));
     connect(terminal, &QToolButton::clicked, this, &toAssistantChat::terminalWanted);
-    buttons->addWidget(terminal, 0, Qt::AlignRight);
-    buttons->addStretch();
-    bottom->addLayout(buttons);
+    bottom->addWidget(terminal, 0, Qt::AlignBottom);
     layout->addLayout(bottom);
     setFocusProxy(m_input);
+    setBusy(false);
     m_send->setEnabled(false);
-    m_stop->setEnabled(false);
+    fitInput();
 
-    connect(m_send, &QPushButton::clicked, this, &toAssistantChat::send);
-    connect(m_stop, &QPushButton::clicked, this, [this]()
+    connect(m_send, &QToolButton::clicked, this, [this]()
     {
+        if (!m_busy)
+        {
+            send();
+            return;
+        }
         clearPermission();
         m_acp->cancel();
     });
@@ -281,6 +308,8 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
     connect(m_process, &QProcess::finished, this, [this]()
     {
         setBusy(false);
+        m_busy = false;
+        m_send->setText(tr("Send"));
         m_send->setEnabled(false);
         clearPermission();
         m_view->addNote(tr("%1 has ended.").arg(m_agentName) + (m_errors.trimmed().isEmpty() ? QString() : "\n" + m_errors.trimmed().right(600)));
@@ -399,8 +428,27 @@ void toAssistantChat::send()
 
 void toAssistantChat::setBusy(bool busy)
 {
-    m_send->setEnabled(!busy && m_acp->ready());
-    m_stop->setEnabled(busy);
+    m_busy = busy;
+    m_send->setText(busy ? tr("Stop") : tr("Send"));
+    m_send->setToolTip(busy ? tr("Stop the turn that is running") : tr("Send (Enter)"));
+    m_send->setEnabled(busy || m_acp->ready());
+}
+
+void toAssistantChat::setCodeFont(const QFont &font)
+{
+    m_view->setCodeFont(font);
+    m_input->setFont(font);
+    fitInput();
+}
+
+// The field is as high as its text, between one line and eight
+void toAssistantChat::fitInput()
+{
+    const int line = QFontMetrics(m_input->font()).lineSpacing();
+    const int lines = qBound(1, m_input->document()->blockCount(), 8);
+    // a text that wraps needs more than its number of paragraphs: the layout knows
+    const int wanted = qMax(lines * line, int(m_input->document()->size().height()) * line);
+    m_input->setFixedHeight(qBound(line, wanted, 8 * line) + 10);
 }
 
 // The turn is over or stopped: questions still open are moot, and are

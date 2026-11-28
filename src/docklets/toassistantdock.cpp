@@ -44,6 +44,8 @@
 #include "core/toconnectionregistry.h"
 #include "core/toglobalconfiguration.h"
 #include "core/toicons.h"
+#include "core/utils.h"
+#include "core/toeditorconfiguration.h"
 #include "main/topreferences.h"
 #include "widgets/toterminal.h"
 
@@ -70,6 +72,8 @@
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QToolButton>
 #include <QtWidgets/QStackedWidget>
+#include <QtWidgets/QTabBar>
+#include <QtWidgets/QTabWidget>
 #include <QtWidgets/QVBoxLayout>
 
 REGISTER_VIEW("Assistant", toAssistantDock);
@@ -301,8 +305,37 @@ void toAssistantDock::showConnection()
 
 // From the terminal to the chat window or back. With an agent running it is
 // started anew in the other form, picking the conversation up where it can.
+// The terminal's tab beside the chat window goes: its agent has ended, or the user closed it.
+void toAssistantDock::closeTerminalTab()
+{
+    if (!m_tabs || !m_terminal)
+        return;
+    disconnect(m_terminal, nullptr, this, nullptr);
+    m_tabs->removeTab(m_tabs->indexOf(m_terminal));
+    m_terminal->deleteLater();
+    m_terminal = nullptr;
+    m_tabs->tabBar()->hide();
+    m_dark->setVisible(false);
+    agentChosen();
+}
+
 void toAssistantDock::toggleForm()
 {
+    // With the chat window running the terminal is a tab beside it: opened,
+    // or brought to the front, or closed if it is in front already.
+    if (m_chat && m_tabs)
+    {
+        if (!m_terminal)
+        {
+            if (m_openTerminal)
+                m_openTerminal();
+        }
+        else if (m_tabs->currentWidget() == m_terminal)
+            closeTerminalTab();
+        else
+            m_tabs->setCurrentWidget(m_terminal);
+        return;
+    }
     m_chatForm = !m_chatForm;
     QSettings().setValue("Assistant/Mode", m_chatForm ? 1 : 0);
     agentChosen();
@@ -430,6 +463,12 @@ void toAssistantDock::stop()
         m_chat->deleteLater();
         m_chat = nullptr;
     }
+    if (m_tabs)
+    {
+        m_tabs->deleteLater();
+        m_tabs = nullptr;
+    }
+    m_openTerminal = nullptr;
     if (m_session)
         m_session->deleteLater();
     m_session.clear();
@@ -474,7 +513,10 @@ void toAssistantDock::agentChosen()
     m_agent->setText(agent.id == "custom" ? tr("Agent") + QString::fromUtf8(" \u25be") : agent.name + QString::fromUtf8(" \u25be"));
     // the chat window is for agents that can be talked to by a program
     m_toggle->setEnabled(agent.chat());
-    m_toggle->setText(wantsChat() ? tr("Switch to the &terminal") : tr("Switch to the &chat window"));
+    m_toggle->setText(m_chat ? (m_terminal ? tr("Close the &terminal tab") : tr("Open a &terminal tab"))
+                      : wantsChat() ? tr("Switch to the &terminal") : tr("Switch to the &chat window"));
+    if (m_chat)
+        m_toggle->setEnabled(toTerminal::available());
     m_setup->setVisible(agent.id == "custom");
     if (!m_session)
         welcome();
@@ -691,12 +733,58 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
             how.arguments << "--continue";
         toAssistantConversation *conversation = claude ? static_cast<toAssistantConversation*>(new toAssistantClaudeStream)
                                                 : static_cast<toAssistantConversation*>(new toAssistantAcp);
-        m_chat = new toAssistantChat(agent.name, conversation, m_terminalPage);
-        m_terminalPage->layout()->addWidget(m_chat);
+        // The chat window, and beside it, when the user opens one, the
+        // terminal: each a tab. With the chat window alone no tab shows.
+        m_tabs = new QTabWidget(m_terminalPage);
+        m_tabs->setDocumentMode(true);
+        m_tabs->setTabsClosable(true);
+        m_tabs->tabBar()->hide();
+        m_terminalPage->layout()->addWidget(m_tabs);
+        m_chat = new toAssistantChat(agent.name, conversation, m_tabs);
+        // code in the conversation, and what is typed, in the font of the editor
+        m_chat->setCodeFont(Utils::toStringToFont(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::ConfCodeFont).toString()));
+        m_tabs->addTab(m_chat, tr("Chat"));
+        // the chat's tab is not to be closed: the new chat and the menu are for that
+        m_tabs->tabBar()->setTabButton(0, QTabBar::RightSide, nullptr);
+        m_tabs->tabBar()->setTabButton(0, QTabBar::LeftSide, nullptr);
+        connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int)
+        {
+            closeTerminalTab();
+        });
+        connect(m_tabs, &QTabWidget::currentChanged, this, [this](int)
+        {
+            if (m_tabs && m_tabs->currentWidget())
+                m_tabs->currentWidget()->setFocus();
+        });
+        if (toTerminal::available())
+        {
+            // how the terminal is started when its tab is asked for
+            const QString socket = m_session->socketName();
+            m_openTerminal = [=, this]()
+            {
+                const toAssistantLaunch inTerminal = toAssistantLaunch::terminal(agent, program, tora, socket, configFile, reading, allowWeb, allowShell,
+                                                                                 directory, QProcess::systemEnvironment());
+                if (!inTerminal.problem.isEmpty())
+                {
+                    m_activity->setText(inTerminal.problem);
+                    return;
+                }
+                m_terminal = toTerminal::create(m_tabs);
+                m_terminal->setDark(m_dark->isChecked());
+                m_tabs->addTab(m_terminal, tr("Terminal"));
+                m_tabs->tabBar()->show();
+                m_tabs->setCurrentWidget(m_terminal);
+                connect(m_terminal, &toTerminal::finished, this, &toAssistantDock::closeTerminalTab);
+                m_terminal->start(inTerminal.program, inTerminal.arguments, inTerminal.environment, inTerminal.workingDirectory);
+                m_dark->setVisible(true);
+                agentChosen(); // the words of the menu
+            };
+        }
         connect(m_chat, &toAssistantChat::terminalWanted, this, &toAssistantDock::toggleForm);
         m_pages->setCurrentIndex(1);
         showRunning(true);
         m_dark->setVisible(false);
+        agentChosen();
         m_chat->start(how, toAssistantLaunch::chatServers(tora, m_session->socketName()));
         m_chat->setFocus();
         return;

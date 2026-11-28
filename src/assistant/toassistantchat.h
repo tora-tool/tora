@@ -45,7 +45,7 @@ class toAssistantConversation;
 class QMessageBox;
 class QPlainTextEdit;
 class QProcess;
-class QPushButton;
+class QToolButton;
 
 /** Shows a conversation: what the user said, what the agent answers as it
  * arrives, the tools it uses. TOra's own interface to whatever draws it,
@@ -70,6 +70,8 @@ class toAssistantChatView : public QWidget
         virtual void addNote(const QString &text) = 0;
         /** The answer being written is complete */
         virtual void endAnswer() = 0;
+        /** The font code is shown in: the editor's */
+        virtual void setCodeFont(const QFont &font) = 0;
 
     protected:
         explicit toAssistantChatView(QWidget *parent) : QWidget(parent) {}
@@ -89,6 +91,9 @@ class toAssistantChat : public QWidget
         toAssistantChat(const QString &agentName, toAssistantConversation *conversation, QWidget *parent);
         ~toAssistantChat();
 
+        /** The font of the editor, for code in the conversation and for what the user types */
+        void setCodeFont(const QFont &font);
+
         /** Start the agent and open a session with these MCP servers */
         void start(const toAssistantLaunch &launch, const QJsonArray &mcpServers);
 
@@ -105,11 +110,14 @@ class toAssistantChat : public QWidget
         void send();
         void setBusy(bool busy);
         void clearPermission();
+        void fitInput();
 
         QString m_agentName;
         toAssistantChatView *m_view;
         QPlainTextEdit *m_input;
-        QPushButton *m_send, *m_stop;
+        // one button: sends, or stops the turn that is running
+        QToolButton *m_send;
+        bool m_busy = false;
         // the questions of permission that are open, each a dialog
         QList<QPointer<QMessageBox> > m_questions;
         QProcess *m_process;
