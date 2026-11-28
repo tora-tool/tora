@@ -163,6 +163,8 @@ class TORA_EXPORT toMetadataIndex
 
         bool begin();
         bool commit();
+        /** Move what the journal holds into the file itself, so that the file's size is the index's */
+        void compact();
         /** Give up what was written since begin() */
         void rollback();
         /** Take everything of a schema out, the mark that it is indexed included */

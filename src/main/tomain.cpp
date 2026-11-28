@@ -738,10 +738,14 @@ void toMain::connectionsAdded()
             IndexProgress->setRange(0, qMax(total, 1));
             IndexProgress->setValue(done);
             IndexProgress->setToolTip(what);
+            // a small schema is read in a few seconds: the text is what is noticed
+            if (total > 0)
+                statusBar()->showMessage(what);
         });
-        connect(&indexer, &toMetadataIndexer::finished, this, [](const QString &result, bool)
+        connect(&indexer, &toMetadataIndexer::finished, this, [this](const QString &result, bool)
         {
-            Utils::toStatusMessage(result, false, false);
+            // stays until something else is said there
+            statusBar()->showMessage(result);
         });
         indexer.start();
     }

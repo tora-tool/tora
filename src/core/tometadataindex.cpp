@@ -439,6 +439,11 @@ bool toMetadataIndex::commit()
     return m_open && QSqlDatabase::database(m_name, false).commit();
 }
 
+void toMetadataIndex::compact()
+{
+    exec("pragma wal_checkpoint(truncate)");
+}
+
 void toMetadataIndex::rollback()
 {
     if (m_open)

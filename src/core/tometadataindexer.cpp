@@ -673,6 +673,7 @@ void toMetadataIndexer::end()
     const qint64 asked = m_timer.elapsed();
     write([this, generation, full, asked](toMetadataIndex &index)
     {
+        index.compact();
         const qint64 size = index.fileSize();
         QMetaObject::invokeMethod(this, [this, generation, full, asked, size]()
         {
