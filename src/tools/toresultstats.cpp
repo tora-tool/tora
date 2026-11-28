@@ -310,9 +310,9 @@ void toResultStats::setup(void)
 
     Query = SessionIO = NULL;
     connect(this,
-            SIGNAL(sessionChanged(int)),
+            qOverload<int>(&toResultStats::sessionChanged),
             this,
-            SLOT(slotRefreshStats()),
+            &toResultStats::slotRefreshStats,
             Qt::QueuedConnection);
 }
 

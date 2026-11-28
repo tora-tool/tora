@@ -162,11 +162,6 @@ void toPieChart::createPopupMenu(const QPoint &pos)
     {
         Menu = new QMenu(this);
 
-        Menu->addAction(toIcons::icon("print"),
-                        tr("&Print..."),
-                        this,
-                        SLOT(editPrint()));
-
         Menu->addAction(tr("&Open in new window"),
                         this,
                         &toPieChart::openCopy);

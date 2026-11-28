@@ -530,7 +530,7 @@ toProfiler::toProfiler(QWidget *parent, toConnection &connection)
     Units = new toProfilerUnits(vsplit);
     Units->setReadAll(true);
     Units->setSelectionMode(toTreeWidget::Single);
-    connect(Units, SIGNAL(selectionChanged()), this, SLOT(changeObject()));
+    connect(Units, qOverload<>(&toProfilerUnits::selectionChanged), this, &toProfiler::changeObject);
     Lines = new toProfilerSource(Result);
     Lines->setReadAll(true);
     connect(Lines, &toResultLong::done, this, &toProfiler::calcTotals);

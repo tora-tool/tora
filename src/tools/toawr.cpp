@@ -306,7 +306,7 @@ toAWR::toAWR(/*toTool *tool,*/ QWidget *parent, toConnection &_connection)
 
     QAction *executeAct = new QAction(toIcons::icon("execute"), tr("Execute_ current statement"), this);
     executeAct->setShortcut(QKeySequence::Refresh);
-    connect(executeAct, SIGNAL(triggered()), this, SLOT(refresh(void)));
+    connect(executeAct, &QAction::triggered, this, &toAWR::execute);
 
     new toChangeConnection(toolbar);
 

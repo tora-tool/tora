@@ -654,8 +654,8 @@ toPLSQLWidget::toPLSQLWidget(QWidget * parent)
             &QTreeWidget::currentItemChanged,
             this,
             &toPLSQLWidget::goToError);
-    connect(m_editor, SIGNAL(contentChanged()),
-            this, SLOT(updateContent()));
+    connect(m_editor, &toPLSQLEditor::contentChanged,
+            this, qOverload<>(&toPLSQLWidget::updateContent));
 
     QSettings s;
     s.beginGroup("toPLSQLEditor");

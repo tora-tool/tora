@@ -471,7 +471,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
             &toSession::slotRefresh);
     refreshAct->setShortcut(QKeySequence::Refresh);
 
-    connect(this, SIGNAL(connectionChange(void)), this, SLOT(slotRefresh(void)));
+    connect(this, qOverload<>(&toSession::connectionChange), this, &toSession::slotRefresh);
 
     if (connection.providerIs("Oracle"))
     {
@@ -516,7 +516,6 @@ toSession::toSession(QWidget *main, toConnection &connection)
     toolbar->addWidget(new QLabel(tr("Refresh") + " ", toolbar));
 
     Refresh = new toRefreshCombo(toolbar);
-    connect(Refresh, SIGNAL(textActivated(const QString &)), this, SLOT(slotChangeRefresh(const QString &)));
     connect(Refresh->timer(), &QTimer::timeout, this, [this]{ slotRefreshTabs(); });
     toolbar->addWidget(Refresh);
 
@@ -622,9 +621,9 @@ toSession::toSession(QWidget *main, toConnection &connection)
         OpenCursors->setSelectionBehavior(QAbstractItemView::SelectRows);
 
         connect(OpenCursors,
-                SIGNAL(selectionChanged()),
+                qOverload<>(&toResultTableView::selectionChanged),
                 this,
-                SLOT(slotChangeCursor()));
+                &toSession::slotChangeCursor);
 
         OpenStatement = new toSGAStatement(OpenSplitter);
     }
@@ -1260,7 +1259,7 @@ toSessionSetting::toSessionSetting(toTool *tool, QWidget* parent, const char* na
     connect(KillProcSerial, &QLineEdit::textChanged, this, &toSessionSetting::composeKillProc);
     connect(KillProcInstance, &QLineEdit::textChanged, this, &toSessionSetting::composeKillProc);
     connect(KillProcImmediate, &QLineEdit::textChanged, this, &toSessionSetting::composeKillProc);
-    connect(KillProcInstance, SIGNAL(stateChanged(int)), this, SLOT(composeKillProc()));
+    connect(KillProcInstance, &QLineEdit::textChanged, this, &toSessionSetting::composeKillProc);
     connect(KillProcInstanceBool, &QCheckBox::toggled, this, &toSessionSetting::composeKillProc);
     connect(KillProcImmediateBool, &QCheckBox::toggled, this, &toSessionSetting::composeKillProc);
 

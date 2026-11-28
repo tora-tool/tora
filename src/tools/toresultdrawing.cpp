@@ -207,7 +207,7 @@ toResultDrawing::toResultDrawing(QWidget *parent, const char *name, toWFlags f)
     refreshAct = toolbar->addAction(
                      toIcons::icon("refresh"),
                      tr("Refresh data"));
-    connect(refreshAct, SIGNAL(triggered()), this, SLOT(refreshAction()));
+    connect(refreshAct, &QAction::triggered, this, [this]() { refresh(); });
 
     toolbar->addSeparator();
 

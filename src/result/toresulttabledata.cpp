@@ -61,12 +61,9 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     ProgressBar->setHidden(true);
 
     connect(Edit,
-            SIGNAL(firstResult(
-                       const QString &,
-                       const toConnection::exception &,
-                       bool)),
+            &toResultTableViewEdit::firstResult,
             this,
-            SLOT(updateForm()));
+            &toResultTableData::updateForm);
 
     connect(Edit, &toResultTableView::modelChanged, this, &toResultTableData::setModel);
 
@@ -94,17 +91,17 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     addAct = toolbar->addAction(
                  toIcons::icon("addrecord"),
                  tr("Add a new record"));
-    connect(addAct, SIGNAL(triggered()), Edit, SLOT(addRecord()));
+    connect(addAct, &QAction::triggered, Edit, &toResultTableViewEdit::addRecord);
 
     duplicateAct = toolbar->addAction(
                        toIcons::icon("duplicaterecord"),
                        tr("Duplicate an existing record"));
-    connect(duplicateAct, SIGNAL(triggered()), Edit, SLOT(duplicateRecord()));
+    connect(duplicateAct, &QAction::triggered, Edit, &toResultTableViewEdit::duplicateRecord);
 
     deleteAct = toolbar->addAction(
                     toIcons::icon("trash"),
                     tr("Delete current record from table"));
-    connect(deleteAct, SIGNAL(triggered()), Edit, SLOT(deleteRecord()));
+    connect(deleteAct, &QAction::triggered, Edit, &toResultTableViewEdit::deleteRecord);
 
     toolbar->addSeparator();
 
@@ -220,7 +217,7 @@ void toResultTableData::setModel(toResultModel *model)
         Model = NULL;
     Model = dynamic_cast<toResultModelEdit *>(model);
     Q_ASSERT_X(Model != NULL || model == NULL, qPrintable(__QHERE__), "Invalid subclass of toResultModel");
-    connect(Model, SIGNAL(changed(bool)), saveAct, SLOT(setEnabled(bool)));
+    connect(Model, qOverload<bool>(&toResultModelEdit::changed), saveAct, &QAction::setEnabled);
 }
 
 void toResultTableData::navigate(QAction *action)

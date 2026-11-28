@@ -171,8 +171,8 @@ toRollbackDialog::toRollbackDialog(toConnection &Connection, QWidget* parent, co
     {
         TLOG(1, toDecorator, __HERE__) << "	Ignored exception." << std::endl;
     }
-    connect(Tablespace, SIGNAL(textChanged(const QString &)),
-            this, SLOT(valueChanged(const QString &)));
+    connect(Tablespace, &QComboBox::currentTextChanged,
+            this, &toRollbackDialog::valueChanged);
 
     Storage = new toStorageDefinition(DialogTabs);
     Storage->forRollback(true);
@@ -591,7 +591,6 @@ toRollback::toRollback(QWidget *main, toConnection &connection)
     QLabel * lab1 = new QLabel(tr("Refresh") + " ", toolbar);
     toolbar->addWidget(lab1);
     Refresh = new toRefreshCombo(toolbar);
-    connect(Refresh, SIGNAL(textActivated(const QString &)), this, SLOT(changeRefresh(const QString &)));
 	connect(Refresh->timer(), &QTimer::timeout, this, &toRollback::refresh);
     toolbar->addWidget(Refresh);
 
@@ -605,8 +604,8 @@ toRollback::toRollback(QWidget *main, toConnection &connection)
     Segments = new toResultTableView(true, false, splitter, "Segments");
     Segments->setSQL(SQLRollback);
     Segments->setSelectionBehavior(QAbstractItemView::SelectRows);
-    connect(Segments, SIGNAL(selectionChanged()),
-            this, SLOT(changeItem()));
+    connect(Segments, qOverload<>(&toResultTableView::selectionChanged),
+            this, &toRollback::changeItem);
     connect(Segments, &toResultTableView::firstResult,
             this, &toRollback::updateHeaders);
 
@@ -620,8 +619,8 @@ toRollback::toRollback(QWidget *main, toConnection &connection)
 
     Statements = new toRollbackOpen(horsplit);
     Statements->setSelectionMode(toTreeWidget::Single);
-    connect(Statements, SIGNAL(selectionChanged(toTreeWidgetItem *)),
-            this, SLOT(changeStatement(toTreeWidgetItem *)));
+    connect(Statements, qOverload<toTreeWidgetItem *>(&toResultView::selectionChanged),
+            this, &toRollback::changeStatement);
     CurrentStatement = new toSGAStatement(horsplit);
 
     if (toConfigurationNewSingle::Instance().option(ToConfiguration::Rollback::OldEnableBool).toBool())

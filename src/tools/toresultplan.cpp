@@ -110,7 +110,6 @@ toResultPlanView::toResultPlanView(QWidget *parent)
     setRootIsDecorated(true);
 
     Working = new toWorkingWidget(this);
-    connect(Working, SIGNAL(stop()), this, SLOT(slotStop()));
 };
 
 void toResultPlanView::queryStarted()
@@ -283,7 +282,6 @@ toResultPlanModel::toResultPlanModel(toEventQuery *query, QObject *parent)
 
     connect(Query, &toEventQuery::dataAvailable, this, &toResultPlanModel::receiveData);
     connect(Query, &toEventQuery::done, this, &toResultPlanModel::slotQueryDone);
-    connect(Query, SIGNAL(error(toEventQuery*,toConnection::exception const &)), this, SLOT(slotErrorHanler(toEventQuery*, toConnection::exception  const &)));
 }
 
 toResultPlanModel::~toResultPlanModel()

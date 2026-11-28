@@ -353,10 +353,6 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
     Statistics->setReadAll(true);
     box->addWidget(Statistics);
     connect(Statistics, &toResultTableView::done, this, &toAnalyze::slotFillOwner);
-    connect(Statistics,
-            SIGNAL(slotDisplayMenu(QMenu *)),
-            this,
-            SLOT(slotDisplayMenu(QMenu *)));
 
     if (Analyzed)
         connect(Analyzed, &QComboBox::activated, this, &toAnalyze::slotRefresh);
@@ -387,14 +383,14 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
         TOCATCH;
 
         connect(Plans,
-                SIGNAL(selectionChanged()),
+                qOverload<>(&toResultTableView::selectionChanged),
                 this,
-                SLOT(slotSelectPlan()));
+                &toAnalyze::slotSelectPlan);
 
         toolbar->addAction(toIcons::icon("refresh"),
                            tr("Refresh"),
                            Plans,
-                           SLOT(slotRefresh()));
+                           &toResultTableView::refresh);
 
         QLabel *s = new QLabel(toolbar);
         s->setAlignment(Qt::AlignRight | Qt::AlignVCenter);

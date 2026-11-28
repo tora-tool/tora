@@ -55,7 +55,7 @@ void toResultObject::setup(void)
         Utils::toStatusMessage(tr("Internal error, toResult is not a descendant of toResult"));
         return ;
     }
-    QObject::connect(toToolWidget::currentTool(obj), SIGNAL(connectionChange()), this, SLOT(slotConnectionChanged()));
+    QObject::connect(toToolWidget::currentTool(obj), qOverload<>(&toToolWidget::connectionChange), this, &toResultObject::slotConnectionChanged);
     try
     {
         if (Result->Handled)

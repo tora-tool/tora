@@ -152,19 +152,13 @@ toMemoEditor::toMemoEditor(QWidget *parent,
             Editor, &toScintilla::setWordWrap);
     Toolbar->addAction(WordWrapAct);
 
-    QAction * XMLWrapAct = new QAction(toIcons::icon("xmlwrap"), tr("XML Format"), Toolbar);
-    XMLWrapAct->setCheckable(true);
-    connect(XMLWrapAct, SIGNAL(toggled(bool)),
-            Editor, SLOT(setXMLWrap(bool)));
-    Toolbar->addAction(XMLWrapAct);
-
 
     if (Row >= 0 && Col >= 0 && !listView())
     {
         Toolbar->addAction(toIcons::icon("paste"),
                            tr("Paste from clipboard"),
                            Editor,
-                           SLOT(paste()));
+                           &toScintilla::paste);
     }
 
     toListView *lst = listView();
@@ -211,10 +205,6 @@ toMemoEditor::toMemoEditor(QWidget *parent,
 
     if (lst)
     {
-        connect(parent,
-                SIGNAL(currentChanged(toTreeWidgetItem *)),
-                this,
-                SLOT(changeCurrent(toTreeWidgetItem *)));
         Label->setText(QString::fromLatin1("<B>") +
                        lst->headerItem()->text(Col) +
                        QString::fromLatin1("</B>"));

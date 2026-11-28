@@ -83,8 +83,8 @@ CanvasEdge::CanvasEdge(DotGraphView* view, GraphEdge* e,
 
   ///kDebug() << "connect slotElementHoverEnter";
 
-  connect(this, SIGNAL(hoverEnter(CanvasEdge*)), view, SLOT(slotElementHoverEnter(CanvasEdge*)));
-  connect(this, SIGNAL(hoverLeave(CanvasEdge*)), view, SLOT(slotElementHoverLeave(CanvasEdge*)));
+  connect(this, &CanvasEdge::hoverEnter, view, qOverload<CanvasEdge*>(&DotGraphView::slotElementHoverEnter));
+  connect(this, &CanvasEdge::hoverLeave, view, qOverload<CanvasEdge*>(&DotGraphView::slotElementHoverLeave));
   
 } 
 

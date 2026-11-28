@@ -713,7 +713,7 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
     // used in pulldown menu
     changeRefreshAct = new QAction(tr("&Change Refresh"), this);
     changeRefreshAct->setShortcut(Qt::ALT | Qt::Key_R);
-    connect(changeRefreshAct, SIGNAL(triggered()), Refresh, SLOT(setFocus(void)));
+    connect(changeRefreshAct, &QAction::triggered, Refresh, qOverload<>(&QWidget::setFocus));
 
     toolbar->addSeparator();
 
@@ -752,7 +752,7 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
     Tabs->addTab(Waits, tr("&Wait events"));
 
     FileIO = new toTuningFileIO(Tabs);
-    connect(this, SIGNAL(connectionChange()), FileIO, SLOT(changeConnection()));
+    connect(this, qOverload<>(&toTuning::connectionChange), FileIO, &toTuningFileIO::changeConnection);
     Tabs->addTab(FileIO, tr("&File I/O"));
 
     Indicators = new toListView(Tabs, "indicators");

@@ -387,8 +387,8 @@ toBackup::toBackup(toTool* tool, QWidget *main, toConnection &connection)
     QTimer::singleShot(0, this, &toBackup::slotCorruptedBlocksCount);
     QTimer::singleShot(0, this, &toBackup::slotUpdateLabel);
 
-    connect(this, SIGNAL(connectionChange()), this, SLOT(slotCorruptedBlocksCount()));
-    connect(this, SIGNAL(connectionChange()), this, SLOT(slotUpdateLabel()));
+    connect(this, qOverload<>(&toBackup::connectionChange), this, &toBackup::slotCorruptedBlocksCount);
+    connect(this, qOverload<>(&toBackup::connectionChange), this, &toBackup::slotUpdateLabel);
     connect(Tabs, &QTabWidget::currentChanged, this, &toBackup::refresh);
 
     setFocusProxy(Tabs);

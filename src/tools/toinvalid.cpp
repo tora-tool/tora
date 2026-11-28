@@ -144,13 +144,11 @@ toInvalid::toInvalid(QWidget *main, toConnection &connection)
     Objects = new toResultTableView(false, false, splitter);
     Objects->setSQL(SQLListInvalid);
 
-    connect(Objects, SIGNAL(selectionChanged()), this, SLOT(changeSelection()));
+    connect(Objects, qOverload<>(&toResultTableView::selectionChanged), this, &toInvalid::changeSelection);
 
     Source = new toResultCode(splitter);
     Source->setHeading(false);
     Source->setSQL(SQLListSource);
-
-    connect(Source, SIGNAL(executed()), this, SLOT(refresh()));
 
     refresh();
     setFocusProxy(Objects);

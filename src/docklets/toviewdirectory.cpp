@@ -135,14 +135,14 @@ void toViewDirectory::handleToolAdded(toToolWidget *tool)
                0);
 
     connect(sheet->editor(),
-            SIGNAL(fileOpened(QString)),
+            qOverload<QString>(&toWorksheetText::fileOpened),
             this,
-            SLOT(showFile(QString)));
+            &toViewDirectory::showFile);
 
     connect(sheet->editor(),
-            SIGNAL(fileSaved(QString)),
+            &toWorksheetText::fileSaved,
             this,
-            SLOT(showFile(QString)));
+            &toViewDirectory::showFile);
 }
 
 

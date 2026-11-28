@@ -89,7 +89,7 @@ class TORA_EXPORT toConnectionRegistry : public QAbstractListModel
         void activeConnectionChanged(QModelIndex);
         void activeConnectionChanged(int);
 
-    private slots:
+    public slots:
         void slotViewIndexChanged(int);
 
     private:

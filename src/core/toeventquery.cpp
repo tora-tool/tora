@@ -316,8 +316,8 @@ void toEventQuery::slotFinished()
 {
     TLOG(7, toDecorator, __HERE__) << "toEventQuery slot finish" << std::endl;
     WorkDone = true;
-    disconnect(SIGNAL(consumed()));
-    disconnect(SIGNAL(dataRequested()));
+    disconnect(this, &toEventQuery::consumed, nullptr, nullptr);
+    disconnect(this, &toEventQuery::dataRequested, nullptr, nullptr);
     emit done(this, Processed);
 }
 

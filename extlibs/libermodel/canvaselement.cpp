@@ -103,8 +103,8 @@ CanvasElement::CanvasElement(
 
   setAcceptHoverEvents ( true );
 
-  connect(this, SIGNAL(hoverEnter(CanvasElement*)), v, SLOT(slotElementHoverEnter(CanvasElement*)));
-  connect(this, SIGNAL(hoverLeave(CanvasElement*)), v, SLOT(slotElementHoverLeave(CanvasElement*)));
+  connect(this, &CanvasElement::hoverEnter, v, qOverload<CanvasElement*>(&DotGraphView::slotElementHoverEnter));
+  connect(this, &CanvasElement::hoverLeave, v, qOverload<CanvasElement*>(&DotGraphView::slotElementHoverLeave));
   
 }
 

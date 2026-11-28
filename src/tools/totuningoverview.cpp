@@ -303,7 +303,7 @@ void toTuningOverview::setupChart(toResultLine *chart, const QString &title, con
     chart->setParams(params);
 
     Charts.append(chart);
-    connect(chart, SIGNAL(done()), Mapper, SLOT(map()));
+    connect(chart, &toResultLine::done, Mapper, qOverload<>(&QSignalMapper::map));
     Mapper->setMapping(chart, Charts.indexOf(chart));
 }
 
@@ -340,7 +340,7 @@ toTuningOverview::toTuningOverview(QWidget *parent)
     ClientChart->showAxisLegend(false);
     ClientChart->setSQL(SQLOverviewClient);
     ClientChart->setFlow(false);
-    connect(ClientChart, SIGNAL(done()), Mapper, SLOT(map()));
+    connect(ClientChart, &toResultBar::done, Mapper, qOverload<>(&QSignalMapper::map));
     Charts.append(ClientChart);
     Mapper->setMapping(ClientChart, Charts.indexOf(ClientChart));
 
@@ -352,7 +352,7 @@ toTuningOverview::toTuningOverview(QWidget *parent)
     SharedUsed->setMaxValue(100);
     SharedUsed->setYPostfix(QString::fromLatin1("%"));
     SharedUsed->showLast(true);
-    connect(SharedUsed, SIGNAL(done()), Mapper, SLOT(map()));
+    connect(SharedUsed, &toResultBar::done, Mapper, qOverload<>(&QSignalMapper::map));
     Charts.append(SharedUsed);
     Mapper->setMapping(SharedUsed, Charts.indexOf(SharedUsed));
 
@@ -361,7 +361,7 @@ toTuningOverview::toTuningOverview(QWidget *parent)
     FileUsed->setSQL(SQLOverviewFilespace);
     FileUsed->setParams(params);
     FileUsed->showLegend(false);
-    connect(FileUsed, SIGNAL(done()), Mapper, SLOT(map()));
+    connect(FileUsed, &toResultPie::done, Mapper, qOverload<>(&QSignalMapper::map));
     Charts.append(FileUsed);
     Mapper->setMapping(FileUsed, Charts.indexOf(FileUsed));
 

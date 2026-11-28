@@ -153,7 +153,6 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
     QLabel * labRef = new QLabel(tr("Refresh") + " ", toolbar);
     toolbar->addWidget(labRef);
     Refresh = new toRefreshCombo(toolbar);
-    connect(Refresh, SIGNAL(textActivated(const QString &)), this, SLOT(changeRefresh(const QString &)));
 	connect(Refresh->timer(), &QTimer::timeout, this, &toSGATrace::refresh);
     toolbar->addWidget(Refresh);
 
@@ -219,8 +218,8 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
     Trace->setReadAll(true);
     Statement = new toSGAStatement(splitter);
 
-    connect(Trace, SIGNAL(selectionChanged()),
-            this, SLOT(changeItem()));
+    connect(Trace, qOverload<>(&toResultTableView::selectionChanged),
+            this, &toSGATrace::changeItem);
     CurrentSchema = connection.user().toUpper();
     updateSchemas();
 

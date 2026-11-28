@@ -200,7 +200,7 @@ toToggleButton::toToggleButton(QMetaEnum const& e, QWidget *parent, const char* 
     setFlat(true);
     setText(m_enum.key(m_idx));
 
-    connect(this, SIGNAL(released()), this, SLOT(toggle()));
+    connect(this, &toToggleButton::released, this, qOverload<>(&toToggleButton::toggle));
 }
 
 // Note popup list view steals focus, it can not be used in toEditorTypeButton, toHighlighterTypeButton yet
@@ -223,7 +223,7 @@ void toToggleButton::enablePopUp()
                            , listView->sizeHintForRow(0) * values.size() + 2 * listView->frameWidth());
     listView->setFocusPolicy(Qt::NoFocus);
 
-    connect(listView, SIGNAL(clicked(const QModelIndex &)), this, SLOT(toggle(const QModelIndex &)));
+    connect(listView, &QListView::clicked, this, qOverload<const QModelIndex &>(&toToggleButton::toggle));
 }
 
 void toToggleButton::setValue(int val)

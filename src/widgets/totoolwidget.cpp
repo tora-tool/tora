@@ -83,8 +83,8 @@ toToolWidget::toToolWidget(toTool &tool, const QString &ctx, QWidget *parent, to
     vbox->setContentsMargins(0, 0, 0, 0);
     setLayout(vbox);
 
-    connect(&toWorkSpaceSingle::Instance(), SIGNAL(activeToolChaged(toToolWidget*)), this, SLOT(slotWindowActivated(toToolWidget*)));
-    connect(&toWorkSpaceSingle::Instance(), SIGNAL(activeToolChaged(toToolWidget*)), this, SLOT(toolActivated(toToolWidget*)));
+    connect(&toWorkSpaceSingle::Instance(), &toWorkSpace::activeToolChaged, this, &toToolWidget::slotWindowActivated);
+    connect(&toWorkSpaceSingle::Instance(), &toWorkSpace::activeToolChaged, this, &toToolWidget::toolActivated);
 
     if (parent)
     {
@@ -93,7 +93,7 @@ toToolWidget::toToolWidget(toTool &tool, const QString &ctx, QWidget *parent, to
         {
             toToolWidget *tool = toToolWidget::currentTool(parent);
             if (tool)
-                connect(tool, SIGNAL(connectionChange(toConnection&)), this, SLOT(parentConnection(toConnection&)));
+                connect(tool, qOverload<toConnection&>(&toToolWidget::connectionChange), this, &toToolWidget::parentConnection);
         }
         catch (std::exception const &e)
         {

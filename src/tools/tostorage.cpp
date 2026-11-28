@@ -508,7 +508,7 @@ toStorageDialog::toStorageDialog(const QString &tablespace, QWidget *parent, boo
         Default = new toStorageDefinition(DialogTab);
         DialogTab->addTab(Default, tr("Default Storage"));
         Default->setEnabled(false);
-        connect(Tablespace, SIGNAL(allowStorage(bool)), this, SLOT(allowStorage(bool)));
+        connect(Tablespace, qOverload<bool>(&toStorageTablespace::allowStorage), this, &toStorageDialog::allowStorage);
         connect(Tablespace, &toStorageTablespace::tempFile, Datafile, &toStorageDatafile::setTempFile);
         connect(Datafile, &toStorageDatafile::validContent, this, &toStorageDialog::validContent);
     }
@@ -529,7 +529,7 @@ toStorageDialog::toStorageDialog(toConnection &conn, const QString &tablespace, 
         DialogTab->addTab(Tablespace, tr("Tablespace"));
         Default = new toStorageDefinition(DialogTab);
         DialogTab->addTab(Default, tr("Default Storage"));
-        connect(Tablespace, SIGNAL(allowStorage(bool)), this, SLOT(allowStorage(bool)));
+        connect(Tablespace, qOverload<bool>(&toStorageTablespace::allowStorage), this, &toStorageDialog::allowStorage);
 
         toQList result = toQuery::readQuery(conn, SQLTablespaceInfo, toQueryParams() << tablespace);
         if (result.size() != 10)
@@ -967,7 +967,7 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
     if (!tablespaces)
         Storage->setOnlyFiles(true);
 
-    connect(Storage, SIGNAL(selectionChanged(void)), this, SLOT(selectionChanged(void)));
+    connect(Storage, qOverload<>(&toResultStorage::selectionChanged), this, &toStorage::selectionChanged);
 
     ToolMenu = NULL;
     // connect(toMainWidget()->workspace(), SIGNAL(subWindowActivated(QMdiSubWindow *)),

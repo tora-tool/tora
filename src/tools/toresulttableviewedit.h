@@ -87,7 +87,7 @@ class toResultTableViewEdit : public toResultTableView
         // Hide all "additional" PriKey columns (staring from 1st column)
         virtual void slotApplyColumnRules(void);
 
-    private slots:
+    public slots:
 
         /**
          * Calls Model to add new record.

@@ -442,7 +442,7 @@ toBrowserTableWidget::toBrowserTableWidget(QWidget * parent)
 
     schemaView = new toResultDrawing(this);
     schemaView->setObjectName("schemaView");
-    connect(schemaView->m_dotGraphView, SIGNAL(selected(QString const&)), this, SLOT(slotSelected(QString const&)), Qt::QueuedConnection);
+    connect(schemaView->m_dotGraphView, qOverload<QString const&>(&DotGraphView::selected), this, &toBrowserTableWidget::slotSelected, Qt::QueuedConnection);
 
     grantsView = new toResultGrants(this);
     grantsView->setObjectName("grantsView");

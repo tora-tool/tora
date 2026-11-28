@@ -500,9 +500,9 @@ toListView::toListView(QWidget *parent, const char *name, toWFlags f)
     Menu = NULL;
     setContextMenuPolicy(Qt::CustomContextMenu);
     connect(this,
-            SIGNAL(customContextMenuRequested(const QPoint &)),
+            &toListView::customContextMenuRequested,
             this,
-            SLOT(displayMenu(const QPoint &)));
+            qOverload<const QPoint &>(&toListView::displayMenu));
     QString str(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::ListTextFont).toString());
     if (!str.isEmpty())
     {

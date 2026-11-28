@@ -173,13 +173,13 @@ bool DotGraph::parseDot(const QString& str)
   if (m_dot != 0)
   {
     disconnect(m_dot,&QProcess::finished,this,&DotGraph::slotDotRunningDone);
-    disconnect(m_dot,SIGNAL(error(QProcess::ProcessError)),this,SLOT(slotDotRunningError(QProcess::ProcessError)));
+    disconnect(m_dot,&QProcess::errorOccurred,this,&DotGraph::slotDotRunningError);
     m_dot->kill();
     delete m_dot;
   }
   m_dot = new QProcess();
   connect(m_dot,&QProcess::finished,this,&DotGraph::slotDotRunningDone);
-  connect(m_dot,SIGNAL(error(QProcess::ProcessError)),this,SLOT(slotDotRunningError(QProcess::ProcessError)));
+  connect(m_dot,&QProcess::errorOccurred,this,&DotGraph::slotDotRunningError);
   m_dot->start(s_layoutCommandPath + m_layoutCommand, options);
   ///kDebug() << "process started";
  return true;

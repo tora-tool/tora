@@ -72,7 +72,7 @@ QNetworkAccessManager* toUpdater::createQNAM()
 	QNetworkAccessManager* qnam = new QNetworkAccessManager(this);
 
 	/* We'll handle the finished reply in replyFinished */
-	connect(qnam, SIGNAL(finished(QNetworkReply*)), this, SLOT(replyFinished(QNetworkReply*)));
+	connect(qnam, &QNetworkAccessManager::finished, this, &toUpdater::replyFinished);
 	return qnam;
 }
 

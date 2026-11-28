@@ -169,9 +169,9 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
     // prioritized low and not scheduled for a fix:
     // https://bugreports.qt-project.org/browse/QTBUG-9988
     disconnect(QTableView::horizontalScrollBar(),
-               SIGNAL(valueChanged(int)),
+               &QScrollBar::valueChanged,
                this,
-               SLOT(horizontalScrollbarValueChanged(int)));
+               &toResultTableView::horizontalScrollbarValueChanged);
 }
 
 

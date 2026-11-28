@@ -55,7 +55,7 @@ class toParamGetButton : public QPushButton
             : QPushButton(name, parent), Row(row)
         {
 
-            connect(this, SIGNAL(clicked()), this, SLOT(internalClicked()));
+            connect(this, &toParamGetButton::clicked, this, &toParamGetButton::internalClicked);
         }
 
     private slots:

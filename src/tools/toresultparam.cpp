@@ -179,8 +179,7 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
     Params->setSQL(SQLParams);
     Params->setReadAll(true);
     Params->setSelectionMode(toTreeWidget::Single);
-    connect(Params, SIGNAL(selectionChanged()), this, SLOT(changeItem()));
-    connect(Params, SIGNAL(done()), this, SLOT(done()));
+    connect(Params, qOverload<>(&toResultView::selectionChanged), this, &toResultParam::changeItem);
 
     Value = new QLineEdit(this);
     Value->setEnabled(false);

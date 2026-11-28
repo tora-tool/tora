@@ -108,11 +108,11 @@ toTemplateEdit::toTemplateEdit(std::map<QString, QString> &pairs,
 void toTemplateEdit::connectList(bool conn)
 {
     if (conn)
-        connect(Templates, SIGNAL(selectionChanged()), this,
-                SLOT(changeSelection()));
+        connect(Templates, qOverload<>(&toTreeWidget::selectionChanged), this,
+                &toTemplateEdit::changeSelection);
     else
-        disconnect(Templates, SIGNAL(selectionChanged()), this,
-                   SLOT(changeSelection()));
+        disconnect(Templates, qOverload<>(&toTreeWidget::selectionChanged), this,
+                   &toTemplateEdit::changeSelection);
 }
 
 toTreeWidgetItem *toTemplateEdit::findLast(void)
@@ -601,12 +601,12 @@ toTemplate::toTemplate(TODock *parent)
     vbox->addWidget(List);
     Frame = new toTemplateResult(Result, this);
 
-    connect(List, SIGNAL(expanded(toTreeWidgetItem *)), this, SLOT(expand(toTreeWidgetItem *)));
-    connect(List, SIGNAL(collapsed(toTreeWidgetItem *)), this, SLOT(collapse(toTreeWidgetItem *)));
+    connect(List, &toListView::expanded, this, &toTemplate::expand);
+    connect(List, &toListView::collapsed, this, &toTemplate::collapse);
     connect(List,
-            SIGNAL(clicked(toTreeWidgetItem *)),
+            &toListView::clicked,
             this,
-            SLOT(selected(toTreeWidgetItem *)));
+            &toTemplate::selected);
 
     if (toTemplateProvider::Providers)
         for (std::list<toTemplateProvider *>::iterator i = toTemplateProvider::Providers->begin();

@@ -113,7 +113,7 @@ void toResultDataSingle::changeSource(toResultModelEdit *model, int _row)
         toParamGetButton *btn = new toParamGetButton(row, this);
         btn->setText(tr("Edit"));
         btn->setSizePolicy(QSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed));
-        connect(btn, SIGNAL(clicked(int)), this, SLOT(showMemo(int)));
+        connect(btn, &toParamGetButton::clicked, this, &toResultDataSingle::showMemo);
         connect(box, &QAbstractButton::toggled, btn, &QWidget::setDisabled);
         connect(box, &QAbstractButton::toggled, this, &toResultDataSingle::saveRow);
         connect(edit, &QLineEdit::editingFinished, this, &toResultDataSingle::saveRow);

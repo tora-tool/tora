@@ -178,7 +178,7 @@ toSQLEdit::toSQLEdit(QWidget *main, toConnection &connection)
                        toIcons::icon("commit"),
                        tr("Save this entry in the dictionary"),
                        this,
-                       SLOT(commitChanges()));
+                       qOverload<>(&toSQLEdit::commitChanges));
 
     TrashButton = toolbar->addAction(
                       toIcons::icon("trash"),
@@ -264,9 +264,9 @@ toSQLEdit::toSQLEdit(QWidget *main, toConnection &connection)
 void toSQLEdit::connectList(bool conn)
 {
     if (conn)
-        connect(Statements, SIGNAL(selectionChanged(void)), this, SLOT(selectionChanged(void)));
+        connect(Statements, qOverload<>(&toTreeWidget::selectionChanged), this, qOverload<>(&toSQLEdit::selectionChanged));
     else
-        disconnect(Statements, SIGNAL(selectionChanged(void)), this, SLOT(selectionChanged(void)));
+        disconnect(Statements, qOverload<>(&toTreeWidget::selectionChanged), this, qOverload<>(&toSQLEdit::selectionChanged));
 }
 
 toSQLEdit::~toSQLEdit()

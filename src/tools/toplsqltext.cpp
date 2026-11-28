@@ -230,15 +230,15 @@ toPLSQL::toPLSQL(QWidget *main, toConnection &connection)
 //             SIGNAL(currentChanged(const QModelIndex &, const QModelIndex &)),
 //             this,
 //             SLOT(changePackage(const QModelIndex &, const QModelIndex &)));
-    connect(Objects, SIGNAL(doubleClicked(const QModelIndex &)),
-            this, SLOT(changePackage(const QModelIndex &)));
+    connect(Objects, &QTreeView::doubleClicked,
+            this, qOverload<const QModelIndex &>(&toPLSQL::changePackage));
 
     splitter->addWidget(Objects);
 
     Editors = new QTabWidget(this);
     Editors->setTabsClosable(true);
-    connect(Editors, SIGNAL(tabCloseRequested(int)),
-            this, SLOT(closeEditor(int)));
+    connect(Editors, &QTabWidget::tabCloseRequested,
+            this, qOverload<int>(&toPLSQL::closeEditor));
     splitter->addWidget(Editors);
     Editors->setTabPosition(QTabWidget::North);
 
@@ -251,7 +251,7 @@ toPLSQL::toPLSQL(QWidget *main, toConnection &connection)
     // on some systems. But it rejects to close unfinished.unsaved work.
     // - <petr@scribus.info>
     closeButton->setShortcut(QKeySequence::Close);
-    connect(closeButton, SIGNAL(clicked()), this, SLOT(closeEditor()));
+    connect(closeButton, &QToolButton::clicked, this, qOverload<>(&toPLSQL::closeEditor));
 
     Editors->setCornerWidget(closeButton);
 
@@ -319,9 +319,9 @@ void toPLSQL::createActions(void)
                            tr("Close"),
                            this);
     connect(closeAct,
-            SIGNAL(triggered()),
+            &QAction::triggered,
             this,
-            SLOT(closeEditor()),
+            qOverload<>(&toPLSQL::closeEditor),
             Qt::QueuedConnection);
 
     closeAllAct = new QAction(tr("Close All"),

@@ -186,8 +186,8 @@ toSecurityQuota::toSecurityQuota(QWidget *parent)
     group->addButton(None, 2);
     group->addButton(Unlimited, 3);
 
-    connect(Tablespaces, SIGNAL(selectionChanged()),
-            this, SLOT(changeTablespace()));
+    connect(Tablespaces, qOverload<>(&toTreeWidget::selectionChanged),
+            this, &toSecurityQuota::changeTablespace);
     connect(group, &QButtonGroup::idClicked,
             this, &toSecurityQuota::changeSize);
     connect(Size, &toFilesize::valueChanged,
@@ -843,7 +843,7 @@ toSecuritySystem::toSecuritySystem(QWidget *parent)
     setRootIsDecorated(true);
     update();
     setSorting(0);
-    connect(this, SIGNAL(clicked(toTreeWidgetItem *)), this, SLOT(changed(toTreeWidgetItem *)));
+    connect(this, &toSecuritySystem::clicked, this, &toSecuritySystem::changed);
 }
 
 void toSecuritySystem::update(void)
@@ -983,7 +983,7 @@ toSecurityRoleGrant::toSecurityRoleGrant(QWidget *parent)
     setRootIsDecorated(true);
     update();
     setSorting(0);
-    connect(this, SIGNAL(clicked(toTreeWidgetItem *)), this, SLOT(changed(toTreeWidgetItem *)));
+    connect(this, &toSecurityRoleGrant::clicked, this, &toSecurityRoleGrant::changed);
 }
 
 void toSecurityRoleGrant::update(void)
@@ -1282,13 +1282,12 @@ toSecurity::toSecurity(QWidget *main, toConnection &connection)
     Tabs->addTab(DDL, tr("Script"));
 
     UserList->setSelectionMode(toTreeWidget::Single);
-    connect(UserList, SIGNAL(selectionChanged(toTreeWidgetItem *)),
-            this, SLOT(changeUser(toTreeWidgetItem *)));
+    connect(UserList, qOverload<toTreeWidgetItem *>(&toListView::selectionChanged),
+            this, qOverload<toTreeWidgetItem *>(&toSecurity::changeUser));
     ToolMenu = NULL;
 
     refresh();
-    connect(this, SIGNAL(connectionChange()), this, SLOT(refresh()));
-    connect(Tabs, SIGNAL(currentChanged(int)),this, SLOT(changeTab(int)));
+    connect(this, qOverload<>(&toSecurity::connectionChange), this, &toSecurity::refresh);
 
     setFocusProxy(Tabs);
 }
@@ -1584,12 +1583,12 @@ void toSecurity::copy(void)
     for (toTreeWidgetItem *item = UserList->firstChild(); item; item = item->nextSibling())
         if (item->text(1) == UserID)
         {
-            disconnect(UserList, SIGNAL(selectionChanged(toTreeWidgetItem *)),
-                       this, SLOT(changeUser(toTreeWidgetItem *)));
+            disconnect(UserList, qOverload<toTreeWidgetItem *>(&toListView::selectionChanged),
+                       this, qOverload<toTreeWidgetItem *>(&toSecurity::changeUser));
             UserList->clearSelection();
             UserList->setCurrentItem(item);
-            connect(UserList, SIGNAL(selectionChanged(toTreeWidgetItem *)),
-                    this, SLOT(changeUser(toTreeWidgetItem *)));
+            connect(UserList, qOverload<toTreeWidgetItem *>(&toListView::selectionChanged),
+                    this, qOverload<toTreeWidgetItem *>(&toSecurity::changeUser));
             break;
         }
 }

@@ -169,7 +169,7 @@ void toWaitEvents::setup(int session)
         QFont font(Utils::toStringToFont(str));
         Types->setFont(font);
     }
-    connect(Types, SIGNAL(selectionChanged()), this, SLOT(changeSelection()));
+    connect(Types, qOverload<>(&toTreeWidget::selectionChanged), this, &toWaitEvents::changeSelection);
 
 #ifdef TORA_EXPERIMENTAL
     QFrame *frame = new QFrame(splitter);
@@ -207,7 +207,7 @@ void toWaitEvents::setup(int session)
 //    start();
     try
     {
-        connect(toToolWidget::currentTool(this), SIGNAL(connectionChange()), this, SLOT(connectionChanged()));
+        connect(toToolWidget::currentTool(this), qOverload<>(&toToolWidget::connectionChange), this, &toWaitEvents::connectionChanged);
     }
     TOCATCH
 

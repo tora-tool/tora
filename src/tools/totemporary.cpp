@@ -132,7 +132,7 @@ toTemporary::toTemporary(QWidget *main, toConnection &connection)
     toQueryParams args = toQueryParams() << toQValue(Utils::toSizeDecode(unit)) << toQValue(unit);
 
     Objects->refreshWithParams(args);
-    connect(Objects, SIGNAL(selectionChanged()), this, SLOT(changeItem()));
+    connect(Objects, qOverload<>(&toResultTableView::selectionChanged), this, &toTemporary::changeItem);
 
     Statement = new toSGAStatement(splitter);
 

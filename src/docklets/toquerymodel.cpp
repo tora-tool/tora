@@ -70,7 +70,7 @@ toQueryModel::toQueryModel(QWidget *parent, toWFlags flags)
         m_widget = new DotGraphView( NULL /*actionCollection()*/, this);
         m_widget->initEmpty();
         m_widget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-        connect(m_widget, SIGNAL(selected(const QMap<QString,QString>&)), this, SLOT(elementSelected(const QMap<QString,QString>&)));
+        connect(m_widget, qOverload<const QMap<QString,QString>&>(&DotGraphView::selected), this, &toQueryModel::elementSelected);
         // connect( m_widget, SIGNAL( graphLoaded() ),
         //   this, SIGNAL( graphLoaded() ) );
         // connect( m_widget, SIGNAL( newEdgeAdded(const QString&, const QString&) ),

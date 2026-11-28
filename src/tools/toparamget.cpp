@@ -209,7 +209,7 @@ void toParamGet::createWidgetRow(const QString &fname, int rownum)
     toParamGetButton *btn = new toParamGetButton(rownum, this);
     btn->setText(tr("Edit"));
     btn->setFocusPolicy(Qt::ClickFocus);
-    connect(btn, SIGNAL(clicked(int)), this, SLOT(showMemo(int)));
+    connect(btn, &toParamGetButton::clicked, this, &toParamGet::showMemo);
     connect(box, &QAbstractButton::toggled, btn, &QWidget::setDisabled);
     Container->addWidget(btn, rownum, 3);
     Values.insert(Values.end(), edit);

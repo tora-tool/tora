@@ -112,9 +112,9 @@ toWorksheetText::toWorksheetText(toWorksheet *worksheet, QWidget *parent, const 
     connect( m_complTimer, &QTimer::timeout, this, &toWorksheetText::slotCompletiotionTimout );
 
     connect(&toEditorTypeButtonSingle::Instance(),
-            SIGNAL(toggled(int)),
+            qOverload<int>(&toEditorTypeButton::toggled),
             this,
-            SLOT(setEditorType(int)));
+            &toWorksheetText::setEditorType);
 
     popup->hide();
     connect(popup->list(),

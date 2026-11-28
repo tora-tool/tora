@@ -131,8 +131,8 @@ DotGraphView::DotGraphView(QActionGroup* actions, QWidget* parent) :
   setBackgroundRole(QPalette::Window);
 //   viewport()->setMouseTracking(true);
   
-  connect(m_birdEyeView, SIGNAL(zoomRectMovedTo(QPointF)),
-          this, SLOT(zoomRectMovedTo(QPointF)));
+  connect(m_birdEyeView, &PannerView::zoomRectMovedTo,
+          this, &DotGraphView::zoomRectMovedTo);
   connect(m_birdEyeView, &PannerView::zoomRectMoveFinished,
           this, &DotGraphView::zoomRectMoveFinished);
 
@@ -224,8 +224,8 @@ DotGraphView::DotGraphView(QWidget* parent) :
   setBackgroundRole(QPalette::Window);
 //   viewport()->setMouseTracking(true);
 
-  connect(m_birdEyeView, SIGNAL(zoomRectMovedTo(QPointF)),
-          this, SLOT(zoomRectMovedTo(QPointF)));
+  connect(m_birdEyeView, &PannerView::zoomRectMovedTo,
+          this, &DotGraphView::zoomRectMovedTo);
   connect(m_birdEyeView, &PannerView::zoomRectMoveFinished,
           this, &DotGraphView::zoomRectMoveFinished);
 
@@ -379,7 +379,7 @@ bool DotGraphView::loadDot(const QString& dotFileName)
 //   std::cerr << "After m_birdEyeView set canvas" << std::endl;
 
   setScene(newCanvas);
-  connect(newCanvas,SIGNAL(selectionChanged ()),this,SLOT(slotSelectionChanged()));
+  connect(newCanvas,&QGraphicsScene::selectionChanged,this,&DotGraphView::slotSelectionChanged);
   m_canvas = newCanvas;
 
   QGraphicsSimpleTextItem* loadingLabel = newCanvas->addSimpleText(QString("graph %1 is getting loaded...").arg(dotFileName));
@@ -438,7 +438,7 @@ bool DotGraphView::loadXDotText(const QString& text)
 //   std::cerr << "After m_birdEyeView set canvas" << std::endl;
 
   setScene(newCanvas);
-  connect(newCanvas,SIGNAL(selectionChanged ()),this,SLOT(slotSelectionChanged()));
+  connect(newCanvas,&QGraphicsScene::selectionChanged,this,&DotGraphView::slotSelectionChanged);
   m_canvas = newCanvas;
 
   QGraphicsSimpleTextItem* loadingLabel = newCanvas->addSimpleText(QString("graph %1 is getting loaded...").arg("???"));

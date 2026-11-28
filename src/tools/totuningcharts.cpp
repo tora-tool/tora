@@ -93,7 +93,7 @@ toTuningCharts::toTuningCharts(QWidget *parent)
                 chart->setYPostfix(QString::fromLatin1("/s"));
             chart->setSQL(toSQL::sql(*i));
             chart->setParams(par);
-            connect(chart, SIGNAL(done()), Mapper, SLOT(map()));
+            connect(chart, &toResultBar::done, Mapper, qOverload<>(&QSignalMapper::map));
             Mapper->setMapping(chart, Charts.indexOf(chart));
         }
         else if (parts[3].mid(1, 1) == QString::fromLatin1("L") || parts[3].mid(1, 1) == QString::fromLatin1("C"))
@@ -124,7 +124,7 @@ toTuningCharts::toTuningCharts(QWidget *parent)
                 chart->setYPostfix(QString::fromLatin1("/s"));
             chart->setSQL(toSQL::sql(*i));
             chart->setParams(par);
-            connect(chart, SIGNAL(done()), Mapper, SLOT(map()));
+            connect(chart, &toResultLine::done, Mapper, qOverload<>(&QSignalMapper::map));
             Mapper->setMapping(chart, Charts.indexOf(chart));
         }
         else if (parts[3].mid(1, 1) == QString::fromLatin1("P"))
@@ -141,7 +141,7 @@ toTuningCharts::toTuningCharts(QWidget *parent)
             }
             else
                 chart->setSQL(toSQL::sql(*i));
-            connect(chart, SIGNAL(done()), Mapper, SLOT(map()));
+            connect(chart, &toResultPie::done, Mapper, qOverload<>(&QSignalMapper::map));
             Mapper->setMapping(chart, Charts.indexOf(chart));
         }
         else

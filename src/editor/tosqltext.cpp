@@ -112,9 +112,9 @@ toSqlText::toSqlText(QWidget *parent, const char *name)
 
     // Connect signals&slots
     connect(&toHighlighterTypeButtonSingle::Instance(),
-            SIGNAL(toggled(int)),
+            qOverload<int>(&toHighlighterTypeButton::toggled),
             this,
-            SLOT(setHighlighter(int)));
+            qOverload<int>(&toSqlText::setHighlighter));
     m_parserThread->start();
     setHighlighter(highlighterType);
     scheduleParsing();

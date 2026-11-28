@@ -149,8 +149,8 @@ toMain::toMain()
             this, &toMain::setNeedCommit);
     connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_checkCaching,
             this, &toMain::checkCaching);
-    connect(&toGlobalEventSingle::Instance(), SIGNAL(s_showMessage(QString, bool, bool)),
-            this, SLOT(showMessageImpl(QString, bool, bool)), Qt::QueuedConnection);
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_showMessage,
+            this, &toMain::showMessageImpl, Qt::QueuedConnection);
     connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_editOpenFile,
             this, &toMain::editOpenFile);
     connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_openPreferences,
@@ -346,9 +346,9 @@ void toMain::createToolbars()
     ConnectionSelection->setToolTip(tr("Connection used by new tools"));
     connectionToolbar->addWidget(ConnectionSelection);
     ConnectionSelection->setModel(&toConnectionRegistrySing::Instance());
-    connect(ConnectionSelection, SIGNAL(currentIndexChanged(int)), &toConnectionRegistrySing::Instance(), SLOT(slotViewIndexChanged(int)));
-    connect(&toConnectionRegistrySing::Instance(), SIGNAL(activeConnectionChanged(int)), ConnectionSelection, SLOT(setCurrentIndex(int)));
-    connect(&toConnectionRegistrySing::Instance(), SIGNAL(activeConnectionChanged(QModelIndex)), this, SLOT(connectionSelectionChanged()));
+    connect(ConnectionSelection, &QComboBox::currentIndexChanged, &toConnectionRegistrySing::Instance(), &toConnectionRegistry::slotViewIndexChanged);
+    connect(&toConnectionRegistrySing::Instance(), qOverload<int>(&toConnectionRegistry::activeConnectionChanged), ConnectionSelection, &QComboBox::setCurrentIndex);
+    connect(&toConnectionRegistrySing::Instance(), qOverload<QModelIndex>(&toConnectionRegistry::activeConnectionChanged), this, &toMain::connectionSelectionChanged);
 
     addToolBarBreak();
 

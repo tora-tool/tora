@@ -464,7 +464,7 @@ void toWorksheet::setup(bool autoLoad)
     //Editor = new toWorksheetEditor(this, EditSplitter);
 	Editor = new toWorksheetText(this, EditSplitter);
     // stop any running query when a file is loaded
-    connect(Editor, SIGNAL(fileOpened()), this, SLOT(slotStop()));
+    connect(Editor, qOverload<>(&toWorksheetText::fileOpened), this, &toWorksheet::slotStop);
     connect(Editor, &QsciScintilla::modificationChanged, this, &toWorksheet::slotSetCaption);
 
     ResultTab = new toTabWidget(EditSplitter);
@@ -473,22 +473,14 @@ void toWorksheet::setup(bool autoLoad)
     ResultTab->addTab(Result, tr("&Result"));
     connect(Result, &toResultTableView::done, this, &toWorksheet::slotQueryDone);
     connect(Result,
-            SIGNAL(firstResult(const QString &,
-                               const toConnection::exception &,
-                               bool)),
+            &toResultTableView::firstResult,
             this,
-            SLOT(slotFirstResult(const QString &,
-                                 const toConnection::exception &,
-                                 bool)));
+            &toWorksheet::slotFirstResult);
     connect(Result, &toResultTableView::modelChanged, this, &toWorksheet::slotRefreshModel);
     connect(Result,
-            SIGNAL(firstResult(const QString &,
-                               const toConnection::exception &,
-                               bool)),
+            &toResultTableView::firstResult,
             this,
-            SLOT(slotUnhideResults(const QString &,
-                                   const toConnection::exception &,
-                                   bool)));
+            qOverload<const QString &, const toConnection::exception &, bool>(&toWorksheet::slotUnhideResults));
 
     Columns = new toResultCols(ResultTab, "description");
     ResultTab->addTab(Columns, tr("&Columns"));
@@ -584,7 +576,7 @@ void toWorksheet::setup(bool autoLoad)
     Logging->addColumn(tr("Duration"));
     Logging->setColumnAlignment(3, Qt::AlignRight);
     Logging->setSelectionMode(toTreeWidget::Single);
-    connect(Logging, SIGNAL(selectionChanged(toTreeWidgetItem *)), this, SLOT(slotExecuteLog()));
+    connect(Logging, qOverload<toTreeWidgetItem *>(&toListView::selectionChanged), this, &toWorksheet::slotExecuteLog);
     LastLogItem = NULL;
 
     Output = new toOutputWidget(this);
@@ -614,10 +606,10 @@ void toWorksheet::setup(bool autoLoad)
     }
     TOCATCH;
 
-    connect(this, SIGNAL(connectionChange()), this, SLOT(slotConnectionChanged()));
+    connect(this, qOverload<>(&toWorksheet::connectionChange), this, &toWorksheet::slotConnectionChanged);
 
     connect(&Poll, &QTimer::timeout, this, &toWorksheet::slotPoll);
-    connect(this, SIGNAL(connectionChange()), this, SLOT(slotChangeConnection()));
+    connect(this, qOverload<>(&toWorksheet::connectionChange), this, &toWorksheet::slotChangeConnection);
 
     ///setFocusProxy(Editor);
 

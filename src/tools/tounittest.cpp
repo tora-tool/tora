@@ -204,8 +204,8 @@ toUnitTest::toUnitTest(QWidget * parent, toConnection &connection)
     codeSplitter->restoreState(s.value("codeSplitter", QByteArray()).toByteArray());
     s.endGroup();
 
-    connect(packageList, SIGNAL(selectionChanged()),
-            this, SLOT(slotPackageListSelectionChanged()));
+    connect(packageList, qOverload<>(&toResultTableView::selectionChanged),
+            this, &toUnitTest::slotPackageListSelectionChanged);
 
     slotRefreshCodeList();
 }

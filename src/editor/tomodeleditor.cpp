@@ -194,17 +194,12 @@ toModelEditor::toModelEditor(QWidget *parent,
     connect(WordWrapAct, &QAction::toggled, Editor, &toScintilla::setWordWrap);
     Toolbar->addAction(WordWrapAct);
 
-    QAction * XMLWrapAct = new QAction(toIcons::icon("xmlwrap"), tr("XML Format"), Toolbar);
-    XMLWrapAct->setCheckable(true);
-    connect(XMLWrapAct, SIGNAL(toggled(bool)), Editor, SLOT(setXMLWrap(bool)));
-    Toolbar->addAction(XMLWrapAct);
-
     if (Editable)
     {
         Toolbar->addAction(toIcons::icon("paste"),
                            tr("Paste from clipboard"),
                            Editor,
-                           SLOT(paste()));
+                           &toScintilla::paste);
     }
 
     Toolbar->addSeparator();
