@@ -35,6 +35,7 @@
 // Reads statements from standard input, separated by lines holding only "@@",
 // and prints what trotl's statement scanner makes of each: whether it accepts
 // it, the text it passes on to Oracle, and the bind variables it declares.
+#include "binaryio.h"
 #include "trotl_parser.h"
 
 #include <iostream>
@@ -43,6 +44,7 @@
 
 int main()
 {
+    useBinaryStandardStreams();
     std::stringstream buffer;
     buffer << std::cin.rdbuf();
     std::string all = buffer.str();

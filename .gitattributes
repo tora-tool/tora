@@ -1,0 +1,10 @@
+# Test inputs and expected outputs are compared byte by byte and some hold
+# particular line ends on purpose: no conversion on any platform.
+tests/**/*.sql     -text
+tests/**/*.txt     -text
+tests/**/*.tokens  -text
+tests/**/*.tree    -text
+tests/**/*.graph   -text
+tests/**/*.outline -text
+tests/**/*.diff    -text
+tests/**/*.scan    -text

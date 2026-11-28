@@ -3,6 +3,7 @@
  * block context. Line ends inside a token are shown as \n and \r.
  * Used by the lexer regression tests, see tests/CMakeLists.txt.
  */
+#include "binaryio.h"
 #include LEXER_HEADER
 
 #include <iostream>
@@ -11,6 +12,7 @@
 
 int main()
 {
+    useBinaryStandardStreams();
     std::string text((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
     antlr4::ANTLRInputStream input(text);
     LEXER_CLASS lexer(&input);

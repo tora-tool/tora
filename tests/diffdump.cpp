@@ -34,6 +34,7 @@
 
 // Reads two texts from standard input, separated by a line "=====", and prints
 // their comparison: " " before a common line, "-" removed, "+" added.
+#include "binaryio.h"
 #include "core/todiff.h"
 
 #include <QtCore/QFile>
@@ -42,6 +43,7 @@
 
 int main()
 {
+    useBinaryStandardStreams();
     QFile input;
     if (!input.open(stdin, QIODevice::ReadOnly))
         return 1;

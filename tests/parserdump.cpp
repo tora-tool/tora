@@ -7,6 +7,7 @@
  * The last line says whether the tree gives back the statement text.
  * Used by the parser regression tests, see tests/CMakeLists.txt.
  */
+#include "binaryio.h"
 #include "parsing/tsqlparse.h"
 
 #include <QtCore/QCoreApplication>
@@ -43,6 +44,7 @@ static void dump(Token const *token, int depth)
 
 int main(int argc, char **argv)
 {
+    useBinaryStandardStreams();
     QCoreApplication application(argc, argv);
     QFile input;
     if (!input.open(stdin, QIODevice::ReadOnly))

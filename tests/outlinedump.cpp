@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 // Reads PL/SQL from standard input and prints what the Outline panel lists for it.
+#include "binaryio.h"
 #include "docklets/tooutlinewalk.h"
 #include "parsing/tsqlparse.h"
 
@@ -43,6 +44,7 @@
 
 int main(int argc, char **argv)
 {
+    useBinaryStandardStreams();
     QCoreApplication application(argc, argv);
     QFile input;
     if (!input.open(stdin, QIODevice::ReadOnly))

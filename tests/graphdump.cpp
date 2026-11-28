@@ -2,6 +2,7 @@
  * panel would draw for it: one line per table (NODE), subquery (SUBGRAPH) and
  * join (EDGE). Used by the regression tests, see tests/CMakeLists.txt.
  */
+#include "binaryio.h"
 #include "docklets/toastwalk.h"
 #include "dotgraph.h"
 #include "parsing/tsqlparse.h"
@@ -14,6 +15,7 @@
 
 int main(int argc, char **argv)
 {
+    useBinaryStandardStreams();
     QCoreApplication application(argc, argv);
     QFile input;
     if (!input.open(stdin, QIODevice::ReadOnly))
