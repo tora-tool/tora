@@ -220,6 +220,8 @@ jobs:
   macos:
     name: macOS, Apple silicon
     runs-on: macos-15
+    env:
+      QTERMWIDGET_VERSION: 2.4.0
     steps:
       - uses: actions/checkout@v4
         with:
@@ -229,6 +231,32 @@ jobs:
         run: |
           brew update --quiet
           brew install ninja qt qscintilla2 antlr antlr4-cpp-runtime
+
+      # QTermWidget, the terminal of the assistant dock: Homebrew has none,
+      # so it is built from its source, with the build tools of LXQt it needs.
+      - name: Cache of QTermWidget
+        id: qtermwidget
+        uses: actions/cache/restore@v4
+        with:
+          path: deps
+          key: qtermwidget-${{ env.QTERMWIDGET_VERSION }}-${{ runner.os }}-${{ runner.arch }}-brew-qt
+
+      - name: Build QTermWidget
+        if: steps.qtermwidget.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/lxqt/lxqt-build-tools.git "$RUNNER_TEMP/lxqt-build-tools"
+          cmake -S "$RUNNER_TEMP/lxqt-build-tools" -B "$RUNNER_TEMP/lxqt-build-tools/build" -G Ninja -DCMAKE_INSTALL_PREFIX="$PWD/deps"
+          ninja -C "$RUNNER_TEMP/lxqt-build-tools/build" install
+          git clone --depth 1 --branch "$QTERMWIDGET_VERSION" https://github.com/lxqt/qtermwidget.git "$RUNNER_TEMP/qtermwidget"
+          cmake -S "$RUNNER_TEMP/qtermwidget" -B "$RUNNER_TEMP/qtermwidget/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PWD/deps" -DCMAKE_PREFIX_PATH="$PWD/deps" -DBUILD_EXAMPLE=OFF
+          ninja -C "$RUNNER_TEMP/qtermwidget/build" install
+
+      - name: Save QTermWidget
+        if: steps.qtermwidget.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: deps
+          key: qtermwidget-${{ env.QTERMWIDGET_VERSION }}-${{ runner.os }}-${{ runner.arch }}-brew-qt
 
       # Disk images, not archives: each is mounted, copied from and let go.
       - name: Oracle Instant Client
@@ -243,7 +271,7 @@ jobs:
           echo "OCI_ROOT=$RUNNER_TEMP/oracle/instantclient" >> "$GITHUB_ENV"
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_PREFIX_PATH="$PWD/deps"
 
       - name: Build
         run: ninja -C build -k 0
@@ -281,6 +309,7 @@ jobs:
             echo "TOra ended by itself"; grep -v '^dyld\[' tora.err | tail -40; exit 1
           fi
           kill $pid
+          [ -d "$app/Contents/Resources/kb-layouts" ] || { echo "the terminal's key bindings are not in the package"; exit 1; }
           [ -f "$app/Contents/PlugIns/imageformats/libqsvg.dylib" ] || { echo "the SVG image plugin is not in the package: no icons"; exit 1; }
           if grep 'cannot draw SVG icons' tora.err; then echo "TOra could not draw its icons"; exit 1; fi
           grep -q 'libporacle.so' tora.err || { echo "the Oracle provider was not loaded"; grep -v '^dyld\[' tora.err | tail -40; exit 1; }

@@ -178,8 +178,23 @@ macOS would not pass on anyway.
 
 The application is signed ad hoc, not with a developer certificate: a copy
 downloaded from elsewhere has to be let through Gatekeeper once (right
-click, Open). The assistant dock has no terminal of its own on macOS; its
-chat window works, and "Open in Terminal" starts the agent in Terminal.
+click, Open).
+
+The terminal of the assistant dock is QTermWidget, which Homebrew does not
+have. Without it the dock still has its chat window, and starts an agent's
+terminal in a Terminal window. To have the terminal inside TOra, build
+QTermWidget first and tell CMake where it is:
+
+```sh
+git clone --depth 1 https://github.com/lxqt/lxqt-build-tools.git
+cmake -S lxqt-build-tools -B lxqt-build-tools/build -G Ninja -DCMAKE_INSTALL_PREFIX=$HOME/deps
+ninja -C lxqt-build-tools/build install
+git clone --depth 1 --branch 2.4.0 https://github.com/lxqt/qtermwidget.git
+cmake -S qtermwidget -B qtermwidget/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=$HOME/deps -DCMAKE_PREFIX_PATH=$HOME/deps
+ninja -C qtermwidget/build install
+# then configure TOra with -DCMAKE_PREFIX_PATH=$HOME/deps
+```
 
 ## Known issues
 

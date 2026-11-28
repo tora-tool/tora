@@ -94,7 +94,7 @@ by the same original author.
 | Component | License | Use |
 |---|---|---|
 | ANTLR 4 C++ runtime 4.13.2 | BSD-3-Clause | linked |
-| QTermWidget 2.4 (Linux only, optional) | GPL-2.0-or-later | linked; the terminal of the assistant dock |
+| QTermWidget 2.4 (Linux and macOS, optional) | GPL-2.0-or-later | linked; the terminal of the assistant dock |
 | trotl (`extlibs/trotl`) | BSD-style | built and loaded by the Oracle plugin |
 | libermodel (`extlibs/libermodel`, from KGraphViewer) | GPL version 2 | compiled in |
 | Oracle client libraries | proprietary | loaded at run time, covered by TOra's exception |
