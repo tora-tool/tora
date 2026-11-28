@@ -313,7 +313,7 @@ class toMain : public toMainWindow
         toEditMenu &editMenu;
 
         /** View, Tools, Window, Help, Status menu. */
-        QMenu *viewMenu, *toolsMenu, *windowsMenu, *connectionsMenu, *helpMenu, *statusMenu;
+        QMenu *viewMenu, *databaseMenu, *utilitiesMenu, *windowsMenu, *connectionsMenu, *helpMenu, *statusMenu;
 
         /** Current column/row label - diplayed in bottom right,  updated by worksheet widget*/
         QLabel *ColumnLabel, *RowLabel, *MemoryLabel;

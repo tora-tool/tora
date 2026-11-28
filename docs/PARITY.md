@@ -75,3 +75,26 @@ These come after the list above.
 | Tuning advice | Plans and statistics are shown; no advice. Planned through the AI assistant, without the Tuning Pack | missing |
 | Local index | The structure of chosen schemas (no data) in a SQLite file for each database and user: objects, columns, keys, indexes, parameters, comments, with search over names and comments. Built in the background on request, refreshed by `LAST_DDL_TIME` on connecting. Completion and the assistant read from it. File, Local Index | untested against a database |
 | AI assistant | No API and no key. A dock runs the user's own agent program in a terminal, under their own login, with TOra's tools as an MCP server: lookups from the local index, queries (read only), writing code into editor tabs, compiling it with the errors mapped to editor lines so that the agent fixes and recompiles by itself, scripts with DBMS_OUTPUT, plans. Whether the agent asks first is its own permission mode; on a connection marked production TOra shows every change. Nothing is committed for the user. A chooser for the agent (Claude Code, Codex, Copilot CLI, Gemini CLI, Antigravity, Grok, or a command of the user's own) and a chat window in place of the terminal: for Claude Code through its line protocol, for others through the Agent Client Protocol. Windows opens the terminal in Windows Terminal | Claude Code seen running in the terminal, with the compile loop; its chat window checked off screen against the real program; the other agents untried |
+
+### Menus
+
+The menu bar follows Toad's: File, Edit, the menu of the tool in front,
+Session, Database, View, Utilities, Window, Help. A menu holds only what
+works; an entry of Toad's that TOra has no tool for is listed here instead
+of being shown disabled.
+
+| Menu | TOra has | Toad has, TOra lacks |
+|---|---|---|
+| Session | New Connection, Close Connection, End All Connections, Commit, Rollback, a list to go to a connection, a list to disconnect one, the database sessions of the connection | Test Connection, Test All Connections, Reconnect, Change Password, Restrict session, Explain Plan and trace switches for the session |
+| Database | Schema Browser, SQL Editor, PL/SQL Editor | |
+| Database, Administer | Security Manager, Storage Manager, Rollback Segments, Backup Manager | Audit, parameters, redo logs, control files, pipes, the scheduler |
+| Database, Compare | DB Extraction/Compare/Search (schema compare; to be proven) | Data compare, database compare, sync scripts |
+| Database, Diagnose | Invalid Objects, Temporary Objects | Health check, alert log viewer, extents, tablespace map, trace file browser |
+| Database, Monitor | Sessions, Current Session, Server Tuning, SGA Trace, AWR Report | Database browser, top session finder, index monitoring |
+| Database, Optimize | Statistics Manager, PL/SQL Profiler | Rebuild objects, repair chained rows, the tuning advisors (Tuning Pack) |
+| Database, Report | ER Schema | HTML schema documentation, the report manager |
+| Database, Create | | A dialog for each object type (the Schema Browser creates tables and indexes) |
+| Database, Export | Result grids export to files | Data Pump export, export DDL, generate schema script, table data as a file or as inserts |
+| Database, Import | | Data Pump import, import table data (CSV, Excel), SQL*Loader front end, source files |
+| Debug | | The whole menu: see the debugger above |
+| Utilities | Project Manager, PL/SQL Unit Tester | Compare files, TNSNames editor, ER diagram, code snippets, script manager, task scheduler |

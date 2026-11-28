@@ -37,6 +37,8 @@
 //
 
 #include "core/totool.h"
+
+#include <QtCore/QCoreApplication>
 #include "core/toicons.h"
 #include "core/tosingletonimpl.h"
 #include "core/utils.h"
@@ -210,45 +212,103 @@ QToolBar* toToolsRegistry::toolsToolbar(QToolBar *toolbar) const
     return toolbar;
 }
 
-QMenu* toToolsRegistry::toolsMenu(QMenu *menu) const
+namespace
 {
-    if (!menu)
-        return menu;
+    // Where each tool sits in the menus, after Toad's Database and Utilities
+    // menus. A tool that is not listed goes to the end of the Database menu.
+    // The group names are translated where the menus are made.
+    struct ToolPlace
+    {
+        const char *tool;    // the name the tool registers with
+        const char *group;   // "" for the top of the Database menu, "Utilities" for that menu
+    };
+
+    const ToolPlace Places[] =
+    {
+        { "Schema Browser", "" },
+        { "SQL Editor", "" },
+        { "PL/SQL Editor", "" },
+        { "Security Manager", "&Administer" },
+        { "Storage Manager", "&Administer" },
+        { "Rollback Segments", "&Administer" },
+        { "Backup Manager", "&Administer" },
+        { "DB Extraction/Compare/Search", "&Compare" },
+        { "Invalid Objects", "&Diagnose" },
+        { "Temporary Objects", "&Diagnose" },
+        { "Sessions", "&Monitor" },
+        { "Current Session", "&Monitor" },
+        { "Server Tuning", "&Monitor" },
+        { "SGA Trace", "&Monitor" },
+        { "AWR", "&Monitor" },
+        { "Statistics Manager", "&Optimize" },
+        { "PL/SQL Profiler", "&Optimize" },
+        { "ER Schema", "&Report" },
+        { "Project Manager", "Utilities" },
+        { "SQL Dictionary Editor", "Utilities" },
+        { "PL/SQL Unit Tester", "Utilities" },
+    };
+}
+
+void toToolsRegistry::toolsMenu(QMenu *database, QMenu *utilities) const
+{
+    if (!database || !utilities)
+        return;
 
     try
     {
-        int lastPriorityMenu = 0;
-
         QMap<QString, QVariant> cfgTools = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::ToolsMap).toMap();
 
+        // The tools that are switched on and have a menu entry, by name.
+        QMap<QString, toTool*> shown;
         for (super::const_iterator i = super::begin(); i != super::end(); ++i)
         {
-            toTool *pTool = i.value();
-            QAction *toolAct = pTool->getAction();
-            const bool pixmap = pTool->iconName() != NULL;
-            const char *menuName = pTool->menuItem();
-
             // set the tools for the first run
             if (!cfgTools.contains(i.key()))
                 cfgTools[i.key()] = QVariant((bool)true);
             // only enabled tools are set
-            if (cfgTools[i.key()].toBool() == false)
-                continue;
-
-            int priority = pTool->priority();
-            if (priority / 100 != lastPriorityMenu / 100 && menuName)
-            {
-                menu->addSeparator();
-                lastPriorityMenu = priority;
-            }
-
-            if (menuName)
-                menu->addAction(toolAct);
-        } // for tools
+            if (cfgTools[i.key()].toBool() && i.value()->menuItem())
+                shown.insert(i.value()->name(), i.value());
+        }
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::ToolsMap, cfgTools);
+
+        QMenu *group = nullptr;
+        const char *groupName = "";
+        bool top = false;
+        for (const ToolPlace &place : Places)
+        {
+            toTool *tool = shown.take(QString::fromLatin1(place.tool));
+            if (!tool)
+                continue;
+            if (!qstrcmp(place.group, "Utilities"))
+            {
+                utilities->addAction(tool->getAction());
+                continue;
+            }
+            if (!*place.group)
+            {
+                database->addAction(tool->getAction());
+                top = true;
+                continue;
+            }
+            if (!group || qstrcmp(place.group, groupName))
+            {
+                if (top)
+                    database->addSeparator();
+                top = false;
+                group = database->addMenu(QCoreApplication::translate("toToolsRegistry", place.group));
+                groupName = place.group;
+            }
+            group->addAction(tool->getAction());
+        }
+
+        // Tools this table does not know, in their own order.
+        if (!shown.isEmpty())
+            database->addSeparator();
+        for (super::const_iterator i = super::begin(); i != super::end(); ++i)
+            if (shown.value(i.value()->name()) == i.value())
+                database->addAction(i.value()->getAction());
     }
     TOCATCH;
-    return menu;
 }
 
 // The only instance, see core/tosingleton.h

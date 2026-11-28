@@ -243,7 +243,9 @@ class toToolsRegistry: public QMap<QString, toTool *>
     public:
         typedef QMap<QString, toTool*> super;
         QToolBar* toolsToolbar(QToolBar *toolbar) const;
-        QMenu* toolsMenu(QMenu* menu) const;
+        /** Put the tools into the Database menu, grouped as Toad groups them,
+         * and the general ones into the Utilities menu. */
+        void toolsMenu(QMenu *database, QMenu *utilities) const;
     private:
 };
 

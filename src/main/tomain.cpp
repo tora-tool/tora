@@ -247,6 +247,18 @@ void toMain::createMenus()
 
     menuBar()->addMenu(&editMenu);
 
+    // The order of the menu bar is Toad's: File, Edit, the menu of the tool
+    // in front (see addCustomMenu), Session, Database, View, Utilities,
+    // Window, Help.
+    connectionsMenu = menuBar()->addMenu(tr("&Session"));
+    connect(connectionsMenu, &QMenu::aboutToShow, this, &toMain::updateConnectionsMenu);
+
+    databaseMenu = menuBar()->addMenu(tr("&Database"));
+    connect(databaseMenu,
+            &QMenu::triggered,
+            this,
+            &toMain::commandCallback);
+
     // Use only when there are any docklets registered
     if (toDocklet::docklets().count())
     {
@@ -264,12 +276,12 @@ void toMain::createMenus()
                 &toMain::viewCallback);
     }
 
-    toolsMenu = menuBar()->addMenu(tr("&Tools"));
-    connect(toolsMenu,
+    utilitiesMenu = menuBar()->addMenu(tr("&Utilities"));
+    connect(utilitiesMenu,
             &QMenu::triggered,
             this,
             &toMain::commandCallback);
-    ToolsRegistrySing::Instance().toolsMenu(toolsMenu);
+    ToolsRegistrySing::Instance().toolsMenu(databaseMenu, utilitiesMenu);
 
     // windows menu handled separately by update function
     windowsMenu = menuBar()->addMenu(tr("&Window"));
@@ -288,9 +300,6 @@ void toMain::createMenus()
             this,
             &toMain::windowCallback);
 
-    connectionsMenu = menuBar()->addMenu(tr("&Connection"));
-    connect(connectionsMenu, &QMenu::aboutToShow, this, &toMain::updateConnectionsMenu);
-
     helpMenu = menuBar()->addMenu(tr("&Help"));
 
     helpMenu->addAction(helpCurrentAct);
@@ -308,7 +317,7 @@ void toMain::createMenus()
 
 void toMain::addCustomMenu(QMenu *menu)
 {
-    this->menuBar()->insertMenu(windowsMenu->menuAction(), menu);
+    this->menuBar()->insertMenu(connectionsMenu->menuAction(), menu);
 }
 
 void toMain::createToolbars()
@@ -502,16 +511,69 @@ void toMain::updateWindowsMenu(void)
     }
 }
 
+// The Session menu, made anew each time it is opened: what one does with
+// connections - open one, end one or all, commit, roll back, go to another
+// that is open, disconnect one of them - and, last, the sessions TOra holds
+// in the database for the current connection with what each is running,
+// which is all this menu used to show.
 void toMain::updateConnectionsMenu(void)
 {
-    try
+    connectionsMenu->clear();
+    connectionsMenu->addAction(fileMenu.newConnAct);
+    connectionsMenu->addAction(fileMenu.closeConnAct);
+    QAction *endAll = connectionsMenu->addAction(tr("End &All Connections"));
+    endAll->setObjectName("session.end_all_connections");
+    endAll->setEnabled(!Connections.isEmpty());
+    connect(endAll, &QAction::triggered, this, [this]()
     {
-        toConnection &conn = toConnectionRegistrySing::Instance().currentConnection();
-        conn.connectionsMenu(connectionsMenu);
-    }
-    catch (...)
-    {
+        // each asks about what it has open; a no ends it there
+        while (!Connections.isEmpty())
+            if (!delCurrentConnection())
+                break;
+    });
+    connectionsMenu->addSeparator();
+    connectionsMenu->addAction(fileMenu.commitAct);
+    connectionsMenu->addAction(fileMenu.rollbackAct);
+    connectionsMenu->addSeparator();
 
+    QMenu *switchTo = connectionsMenu->addMenu(tr("&Go to connection"));
+    QMenu *disconnectOne = connectionsMenu->addMenu(tr("&Disconnect"));
+    switchTo->setEnabled(Connections.connections().size() > 1);
+    disconnectOne->setEnabled(!Connections.isEmpty());
+    toConnection *current = Connections.isEmpty() ? nullptr : &Connections.currentConnection();
+    for (toConnection *each : Connections.connections())
+    {
+        const QPointer<toConnection> guarded(each);
+        QAction *go = switchTo->addAction(each->description(false));
+        go->setCheckable(true);
+        go->setChecked(each == current);
+        connect(go, &QAction::triggered, this, [this, guarded]()
+        {
+            if (guarded)
+                Connections.changeConnection(*guarded);
+        });
+        QAction *end = disconnectOne->addAction(each->description(false));
+        connect(end, &QAction::triggered, this, [this, guarded]()
+        {
+            if (!guarded)
+                return;
+            Connections.changeConnection(*guarded);
+            delCurrentConnection();
+        });
+    }
+
+    if (current)
+    {
+        connectionsMenu->addSeparator();
+        QMenu *pool = connectionsMenu->addMenu(tr("Database sessions of this &connection"));
+        pool->setToolTip(tr("The sessions TOra has open in the database for the current connection, and the statement each is running"));
+        try
+        {
+            current->connectionsMenu(pool);
+        }
+        catch (...)
+        {
+        }
     }
 }
 
