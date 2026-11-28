@@ -30,7 +30,7 @@ use is not affected.
 | Language and build | C++11, CMake 2.8 style with its own find modules | C++20, CMake 3.25+ with imported targets, Ninja |
 | Libraries | bundled QScintilla, ANTLR 3 runtime, Loki, dtl | system QScintilla, ANTLR 4 runtime and Boost; Loki and dtl removed |
 | SQL lexers and parser | ANTLR 3 grammars | ANTLR 4. The editor lexers are ported grammars; the statement parser uses the PL/SQL grammar of [antlr/grammars-v4](https://github.com/antlr/grammars-v4), vendored unmodified in `extlibs/plsql-grammar` |
-| Icons | 16 pixel bitmaps | one scalable set made from [Lucide](https://lucide.dev), which follows light and dark color schemes |
+| Icons | 16 pixel bitmaps, toolbars fixed at 16 pixels | the original icons redrawn as SVG, sharp at any size, the original bitmaps kept for 16 pixels; toolbar icons 24 pixels by default, Small, Medium or Large under Preferences, Global |
 | Tests | none run by the build | `ctest` runs token, parse tree, query graph and outline comparisons |
 
 Changes you see when using it:
@@ -176,7 +176,8 @@ integration.
 ## Layout
 
 - `src/`: TOra. `src/parsing/` holds the lexers and the parser adapter,
-  `src/icons/lucide/` the icons and how to add one.
+  `src/icons/classic/` the icons and where each comes from; the tools to
+  redraw one are in `utils/icons/classic/`.
 - `extlibs/trotl`: C++ wrapper over OCI, used by the Oracle provider.
 - `extlibs/plsql-grammar`: the vendored PL/SQL grammar; its README names the
   pinned commit and how to update.

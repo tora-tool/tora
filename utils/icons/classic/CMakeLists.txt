@@ -8,6 +8,6 @@ set(CMAKE_AUTORCC ON)
 find_package(Qt6 REQUIRED COMPONENTS Gui)
 set(TORA_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../../../src)
 add_executable(iconrender render.cpp ${TORA_SRC}/core/toicons.cpp
-  ${TORA_SRC}/icons/classic/icons.qrc ${TORA_SRC}/icons/lucide/icons.qrc)
+  ${TORA_SRC}/icons/classic/icons.qrc)
 target_include_directories(iconrender PRIVATE ${TORA_SRC})
 target_link_libraries(iconrender PRIVATE Qt6::Gui)
