@@ -31,6 +31,7 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `addtemplate.svg` | `addtemplate.xpm` | `16/addtemplate.xpm` | 4 | totemplate.xpm with the plus. |
 | `adduser.svg` | `adduser.xpm` | `16/adduser.xpm` | 4 |  |
 | `addwatch.svg` | `addwatch.xpm` | `16/addwatch.xpm` | 5 |  |
+| `alias.svg` | none: there was no such icon | `16/alias.xpm`, new | 7 | For the alias of a table in the code completion popup. No original: a name tag, drawn in the gray and white of the classic icons so that it stays quiet in a list. |
 | `argument.svg` | `argument.png` | `16/argument.png`, unchanged | 6 | Original is 9x7, centered as a button showed it. |
 | `awrtool.svg` | `awrtool.xpm` | `16/awrtool.xpm` | 2 | The page of toworksheet.xpm with a letter A. |
 | `axis.svg` | `axis.xpm` | `16/axis.xpm` | 3 |  |
@@ -44,6 +45,7 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `clock.svg` | `clock.xpm` | `16/clock.xpm` | 1 |  |
 | `close.svg` | `close.xpm` | `16/close.xpm` | 3 |  |
 | `coalesce.svg` | `coalesce.xpm` | `16/coalesce.xpm` | 3 |  |
+| `column.svg` | none: there was no such icon | `16/column.xpm`, new | 7 | For a column in the code completion popup. No original of its own: one column of the table of table.xpm, in gray instead of black, since a list shows dozens of them. |
 | `commit.svg` | `commit.xpm` | `16/commit.xpm` | 1 | Same bucket as rollback and tooutput. |
 | `compile.svg` | `compile.xpm` | `16/compile.xpm` | 2 | The same picture as recall.xpm, so the same drawing as recall.svg. |
 | `compilewarning.svg` | `compilewarning.xpm` | `16/compilewarning.xpm` | 5 | The bolt of compile.xpm with a dark red square. |

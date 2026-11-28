@@ -13,6 +13,7 @@
         <file>addtemplate.svg</file>
         <file>adduser.svg</file>
         <file>addwatch.svg</file>
+        <file>alias.svg</file>
         <file>argument.svg</file>
         <file>awrtool.svg</file>
         <file>axis.svg</file>
@@ -26,6 +27,7 @@
         <file>clock.svg</file>
         <file>close.svg</file>
         <file>coalesce.svg</file>
+        <file>column.svg</file>
         <file>commit.svg</file>
         <file>compile.svg</file>
         <file>compilewarning.svg</file>
@@ -162,6 +164,7 @@
         <file>16/addtemplate.xpm</file>
         <file>16/adduser.xpm</file>
         <file>16/addwatch.xpm</file>
+        <file>16/alias.xpm</file>
         <file>16/argument.png</file>
         <file>16/awrtool.xpm</file>
         <file>16/axis.xpm</file>
@@ -175,6 +178,7 @@
         <file>16/clock.xpm</file>
         <file>16/close.xpm</file>
         <file>16/coalesce.xpm</file>
+        <file>16/column.xpm</file>
         <file>16/commit.xpm</file>
         <file>16/compile.xpm</file>
         <file>16/compilewarning.xpm</file>
