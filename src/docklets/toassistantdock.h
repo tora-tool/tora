@@ -81,7 +81,7 @@ class toAssistantDock : public toDocklet
 
         QStackedWidget *m_pages;
         QLabel *m_message, *m_connectionLabel, *m_activity;
-        QPushButton *m_start, *m_restart, *m_dock;
+        QPushButton *m_start, *m_restart, *m_dock, *m_dark;
         QWidget *m_terminalPage;
         toTerminal *m_terminal = nullptr;
         QPointer<toAssistantSession> m_session;

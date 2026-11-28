@@ -53,6 +53,11 @@ class toTerminal : public QWidget
         virtual void start(const QString &program, const QStringList &arguments, const QStringList &environment,
                            const QString &workingDirectory) = 0;
 
+        /** Light letters on a dark ground, or dark on light. Programs made
+         * for terminals choose their colors for a dark one unless told
+         * otherwise, so that is what a terminal starts with. */
+        virtual void setDark(bool dark) = 0;
+
     signals:
         /** The program has ended */
         void finished();

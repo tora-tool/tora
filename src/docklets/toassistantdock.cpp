@@ -47,6 +47,7 @@
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QProcess>
+#include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
@@ -73,6 +74,20 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     m_restart->setToolTip(tr("End Claude Code and start it again, for the connection that is current now"));
     m_restart->hide();
     top->addWidget(m_restart);
+    // Claude Code picks its colors for a dark terminal unless its own theme
+    // says otherwise (/theme): pale on a light ground. So dark it is, with a
+    // way out for who has set Claude Code to a light theme.
+    m_dark = new QPushButton(tr("Dark"), body);
+    m_dark->setCheckable(true);
+    m_dark->setChecked(QSettings().value("Assistant/DarkTerminal", true).toBool());
+    m_dark->setToolTip(tr("A dark terminal. Switch it off if your Claude Code is set to a light theme (/theme)."));
+    top->addWidget(m_dark);
+    connect(m_dark, &QPushButton::toggled, this, [this](bool dark)
+    {
+        QSettings().setValue("Assistant/DarkTerminal", dark);
+        if (m_terminal)
+            m_terminal->setDark(dark);
+    });
     // A floating window is put back at the side with one click; dragging
     // it there does not work on every desktop.
     m_dock = new QPushButton(tr("Dock at the side"), body);
@@ -110,7 +125,6 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     layout->addWidget(m_pages, 1);
 
     m_activity = new QLabel(body);
-    m_activity->setStyleSheet("QLabel { color: palette(mid); }");
     layout->addWidget(m_activity);
     QLabel *notice = new QLabel(tr("TOra's tools are read-only; other MCP servers you have configured keep their own permissions."), body);
     notice->setWordWrap(true);
@@ -273,6 +287,7 @@ void toAssistantDock::launch(toConnection &connection, const QString &claude)
     if (toTerminal::available())
     {
         m_terminal = toTerminal::create(m_terminalPage);
+        m_terminal->setDark(m_dark->isChecked());
         m_terminalPage->layout()->addWidget(m_terminal);
         connect(m_terminal, &toTerminal::finished, this, [this]()
         {

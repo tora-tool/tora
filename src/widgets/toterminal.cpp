@@ -38,7 +38,6 @@
 
 #include <QtGui/QFontDatabase>
 #include <QtGui/QFontMetricsF>
-#include <QtGui/QPalette>
 #include <QtGui/QShortcut>
 #include <QtWidgets/QVBoxLayout>
 
@@ -78,16 +77,7 @@ namespace
                 m_widget->setAutoClose(false);
                 m_widget->setBlinkingCursor(true);
                 m_widget->setTerminalSizeHint(false);
-                // light or dark, as the rest of the program
-                const bool dark = palette().color(QPalette::Window).lightness() < 128;
-                const QStringList schemes = QTermWidget::availableColorSchemes();
-                for (const char *scheme : dark ? std::initializer_list<const char*> { "Breeze", "Linux", "WhiteOnBlack" }
-                                               : std::initializer_list<const char*> { "BlackOnWhite", "BlackOnLightYellow" })
-                    if (schemes.contains(QLatin1String(scheme)))
-                    {
-                        m_widget->setColorScheme(QLatin1String(scheme));
-                        break;
-                    }
+                setDark(true);
 
                 // the keys of every terminal; Ctrl+C alone belongs to the program
                 QShortcut *copy = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C), m_widget, nullptr, nullptr, Qt::WidgetWithChildrenShortcut);
@@ -106,6 +96,18 @@ namespace
                 m_widget->setWorkingDirectory(workingDirectory);
                 m_widget->startShellProgram();
                 m_widget->setFocus();
+            }
+
+            void setDark(bool dark) override
+            {
+                const QStringList schemes = QTermWidget::availableColorSchemes();
+                for (const char *scheme : dark ? std::initializer_list<const char*> { "BreezeModified", "Linux", "WhiteOnBlack" }
+                                               : std::initializer_list<const char*> { "BlackOnWhite", "BlackOnLightYellow" })
+                    if (schemes.contains(QLatin1String(scheme)))
+                    {
+                        m_widget->setColorScheme(QLatin1String(scheme));
+                        break;
+                    }
             }
 
         private:
