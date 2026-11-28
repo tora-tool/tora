@@ -65,7 +65,6 @@ target_compile_definitions(tora PRIVATE
 target_link_libraries(tora PRIVATE
   Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::PrintSupport Qt6::Sql Qt6::Xml
   QScintilla::QScintilla
-  Boost::headers
   ermodel
   tora_antlr4_runtime
   plsqlgrammar

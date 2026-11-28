@@ -1,0 +1,453 @@
+PARSED
+GRAPH "my graph" undirected width=654.48 height=552.07 z=1
+    _draw_ = 'c 9 -#fffffe00 C 7 -#ffffff P 4 0 0 0 744.07 654.48 744.07 654.48 0 '
+    bb = '0,0,654.48,744.07'
+    fontsize = '11'
+    id = '"my graph"'
+    splines = 'line'
+    xdotversion = '1.7'
+    op c '#fffffe00'
+    op C '#ffffff'
+    op P 4 0 0 0 744 654 744 654 0
+SUBGRAPH cluster b z=2
+    _draw_ = 'c 7 -#000000 C 57 -[560.27 504.04 654.48 504.04 2 0 7 -#ff0000 1 7 -#0000ff] P 4 560.27 456 560.27 552.07 654.48 552.07 654.48 456 '
+    bb = '560.27,456,654.48,552.07'
+    fillcolor = 'red:blue'
+    fontsize = '11'
+    id = 'cluster b'
+    style = 'filled'
+    op c '#000000'
+    op C '[560.27 504.04 654.48 504.04 2 0 7 -#ff0000 1 7 -#0000ff]'
+    op P 4 560 456 560 552 654 552 654 456
+    member e
+    member f
+SUBGRAPH cluster_a z=2
+    _draw_ = 'c 7 -#000000 p 4 192 256 192 424.01 589.78 424.01 589.78 256 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 390.89 406.71 0 27.75 5 -outer '
+    bb = '192,256,589.78,424.01'
+    fontsize = '11'
+    id = 'cluster_a'
+    label = 'outer'
+    lheight = '0.23'
+    lp = '390.89,411.76'
+    lwidth = '0.39'
+    op c '#000000'
+    op p 4 192 256 192 424 589 424 589 256
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 390 406 0 27 'outer'
+SUBGRAPH cluster_inner z=3
+    fontsize = '11'
+    id = 'cluster_inner'
+    label = 'inner'
+    member c
+SUBGRAPH plain z=1
+    fontsize = '11'
+    id = 'plain'
+    member g
+NODE #hash z=2
+    _draw_ = 'c 7 -#000000 e 399.76 154.18 32.41 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 399.76 149.13 0 31.5 5 -#hash '
+    fontsize = '11'
+    height = '0.5'
+    id = '#hash'
+    pos = '399.76,154.18'
+    width = '0.9004'
+    op c '#000000'
+    op e 399 154 32 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 399 149 0 31 '#hash'
+NODE /* c */ z=2
+    _draw_ = 'c 7 -#000000 e 332.35 281.66 34.46 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 332.35 276.61 0 34.5 7 -/* c */ '
+    fontsize = '11'
+    height = '0.5'
+    id = '/* c */'
+    pos = '332.35,281.66'
+    width = '0.95727'
+    op c '#000000'
+    op e 332 281 34 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 332 276 0 34 '/* c */'
+NODE // d z=2
+    _draw_ = 'c 7 -#000000 e 370.5 220.27 27 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 370.5 215.22 0 18 4 -// d '
+    fontsize = '11'
+    height = '0.5'
+    id = '// d'
+    pos = '370.5,220.27'
+    width = '0.75'
+    op c '#000000'
+    op e 370 220 27 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 370 215 0 18 '// d'
+NODE Graph z=2
+    _draw_ = 'c 7 -#000000 e 449.53 528.26 33.95 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 449.53 523.21 0 33.75 5 -Graph '
+    fontsize = '11'
+    height = '0.5'
+    id = 'Graph'
+    pos = '449.53,528.26'
+    width = '0.94305'
+    op c '#000000'
+    op e 449 528 33 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 449 523 0 33 'Graph'
+NODE a z=3
+    _draw_ = 'c 7 -#000000 e 507 274 27 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 507 268.95 0 6 1 -a '
+    fontsize = '11'
+    height = '0.5'
+    id = 'a'
+    pos = '507,274'
+    width = '0.75'
+    op c '#000000'
+    op e 507 274 27 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 507 268 0 6 'a'
+NODE b z=3
+    _draw_ = 'c 7 -#000000 e 543.7 336.26 27 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 543.7 331.21 0 6.75 1 -b '
+    fontsize = '11'
+    height = '0.5'
+    id = 'b'
+    pos = '543.7,336.26'
+    width = '0.75'
+    op c '#000000'
+    op e 543 336 27 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 543 331 0 6 'b'
+NODE back\\\\slash z=2
+    _draw_ = 'c 7 -#000000 e 446.95 18 49.3 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 446.95 12.95 0 56.25 10 -back\\\\slash '
+    fontsize = '11'
+    height = '0.5'
+    id = 'back\\\\slash'
+    pos = '446.95,18'
+    width = '1.3696'
+    op c '#000000'
+    op e 446 18 49 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+NODE br[ack]et z=2
+    _draw_ = 'c 7 -#000000 e 161.32 512.82 44.19 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 161.32 507.77 0 48.75 9 -br[ack]et '
+    fontsize = '11'
+    height = '0.5'
+    id = 'br[ack]et'
+    pos = '161.32,512.82'
+    width = '1.2274'
+    op c '#000000'
+    op e 161 512 44 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 161 507 0 48 'br[ack]et'
+NODE co:lon z=2
+    _draw_ = 'c 7 -#000000 e 297.8 345.16 33.95 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 297.8 340.11 0 33.75 6 -co:lon '
+    fontsize = '11'
+    height = '0.5'
+    id = 'co:lon'
+    pos = '297.8,345.16'
+    width = '0.94305'
+    op c '#000000'
+    op e 297 345 33 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 297 340 0 33 'co:lon'
+NODE com,ma z=2
+    _draw_ = 'c 7 -#000000 e 109.69 563.4 41.63 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 109.69 558.35 0 45 6 -com,ma '
+    fontsize = '11'
+    height = '0.5'
+    id = 'com,ma'
+    pos = '109.69,563.4'
+    width = '1.1563'
+    op c '#000000'
+    op e 109 563 41 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 109 558 0 45 'com,ma'
+NODE d z=3
+    _draw_ = 'c 7 -#000000 e 219 274 27 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 219 268.95 0 6.75 1 -d '
+    fontsize = '11'
+    height = '0.5'
+    id = 'd'
+    pos = '219,274'
+    width = '0.75'
+    op c '#000000'
+    op e 219 274 27 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 219 268 0 6 'd'
+NODE edge z=2
+    _draw_ = 'c 7 -#000000 e 468.61 598.01 28.32 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 468.61 592.96 0 25.5 4 -edge '
+    fontsize = '11'
+    height = '0.5'
+    id = 'edge'
+    pos = '468.61,598.01'
+    width = '0.78667'
+    op c '#000000'
+    op e 468 598 28 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 468 592 0 25 'edge'
+NODE eq=ual z=2
+    _draw_ = 'c 7 -#000000 e 258.88 406.15 36.51 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 258.88 401.1 0 37.5 6 -eq=ual '
+    fontsize = '11'
+    height = '0.5'
+    id = 'eq=ual'
+    pos = '258.88,406.15'
+    width = '1.0141'
+    op c '#000000'
+    op e 258 406 36 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 258 401 0 37 'eq=ual'
+NODE node z=2
+    _draw_ = 'c 7 -#000000 e 412.83 466 28.83 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 412.83 460.95 0 26.25 4 -node '
+    fontsize = '11'
+    height = '0.5'
+    id = 'node'
+    pos = '412.83,466'
+    width = '0.80088'
+    op c '#000000'
+    op e 412 466 28 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 412 460 0 26 'node'
+NODE q\\"uoted z=2
+    _draw_ = 'c 7 -#000000 e 428.58 87.93 40.09 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 428.58 82.88 0 42.75 7 -q\\"uoted '
+    fontsize = '11'
+    height = '0.5'
+    id = 'q\\"uoted'
+    pos = '428.58,87.929'
+    width = '1.1137'
+    op c '#000000'
+    op e 428 87 40 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+NODE semi;colon z=2
+    _draw_ = 'c 7 -#000000 e 51.86 606.79 51.86 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 51.86 601.74 0 60 10 -semi;colon '
+    fontsize = '11'
+    height = '0.5'
+    id = 'semi;colon'
+    pos = '51.863,606.79'
+    width = '1.4406'
+    op c '#000000'
+    op e 51 606 51 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 51 601 0 60 'semi;colon'
+NODE strict z=2
+    _draw_ = 'c 7 -#000000 e 533.31 726.07 29.34 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 533.31 721.02 0 27 6 -strict '
+    fontsize = '11'
+    height = '0.5'
+    id = 'strict'
+    pos = '533.31,726.07'
+    width = '0.8151'
+    op c '#000000'
+    op e 533 726 29 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 533 721 0 27 'strict'
+NODE subgraph z=2
+    _draw_ = 'c 7 -#000000 e 493.1 666 44.7 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 493.1 660.95 0 49.5 8 -subgraph '
+    fontsize = '11'
+    height = '0.5'
+    id = 'subgraph'
+    pos = '493.1,666'
+    width = '1.2416'
+    op c '#000000'
+    op e 493 666 44 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 493 660 0 49 'subgraph'
+NODE {brace} z=2
+    _draw_ = 'c 7 -#000000 e 213.04 462.2 40.09 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 213.04 457.15 0 42.75 7 -{brace} '
+    fontsize = '11'
+    height = '0.5'
+    id = '{brace}'
+    pos = '213.04,462.2'
+    width = '1.1137'
+    op c '#000000'
+    op e 213 462 40 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 213 457 0 42 '{brace}'
+NODE e in cluster b z=3
+    _draw_ = 'c 7 -#000000 e 587.27 474 27 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 587.27 468.95 0 6 1 -e '
+    fontsize = '11'
+    height = '0.5'
+    id = 'e'
+    pos = '587.27,474'
+    width = '0.75'
+    op c '#000000'
+    op e 587 474 27 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 587 468 0 6 'e'
+NODE f in cluster b z=3
+    _draw_ = 'c 7 -#000000 e 627.48 534.07 27 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 627.48 529.02 0 4.5 1 -f '
+    fontsize = '11'
+    height = '0.5'
+    id = 'f'
+    pos = '627.48,534.07'
+    width = '0.75'
+    op c '#000000'
+    op e 627 534 27 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 627 529 0 4 'f'
+NODE c in cluster_inner z=4
+    _draw_ = 'c 7 -#000000 e 562.78 406.01 27 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 562.78 400.96 0 6 1 -c '
+    fontsize = '11'
+    height = '0.5'
+    id = 'c'
+    pos = '562.78,406.01'
+    width = '0.75'
+    op c '#000000'
+    op e 562 406 27 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 562 400 0 6 'c'
+NODE g in plain z=3
+    _draw_ = 'c 7 -#000000 e 155 402 27 18 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 155 396.95 0 6.75 1 -g '
+    fontsize = '11'
+    height = '0.5'
+    id = 'g'
+    pos = '155,402'
+    width = '0.75'
+    op c '#000000'
+    op e 155 402 27 18
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 155 396 0 6 'g'
+EDGE #hash -> q\\"uoted z=4
+    _draw_ = 'c 7 -#000000 B 4 407.48 136.42 411.62 126.92 416.7 115.24 420.83 105.73 '
+    fontsize = '11'
+    pos = '407.48,136.42 411.62,126.92 416.7,115.24 420.83,105.73'
+    op c '#000000'
+    op B 4 407 136 411 126 416 115 420 105
+EDGE /* c */ -> // d z=4
+    _draw_ = 'c 7 -#000000 B 4 343.18 264.23 348.47 255.73 354.8 245.54 360.04 237.11 '
+    fontsize = '11'
+    pos = '343.18,264.23 348.47,255.73 354.8,245.54 360.04,237.11'
+    op c '#000000'
+    op B 4 343 264 348 255 354 245 360 237
+EDGE // d -> #hash z=4
+    _draw_ = 'c 7 -#000000 B 4 378.34 202.56 382.54 193.08 387.7 181.43 391.9 171.94 '
+    fontsize = '11'
+    pos = '378.34,202.56 382.54,193.08 387.7,181.43 391.9,171.94'
+    op c '#000000'
+    op B 4 378 202 382 193 387 181 391 171
+EDGE Graph -> edge z=4
+    _draw_ = 'c 7 -#000000 B 4 454.44 546.22 457.27 556.55 460.81 569.5 463.65 579.86 '
+    fontsize = '11'
+    pos = '454.44,546.22 457.27,556.55 460.81,569.5 463.65,579.86'
+    op c '#000000'
+    op B 4 454 546 457 556 460 569 463 579
+EDGE b -> c z=4
+    _draw_ = 'c 7 -#000000 B 4 548.61 354.22 551.44 364.55 554.98 377.5 557.82 387.86 '
+    fontsize = '11'
+    id = 'chain'
+    pos = '548.61,354.22 551.44,364.55 554.98,377.5 557.82,387.86'
+    op c '#000000'
+    op B 4 548 354 551 364 554 377 557 387
+EDGE br[ack]et -> {brace} z=4
+    _draw_ = 'c 7 -#000000 B 4 178.55 495.96 184.19 490.44 190.45 484.31 196.07 478.81 '
+    fontsize = '11'
+    pos = '178.55,495.96 184.19,490.44 190.45,484.31 196.07,478.81'
+    op c '#000000'
+    op B 4 178 495 184 490 190 484 196 478
+EDGE c -> e z=4
+    _draw_ = 'c 7 -#000000 B 4 569.21 423.87 572.84 433.94 577.35 446.48 580.96 456.49 '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 571.71 426.88 0 6.75 1 -x '
+    fontsize = '11'
+    label = 'x'
+    lp = '571.71,431.93'
+    pos = '569.21,423.87 572.84,433.94 577.35,446.48 580.96,456.49'
+    op c '#000000'
+    op B 4 569 423 572 433 577 446 580 456
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 571 426 0 6 'x'
+EDGE co:lon -> /* c */ z=4
+    _draw_ = 'c 7 -#000000 B 4 307.43 327.47 312.22 318.66 317.99 308.05 322.78 299.25 '
+    fontsize = '11'
+    pos = '307.43,327.47 312.22,318.66 317.99,308.05 322.78,299.25'
+    op c '#000000'
+    op B 4 307 327 312 318 317 308 322 299
+EDGE com,ma -> br[ack]et z=4
+    _draw_ = 'c 7 -#000000 B 4 126.88 546.56 132.4 541.16 138.51 535.17 144.03 529.76 '
+    fontsize = '11'
+    pos = '126.88,546.56 132.4,541.16 138.51,535.17 144.03,529.76'
+    op c '#000000'
+    op B 4 126 546 132 541 138 535 144 529
+EDGE e -> f z=4
+    _draw_ = 'c 7 -#000000 B 4 598.47 490.73 604.05 499.07 610.77 509.11 616.34 517.43 '
+    fontsize = '11'
+    pos = '598.47,490.73 604.05,499.07 610.77,509.11 616.34,517.43'
+    op c '#000000'
+    op B 4 598 490 604 499 610 509 616 517
+EDGE edge -> subgraph z=4
+    _draw_ = 'c 7 -#000000 B 4 475.05 615.87 478.62 625.79 483.05 638.08 486.62 648.02 '
+    fontsize = '11'
+    pos = '475.05,615.87 478.62,625.79 483.05,638.08 486.62,648.02'
+    op c '#000000'
+    op B 4 475 615 478 625 483 638 486 648
+EDGE eq=ual -> co:lon z=4
+    _draw_ = 'c 7 -#000000 B 4 269.93 388.84 275.24 380.53 281.57 370.6 286.86 362.31 '
+    fontsize = '11'
+    pos = '269.93,388.84 275.24,380.53 281.57,370.6 286.86,362.31'
+    op c '#000000'
+    op B 4 269 388 275 380 281 370 286 362
+EDGE node -> Graph z=4
+    _draw_ = 'c 7 -#000000 B 4 422.86 483.01 427.95 491.65 434.13 502.13 439.26 510.83 '
+    fontsize = '11'
+    pos = '422.86,483.01 427.95,491.65 434.13,502.13 439.26,510.83'
+    op c '#000000'
+    op B 4 422 483 427 491 434 502 439 510
+EDGE q\\"uoted -> back\\\\slash z=4
+    _draw_ = 'c 7 -#000000 B 4 433.31 69.92 436.03 59.56 439.44 46.58 442.17 36.19 '
+    fontsize = '11'
+    pos = '433.31,69.92 436.03,59.561 439.44,46.581 442.17,36.19'
+    op c '#000000'
+    op B 4 433 69 436 59 439 46 442 36
+EDGE semi;colon -> com,ma z=4
+    _draw_ = 'c 7 -#000000 B 4 74.06 590.14 78.77 586.6 83.74 582.87 88.41 579.36 '
+    fontsize = '11'
+    pos = '74.055,590.14 78.769,586.6 83.735,582.87 88.414,579.36'
+    op c '#000000'
+    op B 4 74 590 78 586 83 582 88 579
+EDGE subgraph -> strict z=4
+    _draw_ = 'c 7 -#000000 B 4 504.95 683.7 510.32 691.73 516.65 701.18 521.96 709.12 '
+    fontsize = '11'
+    pos = '504.95,683.7 510.32,691.73 516.65,701.18 521.96,709.12'
+    op c '#000000'
+    op B 4 504 683 510 691 516 701 521 709
+EDGE {brace} -> eq=ual z=4
+    _draw_ = 'c 7 -#000000 B 4 227.05 445.08 232.73 438.13 239.29 430.11 244.97 423.17 '
+    fontsize = '11'
+    pos = '227.05,445.08 232.73,438.13 239.29,430.11 244.97,423.17'
+    op c '#000000'
+    op B 4 227 445 232 438 239 430 244 423

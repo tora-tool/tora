@@ -1,0 +1,31 @@
+# 1 "a line of the C preprocessor"
+/* Not written by Graphviz: what else the DOT language allows. */
+STRICT DiGraph <an <b>html</b> name> {
+  // attributes of the graph, three ways
+  rankdir = LR
+  Graph [bb="0,0,100.5,200", label="first"; label="second" color=red]
+  bgcolor="white";;
+
+  NODE [shape=box][style=filled]
+  Edge []
+
+  a                       // no attributes, no semicolon
+  b [label="B" /* comment */, flag]
+  "quoted name" [label="with \"quotes\" and
+a line end"]
+  12 [label=<<i>html</i> label>]
+  -3.5; .5; 7.
+  a -> b -> "quoted name" [weight=2][color=red]
+  a:port -> b:port:ne
+  subgraph cluster_x {
+    label = "X"
+    subgraph { }
+    {
+      c; d
+    }
+    c -> d
+  }
+  subgraph cluster_x
+  subgraph "cluster y" { e [pos="1,2"] }
+  { f }
+}

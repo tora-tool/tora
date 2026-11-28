@@ -96,12 +96,11 @@ by the same original author.
 | ANTLR 4 C++ runtime 4.13.2 | BSD-3-Clause | linked |
 | Lucide icons 1.82.0 (`src/icons/lucide`) | ISC | bundled, see `LICENSE.lucide` |
 | trotl (`extlibs/trotl`) | BSD-style | built and loaded by the Oracle plugin |
-| Boost 1.90 | Boost Software License and similar permissive licenses | header-only |
 | libermodel (`extlibs/libermodel`, from KGraphViewer) | GPL version 2 | compiled in |
 | Oracle client libraries | proprietary | loaded at run time, covered by TOra's exception |
 | Graphviz `dot` | EPL and others | run as a separate program by the QueryModel panel |
 
-Loki, dtl, the ANTLR 3 runtime and the ANTLR 3 grammars are no longer in the tree.
+Loki, dtl, Boost, the ANTLR 3 runtime and the ANTLR 3 grammars are no longer used or in the tree.
 
 ## Open questions
 

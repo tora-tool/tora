@@ -25,21 +25,6 @@
 #include "graphnode.h"
 #include "graphedge.h"
 
-#include <boost/version.hpp>
-#include <boost/throw_exception.hpp>
-
-#if BOOST_VERSION > 103800
-#include <boost/spirit/home/classic/core.hpp>
-#include <boost/spirit/home/classic/utility/distinct.hpp>
-#include <boost/spirit/home/classic/utility/loops.hpp>
-#include <boost/spirit/home/classic/utility/confix.hpp>
-#else
-#include <boost/spirit/core.hpp>
-#include <boost/spirit/utility/distinct.hpp>
-#include <boost/spirit/utility/loops.hpp>
-#include <boost/spirit/utility/confix.hpp>
-#endif
-
 #include <iostream>
 
 ///#include <kdebug.h>
@@ -56,8 +41,6 @@ using namespace std;
 extern DotGraphParsingHelper* phelper;
 
 DotGraphParsingHelper::DotGraphParsingHelper():
-  attrid(),
-  valid(),
   attributed(),
   subgraphid(),
   uniq(0),

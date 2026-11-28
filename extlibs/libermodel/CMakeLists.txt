@@ -19,5 +19,5 @@ add_library(ermodel STATIC
   loadagraphthread.cpp
   pannerview.cpp)
 target_include_directories(ermodel PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(ermodel PUBLIC Qt6::Widgets Qt6::PrintSupport Boost::headers)
+target_link_libraries(ermodel PUBLIC Qt6::Widgets Qt6::PrintSupport)
 set_target_properties(ermodel PROPERTIES POSITION_INDEPENDENT_CODE ON)

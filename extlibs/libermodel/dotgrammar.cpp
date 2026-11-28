@@ -18,547 +18,835 @@
 
 #include "dotgrammar.h"
 #include "dotgraph.h"
-#include "dotdefaults.h"
-#include "graphnode.h"
-#include "graphedge.h"
 #include "DotGraphParsingHelper.h"
 
-#include <iostream>
-
-///#include <kdebug.h>
-    
-#include <QFile>
+#include <QByteArrayView>
 #include <QDebug>
 
-#include <boost/spirit/include/classic_confix.hpp>
-#include <boost/throw_exception.hpp> 
-namespace boost
-{
-  void throw_exception(std::exception const &) {}
-}
-
-
-using namespace std;
-using namespace boost;
-using namespace boost::spirit::classic;
-
-///using namespace KGraphViewer;
-
-#define KGV_MAX_ITEMS_TO_LOAD std::numeric_limits<size_t>::max()
-#define BOOST_SPIRIT_DEBUG 1
+#include <cctype>
+#include <cmath>
+#include <limits>
+#include <string_view>
 
 DotGraphParsingHelper* phelper = 0;
 
-std::string therenderop;
-std::string thestr;
-
-void anychar(char const c);
-
-// keyword_p for C++
-// (for basic usage instead of std_p)
-const boost::spirit::classic::distinct_parser<> keyword_p("0-9a-zA-Z_");
-
-template <typename ScannerT>
-DotGrammar::definition<ScannerT>::definition(DotGrammar const& /*self*/)
+namespace
 {
-  graph  = (!(keyword_p("strict")[&strict]) >> (keyword_p("graph")[&undigraph] | keyword_p("digraph")[&digraph])
-  >> !ID[&graphid] >> ch_p('{') >> !stmt_list >> ch_p('}'))[&finalactions];
-  ID = (
-  real_p
-  | ( ( (anychar_p - punct_p) | '_' ) >> *( (anychar_p - punct_p) | '_' ) )
-  | ( '"' >>  *( (ch_p('\\') >> '"') | (anychar_p - '"') ) >>  '"' )
-  | ( ch_p('<') >>  *( anychar_p  - '<' - '>' | tag ) >>  '>' )
-  );
-  tag = ('<' >> *( anychar_p  - '>') >> '>');
-  stmt_list  =  stmt >> !(ch_p(';')) >> !( stmt_list ) ;
-  stmt  =  (
-  attr_stmt
-  |  subgraph
-  |  edge_stmt
-  |  node_stmt
-  |  ( ID >> '=' >> ID )
-  );
 
-  attr_stmt  = (
-  (keyword_p("graph")[assign_a(phelper->attributed)] >> attr_list[&setattributedlist])[&setgraphattributes]
-  | (keyword_p("node")[assign_a(phelper->attributed)] >> attr_list[&setattributedlist])
-  | (keyword_p("edge")[assign_a(phelper->attributed)] >> attr_list[&setattributedlist])
-  ) ;
-
-  attr_list  = ch_p('[') >> !( a_list ) >> ch_p(']');
-  a_list  =  ((ID[&attrid] >> !( '=' >> ID[&valid] ))[&addattr] >> !(',' >> a_list ));
-  edge_stmt  =  ( (node_id[&edgebound] | subgraph) >>  edgeRHS >> !( attr_list[assign_a(phelper->attributed,"edge")] ) )[&pushAttrList][&setattributedlist][&createedges][&popAttrList];
-  edgeRHS  =  edgeop[&checkedgeop] >> (node_id[&edgebound] | subgraph) >> !( edgeRHS );
-  edgeop = str_p("->") | str_p("--");
-  node_stmt  = ( node_id[&createnode] >> !( attr_list ) )[assign_a(phelper->attributed,"node")][&pushAttrList][&setattributedlist][&setnodeattributes][&popAttrList];
-  node_id  =  (ID >> !( port ));
-  port  =  ( ch_p(':') >> ID >> !( ':' >> compass_pt ) )
-  |  ( ':' >> compass_pt );
-  subgraph  =  ( !( keyword_p("subgraph") >> !( ID[&subgraphid] ) ) >> ch_p('{')[&createsubgraph][&incrz][&pushAttrListC] >> stmt_list >> ch_p('}') [&decrz][&popAttrListC])
-  |  ( keyword_p("subgraph") >> ID[&subgraphid]);
-  compass_pt  =  (keyword_p("n") | keyword_p("ne") | keyword_p("e")
-  | keyword_p("se") | keyword_p("s") | keyword_p("sw")
-  | keyword_p("w") | keyword_p("nw") );
+bool isSpace(char c)
+{
+  return std::isspace(static_cast<unsigned char>(c)) != 0;
 }
 
-
-
-
-void incrz(char const /*first*/)
+bool isDigit(char c)
 {
-  if (phelper)
+  return c >= '0' && c <= '9';
+}
+
+// A character of a name that needs no quotes. Bytes above 127 belong to
+// UTF-8 sequences.
+bool isNameChar(char c)
+{
+  return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || static_cast<unsigned char>(c) >= 128;
+}
+
+// An ID as it stands in the text, quotes included, becomes the name or the
+// value it denotes. Escapes are left as they are; the users of the values
+// know them.
+std::string unquoted(std::string_view id)
+{
+  if (!id.empty() && id.front() == '"')
+    id.remove_prefix(1);
+  if (!id.empty() && id.back() == '"')
+    id.remove_suffix(1);
+  return std::string(id);
+}
+
+/*
+ * The tokens of the DOT language, see
+ * https://graphviz.org/doc/info/lang.html
+ */
+class DotScanner
+{
+public:
+  enum Kind
   {
-    phelper->z++;
-    if (phelper->z > phelper->maxZ)
+    End,
+    Name,       // letters, digits and underscores
+    Numeral,
+    Quoted,     // "...", with \" for a quote inside
+    Html,       // <...>, with matching angle brackets inside
+    EdgeOp,     // -> or --
+    Character,  // one of { } [ ] = , ; :
+    Unknown
+  };
+
+  struct Token
+  {
+    Kind kind = End;
+    std::string_view text;
+
+    bool isId() const
     {
-      phelper->maxZ = phelper->z;
+      return kind == Name || kind == Numeral || kind == Quoted || kind == Html;
+    }
+    bool is(char c) const
+    {
+      return kind == Character && text[0] == c;
+    }
+    // Keywords are written in any case; a quoted word is never one
+    bool isKeyword(std::string_view keyword) const
+    {
+      if (kind != Name || text.size() != keyword.size())
+        return false;
+      for (size_t i = 0; i < keyword.size(); ++i)
+        if (std::tolower(static_cast<unsigned char>(text[i])) != keyword[i])
+          return false;
+      return true;
+    }
+  };
+
+  explicit DotScanner(std::string_view text) : m_text(text)
+  {
+    next();
+  }
+
+  const Token& token() const
+  {
+    return m_token;
+  }
+
+  // Returns the current token and goes on to the one after it
+  Token take()
+  {
+    const Token current = m_token;
+    next();
+    return current;
+  }
+
+private:
+  char at(size_t pos) const
+  {
+    return pos < m_text.size() ? m_text[pos] : '\0';
+  }
+
+  // White space, comments, and lines for the C preprocessor
+  void skip()
+  {
+    for (;;)
+    {
+      if (isSpace(at(m_pos)) && m_pos < m_text.size())
+        ++m_pos;
+      else if (at(m_pos) == '/' && at(m_pos + 1) == '*')
+      {
+        const size_t end = m_text.find("*/", m_pos + 2);
+        if (end == std::string_view::npos)
+          return; // not closed: the slash is reported as unknown
+        m_pos = end + 2;
+      }
+      else if ((at(m_pos) == '/' && at(m_pos + 1) == '/')
+               || (at(m_pos) == '#' && (m_pos == 0 || m_text[m_pos - 1] == '\n')))
+      {
+        const size_t end = m_text.find('\n', m_pos);
+        m_pos = end == std::string_view::npos ? m_text.size() : end;
+      }
+      else
+        return;
     }
   }
-}
 
-void anychar(char const c)
-{
-//   kDebug() << c;
-}
-
-void decrz(char const /*first*/)
-{
-  if (phelper)
+  void next()
   {
-    phelper->z--;
-    phelper->gs = 0;
+    skip();
+    const size_t begin = m_pos;
+    m_token.kind = scan();
+    m_token.text = m_text.substr(begin, m_pos - begin);
   }
-}
 
-void dump(char const* first, char const* last)
-{
-  std::string str(first, last);
-  ///kError() << ">>>> " << QString::fromStdString(str) << " <<<<" << endl;
-}
-
-void strict(char const* /*first*/, char const* /*last*/)
-{
-  if (phelper) phelper->graph->strict(true);
-}
-
-void gotid(char const* first, char const* last)
-{
-  std::string id(first,last);
-//   kDebug() << "Got ID  = '"<<QString::fromStdString(phelper->attrid)<<"'";
-}
-
-void undigraph(char const* /*first*/, char const* /*last*/)
-{
-//   kDebug() << "Setting graph as undirected";
-  if (phelper) phelper->graph->directed(false);
-}
-
-void digraph(char const* /*first*/, char const* /*last*/)
-{
-//   kDebug() << "Setting graph as directed";
-  if (phelper) phelper->graph->directed(true);
-}
-
-void graphid(char const* first, char const* last)
-{
-//   kDebug() << QString::fromStdString(std::string(first,last));
-  if (phelper) phelper->graph->setId(QString::fromStdString(std::string(first,last)));
-}
-
-void attrid(char const* first, char const* last)
-{
-  if (phelper) 
+  Kind scan()
   {
-    std::string id(first,last);
-    if (id.size()>0 && id[0] == '"') id = id.substr(1);
-    if (id.size()>0 && id[id.size()-1] == '"') id = id.substr(0,id.size()-1);
-    phelper->attrid = id;
-    phelper->valid = "";
-//     kDebug() << "Got attr ID  = '"<<QString::fromStdString(phelper->attrid)<<"'";
-  }
-}
-
-void subgraphid(char const* first, char const* last)
-{
-  std::string id(first,last);
-//   kDebug() << QString::fromStdString(id);
-  if (phelper) 
-  {
-    if (id.size()>0 && id[0] == '"') id = id.substr(1);
-    if (id.size()>0 && id[id.size()-1] == '"') id = id.substr(0,id.size()-1);
-    phelper->subgraphid = id;
-//     kDebug() << "Got subgraph id = '"<<QString::fromStdString(phelper->subgraphid)<<"'";
-  }
-}
-
-void valid(char const* first, char const* last)
-{
-  std::string id(first,last);
-  if (phelper)
-  {
-    if (id.size()>0 && id[0] == '"') id = id.substr(1);
-    if (id.size()>0 && id[id.size()-1] == '"') id = id.substr(0,id.size()-1);
-    phelper->valid = id;
-//     kDebug() << "Got attr val = '"<<QString::fromStdString(id)<<"'";
-  }
-}
-
-void addattr(char const* /*first*/, char const* /*last*/)
-{
-  if (phelper) 
-  {
-    phelper->attributes.insert(std::make_pair(phelper->attrid,phelper->valid));
-  }
-}
-
-void pushAttrListC(char const /*c*/)
-{
-  pushAttrList(0,0);
-}
-
-void pushAttrList(char const* /*first*/, char const* /*last*/)
-{
-//   kDebug() << "Pushing attributes";
-  if (phelper)
-  {
-    phelper->graphAttributesStack.push_back(phelper->graphAttributes);
-    phelper->graphAttributes.clear();
-    phelper->nodesAttributesStack.push_back(phelper->nodesAttributes);
-    phelper->nodesAttributes.clear();
-    phelper->edgesAttributesStack.push_back(phelper->edgesAttributes);
-    phelper->edgesAttributes.clear();
-  }
-}
-
-void popAttrListC(char const /*c*/)
-{
-  popAttrList(0,0);
-}
-
-void popAttrList(char const* /*first*/, char const* /*last*/)
-{
-//   kDebug() << "Poping attributes";
-  if (phelper) 
-  {
-    phelper->graphAttributes = phelper->graphAttributesStack.back();
-    phelper->graphAttributesStack.pop_back();
-    phelper->nodesAttributes = phelper->nodesAttributesStack.back();
-    phelper->nodesAttributesStack.pop_back();
-    phelper->edgesAttributes = phelper->edgesAttributesStack.back();
-    phelper->edgesAttributesStack.pop_back();
-  }
-//   kDebug() << "Poped";
-}
-
-void createnode(char const* first, char const* last)
-{
-//   kDebug() << (void*)first << (void*)last << QString::fromStdString(std::string(first,last));
-  if (phelper!=0 && first!=0 && last != 0) 
-  {
-    std::string id(first,last);
-    if (id.size()>0 && id[0] == '"') id = id.substr(1);
-    if (id.size()>0 && id[id.size()-1] == '"') id = id.substr(0,id.size()-1);
-    phelper->createnode(id);
-  }
-}
-
-void createsubgraph(char const /*c*/)
-{
-  if (phelper) 
-  {
-    phelper->createsubgraph();
-  }
-}
-
-void setgraphattributes(char const* /*first*/, char const* /*last*/)
-{
-//   kDebug() << "setgraphattributes with z = " << phelper->z;
-  if (phelper) 
-  {
-    if (phelper->z == 1) // main graph
+    if (m_pos >= m_text.size())
+      return End;
+    const char c = m_text[m_pos];
+    if (c == '-' && (at(m_pos + 1) == '>' || at(m_pos + 1) == '-'))
     {
-      phelper->setgraphattributes();
+      m_pos += 2;
+      return EdgeOp;
     }
+    if (isDigit(c) || ((c == '-' || c == '.') && (isDigit(at(m_pos + 1)) || (c == '-' && at(m_pos + 1) == '.' && isDigit(at(m_pos + 2))))))
+    {
+      if (c == '-')
+        ++m_pos;
+      while (isDigit(at(m_pos)))
+        ++m_pos;
+      if (at(m_pos) == '.')
+      {
+        ++m_pos;
+        while (isDigit(at(m_pos)))
+          ++m_pos;
+      }
+      return Numeral;
+    }
+    if (isNameChar(c))
+    {
+      while (m_pos < m_text.size() && isNameChar(m_text[m_pos]))
+        ++m_pos;
+      return Name;
+    }
+    if (c == '"')
+    {
+      for (size_t pos = m_pos + 1; pos < m_text.size(); ++pos)
+      {
+        if (m_text[pos] == '\\' && at(pos + 1) == '"')
+          ++pos;
+        else if (m_text[pos] == '"')
+        {
+          m_pos = pos + 1;
+          return Quoted;
+        }
+      }
+      ++m_pos;
+      return Unknown;
+    }
+    if (c == '<')
+    {
+      int depth = 0;
+      for (size_t pos = m_pos; pos < m_text.size(); ++pos)
+      {
+        if (m_text[pos] == '<')
+          ++depth;
+        else if (m_text[pos] == '>' && --depth == 0)
+        {
+          m_pos = pos + 1;
+          return Html;
+        }
+      }
+      ++m_pos;
+      return Unknown;
+    }
+    ++m_pos;
+    return std::string_view("{}[]=,;:").find(c) != std::string_view::npos ? Character : Unknown;
+  }
+
+  std::string_view m_text;
+  size_t m_pos = 0;
+  Token m_token;
+};
+
+/*
+ * The grammar of the DOT language, as far as Graphviz uses it for its
+ * output. Not read: an edge that starts or ends at a subgraph, and strings
+ * joined with "+". Graphviz writes neither.
+ *
+ * Each function reads one construct and tells the helper what it found.
+ * It returns false when the text is not what it expects.
+ */
+class DotParser
+{
+public:
+  DotParser(std::string_view text, DotGraphParsingHelper& helper) : m_scanner(text), m_helper(helper) {}
+
+  // [strict] (graph | digraph) [ID] { statements }
+  bool graph()
+  {
+    if (token().isKeyword("strict"))
+    {
+      m_scanner.take();
+      m_helper.graph->strict(true);
+    }
+    if (token().isKeyword("graph"))
+      m_helper.graph->directed(false);
+    else if (token().isKeyword("digraph"))
+      m_helper.graph->directed(true);
+    else
+      return false;
+    m_scanner.take();
+    if (token().isId())
+      m_helper.graph->setId(QString::fromStdString(std::string(m_scanner.take().text)));
+    if (!character('{') || !statements() || !character('}'))
+      return false;
+    m_helper.finalactions();
+    return token().kind == DotScanner::End;
+  }
+
+private:
+  const DotScanner::Token& token() const
+  {
+    return m_scanner.token();
+  }
+
+  bool character(char c)
+  {
+    if (!token().is(c))
+      return false;
+    m_scanner.take();
+    return true;
+  }
+
+  bool atSubgraph() const
+  {
+    return token().is('{') || token().isKeyword("subgraph");
+  }
+
+  // Statements up to the closing brace, each optionally followed by ";"
+  bool statements()
+  {
+    for (;;)
+    {
+      while (character(';'))
+        ;
+      if (token().is('}'))
+        return true;
+      if (!statement())
+        return false;
+    }
+  }
+
+  bool statement()
+  {
+    if (atSubgraph())
+      return subgraph() && token().kind != DotScanner::EdgeOp;
+
+    for (const char *keyword : { "graph", "node", "edge" })
+      if (token().isKeyword(keyword))
+      {
+        m_scanner.take();
+        return defaults(keyword);
+      }
+
+    if (!token().isId())
+      return false;
+    const std::string id = unquoted(m_scanner.take().text);
+    if (character('='))
+    {
+      // ID = ID sets an attribute of the graph or subgraph
+      if (!token().isId())
+        return false;
+      m_helper.attributes[id] = unquoted(m_scanner.take().text);
+      setGraphAttributes();
+      return true;
+    }
+    if (!port())
+      return false;
+    return token().kind == DotScanner::EdgeOp ? edge(id) : node(id);
+  }
+
+  // (graph | node | edge) [ attributes ]
+  bool defaults(const std::string& of)
+  {
+    if (!token().is('[') || !attributeLists())
+      return false;
+    if (of == "graph")
+      setGraphAttributes();
     else
     {
-      phelper->setsubgraphattributes();
+      m_helper.attributed = of;
+      m_helper.setattributedlist();
     }
+    return true;
   }
-}
 
-void setnodeattributes(char const* /*first*/, char const* /*last*/)
-{
-//   kDebug() << "setnodeattributes with z = " << phelper->z;
-  if (phelper) 
+  // The attributes read belong to the graph, or to the subgraph being read
+  void setGraphAttributes()
   {
-    phelper->setnodeattributes();
+    m_helper.attributed = "graph";
+    m_helper.setattributedlist();
+    if (m_helper.z == 1)
+      m_helper.setgraphattributes();
+    else
+      m_helper.setsubgraphattributes();
   }
-}
 
-void setattributedlist(char const* /*first*/, char const* /*last*/)
-{
-  if (phelper) 
+  // ID [port] [ attributes ]
+  bool node(const std::string& id)
   {
-    phelper->setattributedlist();
+    m_helper.createnode(id);
+    if (!attributeLists())
+      return false;
+    m_helper.attributed = "node";
+    // The node gets the attributes written for it, not the defaults
+    pushAttributes();
+    m_helper.setattributedlist();
+    m_helper.setnodeattributes();
+    popAttributes();
+    return true;
   }
-}
 
-void checkedgeop(char const* first, char const* last)
-{
-  std::string str(first,last);
-  if (phelper) 
+  // ID [port] (edgeop ID [port])+ [ attributes ]
+  bool edge(const std::string& from)
   {
-    if ( ( (phelper->graph->directed()) && (str == "->") ) || 
-      ( (!phelper->graph->directed()) && (str == "--") ) )
-      return;
-    
-    ///kError() << "Error !! uncoherent relation : directed = '" << phelper->graph->directed() << "' and op = '" << QString::fromStdString(str) << "'" << endl;
+    m_helper.edgebound(from);
+    while (token().kind == DotScanner::EdgeOp)
+    {
+      m_scanner.take();
+      if (!token().isId())
+        return false;
+      m_helper.edgebound(unquoted(m_scanner.take().text));
+      if (!port())
+        return false;
+    }
+    if (!attributeLists())
+      return false;
+    m_helper.attributed = "edge";
+    pushAttributes();
+    m_helper.setattributedlist();
+    m_helper.createedges();
+    popAttributes();
+    return true;
   }
-}
 
-void edgebound(char const* first, char const* last)
-{
-//   kDebug() << "edgebound: " << QString::fromStdString(std::string(first,last));
-  if (phelper) 
+  // [: ID [: ID]]
+  // Where on a node an edge ends is in the edge's drawing operations already.
+  bool port()
   {
-    std::string id(first,last);
-    if (id.size()>0 && id[0] == '"') id = id.substr(1);
-    if (id.size()>0 && id[id.size()-1] == '"') id = id.substr(0,id.size()-1);
-    phelper->edgebound(id);
+    for (int i = 0; i < 2 && character(':'); ++i)
+    {
+      if (!token().isId())
+        return false;
+      m_scanner.take();
+    }
+    return true;
   }
-}
 
-void createedges(char const* /*first*/, char const* /*last*/)
-{
-  if (phelper) 
+  // ([ ID [= ID] ... ])*, the attributes separated by "," or ";" or nothing
+  bool attributeLists()
   {
-    phelper->createedges();
+    while (character('['))
+    {
+      while (!character(']'))
+      {
+        if (!token().isId())
+          return false;
+        const std::string name = unquoted(m_scanner.take().text);
+        std::string value;
+        if (character('='))
+        {
+          if (!token().isId())
+            return false;
+          value = unquoted(m_scanner.take().text);
+        }
+        m_helper.attributes[name] = value;
+        if (!character(','))
+          character(';');
+      }
+    }
+    return true;
   }
-}
 
-void finalactions(char const* /*first*/, char const* /*last*/)
-{
-  if (phelper) 
+  // [subgraph [ID]] { statements }, or subgraph ID for one read before
+  bool subgraph()
   {
-    phelper->finalactions();
+    m_helper.subgraphid.clear();
+    if (token().isKeyword("subgraph"))
+    {
+      m_scanner.take();
+      if (token().isId())
+        m_helper.subgraphid = unquoted(m_scanner.take().text);
+      if (!token().is('{'))
+      {
+        m_helper.subgraphid.clear();
+        return true;
+      }
+    }
+    if (!character('{'))
+      return false;
+    m_helper.createsubgraph();
+    if (++m_helper.z > m_helper.maxZ)
+      m_helper.maxZ = m_helper.z;
+    pushAttributes();
+    if (!statements() || !character('}'))
+      return false;
+    --m_helper.z;
+    m_helper.gs = 0;
+    popAttributes();
+    return true;
   }
+
+  void pushAttributes()
+  {
+    m_helper.graphAttributesStack.push_back(m_helper.graphAttributes);
+    m_helper.graphAttributes.clear();
+    m_helper.nodesAttributesStack.push_back(m_helper.nodesAttributes);
+    m_helper.nodesAttributes.clear();
+    m_helper.edgesAttributesStack.push_back(m_helper.edgesAttributes);
+    m_helper.edgesAttributes.clear();
+  }
+
+  void popAttributes()
+  {
+    m_helper.graphAttributes = m_helper.graphAttributesStack.back();
+    m_helper.graphAttributesStack.pop_back();
+    m_helper.nodesAttributes = m_helper.nodesAttributesStack.back();
+    m_helper.nodesAttributesStack.pop_back();
+    m_helper.edgesAttributes = m_helper.edgesAttributesStack.back();
+    m_helper.edgesAttributesStack.pop_back();
+  }
+
+  DotScanner m_scanner;
+  DotGraphParsingHelper& m_helper;
+};
+
+/*
+ * Reads numbers and the drawing operations of xdot from a text. Each
+ * function tries to read at the current position. On success it moves
+ * behind what it read and returns true; on failure it stays where it was.
+ */
+class ValueScanner
+{
+public:
+  explicit ValueScanner(std::string_view text) : m_text(text) {}
+
+  bool atEnd() const
+  {
+    return m_pos >= m_text.size();
+  }
+
+  bool character(char c)
+  {
+    if (atEnd() || m_text[m_pos] != c)
+      return false;
+    ++m_pos;
+    return true;
+  }
+
+  // The operation letter, if it is one of those given
+  bool oneOf(std::string_view letters, char& letter)
+  {
+    if (atEnd() || letters.find(m_text[m_pos]) == std::string_view::npos)
+      return false;
+    letter = m_text[m_pos++];
+    return true;
+  }
+
+  void skipSpaces()
+  {
+    while (!atEnd() && isSpace(m_text[m_pos]))
+      ++m_pos;
+  }
+
+  // At least one white space character
+  bool spaces()
+  {
+    const size_t begin = m_pos;
+    skipSpaces();
+    return m_pos > begin;
+  }
+
+  // White space, in which a line may be continued with a backslash
+  bool spacesOrContinuations()
+  {
+    const size_t begin = m_pos;
+    for (;;)
+    {
+      if (m_pos + 1 < m_text.size() && m_text[m_pos] == '\\' && (m_text[m_pos + 1] == '\r' || m_text[m_pos + 1] == '\n'))
+      {
+        m_pos += m_text.compare(m_pos + 1, 2, "\r\n") == 0 ? 3 : 2;
+      }
+      else if (!atEnd() && isSpace(m_text[m_pos]))
+        ++m_pos;
+      else
+        break;
+    }
+    return m_pos > begin;
+  }
+
+  // [+-] digit+, within the range of int
+  bool integer(int& value)
+  {
+    size_t pos = m_pos;
+    const bool negative = pos < m_text.size() && m_text[pos] == '-';
+    if (pos < m_text.size() && (m_text[pos] == '-' || m_text[pos] == '+'))
+      ++pos;
+    const size_t digits = pos;
+    long long number = 0;
+    for (; pos < m_text.size() && isDigit(m_text[pos]); ++pos)
+    {
+      number = number * 10 + (m_text[pos] - '0');
+      if (number > 1LL + std::numeric_limits<int>::max())
+        return false;
+    }
+    if (pos == digits || (!negative && number > std::numeric_limits<int>::max()))
+      return false;
+    value = static_cast<int>(negative ? -number : number);
+    m_pos = pos;
+    return true;
+  }
+
+  // A coordinate or size. Graphviz writes them with decimals; the drawing
+  // code works with whole numbers, so the decimals are dropped.
+  bool wholePart(int& value)
+  {
+    if (!integer(value))
+      return false;
+    const size_t before = m_pos;
+    int decimals;
+    if (!((character('.') || character(',')) && integer(decimals)))
+      m_pos = before;
+    return true;
+  }
+
+  // n -text: a text of n bytes
+  bool counted(QString& text)
+  {
+    const size_t begin = m_pos;
+    int count;
+    if (integer(count) && spaces() && character('-') && count >= 0 && m_text.size() - m_pos >= static_cast<size_t>(count))
+    {
+      text = QString::fromUtf8(m_text.data() + m_pos, count);
+      m_pos += count;
+      return true;
+    }
+    m_pos = begin;
+    return false;
+  }
+
+  // [+-] (digit+ [. digit*] | . digit+) [(e | E) [+-] digit+]
+  bool real(double& value)
+  {
+    size_t pos = m_pos;
+    const bool negative = pos < m_text.size() && m_text[pos] == '-';
+    if (pos < m_text.size() && (m_text[pos] == '-' || m_text[pos] == '+'))
+      ++pos;
+    const size_t begin = pos;
+    // The power of ten of the first digit that is not zero, to tell a
+    // number that is too large from one that is too small
+    int magnitude = 0;
+    bool significant = false;
+    while (pos < m_text.size() && isDigit(m_text[pos]))
+    {
+      significant = significant || m_text[pos] != '0';
+      if (significant)
+        ++magnitude;
+      ++pos;
+    }
+    size_t digits = pos - begin;
+    if (pos < m_text.size() && m_text[pos] == '.')
+    {
+      const size_t dot = pos++;
+      while (pos < m_text.size() && isDigit(m_text[pos]))
+      {
+        significant = significant || m_text[pos] != '0';
+        if (!significant)
+          --magnitude;
+        ++pos;
+      }
+      digits += pos - dot - 1;
+    }
+    if (digits == 0)
+      return false;
+    if (pos < m_text.size() && (m_text[pos] == 'e' || m_text[pos] == 'E'))
+    {
+      ++pos;
+      const bool negativeExponent = pos < m_text.size() && m_text[pos] == '-';
+      if (pos < m_text.size() && (m_text[pos] == '-' || m_text[pos] == '+'))
+        ++pos;
+      const size_t exponentBegin = pos;
+      int exponent = 0;
+      for (; pos < m_text.size() && isDigit(m_text[pos]); ++pos)
+        if (exponent < 100000)
+          exponent = exponent * 10 + (m_text[pos] - '0');
+      if (pos == exponentBegin)
+        return false;
+      magnitude += negativeExponent ? -exponent : exponent;
+    }
+    // Unlike strtod, this does not depend on the locale. It refuses a
+    // number that a double cannot hold.
+    bool ok = false;
+    double number = QByteArrayView(m_text.data() + begin, pos - begin).toDouble(&ok);
+    if (!ok)
+      number = significant && magnitude > 0 ? std::numeric_limits<double>::infinity() : 0;
+    value = negative ? -number : number;
+    m_pos = pos;
+    return true;
+  }
+
+  // Two hexadecimal digits
+  bool hexByte(int& value)
+  {
+    if (m_pos + 2 > m_text.size())
+      return false;
+    int number = 0;
+    for (size_t pos = m_pos; pos < m_pos + 2; ++pos)
+    {
+      const char c = m_text[pos];
+      if (!std::isxdigit(static_cast<unsigned char>(c)))
+        return false;
+      number = number * 16 + (isDigit(c) ? c - '0' : std::tolower(static_cast<unsigned char>(c)) - 'a' + 10);
+    }
+    value = number;
+    m_pos += 2;
+    return true;
+  }
+
+  /*
+   * One drawing operation with the white space that ends it. The format is
+   * described at https://graphviz.org/docs/outputs/canon/#xdot
+   *
+   *   E e  x y w h              ellipse, filled or not
+   *   P p L B b  n x1 y1 ...    polygon, polyline, B-spline of n points
+   *   T  x y j w n -text        text
+   *   C c S  n -text            fill color, pen color, style
+   *   F  s n -text              font size and name
+   *   t  f                      font characteristics
+   *
+   * Not read: I, an image.
+   */
+  bool operation(DotRenderOp& op)
+  {
+    const size_t begin = m_pos;
+    op = DotRenderOp();
+    char letter;
+    bool read = false;
+    if (oneOf("Ee", letter))
+      read = spaces() && numbers(op, 4);
+    else if (oneOf("PpLBb", letter))
+    {
+      int count;
+      read = spaces() && integer(count) && spaces() && count >= 0;
+      if (read)
+        op.integers.push_back(count);
+      for (int i = 0; read && i < 2 * count; ++i)
+      {
+        int number = 0;
+        read = wholePart(number) && spacesOrContinuations();
+        op.integers.push_back(number);
+      }
+    }
+    else if (oneOf("T", letter))
+      read = spaces() && numbers(op, 4) && counted(op.str) && spaces();
+    else if (oneOf("CcS", letter))
+      read = spaces() && counted(op.str) && spaces();
+    else if (oneOf("F", letter))
+      read = spaces() && numbers(op, 1) && counted(op.str) && spaces();
+    else if (oneOf("t", letter))
+      read = spaces() && numbers(op, 1);
+    if (!read)
+    {
+      m_pos = begin;
+      return false;
+    }
+    op.renderop = QChar(letter);
+    return true;
+  }
+
+private:
+  // count numbers, each followed by white space
+  bool numbers(DotRenderOp& op, int count)
+  {
+    for (int i = 0; i < count; ++i)
+    {
+      int number;
+      if (!wholePart(number) || !spaces())
+        return false;
+      op.integers.push_back(number);
+    }
+    return true;
+  }
+
+  std::string_view m_text;
+  size_t m_pos = 0;
+};
+
 }
 
-bool parse_point(char const* str, QPoint& p)
+bool parse(const std::string& str)
 {
-  int x,y;
-  bool res;
-  res = parse(str,
-              (
-                int_p[assign_a(x)] >> ',' >> int_p[assign_a(y)]
-              )
-              ,
-              +space_p).full;
-  if (!res) return false;
-  p = QPoint(x,y);
+  if (!phelper)
+    return false;
+  return DotParser(str, *phelper).graph();
+}
+
+bool dotSourceIsUndirected(const std::string& str)
+{
+  DotScanner scanner(str);
+  if (scanner.token().isKeyword("strict"))
+    scanner.take();
+  return scanner.token().isKeyword("graph");
+}
+
+bool parse_reals(char const* str, std::vector<double>& v)
+{
+  ValueScanner scanner(str);
+  double value;
+  scanner.skipSpaces();
+  if (!scanner.real(value))
+    return false;
+  v.push_back(value);
+  for (;;)
+  {
+    ValueScanner ahead = scanner;
+    ahead.skipSpaces();
+    if (!ahead.character(','))
+      break;
+    ahead.skipSpaces();
+    if (!ahead.real(value))
+      break;
+    v.push_back(value);
+    scanner = ahead;
+  }
+  return scanner.atEnd();
+}
+
+bool parse_renderop(const std::string& str, DotRenderOpVec& arenderopvec)
+{
+  if (str.empty())
+    return false;
+  ValueScanner scanner(str);
+  DotRenderOp op;
+  bool any = false;
+  while (scanner.operation(op))
+  {
+    arenderopvec.push_back(op);
+    any = true;
+  }
+  if (!any || !scanner.atEnd())
+  {
+    qCritical() << "Drawing operations not understood:" << QString::fromStdString(str);
+    return false;
+  }
   return true;
 }
 
 bool parse_numeric_color(char const* str, QColor& c)
 {
-  if (str==0) return false;
-  int r,g,b,a;
-  bool res;
-  uint_parser<unsigned, 16, 2, 2> hex2digits_p;
-  res = parse(str,
-              (
-                ch_p('#') >> 
-                hex2digits_p[assign_a(r)] >>  
-                hex2digits_p[assign_a(g)] >> 
-                hex2digits_p[assign_a(b)] >> 
-                !hex2digits_p[assign_a(a)]
-              )
-              ,
-              +space_p).full;
-  if (res)
+  if (str == 0)
+    return false;
   {
-    c.setRgb(r,g,b);
-    return true;
+    ValueScanner scanner(str);
+    int r, g, b, a = 255;
+    // white space may stand before each part, not after the last
+    const auto part = [&scanner](int& value)
+    {
+      ValueScanner ahead = scanner;
+      ahead.skipSpaces();
+      if (!ahead.hexByte(value))
+        return false;
+      scanner = ahead;
+      return true;
+    };
+    scanner.skipSpaces();
+    if (scanner.character('#') && part(r) && part(g) && part(b) && (part(a) || true) && scanner.atEnd())
+    {
+      c.setRgb(r, g, b, a);
+      return true;
+    }
   }
-  
-  double h,s,v;
-  res = parse(str,
-              (
-                real_p[assign_a(h)] >> !ch_p(',') >> real_p[assign_a(s)] >> !ch_p(',') >> real_p[assign_a(v)]
-              )
-              ,
-              +space_p).full;
-  if (res)
+  ValueScanner scanner(str);
+  double hsv[3];
+  for (int i = 0; i < 3; ++i)
   {
-    c.setHsv(int(255*h),int(255*s),int(255*v));
-    return true;
+    scanner.skipSpaces();
+    if (i > 0 && scanner.character(','))
+      scanner.skipSpaces();
+    if (!scanner.real(hsv[i]))
+      return false;
   }
-  return false;
-}
-
-bool parse_real(char const* str, double& d)
-{
-  return parse(str,
-               (
-                 real_p[assign_a(d)]
-               )
-               ,
-               +space_p).full;
-}
-
-bool parse_integers(char const* str, std::vector<int>& v)
-{
-  return parse(str,
-               (
-                 int_p[push_back_a(v)] >> *(',' >> int_p[push_back_a(v)])
-               )
-               ,
-               +space_p).full;
-}
-
-bool parse_reals(char const* str, std::vector<double>& v)
-{
-  return parse(str,
-               (
-                 real_p[push_back_a(v)] >> *(',' >> real_p[push_back_a(v)])
-               )
-               ,
-               +space_p).full;
-}
-
-bool parse_spline(char const* str, QVector< QPair< float, float > >& points)
-{
-//   kDebug() << "Parsing spline..." << QString::fromStdString(str);
-  char e = 'n', s = 'n';
-  int sx,sy,ex,ey;
-  QPair< float, float > p;
-  bool res;
-  res = parse(str,
-              (
-                !(ch_p('e')[assign_a(e)] >> ',' >> int_p[assign_a(ex)] >> ',' >> int_p[assign_a(ey)]) 
-                >> !(ch_p('s')[assign_a(s)] >> ',' >> int_p[assign_a(sx)] >> ',' >> int_p[assign_a(sy)])
-                >> ((int_p[assign_a(p.first)] >> ',' >> int_p[assign_a(p.second)]))[push_back_a(points,p)] 
-                >> +(
-                      (int_p[assign_a(p.first)] >> ',' >> int_p[assign_a(p.second)])[push_back_a(points,p)] >> 
-                      (int_p[assign_a(p.first)] >> ',' >> int_p[assign_a(p.second)])[push_back_a(points,p)] >> 
-                      (int_p[assign_a(p.first)] >> ',' >> int_p[assign_a(p.second)])[push_back_a(points,p)]
-                    )
-              )
-              ,
-              +space_p).full;
-  if (!res) return false;
-  if (s == 's')
-  {
-//     kDebug() << "inserting the s point";
-    points.insert(points.begin(), qMakePair(float(sx),float(sy)));
-  }
-  if (e == 'e')
-  {
-//     points.insert(points.begin(), qMakePair(float(ex),float(ey)));
-  }
+  if (!scanner.atEnd())
+    return false;
+  // each between 0 and 1
+  for (double part : hsv)
+    if (!(part >= 0 && part <= 1))
+      return false;
+  c.setHsvF(hsv[0], hsv[1], hsv[2]);
   return true;
 }
-
-DotRenderOp renderop ;
-
-DotRenderOpVec* renderopvec = 0;
-
-void init_op()
-{
-  renderop = DotRenderOp();
-}
-
-void valid_op(char const* first, char const* last)
-{
-  std::string s(first, last);
-  renderop.renderop = QString::fromUtf8(therenderop.c_str());
-  renderop.str = QString::fromUtf8(thestr.c_str());
-
-//   kDebug() << "Validating render operation '"<<QString::fromStdString(s)<<"': '"<<renderop.renderop<<"/"<<renderop.str<<"'";
-  renderopvec->push_back(renderop);
-  renderop.renderop = "";
-  renderop.integers = QList<int>();
-  renderop.str = "";
-}
-
-/*
-The value of these attributes consists of the concatenation of some(multi - )set of the following 13 rendering or attribute operations. (The number is parentheses gives the xdot version when the operation was added to the format.If no version number is given, the operation was in the original specification.)
-E x0 y0 w h 	Filled ellipse((x - x0) / w)2 + ((y - y0) / h)2 = 1
-e x0 y0 w h 	Unfilled ellipse((x - x0) / w)2 + ((y - y0) / h)2 = 1
-P n x1 y1 ... xn yn 	Filled polygon using the given n points
-p n x1 y1 ... xn yn 	Unfilled polygon using the given n points
-L n x1 y1 ... xn yn 	Polyline using the given n points
-B n x1 y1 ... xn yn 	B - spline using the given n control points
-b n x1 y1 ... xn yn 	Filled B - spline using the given n control points(1.1)
-T x y j w n - b1b2...bn 	Text drawn using the baseline point(x, y).The text consists of the n bytes following '-'.The text should be left - aligned(centered, right - aligned) on the point if j is - 1 (0, 1), respectively.The value w gives the width of the text as computed by the library.
-t f 	Set font characteristics.The integer f is the OR of BOLD = 1, ITALIC = 2, UNDERLINE = 4, SUPERSCRIPT = 8, SUBSCRIPT = 16, (1.5) STRIKE - THROUGH = 32 (1.6), and OVERLINE = 64 (1.7).
-C n - b1b2...bn 	Set fill color.The color value consists of the n bytes following '-'. (1.1)
-c n - b1b2...bn 	Set pen color.The color value consists of the n bytes following '-'. (1.1)
-F s n - b1b2...bn 	Set font.The font size is s points.The font name consists of the n bytes following '-'. (1.1)
-S n - b1b2...bn 	Set style attribute.The style value consists of the n bytes following '-'.The syntax of the value is the same as specified for a styleItem in style. (1.1)
-I x y w h n - b1b2...bn 	Externally - specified image drawn in the box with lower left corner(x, y) and upper right corner(x + w, y + h).The name of the image consists of the n bytes following '-'.This is usually a bitmap image.Note that the image size, even when converted from pixels to points, might be different from the required size(w, h).It is assumed the renderer will perform the necessary scaling. (1.2)
-*/
-bool parse_renderop(const std::string& str, DotRenderOpVec& arenderopvec)
-{
-//   kDebug() << QString::fromUtf8(str.c_str()) << str.size();
-  if (str.empty())
-  {
-    return false;
-  }
-  init_op();
-  renderopvec = &arenderopvec;
-  bool res;
-  int c;
-  res = parse(str.c_str(),
-              (
-                +(
-                   (
-                     (ch_p('E')|ch_p('e'))[assign_a(therenderop)] >> +space_p >>
-                     repeat_p(4)[int_p[push_back_a(renderop.integers)] >> !((ch_p(',')|ch_p('.')) >> int_p) >> +space_p]
-                   )[&valid_op] 
-                   | (
-                       (ch_p('P')|ch_p('p')|ch_p('L')|ch_p('B')|ch_p('b'))[assign_a(therenderop)] >> +space_p >>
-                       int_p[assign_a(c)][push_back_a(renderop.integers)] >> +space_p >>
-                       repeat_p(boost::ref(c))[
-                                                int_p[push_back_a(renderop.integers)] >> !((ch_p(',')|ch_p('.')) >> int_p) >> +(ch_p('\\') >> eol_p | space_p) >>
-                                                int_p[push_back_a(renderop.integers)] >> !((ch_p(',')|ch_p('.')) >> int_p) >> +(ch_p('\\') >> eol_p | space_p)
-                                              ] 
-                     )[&valid_op]
-  // "T 1537 228 0 40 9 -#1 (== 0) T 1537 217 0 90 19 -MAIN:./main/main.pl "
-                   | (
-                       ch_p('T')[assign_a(therenderop)] >> +space_p >>
-                       repeat_p(4)[int_p[push_back_a(renderop.integers)] >> !((ch_p(',')|ch_p('.')) >> int_p) >> +space_p] >>
-                       int_p[assign_a(c)] >> +space_p >> '-' >>
-                       (repeat_p(boost::ref(c))[anychar_p])[assign_a(thestr)] >> +space_p
-                     )[&valid_op]
-  // c 9 -#000000ff 
-                     | (
-                       (ch_p('C')|ch_p('c')|ch_p('S'))[assign_a(therenderop)] >> +space_p >>
-                       int_p[assign_a(c)] >> +space_p >> '-' >>
-                       (repeat_p(boost::ref(c))[anychar_p])[assign_a(thestr)] >> +space_p
-                     )[&valid_op] 
-  // F 14,000000 11 -Times-Roman 
-                    | (
-                       ch_p('F')[assign_a(therenderop)] >> +space_p >>
-                       int_p[push_back_a(renderop.integers)] >> !((ch_p(',')|ch_p('.')) >> int_p) >> +space_p >>
-                       int_p[assign_a(c)] >> +space_p >> '-' >>
-                       (repeat_p(boost::ref(c))[anychar_p])[assign_a(thestr)] >> +space_p
-                     )[&valid_op]
-                 )
-                 ) >> !end_p
-             ).full;
-  if (res ==false)
-  {
-    qCritical() << "ERROR: parse_renderop failed on "<< QString::fromStdString(str);
-    qCritical() << "       Last renderop string is "<<QString::fromStdString(str.c_str());
-  }
-//   delete renderop; renderop = 0;
-  return res;
-}
-
-bool parse(const std::string& str)
-{
-  DotGrammar g;
-  return boost::spirit::classic::parse(str.c_str(), g >> end_p, (+boost::spirit::classic::space_p|boost::spirit::classic::comment_p("/*", "*/"))).full;
-}
-

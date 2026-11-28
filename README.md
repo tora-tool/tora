@@ -28,10 +28,10 @@ use is not affected.
 |---|---|---|
 | GUI toolkit | Qt 5 (Qt 4 remnants) | Qt 6 only, no Core5Compat |
 | Language and build | C++11, CMake 2.8 style with its own find modules | C++20, CMake 3.25+ with imported targets, Ninja |
-| Libraries | bundled QScintilla, ANTLR 3 runtime, Loki, dtl | system QScintilla, ANTLR 4 runtime and Boost; Loki and dtl removed |
+| Libraries | bundled QScintilla, ANTLR 3 runtime, Loki, dtl | system QScintilla and ANTLR 4 runtime; Loki, dtl and Boost removed |
 | SQL lexers and parser | ANTLR 3 grammars | ANTLR 4. The editor lexers are ported grammars; the statement parser uses the PL/SQL grammar of [antlr/grammars-v4](https://github.com/antlr/grammars-v4), vendored unmodified in `extlibs/plsql-grammar` |
 | Icons | 16 pixel bitmaps | one scalable set made from [Lucide](https://lucide.dev), which follows light and dark color schemes |
-| Tests | none run by the build | `ctest` runs token, parse tree, query graph and outline comparisons |
+| Tests | none run by the build | `ctest` runs token, parse tree, query graph, outline, diff and Graphviz output comparisons |
 
 Changes you see when using it:
 
@@ -69,7 +69,7 @@ Fedora 46 (Qt 6.12, CMake 4.4).
 ```sh
 sudo dnf install git gcc-c++ cmake ninja-build \
     qt6-qtbase-devel qt6-qtsvg qt6-qttools-devel qscintilla-qt6-devel \
-    boost-devel antlr4 antlr4-cpp-runtime-devel graphviz
+    antlr4 antlr4-cpp-runtime-devel graphviz
 ```
 
 `graphviz` is needed at run time only, by the QueryModel panel.
@@ -115,7 +115,7 @@ cmake --install build --prefix ~/.local/tora
 ## Building on Windows
 
 `.github/workflows/build.yml` is the reference: it builds with Visual Studio
-2022, Qt from the Qt installer, the ANTLR runtime and Boost from vcpkg,
+2022, Qt from the Qt installer, the ANTLR runtime from vcpkg,
 QScintilla from its source and the SDK of an Oracle Instant Client, runs the
 tests, and packages the program with the Qt libraries it needs. The same
 workflow builds and tests on Fedora.
@@ -152,8 +152,6 @@ Known gaps:
 - Code that is not built yet (the extended MySQL screens, some menus of the
   old browser) still has Qt 5 era signal connections and will need the same
   work as the rest when it is brought back.
-- Boost is still needed for one thing: the graph widget of the QueryModel
-  panel reads Graphviz output with a Boost.Spirit grammar.
 - Three deprecation warnings remain (`QSqlField::typeID` in the MySQL and
   PostgreSQL providers).
 

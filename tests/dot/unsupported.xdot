@@ -1,0 +1,4 @@
+/* An edge to a subgraph: Graphviz does not write these, and they are not read */
+digraph {
+  a -> { b c }
+}

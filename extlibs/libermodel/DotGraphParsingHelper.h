@@ -50,8 +50,6 @@ struct DotGraphParsingHelper
   void finalactions();
   void setgraphelementattributes(GraphElement* ge, const AttributesMap& attributes);
 
-  std::string attrid;
-  std::string valid;
   std::string attributed;
   std::string subgraphid;
   

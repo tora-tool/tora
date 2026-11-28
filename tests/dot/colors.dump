@@ -1,0 +1,30 @@
+'#000000' #ff000000
+'#ffffff' #ffffffff
+'#FF8000' #ffff8000
+'#00ff0080' #8000ff00
+'#fffffe00' #00fffffe
+'#fff' NOT PARSED
+'#ffffff8' NOT PARSED
+'#ffffff800' NOT PARSED
+'#gg0000' NOT PARSED
+' #ff0000' #ffff0000
+'#ff0000 ' NOT PARSED
+'#ff 00 00' #ffff0000
+'0.650 0.200 1.000' #ffccd1ff
+'0.5,0.5,0.5' #ff408080
+'0.5, 0.5, 0.5' #ff408080
+'.1 .2 .3' #ff4d463d
+'0 0 0' #ff000000
+'1 1 1' #ffff0000
+'0 1 1' #ffff0000
+'0.333 1 0.5' #ff008000
+'1.5 0 0' NOT PARSED
+'-0.5 0.5 0.5' NOT PARSED
+'1e-1,2e-1 3E-1' #ff4d463d
+'.5.5.5' #ff408080
+'0.5 0.5' NOT PARSED
+'0.5 0.5 0.5 0.5' NOT PARSED
+'0.5,,0.5,0.5' NOT PARSED
+'red' NOT PARSED
+'/blues5/3' NOT PARSED
+'' NOT PARSED

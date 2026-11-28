@@ -17,7 +17,8 @@
 */
 
 /*
- * GraphViz dot Graph parsing grammar implemented with boost Spirit
+ * Reads what Graphviz writes: a graph in the DOT language, and the drawing
+ * operations, number lists and colors in its xdot attributes.
  */
 
 #ifndef DOT_GRAMMAR_H
@@ -25,90 +26,42 @@
 
 #include "dotrenderop.h"
 
-#ifdef __clang__
-#pragma GCC diagnostic ignored "-Wunused-local-typedefs"
-#endif
-
-#include <boost/throw_exception.hpp>
-#include <boost/spirit/include/classic_core.hpp>
-#include <boost/spirit/include/classic_distinct.hpp>
-#include <boost/spirit/include/classic_loops.hpp>
-
-#include <QPoint>
 #include <QColor>
-#include <QPair>
-#include <QVector>
 
-#include <map>
-#include <list>
 #include <string>
-#include <sstream>
+#include <vector>
 
+/**
+ * Reads a graph in the DOT language and builds it through the global
+ * DotGraphParsingHelper, which the caller sets up first.
+ * @return true if the whole text was a graph
+ */
 bool parse(const std::string& str);
 
-void gotid(char const* first, char const* last);
-void dump(char const* first, char const* last);
-void strict(char const* first, char const* last);
-void undigraph(char const* first, char const* last);
-void digraph(char const* first, char const* last);
-void graphid(char const* first, char const* last);
-void attrid(char const* first, char const* last);
-void subgraphid(char const* first, char const* last);
-void valid(char const* first, char const* last);
-void addattr(char const* first, char const* last);
-void pushAttrListC(char const c);
-void popAttrListC(char const c);
-void pushAttrList(char const* first, char const* last);
-void popAttrList(char const* first, char const* last);
-void createsubgraph(char const);
-void createnode(char const* first, char const* last);
-void setgraphattributes(char const* first, char const* last);
-void setsubgraphattributes(char const* first, char const* last);
-void setnodeattributes(char const* first, char const* last);
-void setattributedlist(char const* first, char const* last);
-void checkedgeop(char const* first, char const* last);
-void edgebound(char const* first, char const* last);
-void createedges(char const* first, char const* last);
-void incrz(char const);
-void decrz(char const);
-void finalactions(char const* first, char const* last);
+/**
+ * @return true if the text starts as an undirected graph ("graph", after an
+ * optional "strict") and not as a "digraph"
+ */
+bool dotSourceIsUndirected(const std::string& str);
 
-bool parse_point(char const* str, QPoint& p);
-bool parse_real(char const* str, double& d);
-bool parse_integers(char const* str, std::vector<int>& v);
+/**
+ * Reads numbers separated by commas, as in the attribute "bb". The numbers
+ * read are added to v, also when the text as a whole is not such a list.
+ */
 bool parse_reals(char const* str, std::vector<double>& v);
-bool parse_spline(char const* str, QVector< QPair< float, float > >& points);
-void init_op();
-void valid_op(char const* first, char const* last);
+
+/**
+ * Reads the drawing operations of an xdot attribute such as "_draw_". The
+ * operations read are added to arenderopvec, also when a later one is not
+ * understood.
+ * @return true if the whole text was understood
+ */
 bool parse_renderop(const std::string& str, DotRenderOpVec& arenderopvec);
+
+/**
+ * Reads a color given as "#rrggbb", "#rrggbbaa" or as three numbers for hue,
+ * saturation and value.
+ */
 bool parse_numeric_color(char const* str, QColor& c);
 
-struct DotGrammar : public boost::spirit::classic::grammar<DotGrammar>
-{
-  template <typename ScannerT>
-  struct definition
-  {
-    definition(DotGrammar const& self);
-    
-    boost::spirit::classic::rule<ScannerT> graph, ID, tag, stmt_list, stmt, attr_stmt,
-    attr_list, a_list, edge_stmt, edgeop,
-    edgeRHS, node_stmt, node_id,
-    port, subgraph, compass_pt;
-    
-    boost::spirit::classic::rule<ScannerT> const& start() const
-    {
-      return graph;
-    }
-  };
-  
-};
-
-
-
-
-
-
 #endif
-
-
-

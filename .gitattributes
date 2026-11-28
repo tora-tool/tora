@@ -8,3 +8,5 @@ tests/**/*.graph   -text
 tests/**/*.outline -text
 tests/**/*.diff    -text
 tests/**/*.scan    -text
+tests/**/*.xdot    -text
+tests/**/*.dump    -text

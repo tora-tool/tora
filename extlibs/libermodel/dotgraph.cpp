@@ -27,8 +27,6 @@
 #include <iostream>
 #include <stdio.h>
 #include <stdlib.h>
-#include "fdstream.hpp"
-#include <boost/spirit/include/classic_confix.hpp>
 
 #ifdef GV_LIB
 #include <graphviz/gvc.h>
@@ -46,12 +44,7 @@
 #include <QtCore/QUuid>
 #include <QMessageBox>
 
-using namespace boost;
-using namespace boost::spirit::classic;
-
 extern DotGraphParsingHelper* phelper;
-
-const distinct_parser<> keyword_p("0-9a-zA-Z_");
 
 DotGraph::DotGraph() :
   GraphElement(),
@@ -129,13 +122,7 @@ QString DotGraph::chooseLayoutProgramForFile(const QString& str)
   QByteArray fileContent = iFILE.readAll();
   if (fileContent.isEmpty()) return "";
   std::string s =  fileContent.data();
-  std::string cmd = "dot";
-  parse(s.c_str(),
-        (
-          !(keyword_p("strict")) >> (keyword_p("graph")[assign_a(cmd,"neato")])
-        ), (space_p|comment_p("/*", "*/")) );
-
-  return  QString::fromStdString(cmd);// + " -Txdot" ;
+  return dotSourceIsUndirected(s) ? "neato" : "dot";
 }
 
 bool DotGraph::parseDot(const QString& str)

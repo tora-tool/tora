@@ -25,7 +25,7 @@ jobs:
         run: >
           dnf -y install git gcc-c++ cmake ninja-build
           qt6-qtbase-devel qt6-qtsvg qt6-qttools-devel qscintilla-qt6-devel
-          boost-devel antlr4 antlr4-cpp-runtime-devel graphviz
+          antlr4 antlr4-cpp-runtime-devel graphviz
           curl unzip libaio
 
       - uses: actions/checkout@v4
@@ -84,13 +84,13 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: vcpkg-cache
-          key: vcpkg-${{ runner.os }}-antlr4-boost-spirit-1
+          key: vcpkg-${{ runner.os }}-antlr4-1
 
-      - name: ANTLR runtime and Boost
+      - name: ANTLR runtime
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
-          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install antlr4 boost-spirit boost-bind boost-function boost-throw-exception
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install antlr4
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" list antlr4
 
       - name: Save the vcpkg packages
@@ -98,7 +98,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: vcpkg-cache
-          key: vcpkg-${{ runner.os }}-antlr4-boost-spirit-1
+          key: vcpkg-${{ runner.os }}-antlr4-1
 
       # The ANTLR tool needs Java 11 or later
       - uses: actions/setup-java@v4

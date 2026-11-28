@@ -1,0 +1,78 @@
+'c 7 -#000000 e 43 18 27 18 '
+    op c '#000000'
+    op e 43 18 27 18
+'F 14 11 -Times-Roman c 7 -#000000 T 43 12.95 0 21.75 3 -A B '
+    op F 14 'Times-Roman'
+    op c '#000000'
+    op T 43 12 0 21 'A B'
+'S 5 -solid c 7 -#000000 C 7 -#000000 P 3 100.98 21.5 110.98 18 100.98 14.5 '
+    op S 'solid'
+    op c '#000000'
+    op C '#000000'
+    op P 3 100 21 110 18 100 14
+'c 7 -#000000 B 4 70.39 18 79.94 18 90.91 18 101.23 18 '
+    op c '#000000'
+    op B 4 70 18 79 18 90 18 101 18
+'c 9 -#fffffe00 C 7 -#ffffff P 4 0 0 0 131 166.75 131 166.75 0 '
+    op c '#fffffe00'
+    op C '#ffffff'
+    op P 4 0 0 0 131 166 131 166 0
+'C 35 -[0 0 0 0 2 0 7 -#ff0000 1 4 -blue ] p 4 8 46 8 123 78 123 78 46 '
+    op C '[0 0 0 0 2 0 7 -#ff0000 1 4 -blue ]'
+    op p 4 8 46 8 123 78 123 78 46
+'E 1 2 3 4 '
+    op E 1 2 3 4
+'E 1 2 3 4' NOT PARSED
+' E 1 2 3 4 ' NOT PARSED
+'e 1.5 2,5 -3.25 +4 '
+    op e 1 2 -3 4
+'e 1. 2 3 4 ' NOT PARSED
+'e .5 2 3 4 ' NOT PARSED
+'e -0.5 2 3 4 '
+    op e 0 2 3 4
+'e 99999999999 2 3 4 ' NOT PARSED
+'e 2147483647 -2147483648 3 4 '
+    op e 2147483647 -2147483648 3 4
+'e 2147483648 2 3 4 ' NOT PARSED
+'L 2 1 2 3 4 '
+    op L 2 1 2 3 4
+'L 2 1 2 3 ' NOT PARSED
+'L 0 '
+    op L 0
+'L -1 ' NOT PARSED
+'b 1	1  2	'
+    op b 1 1 2
+'T 1 2 0 4 3 -abc '
+    op T 1 2 0 4 'abc'
+'T 1 2 0 4 3 -ab' NOT PARSED
+'T 1 2 0 4 0 - '
+    op T 1 2 0 4 ''
+'T 1 2 0 4 5 -a b c '
+    op T 1 2 0 4 'a b c'
+'T 1 2 -1 4 6 -日本 '
+    op T 1 2 -1 4 '日本'
+'c 7 -#000000' NOT PARSED
+'c 7 -#000000  C 3 -red	S 0 - '
+    op c '#000000'
+    op C 'red'
+    op S ''
+'c -3 -red ' NOT PARSED
+'c 3 red ' NOT PARSED
+'c 3  -red '
+    op c 'red'
+'F 14.000 11 -Times-Roman '
+    op F 14 'Times-Roman'
+'F 14,5 0 - '
+    op F 14 ''
+'t 0 '
+    op t 0
+'F 14 5 -Arial t 1 T 5 5 0 20 4 -bold t 0 T 30 5 0 20 5 -plain '
+    op F 14 'Arial'
+    op t 1
+    op T 5 5 0 20 'bold'
+    op t 0
+    op T 30 5 0 20 'plain'
+'c 3 -red I 1 2 3 4 5 -a.png c 4 -blue ' NOT PARSED
+    op c 'red'
+'x 1 2 ' NOT PARSED
+'' NOT PARSED
