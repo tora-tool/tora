@@ -21,4 +21,6 @@ if(GIT_EXECUTABLE AND EXISTS "${SOURCE_DIR}/.git")
   endforeach()
 endif()
 set(TORA_BUILD_TAG "$ENV{BUILD_TAG}")
+# The day only: the header, and what includes it, is then rebuilt at most once a day
+string(TIMESTAMP TORA_BUILD_DATE "%Y-%m-%d")
 configure_file("${SOURCE_DIR}/cmake/gitrevision.h.in" "${OUTPUT}" @ONLY)
