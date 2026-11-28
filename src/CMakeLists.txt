@@ -156,7 +156,20 @@ if(APPLE)
     if(NOT EXISTS ${_svg_plugin})
       message(FATAL_ERROR "The SVG image plugin of Qt is not at ${_svg_plugin}: TOra.app would have no icons. Install Qt SVG.")
     endif()
+    # The terminal widget looks for its key bindings and color schemes in
+    # the Resources of the bundle it is in.
+    set(_terminal_data "")
+    if(qtermwidget6_FOUND)
+      get_filename_component(_terminal_share "${qtermwidget6_DIR}/../../../share/qtermwidget6" ABSOLUTE)
+      if(NOT EXISTS ${_terminal_share}/kb-layouts)
+        message(FATAL_ERROR "The key bindings of QTermWidget are not at ${_terminal_share}/kb-layouts")
+      endif()
+      set(_terminal_data
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${_terminal_share}/kb-layouts $<TARGET_BUNDLE_CONTENT_DIR:tora>/Resources/kb-layouts
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${_terminal_share}/color-schemes $<TARGET_BUNDLE_CONTENT_DIR:tora>/Resources/color-schemes)
+    endif()
     add_custom_target(macdeploy
+      ${_terminal_data}
       COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/imageformats
       COMMAND ${CMAKE_COMMAND} -E copy ${_svg_plugin} $<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/imageformats/libqsvg.dylib
       COMMAND ${MACDEPLOYQT} $<TARGET_BUNDLE_DIR:tora> ${_deploy_plugins}
