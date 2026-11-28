@@ -117,7 +117,7 @@ toScript::toScript(QWidget *parent, toConnection &connection)
     toolbar->addAction(toIcons::icon("execute"),
                        tr("Perform defined extraction"),
                        this,
-                       SLOT(execute(void)));
+                       &toScript::execute);
 
     toolbar->addWidget(new Utils::toSpacer());
 
@@ -175,9 +175,9 @@ toScript::toScript(QWidget *parent, toConnection &connection)
     ScriptUI->Tabs->setTabEnabled(ScriptUI->Tabs->indexOf(ScriptUI->ResultTab), false);
     ScriptUI->Tabs->setTabEnabled(ScriptUI->Tabs->indexOf(ScriptUI->DifferenceTab), false);
 
-    connect(SearchList, SIGNAL(clicked(toTreeWidgetItem *)), this, SLOT(keepOn(toTreeWidgetItem *)));
-    connect(DropList, SIGNAL(clicked(toTreeWidgetItem *)), this, SLOT(keepOn(toTreeWidgetItem *)));
-    connect(CreateList, SIGNAL(clicked(toTreeWidgetItem *)), this, SLOT(keepOn(toTreeWidgetItem *)));
+    connect(SearchList, &toListView::clicked, this, &toScript::keepOn);
+    connect(DropList, &toListView::clicked, this, &toScript::keepOn);
+    connect(CreateList, &toListView::clicked, this, &toScript::keepOn);
 
     QGridLayout *layout = new QGridLayout(ScriptUI->ResultTab);
     layout->addWidget(box, 0, 0);
@@ -190,12 +190,12 @@ toScript::toScript(QWidget *parent, toConnection &connection)
     group->addButton(ScriptUI->Search, MODE_SEARCH);
     group->addButton(ScriptUI->Report, MODE_REPORT);
 
-    connect(group, SIGNAL(idClicked(int)), this, SLOT(changeMode(int)));
+    connect(group, &QButtonGroup::idClicked, this, &toScript::changeMode);
 
     ScriptUI->Source->setConnectionString(connection.description());
     ScriptUI->Destination->setConnectionString(connection.description());
 
-    connect(ScriptUI->Browse, SIGNAL(clicked()), this, SLOT(browseFile()));
+    connect(ScriptUI->Browse, &QPushButton::clicked, this, &toScript::browseFile);
 
     ScriptUI->Schema->setCurrentIndex(0);
     setFocusProxy(ScriptUI->Tabs);
@@ -395,20 +395,19 @@ void toScript::execute(void)
                     QFile file(ScriptUI->Filename->text());
                     if (file.exists())
                     {
-                        if (TOMessageBox::warning(
+                        if (Utils::toAskUser(
                                     this,
+                                    QMessageBox::Warning,
                                     tr("Overwrite file?"),
                                     tr("The file %1 already exists,\n"
                                        "are you sure you want to continue and write over it?")
                                     .arg(ScriptUI->Filename->text()),
-                                    tr("&Yes"), tr("&Cancel"), QString(), 0) != 0)
+                                    QStringList() << tr("&Yes") << tr("&Cancel"), 1, 1) != 0)
                         {
                             return ;
                         }
                     }
-                    file.open(QIODevice::WriteOnly);
-
-                    if (file.error() != QFile::NoError)
+                    if (!file.open(QIODevice::WriteOnly))
                         throw tr("Couldn't open file %1").arg(file.fileName());
 
                     QTextStream stream(&file);
@@ -425,9 +424,7 @@ void toScript::execute(void)
                         throw tr("No filename specified");
 
                     QFile file(ScriptUI->Filename->text() + QDir::separator() + "script.sql");
-                    file.open(QIODevice::WriteOnly);
-
-                    if (file.error() != QFile::NoError)
+                    if (!file.open(QIODevice::WriteOnly))
                         throw QString(tr("Couldn't open file %1")).arg(file.fileName());
 
                     QTextStream stream(&file);
@@ -436,9 +433,7 @@ void toScript::execute(void)
                                  "\n");
 
                     QFile pfile(ScriptUI->Filename->text() + QDir::separator() + "script.tpr");
-                    pfile.open(QIODevice::WriteOnly);
-
-                    if (pfile.error() != QFile::NoError)
+                    if (!pfile.open(QIODevice::WriteOnly))
                         throw QString(tr("Couldn't open file %1")).arg(pfile.fileName());
 
                     QTextStream pstream(&pfile);
@@ -454,11 +449,9 @@ void toScript::execute(void)
                         stream << "@" << fn << "\n";
 
                         QFile tf(ScriptUI->Filename->text() + QDir::separator() + fn);
-                        tf.open(QIODevice::WriteOnly);
-                        pstream << tf.fileName() << "\n";
-
-                        if (tf.error() != QFile::NoError)
+                        if (!tf.open(QIODevice::WriteOnly))
                             throw QString(tr("Couldn't open file %1")).arg(tf.fileName());
+                        pstream << tf.fileName() << "\n";
 
                         QTextStream ts(&tf);
                         source.create(ts, t);
@@ -580,9 +573,7 @@ void toScript::execute(void)
                 else
                 {
                     QFile file(ScriptUI->Filename->text());
-                    file.open(QIODevice::WriteOnly);
-
-                    if (file.error() != QFile::NoError)
+                    if (!file.open(QIODevice::WriteOnly))
                         Utils::toStatusMessage(tr("Couldn't open file %1").arg(file.fileName()));
                     else
                     {

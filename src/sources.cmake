@@ -179,6 +179,7 @@ set(TORA_HEADERS
   tools/toresulttableviewedit.h
   tools/toresultview.h
   tools/torollback.h
+  tools/toscript.h
   tools/toscriptschemawidget.h
   tools/toscripttreeitem.h
   tools/toscripttreemodel.h
@@ -407,6 +408,7 @@ set(TORA_SOURCES
   tools/toresulttableviewedit.cpp
   tools/toresultview.cpp
   tools/torollback.cpp
+  tools/toscript.cpp
   tools/toscriptschemawidget.cpp
   tools/toscripttreeitem.cpp
   tools/toscripttreemodel.cpp
