@@ -170,7 +170,8 @@ QList<toAssistantGui::Found> toAssistantGui::actions(QMainWindow *window, QWidge
             continue; // with the tool, below
         const QString title = plain(bar->windowTitle()).isEmpty() ? plain(bar->objectName()) : plain(bar->windowTitle());
         for (QAction *action : bar->actions())
-            walk.add(action, "toolbar." + slug(title), QString("Toolbar %1").arg(title));
+            walk.add(action, title.isEmpty() ? QString("toolbar") : "toolbar." + slug(title),
+                     title.isEmpty() ? QString("Toolbar") : QString("Toolbar %1").arg(title));
     }
     if (tool)
     {
