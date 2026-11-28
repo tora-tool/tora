@@ -1,0 +1,17 @@
+create table t (
+  id number,
+  name varchar2(30),
+  created date
+);
+
+create index t_i on t (name);
+=====
+create table t (
+  id number not null,
+  name varchar2(60),
+  created date,
+  changed date
+);
+
+create index t_i on t (name);
+create index t_c on t (created);

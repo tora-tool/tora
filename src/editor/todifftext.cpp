@@ -37,7 +37,7 @@
 #include "core/toconfiguration.h"
 #include "core/toeditorconfiguration.h"
 
-#include <dtl/dtl.hpp>
+#include "core/todiff.h"
 
 #include <QListWidget>
 #include <QVBoxLayout>
@@ -45,28 +45,6 @@
 
 #include <Qsci/qscilexerdiff.h>
 #include <Qsci/qscilexercustom.h>
-
-class Line
-{
-public:
-    Line(QString _txt, unsigned _number) : number(_number), txt(_txt) {};
-    Line(const Line& other) : number(other.number) , txt(other.txt) {};
-
-    Line& operator=(const Line& other)
-    {
-        number = other.number;
-        txt = other.txt;
-        return *this;
-    }
-
-    unsigned number;
-    QString txt;
-};
-inline bool operator==(const Line& lhs, const Line& rhs)
-{
-    return lhs.txt == rhs.txt;
-}
-inline bool operator!=(const Line& lhs, const Line& rhs){ return !(lhs == rhs); }
 
 #define declareStyle(style,color, paper, font) styleNames[style] = tr(#style); \
     setColor(color, style); \
@@ -150,59 +128,30 @@ toDiffText::toDiffText(QWidget *parent, const char *name)
 
 void toDiffText::setText (const QString& oldTxt, const QString& newTxt)
 {
-    using dtl::Diff;
-    typedef Line elem;
-    typedef std::vector<Line> sequence;
-
     toScintilla::clear();
 
-    QRegularExpression newline("\n|\r\n|\r");
-    QStringList oldLines = oldTxt.split(newline);
-    QStringList newLines = newTxt.split(newline);
+    static const QRegularExpression newline("\r\n|\n|\r");
+    const QList<toDiffLine> lines = toDiffLines(oldTxt.split(newline), newTxt.split(newline));
 
-    sequence Old, New;
-    unsigned i = 0;
-    for (const QString &line : std::as_const(oldLines))
-    {
-        Old.push_back(Line(line, i++));
-    }
-    i = 0;
-    for (const QString &line : std::as_const(newLines))
-    {
-        New.push_back(Line(line, i++));
-    }
-
-    Diff< elem, sequence > d(Old, New);
-    d.compose();
-
-    auto seq = d.getSes().getSequence();
     int lineNumber = 0;
-    for (auto &e : std::as_const(seq))
+    for (const toDiffLine &line : lines)
     {
-        Line line = e.first;
-        auto info  = e.second;
-        long long beforeIdx = info.beforeIdx;
-        long long afterIdx  = info.afterIdx;
-        dtl::edit_t type    = info.type;
-
         long pos = toScintilla::positionFromLineIndex(lineNumber, 0);
-        toScintilla::append(line.txt);
+        toScintilla::append(line.text);
         toScintilla::append("\n");
 
         toScintilla::SendScintilla(QsciScintillaBase::SCI_STARTSTYLING, pos, 0x1f);
-        switch(type)
+        switch (line.kind)
         {
-            case dtl::SES_DELETE:
-                toScintilla::SendScintilla(QsciScintillaBase::SCI_SETSTYLING, line.txt.length()+1, QsciLexerDiff::LineRemoved);
+            case toDiffLine::Removed:
+                toScintilla::SendScintilla(QsciScintillaBase::SCI_SETSTYLING, line.text.length() + 1, QsciLexerDiff::LineRemoved);
                 break;
-            case dtl::SES_COMMON:
-                toScintilla::SendScintilla(QsciScintillaBase::SCI_SETSTYLING, line.txt.length(), QsciLexerDiff::Default);
+            case toDiffLine::Added:
+                toScintilla::SendScintilla(QsciScintillaBase::SCI_SETSTYLING, line.text.length() + 1, QsciLexerDiff::LineAdded);
                 break;
-            case dtl::SES_ADD:
-                toScintilla::SendScintilla(QsciScintillaBase::SCI_SETSTYLING, line.txt.length()+1, QsciLexerDiff::LineAdded);
+            case toDiffLine::Common:
+                toScintilla::SendScintilla(QsciScintillaBase::SCI_SETSTYLING, line.text.length(), QsciLexerDiff::Default);
                 break;
-            default:
-                toScintilla::SendScintilla(QsciScintillaBase::SCI_SETSTYLING, line.txt.length(), QsciLexerDiff::Default);
         }
         lineNumber++;
     }

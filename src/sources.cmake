@@ -71,6 +71,7 @@ set(TORA_HEADERS
   core/toeditortheme.h
   core/toeventquery.h
   core/toeventqueryworker.h
+  core/todiff.h
   core/toextract.h
   core/tofilemenu.h
   core/toglobalconfiguration.h
@@ -283,6 +284,7 @@ set(TORA_SOURCES
   core/toeditwidget.cpp
   core/toeventquery.cpp
   core/toeventqueryworker.cpp
+  core/todiff.cpp
   core/toextract.cpp
   core/tofilemenu.cpp
   core/toglobalconfiguration.cpp

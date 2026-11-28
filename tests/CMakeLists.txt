@@ -130,3 +130,26 @@ foreach(_case IN LISTS _cases)
       -DACTUAL=${CMAKE_CURRENT_BINARY_DIR}/outline.${_name}.outline
       -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
 endforeach()
+
+# Diff: every <name>.txt under diff holds two texts separated by a line "=====";
+# their comparison is compared with <name>.diff next to it.
+add_executable(diffdump diffdump.cpp ${PROJECT_SOURCE_DIR}/src/core/todiff.cpp)
+target_include_directories(diffdump PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(diffdump PRIVATE Qt6::Core)
+set_target_properties(diffdump PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+
+file(GLOB _cases CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/diff/*.txt)
+if(NOT _cases)
+  message(FATAL_ERROR "No test cases found in ${CMAKE_CURRENT_SOURCE_DIR}/diff")
+endif()
+foreach(_case IN LISTS _cases)
+  get_filename_component(_name ${_case} NAME_WE)
+  string(REGEX REPLACE "\\.txt$" ".diff" _expected ${_case})
+  add_test(NAME diff.${_name}
+    COMMAND ${CMAKE_COMMAND}
+      -DDUMP=$<TARGET_FILE:diffdump>
+      -DINPUT=${_case}
+      -DEXPECTED=${_expected}
+      -DACTUAL=${CMAKE_CURRENT_BINARY_DIR}/diff.${_name}.diff
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
+endforeach()

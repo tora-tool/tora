@@ -50,8 +50,7 @@ set_target_properties(tora PROPERTIES
 target_include_directories(tora PRIVATE
   ${PROJECT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}
-  ${PROJECT_BINARY_DIR}
-  ${PROJECT_SOURCE_DIR}/extlibs/dtl)
+  ${PROJECT_BINARY_DIR})
 
 file(RELATIVE_PATH _bin_to_prefix "/${CMAKE_INSTALL_BINDIR}" "/")
 string(REGEX REPLACE "/$" "" _bin_to_prefix "${_bin_to_prefix}")

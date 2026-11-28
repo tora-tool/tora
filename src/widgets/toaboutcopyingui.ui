@@ -158,7 +158,6 @@ QPushButton#__qt__passive_pushButton:unchecked
        <string>ANTLR</string>
        <string>KGraphViewer</string>
        <string>ExtendedTabs</string>
-       <string>dtl</string>
        <string>GraphViz</string>
       </stringlist>
      </property>
@@ -269,25 +268,6 @@ QPushButton#__qt__passive_pushButton:unchecked
        </property>
        <item>
         <widget class="QTextBrowser" name="textExtendedTabs"/>
-       </item>
-      </layout>
-     </widget>
-     <widget class="QWidget" name="page_6">
-      <layout class="QGridLayout" name="gridLayout_3">
-       <property name="leftMargin">
-        <number>0</number>
-       </property>
-       <property name="topMargin">
-        <number>0</number>
-       </property>
-       <property name="rightMargin">
-        <number>0</number>
-       </property>
-       <property name="bottomMargin">
-        <number>0</number>
-       </property>
-       <item row="0" column="0">
-        <widget class="QTextBrowser" name="textDTL"/>
        </item>
       </layout>
      </widget>

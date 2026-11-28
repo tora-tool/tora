@@ -76,12 +76,6 @@ toAboutCopying::toAboutCopying(QWidget* parent, const char* name)
     	textExtendedTabs->setPlainText(LicenseText);
     }
     {
-        QFile f(":/widgets/LICENSE.dtl.txt");
-        const bool opened = f.open(QFile::ReadOnly);
-        QString LicenseText = opened ? QString::fromUtf8(f.readAll()) : QString();
-        textDTL->setPlainText(LicenseText);
-    }
-    {
         // Check whether dot was embedded inside .msi
         QFileInfo GvToraDir(QCoreApplication::applicationDirPath() + QDir::separator() + "Graphviz2.38" + QDir::separator() + "bin");
         QString p = GvToraDir.absoluteFilePath();
