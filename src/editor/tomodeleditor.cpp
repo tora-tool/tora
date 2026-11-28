@@ -180,7 +180,7 @@ toModelEditor::toModelEditor(QWidget *parent,
         Toolbar->addAction(toIcons::icon("copy"),
                            tr("Copy to clipboard"),
                            Editor,
-                           SLOT(copy()));
+                           &toScintilla::copy);
     connect(Editor,
             &QsciScintilla::copyAvailable,
             act,

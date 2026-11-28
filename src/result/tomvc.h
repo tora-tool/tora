@@ -241,8 +241,6 @@ typename _T,
          >
 void TOMVC<_T, _VP, _DP>::setQuery(Query *query)
 {
-    bool retval;
-
     if ( query->parent() == this)
     {
         // small hack, do not share toEventQuery's ownership with the observer class
@@ -254,42 +252,21 @@ void TOMVC<_T, _VP, _DP>::setQuery(Query *query)
 
     m_observerObject->setQuery(query);
 
-    retval = QObject::connect(query, SIGNAL(descriptionAvailable(toEventQuery*))
-                              , m_observerObject, SLOT(eqDescriptionAvailable(toEventQuery*)));
-    Q_ASSERT_X(retval, qPrintable(__QHERE__), "connect failed: descriptionAvailable");
-
-    //retval = QObject::connect(query, SIGNAL(dataAvailable(toEventQuery*)), m_observerObject, SLOT(eqDataAvailable(toEventQuery*)));
-    //Q_ASSERT_X(retval, qPrintable(__QHERE__), "connect failed: dataAvailable");
+    // The connections are checked when this is compiled, so there is no result to test
+    QObject::connect(query, &Query::descriptionAvailable, m_observerObject, &ObserverObject::eqDescriptionAvailable);
     QObject::connect(query, &Query::dataAvailable, m_observerObject, &ObserverObject::eqDataAvailable);
-
-    retval = QObject::connect(query, SIGNAL(error(toEventQuery*, const toConnection::exception &))
-                              , m_observerObject, SLOT(eqError(toEventQuery*, const toConnection::exception &)));
-    Q_ASSERT_X(retval, qPrintable(__QHERE__), "connect failed: error");
-    retval = QObject::connect(query, SIGNAL(done(toEventQuery*,unsigned long))
-                              , m_observerObject, SLOT(eqDone(toEventQuery*)));
-    Q_ASSERT_X(retval, qPrintable(__QHERE__), "connect failed: done");
+    QObject::connect(query, &Query::error, m_observerObject, &ObserverObject::eqError);
+    QObject::connect(query, &Query::done, m_observerObject, &ObserverObject::eqDone);
 
     if (_T::ShowWorkingWidget)
     {
-        retval = QObject::connect(query, SIGNAL(descriptionAvailable(toEventQuery*))
-                                  , m_workingWidget, SLOT(undisplay()));
-        Q_ASSERT_X(retval, qPrintable(__QHERE__), "connect failed: descriptionAvailable");
-
-        retval = QObject::connect(query, SIGNAL(dataAvailable(toEventQuery*))
-                                  , m_workingWidget, SLOT(undisplay()));
-        Q_ASSERT_X(retval, qPrintable(__QHERE__), "connect failed: dataAvailable");
-
-        retval = QObject::connect(query, SIGNAL(error(toEventQuery*, const toConnection::exception &))
-                                  , m_workingWidget, SLOT(undisplay()));
-        Q_ASSERT_X(retval, qPrintable(__QHERE__), "connect failed: error");
-
-        retval = QObject::connect(query, SIGNAL(done(toEventQuery*,unsigned long))
-                                  , m_workingWidget, SLOT(undisplay()));
-        Q_ASSERT_X(retval, qPrintable(__QHERE__), "connect failed: done");
+        QObject::connect(query, &Query::descriptionAvailable, m_workingWidget, &WorkingWidget::undisplay);
+        QObject::connect(query, &Query::dataAvailable, m_workingWidget, &WorkingWidget::undisplay);
+        QObject::connect(query, &Query::error, m_workingWidget, &WorkingWidget::undisplay);
+        QObject::connect(query, &Query::done, m_workingWidget, &WorkingWidget::undisplay);
 
         if (_T::WorkingWidgetInteractive)
         {
-            //retval = QObject::connect(m_workingWidget, SIGNAL(stop()), query, SLOT(stop()));
             QObject::connect(m_workingWidget, &WorkingWidget::stop, query, &Query::stop);
         }
         m_workingWidget->display();

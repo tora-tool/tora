@@ -110,9 +110,10 @@ toAbout::toAbout(QWidget* parent, const char* name, bool modal, unsigned tab)
 
 #if defined(Q_OS_WIN32)
         toUpdater &tu = toUpdaterSingle::Instance();
-        connect(&tu, SIGNAL(updatingChanged(QString)), this, SLOT(updateVersionTab(QString)));
-        connect(&tu, SIGNAL(updatingFinished(QString)), this, SLOT(updateVersionTab(QString)));
-        connect(updateButton, SIGNAL(clicked()), &tu, SLOT(check()));
+        connect(&tu, &toUpdater::updatingChanged, this, &toAbout::updateVersionTab);
+        connect(&tu, &toUpdater::updatingFinished, this, &toAbout::updateVersionTab);
+        // check() takes "force", which a click must not set from the button's state
+        connect(updateButton, &QPushButton::clicked, &tu, [&tu]() { tu.check(); });
 #endif
     }
 

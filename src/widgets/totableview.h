@@ -166,8 +166,11 @@ void DefaultTableViewPolicy<Traits>::setup(View* pView)
             break;
         case Traits::RowColumResize:
             {
-                bool retval = QObject::connect(pView->model(), SIGNAL(firstResultReceived()), pView, SLOT(applyColumnRules()));
-                Q_ASSERT_X(retval, qPrintable(__QHERE__), "Connection failed: Model -> View");
+                typedef typename Traits::Model Model;
+                Model *model = dynamic_cast<Model*>(pView->model());
+                Q_ASSERT_X(model, qPrintable(__QHERE__), "The view has no model of the kind its traits name");
+                if (model)
+                    QObject::connect(model, &Model::firstResultReceived, pView, &View::applyColumnRules);
             }
             break;
         case Traits::CustomColumnResize:

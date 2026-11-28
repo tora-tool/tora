@@ -41,15 +41,15 @@
 
 #define CONNECT_CHANGED                         \
     connect(this,                               \
-            SIGNAL(currentChanged(int)),        \
+            &QTabWidget::currentChanged,        \
             this,                               \
-            SLOT(tabChanged(int)));
+            &toTabWidget::tabChanged);
 
 #define DISCONNECT_CHANGED                      \
     disconnect(this,                            \
-               SIGNAL(currentChanged(int)),     \
+               &QTabWidget::currentChanged,     \
                this,                            \
-               SLOT(tabChanged(int)));
+               &toTabWidget::tabChanged);
 
 toTabWidget::toTabWidget(QWidget *parent)
     : QTabWidget(parent)

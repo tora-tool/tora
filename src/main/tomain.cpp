@@ -189,7 +189,7 @@ toMain::toMain()
 #ifdef QT_DEBUG
     reportTimer = new QTimer(this);
     reportTimer->setInterval(5000);
-    connect(reportTimer, SIGNAL(timeout ()), this, SLOT(reportFocus()));
+    connect(reportTimer, &QTimer::timeout, this, &toMain::reportFocus);
     reportTimer->start();
 #endif
 
