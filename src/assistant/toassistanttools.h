@@ -105,8 +105,24 @@ class toAssistantContext
         /** The statement at the cursor of the active editor, or its selection */
         virtual QString editorStatement() const = 0;
 
-        /** Put SQL into the editor as a new block for the user to look at and run */
-        virtual void proposeSql(const QString &sql, const QString &note) = 0;
+        /** The whole text of the active editor, and what is selected in it; empty if there is none */
+        virtual QString editorText() const
+        {
+            return QString();
+        }
+        virtual QString editorSelection() const
+        {
+            return QString();
+        }
+        /** The connection of the session, as the user knows it: user and database, never a password */
+        virtual QString connectionLabel() const
+        {
+            return QString();
+        }
+
+        /** Put SQL into the editor as a new block for the user to look at
+         * and run. False if there is no editor to put it in. */
+        virtual bool proposeSql(const QString &sql, const QString &note) = 0;
 
         /** Whether the user has allowed rows of tables to be read for this connection */
         virtual bool sampleRowsAllowed() const = 0;
@@ -159,6 +175,13 @@ namespace toAssistantTools
     /** What it is told of the connection: a name for it (never a connect
      * string), the kind and version of the database, the current schema */
     QString connectionFacts(const QString &alias, const QString &database, const QString &currentSchema);
+
+    /** A statement of a tool has its values as :1, :2 and so on, each maybe
+     * more than once. Oracle's interface here wants every place named apart
+     * and typed: this gives the statement so, and the values in the order
+     * of the places. What is in quotes is left alone.
+     */
+    QString positionalBinds(const QString &sql, const QStringList &binds, QStringList &values);
 
     /** Whether text is one name of the database: letters, digits, _ $ #,
      * or anything but a double quote between double quotes */

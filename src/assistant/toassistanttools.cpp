@@ -626,12 +626,34 @@ QList<toAssistantTool> makeTools()
     });
 
     add("read_editor",
-        "The SQL the user is working on: the selection in the active editor, or the statement at the cursor.",
+        "What the user is looking at in TOra: the connection and current schema, the statement at the cursor of the active editor "
+        "(\"sql\"), what is selected there (\"selection\"), and the whole text of the editor (\"text\"). "
+        "Call it when the user says \"this\", \"the query\", \"my code\" or \"what I selected\": the selection is what they mean "
+        "if there is one, else the statement at the cursor.",
         inputSchema({}), true, {},
         [](const QJsonObject &, toAssistantContext &context, const Done &done)
     {
-        const QString statement = context.editorStatement();
-        done(statement.isEmpty() ? error("the editor has no statement at the cursor") : QJsonObject { { "sql", statement } });
+        const int Most = 60000; // characters of the editor's text
+        const QString statement = context.editorStatement(), selection = context.editorSelection(), all = context.editorText();
+        QJsonObject result;
+        if (!context.connectionLabel().isEmpty())
+            result.insert("connection", context.connectionLabel());
+        if (!context.currentSchema().isEmpty())
+            result.insert("current_schema", context.currentSchema());
+        if (statement.isEmpty() && selection.isEmpty() && all.isEmpty())
+        {
+            result.insert("error", "there is no editor open, or it is empty");
+            done(result);
+            return;
+        }
+        if (!statement.isEmpty())
+            result.insert("sql", statement);
+        if (!selection.isEmpty())
+            result.insert("selection", selection.left(Most));
+        result.insert("text", all.left(Most));
+        if (all.size() > Most || selection.size() > Most)
+            result.insert("text_truncated", true);
+        done(result);
     });
 
     add("explain_plan",
@@ -761,8 +783,10 @@ QList<toAssistantTool> makeTools()
             done(error("no SQL given"));
             return;
         }
-        context.proposeSql(sql, text(input, "note"));
-        done(QJsonObject { { "placed_in_editor", true } });
+        if (context.proposeSql(sql, text(input, "note")))
+            done(QJsonObject { { "placed_in_editor", true } });
+        else
+            done(error("there is no SQL editor open in TOra to put it in; ask the user to open a worksheet"));
     });
 
     add("sample_rows",
@@ -862,6 +886,37 @@ const QList<toAssistantStatement> &toAssistantTools::statements()
 {
     static const QList<toAssistantStatement> list(std::begin(Statements), std::end(Statements));
     return list;
+}
+
+QString toAssistantTools::positionalBinds(const QString &sql, const QStringList &binds, QStringList &values)
+{
+    QString result;
+    values.clear();
+    QChar quote;
+    for (qsizetype i = 0; i < sql.size(); ++i)
+    {
+        const QChar c = sql[i];
+        if (!quote.isNull())
+        {
+            if (c == quote)
+                quote = QChar();
+        }
+        else if (c == '\'' || c == '"')
+            quote = c;
+        else if (c == ':' && i + 1 < sql.size() && sql[i + 1].isDigit())
+        {
+            qsizetype end = i + 1;
+            while (end < sql.size() && sql[end].isDigit())
+                ++end;
+            const int number = QStringView(sql).mid(i + 1, end - i - 1).toInt();
+            values << binds.value(number - 1);
+            result += QString(":b%1<char[4000],in>").arg(values.size());
+            i = end - 1;
+            continue;
+        }
+        result += c;
+    }
+    return result;
 }
 
 const toAssistantStatement *toAssistantTools::statement(const QString &id)

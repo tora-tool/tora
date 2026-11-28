@@ -80,7 +80,14 @@ class Fake : public toAssistantContext
         }
         QString currentSchema() const override { return "SCOTT"; }
         QString editorStatement() const override { return editor; }
-        void proposeSql(const QString &sql, const QString &note) override { proposed = note + "|" + sql; }
+        bool proposeSql(const QString &sql, const QString &note) override
+        {
+            proposed = note + "|" + sql;
+            return haveEditor;
+        }
+        QString editorText() const override { return whole; }
+        QString editorSelection() const override { return selected; }
+        QString connectionLabel() const override { return "scott@testdb"; }
         bool sampleRowsAllowed() const override { return sampleRows; }
         bool hasTransaction() const override { return transaction; }
         const toMetadataIndex *index() const override { return theIndex; }
@@ -103,7 +110,8 @@ class Fake : public toAssistantContext
         QStringList ran, texts;
         QList<QStringList> bound;
         QString editor, proposed;
-        bool sampleRows = false, transaction = false;
+        bool sampleRows = false, transaction = false, haveEditor = true;
+        QString whole, selected;
         const toMetadataIndex *theIndex = nullptr;
 };
 
@@ -297,6 +305,30 @@ int main(int argc, char **argv)
         Fake alone;
         call("describe_routine", { { "name", "log_it" } }, alone);
         check(alone.ran == QStringList({ "arguments_alone" }), "for a name alone it asks for the routine that is not in a package");
+    }
+
+    // What the user is looking at
+    {
+        Fake looking;
+        QJsonObject seen = call("read_editor", {}, looking);
+        check(seen.contains("error") && seen.value("connection").toString() == "scott@testdb", "read_editor without an editor says so, and still names the connection");
+        looking.editor = "select * from emp";
+        looking.whole = "select 1 from dual;\nselect * from emp;";
+        looking.selected = "from emp";
+        seen = call("read_editor", {}, looking);
+        check(seen.value("sql").toString() == "select * from emp" && seen.value("selection").toString() == "from emp"
+              && seen.value("text").toString().startsWith("select 1") && seen.value("current_schema").toString() == "SCOTT" && !seen.contains("error"),
+              "read_editor gives statement, selection, text, connection and schema");
+        looking.whole = QString(70000, 'x');
+        check(call("read_editor", {}, looking).value("text_truncated").toBool(), "a very long text is cut and said to be");
+        looking.haveEditor = false;
+        check(call("propose_sql", { { "sql", "select 1 from dual" } }, looking).contains("error"), "propose_sql without an editor says so");
+
+        QStringList values;
+        const QString bound = toAssistantTools::positionalBinds("select ':1', \":2\" from t where a = :2 and b = :1 and c = :2 and d = to_char(x, 'HH24:MI')",
+                                                                { "one", "two" }, values);
+        check(bound == "select ':1', \":2\" from t where a = :b1<char[4000],in> and b = :b2<char[4000],in> and c = :b3<char[4000],in> and d = to_char(x, 'HH24:MI')"
+              && values == (QStringList { "two", "one", "two" }), "binds are named apart, in the order of their places; quotes are left alone: " + bound);
     }
 
     // With a local index the catalog tools read from it and ask the database nothing

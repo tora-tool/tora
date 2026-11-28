@@ -41,7 +41,7 @@ class Database : public toAssistantContext
         }
         QString currentSchema() const override { return "SCOTT"; }
         QString editorStatement() const override { return QString(); }
-        void proposeSql(const QString &sql, const QString &) override { proposed << sql; }
+        bool proposeSql(const QString &sql, const QString &) override { proposed << sql; return true; }
         bool sampleRowsAllowed() const override { return false; }
         bool hasTransaction() const override { return false; }
         QStringList ran, proposed;
