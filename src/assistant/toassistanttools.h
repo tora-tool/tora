@@ -42,6 +42,8 @@
 
 #include <functional>
 
+class toMetadataIndex;
+
 /* The tools of the AI assistant.
  *
  * A model that assists in TOra sees the database through these tools and
@@ -111,6 +113,15 @@ class toAssistantContext
 
         /** Whether the session has uncommitted changes */
         virtual bool hasTransaction() const = 0;
+
+        /** The local index of the connection's database, if it has one.
+         * What a tool finds there it takes from there in place of asking
+         * the database: the index is the one catalog of completion and the
+         * assistant. */
+        virtual const toMetadataIndex *index() const
+        {
+            return nullptr;
+        }
 };
 
 struct toAssistantTool

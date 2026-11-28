@@ -217,9 +217,10 @@ add_test(NAME metadataindex COMMAND metadataindextest)
 
 # The tools of the AI assistant: which there are, what their statements may
 # touch, and what each makes of the answers of a stand-in for the database.
-add_executable(assistanttoolstest assistanttoolstest.cpp ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp)
+add_executable(assistanttoolstest assistanttoolstest.cpp
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp)
 target_include_directories(assistanttoolstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(assistanttoolstest PRIVATE Qt6::Core)
+target_link_libraries(assistanttoolstest PRIVATE Qt6::Core Qt6::Sql)
 set_target_properties(assistanttoolstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME assistanttools COMMAND assistanttoolstest)
 
@@ -228,9 +229,10 @@ add_test(NAME assistanttools COMMAND assistanttoolstest)
 add_executable(assistantagenttest assistantagenttest.cpp
   ${PROJECT_SOURCE_DIR}/src/assistant/toassistantagent.cpp
   ${PROJECT_SOURCE_DIR}/src/assistant/toassistantbackend.cpp
-  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp)
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp
+  ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp)
 target_include_directories(assistantagenttest PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(assistantagenttest PRIVATE Qt6::Core)
+target_link_libraries(assistantagenttest PRIVATE Qt6::Core Qt6::Sql)
 set_target_properties(assistantagenttest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME assistantagent COMMAND assistantagenttest)
 

@@ -37,11 +37,13 @@
 // keep to what needs no extra Oracle license and change nothing, and that
 // each tool turns what a database would answer into the result it promises.
 #include "assistant/toassistanttools.h"
+#include "core/tometadataindex.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QMap>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QTemporaryDir>
 
 #include <iostream>
 
@@ -81,6 +83,7 @@ class Fake : public toAssistantContext
         void proposeSql(const QString &sql, const QString &note) override { proposed = note + "|" + sql; }
         bool sampleRowsAllowed() const override { return sampleRows; }
         bool hasTransaction() const override { return transaction; }
+        const toMetadataIndex *index() const override { return theIndex; }
 
         void answer(const char *id, const QList<QStringList> &rows)
         {
@@ -101,6 +104,7 @@ class Fake : public toAssistantContext
         QList<QStringList> bound;
         QString editor, proposed;
         bool sampleRows = false, transaction = false;
+        const toMetadataIndex *theIndex = nullptr;
 };
 
 QJsonObject call(const char *tool, const QJsonObject &input, Fake &fake)
@@ -126,7 +130,7 @@ int main(int argc, char **argv)
     // The tools are those of the design, no more and no fewer. A tool added
     // has to be added here too, on purpose.
     const QStringList expected = {
-        "list_objects", "describe_table", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
+        "list_objects", "describe_table", "search_schema", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
         "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "propose_sql", "sample_rows"
     };
     QStringList names, usedStatements;
@@ -294,6 +298,118 @@ int main(int argc, char **argv)
         Fake alone;
         call("describe_routine", { { "name", "log_it" } }, alone);
         check(alone.ran == QStringList({ "arguments_alone" }), "for a name alone it asks for the routine that is not in a package");
+    }
+
+    // With a local index the catalog tools read from it and ask the database nothing
+    {
+        QTemporaryDir dir;
+        toMetadataIndex index(dir.filePath("index.sqlite"));
+        index.begin();
+        toMetadataIndex::Object emp;
+        emp.name = "EMP";
+        emp.type = "TABLE";
+        emp.lastDdl = "20261128093000";
+        emp.status = "VALID";
+        emp.numRows = 14;
+        emp.comment = "People employed";
+        index.addObject("SCOTT", emp);
+        toMetadataIndex::Object pay;
+        pay.name = "PAY";
+        pay.type = "PACKAGE";
+        pay.status = "VALID";
+        index.addObject("SCOTT", pay);
+        toMetadataIndex::Column empno;
+        empno.name = "EMPNO";
+        empno.type = "NUMBER(4)";
+        empno.nullable = false;
+        index.addColumn("SCOTT", "EMP", 1, empno);
+        toMetadataIndex::Column boss;
+        boss.name = "MGR";
+        boss.type = "NUMBER(4)";
+        boss.comment = "The manager";
+        index.addColumn("SCOTT", "EMP", 2, boss);
+        toMetadataIndex::Constraint pk;
+        pk.name = "EMP_PK";
+        pk.type = 'P';
+        pk.columns = QStringList { "EMPNO" };
+        index.addConstraint("SCOTT", "EMP", pk);
+        toMetadataIndex::Constraint fk;
+        fk.name = "EMP_MGR";
+        fk.type = 'R';
+        fk.columns = QStringList { "MGR" };
+        fk.refSchema = "SCOTT";
+        fk.refTable = "EMP";
+        fk.refColumns = QStringList { "EMPNO" };
+        index.addConstraint("SCOTT", "EMP", fk);
+        toMetadataIndex::Index ix;
+        ix.name = "EMP_PK";
+        ix.unique = true;
+        ix.columns = QStringList { "EMPNO" };
+        index.addIndex("SCOTT", "EMP", ix);
+        toCompletionSchema::Routine raise;
+        raise.name = "RAISE";
+        toCompletionSchema::Parameter amount;
+        amount.name = "AMOUNT";
+        amount.mode = "IN";
+        amount.type = "NUMBER";
+        amount.hasDefault = true;
+        raise.parameters << amount;
+        index.addRoutine("SCOTT", "PAY", 1, raise);
+        toCompletionSchema::Routine total;
+        total.name = "TOTAL";
+        total.returns = "NUMBER";
+        index.addRoutine("SCOTT", "PAY", 2, total);
+        index.finishSchema("SCOTT");
+        index.commit();
+        index.setNote("built", "2026-11-28T09:30:00");
+
+        Fake indexed;
+        indexed.theIndex = &index;
+        QJsonObject result = call("list_objects", { { "name_like", "e%" } }, indexed);
+        check(indexed.ran.isEmpty(), "list_objects with an index asks the database nothing");
+        check(result.value("source").toString() == "local index" && result.value("as_of").toString() == "2026-11-28T09:30:00",
+              "and says where its answer is from and how old it is");
+        QJsonObject first = result.value("objects").toArray().at(0).toObject();
+        check(result.value("objects").toArray().size() == 1 && first.value("name").toString() == "EMP"
+              && first.value("last_ddl").toString() == "2026-11-28 09:30:00" && first.value("comment").toString() == "People employed",
+              "list_objects from the index: " + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)));
+        check(call("list_objects", { { "type", "package" } }, indexed).value("objects").toArray().size() == 1, "list_objects from the index by type");
+
+        result = call("describe_table", { { "table", "emp" } }, indexed);
+        check(indexed.ran.isEmpty(), "describe_table with an index asks the database nothing");
+        check(result.value("table").toArray().at(0).toObject().value("rows_in_statistics").toInt() == 14
+              && result.value("columns").toArray().size() == 2
+              && result.value("columns").toArray().at(0).toObject().value("nullable").toString() == "N"
+              && result.value("columns").toArray().at(1).toObject().value("comment").toString() == "The manager"
+              && result.value("keys").toArray().size() == 2
+              && result.value("keys").toArray().at(1).toObject().value("references_table").toString() == "EMP"
+              && result.value("referenced_by").toArray().size() == 1
+              && result.value("indexes").toArray().at(0).toObject().value("uniqueness").toString() == "UNIQUE",
+              "describe_table from the index: " + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)));
+
+        result = call("describe_routine", { { "package", "pay" } }, indexed);
+        check(indexed.ran.isEmpty() && result.value("arguments").toArray().size() == 2
+              && result.value("arguments").toArray().at(0).toObject().value("has_default").toString() == "Y"
+              && result.value("arguments").toArray().at(1).toObject().value("position").toString() == "0",
+              "describe_routine from the index: " + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)));
+
+        result = call("search_schema", { { "words", "manager" } }, indexed);
+        check(result.value("matches").toArray().size() == 1
+              && result.value("matches").toArray().at(0).toObject().value("table").toString() == "EMP"
+              && result.value("matches").toArray().at(0).toObject().value("name").toString() == "MGR", "search_schema finds a column by its comment");
+        check(call("search_schema", { { "words", "raise" } }, indexed).value("matches").toArray().at(0).toObject().value("package").toString() == "PAY",
+              "search_schema finds a procedure of a package");
+
+        // what the index does not hold is asked of the database
+        call("describe_table", { { "table", "dual" } }, indexed);
+        check(indexed.ran.contains("columns"), "a table the index does not have is asked of the database");
+        indexed.ran.clear();
+        call("list_objects", { { "schema", "hr" } }, indexed);
+        check(indexed.ran == QStringList({ "objects" }), "a schema that is not indexed is asked of the database");
+
+        Fake none;
+        check(call("search_schema", { { "words", "emp" } }, none).value("error").toString().contains("no local index"),
+              "search_schema without an index says so");
     }
 
     std::cout << (failures ? "" : "all checks passed\n");

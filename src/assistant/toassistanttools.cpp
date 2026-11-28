@@ -34,7 +34,10 @@
 
 #include "assistant/toassistanttools.h"
 
+#include "core/tometadataindex.h"
+
 #include <QtCore/QDateTime>
+#include <QtCore/QMap>
 
 #include <memory>
 
@@ -350,6 +353,48 @@ QJsonObject inputSchema(std::initializer_list<std::array<const char*, 3> > prope
 
 const char *const SchemaField = "The schema (owner). The current schema if left out.";
 
+// The local index if it holds the schema, and then what goes into every
+// result that is taken from it: where it is from and how old it is.
+const toMetadataIndex *indexOf(const toAssistantContext &context, const QString &schema)
+{
+    const toMetadataIndex *index = context.index();
+    return index && index->covers(schema) ? index : nullptr;
+}
+
+QJsonObject fromIndex(const toMetadataIndex &index)
+{
+    const QString checked = index.note("checked"), built = index.note("built");
+    return QJsonObject { { "source", "local index" }, { "as_of", checked > built ? checked : built } };
+}
+
+QString ddlTime(const QString &stamp) // YYYYMMDDHH24MISS
+{
+    const QDateTime time = QDateTime::fromString(stamp, "yyyyMMddHHmmss");
+    return time.isValid() ? time.toString("yyyy-MM-dd HH:mm:ss") : stamp;
+}
+
+// The routines of the index in the rows the "arguments" statements give
+QJsonArray routineRows(const QList<toCompletionSchema::Routine> &routines)
+{
+    QJsonArray rows;
+    QMap<QString, int> overloads;
+    for (const toCompletionSchema::Routine &routine : routines)
+    {
+        const QString overload = QString::number(overloads[routine.name]++);
+        if (!routine.returns.isEmpty())
+            rows << QJsonObject { { "routine", routine.name }, { "overload", overload }, { "position", "0" }, { "mode", "OUT" },
+                                  { "type", routine.returns } };
+        int position = 0;
+        for (const toCompletionSchema::Parameter &parameter : routine.parameters)
+            rows << QJsonObject { { "routine", routine.name }, { "overload", overload }, { "position", QString::number(++position) },
+                                  { "argument", parameter.name }, { "mode", parameter.mode }, { "type", parameter.type },
+                                  { "has_default", parameter.hasDefault ? "Y" : "N" } };
+        if (routine.returns.isEmpty() && routine.parameters.isEmpty())
+            rows << QJsonObject { { "routine", routine.name }, { "overload", overload } };
+    }
+    return rows;
+}
+
 QList<toAssistantTool> makeTools()
 {
     QList<toAssistantTool> tools;
@@ -376,6 +421,27 @@ QList<toAssistantTool> makeTools()
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         const QString like = text(input, "name_like"), type = text(input, "type");
+        const QString schema = schemaOf(input, context);
+        if (const toMetadataIndex *index = indexOf(context, schema))
+        {
+            QJsonArray objects;
+            const QList<toMetadataIndex::Object> found
+                = index->objects(schema, type.isEmpty() ? QStringList() : QStringList(type.toUpper()), like.toUpper(), 501);
+            for (const toMetadataIndex::Object &object : found.mid(0, 500))
+            {
+                QJsonObject entry { { "name", object.name }, { "type", object.type }, { "status", object.status },
+                                    { "last_ddl", ddlTime(object.lastDdl) } };
+                if (!object.comment.isEmpty())
+                    entry.insert("comment", object.comment);
+                objects << entry;
+            }
+            QJsonObject result = fromIndex(*index);
+            result.insert("objects", objects);
+            if (found.size() > 500)
+                result.insert("objects_truncated", true);
+            done(result);
+            return;
+        }
         runSteps(context, { { "objects", { schemaOf(input, context), like.isEmpty() ? "%" : like.toUpper(), type.isEmpty() ? "%" : type.toUpper() },
                               500, "objects", "the data dictionary" } }, done);
     });
@@ -387,10 +453,95 @@ QList<toAssistantTool> makeTools()
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         const QStringList binds { schemaOf(input, context), storedName(text(input, "table")) };
+        const toMetadataIndex *index = indexOf(context, binds[0]);
+        // a name the index does not have may be new, or a public synonym: the database is asked
+        if (index && !index->columns(binds[0], binds[1]).isEmpty())
+        {
+            QJsonObject result = fromIndex(*index);
+            for (const toMetadataIndex::Object &object : index->object(binds[0], binds[1]))
+                if (object.type == "TABLE" || object.type == "VIEW" || object.type == "MATERIALIZED VIEW")
+                {
+                    QJsonObject table { { "kind", object.type } };
+                    if (!object.comment.isEmpty())
+                        table.insert("comment", object.comment);
+                    if (object.numRows >= 0)
+                        table.insert("rows_in_statistics", object.numRows);
+                    result.insert("table", QJsonArray { table });
+                }
+            QJsonArray columns;
+            for (const toMetadataIndex::Column &column : index->columns(binds[0], binds[1]))
+            {
+                QJsonObject entry { { "name", column.name }, { "type", column.type }, { "nullable", column.nullable ? "Y" : "N" } };
+                if (!column.comment.isEmpty())
+                    entry.insert("comment", column.comment);
+                columns << entry;
+            }
+            result.insert("columns", columns);
+            QJsonArray keys;
+            for (const toMetadataIndex::Constraint &constraint : index->constraints(binds[0], binds[1]))
+            {
+                QJsonObject entry { { "name", constraint.name }, { "type", QString(constraint.type) }, { "columns", constraint.columns.join(", ") } };
+                if (constraint.type == 'R')
+                {
+                    entry.insert("references_schema", constraint.refSchema);
+                    entry.insert("references_table", constraint.refTable);
+                    entry.insert("references_columns", constraint.refColumns.join(", "));
+                }
+                keys << entry;
+            }
+            result.insert("keys", keys);
+            QJsonArray referencedBy;
+            for (const toMetadataIndex::Constraint &constraint : index->referencedBy(binds[0], binds[1]))
+                referencedBy << QJsonObject { { "name", constraint.name }, { "schema", constraint.refSchema }, { "table", constraint.refTable },
+                                              { "columns", constraint.columns.join(", ") } };
+            if (!referencedBy.isEmpty())
+                result.insert("referenced_by", referencedBy);
+            QJsonArray indexes;
+            for (const toMetadataIndex::Index &each : index->indexes(binds[0], binds[1]))
+                indexes << QJsonObject { { "name", each.name }, { "uniqueness", each.unique ? "UNIQUE" : "NONUNIQUE" },
+                                         { "columns", each.columns.join(", ") } };
+            result.insert("indexes", indexes);
+            done(result);
+            return;
+        }
         runSteps(context, { { "table_comment", binds, 1, "table", "the data dictionary" },
                             { "columns", binds, 1000, "columns", "the data dictionary" },
                             { "constraints", binds, 200, "keys", "the data dictionary" },
                             { "indexes", binds, 200, "indexes", "the data dictionary" } }, done);
+    });
+
+    add("search_schema",
+        "Find tables, views, columns, packages, procedures and functions by words in their names and comments, "
+        "across the schemas of the local index. Use it when you do not know what something is called: "
+        "\"customer address\" finds a CUSTOMER_ADDRESS table as well as a column whose comment speaks of the address of a customer. "
+        "Every word has to match, as a word or the start of one. The best matches come first.",
+        inputSchema({ { "words!", "string", "The words to look for." },
+                      { "limit", "integer", "How many matches to return at most: 50 if left out, 200 at most." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        const toMetadataIndex *index = context.index();
+        if (!index || index->schemas().isEmpty())
+        {
+            done(error("there is no local index for this connection, so names and comments cannot be searched; "
+                       "use list_objects with name_like, and tell the user that File, Local Index builds one"));
+            return;
+        }
+        const int limit = qBound(1, input.value("limit").toInt(50), 200);
+        QJsonArray matches;
+        for (const toMetadataIndex::Hit &hit : index->search(text(input, "words"), limit))
+        {
+            QJsonObject entry { { "schema", hit.schema }, { "kind", hit.kind }, { "name", hit.name } };
+            if (!hit.parent.isEmpty())
+                entry.insert(hit.kind == "COLUMN" ? "table" : "package", hit.parent);
+            if (!hit.comment.isEmpty())
+                entry.insert("comment", hit.comment);
+            matches << entry;
+        }
+        QJsonObject result = fromIndex(*index);
+        result.insert("schemas_searched", QJsonArray::fromStringList(index->schemas()));
+        result.insert("matches", matches);
+        done(result);
     });
 
     add("get_ddl",
@@ -418,6 +569,16 @@ QList<toAssistantTool> makeTools()
         if (package.isEmpty() && name.isEmpty())
         {
             done(error("give a package, a name, or both"));
+            return;
+        }
+        const QString schema = schemaOf(input, context);
+        const toMetadataIndex *index = indexOf(context, schema);
+        if (index && !index->object(schema, storedName(package.isEmpty() ? name : package)).isEmpty())
+        {
+            QJsonObject result = fromIndex(*index);
+            result.insert("arguments", routineRows(package.isEmpty() ? index->routines(schema, QString(), storedName(name))
+                                                   : index->routines(schema, storedName(package), name.isEmpty() ? QString() : storedName(name))));
+            done(result);
             return;
         }
         if (package.isEmpty())
