@@ -59,6 +59,7 @@ void toDatabaseSetting::IndicateEmptyColor_clicked()
     {
         palette.setColor(IndicateEmptyColor->backgroundRole(), c);
         IndicateEmptyColor->setPalette(palette);
+        m_nullColor = c;
     }
 }
 
@@ -93,7 +94,7 @@ toDatabaseSetting::toDatabaseSetting(QWidget *parent, const char *name, toWFlags
     else
         NumberDecimalsInt->setEnabled(false);
 
-    QColor nullColor = QColor::fromString(toConfigurationNewSingle::Instance().option(ToConfiguration::Database::IndicateEmptyColor).toString());
+    QColor nullColor = Utils::toNullColor();
     QPalette palette = IndicateEmptyColor->palette();
     palette.setColor(IndicateEmptyColor->backgroundRole(), nullColor);
     IndicateEmptyColor->setPalette(palette);
@@ -103,6 +104,10 @@ toDatabaseSetting::toDatabaseSetting(QWidget *parent, const char *name, toWFlags
 void toDatabaseSetting::saveSetting(void)
 {
     toSettingTab::saveSettings(this);
+
+    // Only a color the user picked is stored; without one NULLs follow the desktop
+    if (m_nullColor.isValid())
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::IndicateEmptyColor, m_nullColor.name());
 
     if (FetchAllBool->isChecked())
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::InitialFetchInt, -1);

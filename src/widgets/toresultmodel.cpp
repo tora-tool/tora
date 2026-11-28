@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "widgets/toresultmodel.h"
+#include <QtGui/QFont>
 #include "core/utils.h"
 #include "core/tologger.h"
 #include "core/toconfiguration.h"
@@ -535,9 +536,12 @@ QVariant toResultModel::data(const QModelIndex &index, int role) const
 			if (index.column() == 0)
 				return QVariant(rowDesc.key);
 			return QVariant(data.displayData());
+		// NULL values are dimmed and in italics, on the normal background
+		case Qt::ForegroundRole:
+			if (data.isNull() && index.column() != 0)
+				return QVariant(Utils::toNullColor());
+			return QVariant();
 		case Qt::BackgroundRole:
-			if (data.isNull() && toConfigurationNewSingle::Instance().option(ToConfiguration::Database::IndicateEmptyBool).toBool())
-				return QVariant(QColor(toConfigurationNewSingle::Instance().option(ToConfiguration::Database::IndicateEmptyColor).toString()));
 			if (index.column() == 0)
 			{
 				return QPalette().color(QPalette::Window);
@@ -553,6 +557,8 @@ QVariant toResultModel::data(const QModelIndex &index, int role) const
 			else if (rowDesc.status == ADDED)
 				fontRet.setBold(true);
 			else if (rowDesc.status == MODIFIED)
+				fontRet.setItalic(true);
+			if (data.isNull() && index.column() != 0)
 				fontRet.setItalic(true);
 			return fontRet;
 		default:

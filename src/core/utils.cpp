@@ -33,6 +33,9 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/utils.h"
+#include "core/todatabaseconfig.h"
+#include <QtGui/QGuiApplication>
+#include <QtGui/QPalette>
 #include <QPushButton>
 #include <QAbstractButton>
 #include <QtCore/QRegularExpression>
@@ -318,6 +321,13 @@ namespace Utils
             box.setEscapeButton(added.at(escapeButton));
         box.exec();
         return added.indexOf(box.clickedButton());
+    }
+
+    QColor toNullColor()
+    {
+        const QString name = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::IndicateEmptyColor).toString();
+        const QColor color = name.isEmpty() ? QColor() : QColor::fromString(name);
+        return color.isValid() ? color : QGuiApplication::palette().color(QPalette::PlaceholderText);
     }
 
     qint64 toSizeDecode(const QString &str)

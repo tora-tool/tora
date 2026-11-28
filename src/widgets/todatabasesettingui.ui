@@ -242,7 +242,7 @@
       <item row="0" column="2" colspan="2">
        <widget class="QPushButton" name="IndicateEmptyColor">
         <property name="text">
-         <string>NULL background color</string>
+         <string>NULL text color</string>
         </property>
        </widget>
       </item>

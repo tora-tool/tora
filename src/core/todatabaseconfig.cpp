@@ -64,7 +64,8 @@ QVariant ToConfiguration::Database::defaultValue(int option) const
         case IndicateEmptyBool:
             return QVariant((bool)true);
         case IndicateEmptyColor:
-            return QVariant(QString("#f2ffbc"));
+            // Text color of NULL values; empty means the desktop's color for dimmed text
+            return QVariant(QString());
         case NumberFormatInt:
             return QVariant((int)0);
         case NumberDecimalsInt:

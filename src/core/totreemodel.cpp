@@ -33,6 +33,8 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/totreemodel.h"
+#include <QtGui/QFont>
+#include "core/utils.h"
 
 #include "core/toconfiguration.h"
 #include "core/todatabaseconfig.h"
@@ -97,8 +99,19 @@ QVariant toTreeModelPriv::data(QModelIndex const& index, int role) const
             }
             return QVariant(data.displayData());
         case Qt::BackgroundRole:
-            if (data.isNull() && toConfigurationNewSingle::Instance().option(ToConfiguration::Database::IndicateEmptyBool).toBool())
-                return QVariant(QColor(toConfigurationNewSingle::Instance().option(ToConfiguration::Database::IndicateEmptyColor).toString()));
+            return QVariant();
+        // NULL values are dimmed and in italics, on the normal background
+        case Qt::ForegroundRole:
+            if (data.isNull())
+                return QVariant(Utils::toNullColor());
+            return QVariant();
+        case Qt::FontRole:
+            if (data.isNull())
+            {
+                QFont italic;
+                italic.setItalic(true);
+                return italic;
+            }
             return QVariant();
 //    case Qt::TextAlignmentRole:
 //        return (int) Headers.at(index.column()).align;

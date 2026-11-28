@@ -124,6 +124,11 @@ namespace Utils
      */
     qint64 toSizeDecode(const QString &str);
 
+    /** Text color of NULL values in result grids: the color set in Preferences,
+     *  or the desktop's color for dimmed text when none is set.
+     */
+    TORA_EXPORT QColor toNullColor();
+
     /** Show a message with one to three buttons carrying the given labels and
      *  wait for the user to press one.
      *  @param defaultButton index of the button Enter presses.

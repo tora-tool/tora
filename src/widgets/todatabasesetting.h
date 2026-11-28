@@ -35,6 +35,7 @@
 #pragma once
 
 #include "core/tosettingtab.h"
+#include <QtGui/QColor>
 #include "core/todatabaseconfig.h"
 #include "core/utils.h"
 
@@ -55,4 +56,8 @@ class toDatabaseSetting : public QWidget
         virtual void IndicateEmptyColor_clicked();
     private:
         static ToConfiguration::Database s_databaseConfig;
+
+    private:
+        // The NULL text color picked in this dialog, invalid if none was
+        QColor m_nullColor;
 };
