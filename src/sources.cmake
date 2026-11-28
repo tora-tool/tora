@@ -55,6 +55,7 @@ set(TORA_HEADERS
   connection/toqpsqlsetting.h
   core/tobackground.h
   core/tocache.h
+  assistant/toassistanttools.h
   core/tometadata.h
   core/tometadatastore.h
   core/tochangeconnection.h
@@ -267,6 +268,7 @@ set(TORA_SOURCES
   core/persistenttrie.cpp
   core/tobackground.cpp
   core/tocache.cpp
+  assistant/toassistanttools.cpp
   core/tometadata.cpp
   core/tometadatastore.cpp
   core/tochangeconnection.cpp

@@ -214,6 +214,14 @@ target_link_libraries(metadatastoretest PRIVATE Qt6::Core Qt6::Sql)
 set_target_properties(metadatastoretest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME metadatastore COMMAND metadatastoretest)
 
+# The tools of the AI assistant: which there are, what their statements may
+# touch, and what each makes of the answers of a stand-in for the database.
+add_executable(assistanttoolstest assistanttoolstest.cpp ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp)
+target_include_directories(assistanttoolstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(assistanttoolstest PRIVATE Qt6::Core)
+set_target_properties(assistanttoolstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME assistanttools COMMAND assistanttoolstest)
+
 # Graphviz output: every <name>.xdot under dot is read as the QueryModel panel
 # reads what the layout program wrote, and the graph built from it compared
 # with <name>.dump. The <name>.txt files hold drawing operations, number lists
