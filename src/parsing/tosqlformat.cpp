@@ -83,7 +83,9 @@ struct Doc
         Concat,
         Group,
         Fill,       // parts are content, separator, content, separator, ...
-        Nest
+        Nest,       // line breaks inside are followed by one more level of indentation
+        Align,      // line breaks inside are followed by spaces up to where this started
+        IfBreak     // text, written only if the group around it breaks
     };
 
     Kind kind = Text;
@@ -168,6 +170,16 @@ DocPtr concat(std::vector<DocPtr> parts) { return container(Doc::Concat, std::mo
 DocPtr group(DocPtr part)                { return container(Doc::Group, { std::move(part) }); }
 DocPtr nest(DocPtr part)                 { return container(Doc::Nest, { std::move(part) }); }
 
+DocPtr align(DocPtr part)                { return container(Doc::Align, { std::move(part) }); }
+
+DocPtr ifBreak(const QString &string)
+{
+    auto doc = std::make_shared<Doc>();
+    doc->kind = Doc::IfBreak;
+    doc->text = string;
+    return doc;
+}
+
 DocPtr fill(std::vector<DocPtr> parts, bool hanging)
 {
     DocPtr doc = container(Doc::Fill, std::move(parts));
@@ -232,6 +244,13 @@ class Printer
                         break;
                     case Doc::Nest:
                         m_stack.push_back({ command.indent + m_indentWidth, command.mode, doc.parts[0].get(), 0 });
+                        break;
+                    case Doc::Align:
+                        m_stack.push_back({ m_pendingIndent >= 0 ? m_pendingIndent : m_column, command.mode, doc.parts[0].get(), 0 });
+                        break;
+                    case Doc::IfBreak:
+                        if (command.mode == Break)
+                            write(doc.text);
                         break;
                     case Doc::Group:
                     {
@@ -390,7 +409,12 @@ class Printer
                             todo.push_back({ command.indent, Flat, doc.parts[0].get(), 0 });
                         break;
                     case Doc::Nest:
+                    case Doc::Align:
                         todo.push_back({ command.indent, command.mode, doc.parts[0].get(), 0 });
+                        break;
+                    case Doc::IfBreak:
+                        if (command.mode != Flat)
+                            remaining -= int(doc.text.size());
                         break;
                     case Doc::Concat:
                         for (auto part = doc.parts.rbegin(); part != doc.parts.rend(); ++part)
@@ -446,6 +470,8 @@ struct TokenInfo
     bool blankBefore = false;
     // a word of the language, not a name
     bool keyword = false;
+    // a name that is not in double quotes, so that its case does not matter
+    bool name = false;
     // the grammar rule the token is a direct part of
     size_t rule = size_t(-1);
 };
@@ -468,10 +494,10 @@ class Builder
             return script_(script);
         }
 
-        /** Whether the token at this index of the stream is a keyword; valid after build */
-        bool isKeyword(size_t index) const
+        /** Whether the case of the token at this index of the stream may have been changed; valid after build */
+        bool caseMayChange(size_t index) const
         {
-            return m_info[index].keyword;
+            return m_info[index].keyword || m_info[index].name;
         }
 
     private:
@@ -595,6 +621,7 @@ class Builder
                     isWord = isWord && (c.isLetterOrNumber() || c == '_' || c == '$' || c == '#');
                 m_info[index].keyword = isWord && token->getType() != PlSqlLexer::REGULAR_ID
                                         && !nameRules.contains(m_info[index].rule);
+                m_info[index].name = isWord && !m_info[index].keyword;
                 return;
             }
             for (Node *child : node->children)
@@ -674,19 +701,30 @@ class Builder
             return false;
         }
 
-        DocPtr terminal(Terminal *node)
+        // The comments on lines of their own above a token, or null
+        DocPtr leadingComments(const antlr4::Token *token) const
+        {
+            std::vector<DocPtr> parts;
+            for (const QString &comment : info(token).leading)
+                parts.push_back(::comment(comment));
+            return parts.empty() ? nullptr : concat(std::move(parts));
+        }
+
+        DocPtr terminal(Terminal *node, bool withComments = true)
         {
             const antlr4::Token *token = node->getSymbol();
             const TokenInfo &about = info(token);
             std::vector<DocPtr> parts;
-            for (const QString &comment : about.leading)
-            {
-                parts.push_back(::comment(comment));
-            }
+            if (withComments)
+                parts.push_back(leadingComments(token));
             QString word = text(token);
             if (about.keyword && m_options.keywordCase == toSqlFormatOptions::Upper)
                 word = word.toUpper();
             else if (about.keyword && m_options.keywordCase == toSqlFormatOptions::Lower)
+                word = word.toLower();
+            else if (about.name && m_options.identifierCase == toSqlFormatOptions::Upper)
+                word = word.toUpper();
+            else if (about.name && m_options.identifierCase == toSqlFormatOptions::Lower)
                 word = word.toLower();
             parts.push_back(text(word));
             for (const QString &comment : about.trailing)
@@ -696,7 +734,7 @@ class Builder
                 else
                     parts.push_back(lineSuffix(" " + comment));
             }
-            return parts.size() == 1 ? parts[0] : concat(std::move(parts));
+            return concat(std::move(parts));
         }
 
         Item item(Node *node)
@@ -796,9 +834,15 @@ class Builder
                     continue;
                 }
                 DocPtr inner = close > i + 1 ? sequence(all, i + 1, close) : nullptr;
-                DocPtr doc = inner
-                    ? group(concat({ all[i].doc, nest(concat({ leaf(Doc::SoftLine), inner })), leaf(Doc::SoftLine), all[close].doc }))
-                    : concat({ all[i].doc, all[close].doc });
+                // Modern: the content on lines of its own, indented. Toad: behind
+                // the parenthesis, and further lines below where it starts.
+                DocPtr doc;
+                if (!inner)
+                    doc = concat({ all[i].doc, all[close].doc });
+                else if (toad())
+                    doc = group(concat({ all[i].doc, align(inner), all[close].doc }));
+                else
+                    doc = group(concat({ all[i].doc, nest(concat({ leaf(Doc::SoftLine), inner })), leaf(Doc::SoftLine), all[close].doc }));
                 parts.push_back(merged(all, i, close + 1, doc));
                 i = close;
             }
@@ -841,42 +885,136 @@ class Builder
             return sequence(all, 0, all.size());
         }
 
-        // A clause: its keywords, then what they govern. If that does not
-        // fit behind the keywords it goes below them, indented.
-        //   WHERE a = 1          WHERE
-        //                            a = 1
-        //                            AND b = 2
-        DocPtr clause(const Items &all, size_t from, size_t to)
+        /** A clause of a statement: its keywords and what they govern */
+        struct Clause
         {
+            DocPtr comments;   // comment lines above it
+            DocPtr head;       // the keywords
+            int headWidth = 0;
+            DocPtr body;       // what they govern; may be missing
+            DocPtr whole;      // instead of head and body: a part that is laid out already
+            bool hard = false; // starts a line even if the statement would fit on one
+        };
+        typedef std::vector<Clause> Series;
+
+        bool toad() const
+        {
+            return m_options.style == toSqlFormatOptions::Toad;
+        }
+
+        // The parts from..to as a clause: the keywords they start with are
+        // its head, at most maxHead of them.
+        Clause clauseOf(const Items &all, size_t from, size_t to, size_t maxHead = size_t(-1))
+        {
+            Clause result;
             size_t body = from;
-            while (body < to && all[body].isTerminal() && info(all[body].first).keyword)
+            while (body < to && body - from < maxHead && all[body].isTerminal() && info(all[body].first).keyword)
                 ++body;
-            if (body == from || body == to)
-                return sequence(all, from, to);
+            if (body == from)
+            {
+                result.whole = sequence(all, from, to);
+                return result;
+            }
             std::vector<DocPtr> head;
             for (size_t i = from; i < body; ++i)
             {
                 if (i > from)
+                {
                     head.push_back(text(" "));
-                head.push_back(all[i].doc);
+                    ++result.headWidth;
+                }
+                // the comments above the first keyword go above the clause
+                head.push_back(i == from ? terminal(dynamic_cast<Terminal*>(all[i].node), false) : all[i].doc);
+                result.headWidth += int(text(all[i].first).size());
             }
-            return group(concat({ concat(std::move(head)), nest(concat({ leaf(Doc::Line), sequence(all, body, to) })) }));
+            result.comments = leadingComments(all[from].first);
+            result.head = concat(std::move(head));
+            if (body < to)
+                result.body = sequence(all, body, to);
+            return result;
         }
 
-        DocPtr clause(const Items &all)
+        Clause clauseOf(const Items &all)
         {
-            return clause(all, 0, all.size());
+            return clauseOf(all, 0, all.size());
         }
 
-        // Clauses one after the other: on one line if they fit, else on a
-        // line each. Used for the statements and for the query.
-        //   headUntil: the parts before this one are the first clause
-        DocPtr clauses(const Items &all, size_t headUntil, const QSet<size_t> &hardBefore = {})
+        static Clause wholeClause(DocPtr doc, bool hard = false)
+        {
+            Clause result;
+            result.whole = std::move(doc);
+            result.hard = hard;
+            return result;
+        }
+
+        // Clauses become a statement.
+        //
+        // Modern: each clause on one line if it fits, else what it governs
+        // below its keywords, indented.
+        //   WHERE a = 1          WHERE
+        //                            a = 1
+        //                            AND b = 2
+        //
+        // Toad: the keywords end in one column, the "river", and what they
+        // govern starts behind it and stays there on further lines.
+        //     SELECT a,
+        //            b
+        //       FROM t
+        //   ORDER BY a
+        // The river is as wide as the longest keywords, or as the first
+        // ones for a statement that is not a query (firstSetsRiver).
+        DocPtr finalize(const Series &series, bool firstSetsRiver = false)
+        {
+            // keywords longer than this stand out to the left instead of widening the river
+            const int widest = 10;
+            int river = 0;
+            if (toad() && firstSetsRiver && !series.empty() && series[0].head)
+                river = series[0].headWidth;
+            else if (toad())
+                for (const Clause &part : series)
+                    if (part.head && part.headWidth <= widest)
+                        river = qMax(river, part.headWidth);
+
+            std::vector<DocPtr> parts;
+            for (size_t i = 0; i < series.size(); ++i)
+            {
+                const Clause &part = series[i];
+                if (i > 0)
+                    parts.push_back(leaf(part.hard ? Doc::HardLine : Doc::Line));
+                parts.push_back(part.comments);
+                if (part.whole)
+                    parts.push_back(part.whole);
+                else if (toad())
+                {
+                    if (river > part.headWidth)
+                        parts.push_back(ifBreak(QString(river - part.headWidth, ' ')));
+                    parts.push_back(part.head);
+                    if (part.body)
+                    {
+                        parts.push_back(text(" "));
+                        parts.push_back(align(part.body));
+                    }
+                }
+                else if (part.body)
+                    parts.push_back(group(concat({ part.head, nest(concat({ leaf(Doc::Line), part.body })) })));
+                else
+                    parts.push_back(part.head);
+            }
+            DocPtr all = concat(std::move(parts));
+            return group(toad() ? align(all) : all);
+        }
+
+        // A clause that stands for itself
+        DocPtr clause(const Items &all, size_t from, size_t to)
+        {
+            return finalize({ clauseOf(all, from, to) });
+        }
+
+        // Parts one below the other if they do not fit on one line
+        DocPtr lines(const Items &all, const QSet<size_t> &hardBefore = {})
         {
             std::vector<DocPtr> parts;
-            if (headUntil > 0)
-                parts.push_back(clause(all, 0, headUntil));
-            for (size_t i = headUntil; i < all.size(); ++i)
+            for (size_t i = 0; i < all.size(); ++i)
             {
                 if (i > 0 && !joined(all[i - 1].last, all[i].first))
                     parts.push_back(leaf(hardBefore.contains(all[i].rule()) ? Doc::HardLine : Doc::Line));
@@ -885,13 +1023,263 @@ class Builder
             return group(concat(std::move(parts)));
         }
 
-        // The number of leading parts that are not clauses of their own
-        size_t headLength(const Items &all, const QSet<size_t> &clauseRules) const
+        static Rule *onlyChild(Rule *rule)
         {
-            size_t i = 0;
-            while (i < all.size() && !clauseRules.contains(all[i].rule()))
-                ++i;
-            return i;
+            Rule *found = nullptr;
+            for (Node *child : rule->children)
+            {
+                Rule *childRule = dynamic_cast<Rule*>(child);
+                if (!childRule || found)
+                    return nullptr;
+                found = childRule;
+            }
+            return found;
+        }
+
+        // The clauses of a rule, added to the series. False, and nothing
+        // added, if the rule is not laid out as clauses. A query gives its
+        // clauses to the statement it is in, so that ORDER BY, which the
+        // grammar has outside the query, stands in the same river.
+        bool seriesOf(Rule *rule, Series &series)
+        {
+            switch (rule->getRuleIndex())
+            {
+                case PlSqlParser::RuleFrom_clause:
+                case PlSqlParser::RuleWhere_clause:
+                case PlSqlParser::RuleHaving_clause:
+                case PlSqlParser::RuleOrder_by_clause:
+                case PlSqlParser::RuleStart_part:
+                case PlSqlParser::RuleUpdate_set_clause:
+                case PlSqlParser::RuleInto_clause:
+                    series.push_back(clauseOf(items(rule)));
+                    return true;
+
+                case PlSqlParser::RuleValues_clause:
+                case PlSqlParser::RuleOffset_clause:
+                case PlSqlParser::RuleFetch_clause:
+                case PlSqlParser::RuleFor_update_clause:
+                case PlSqlParser::RuleError_logging_clause:
+                case PlSqlParser::RuleModel_clause:
+                    // In the river these have their keywords in it. Otherwise
+                    // they go on behind them: "VALUES (" and the list below.
+                    if (toad())
+                        series.push_back(clauseOf(items(rule), 0, items(rule).size(), 2));
+                    else
+                        series.push_back(wholeClause(sequence(items(rule))));
+                    return true;
+
+                case PlSqlParser::RuleStatic_returning_clause:
+                {
+                    // RETURNING a, b INTO x, y
+                    const Items all = items(rule);
+                    size_t into = 0;
+                    while (into < all.size() && all[into].rule() != PlSqlParser::RuleInto_clause)
+                        ++into;
+                    if (toad() || into >= all.size())
+                    {
+                        series.push_back(clauseOf(all));
+                        return true;
+                    }
+                    series.push_back(wholeClause(group(concat({ clause(all, 0, into), leaf(Doc::Line), all[into].doc }))));
+                    return true;
+                }
+
+                case PlSqlParser::RuleGroup_by_clause:
+                case PlSqlParser::RuleHierarchical_query_clause:
+                {
+                    // Two clauses in one rule: GROUP BY with HAVING, CONNECT BY with START WITH
+                    Items run;
+                    for (Node *child : rule->children)
+                    {
+                        Rule *childRule = dynamic_cast<Rule*>(child);
+                        const bool inner = childRule && (childRule->getRuleIndex() == PlSqlParser::RuleHaving_clause
+                                                         || childRule->getRuleIndex() == PlSqlParser::RuleStart_part);
+                        if (!inner)
+                        {
+                            Item part = item(child);
+                            if (part.doc)
+                                run.push_back(std::move(part));
+                            continue;
+                        }
+                        if (!run.empty())
+                            series.push_back(clauseOf(run));
+                        run.clear();
+                        seriesOf(childRule, series);
+                    }
+                    if (!run.empty())
+                        series.push_back(clauseOf(run));
+                    return true;
+                }
+
+                case PlSqlParser::RuleQuery_block:
+                {
+                    // SELECT and what is selected are the first clause
+                    Items first;
+                    size_t i = 0;
+                    for (; i < rule->children.size(); ++i)
+                    {
+                        Item part = item(rule->children[i]);
+                        const bool list = part.rule() == PlSqlParser::RuleSelected_list;
+                        if (part.doc)
+                            first.push_back(std::move(part));
+                        if (list)
+                            break;
+                    }
+                    if (toad() && first.size() > 2)
+                    {
+                        // SELECT DISTINCT a,
+                        //                 b
+                        Clause select = clauseOf(first, 0, 1);
+                        std::vector<DocPtr> body;
+                        for (size_t k = 1; k + 1 < first.size(); ++k)
+                        {
+                            body.push_back(first[k].doc);
+                            body.push_back(text(" "));
+                        }
+                        body.push_back(align(first.back().doc));
+                        select.body = concat(std::move(body));
+                        series.push_back(select);
+                    }
+                    else
+                        series.push_back(clauseOf(first));
+                    for (++i; i < rule->children.size(); ++i)
+                        addClauses(rule->children[i], series);
+                    return true;
+                }
+
+                case PlSqlParser::RuleSubquery_basic_elements:
+                case PlSqlParser::RuleSelect_only_statement:
+                {
+                    Rule *child = onlyChild(rule);
+                    return child && seriesOf(child, series);
+                }
+
+                case PlSqlParser::RuleSubquery:
+                case PlSqlParser::RuleSubquery_no_with:
+                {
+                    if (Rule *child = onlyChild(rule))
+                        return seriesOf(child, series);
+                    // WITH, and the parts of UNION and its like: each starts a line
+                    bool hard = false;
+                    for (Node *child : rule->children)
+                    {
+                        const Item part = item(child);
+                        if (!part.doc)
+                            continue;
+                        series.push_back(wholeClause(part.doc, hard || part.rule() == PlSqlParser::RuleSubquery_operation_part));
+                        hard = part.rule() == PlSqlParser::RuleWith_clause;
+                    }
+                    return true;
+                }
+
+                case PlSqlParser::RuleSelect_statement:
+                    for (Node *child : rule->children)
+                        addClauses(child, series);
+                    return true;
+
+                case PlSqlParser::RuleUpdate_statement:
+                case PlSqlParser::RuleDelete_statement:
+                {
+                    // UPDATE t, DELETE FROM t: the first clause; the others are rules of their own
+                    static const QSet<size_t> clauseRules = {
+                        PlSqlParser::RuleUpdate_set_clause, PlSqlParser::RuleWhere_clause,
+                        PlSqlParser::RuleStatic_returning_clause, PlSqlParser::RuleError_logging_clause
+                    };
+                    Items first;
+                    for (Node *child : rule->children)
+                    {
+                        Rule *childRule = dynamic_cast<Rule*>(child);
+                        if (childRule && clauseRules.contains(childRule->getRuleIndex()))
+                        {
+                            if (!first.empty())
+                                series.push_back(clauseOf(first));
+                            first.clear();
+                            addClauses(child, series);
+                            continue;
+                        }
+                        Item part = item(child);
+                        if (part.doc)
+                            first.push_back(std::move(part));
+                    }
+                    if (!first.empty())
+                        series.push_back(clauseOf(first));
+                    return true;
+                }
+
+                case PlSqlParser::RuleInsert_statement:
+                {
+                    // INSERT INTO t (a, b) / VALUES (...) or a query
+                    Rule *single = rule->children.size() == 2 ? dynamic_cast<Rule*>(rule->children[1]) : nullptr;
+                    Rule *into = single && single->getRuleIndex() == PlSqlParser::RuleSingle_table_insert && !single->children.empty()
+                                 ? dynamic_cast<Rule*>(single->children[0]) : nullptr;
+                    if (!into || into->getRuleIndex() != PlSqlParser::RuleInsert_into_clause)
+                        return false;
+                    const Item insert = item(rule->children[0]);
+                    Clause first = clauseOf(items(into), 0, items(into).size(), 1);
+                    if (!first.head)
+                        return false;
+                    first.head = concat({ insert.doc, text(" "), first.head });
+                    first.headWidth += int(text(insert.first).size()) + 1;
+                    series.push_back(first);
+                    for (size_t i = 1; i < single->children.size(); ++i)
+                    {
+                        // In the river the clauses of a query that is inserted
+                        // stand in that of INSERT INTO; otherwise the query is one part.
+                        Rule *query = dynamic_cast<Rule*>(single->children[i]);
+                        if (!toad() && query && query->getRuleIndex() == PlSqlParser::RuleSelect_statement)
+                            series.push_back(wholeClause(item(query).doc));
+                        else
+                            addClauses(single->children[i], series);
+                    }
+                    return true;
+                }
+
+                case PlSqlParser::RuleMerge_statement:
+                {
+                    // MERGE INTO a / USING b / ON (...) / WHEN ...
+                    const Items all = items(rule);
+                    size_t begin = 0;
+                    for (size_t i = 0; i <= all.size(); ++i)
+                    {
+                        const bool branch = i < all.size() && !all[i].isTerminal()
+                                            && (all[i].rule() == PlSqlParser::RuleMerge_update_clause
+                                                || all[i].rule() == PlSqlParser::RuleMerge_insert_clause
+                                                || all[i].rule() == PlSqlParser::RuleError_logging_clause
+                                                || all[i].rule() == PlSqlParser::RuleStatic_returning_clause);
+                        const bool starts = i < all.size() && all[i].isTerminal() && i > begin
+                                            && (isKeyword(all[i].first, "USING") || isKeyword(all[i].first, "ON"));
+                        if (i < all.size() && !branch && !starts)
+                            continue;
+                        if (i > begin)
+                            series.push_back(clauseOf(all, begin, i));
+                        if (branch)
+                        {
+                            series.push_back(wholeClause(all[i].doc));
+                            begin = i + 1;
+                        }
+                        else
+                            begin = i;
+                    }
+                    return true;
+                }
+
+                default:
+                    return false;
+            }
+        }
+
+        // The clauses of a part of a statement; if it is not laid out as clauses it is one as a whole
+        void addClauses(Node *node, Series &series)
+        {
+            Rule *childRule = dynamic_cast<Rule*>(node);
+            if (childRule && (!childRule->getStart() || !childRule->getStop() || childRule->children.empty()
+                              || childRule->getStop()->getTokenIndex() < childRule->getStart()->getTokenIndex()))
+                return; // matched nothing
+            if (childRule && seriesOf(childRule, series))
+                return;
+            const Item part = item(node);
+            if (part.doc)
+                series.push_back(wholeClause(part.doc));
         }
 
         // Conditions joined by AND and OR: on one line, or a line for each
@@ -908,7 +1296,7 @@ class Builder
                     Terminal *leftOp = left->getRuleIndex() == PlSqlParser::RuleLogical_expression && left->children.size() == 3
                                        ? dynamic_cast<Terminal*>(left->children[1]) : nullptr;
                     if (leftOp && leftOp->getSymbol()->getType() != op->getSymbol()->getType())
-                        parts.push_back(this->rule(left));
+                        parts.push_back(toad() ? align(this->rule(left)) : this->rule(left));
                     else
                         logicalOperands(left, parts);
                     parts.push_back(leaf(Doc::Line));
@@ -922,18 +1310,6 @@ class Builder
 
         DocPtr rule(Rule *rule)
         {
-            // The clauses of a query and of the statements that change data
-            static const QSet<size_t> clauseRules = {
-                PlSqlParser::RuleInto_clause, PlSqlParser::RuleFrom_clause, PlSqlParser::RuleWhere_clause,
-                PlSqlParser::RuleHierarchical_query_clause, PlSqlParser::RuleGroup_by_clause, PlSqlParser::RuleHaving_clause,
-                PlSqlParser::RuleModel_clause, PlSqlParser::RuleOrder_by_clause, PlSqlParser::RuleOffset_clause,
-                PlSqlParser::RuleFetch_clause, PlSqlParser::RuleFor_update_clause, PlSqlParser::RuleUpdate_set_clause,
-                PlSqlParser::RuleValues_clause, PlSqlParser::RuleStatic_returning_clause, PlSqlParser::RuleError_logging_clause,
-                PlSqlParser::RuleSelect_statement, PlSqlParser::RuleMerge_update_clause, PlSqlParser::RuleMerge_insert_clause,
-                PlSqlParser::RuleSubquery_operation_part, PlSqlParser::RuleJoin_clause, PlSqlParser::RuleStart_part,
-                PlSqlParser::RuleMulti_table_element, PlSqlParser::RuleConditional_insert_clause
-            };
-
             switch (rule->getRuleIndex())
             {
                 case PlSqlParser::RuleTerminator:
@@ -955,39 +1331,18 @@ class Builder
                     {
                         std::vector<DocPtr> parts;
                         logicalOperands(rule, parts);
+                        if (toad())
+                        {
+                            // Toad:  WHERE     a = 1
+                            //              AND b = 2
+                            Terminal *op = dynamic_cast<Terminal*>(rule->children[1]);
+                            if (op)
+                                parts.insert(parts.begin(), ifBreak(QString(text(op->getSymbol()).size() + 1, ' ')));
+                            return group(align(concat(std::move(parts))));
+                        }
                         return group(concat(std::move(parts)));
                     }
                     break;
-
-                case PlSqlParser::RuleQuery_block:
-                {
-                    // SELECT and what is selected are the first clause
-                    const Items all = items(rule);
-                    size_t head = 0;
-                    while (head < all.size() && all[head].rule() != PlSqlParser::RuleSelected_list)
-                        ++head;
-                    return clauses(all, head < all.size() ? head + 1 : 0);
-                }
-
-                case PlSqlParser::RuleSelect_statement:
-                case PlSqlParser::RuleSubquery:
-                case PlSqlParser::RuleSubquery_no_with:
-                {
-                    // the parts of UNION and its like always start a line
-                    const Items all = items(rule);
-                    std::vector<DocPtr> parts;
-                    for (size_t i = 0; i < all.size(); ++i)
-                    {
-                        if (i > 0)
-                        {
-                            const bool hard = all[i].rule() == PlSqlParser::RuleSubquery_operation_part
-                                              || all[i - 1].rule() == PlSqlParser::RuleWith_clause;
-                            parts.push_back(leaf(hard ? Doc::HardLine : Doc::Line));
-                        }
-                        parts.push_back(all[i].doc);
-                    }
-                    return parts.size() == 1 ? parts[0] : group(concat(std::move(parts)));
-                }
 
                 case PlSqlParser::RuleSubquery_operation_part:
                 {
@@ -1010,53 +1365,59 @@ class Builder
                     int joins = 0;
                     for (const Item &part : all)
                         joins += part.rule() == PlSqlParser::RuleJoin_clause;
-                    return clauses(all, 0, joins > 1 ? QSet<size_t> { PlSqlParser::RuleJoin_clause } : QSet<size_t>());
+                    return lines(all, joins > 1 ? QSet<size_t> { PlSqlParser::RuleJoin_clause } : QSet<size_t>());
                 }
+
+                case PlSqlParser::RuleMulti_table_insert:
+                    // ALL / INTO a ... / INTO b ... / SELECT ...
+                    return lines(items(rule));
 
                 case PlSqlParser::RuleUpdate_statement:
                 case PlSqlParser::RuleDelete_statement:
-                case PlSqlParser::RuleSingle_table_insert:
-                case PlSqlParser::RuleMulti_table_insert:
+                case PlSqlParser::RuleInsert_statement:
                 case PlSqlParser::RuleMerge_statement:
                 {
-                    Items all = items(rule);
-                    if (rule->getRuleIndex() != PlSqlParser::RuleMerge_statement)
-                        return clauses(all, headLength(all, clauseRules));
-                    // MERGE INTO a / USING b / ON (...) / WHEN ...
-                    std::vector<DocPtr> parts;
-                    Items run;
-                    const auto flush = [&]
-                    {
-                        if (run.empty())
-                            return;
-                        if (!parts.empty())
-                            parts.push_back(leaf(Doc::Line));
-                        parts.push_back(sequence(run));
-                        run.clear();
-                    };
-                    for (const Item &part : all)
-                    {
-                        const bool starts = part.isTerminal() && (isKeyword(part.first, "USING") || isKeyword(part.first, "ON"));
-                        if (starts || clauseRules.contains(part.rule()))
-                            flush();
-                        run.push_back(part);
-                        if (clauseRules.contains(part.rule()))
-                            flush();
-                    }
-                    flush();
-                    return group(concat(std::move(parts)));
+                    Series series;
+                    if (seriesOf(rule, series))
+                        return finalize(series, true);
+                    break;
                 }
 
-                case PlSqlParser::RuleFrom_clause:
-                case PlSqlParser::RuleWhere_clause:
-                case PlSqlParser::RuleHaving_clause:
-                case PlSqlParser::RuleOrder_by_clause:
-                case PlSqlParser::RuleStart_part:
-                case PlSqlParser::RuleUpdate_set_clause:
-                case PlSqlParser::RuleInto_clause:
                 case PlSqlParser::RuleWith_clause:
                 case PlSqlParser::RuleQuery_partition_clause:
-                    return clause(items(rule));
+                {
+                    const Items all = items(rule);
+                    return clause(all, 0, all.size());
+                }
+
+                case PlSqlParser::RuleMerge_update_clause:
+                case PlSqlParser::RuleMerge_insert_clause:
+                {
+                    // WHEN MATCHED THEN UPDATE SET a = 1, b = 2
+                    //     WHERE ...
+                    static const QSet<size_t> inner = { PlSqlParser::RuleWhere_clause, PlSqlParser::RuleMerge_update_delete_part };
+                    const Items all = items(rule);
+                    size_t first = 0;
+                    while (first < all.size() && !inner.contains(all[first].rule()))
+                        ++first;
+                    size_t body = 0;
+                    while (body < first && all[body].isTerminal() && info(all[body].first).keyword)
+                        ++body;
+                    std::vector<DocPtr> head;
+                    for (size_t i = 0; i < body; ++i)
+                    {
+                        if (i > 0)
+                            head.push_back(text(" "));
+                        head.push_back(all[i].doc);
+                    }
+                    std::vector<DocPtr> parts;
+                    parts.push_back(body < first
+                                    ? group(concat({ concat(std::move(head)), nest(concat({ leaf(Doc::Line), sequence(all, body, first) })) }))
+                                    : concat(std::move(head)));
+                    for (size_t i = first; i < all.size(); ++i)
+                        parts.push_back(nest(concat({ leaf(Doc::Line), all[i].doc })));
+                    return concat(std::move(parts));
+                }
 
                 case PlSqlParser::RuleOver_clause:
                 {
@@ -1080,56 +1441,13 @@ class Builder
                     }
                     if (!close || head.size() != 2)
                         break;
-                    return group(concat({ concat(std::move(head)), nest(concat(std::move(inner))), leaf(Doc::SoftLine), close }));
-                }
-
-                case PlSqlParser::RuleGroup_by_clause:
-                case PlSqlParser::RuleHierarchical_query_clause:
-                case PlSqlParser::RuleStatic_returning_clause:
-                case PlSqlParser::RuleMerge_update_clause:
-                case PlSqlParser::RuleMerge_insert_clause:
-                {
-                    // Two clauses in one rule: GROUP BY with HAVING, CONNECT BY
-                    // with START WITH, RETURNING with INTO, a branch of MERGE
-                    // with its WHERE. The line between them is one of the
-                    // statement's.
-                    static const QSet<size_t> inner = {
-                        PlSqlParser::RuleHaving_clause, PlSqlParser::RuleStart_part, PlSqlParser::RuleInto_clause,
-                        PlSqlParser::RuleWhere_clause, PlSqlParser::RuleMerge_update_delete_part
-                    };
-                    const Items all = items(rule);
-                    std::vector<DocPtr> parts;
-                    size_t begin = 0;
-                    for (size_t i = 0; i <= all.size(); ++i)
+                    if (toad())
                     {
-                        if (i < all.size() && !inner.contains(all[i].rule()))
-                            continue;
-                        if (i > begin)
-                        {
-                            if (!parts.empty())
-                                parts.push_back(leaf(Doc::Line));
-                            parts.push_back(clause(all, begin, i));
-                        }
-                        if (i < all.size())
-                        {
-                            // the WHERE of a branch of MERGE belongs to the branch
-                            const bool inside = rule->getRuleIndex() == PlSqlParser::RuleMerge_update_clause
-                                                || rule->getRuleIndex() == PlSqlParser::RuleMerge_insert_clause;
-                            if (parts.empty())
-                                parts.push_back(all[i].doc);
-                            else if (inside)
-                                parts.push_back(nest(concat({ leaf(Doc::Line), all[i].doc })));
-                            else
-                            {
-                                parts.push_back(leaf(Doc::Line));
-                                parts.push_back(all[i].doc);
-                            }
-                        }
-                        begin = i + 1;
+                        if (!inner.empty())
+                            inner.erase(inner.begin());
+                        return group(concat({ concat(std::move(head)), align(concat(std::move(inner))), close }));
                     }
-                    if (rule->getRuleIndex() == PlSqlParser::RuleStatic_returning_clause)
-                        return group(concat(std::move(parts)));
-                    return concat(std::move(parts));
+                    return group(concat({ concat(std::move(head)), nest(concat(std::move(inner))), leaf(Doc::SoftLine), close }));
                 }
 
                 case PlSqlParser::RuleSearched_case_expression:
@@ -1159,11 +1477,17 @@ class Builder
                             body.push_back(part.doc);
                         }
                     }
-                    return group(concat({ concat(std::move(head)), nest(concat(std::move(body))), leaf(Doc::Line), concat(std::move(tail)) }));
+                    DocPtr all_ = concat({ concat(std::move(head)), nest(concat(std::move(body))), leaf(Doc::Line), concat(std::move(tail)) });
+                    return group(toad() ? align(all_) : all_);
                 }
 
                 default:
+                {
+                    Series series;
+                    if (seriesOf(rule, series))
+                        return finalize(series);
                     break;
+                }
             }
             return sequence(items(rule));
         }
@@ -1339,7 +1663,7 @@ toSqlFormatResult toSqlFormat(const QString &sql, const toSqlFormatOptions &opti
     if (source.endsWith('\n'))
         laidOut += '\n';
 
-    // Only white space and the case of keywords may have changed
+    // Only white space and the case of keywords and names may have changed
     const Lexed before(source), after(laidOut);
     bool same = before.tokens.size() == after.tokens.size() && before.comments == after.comments;
     for (qsizetype i = 0; same && i < before.tokens.size(); ++i)
@@ -1347,7 +1671,7 @@ toSqlFormatResult toSqlFormat(const QString &sql, const toSqlFormatOptions &opti
         const Lexed::Token &was = before.tokens[i], &is = after.tokens[i];
         same = was.type == is.type
                && (was.text == is.text
-                   || (builder.isKeyword(was.index) && was.text.compare(is.text, Qt::CaseInsensitive) == 0));
+                   || (builder.caseMayChange(was.index) && was.text.compare(is.text, Qt::CaseInsensitive) == 0));
     }
     if (!same)
     {

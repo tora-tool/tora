@@ -32,8 +32,10 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
-// Reads SQL from standard input and prints it laid out by toSqlFormat. A
-// first line "-- width N" sets the line width for the case. If the text is
+// Reads SQL from standard input and prints it laid out by toSqlFormat, in
+// the style of Toad and in the modern one. The first line of the text, a
+// comment, can set options: "width N", "indent N", "keywords lower",
+// "keywords unchanged", "names lower", "names upper". If the text is
 // refused, the reason is printed after "REFUSED: ". If laying the result out
 // again changes it, that is printed after "NOT STABLE".
 #include "binaryio.h"
@@ -44,6 +46,27 @@
 
 #include <iostream>
 
+namespace
+{
+
+void layOut(const QString &sql, const toSqlFormatOptions &options)
+{
+    const toSqlFormatResult result = toSqlFormat(sql, options);
+    if (!result.ok)
+    {
+        std::cout << "REFUSED: " << result.error.toStdString() << "\n";
+        return;
+    }
+    std::cout << result.text.toStdString();
+
+    // laying out what is laid out must change nothing
+    const toSqlFormatResult again = toSqlFormat(result.text, options);
+    if (!again.ok || again.text != result.text)
+        std::cout << "\nNOT STABLE: laid out a second time it becomes\n" << again.text.toStdString() << again.error.toStdString() << "\n";
+}
+
+}
+
 int main(int argc, char **argv)
 {
     useBinaryStandardStreams();
@@ -52,33 +75,49 @@ int main(int argc, char **argv)
         return 1;
     const QString sql = QString::fromUtf8(input.readAll());
 
+    // what the first line asks for
+    const QString first = sql.section('\n', 0, 0);
     toSqlFormatOptions options;
-    const QRegularExpressionMatch width = QRegularExpression("^-- width (\\d+)").match(sql);
+    const QRegularExpressionMatch width = QRegularExpression("\\bwidth (\\d+)").match(first);
     if (width.hasMatch())
         options.lineWidth = width.captured(1).toInt();
+    const QRegularExpressionMatch indent = QRegularExpression("\\bindent (\\d+)").match(first);
+    if (indent.hasMatch())
+        options.indentWidth = indent.captured(1).toInt();
+    if (first.contains("keywords lower"))
+        options.keywordCase = toSqlFormatOptions::Lower;
+    if (first.contains("keywords unchanged"))
+        options.keywordCase = toSqlFormatOptions::Unchanged;
+    if (first.contains("names lower"))
+        options.identifierCase = toSqlFormatOptions::Lower;
+    if (first.contains("names upper"))
+        options.identifierCase = toSqlFormatOptions::Upper;
+
+    bool toad = true, modern = true;
     for (int i = 1; i < argc; ++i)
     {
-        if (QByteArray(argv[i]) == "--keep-case")
-            options.keywordCase = toSqlFormatOptions::Unchanged;
         // PL/SQL and DDL too, for which there are no layout rules yet
         if (QByteArray(argv[i]) == "--all")
             options.queriesAndDmlOnly = false;
+        if (QByteArray(argv[i]) == "--toad")
+            modern = false;
+        if (QByteArray(argv[i]) == "--modern")
+            toad = false;
     }
 
-    const toSqlFormatResult result = toSqlFormat(sql, options);
-    if (!result.ok)
+    if (toad)
     {
-        std::cout << "REFUSED: " << result.error.toStdString() << "\n";
-        return 0;
+        if (modern)
+            std::cout << "==== Toad ====\n";
+        options.style = toSqlFormatOptions::Toad;
+        layOut(sql, options);
     }
-    std::cout << result.text.toStdString();
-
-    // laying out what is laid out must change nothing
-    const toSqlFormatResult again = toSqlFormat(result.text, options);
-    if (!again.ok || again.text != result.text)
+    if (modern)
     {
-        std::cout << "\nNOT STABLE: laid out a second time it becomes\n" << again.text.toStdString() << again.error.toStdString() << "\n";
-        return 0;
+        if (toad)
+            std::cout << "==== Modern ====\n";
+        options.style = toSqlFormatOptions::Modern;
+        layOut(sql, options);
     }
     return 0;
 }

@@ -39,13 +39,41 @@
 /** How toSqlFormat lays out SQL and PL/SQL */
 struct toSqlFormatOptions
 {
-    enum KeywordCase { Upper, Lower, Unchanged };
+    enum Style
+    {
+        /** As Toad does: the keywords of the clauses end in one column and
+         * what they govern starts behind it.
+         *      SELECT a,
+         *             b
+         *        FROM t
+         *       WHERE     x = 1
+         *             AND y = 2
+         *    ORDER BY a
+         */
+        Toad,
+        /** Clauses start at the left. A clause that does not fit on its
+         * line has what it governs below its keyword, indented.
+         *    SELECT
+         *        a,
+         *        b
+         *    FROM t
+         *    WHERE
+         *        x = 1
+         *        AND y = 2
+         *    ORDER BY a
+         */
+        Modern
+    };
+    enum Case { Upper, Lower, Unchanged };
 
+    Style style = Toad;
     /** Lines are broken so as not to be longer than this, where that is possible */
     int lineWidth = 100;
     /** Spaces for a level of indentation */
     int indentWidth = 4;
-    KeywordCase keywordCase = Upper;
+    Case keywordCase = Upper;
+    /** Of names that are not in double quotes */
+    Case identifierCase = Unchanged;
     /** Refuse text that holds anything but queries and statements that change
      * data. There are no layout rules for PL/SQL and DDL yet; laid out with
      * the general ones they would only be filled into lines.
@@ -63,8 +91,8 @@ struct toSqlFormatResult
 
 /** Lays out SQL: one statement or a script of several.
  *
- * Only white space changes, and the case of keywords if the options ask for
- * it. Comments stay with the code they stand next to. This is checked: the
+ * Only white space changes, and the case of keywords and of names if the
+ * options ask for it. Comments stay with the code they stand next to. This is checked: the
  * result is read again and compared with the input token by token, and
  * if anything else differs the text is refused instead of returned.
  *

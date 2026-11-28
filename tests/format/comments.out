@@ -1,3 +1,29 @@
+==== Toad ====
+-- A comment before everything
+-- on two lines
+
+/* a block comment
+   of several lines */
+SELECT a, -- behind the first column
+       b, /* inline */
+       c -- behind the last column
+  FROM t -- behind the table
+ WHERE        x = 1 -- behind a condition
+          -- on a line of its own, before AND
+          AND y = 2
+          AND z IN (1, -- in a list
+                    2)
+       OR -- behind OR
+       w = 3; -- behind the semicolon
+
+SELECT 1 FROM dual; -- one
+
+-- two empty lines above become one
+SELECT 2 FROM dual;
+SELECT 3 FROM dual; /* before the semicolon */
+/* the end */
+-- really
+==== Modern ====
 -- A comment before everything
 -- on two lines
 

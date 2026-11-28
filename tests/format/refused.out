@@ -1,1 +1,4 @@
+==== Toad ====
+REFUSED: The text was not laid out: so far that is done for queries and for INSERT, UPDATE, DELETE and MERGE, not for PL/SQL or DDL.
+==== Modern ====
 REFUSED: The text was not laid out: so far that is done for queries and for INSERT, UPDATE, DELETE and MERGE, not for PL/SQL or DDL.

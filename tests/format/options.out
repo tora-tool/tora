@@ -1,0 +1,34 @@
+==== Toad ====
+-- width 60 indent 2 keywords lower names upper
+  select E.EMPNO,
+         E."Mixed Case",
+         count(*) N,
+         case
+           when    E.SAL > 1000 and E.COMM is not null
+                or E.JOB = 'CLERK' then
+             'A value that is long enough to break'
+           else 'b'
+         end GRADE
+    from EMP E
+   where E.DEPTNO in (select D.DEPTNO
+                        from DEPT D
+                       where D.LOC = :Loc)
+group by E.EMPNO, E."Mixed Case";
+==== Modern ====
+-- width 60 indent 2 keywords lower names upper
+select
+  E.EMPNO,
+  E."Mixed Case",
+  count(*) N,
+  case
+    when E.SAL > 1000 and E.COMM is not null
+    or E.JOB = 'CLERK' then
+      'A value that is long enough to break'
+    else 'b'
+  end GRADE
+from EMP E
+where
+  E.DEPTNO in (
+    select D.DEPTNO from DEPT D where D.LOC = :Loc
+  )
+group by E.EMPNO, E."Mixed Case";

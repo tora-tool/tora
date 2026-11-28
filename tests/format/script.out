@@ -1,3 +1,9 @@
+==== Toad ====
+SELECT 1 FROM dual
+/
+SELECT 2 FROM dual;
+SELECT 3 FROM dual
+==== Modern ====
 SELECT 1 FROM dual
 /
 SELECT 2 FROM dual;

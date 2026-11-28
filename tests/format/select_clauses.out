@@ -1,3 +1,38 @@
+==== Toad ====
+-- width 70
+SELECT e.empno, e.ename, e.job, d.dname, d.loc
+  FROM emp e, dept d
+ WHERE e.deptno = d.deptno;
+
+  SELECT DISTINCT e.empno, e.ename, e.job, d.dname
+    FROM emp e JOIN dept d ON d.deptno = e.deptno
+   WHERE e.sal > 1000
+ORDER BY e.ename;
+
+  SELECT d.dname,
+         COUNT(*) headcount,
+         SUM(e.sal) total,
+         AVG(NVL(e.comm, 0)) average_commission
+    FROM emp e
+         INNER JOIN dept d ON d.deptno = e.deptno
+         LEFT OUTER JOIN salgrade s ON e.sal BETWEEN s.losal AND
+             s.hisal
+         CROSS JOIN dual
+GROUP BY d.dname, d.loc
+  HAVING COUNT(*) > 3 AND SUM(e.sal) > 10000
+ORDER BY total DESC NULLS LAST, 1;
+
+SELECT /*+ full(e) parallel(e, 4) */ e.*
+  FROM scott.emp e
+ WHERE     e.hiredate >= DATE '2020-01-01'
+       AND (   e.job = 'CLERK'
+            OR e.job = 'ANALYST' AND e.sal < 3000
+            OR e.comm IS NOT NULL)
+       AND e.deptno NOT IN (10, 20);
+
+SELECT * FROM emp ORDER BY 1 OFFSET 10 ROWS FETCH NEXT 5 ROWS ONLY;
+SELECT empno FROM emp WHERE deptno = 10 FOR UPDATE OF sal NOWAIT;
+==== Modern ====
 -- width 70
 SELECT e.empno, e.ename, e.job, d.dname, d.loc
 FROM emp e, dept d
