@@ -698,5 +698,5 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
         say(tr("<p>Windows Terminal (<code>wt.exe</code>) could not be started. It is part of Windows 11 and in the Microsoft Store for Windows 10.</p>"),
             again);
     }
-}
 #endif
+}
