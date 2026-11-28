@@ -25,7 +25,11 @@ if(MSVC)
   # Sources are UTF-8; the generated PL/SQL parser needs more sections than an
   # object file has by default.
   add_compile_options(/utf-8 /bigobj /permissive- /Zc:__cplusplus)
-  add_compile_definitions(NOMINMAX _CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES)
+  # C4661: an exported class derived from toSingleton<T> makes MSVC look for
+  # Instance() in every file. It is defined in one file on purpose, see
+  # src/core/tosingleton.h.
+  add_compile_options(/wd4661)
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES)
 endif()
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)

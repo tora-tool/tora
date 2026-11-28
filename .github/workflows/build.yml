@@ -77,12 +77,14 @@ jobs:
           arch: win64_msvc2022_64
           cache: true
 
+      # The caches are saved right after they are filled, so that a build
+      # that fails later does not lose them.
       - name: Cache of vcpkg packages
-        uses: actions/cache@v4
+        id: vcpkg
+        uses: actions/cache/restore@v4
         with:
           path: vcpkg-cache
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('.github/workflows/build.yml') }}
-          restore-keys: vcpkg-${{ runner.os }}-
+          key: vcpkg-${{ runner.os }}-antlr4-boost-spirit-1
 
       - name: ANTLR runtime and Boost
         shell: pwsh
@@ -90,6 +92,13 @@ jobs:
           New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install antlr4 boost-spirit boost-bind boost-function boost-throw-exception
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" list antlr4
+
+      - name: Save the vcpkg packages
+        if: steps.vcpkg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: vcpkg-cache
+          key: vcpkg-${{ runner.os }}-antlr4-boost-spirit-1
 
       # The ANTLR tool needs Java 11 or later
       - uses: actions/setup-java@v4
@@ -103,7 +112,7 @@ jobs:
 
       - name: Cache of QScintilla
         id: qscintilla
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: qscintilla
           key: qscintilla-${{ env.QSCINTILLA_VERSION }}-qt${{ env.QT_VERSION }}-msvc2022
@@ -121,6 +130,13 @@ jobs:
           copy Qsci\*.h %GITHUB_WORKSPACE%\qscintilla\include\Qsci\ || exit /b 1
           copy release\qscintilla2_qt6.lib %GITHUB_WORKSPACE%\qscintilla\lib\ || exit /b 1
           copy release\qscintilla2_qt6.dll %GITHUB_WORKSPACE%\qscintilla\bin\ || exit /b 1
+
+      - name: Save QScintilla
+        if: steps.qscintilla.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: qscintilla
+          key: qscintilla-${{ env.QSCINTILLA_VERSION }}-qt${{ env.QT_VERSION }}-msvc2022
 
       - name: Oracle Instant Client
         shell: pwsh

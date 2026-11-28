@@ -820,7 +820,7 @@ namespace Utils
         else              // only filename was provided.
             libpath = path.fileName();
 
-        handle = LoadLibraryEx( libpath.toStdString().c_str(), NULL, NULL);
+        handle = LoadLibraryExW(reinterpret_cast<LPCWSTR>(libpath.utf16()), NULL, 0);
         if ( !handle)
         {
             LPVOID lpMsgBuf;

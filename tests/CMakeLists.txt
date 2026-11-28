@@ -10,6 +10,10 @@
 #
 #   build/tests/lexerdump_PLSQLGuiLexer < case.sql > case.tokens
 
+# The tools compile sources of tora itself. Tell tora_export.h, so that on
+# Windows it does not take their symbols for imports from tora.exe.
+add_compile_definitions(tora_EXPORTS)
+
 function(tora_lexer_tests lexer dialect)
   set(_gen ${PROJECT_BINARY_DIR}/src/antlr4)
   add_executable(lexerdump_${lexer} lexerdump.cpp ${_gen}/${lexer}.cpp)
