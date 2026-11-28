@@ -46,6 +46,8 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
 #include <QtCore/QProcess>
 #include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
@@ -213,6 +215,13 @@ void toAssistantDock::start()
         return;
     }
 
+    if (m_loginHere)
+    {
+        m_loginHere = false;
+        launch(connection, claude);
+        return;
+    }
+
     // Is somebody logged in? This asks Claude Code about itself; nothing goes to a model.
     say(tr("<p>Checking the login of Claude Code...</p>"), QString());
     QProcess *check = new QProcess(this);
@@ -230,9 +239,21 @@ void toAssistantDock::start()
         QString why;
         if (!to)
             say(tr("<p>The connection was closed.</p>"), again);
-        else if (!toAssistantLaunch::loggedIn(check->readAllStandardOutput(), why))
-            say(tr("<p><b>%1</b></p><p>Log in by running <code>claude</code> in a terminal of your own and following what it says. "
-                   "How to: %2</p><p>Then come back and try again.</p>").arg(why.toHtmlEscaped(), link), tr("Try again"));
+        else if (const QByteArray status = check->readAllStandardOutput(); !toAssistantLaunch::loggedIn(status, why))
+        {
+            if (QJsonDocument::fromJson(status).object().value("loggedIn").toBool())
+                // logged in, but with a key that bills an API: not started, and no way around it here
+                say(tr("<p><b>%1</b></p><p>Log in with your own account instead (<code>claude auth login</code>). How to: %2</p>"
+                       "<p>Then come back and try again.</p>").arg(why.toHtmlEscaped(), link), tr("Try again"));
+            else
+            {
+                // Claude Code asks for the login itself when it starts; the user does it, in the terminal
+                m_loginHere = true;
+                say(tr("<p><b>%1</b></p><p>Start it here and it will take you through logging in with your own account; "
+                       "your browser opens for that. TOra sees nothing of the login. How it works: %2</p>").arg(why.toHtmlEscaped(), link),
+                    tr("Log in here"));
+            }
+        }
         else
             launch(*to, claude);
     };

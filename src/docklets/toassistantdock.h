@@ -84,6 +84,8 @@ class toAssistantDock : public toDocklet
         QPushButton *m_start, *m_restart, *m_dock, *m_dark;
         QWidget *m_terminalPage;
         toTerminal *m_terminal = nullptr;
+        // the next start goes ahead though nobody is logged in: Claude Code asks for the login itself
+        bool m_loginHere = false;
         QPointer<toAssistantSession> m_session;
         QPointer<QProcess> m_check;
         std::unique_ptr<QTemporaryDir> m_files; // the MCP configuration of the running session
