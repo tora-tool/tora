@@ -152,7 +152,7 @@ jobs:
       - name: Configure
         shell: pwsh
         run: >
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
           "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake"
           "-DANTLR4_JAR=$env:GITHUB_WORKSPACE\antlr4.jar"
           "-DQScintilla_ROOT=$env:GITHUB_WORKSPACE\qscintilla"
@@ -179,7 +179,8 @@ jobs:
           Copy-Item README.md, LICENSING-NOTES.md, COPYING package\tora\
 
       # Start what was packaged with nothing but Windows itself on the PATH, so
-      # that a library missing from the package is noticed here.
+      # that a library missing from the package is noticed here. If it does
+      # not stay up, run it again under the debugger for a stack trace.
       - name: Start the packaged program
         shell: pwsh
         run: |
@@ -187,15 +188,27 @@ jobs:
           $env:QT_PLUGIN_PATH = ''
           $process = Start-Process -FilePath package\tora\bin\tora.exe -PassThru
           Start-Sleep -Seconds 15
-          if ($process.HasExited) {
-            throw "tora.exe ended by itself with exit code $($process.ExitCode)"
+          if (-not $process.HasExited) {
+            $process.Modules | Where-Object { $_.FileName -like "$PWD*" } | ForEach-Object { $_.ModuleName } | Sort-Object
+            Stop-Process -Id $process.Id -Force
+            exit 0
           }
-          $process.Modules | Where-Object { $_.FileName -like "$PWD*" } | ForEach-Object { $_.ModuleName } | Sort-Object
-          Stop-Process -Id $process.Id -Force
+          Write-Output "tora.exe ended by itself with exit code $($process.ExitCode)"
+          Copy-Item build\bin\tora.pdb, build\bin\trotl.pdb package\tora\bin\ -ErrorAction SilentlyContinue
+          Copy-Item build\lib\tora\*.pdb package\tora\lib\tora\ -ErrorAction SilentlyContinue
+          $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
+          if (Test-Path $cdb) {
+            & $cdb -g -G -lines -c ".ecxr; kn 60; q" package\tora\bin\tora.exe 2>&1 | Select-Object -Last 120
+          } else {
+            Write-Output "no cdb at $cdb"
+            Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000} -MaxEvents 2 | Format-List Message
+          }
+          exit 1
 
       # For testing only. The Oracle client is not in it: install an Instant
       # Client and put its directory on PATH.
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: tora-windows-x64
           path: package
