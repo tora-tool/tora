@@ -92,15 +92,16 @@ class toAssistantDock : public toDocklet
         void welcome();
         QString startText() const;
         bool wantsChat() const;
-        bool wantsTerminal() const;
 
         QStackedWidget *m_pages;
         QLabel *m_message, *m_connectionLabel, *m_activity;
         QPushButton *m_start, *m_restart, *m_dock, *m_dark, *m_rights, *m_folder, *m_undo, *m_setup;
         QComboBox *m_agent, *m_mode;
         toAssistantChat *m_chat = nullptr;
-        // holds the terminal and the chat window, a tab each, when both are shown
+        // beside the chat window: holds it and the terminal, a tab each
         QTabWidget *m_tabs = nullptr;
+        // the page of the terminal's tab; the terminal is made in it when the tab is first opened
+        QWidget *m_terminalHolder = nullptr;
         QWidget *m_terminalPage;
         toTerminal *m_terminal = nullptr;
         // the next start goes ahead though nobody is logged in: Claude Code asks for the login itself
