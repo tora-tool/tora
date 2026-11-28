@@ -149,7 +149,6 @@ int main(int argc, char **argv)
     check(names == expected, "the tools are those expected, in their order: " + names.join(' '));
     check(toAssistantTools::find("sample_rows") && !toAssistantTools::find("sample_rows")->enabledByDefault, "sample_rows is off by default");
     check(toAssistantTools::find("run_query") == nullptr, "there is no tool that runs a statement of the model's");
-    check(toAssistantTools::definitions({ "list_objects", "nosuch" }).size() == 1, "definitions holds the enabled tools that exist");
 
     // The statements: each belongs to a tool; none touches what needs the
     // Diagnostics or Tuning Pack; only those around EXPLAIN PLAN write, and

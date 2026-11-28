@@ -872,15 +872,6 @@ const toAssistantStatement *toAssistantTools::statement(const QString &id)
     return nullptr;
 }
 
-QJsonArray toAssistantTools::definitions(const QStringList &enabled)
-{
-    QJsonArray array;
-    for (const toAssistantTool &tool : all())
-        if (enabled.contains(tool.name))
-            array << QJsonObject { { "name", tool.name }, { "description", tool.description }, { "input_schema", tool.inputSchema } };
-    return array;
-}
-
 bool toAssistantTools::isIdentifier(const QString &text)
 {
     if (text.size() >= 2 && text.startsWith('"') && text.endsWith('"'))

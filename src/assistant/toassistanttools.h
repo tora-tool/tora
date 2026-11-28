@@ -160,11 +160,6 @@ namespace toAssistantTools
      * string), the kind and version of the database, the current schema */
     QString connectionFacts(const QString &alias, const QString &database, const QString &currentSchema);
 
-    /** The tools as the Messages API takes them: name, description, input_schema.
-     * @param enabled the names of the tools to include
-     */
-    QJsonArray definitions(const QStringList &enabled);
-
     /** Whether text is one name of the database: letters, digits, _ $ #,
      * or anything but a double quote between double quotes */
     bool isIdentifier(const QString &text);
