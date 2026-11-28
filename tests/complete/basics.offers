@@ -1,0 +1,86 @@
+select e.| from emp e
+  columns for '': empno ename job deptno
+select e.e| from emp e
+  columns for 'e': empno ename
+SELECT E.EN| FROM EMP E
+  columns for 'EN': ENAME
+select e.x| from emp e
+  nothing
+select emp.| from emp
+  columns for '': empno ename job deptno
+select d.| from emp e join dept d on d.deptno = e.deptno
+  columns for '': deptno dname loc
+select * from emp e join dept d on d.| = e.deptno
+  columns for '': deptno dname loc
+select * from emp e, dept d where e.deptno = d.d|
+  columns for 'd': deptno dname
+select * from |
+  objects for '': "Mixed Case" bonus dept emp emp_history
+select * from e|
+  objects for 'e': emp emp_history
+SELECT * FROM E|
+  objects for 'E': EMP EMP_HISTORY
+select * from emp e join |
+  objects for '': "Mixed Case" bonus dept emp emp_history
+select * from emp e, d|
+  objects for 'd': dept
+select * from hr.|
+  objects for '': employees jobs
+select * from hr.j|
+  objects for 'j': jobs
+select hr.employees.| from dual
+  columns for '': employee_id last_name
+select * from empty.|
+  nothing
+update emp set |
+  nothing
+update emp set en|
+  names for 'en': ename
+update e|
+  objects for 'e': emp emp_history
+insert into b|
+  objects for 'b': bonus
+select en| from emp
+  names for 'en': ename
+select e| from emp e, dept d
+  names for 'e': e empno ename
+select x.| from (select * from dept) x
+  nothing
+select (select d.| from dept d where d.deptno = e.deptno) from emp e
+  columns for '': deptno dname loc
+select (select e.| from dept d where d.deptno = e.deptno) from emp e
+  columns for '': empno ename job deptno
+select d.| from emp e where exists (select 1 from dept d)
+  nothing
+select m.| from "Mixed Case" m
+  columns for '': id "Odd Name" name
+select m.o| from "Mixed Case" m
+  columns for 'o': "Odd Name"
+select m."Od| from "Mixed Case" m
+  columns for '"Od': "Odd Name"
+select * from mi|
+  objects for 'mi': "Mixed Case"
+select e.| from emp e
+  columns for '': EMPNO ENAME JOB DEPTNO
+SELECT E.| FROM EMP E
+  columns for '': empno ename job deptno
+select m.| from "Mixed Case" m
+  columns for '': id "Odd Name" name
+select bonus.| from dual
+  columns for '': ename amount
+select nosuch.| from dual
+  nothing
+select 'e.|' from emp e
+  nothing
+select e.ename, | from emp e
+  nothing
+select * from emp e where e.ename = 'x' and e.|
+  columns for '': empno ename job deptno
+begin select e.| into x from emp e; end;
+  columns for '': empno ename job deptno
+select e. | from emp e
+  nothing
+select * from "E|
+  objects for '"E': "EMP" "EMP_HISTORY"
+select "en| from emp
+  names for '"en': "ENAME"

@@ -116,6 +116,7 @@ set(TORA_HEADERS
   main/topreferences.h
   main/tosyntaxsetup.h
   parsing/tosqlformat.h
+  parsing/tosqlcomplete.h
   parsing/tolexermysql.h
   parsing/tolexeroracle.h
   parsing/tolexeroracleapis.h
@@ -344,6 +345,7 @@ set(TORA_SOURCES
   migratetool/squirrelsql.cpp
   migratetool/tora3.cpp
   parsing/tosqlformat.cpp
+  parsing/tosqlcomplete.cpp
   parsing/tolexermysql.cpp
   parsing/tolexeroracle.cpp
   parsing/tolexeroracleapis.cpp

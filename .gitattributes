@@ -11,3 +11,4 @@ tests/**/*.scan    -text
 tests/**/*.xdot    -text
 tests/**/*.dump    -text
 tests/**/*.out     -text
+tests/**/*.offers  -text

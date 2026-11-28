@@ -143,7 +143,12 @@ class toWorksheetText : public toSqlText
 #endif
 
         void autoCompleteTableName(QString const& context, toSqlText::Word const &secondWord);
-        void autoCompleteColumnName(QString const& context, toSqlText::Word const &secondWord);
+        /** Offer what toSqlComplete finds at the cursor: columns, tables and
+         * the like. With one thing to offer and asked for by key, it is
+         * inserted at once.
+         * @return false if there is nothing to offer
+         */
+        bool completeFromSchema(bool askedFor);
         void completeWithText(QString const&);
         void displayCompletePopup(QStringList const& compleList);
 
@@ -175,6 +180,8 @@ class toWorksheetText : public toSqlText
         QsciAbstractAPIs* m_complAPI;
         QTimer* m_complTimer;
         long m_complPosition;
+        // what the choice from the popup replaces, in positions of the editor; -1 for the word at the cursor
+        long m_complFrom, m_complTo;
         int m_complLine, m_complLinePos;
 
         QString m_filename;

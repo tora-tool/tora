@@ -182,6 +182,30 @@ foreach(_case IN LISTS _cases)
       -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
 endforeach()
 
+# Code completion: every <name>.txt under complete describes a database and
+# holds statements with the cursor marked; what is offered at each is compared
+# with <name>.offers next to it.
+add_executable(completedump completedump.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tosqlcomplete.cpp)
+target_include_directories(completedump PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(completedump PRIVATE Qt6::Core plsqlgrammar)
+set_target_properties(completedump PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+
+file(GLOB _cases CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/complete/*.txt)
+if(NOT _cases)
+  message(FATAL_ERROR "No test cases found in ${CMAKE_CURRENT_SOURCE_DIR}/complete")
+endif()
+foreach(_case IN LISTS _cases)
+  get_filename_component(_name ${_case} NAME_WE)
+  string(REGEX REPLACE "\\.txt$" ".offers" _expected ${_case})
+  add_test(NAME complete.${_name}
+    COMMAND ${CMAKE_COMMAND}
+      -DDUMP=$<TARGET_FILE:completedump>
+      -DINPUT=${_case}
+      -DEXPECTED=${_expected}
+      -DACTUAL=${CMAKE_CURRENT_BINARY_DIR}/complete.${_name}.offers
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
+endforeach()
+
 # Graphviz output: every <name>.xdot under dot is read as the QueryModel panel
 # reads what the layout program wrote, and the graph built from it compared
 # with <name>.dump. The <name>.txt files hold drawing operations, number lists

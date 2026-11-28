@@ -1,0 +1,92 @@
+schema SCOTT: EMP(EMPNO,ENAME,JOB,DEPTNO) DEPT(DEPTNO,DNAME,LOC) BONUS(ENAME,AMOUNT) "Mixed Case"(ID,"Odd Name",NAME) EMP_HISTORY(EMPNO,CHANGED)
+schema HR: EMPLOYEES(EMPLOYEE_ID,LAST_NAME) JOBS(JOB_ID)
+schema EMPTY:
+current SCOTT
+select e.| from emp e
+====
+select e.e| from emp e
+====
+SELECT E.EN| FROM EMP E
+====
+select e.x| from emp e
+====
+select emp.| from emp
+====
+select d.| from emp e join dept d on d.deptno = e.deptno
+====
+select * from emp e join dept d on d.| = e.deptno
+====
+select * from emp e, dept d where e.deptno = d.d|
+====
+select * from |
+====
+select * from e|
+====
+SELECT * FROM E|
+====
+select * from emp e join |
+====
+select * from emp e, d|
+====
+select * from hr.|
+====
+select * from hr.j|
+====
+select hr.employees.| from dual
+====
+select * from empty.|
+====
+update emp set | 
+====
+update emp set en|
+====
+update e|
+====
+insert into b|
+====
+select en| from emp
+====
+select e| from emp e, dept d
+====
+select x.| from (select * from dept) x
+====
+select (select d.| from dept d where d.deptno = e.deptno) from emp e
+====
+select (select e.| from dept d where d.deptno = e.deptno) from emp e
+====
+select d.| from emp e where exists (select 1 from dept d)
+====
+select m.| from "Mixed Case" m
+====
+select m.o| from "Mixed Case" m
+====
+select m."Od| from "Mixed Case" m
+====
+select * from mi|
+====
+names upper
+select e.| from emp e
+====
+names lower
+SELECT E.| FROM EMP E
+====
+names lower
+select m.| from "Mixed Case" m
+====
+select bonus.| from dual
+====
+select nosuch.| from dual
+====
+select 'e.|' from emp e
+====
+select e.ename, | from emp e
+====
+select * from emp e where e.ename = 'x' and e.|
+====
+begin select e.| into x from emp e; end;
+====
+select e. | from emp e
+====
+select * from "E|
+====
+select "en| from emp

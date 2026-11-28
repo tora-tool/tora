@@ -32,6 +32,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "editor/toworksheettext.h"
+#include "parsing/tosqlcomplete.h"
 #include "core/toeditortheme.h"
 #include "core/utils.h"
 #include "core/tosingletonimpl.h"
@@ -65,6 +66,8 @@ toWorksheetText::toWorksheetText(toWorksheet *worksheet, QWidget *parent, const 
     , m_fsWatcher(new QFileSystemWatcher(this))
     , m_bookmarkHandle(QsciScintilla::markerDefine(QsciScintilla::Background))
     , m_bookmarkMarginHandle(QsciScintilla::markerDefine(QsciScintilla::RightTriangle))
+    , m_complFrom(-1)
+    , m_complTo(-1)
     , m_completeEnabled(toConfigurationNewSingle::Instance().option(Editor::CodeCompleteBool).toBool())
     , m_completeDelayed((toConfigurationNewSingle::Instance().option(Editor::CodeCompleteDelayInt).toInt() > 0))
     , m_parserTimer(new QTimer(this))
@@ -185,9 +188,12 @@ void toWorksheetText::keyPressEvent(QKeyEvent * e)
             return;
         }
     }
-    else if (m_completeEnabled && e->modifiers() == Qt::ControlModifier && e->key() == Qt::Key_Space)
+    else if (m_completeEnabled && e->modifiers() == Qt::ControlModifier
+             && (e->key() == Qt::Key_Space || e->key() == Qt::Key_Period))
     {
-        autoCompleteFromDocument();
+        // Columns, tables and the like if the place calls for them, else words of the text
+        if (!completeFromSchema(true))
+            autoCompleteFromDocument();
         e->accept();
         return;
     }
@@ -322,54 +328,89 @@ void toWorksheetText::slotCompletiotionTimout()
     autoCompleteFromAPIs();
 }
 
-// the Tora way of autocomletition
+namespace
+{
+    /** The names of the database for code completion, from the cache of the connection */
+    class CacheSchema : public toCompletionSchema
+    {
+        public:
+            CacheSchema(toCache &cache, const QString &currentSchema)
+                : m_cache(cache)
+                , m_currentSchema(currentSchema)
+            {}
+
+            bool hasSchema(const QString &schema) const override
+            {
+                return m_cache.userList(toCache::OWNERS).contains(schema);
+            }
+
+            QStringList objects(const QString &schema) const override
+            {
+                return m_cache.completeEntry(schema, QString());
+            }
+
+            QStringList columns(const QString &schema, const QString &object) const override
+            {
+                // Without an owner the cache looks in the current schema and follows synonyms
+                const toCache::ObjectRef ref(schema == m_currentSchema ? QString() : schema, object, schema);
+                toCache::CacheEntry const *entry = m_cache.findEntry(ref);
+                if (!entry)
+                    return QStringList();
+                // TODO this asks the database from the user interface thread
+                m_cache.describeEntry(entry);
+                QStringList names;
+                const toQColumnDescriptionList columns = entry->description.value("COLUMNLIST").value<toQColumnDescriptionList>();
+                for (const toCache::ColumnDescription &column : columns)
+                    names << column.Name;
+                return names;
+            }
+
+        private:
+            toCache &m_cache;
+            const QString m_currentSchema;
+    };
+}
+
+// Called a moment after a dot was typed, and for every key typed while the popup is open
 void toWorksheetText::autoCompleteFromAPIs()
 {
-    TLOG(0, toTimeDelta, __HERE__) << "Start"  << std::endl;
+    if (!completeFromSchema(false))
+        popup->hide();
+}
+
+bool toWorksheetText::completeFromSchema(bool askedFor)
+{
     Utils::toBusy busy;
     toConnection &connection = toConnection::currentConnection(this);
+    const QString currentSchema = toToolWidget::currentSchema(this);
 
-    TLOG(0, toTimeDelta, __HERE__) << "Step" << std::endl;
-    int position = currentPosition();
-    toSqlText::Word firstWord, secondWord;
-    tableAtCursor(firstWord, secondWord);
+    // The editor counts positions in bytes of UTF-8, the completion in QChars.
+    // Of a very long text only what is around the cursor is looked at.
+    const long position = currentPosition();
+    const QByteArray all = text().toUtf8();
+    const long window = 100000;
+    const long from = qMax(0L, position - window);
+    const QString before = QString::fromUtf8(all.mid(from, position - from));
+    const QString after = QString::fromUtf8(all.mid(position, window));
 
-    QString worksheetSchema = toToolWidget::currentSchema(this);
-
-    TLOG(0, toTimeDelta, __HERE__) << "Table at index: " << '"' << firstWord.text() << '"' << ':' << '"' << secondWord.text() << '"' << std::endl;
-
-    // Disambiguate the 1st word, schema/table/alias
-    if (!firstWord.text().isEmpty())
+    toCompletionOptions options;
+    options.currentSchema = currentSchema;
+    options.identifierCase = toSqlFormatOptions::Case(toConfigurationNewSingle::Instance().option(Editor::FormatIdentifierCaseInt).toInt());
+    const CacheSchema schema(connection.getCache(), currentSchema);
+    const toCompletion found = toSqlComplete(before + after, int(before.size()), schema, options);
+    if (found.kind == toCompletion::None)
     {
-        // firstWord is schema name, complete secondWord as table
-        QStringList ul = connection.getCache().userList(toCache::OWNERS);
-        if (ul.contains(firstWord.text().toUpper()))
-        {
-            autoCompleteTableName(firstWord.text().toUpper(), secondWord);
-            return;
-        }
-
-        // firstWord is table alias, complete secondWord as column
-        if (m_lastTranslations.contains(firstWord.text().toUpper()))
-        {
-            TLOG(0, toTimeDelta, __HERE__) << "Step a" << std::endl;
-            autoCompleteColumnName(m_lastTranslations.value(firstWord.text().toUpper()), secondWord);
-            return;
-        }
-
-        // firstWord might be a table name, complete secondWord as column
-        toCache::ObjectRef table;
-        table.context = worksheetSchema;
-        table.second = QString();
-        table.first  = secondWord.text().toUpper();
-        toCache::CacheEntry const* e =  connection.getCache().findEntry(table);
-        if (e)
-        {
-            TLOG(0, toTimeDelta, __HERE__) << "Step b" << std::endl;
-            autoCompleteColumnName(firstWord.text().toUpper(), secondWord);
-            return;
-        }
+        m_complFrom = m_complTo = -1;
+        return false;
     }
+
+    m_complFrom = from + (before + after).left(found.replaceFrom).toUtf8().size();
+    m_complTo = from + (before + after).left(found.replaceTo).toUtf8().size();
+    if (askedFor && found.items.size() == 1)
+        completeWithText(found.items.first());
+    else
+        displayCompletePopup(found.items);
+    return true;
 }
 
 void toWorksheetText::autoCompleteTableName(QString const& context, toSqlText::Word const &secondWord)
@@ -402,58 +443,6 @@ void toWorksheetText::autoCompleteTableName(QString const& context, toSqlText::W
     }
 }
 
-void toWorksheetText::autoCompleteColumnName(QString const& context, toSqlText::Word const &secondWord)
-{
-    TLOG(0, toTimeDelta, __HERE__) << "autoCompleteColumnName Start" << std::endl;
-    toConnection &connection = toConnection::currentConnection(this);
-
-    toCache::ObjectRef table;
-    table.context = toToolWidget::currentSchema(this);
-    table.first  = QString();
-    table.second = context; // context is the table name
-
-    QStringList compleList;
-
-    toCache::CacheEntry const *e = connection.getCache().findEntry(table);
-    if (e)
-    {
-        TLOG(0, toTimeDelta, __HERE__) << "autoCompleteColumnName Step a" << std::endl;
-        // TODO this is sync db request evaluated in the main (UI) thread - no async approach yet
-        connection.getCache().describeEntry(e);
-        toQAdditionalDescriptions d  = e->description;
-        toQColumnDescriptionList dl = d.value("COLUMNLIST").value<toQColumnDescriptionList>();
-
-        for (const toCache::ColumnDescription &cd : std::as_const(dl))
-        {
-            TLOG(0, toNoDecorator, __HERE__) << cd.Name << std::endl;
-            if (cd.Name.startsWith(secondWord.text().toUpper()))
-                compleList.append(cd.Name);
-        }
-        TLOG(0, toTimeDelta, __HERE__) << "autoCompleteColumnName Step b" << std::endl;
-    }
-    compleList.sort();
-
-    int position = currentPosition();
-    if (compleList.isEmpty())
-    {
-        this->SendScintilla(SCI_SETEMPTYSELECTION, position);
-        return;
-    }
-
-    if (!secondWord.text().isEmpty())
-        setSelection(secondWord.start(), position);
-
-    if (compleList.count() == 1)
-    {
-        completeWithText(compleList.first());
-    }
-    else
-    {
-        TLOG(0, toTimeDelta, __HERE__) << "autoCompleteColumnName Step c" << std::endl;
-        displayCompletePopup(compleList);
-    }
-}
-
 void toWorksheetText::slotCompleteFromPopup(QListWidgetItem* item)
 {
     if (item)
@@ -466,17 +455,22 @@ void toWorksheetText::slotCompleteFromPopup(QListWidgetItem* item)
 void toWorksheetText::completeWithText(QString const& text)
 {
     long pos = currentPosition();
-    int start = SendScintilla(SCI_WORDSTARTPOSITION, pos, true);
-    int end = SendScintilla(SCI_WORDENDPOSITION, pos, true);
-    // The text might be already selected by tableAtCursor
-    if (!hasSelectedText())
+    if (m_complFrom >= 0)
     {
+        // what the completion said it replaces: the word typed so far, with its opening quote if it has one
+        SendScintilla(SCI_SETSEL, m_complFrom, m_complTo);
+        m_complFrom = m_complTo = -1;
+    }
+    else if (!hasSelectedText()) // the text might be already selected by tableAtCursor
+    {
+        int start = SendScintilla(SCI_WORDSTARTPOSITION, pos, true);
+        int end = SendScintilla(SCI_WORDENDPOSITION, pos, true);
         setSelection(start, end);
     }
     removeSelectedText();
     insert(text);
     SendScintilla(SCI_SETCURRENTPOS,
-                  static_cast<unsigned long>(SendScintilla(SCI_GETCURRENTPOS) + text.length()));
+                  static_cast<unsigned long>(SendScintilla(SCI_GETCURRENTPOS) + text.toUtf8().length()));
     pos = SendScintilla(SCI_GETCURRENTPOS);
     SendScintilla(SCI_SETSELECTIONSTART, pos, true);
     SendScintilla(SCI_SETSELECTIONEND, pos, true);
