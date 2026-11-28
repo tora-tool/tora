@@ -52,9 +52,11 @@ QString toAssistantLaunch::findClaude()
     return found;
 }
 
-QStringList toAssistantLaunch::disallowedTools(bool allowWeb)
+QStringList toAssistantLaunch::disallowedTools(bool allowWeb, bool allowShell)
 {
-    QStringList tools { "Bash", "Edit", "Write", "NotebookEdit" };
+    QStringList tools { "NotebookEdit" };
+    if (!allowShell)
+        tools << "Bash";
     if (!allowWeb)
         tools << "WebFetch" << "WebSearch";
     return tools;
@@ -88,17 +90,24 @@ QStringList toAssistantLaunch::withoutApiSettings(const QStringList &environment
     return result;
 }
 
-toAssistantLaunch toAssistantLaunch::claudeCode(const QString &claude, const QString &mcpConfigFile, bool allowWeb,
+toAssistantLaunch toAssistantLaunch::claudeCode(const QString &claude, const QString &mcpConfigFile, const QStringList &readingTools,
+                                                bool allowWeb, bool allowShell,
                                                 const QString &workingDirectory, const QStringList &systemEnvironment)
 {
     toAssistantLaunch launch;
     launch.program = claude;
     // No --print, no input format, no prompt: it starts and waits for the user.
     // The user's own MCP servers and settings stay as they are.
-    launch.arguments << "--mcp-config" << mcpConfigFile
-                     // TOra's tools need no asking each time: they read, and what they write goes to the editor
-                     << "--allowedTools" << "mcp__tora"
-                     << "--disallowedTools" << disallowedTools(allowWeb).join(',');
+    launch.arguments << "--mcp-config" << mcpConfigFile;
+    // TOra's tools that only read need no asking each time. Whether to ask
+    // before those that change something is left to Claude Code's own
+    // permission mode, which the user sets.
+    QStringList allowed;
+    for (const QString &tool : readingTools)
+        allowed << "mcp__tora__" + tool;
+    if (!allowed.isEmpty())
+        launch.arguments << "--allowedTools" << allowed.join(',');
+    launch.arguments << "--disallowedTools" << disallowedTools(allowWeb, allowShell).join(',');
     launch.workingDirectory = workingDirectory;
     for (const QString &entry : withoutApiSettings(systemEnvironment))
         if (!entry.startsWith("TERM=") && !entry.startsWith("COLORTERM="))

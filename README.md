@@ -193,15 +193,16 @@ general parity with other tools.
 
 Planned:
 
-- **An AI assistant dock** beside the editor. TOra does not talk to a model
-  itself and takes no API key: it offers its tools - read-only lookups in
-  the schema, and putting SQL into the editor for you to run - as an
-  [MCP](https://modelcontextprotocol.io) server to the agent program you
-  run under your own login. The dock (View menu, Assistant) runs your own
-  interactive Claude Code in a terminal with those tools, and with its
-  tools for changing files, running programs and reaching the web switched
-  off. You type; TOra sends it nothing. On Windows it opens in Windows
-  Terminal until TOra has a terminal widget there. Written, not yet used.
+- **An AI assistant dock** beside the editor (View, Assistant). TOra does
+  not talk to a model itself and takes no API key: it runs the agent
+  program you have, under your own login, in a terminal, and gives it
+  TOra's tools as an [MCP](https://modelcontextprotocol.io) server. With
+  them the agent looks up the schema, runs queries, writes code into your
+  editor, compiles it, reads the errors and fixes them, and runs scripts.
+  Whether it asks you first is the agent's own setting; on a connection
+  you mark as production TOra shows you every change. It never commits.
+  Only Claude Code is wired up so far, and most of this is new and
+  untried.
 - **The PL/SQL debugger.** TOra 2 had one (breakpoints, stepping, stack,
   watches); it was left out of TOra 3 and its code is in `obsolete/debug`.
   It is to be ported to the current code.

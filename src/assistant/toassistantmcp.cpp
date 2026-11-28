@@ -103,14 +103,14 @@ void toAssistantMcp::handle(const QJsonObject &message, std::function<void(const
     else if (method == "tools/list")
     {
         QJsonArray tools;
-        // those that change the database, the editor or a file
-        static const QStringList changing { "execute_statement", "run_script", "compile_object", "write_editor", "open_tab", "save_editor_to_file" };
         for (const toAssistantTool &tool : toAssistantTools::all())
             if (m_enabled.contains(tool.name))
                 tools << QJsonObject { { "name", tool.name }, { "description", tool.description }, { "inputSchema", tool.inputSchema },
-                                       // execute_statement changes the database, if the user lets it; write_editor the editor
-                                       { "annotations", QJsonObject { { "readOnlyHint", !changing.contains(tool.name) },
-                                                                      { "destructiveHint", tool.name == "execute_statement" || tool.name == "run_script" } } } };
+                                       // for the agent's own modes of asking: what the tool does to the world
+                                       { "annotations", QJsonObject { { "readOnlyHint", tool.effect == toAssistantTool::Reads },
+                                                                      { "destructiveHint", tool.effect == toAssistantTool::Changes },
+                                                                      { "idempotentHint", tool.idempotent },
+                                                                      { "openWorldHint", false } } } };
         reply(response(id, QJsonObject { { "tools", tools } }));
     }
     else if (method == "tools/call")

@@ -58,16 +58,20 @@ struct toAssistantLaunch
 
     /** @param claude the program, from findClaude()
      * @param mcpConfigFile a file holding mcpConfig(), written by the caller
+     * @param readingTools TOra's tools that only read: these need no asking
      * @param allowWeb leave Claude Code's WebFetch and WebSearch on
+     * @param allowShell leave its Bash tool on
      * @param systemEnvironment the environment of TOra, NAME=value */
-    static toAssistantLaunch claudeCode(const QString &claude, const QString &mcpConfigFile, bool allowWeb,
+    static toAssistantLaunch claudeCode(const QString &claude, const QString &mcpConfigFile, const QStringList &readingTools,
+                                        bool allowWeb, bool allowShell,
                                         const QString &workingDirectory, const QStringList &systemEnvironment);
 
-    /** Claude Code's own tools that are off in the dock. They can change
-     * files and run programs on this machine, which a database tool has no
-     * call to; and the two that reach the web are the way text planted in a
+    /** Claude Code's own tools that are off in the dock. Its tools for
+     * files stay on: they work in the project folder the user chose. The
+     * shell is off unless allowed, as it can do whatever the user can; and
+     * the two tools that reach the web are the way text planted in a
      * database could send something out, so they are off unless allowed. */
-    static QStringList disallowedTools(bool allowWeb);
+    static QStringList disallowedTools(bool allowWeb, bool allowShell);
 
     /** What tells Claude Code where TOra's tools are: TOra itself, started
      * as the bridge to the socket of this running TOra */

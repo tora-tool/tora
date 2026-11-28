@@ -53,12 +53,20 @@ class toMetadataIndex;
  * the statement the user has in the editor, and sample_rows reads from a
  * table whose name has been checked letter by letter.
  *
- * Three tools take SQL the agent wrote, each with its own guard:
+ * Whether the user is asked before a tool runs is the business of the
+ * agent and its own permission modes: each tool says what it does to the
+ * world (toAssistantTool::Effect), and TOra adds no switches of its own.
+ * One thing TOra holds to whatever the agent's mode: the type of the
+ * connection. On a Production connection every change goes through a
+ * dialog of TOra's; on a Test connection a compile asks once for each
+ * object; on a Development connection TOra asks nothing.
+ *
+ * The tools that take SQL the agent wrote, each with its own guard:
  * - run_query runs one query, and only a query (see classify), in a
  *   transaction that is read only;
- * - execute_statement hands a statement that changes something to the
- *   user, who is shown it and decides; it runs in the user's session and
- *   is not committed for them. COMMIT and ROLLBACK are never run;
+ * - execute_statement, run_script and compile_object change the database,
+ *   under the ceiling above; nothing is committed for the user, and COMMIT
+ *   and ROLLBACK are never run;
  * - write_editor puts code into the editor and runs nothing.
  *
  * No statement here reads AWR, ASH or the DBA_HIST views, which need the
@@ -97,6 +105,8 @@ class toAssistantContext
             bool truncated = false;
             /** The names of the columns, where the statement is not one of the tools' own */
             QStringList columns;
+            /** Rows a statement that is no query changed; -1 if not known */
+            qint64 processed = -1;
         };
 
         /** How much a connection is trusted: what the user said it is */
@@ -114,7 +124,7 @@ class toAssistantContext
         {
             QString connection, user, schema;
             int type = Development;
-            bool readRows = true, changeData = true, web = false, shell = false;
+            bool web = false, shell = false;
             QList<Tab> tabs;
             QString selection;
             bool uncommitted = false;
@@ -175,8 +185,9 @@ class toAssistantContext
             QString previousSavedAs;
         };
         /** Run a CREATE OR REPLACE of a PL/SQL unit, view, trigger or type
-         * and report its errors. Whether the user is asked first depends on
-         * the type of the connection. The source the object had is saved
+         * and report its errors. Whether TOra asks the user first depends on
+         * the type of the connection: never on Development, once for each
+         * object on Test, every time on Production. The source the object had is saved
          * before it is replaced. Not in the user's session: DDL would
          * commit what they have open. */
         virtual void compile(const QString &sql, const Unit &unit, std::function<void(const Compiled &)> done)
@@ -204,8 +215,8 @@ class toAssistantContext
             QString output, outputError;
         };
         /** Run a script - statements and PL/SQL blocks - in the user's
-         * session after the user has agreed to all of it, stopping at the
-         * first that fails. Nothing is committed. */
+         * session, stopping at the first that fails. Nothing is committed.
+         * On a Production connection the user is shown all of it first. */
         virtual void runScript(const QString &script, const QString &reason, std::function<void(const Script &)> done)
         {
             Q_UNUSED(script);
@@ -226,20 +237,6 @@ class toAssistantContext
             QString message;
         };
 
-        /** The user lets the assistant see rows of this connection's tables.
-         * If not, run_query gives the columns, the number of rows and the
-         * plan of a query, and no row. */
-        virtual bool rowsAllowed() const
-        {
-            return true;
-        }
-        /** The user lets the assistant ask to change data and objects on
-         * this connection. If not, execute_statement is refused outright. */
-        virtual bool changesAllowed() const
-        {
-            return true;
-        }
-
         /** Run a query the agent wrote, in a transaction that is read only,
          * so that nothing can be changed through it, and hand over at most
          * maxRows rows with the names of their columns. In a session of its
@@ -257,10 +254,11 @@ class toAssistantContext
             done(rows);
         }
 
-        /** A statement the agent wrote that changes data or objects: show
-         * it to the user with what kind of statement it is, and run it in
-         * the user's own session only if they say so. It is never
-         * committed for them.
+        /** A statement the agent wrote that changes data or objects: run it
+         * in the user's own session. It is never committed for them. On a
+         * Production connection TOra shows it to the user first, with what
+         * kind of statement it is, and runs it only if they say so;
+         * elsewhere whether to ask is the agent's own business.
          * @param kind from toAssistantTools::classify */
         virtual void runWithConsent(const QString &sql, int kind, const QString &reason, std::function<void(const Outcome &)> done)
         {
@@ -323,6 +321,19 @@ class toAssistantContext
 
 struct toAssistantTool
 {
+    /** What the tool does to the world, as the Model Context Protocol has
+     * an agent told, so that its own modes of asking the user - plan mode,
+     * approval of changes - treat the tool rightly */
+    enum Effect
+    {
+        Reads,   // changes nothing: the dictionary, the editor's text, a query
+        Writes,  // changes the editor or a file of the project, nothing in the database
+        Changes  // changes the database
+    };
+    Effect effect = Reads;
+    /** Doing it twice does what doing it once did */
+    bool idempotent = false;
+
     QString name;
     /** For the model: what the tool is for and what it returns */
     QString description;

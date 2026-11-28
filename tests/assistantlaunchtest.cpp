@@ -31,7 +31,7 @@ int main(int argc, char **argv)
     const QStringList system { "HOME=/home/u", "PATH=/usr/bin", "TERM=dumb", "ANTHROPIC_API_KEY=sk-not-a-key", "anthropic_auth_token=t",
                                "CLAUDE_CODE_USE_BEDROCK=1", "ANTHROPIC_BASE_URL=https://gateway.example.com", "ANTHROPIC_MODEL=opus",
                                "ODD=a=b" };
-    const toAssistantLaunch launch = toAssistantLaunch::claudeCode("/usr/bin/claude", "/tmp/mcp.json", false, "/tmp/work", system);
+    const toAssistantLaunch launch = toAssistantLaunch::claudeCode("/usr/bin/claude", "/tmp/mcp.json", { "get_context", "run_query" }, false, false, "/tmp/work", system);
     check(launch.program == "/usr/bin/claude" && launch.workingDirectory == "/tmp/work", "program and directory");
 
     // The rule that matters most: nothing that makes Claude Code run without the user typing
@@ -40,10 +40,14 @@ int main(int argc, char **argv)
         check(!launch.arguments.contains(forbidden), QString("not started with %1").arg(forbidden));
     check(launch.arguments.size() == 6, "nothing is passed besides the three options: " + launch.arguments.join(' '));
     check(launch.arguments.value(launch.arguments.indexOf("--mcp-config") + 1) == "/tmp/mcp.json", "TOra's tools are pointed to");
-    check(launch.arguments.value(launch.arguments.indexOf("--allowedTools") + 1) == "mcp__tora", "TOra's tools need no asking, and only they");
-    check(launch.arguments.value(launch.arguments.indexOf("--disallowedTools") + 1) == "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch",
+    check(launch.arguments.value(launch.arguments.indexOf("--allowedTools") + 1) == "mcp__tora__get_context,mcp__tora__run_query",
+          "only TOra's tools that read need no asking; the rest is left to the agent's own mode");
+    check(launch.arguments.value(launch.arguments.indexOf("--disallowedTools") + 1) == "NotebookEdit,Bash,WebFetch,WebSearch",
           "the tools that are off: " + launch.arguments.join(' '));
-    check(toAssistantLaunch::disallowedTools(true) == (QStringList { "Bash", "Edit", "Write", "NotebookEdit" }), "with web lookups allowed the web tools stay on");
+    check(toAssistantLaunch::disallowedTools(true, false) == (QStringList { "NotebookEdit", "Bash" }), "with web lookups allowed the web tools stay on");
+    check(toAssistantLaunch::disallowedTools(false, true) == (QStringList { "NotebookEdit", "WebFetch", "WebSearch" }), "with the shell allowed Bash stays on");
+    check(!toAssistantLaunch::disallowedTools(false, false).contains("Edit") && !toAssistantLaunch::disallowedTools(false, false).contains("Write"),
+          "the file tools are on: they work in the project folder");
 
     const QString environment = "\n" + launch.environment.join('\n') + "\n";
     check(!environment.contains("API_KEY") && !environment.contains("auth_token", Qt::CaseInsensitive) && !environment.contains("BEDROCK")

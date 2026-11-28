@@ -105,6 +105,18 @@ int main(int argc, char **argv)
         check(tool.toObject().value("inputSchema").toObject().value("type").toString() == "object" && !tool.toObject().value("description").toString().isEmpty(),
               names.last() + " is listed with a description and a schema");
     }
+    for (const QJsonValue &tool : tools)
+    {
+        const QJsonObject each = tool.toObject(), hints = each.value("annotations").toObject();
+        const QString name = each.value("name").toString();
+        check(hints.contains("readOnlyHint") && hints.contains("destructiveHint") && hints.contains("idempotentHint"), name + " carries the three hints");
+        if (name == "run_query" || name == "describe_table" || name == "read_editor" || name == "get_context")
+            check(hints.value("readOnlyHint").toBool() && !hints.value("destructiveHint").toBool(), name + " is marked as only reading");
+        if (name == "run_script" || name == "compile_object" || name == "execute_statement")
+            check(!hints.value("readOnlyHint").toBool() && hints.value("destructiveHint").toBool(), name + " is marked as changing the database");
+        if (name == "write_editor")
+            check(!hints.value("readOnlyHint").toBool() && !hints.value("destructiveHint").toBool(), "write_editor neither only reads nor destroys");
+    }
     check(names.contains("describe_table") && names.contains("write_editor") && names.contains("run_query") && names.contains("search_schema"), "the tools are listed: " + names.join(' '));
     check(!names.contains("sample_rows"), "sample_rows is not listed unless switched on");
 

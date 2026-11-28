@@ -38,18 +38,48 @@
 #include "core/todatabaseconfig.h"
 #include "core/toconnection.h"
 #include "core/toconnectionsubloan.h"
+#include "core/totool.h"
+#include "core/toglobalconfiguration.h"
+#include "core/toconnectionregistry.h"
 #include "core/toeventquery.h"
 #include "core/tometadataindexer.h"
 #include "editor/toworksheettext.h"
 #include "tools/toworksheet.h"
 #include "widgets/toworkspace.h"
 
+#include <QtCore/QDateTime>
+#include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QSettings>
+#include <QtCore/QStandardPaths>
 #include <QtCore/QTimer>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QPushButton>
 
 #include <memory>
+
+namespace
+{
+    const char *const PreviousSql = "select dbms_metadata.get_ddl(:1, :2, :3) from dual";
+    const char *const ErrorsSql = "select line, position, text, attribute from sys.all_errors"
+                                  " where owner = :1 and name = :2 and type = :3 order by sequence";
+    const char *const StatusSql = "select status from sys.all_objects where owner = :1 and object_name = :2 and object_type = :3";
+    // What the session wrote with DBMS_OUTPUT, as one text
+    const char *const OutputSql =
+        "with function tora_output return clob is\n"
+        "  line varchar2(32767); status integer; result clob;\n"
+        "begin\n"
+        "  loop\n"
+        "    dbms_output.get_line(line, status);\n"
+        "    exit when status <> 0;\n"
+        "    result := result || line || chr(10);\n"
+        "  end loop;\n"
+        "  return result;\n"
+        "end;\n"
+        "select tora_output from dual";
+}
 
 toAssistantSession::toAssistantSession(toConnection &connection, QObject *parent)
     : QObject(parent)
@@ -98,6 +128,15 @@ void toAssistantSession::next()
     }
     m_running = true;
     const Job job = m_jobs.takeFirst();
+    // a script stops at its first failure: what follows of it is passed
+    // over, but for its last job, which reads the output and reports
+    if (m_stopScriptAt && *m_stopScriptAt && job.loan && job.sql != QLatin1String(OutputSql))
+    {
+        next();
+        return;
+    }
+    if (job.loan && job.sql == QLatin1String(OutputSql))
+        m_stopScriptAt.reset();
     const auto failed = [this, job](const QString &why)
     {
         Rows rows;
@@ -108,12 +147,13 @@ void toAssistantSession::next()
     };
     try
     {
-        if (!m_loan)
+        if (!job.loan && !m_loan)
             m_loan = QSharedPointer<toConnectionSubLoan>(new toConnectionSubLoan(m_connection));
+        QSharedPointer<toConnectionSubLoan> loan = job.loan ? job.loan : m_loan;
         toQueryParams params;
         for (const QString &value : job.values)
             params << value;
-        toEventQuery *query = new toEventQuery(this, m_loan, job.sql, params, toEventQuery::READ_ALL);
+        toEventQuery *query = new toEventQuery(this, loan, job.sql, params, toEventQuery::READ_ALL);
         auto values = std::make_shared<QStringList>();
         const auto read = [values](toEventQuery *q)
         {
@@ -145,7 +185,7 @@ void toAssistantSession::next()
             failed(*timedOut ? tr("canceled: it ran longer than %1 seconds. Narrow the query or ask for a longer limit.").arg(job.timeoutSeconds)
                    : QString(problem));
         });
-        connect(query, &toEventQuery::done, this, [this, query, values, read, job, timedOut](toEventQuery *q, unsigned long)
+        connect(query, &toEventQuery::done, this, [this, query, values, read, job, timedOut](toEventQuery *q, unsigned long processed)
         {
             read(q);
             const qsizetype width = qsizetype(q->columnCount());
@@ -162,6 +202,7 @@ void toAssistantSession::next()
             }
             for (const auto &column : q->describe())
                 rows.columns << column.Name;
+            rows.processed = qint64(processed);
             if (width > 0)
                 for (qsizetype i = 0; i + width <= values->size(); i += width)
                 {
@@ -302,12 +343,6 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
 void toAssistantSession::runWithConsent(const QString &sql, int kind, const QString &reason, std::function<void(const Outcome &)> done)
 {
     Outcome outcome;
-    if (!changesAllowed())
-    {
-        outcome.message = "the user has switched off changes by the assistant for this connection";
-        done(outcome);
-        return;
-    }
     toWorksheet *sheet = worksheet();
     if (!sheet)
     {
@@ -316,50 +351,55 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
         return;
     }
 
-    QString what;
-    switch (kind)
+    // The ceiling of the connection's type: on production TOra asks, whatever
+    // the agent's own mode; elsewhere asking is the agent's business.
+    if (toAssistantPermissions::of(m_connection).production())
     {
-        case toAssistantTools::Change:
-            what = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool).toBool()
-                   ? tr("This changes data. Your setting \"auto commit\" is on: it will be committed at once.")
-                   : tr("This changes data. It runs in the session of your worksheet and is not committed: "
-                        "afterwards it is yours to Commit or Roll back.");
-            break;
-        case toAssistantTools::Block:
-            what = tr("This is PL/SQL. It can change anything it has the rights for, and may commit by itself.");
-            break;
-        default:
-            what = tr("Oracle commits this at once, together with anything uncommitted in the session of your worksheet. "
-                      "It cannot be rolled back.");
-    }
-    // What may end the transaction behind the user's back
-    const QStringList risks = toAssistantTools::mayCommit(sql);
-    if (!risks.isEmpty() && kind != toAssistantTools::Definition)
-        what += " " + tr("It may commit on its own: it has %1.").arg(risks.join(", "));
-    const bool production = toAssistantPermissions::of(m_connection).production;
-    // This dialog is the one gate: an agent may be set to run its tools
-    // without asking. There is no way to switch it off, on any connection.
-    QMessageBox box(production ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to run a statement"),
-                    production ? tr("The assistant wants to run this on %1, which you have marked as PRODUCTION:").arg(m_connection.description(false))
-                    : tr("The assistant wants to run this on %1:").arg(m_connection.description(false)),
-                    QMessageBox::NoButton, sheet->window());
-    box.setInformativeText(QString("<pre>%1</pre><p>%4</p><p><b>%2</b></p>%3")
-                           .arg(sql.toHtmlEscaped(), what.toHtmlEscaped(),
-                                reason.isEmpty() ? QString() : tr("<p>Its reason: %1</p>").arg(reason.toHtmlEscaped()),
-                                tr("It runs exactly as shown; there are no bind values.")));
-    box.setTextFormat(Qt::RichText);
-    QPushButton *run = box.addButton(tr("Run it"), QMessageBox::ActionRole);
-    QPushButton *no = box.addButton(tr("Don't run"), QMessageBox::RejectRole);
-    box.setDefaultButton(no);
-    box.setEscapeButton(no);
-    emit activity(tr("Waiting for your answer about a statement ..."));
-    box.exec();
-    if (box.clickedButton() != run)
-    {
-        outcome.declined = true;
-        emit activity(tr("You declined a statement; it was not run."));
-        done(outcome);
-        return;
+        QString what;
+        switch (kind)
+        {
+            case toAssistantTools::Change:
+                what = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool).toBool()
+                       ? tr("This changes data. Your setting \"auto commit\" is on: it will be committed at once.")
+                       : tr("This changes data. It runs in the session of your worksheet and is not committed: "
+                            "afterwards it is yours to Commit or Roll back.");
+                break;
+            case toAssistantTools::Block:
+                what = tr("This is PL/SQL. It can change anything it has the rights for, and may commit by itself.");
+                break;
+            default:
+                what = tr("Oracle commits this at once, together with anything uncommitted in the session of your worksheet. "
+                          "It cannot be rolled back.");
+        }
+        // What may end the transaction behind the user's back
+        const QStringList risks = toAssistantTools::mayCommit(sql);
+        if (!risks.isEmpty() && kind != toAssistantTools::Definition)
+            what += " " + tr("It may commit on its own: it has %1.").arg(risks.join(", "));
+        const bool production = true;
+        // This dialog is the one gate: an agent may be set to run its tools
+        // without asking. There is no way to switch it off, on any connection.
+        QMessageBox box(production ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to run a statement"),
+                        production ? tr("The assistant wants to run this on %1, which you have marked as PRODUCTION:").arg(m_connection.description(false))
+                        : tr("The assistant wants to run this on %1:").arg(m_connection.description(false)),
+                        QMessageBox::NoButton, sheet->window());
+        box.setInformativeText(QString("<pre>%1</pre><p>%4</p><p><b>%2</b></p>%3")
+                               .arg(sql.toHtmlEscaped(), what.toHtmlEscaped(),
+                                    reason.isEmpty() ? QString() : tr("<p>Its reason: %1</p>").arg(reason.toHtmlEscaped()),
+                                    tr("It runs exactly as shown; there are no bind values.")));
+        box.setTextFormat(Qt::RichText);
+        QPushButton *run = box.addButton(tr("Run it"), QMessageBox::ActionRole);
+        QPushButton *no = box.addButton(tr("Don't run"), QMessageBox::RejectRole);
+        box.setDefaultButton(no);
+        box.setEscapeButton(no);
+        emit activity(tr("Waiting for your answer about a statement ..."));
+        box.exec();
+        if (box.clickedButton() != run)
+        {
+            outcome.declined = true;
+            emit activity(tr("You declined a statement; it was not run."));
+            done(outcome);
+            return;
+        }
     }
 
     // into the editor, so that what ran is there to see, then run as the user would
@@ -379,17 +419,18 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
 
 bool toAssistantSession::sampleRowsAllowed() const
 {
-    return rowsAllowed();
+    return true; // run_query reads rows as well; whether to ask is the agent's own mode
 }
 
-bool toAssistantSession::rowsAllowed() const
+bool toAssistantSession::hasTransaction() const
 {
-    return toAssistantPermissions::of(m_connection).readRows;
+    return false; // the session of the tools is the assistant's own
 }
 
-bool toAssistantSession::changesAllowed() const
+const toMetadataIndex *toAssistantSession::index() const
 {
-    return toAssistantPermissions::of(m_connection).changeData;
+    const toMetadataIndexer *indexer = m_connection.findChild<toMetadataIndexer*>(QString(), Qt::FindDirectChildrenOnly);
+    return indexer ? indexer->index() : nullptr;
 }
 
 namespace
@@ -406,30 +447,455 @@ toAssistantPermissions toAssistantPermissions::of(const toConnection &connection
 {
     const QSettings settings;
     toAssistantPermissions permissions;
-    permissions.production = settings.value(permissionsKey(connection, "production"), false).toBool();
-    // off on a production connection until the user says otherwise
-    permissions.readRows = settings.value(permissionsKey(connection, "readRows"), !permissions.production).toBool();
-    permissions.changeData = settings.value(permissionsKey(connection, "changeData"), !permissions.production).toBool();
+    permissions.type = qBound(0, settings.value(permissionsKey(connection, "type"), int(toAssistantContext::Development)).toInt(), 2);
     return permissions;
 }
 
 void toAssistantPermissions::store(const toConnection &connection) const
 {
     QSettings settings;
-    settings.setValue(permissionsKey(connection, "production"), production);
-    settings.setValue(permissionsKey(connection, "readRows"), readRows);
-    settings.setValue(permissionsKey(connection, "changeData"), changeData);
+    settings.setValue(permissionsKey(connection, "type"), type);
 }
 
-bool toAssistantSession::hasTransaction() const
+QString toAssistantPermissions::projectFolder()
 {
-    return false; // the session is the assistant's own
+    QString folder = QSettings().value("Assistant/ProjectFolder").toString();
+    if (folder.isEmpty() || !QDir(folder).exists())
+        folder = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/assistant";
+    QDir().mkpath(folder);
+    return QDir(folder).absolutePath();
 }
 
-const toMetadataIndex *toAssistantSession::index() const
+void toAssistantPermissions::setProjectFolder(const QString &folder)
 {
-    const toMetadataIndexer *indexer = m_connection.findChild<toMetadataIndexer*>(QString(), Qt::FindDirectChildrenOnly);
-    return indexer ? indexer->index() : nullptr;
+    QSettings().setValue("Assistant/ProjectFolder", folder);
+}
+
+// ---- where the user is
+
+namespace
+{
+    QList<toWorksheet*> worksheetsOf(const toConnection &connection)
+    {
+        QList<toWorksheet*> sheets;
+        for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+            if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool))
+                if (&sheet->connection() == &connection)
+                    sheets << sheet;
+        return sheets;
+    }
+}
+
+toAssistantContext::Situation toAssistantSession::situation() const
+{
+    const toAssistantPermissions permissions = toAssistantPermissions::of(m_connection);
+    Situation now;
+    now.connection = m_connection.description(true);
+    now.user = m_connection.user().toUpper();
+    now.schema = currentSchema();
+    now.type = permissions.type;
+    now.web = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantWebBool).toBool();
+    now.shell = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantShellBool).toBool();
+    now.projectFolder = toAssistantPermissions::projectFolder();
+    const toWorksheet *front = worksheet();
+    for (toWorksheet *sheet : worksheetsOf(m_connection))
+    {
+        Tab tab;
+        tab.title = sheet->windowTitle();
+        tab.file = sheet->editor()->filename();
+        tab.current = sheet == front;
+        tab.modified = sheet->editor()->isModified();
+        tab.lines = sheet->editor()->lines();
+        now.tabs << tab;
+        try
+        {
+            now.uncommitted = now.uncommitted || sheet->hasTransaction();
+        }
+        catch (...)
+        {
+        }
+    }
+    now.selection = editorSelection();
+    return now;
+}
+
+bool toAssistantSession::openTab(const QString &text)
+{
+    try
+    {
+        for (toTool *tool : ToolsRegistrySing::Instance())
+        {
+            if (tool->name() != "SQL Editor")
+                continue;
+            // a new tool is made for the connection that is current in the main window
+            if (&toConnectionRegistrySing::Instance().currentConnection() != &m_connection)
+                return false;
+            toWorksheet *sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+            if (!sheet)
+                return false;
+            if (!text.isEmpty())
+                sheet->editor()->setText(text);
+            sheet->editor()->setFocus();
+            emit activity(tr("A new editor tab was opened."));
+            return true;
+        }
+    }
+    catch (...)
+    {
+    }
+    return false;
+}
+
+// Through the editor's own operations, so that Undo takes it back
+bool toAssistantSession::writeEditor(const QString &text, WriteMode mode)
+{
+    toWorksheet *sheet = worksheet();
+    if (!sheet)
+        return false;
+    toWorksheetText *editor = sheet->editor();
+    if (mode == ReplaceAll)
+    {
+        editor->selectAll(true);
+        if (editor->hasSelectedText())
+            editor->replaceSelectedText(text);
+        else
+            editor->insert(text);
+        editor->setCursorPosition(0, 0);
+    }
+    else if (mode == ReplaceSelection && editor->hasSelectedText())
+        editor->replaceSelectedText(text);
+    else
+        editor->insert(text);
+    emit activity(tr("Code was written into the editor; nothing was run."));
+    return true;
+}
+
+QString toAssistantSession::saveEditor(const QString &path, QString &saved)
+{
+    toWorksheet *sheet = worksheet();
+    if (!sheet)
+        return "there is no SQL editor of this connection in front in TOra";
+    const QDir project(toAssistantPermissions::projectFolder());
+    if (path.isEmpty() || QDir::isAbsolutePath(path))
+        return "give a path relative to the project folder " + project.absolutePath();
+    const QString target = QDir::cleanPath(project.absoluteFilePath(path));
+    if (!target.startsWith(project.absolutePath() + "/"))
+        return "the file has to be inside the project folder " + project.absolutePath();
+    QDir().mkpath(QFileInfo(target).absolutePath());
+    QFile file(target);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(sheet->editor()->text().toUtf8()) < 0)
+        return "the file could not be written: " + file.errorString();
+    saved = target;
+    emit activity(tr("The editor's text was saved as %1.").arg(QDir::toNativeSeparators(target)));
+    return QString();
+}
+
+// ---- compiling
+
+namespace
+{
+    // the type of an object as DBMS_METADATA names it
+    QString metadataType(const QString &type)
+    {
+        if (type == "PACKAGE")
+            return "PACKAGE_SPEC";
+        if (type == "TYPE")
+            return "TYPE_SPEC";
+        return QString(type).replace(' ', '_');
+    }
+
+}
+
+void toAssistantSession::compile(const QString &sql, const Unit &unit, std::function<void(const Compiled &)> done)
+{
+    const toAssistantPermissions permissions = toAssistantPermissions::of(m_connection);
+    Unit target = unit;
+    if (target.owner.isEmpty())
+        target.owner = currentSchema();
+    const QString what = target.type + " " + target.owner + "." + target.name;
+
+    Compiled refused;
+    // The ceiling of the connection's type: development is never asked
+    // about, test once for each object, production every time.
+    bool ask = permissions.type != Development;
+    if (permissions.type == Test && m_agreed.contains(what))
+        ask = false;
+    if (ask)
+    {
+        QWidget *parent = worksheet() ? worksheet()->window() : nullptr;
+        QMessageBox box(permissions.production() ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to compile"),
+                        permissions.production() ? tr("The assistant wants to compile %1 on %2, which you have marked as PRODUCTION.").arg(what, m_connection.description(false))
+                        : tr("The assistant wants to compile %1 on %2.").arg(what, m_connection.description(false)),
+                        QMessageBox::NoButton, parent);
+        box.setInformativeText(tr("It replaces the object if there is one; Oracle commits that at once, in a session of the assistant's own, "
+                                  "so what you have uncommitted is not touched. The source the object has now is saved first, "
+                                  "and \"Undo last compile\" in the Assistant dock puts it back.%1")
+                               .arg(permissions.type == Test ? " " + tr("You are asked once for this object in this session.") : QString()));
+        box.setDetailedText(sql);
+        QPushButton *yes = box.addButton(tr("Compile"), QMessageBox::ActionRole);
+        QPushButton *no = box.addButton(tr("Don't compile"), QMessageBox::RejectRole);
+        box.setDefaultButton(no);
+        box.setEscapeButton(no);
+        emit activity(tr("Waiting for your answer about compiling %1 ...").arg(what));
+        box.exec();
+        if (box.clickedButton() != yes)
+        {
+            refused.declined = true;
+            emit activity(tr("You declined to compile %1.").arg(what));
+            done(refused);
+            return;
+        }
+        if (permissions.type == Test)
+            m_agreed << what;
+    }
+
+    QString statement = sql.trimmed();
+    if (target.type == "VIEW")
+        while (statement.endsWith(';'))
+            statement.chop(1);
+    auto result = std::make_shared<Compiled>();
+    const QStringList ids { target.owner, target.name, target.type };
+
+    Job previous, create, errors, status;
+    previous.sql = toAssistantTools::positionalBinds(PreviousSql, { metadataType(target.type), target.name, target.owner }, previous.values);
+    previous.done = [this, result, target](const Rows &rows)
+    {
+        // no such object yet, or not to be read: then there is nothing to put back
+        const QString source = rows.ok ? rows.rows.value(0).value(0) : QString();
+        m_lastUnit = target;
+        m_lastPrevious.clear();
+        if (source.trimmed().isEmpty())
+            return;
+        const QString folder = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/assistant-history";
+        QDir().mkpath(folder);
+        QString name = target.owner + "." + target.name + "." + target.type + "." + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz") + ".sql";
+        name.replace(QRegularExpression("[^A-Za-z0-9._$#-]"), "_");
+        QFile file(QDir(folder).filePath(name));
+        if (file.open(QIODevice::WriteOnly) && file.write(source.toUtf8()) >= 0)
+        {
+            result->previousSavedAs = file.fileName();
+            m_lastPrevious = file.fileName();
+        }
+    };
+    create.sql = statement;
+    create.done = [result](const Rows &rows)
+    {
+        // "success with compilation error" is a compile that ran
+        result->ran = rows.ok || rows.error.contains("ORA-24344");
+        if (!rows.ok)
+            result->message = rows.error;
+    };
+    errors.sql = toAssistantTools::positionalBinds(ErrorsSql, ids, errors.values);
+    errors.maxRows = 200;
+    errors.done = [result](const Rows &rows)
+    {
+        for (const QStringList &row : rows.rows)
+        {
+            CompileError problem;
+            problem.line = row.value(0).toInt();
+            problem.position = row.value(1).toInt();
+            problem.text = row.value(2);
+            problem.warning = row.value(3) == "WARNING";
+            result->errors << problem;
+        }
+    };
+    status.sql = toAssistantTools::positionalBinds(StatusSql, ids, status.values);
+    status.done = [this, result, what, done](const Rows &rows)
+    {
+        result->status = rows.rows.value(0).value(0);
+        if (!result->ran)
+            result->errors.clear(); // those of an earlier compile, not of this text
+        emit activity(!result->ran ? tr("Compiling %1 failed.").arg(what)
+                      : result->errors.isEmpty() ? tr("Compiled %1: %2.").arg(what, result->status)
+                      : tr("Compiled %1: %2, %3 error(s).").arg(what, result->status).arg(result->errors.size()));
+        done(*result);
+    };
+    m_jobs << previous << create << errors << status;
+    emit activity(tr("Compiling %1 ...").arg(what));
+    if (!m_running)
+        next();
+}
+
+bool toAssistantSession::canUndoCompile() const
+{
+    return !m_lastPrevious.isEmpty();
+}
+
+void toAssistantSession::undoLastCompile(std::function<void(const QString &)> done)
+{
+    const QString what = m_lastUnit.type + " " + m_lastUnit.owner + "." + m_lastUnit.name;
+    if (m_lastUnit.name.isEmpty())
+    {
+        done(tr("The assistant has compiled nothing in this session."));
+        return;
+    }
+    QFile file(m_lastPrevious);
+    if (m_lastPrevious.isEmpty() || !file.open(QIODevice::ReadOnly))
+    {
+        done(tr("%1 did not exist before the assistant compiled it; there is no earlier source to put back.").arg(what));
+        return;
+    }
+    QString source = QString::fromUtf8(file.readAll()).trimmed();
+    QMessageBox box(QMessageBox::Question, tr("Undo last compile"),
+                    tr("Put back the source %1 had before the assistant's last compile?").arg(what), QMessageBox::Yes | QMessageBox::No);
+    box.setDetailedText(source);
+    if (box.exec() != QMessageBox::Yes)
+    {
+        done(QString());
+        return;
+    }
+    while (source.endsWith('/'))
+        source = source.left(source.size() - 1).trimmed();
+    if (m_lastUnit.type == "VIEW")
+        while (source.endsWith(';'))
+            source.chop(1);
+    Job restore;
+    restore.sql = source;
+    restore.done = [this, what, done](const Rows &rows)
+    {
+        if (rows.ok || rows.error.contains("ORA-24344"))
+        {
+            m_lastPrevious.clear();
+            done(tr("%1 is back as it was before the last compile.").arg(what));
+        }
+        else
+            done(tr("%1 could not be put back: %2").arg(what, rows.error));
+    };
+    m_jobs << restore;
+    if (!m_running)
+        next();
+}
+
+// ---- scripts
+
+void toAssistantSession::runScript(const QString &script, const QString &reason, std::function<void(const Script &)> done)
+{
+    Script outcome;
+    toWorksheet *sheet = worksheet();
+    if (!sheet)
+    {
+        outcome.refused = "there is no worksheet of this connection in front in TOra to run it in; open one with open_tab";
+        done(outcome);
+        return;
+    }
+    const QStringList statements = sheet->assistantStatements(script);
+    if (statements.isEmpty())
+    {
+        outcome.refused = "TOra finds no statement in this script";
+        done(outcome);
+        return;
+    }
+    bool ddl = false;
+    QStringList risks;
+    for (const QString &statement : statements)
+    {
+        const toAssistantTools::Kind kind = toAssistantTools::classify(statement);
+        if (kind == toAssistantTools::Transaction)
+        {
+            outcome.refused = "not run: the script has a COMMIT, ROLLBACK or SAVEPOINT as a statement of its own. "
+                              "Committing and rolling back are the user's to do; take it out.";
+            done(outcome);
+            return;
+        }
+        ddl = ddl || kind == toAssistantTools::Definition;
+        for (const QString &risk : toAssistantTools::mayCommit(statement))
+            if (!risks.contains(risk))
+                risks << risk;
+    }
+
+    if (toAssistantPermissions::of(m_connection).production())
+    {
+        const bool production = true;
+        QMessageBox box(production ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to run a script"),
+                        production ? tr("The assistant wants to run a script of %n statement(s) on %1, which you have marked as PRODUCTION.", nullptr, int(statements.size())).arg(m_connection.description(false))
+                        : tr("The assistant wants to run a script of %n statement(s) on %1.", nullptr, int(statements.size())).arg(m_connection.description(false)),
+                        QMessageBox::NoButton, sheet->window());
+        QString what = tr("It runs in the session of your worksheet, one statement after the other, and stops at the first that fails. "
+                          "Nothing is committed for you: afterwards it is yours to Commit or Roll back.");
+        if (ddl)
+            what += " " + tr("It has DDL, which Oracle commits at once, together with anything uncommitted in that session.");
+        if (!risks.isEmpty())
+            what += " " + tr("It may commit on its own: it has %1.").arg(risks.join(", "));
+        box.setInformativeText(QString("<p><b>%1</b></p>%2<p>%3</p>")
+                               .arg(what.toHtmlEscaped(), reason.isEmpty() ? QString() : tr("<p>Its reason: %1</p>").arg(reason.toHtmlEscaped()),
+                                    tr("The whole script is under \"Show Details\". It runs exactly as shown; there are no bind values.")));
+        box.setTextFormat(Qt::RichText);
+        box.setDetailedText(statements.join("\n\n-- next statement\n"));
+        QPushButton *run = box.addButton(tr("Run it"), QMessageBox::ActionRole);
+        QPushButton *no = box.addButton(tr("Don't run"), QMessageBox::RejectRole);
+        box.setDefaultButton(no);
+        box.setEscapeButton(no);
+        emit activity(tr("Waiting for your answer about a script ..."));
+        box.exec();
+        if (box.clickedButton() != run)
+        {
+            outcome.declined = true;
+            emit activity(tr("You declined a script; it was not run."));
+            done(outcome);
+            return;
+        }
+    }
+
+    QSharedPointer<toConnectionSubLoan> loan;
+    try
+    {
+        loan = sheet->assistantLoan();
+    }
+    catch (...)
+    {
+    }
+    if (!loan)
+    {
+        outcome.refused = "the session of the worksheet could not be taken";
+        done(outcome);
+        return;
+    }
+    auto result = std::make_shared<Script>();
+    auto failed = std::make_shared<bool>(false);
+    const QPointer<toWorksheet> shown(sheet);
+
+    Job enable;
+    enable.loan = loan;
+    enable.sql = "begin dbms_output.enable(1000000); end;";
+    enable.done = [](const Rows &) {};
+    m_jobs << enable;
+    for (const QString &statement : statements)
+    {
+        Job each;
+        each.loan = loan;
+        each.sql = statement;
+        each.done = [result, failed, statement](const Rows &rows)
+        {
+            ScriptStatement ran;
+            ran.sql = statement;
+            ran.ok = rows.ok;
+            ran.message = !rows.ok ? rows.error : rows.processed >= 0 ? QString("%1 row(s) processed").arg(rows.processed) : QString("done");
+            result->statements << ran;
+            if (!rows.ok)
+                *failed = true;
+        };
+        m_jobs << each;
+    }
+    Job output;
+    output.loan = loan;
+    output.sql = OutputSql;
+    output.done = [this, result, shown, done](const Rows &rows)
+    {
+        if (rows.ok)
+            result->output = rows.rows.value(0).value(0);
+        else
+            result->outputError = rows.error;
+        if (shown)
+            shown->assistantRan();
+        emit activity(tr("The script ran; nothing was committed for you."));
+        done(*result);
+    };
+    m_jobs << output;
+    // the first failure empties the queue of the statements that follow it
+    m_stopScriptAt = failed;
+    emit activity(tr("Script running in your worksheet's session ..."));
+    if (!m_running)
+        next();
 }
 
 void toAssistantSession::toolCalled(const QString &name, const QJsonObject &)

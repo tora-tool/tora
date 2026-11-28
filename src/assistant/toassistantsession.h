@@ -40,22 +40,33 @@
 #include <QtCore/QPointer>
 #include <QtCore/QSharedPointer>
 
+#include <memory>
+
 class toConnection;
 class toConnectionSubLoan;
 class toWorksheet;
 
-/** What the user lets the assistant do on a connection; kept in the
- * settings for the user and database of the connection.
+/** What the user said a connection is - development, test or production -
+ * kept in the settings for the user and database of the connection, and
+ * where the agent works. What the user has not said is taken for
+ * development.
  *
- * A connection the user has marked as production starts with both
- * switched off: no rows are shown to the assistant and it may not ask to
- * change anything, until the user says otherwise.
+ * The type is the one thing TOra itself holds an agent to (see
+ * toassistanttools.h): everything else about asking the user is the
+ * agent's own permission mode.
  */
 struct toAssistantPermissions
 {
-    bool production = false;
-    bool readRows = true;
-    bool changeData = true;
+    /** toAssistantContext::ConnectionType: what the user said this connection is */
+    int type = toAssistantContext::Development;
+
+    bool production() const
+    {
+        return type == toAssistantContext::Production;
+    }
+    /** The folder the agent works in: its files, and TOra's briefing for it */
+    static QString projectFolder();
+    static void setProjectFolder(const QString &folder);
 
     static toAssistantPermissions of(const toConnection &connection);
     void store(const toConnection &connection) const;
@@ -92,8 +103,17 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QString connectionLabel() const override;
         bool proposeSql(const QString &sql, const QString &note) override;
         void runQuery(const QString &sql, int maxRows, int timeoutSeconds, std::function<void(const Rows &)> done) override;
-        bool rowsAllowed() const override;
-        bool changesAllowed() const override;
+        Situation situation() const override;
+        bool openTab(const QString &text) override;
+        bool writeEditor(const QString &text, WriteMode mode) override;
+        QString saveEditor(const QString &path, QString &saved) override;
+        void compile(const QString &sql, const Unit &unit, std::function<void(const Compiled &)> done) override;
+        void runScript(const QString &script, const QString &reason, std::function<void(const Script &)> done) override;
+
+        /** Put back the source the object last compiled had before; the user is asked.
+         * @return what was done, or why nothing, for the user */
+        void undoLastCompile(std::function<void(const QString &)> done);
+        bool canUndoCompile() const;
         void runWithConsent(const QString &sql, int kind, const QString &reason, std::function<void(const Outcome &)> done) override;
         bool sampleRowsAllowed() const override;
         bool hasTransaction() const override;
@@ -114,6 +134,8 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
             QStringList values;
             int maxRows = 0;
             int timeoutSeconds = 0; // 0: none
+            // the session to run it in; null: the assistant's own
+            QSharedPointer<toConnectionSubLoan> loan;
             std::function<void(const Rows &)> done;
         };
         void next();
@@ -124,4 +146,11 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QSharedPointer<toConnectionSubLoan> m_loan;
         QList<Job> m_jobs;
         bool m_running = false;
+        // objects the user has agreed to have compiled, on a test connection: once for the session
+        QStringList m_agreed;
+        // the last compile: what it replaced, to put back
+        Unit m_lastUnit;
+        QString m_lastPrevious;
+        // set while a script runs: true once a statement of it has failed
+        std::shared_ptr<bool> m_stopScriptAt;
 };

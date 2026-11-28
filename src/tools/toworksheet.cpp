@@ -1131,6 +1131,36 @@ void toWorksheet::mySQLBeforeCreate(QString &chk)
     }
 } // mySQLBeforeCreate
 
+QSharedPointer<toConnectionSubLoan> toWorksheet::assistantLoan()
+{
+    lockConnection();
+    return LockedConnection;
+}
+
+void toWorksheet::assistantRan()
+{
+    try
+    {
+        setNeedCommit(this->hasTransaction());
+    }
+    catch (...)
+    {
+    }
+}
+
+QStringList toWorksheet::assistantStatements(const QString &script)
+{
+    QStringList result;
+    toSyntaxAnalyzer *analyzer = Editor->analyzer();
+    for (toSyntaxAnalyzer::statement statement : analyzer->getStatements(script))
+    {
+        analyzer->sanitizeStatement(statement);
+        if (!statement.sql.trimmed().isEmpty())
+            result << statement.sql;
+    }
+    return result;
+}
+
 void toWorksheet::runForAssistant(const QString &sql, std::function<void(bool, const QString &)> done)
 {
     if (Editor->analyzer()->getStatements(sql).isEmpty())

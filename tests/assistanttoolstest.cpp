@@ -85,9 +85,6 @@ class Fake : public toAssistantContext
             proposed = note + "|" + sql;
             return haveEditor;
         }
-        bool rowsAllowed() const override { return rowsOk; }
-        bool changesAllowed() const override { return changesOk; }
-        bool rowsOk = true, changesOk = true;
         int lastTimeout = 0;
         void runQuery(const QString &sql, int maxRows, int timeoutSeconds, std::function<void(const Rows &)> done) override
         {
@@ -113,8 +110,6 @@ class Fake : public toAssistantContext
             now.user = "SCOTT";
             now.schema = "SCOTT";
             now.type = connectionType;
-            now.readRows = rowsOk;
-            now.changeData = changesOk;
             Tab tab;
             tab.title = "Untitled";
             tab.current = true;
@@ -240,6 +235,14 @@ int main(int argc, char **argv)
         check(takeSql.contains(tool.name) == tool.inputSchema.value("properties").toObject().contains("sql"),
               tool.name + ": takes SQL of the agent's only if it is one of the tools known to");
         check(tool.description.contains("WHEN:") && tool.description.contains("NEXT:"), tool.name + " says when to use it and what comes next");
+    }
+    // What each tool does to the world, for the agent's own modes of asking
+    for (const toAssistantTool &tool : toAssistantTools::all())
+    {
+        const bool changes = tool.name == "execute_statement" || tool.name == "run_script" || tool.name == "compile_object";
+        const bool writes = tool.name == "write_editor" || tool.name == "open_tab" || tool.name == "save_editor_to_file";
+        check(tool.effect == (changes ? toAssistantTool::Changes : writes ? toAssistantTool::Writes : toAssistantTool::Reads),
+              tool.name + " is marked for what it does: reads, writes the editor or a file, or changes the database");
     }
     // The briefing is made from the registry: a tool added shows up in it
     const QString briefing = toAssistantTools::briefing();
@@ -463,17 +466,6 @@ int main(int argc, char **argv)
               "a query that locks rows is refused");
         check(!locksRows("select 'for update' from dual") && !locksRows("select 1 from dual -- for update"), "FOR UPDATE in a text or comment is none");
 
-        // rows switched off: shape, count and plan
-        fake.rowsOk = false;
-        fake.queryAnswer.rows = { { "14" } };
-        fake.answer("plan_display", { { "Plan hash value: 1" }, { "| TABLE ACCESS FULL | EMP |" } });
-        result = call("run_query", { { "sql", "select ename, sal from emp;" } }, fake);
-        check(fake.queries == (QStringList { "select * from (select ename, sal from emp) where 1 = 0", "select count(*) from (select ename, sal from emp)" })
-              && !result.contains("rows") && result.contains("rows_withheld") && result.value("row_count").toString() == "14"
-              && result.value("plan").toString().contains("TABLE ACCESS FULL") && result.value("columns").toArray().size() == 2,
-              "with rows switched off run_query gives columns, count and plan, no row: " + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(300));
-        fake.rowsOk = true;
-
         check(mayCommit("begin update t set a = 1; commit; end;").contains("COMMIT")
               && mayCommit("begin execute immediate 'truncate table t'; end;").contains("EXECUTE IMMEDIATE")
               && mayCommit("insert into t@remote select * from s").contains("a database link")
@@ -483,11 +475,6 @@ int main(int argc, char **argv)
               "what may commit on its own is flagged");
         check(mayCommit("update emp set ename = 'commit; rollback' where mail = 'a@b.c'").isEmpty()
               && mayCommit("begin null; end;").isEmpty() && mayCommit("delete from emp where sal > 10").isEmpty(), "and what cannot is not");
-
-        fake.changesOk = false;
-        check(call("execute_statement", { { "sql", "delete from emp" }, { "reason", "x" } }, fake).value("error").toString().contains("switched off")
-              && fake.asked.isEmpty(), "with changes switched off nothing is even asked");
-        fake.changesOk = true;
 
         fake.consent.ran = true;
         fake.consent.message = "3 rows processed";
@@ -594,11 +581,10 @@ int main(int argc, char **argv)
               && call("save_editor_to_file", { { "path", "../x" } }, fake).contains("error"), "save_editor_to_file, inside the project folder only");
 
         result = call("get_context", {}, fake);
-        check(result.value("connection_type").toString() == "Development" && result.value("you_may").toObject().value("read_rows").toBool()
-              && result.value("editor_tabs").toArray().size() == 1 && result.value("project_folder").toString() == "/home/u/project"
-              && result.value("compile_rule").toString().contains("at once"), "get_context: " + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(300));
+        check(result.value("connection_type").toString() == "Development" && result.value("ceiling").toString().contains("asks the user nothing")
+              && result.value("editor_tabs").toArray().size() == 1 && result.value("project_folder").toString() == "/home/u/project", "get_context: " + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(300));
         fake.connectionType = toAssistantContext::Production;
-        check(call("get_context", {}, fake).value("compile_rule").toString().contains("every time"), "get_context on production");
+        check(call("get_context", {}, fake).value("ceiling").toString().contains("every change"), "get_context on production names the ceiling");
 
         // run_script
         toAssistantContext::ScriptStatement first, second;
@@ -616,10 +602,6 @@ int main(int argc, char **argv)
         fake.scriptAnswer = toAssistantContext::Script();
         fake.scriptAnswer.refused = "the script has a COMMIT";
         check(call("run_script", { { "sql", "commit;" }, { "reason", "x" } }, fake).value("error").toString().contains("COMMIT"), "a refused script says why");
-        fake.changesOk = false;
-        const qsizetype scriptsBefore = fake.scripts.size();
-        check(call("run_script", { { "sql", "delete from t;" }, { "reason", "x" } }, fake).contains("error") && fake.scripts.size() == scriptsBefore,
-              "with changes switched off no script reaches the user");
     }
 
     // With a local index the catalog tools read from it and ask the database nothing

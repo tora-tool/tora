@@ -264,6 +264,16 @@ lib\libpq.dll</string>
         </property>
        </widget>
       </item>
+      <item row="12" column="0" colspan="3">
+       <widget class="QCheckBox" name="AssistantShellBool">
+        <property name="toolTip">
+         <string>Let the agent in the assistant dock run shell commands on this computer (the Bash tool of Claude Code). Off by default: it can then do whatever you can do in a terminal. Takes effect when the agent is next started.</string>
+        </property>
+        <property name="text">
+         <string>Assistant: allow shell commands</string>
+        </property>
+       </widget>
+      </item>
       <item row="9" column="0">
        <layout class="QHBoxLayout" name="horizontalLayout">
         <item>

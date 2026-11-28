@@ -490,9 +490,19 @@ QList<toAssistantTool> makeTools()
                             "write -> compile_object -> read the errors -> fix with write_editor (mode replace) -> compile_object again, until it is VALID. "
                             "Do not ask the user to compile or to tell you the errors, and do not stop at the first error. "
                             "NEXT: when VALID, test it with run_query or run_script, and tell the user what you built." },
-        { "run_script", "WHEN: several statements or a PL/SQL block should run - a test of what you compiled, a set of DDL. The user is shown the whole script once and decides. "
+        { "run_script", "WHEN: several statements or a PL/SQL block should run - a test of what you compiled, a set of DDL. "
                         "NEXT: read the status of each statement and the DBMS_OUTPUT; fix and run again if something failed." },
         { "sample_rows", "WHEN: you need to see what the values of a table look like. NEXT: write the query." },
+    };
+    // What each tool does to the world; one that is not named here reads.
+    static const QMap<QString, QPair<toAssistantTool::Effect, bool> > effects
+    {
+        { "open_tab", { toAssistantTool::Writes, false } },
+        { "write_editor", { toAssistantTool::Writes, false } },
+        { "save_editor_to_file", { toAssistantTool::Writes, true } },
+        { "compile_object", { toAssistantTool::Changes, true } }, // the same source compiled twice leaves the same object
+        { "execute_statement", { toAssistantTool::Changes, false } },
+        { "run_script", { toAssistantTool::Changes, false } },
     };
     const auto add = [&tools](const char *name, const char *description, const QJsonObject &schema, bool byDefault,
                               const QStringList &statements, decltype(toAssistantTool::run) run)
@@ -502,6 +512,13 @@ QList<toAssistantTool> makeTools()
         tool.description = QString::fromLatin1(description);
         if (guide.contains(tool.name))
             tool.description += "\n" + guide.value(tool.name);
+        if (effects.contains(tool.name))
+        {
+            tool.effect = effects.value(tool.name).first;
+            tool.idempotent = effects.value(tool.name).second;
+        }
+        else
+            tool.idempotent = true; // reading twice reads the same
         tool.inputSchema = schema;
         tool.enabledByDefault = byDefault;
         tool.statements = statements;
@@ -531,12 +548,12 @@ QList<toAssistantTool> makeTools()
         {
             { "connection", now.connection }, { "user", now.user }, { "current_schema", now.schema },
             { "connection_type", QString::fromLatin1(types[type]) },
-            { "you_may", QJsonObject { { "read_rows", now.readRows }, { "change_data", now.changeData }, { "use_the_web", now.web },
-                                       { "run_shell_commands", now.shell } } },
-            { "compile_rule", type == toAssistantContext::Development
-              ? "compile_object on the user's own schema runs at once; on another schema the user is asked"
-              : type == toAssistantContext::Test ? "the user is asked once for each object you compile"
-              : "the user is asked every time you compile" },
+            { "ceiling", type == toAssistantContext::Development
+              ? "Development: TOra itself asks the user nothing. Your own permission mode decides what you ask them."
+              : type == toAssistantContext::Test
+              ? "Test: TOra asks the user once for each object you compile in this session. For the rest your own permission mode decides."
+              : "Production: TOra shows the user every change - statement, script, compile - and runs it only if they agree, whatever your own mode." },
+            { "your_own_tools", QJsonObject { { "web", now.web }, { "shell_commands", now.shell } } },
             { "editor_tabs", tabs }, { "user_has_uncommitted_changes", now.uncommitted },
         };
         if (!now.selection.isEmpty())
@@ -859,7 +876,6 @@ QList<toAssistantTool> makeTools()
         "Run one query (SELECT, or WITH ... SELECT) and get its rows. It runs in a read-only transaction: it cannot change anything, "
         "and a statement that is not a query, or locks rows with FOR UPDATE, is refused. It is canceled if it runs too long. "
         "Returns the column names and the rows as arrays of text; null is an empty text. "
-        "If the user has switched off reading rows for the connection, you get the columns, the row count and the plan in their place. "
         "No bind variables: write the values into the statement.",
         inputSchema({ { "sql!", "string", "The query, without a semicolon at the end." },
                       { "max_rows", "integer", "How many rows to return at most: 100 if left out, 1000 at most." },
@@ -877,38 +893,6 @@ QList<toAssistantTool> makeTools()
             done(error("not a query; a statement that changes something goes through execute_statement, where the user decides"));
         else if (toAssistantTools::locksRows(sql))
             done(error("SELECT ... FOR UPDATE locks rows and is not run here; leave FOR UPDATE out"));
-        else if (!context.rowsAllowed())
-        {
-            // The user keeps rows of this connection from the assistant:
-            // the shape of the result, how many rows, and the plan.
-            QString bare = sql.trimmed();
-            while (bare.endsWith(';') || bare.endsWith('/'))
-                bare.chop(1);
-            const int timeout = qBound(1, input.value("timeout_seconds").toInt(30), 120);
-            context.runQuery("select * from (" + bare + ") where 1 = 0", 1, timeout, [&context, bare, timeout, done](const Rows &shape)
-            {
-                if (!shape.ok)
-                {
-                    done(error(explained(shape.error, "what the query names")));
-                    return;
-                }
-                context.runQuery("select count(*) from (" + bare + ")", 1, timeout, [&context, bare, shape, done](const Rows &count)
-                {
-                    QJsonObject result { { "rows_withheld", "The user has switched off reading rows for this connection. "
-                                                             "You get the columns, the number of rows and the plan." },
-                                         { "columns", QJsonArray::fromStringList(shape.columns) } };
-                    if (count.ok)
-                        result.insert("row_count", count.rows.value(0).value(0));
-                    else
-                        result.insert("row_count_error", count.error);
-                    explainSql(bare, context, [result, done](const QJsonObject &plan) mutable
-                    {
-                        result.insert(plan.contains("plan") ? "plan" : "plan_error", plan.contains("plan") ? plan.value("plan") : plan.value("error"));
-                        done(result);
-                    });
-                });
-            });
-        }
         else
         {
             const int Widest = 2000; // characters of one value
@@ -945,7 +929,7 @@ QList<toAssistantTool> makeTools()
 
     add("execute_statement",
         "Ask to run one statement that changes data or objects: INSERT, UPDATE, DELETE, MERGE, DDL, or a PL/SQL block. "
-        "TOra shows the statement to the user, who decides; it runs in their own session and is NOT committed. "
+        "It runs in the user's own session and is NOT committed. On a Production connection TOra shows it to the user first, who decides. "
         "The result says whether it ran, was declined, or failed. COMMIT and ROLLBACK are refused: the user does those in TOra.",
         inputSchema({ { "sql!", "string", "The statement. One only." },
                       { "reason!", "string", "One or two sentences for the user: what it changes and why. Shown in the dialog." } }),
@@ -962,9 +946,6 @@ QList<toAssistantTool> makeTools()
             done(error("this is a query; use run_query"));
         else if (kind == toAssistantTools::Transaction)
             done(error("not run: committing and rolling back are the user's to do, with the Commit and Rollback buttons of TOra"));
-        else if (!context.changesAllowed())
-            done(error("not run: the user has switched off changes by the assistant for this connection. "
-                       "Put the statement into the editor with write_editor if they want to run it themselves."));
         else
             context.runWithConsent(sql, kind, text(input, "reason"), [done, kind](const toAssistantContext::Outcome &outcome)
         {
@@ -1046,7 +1027,7 @@ QList<toAssistantTool> makeTools()
         "and every compile error with its line and position. Without sql it compiles what is in the editor tab in front, and each error also "
         "carries editor_line, the line of the tab it is on. Several units in one text - a package and its body - are separated by a line with / alone "
         "and compiled in order. The source an object had before is saved first, so the user can undo. Runs in a session of its own: "
-        "the user's uncommitted work is not touched. On a Development connection and the user's own schema it runs at once; otherwise the user is asked.",
+        "the user's uncommitted work is not touched. On a Test connection TOra asks the user once for each object, on Production every time.",
         inputSchema({ { "sql", "string", "The CREATE OR REPLACE statement or statements. Leave out to compile the text of the editor tab in front." } }),
         true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
@@ -1172,11 +1153,6 @@ QList<toAssistantTool> makeTools()
             done(error("no script given, and the editor tab in front is empty"));
             return;
         }
-        if (!context.changesAllowed())
-        {
-            done(error("not run: the user has switched off changes by the assistant for this connection"));
-            return;
-        }
         context.runScript(script, text(input, "reason"), [done](const toAssistantContext::Script &ran)
         {
             if (ran.declined)
@@ -1269,15 +1245,15 @@ QString toAssistantTools::instructions()
         "5. To see or test data use run_query: it is read only and cannot change anything.\n"
         "\n"
         "What you may change, and who decides:\n"
-        "- The connection has a type. On a Development connection compile_object replaces objects in the user's own schema at once. "
-        "On a Test connection the user is asked once for each object, on a Production connection every time. "
-        "The source an object had is saved before each compile, and the user can undo the last one.\n"
-        "- Everything else that changes data or objects - execute_statement, run_script - is shown to the user by TOra, who decides. "
-        "You cannot skip that, and a no is final unless the user brings it up again. Say beforehand what the statement will change.\n"
+        "- Whether you ask the user before a tool runs is up to your own permission mode; TOra's tools tell you which of them only read "
+        "and which change something. Before a change, say what it will do.\n"
+        "- On top of that the connection has a type, which get_context tells you, and TOra holds to it whatever your mode: "
+        "on a Production connection TOra itself shows the user every change - statement, script, compile - and runs it only if they agree; "
+        "on a Test connection it asks once for each object you compile; on a Development connection it asks nothing. "
+        "A no from the user is final unless they bring it up again.\n"
+        "- The source an object had is saved before each compile, and the user can undo the last one.\n"
         "- You never commit and never roll back. Those are the user's, with TOra's Commit and Rollback buttons. "
         "DDL commits by itself; say so before you ask for it. After a change, tell the user it is uncommitted.\n"
-        "- If get_context says you may not read rows or not change data on this connection, work within that: "
-        "structure, statistics and plans are still yours to read, and write_editor still gives the user code to run themselves.\n"
         "- Your own file tools work in the project folder get_context names. Keep to it.\n"
         "- Never say that something was compiled, run, changed or fixed unless a tool told you so.\n"
         "\n"
