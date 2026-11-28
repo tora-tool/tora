@@ -53,7 +53,7 @@ public:
 
     void menuAboutToShow();
 
-    QAction *newConnAct, *closeConnAct;
+    QAction *newConnAct, *closeConnAct, *localIndexAct;
     QAction *commitAct, *rollbackAct, *currentAct, *stopAct, *refreshAct;
     QAction *openAct, *saveAct;
     QMenu   *recentMenu;

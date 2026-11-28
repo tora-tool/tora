@@ -61,6 +61,9 @@ toFileMenu::toFileMenu()
     closeConnAct = new QAction(toIcons::icon("disconnect"), tr("&Close Connection"), this);
     closeConnAct->setToolTip(tr("Disconnect"));
 
+    localIndexAct = new QAction(tr("Local &Index..."), this);
+    localIndexAct->setToolTip(tr("The local index of the connection's database: build, rebuild or delete it, choose its schemas"));
+
     commitAct = new QAction(toIcons::icon("commit"), tr("&Commit Connection"), this);
     commitAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_C);
     commitAct->setIconText(tr("Commit"));
@@ -101,6 +104,7 @@ toFileMenu::toFileMenu()
 
     addAction(newConnAct);
     addAction(closeConnAct);
+    addAction(localIndexAct);
     addSeparator();
 
     addAction(commitAct);
@@ -147,6 +151,7 @@ void toFileMenu::menuAboutToShow()
     bool hasconnection = !toConnectionRegistrySing::Instance().isEmpty();
     newConnAct->setEnabled(true);
     closeConnAct->setEnabled(hasconnection);
+    localIndexAct->setEnabled(hasconnection);
     //
     commitAct  ->setEnabled(hasconnection);
     rollbackAct->setEnabled(hasconnection);

@@ -37,13 +37,10 @@
 #include "core/toconnection.h"
 #include "core/toeventquery.h"
 #include "core/tocache.h"
-#include "core/tometadatastore.h"
+#include "core/tometadataindexer.h"
 #include "core/tosql.h"
 
 #include <QtCore/QDir>
-#include <QtCore/QJsonArray>
-#include <QtCore/QJsonDocument>
-#include <QtCore/QJsonObject>
 
 #include <memory>
 
@@ -193,102 +190,6 @@ namespace
 {
     // What is known is checked against the database again after this long
     const int RecheckSeconds = 600;
-    // What has no object to check, the common columns of a schema, is read again after this long
-    const int ExpireSeconds = 24 * 3600;
-
-    QJsonArray jsonList(const QStringList &list)
-    {
-        return QJsonArray::fromStringList(list);
-    }
-
-    QStringList listJson(const QJsonValue &value)
-    {
-        QStringList list;
-        for (const QJsonValue &item : value.toArray())
-            list << item.toString();
-        return list;
-    }
-
-    // The kind of an entry is the first letter of its key
-    QByteArray toJson(QChar kind, const QVariant &value)
-    {
-        QJsonArray array;
-        if (kind == 'C' || kind == 'M' || kind == 'P')
-            array = jsonList(value.toStringList());
-        else if (kind == 'U')
-            for (const QStringList &key : value.value<QList<QStringList> >())
-                array << jsonList(key);
-        else if (kind == 'F')
-            for (const toCompletionSchema::ForeignKey &key : value.value<QList<toCompletionSchema::ForeignKey> >())
-                array << QJsonObject { { "columns", jsonList(key.columns) }, { "schema", key.schema }, { "table", key.table },
-                                       { "referenced", jsonList(key.referenced) } };
-        else if (kind == 'R')
-            for (const toCompletionSchema::Routine &routine : value.value<QList<toCompletionSchema::Routine> >())
-            {
-                QJsonArray parameters;
-                for (const toCompletionSchema::Parameter &parameter : routine.parameters)
-                    parameters << QJsonObject { { "name", parameter.name }, { "mode", parameter.mode }, { "type", parameter.type },
-                                                { "default", parameter.hasDefault } };
-                array << QJsonObject { { "name", routine.name }, { "returns", routine.returns }, { "parameters", parameters } };
-            }
-        return QJsonDocument(array).toJson(QJsonDocument::Compact);
-    }
-
-    QVariant fromJson(QChar kind, const QByteArray &json)
-    {
-        const QJsonArray array = QJsonDocument::fromJson(json).array();
-        if (kind == 'C' || kind == 'M' || kind == 'P')
-            return listJson(array);
-        if (kind == 'U')
-        {
-            QList<QStringList> keys;
-            for (const QJsonValue &key : array)
-                keys << listJson(key);
-            return QVariant::fromValue(keys);
-        }
-        if (kind == 'F')
-        {
-            QList<toCompletionSchema::ForeignKey> keys;
-            for (const QJsonValue &item : array)
-            {
-                const QJsonObject object = item.toObject();
-                toCompletionSchema::ForeignKey key;
-                key.columns = listJson(object["columns"]);
-                key.schema = object["schema"].toString();
-                key.table = object["table"].toString();
-                key.referenced = listJson(object["referenced"]);
-                keys << key;
-            }
-            return QVariant::fromValue(keys);
-        }
-        QList<toCompletionSchema::Routine> routines;
-        for (const QJsonValue &item : array)
-        {
-            const QJsonObject object = item.toObject();
-            toCompletionSchema::Routine routine;
-            routine.name = object["name"].toString();
-            routine.returns = object["returns"].toString();
-            for (const QJsonValue &each : object["parameters"].toArray())
-            {
-                const QJsonObject p = each.toObject();
-                toCompletionSchema::Parameter parameter;
-                parameter.name = p["name"].toString();
-                parameter.mode = p["mode"].toString();
-                parameter.type = p["type"].toString();
-                parameter.hasDefault = p["default"].toBool();
-                routine.parameters << parameter;
-            }
-            routines << routine;
-        }
-        return QVariant::fromValue(routines);
-    }
-
-    // One file for the program, beside the cache of object names
-    toMetadataStore &store()
-    {
-        static toMetadataStore theStore(toCache::cacheDir().filePath("metadata.sqlite"));
-        return theStore;
-    }
 }
 
 toMetadata &toMetadata::of(toConnection &connection)
@@ -300,7 +201,6 @@ toMetadata &toMetadata::of(toConnection &connection)
 toMetadata::toMetadata(toConnection &connection)
     : QObject(&connection)
     , m_connection(connection)
-    , m_connectionId(connection.user() + "@" + connection.database())
 {
 }
 
@@ -313,7 +213,6 @@ void toMetadata::forget()
 {
     m_entries.clear();
     ++m_generation;
-    store().forget(m_connectionId);
 }
 
 void toMetadata::fetch(const toSQL &sql, const toQueryParams &params, int width, std::function<void(const Rows &)> done)
@@ -395,8 +294,6 @@ void toMetadata::changeMark(const QString &owner, const QString &object, std::fu
 // The state of an entry, starting what it takes to make it Ready:
 // - known in this run: Ready; if it was last checked long ago, it is checked
 //   again in the background and read anew if the object has changed;
-// - in the store from an earlier run: checked against the object's change
-//   mark, and taken if that is the same, else read anew;
 // - else read.
 toMetadata::State toMetadata::ensure(const QString &key, const std::function<void()> &load)
 {
@@ -425,43 +322,12 @@ toMetadata::State toMetadata::ensure(const QString &key, const std::function<voi
 
     Entry &entry = m_entries[key];
     entry.load = load;
-    const toMetadataStore::Entry stored = store().get(m_connectionId, key);
-    if (stored.found && key.startsWith('M'))
-    {
-        // nothing in the database to check it against: good for a day
-        if (stored.readAt.secsTo(now) < ExpireSeconds)
-        {
-            entry.ready = true;
-            entry.value = fromJson('M', stored.value);
-            return Ready;
-        }
-    }
-    else if (stored.found && !stored.changeMark.isEmpty())
-    {
-        changeMark(stored.owner, stored.object, [this, key, stored, load](const QString &mark)
-        {
-            if (mark != stored.changeMark)
-            {
-                load();
-                return;
-            }
-            Entry &checked = m_entries[key];
-            checked.ready = true;
-            checked.value = fromJson(key.at(0), stored.value);
-            checked.owner = stored.owner;
-            checked.object = stored.object;
-            checked.changeMark = mark;
-            checked.checkedAt = QDateTime::currentDateTime();
-            emit arrived();
-        });
-        return Loading;
-    }
     load();
     return Loading;
 }
 
-// An entry has been read: it is Ready, and goes into the store with the
-// change mark of its object, which is asked for now.
+// An entry has been read: it is Ready. The change mark of its object is
+// asked for, to check against later.
 void toMetadata::loaded(const QString &key, const QVariant &value, const QString &owner, const QString &object)
 {
     Entry &entry = m_entries[key];
@@ -472,26 +338,41 @@ void toMetadata::loaded(const QString &key, const QVariant &value, const QString
     entry.checkedAt = QDateTime::currentDateTime();
     emit arrived();
 
-    toMetadataStore::Entry stored;
-    stored.owner = owner;
-    stored.object = object;
-    stored.readAt = entry.checkedAt;
-    stored.value = toJson(key.at(0), value);
     if (key.startsWith('M'))
-    {
-        store().put(m_connectionId, key, stored);
-        return;
-    }
-    changeMark(owner, object, [this, key, stored](const QString &mark)
+        return; // the common columns of a schema: no object to watch
+    changeMark(owner, object, [this, key](const QString &mark)
     {
         auto known = m_entries.find(key);
-        if (known == m_entries.end() || mark.isEmpty())
-            return;
-        known->changeMark = mark;
-        toMetadataStore::Entry withMark = stored;
-        withMark.changeMark = mark;
-        store().put(m_connectionId, key, withMark);
+        if (known != m_entries.end() && !mark.isEmpty())
+            known->changeMark = mark;
     });
+}
+
+// The local index, if it holds the object; then owner and name are where it
+// is, a synonym followed. Null if the schema is not indexed, or the name is
+// not in it (a public synonym, say): then the database is asked.
+const toMetadataIndex *toMetadata::indexed(const QString &schema, const QString &object, QString &owner, QString &name) const
+{
+    const toMetadataIndexer *indexer = m_connection.findChild<toMetadataIndexer*>(QString(), Qt::FindDirectChildrenOnly);
+    const toMetadataIndex *index = indexer ? indexer->index() : nullptr;
+    if (!index || !index->covers(schema))
+        return nullptr;
+    for (const toMetadataIndex::Object &found : index->object(schema, object))
+        if (found.type != "SYNONYM")
+        {
+            owner = schema;
+            name = object;
+            return index;
+        }
+    toMetadataIndex::Synonym synonym;
+    if (index->synonym(schema, object, synonym) && synonym.dbLink.isEmpty() && index->covers(synonym.targetSchema)
+            && !index->object(synonym.targetSchema, synonym.targetName).isEmpty())
+    {
+        owner = synonym.targetSchema;
+        name = synonym.targetName;
+        return index;
+    }
+    return nullptr;
 }
 
 toMetadata::State toMetadata::columns(const QString &schema, const QString &object, QStringList &columns)
@@ -499,6 +380,13 @@ toMetadata::State toMetadata::columns(const QString &schema, const QString &obje
     columns.clear();
     if (!supported())
         return Ready;
+    QString owner, name;
+    if (const toMetadataIndex *index = indexed(schema, object, owner, name))
+    {
+        for (const toMetadataIndex::Column &column : index->columns(owner, name))
+            columns << column.name;
+        return Ready;
+    }
     const QString key = "C:" + schema + "." + object;
     const State state = ensure(key, [this, key, schema, object]
     {
@@ -523,6 +411,14 @@ toMetadata::State toMetadata::columns(const QString &schema, const QString &obje
 
 toMetadata::State toMetadata::columnTypes(const QString &schema, const QString &object, QStringList &types)
 {
+    types.clear();
+    QString owner, name;
+    if (const toMetadataIndex *index = indexed(schema, object, owner, name))
+    {
+        for (const toMetadataIndex::Column &column : index->columns(owner, name))
+            types << column.type;
+        return Ready;
+    }
     // read with the columns
     QStringList names;
     const State state = columns(schema, object, names);
@@ -537,6 +433,14 @@ toMetadata::State toMetadata::primaryKey(const QString &schema, const QString &t
     columns.clear();
     if (!supported())
         return Ready;
+    QString owner, name;
+    if (const toMetadataIndex *index = indexed(schema, table, owner, name))
+    {
+        for (const toMetadataIndex::Constraint &constraint : index->constraints(owner, name))
+            if (constraint.type == 'P')
+                columns = constraint.columns;
+        return Ready;
+    }
     const QString key = "P:" + schema + "." + table;
     const State state = ensure(key, [this, key, schema, table]
     {
@@ -570,6 +474,14 @@ toMetadata::State toMetadata::routines(const QString &schema, const QString &pac
     routines.clear();
     if (!supported())
         return Ready;
+    {
+        QString owner, object;
+        if (const toMetadataIndex *index = indexed(schema, package.isEmpty() ? name : package, owner, object))
+        {
+            routines = package.isEmpty() ? index->routines(owner, QString(), object) : index->routines(owner, object, name);
+            return Ready;
+        }
+    }
     // a package is read whole, whatever name is asked for
     const bool standsAlone = package.isEmpty();
     const QString key = "R:" + schema + "." + package + "." + (standsAlone ? name : QString());
@@ -621,6 +533,21 @@ toMetadata::State toMetadata::foreignKeys(const QString &schema, const QString &
     keys.clear();
     if (!supported())
         return Ready;
+    QString owner, name;
+    if (const toMetadataIndex *index = indexed(schema, table, owner, name))
+    {
+        for (const toMetadataIndex::Constraint &constraint : index->constraints(owner, name))
+            if (constraint.type == 'R')
+            {
+                ForeignKey key;
+                key.columns = constraint.columns;
+                key.schema = constraint.refSchema;
+                key.table = constraint.refTable;
+                key.referenced = constraint.refColumns;
+                keys << key;
+            }
+        return Ready;
+    }
     const QString key = "F:" + schema + "." + table;
     const State state = ensure(key, [this, key, schema, table]
     {
@@ -667,6 +594,14 @@ toMetadata::State toMetadata::uniqueKeys(const QString &schema, const QString &t
     keys.clear();
     if (!supported())
         return Ready;
+    QString owner, name;
+    if (const toMetadataIndex *index = indexed(schema, table, owner, name))
+    {
+        for (const toMetadataIndex::Index &unique : index->indexes(owner, name))
+            if (unique.unique)
+                keys << unique.columns;
+        return Ready;
+    }
     const QString key = "U:" + schema + "." + table;
     const State state = ensure(key, [this, key, schema, table]
     {
@@ -701,6 +636,12 @@ toMetadata::State toMetadata::commonColumns(const QString &schema, const QString
     columns.clear();
     if (!supported())
         return Ready;
+    QString owner, name;
+    if (const toMetadataIndex *index = indexed(schema, table, owner, name))
+    {
+        columns = index->commonColumns(owner);
+        return Ready;
+    }
     const QString key = "M:" + schema + "." + table;
     const State state = ensure(key, [this, key, schema, table]
     {

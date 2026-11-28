@@ -69,6 +69,7 @@ class toToolWidget;
 class toTreeWidget;
 class toTreeWidgetItem;
 class toWorkSpace;
+class QProgressBar;
 
 /**
  * This class defines the main window for TOra application
@@ -184,6 +185,8 @@ class toMain : public toMainWindow
         /** Change current connection
          */
         void connectionSelectionChanged(void);
+        void connectionsAdded();
+        void showLocalIndex();
 
 
         /** Open a file in sql worksheet */
@@ -316,6 +319,8 @@ class toMain : public toMainWindow
         QLabel *ColumnLabel, *RowLabel, *MemoryLabel;
         // Shown while the session of the current tool has a transaction open
         QLabel *PendingLabel;
+        // shown while the local index of a connection is read
+        QProgressBar *IndexProgress;
 
         //! \brief Display current type of text edit selection (normal/block)
         QLabel * SelectionLabel;

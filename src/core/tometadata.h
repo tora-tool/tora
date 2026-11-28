@@ -46,6 +46,7 @@
 #include <functional>
 
 class toConnection;
+class toMetadataIndex;
 class toSQL;
 
 /** What is known of the objects of a database beyond their names: columns,
@@ -57,12 +58,13 @@ class toSQL;
  * database is asked in the background, and arrived() says when the answer is
  * there, so that the question can be asked again.
  *
- * What was read is kept, in this run and, in a SQLite file
- * (toMetadataStore), for later ones. It is not trusted blindly: each entry
- * holds a mark of its object's last change in the database (the time of its
- * last DDL), and is checked against it when first used in a run and again
- * when it is used more than ten minutes after the last check. Not noticed is
- * a synonym that is pointed elsewhere; forget() is for that.
+ * For the schemas that are in the local index of the connection
+ * (toMetadataIndexer) the answer comes from there, at once. For everything
+ * else the database is asked, and what was read is kept for this run. That
+ * is not trusted blindly: each entry holds a mark of its object's last
+ * change in the database (the time of its last DDL), and is checked against
+ * it when it is used more than ten minutes after the last check. Not noticed
+ * is a synonym that is pointed elsewhere; forget() is for that.
  *
  * The names of objects themselves are in the cache of the connection
  * (toCache), which reads them in the background as well.
@@ -140,6 +142,7 @@ class TORA_EXPORT toMetadata : public QObject
         void fetchFollowingSynonym(const QString &schema, const QString &name, const Ask &ask, const Found &done);
 
         void changeMark(const QString &owner, const QString &object, std::function<void(const QString &)> done);
+        const toMetadataIndex *indexed(const QString &schema, const QString &object, QString &owner, QString &name) const;
         State ensure(const QString &key, const std::function<void()> &load);
         void loaded(const QString &key, const QVariant &value, const QString &owner, const QString &object);
 
@@ -155,8 +158,6 @@ class TORA_EXPORT toMetadata : public QObject
         };
 
         toConnection &m_connection;
-        // user and database: what the store files the connection's entries under
-        const QString m_connectionId;
         QHash<QString, Entry> m_entries;
         // Counts forget(): an answer to a question from before it is dropped
         int m_generation = 0;

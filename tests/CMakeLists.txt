@@ -206,14 +206,6 @@ foreach(_case IN LISTS _cases)
       -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
 endforeach()
 
-# The store of what was read of databases: put, get, remove, forget, on a
-# file in a temporary directory.
-add_executable(metadatastoretest metadatastoretest.cpp ${PROJECT_SOURCE_DIR}/src/core/tometadatastore.cpp)
-target_include_directories(metadatastoretest PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(metadatastoretest PRIVATE Qt6::Core Qt6::Sql)
-set_target_properties(metadatastoretest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
-add_test(NAME metadatastore COMMAND metadatastoretest)
-
 # The local index of a database's structure: what is put in, read back, and
 # searched, on a file in a temporary directory.
 add_executable(metadataindextest metadataindextest.cpp

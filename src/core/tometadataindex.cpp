@@ -439,6 +439,17 @@ bool toMetadataIndex::commit()
     return m_open && QSqlDatabase::database(m_name, false).commit();
 }
 
+void toMetadataIndex::rollback()
+{
+    if (m_open)
+        QSqlDatabase::database(m_name, false).rollback();
+}
+
+void toMetadataIndex::removeIndexes(const QString &schema)
+{
+    exec("delete from idx where schema = ?", { schema });
+}
+
 void toMetadataIndex::removeSchema(const QString &schema)
 {
     for (const char *table : { "object", "col", "key", "idx", "routine", "synonym", "words" })

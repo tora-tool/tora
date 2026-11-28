@@ -69,6 +69,9 @@
 #include "widgets/tohelp.h"
 #include "tomessage.h"
 #include "tonewconnection.h"
+#include "main/tometadataindexdialog.h"
+#include "core/tometadataindexer.h"
+#include <QProgressBar>
 
 toMain::toMain()
     : toMainWindow()
@@ -229,6 +232,7 @@ void toMain::createMenus()
     menuBar()->addMenu(&fileMenu);
     connect(fileMenu.newConnAct, &QAction::triggered, this, &toMain::addConnection);
     connect(fileMenu.closeConnAct, &QAction::triggered, this, &toMain::delCurrentConnection);
+    connect(fileMenu.localIndexAct, &QAction::triggered, this, &toMain::showLocalIndex);
 
     connect(&fileMenu,
             &QMenu::triggered,
@@ -382,6 +386,13 @@ void toMain::createStatusbar()
     PendingLabel->setStyleSheet("QLabel { background-color: #f67400; color: white; font-weight: bold; border-radius: 3px; padding: 1px 8px; }");
     PendingLabel->hide();
     statusBar()->addPermanentWidget(PendingLabel);
+
+    IndexProgress = new QProgressBar(statusBar());
+    IndexProgress->setMaximumWidth(160);
+    IndexProgress->setTextVisible(false);
+    IndexProgress->hide();
+    statusBar()->addPermanentWidget(IndexProgress);
+    connect(&toConnectionRegistrySing::Instance(), &QAbstractItemModel::rowsInserted, this, &toMain::connectionsAdded);
 
     toEditorTypeButtonSingle::Instance().setDisabled(true);
     statusBar()->addPermanentWidget(&toEditorTypeButtonSingle::Instance());
@@ -710,6 +721,38 @@ void toMain::addConnection(void)
         }
     }
     TOCATCH
+}
+
+// A connection is new: its local index is brought up to date, or offered,
+// and what the indexer does is shown in the status bar.
+void toMain::connectionsAdded()
+{
+    for (toConnection *connection : toConnectionRegistrySing::Instance().connections())
+    {
+        if (connection->findChild<toMetadataIndexer*>(QString(), Qt::FindDirectChildrenOnly))
+            continue; // seen before
+        toMetadataIndexer &indexer = toMetadataIndexer::of(*connection);
+        connect(&indexer, &toMetadataIndexer::progress, this, [this](int done, int total, const QString &what)
+        {
+            IndexProgress->setVisible(total > 0);
+            IndexProgress->setRange(0, qMax(total, 1));
+            IndexProgress->setValue(done);
+            IndexProgress->setToolTip(what);
+        });
+        connect(&indexer, &toMetadataIndexer::finished, this, [](const QString &result, bool)
+        {
+            Utils::toStatusMessage(result, false, false);
+        });
+        indexer.start();
+    }
+}
+
+void toMain::showLocalIndex()
+{
+    if (toConnectionRegistrySing::Instance().isEmpty())
+        return;
+    toMetadataIndexDialog dialog(toConnectionRegistrySing::Instance().currentConnection(), this);
+    dialog.exec();
 }
 
 void toMain::setNeedCommit(toToolWidget *tool, bool needCommit)

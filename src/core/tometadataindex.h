@@ -163,10 +163,14 @@ class TORA_EXPORT toMetadataIndex
 
         bool begin();
         bool commit();
+        /** Give up what was written since begin() */
+        void rollback();
         /** Take everything of a schema out, the mark that it is indexed included */
         void removeSchema(const QString &schema);
         /** Take an object out in all its types, with its columns, keys, indexes and routines */
         void removeObject(const QString &schema, const QString &name);
+        /** Take the indexes of all tables of a schema out, to be put in anew */
+        void removeIndexes(const QString &schema);
         void addObject(const QString &schema, const Object &object);
         void addColumn(const QString &schema, const QString &object, int position, const Column &column);
         void addConstraint(const QString &schema, const QString &table, const Constraint &constraint);

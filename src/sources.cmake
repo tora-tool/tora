@@ -62,8 +62,8 @@ set(TORA_HEADERS
   assistant/toassistanttools.h
   core/tometadata.h
   core/tometadataindex.h
+  core/tometadataindexer.h
   core/tometadataindexrows.h
-  core/tometadatastore.h
   core/tochangeconnection.h
   core/tocodemodel.h
   core/toconfenum.h
@@ -121,6 +121,7 @@ set(TORA_HEADERS
   main/toconnectionimport.h
   main/tomain.h
   main/tomessage.h
+  main/tometadataindexdialog.h
   main/tonewconnection.h
   main/topreferences.h
   main/tosyntaxsetup.h
@@ -281,8 +282,8 @@ set(TORA_SOURCES
   assistant/toassistanttools.cpp
   core/tometadata.cpp
   core/tometadataindex.cpp
+  core/tometadataindexer.cpp
   core/tometadataindexrows.cpp
-  core/tometadatastore.cpp
   core/tochangeconnection.cpp
   core/tocodemodel.cpp
   core/toconfenum.cpp
@@ -356,6 +357,7 @@ set(TORA_SOURCES
   main/toconnectionimport.cpp
   main/tomain.cpp
   main/tomessage.cpp
+  main/tometadataindexdialog.cpp
   main/tonewconnection.cpp
   main/topreferences.cpp
   main/tosyntaxsetup.cpp
