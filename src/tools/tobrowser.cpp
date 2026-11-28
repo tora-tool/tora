@@ -34,6 +34,7 @@
 
 #include "tools/tobrowser.h"
 #include "core/toicons.h"
+#include "core/tonamefilter.h"
 #include <QtCore/QRegularExpression>
 
 #include "widgets/tohelp.h"
@@ -65,6 +66,8 @@
 #endif
 
 #include <QInputDialog>
+#include <QLineEdit>
+#include <QTimer>
 #include <QSplitter>
 #include <QToolBar>
 #include <QButtonGroup>
@@ -201,6 +204,7 @@ class toBrowserFilter
         int                TablespaceType;
         std::list<QString> Tablespaces;
         QRegularExpression            Match;
+        QRegularExpression Quick;   // what is typed into the field in the toolbar
         bool               OnlyOwnSchema;
         bool               Empty;
 
@@ -249,6 +253,13 @@ class toBrowserFilter
         }
 
         virtual ~toBrowserFilter() {};
+
+        /** The text of the filter field in the toolbar; it narrows what the
+         * rest of the filter lets through and is not stored. */
+        void setQuick(const QString &text)
+        {
+            Quick = toNameFilter::pattern(text);
+        }
 
         virtual bool isEmpty(void)
         {
@@ -371,6 +382,9 @@ class toBrowserFilter
             else
                 RemoveDuplicates[key] = true;
 
+            if (!toNameFilter::shows(Quick, one))
+                return false;
+
             QString str = one;
             QString tablespace = three;
             if (!tablespace.isEmpty())
@@ -424,7 +438,7 @@ class toBrowserFilter
                         return !Invert;
                     break;
                 case FilterContains:
-                    if (str.contains(Text, IgnoreCase ? Qt::CaseSensitive : Qt::CaseInsensitive))
+                    if (str.contains(Text, IgnoreCase ? Qt::CaseInsensitive : Qt::CaseSensitive))
                         return !Invert;
                     break;
                 case FilterCommaSeparated:
@@ -895,6 +909,39 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     connect(clearFilterAct, &QAction::triggered, this, &toBrowser::clearFilter);
     clearFilterAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_H);
     toolbar->addAction(clearFilterAct);
+
+    // Narrows the lists while typing, as the field over Toad's object list does.
+    QuickFilter = new QLineEdit(toolbar);
+    QuickFilter->setObjectName("browserQuickFilter");
+    QuickFilter->setPlaceholderText(tr("Filter names: prem  ci_sa*  *_k"));
+    QuickFilter->setToolTip(tr("Show only the objects whose name fits.\n"
+                               "A word is looked for anywhere in the name; with * or ? it has to fit the whole name.\n"
+                               "Several words, separated by blanks or commas: any of them.\n"
+                               "Esc empties the field."));
+    QuickFilter->setClearButtonEnabled(true);
+    QuickFilter->setMinimumWidth(220);
+    QuickFilter->setMaximumWidth(320);
+    toolbar->addWidget(QuickFilter);
+
+    QAction *emptyQuick = new QAction(QuickFilter);
+    emptyQuick->setShortcut(Qt::Key_Escape);
+    emptyQuick->setShortcutContext(Qt::WidgetShortcut);
+    connect(emptyQuick, &QAction::triggered, QuickFilter, &QLineEdit::clear);
+    QuickFilter->addAction(emptyQuick);
+
+    QAction *toQuick = new QAction(tr("Filter the object names"), this);
+    toQuick->setObjectName("browserFocusQuickFilter");
+    toQuick->setShortcut(Qt::CTRL | Qt::ALT | Qt::Key_F);
+    toQuick->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    connect(toQuick, &QAction::triggered, this, [this]() { QuickFilter->setFocus(); QuickFilter->selectAll(); });
+    addAction(toQuick);
+
+    // A list of some thousand names is not gone through for every key.
+    QuickTimer = new QTimer(this);
+    QuickTimer->setSingleShot(true);
+    QuickTimer->setInterval(150);
+    connect(QuickFilter, &QLineEdit::textChanged, QuickTimer, qOverload<>(&QTimer::start));
+    connect(QuickTimer, &QTimer::timeout, this, &toBrowser::applyQuickFilter);
 
     QLabel *strech;
     toolbar->addWidget(strech = new QLabel(toolbar));
@@ -1401,6 +1448,7 @@ void toBrowser::setNewFilter(toBrowserFilter *filter)
         Filter = filter;
     else
         Filter = new toBrowserFilter();
+    Filter->setQuick(QuickFilter->text());
     FilterButton->setChecked(filter);
 
     emit filterChanged(Filter);
@@ -1586,7 +1634,28 @@ void toBrowser::changeItem(const QModelIndex &)
 
 void toBrowser::clearFilter(void)
 {
+    {
+        // "Any filter" includes what is typed into the field.
+        QSignalBlocker quiet(QuickFilter);
+        QuickFilter->clear();
+    }
+    QuickTimer->stop();
     setNewFilter(NULL);
+}
+
+void toBrowser::applyQuickFilter(void)
+{
+    if (!Filter)
+        return;
+    Filter->setQuick(QuickFilter->text());
+    const QRegularExpression pattern = toNameFilter::pattern(QuickFilter->text());
+    for (toBrowserSchemaBase *list : std::as_const(m_objectsMap))
+    {
+        if (auto *table = dynamic_cast<toResultTableView*>(list))
+            table->applyFilter();
+        else if (auto *code = dynamic_cast<toBrowserSchemaCodeBrowser*>(list))
+            code->setNameFilter(pattern);
+    }
 }
 
 void toBrowser::defineFilter(void)

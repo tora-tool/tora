@@ -58,6 +58,8 @@ class toTabWidget;
 class QToolBar;
 class toBrowserFilter;
 class toViewFilter;
+class QLineEdit;
+class QTimer;
 class toResult;
 class toResultSchema;
 class toResultData;
@@ -187,6 +189,7 @@ class toBrowser : public toToolWidget
         void changeItem();
         void changeItem(const QModelIndex &);
         void clearFilter(void);
+        void applyQuickFilter(void);
         void defineFilter(void);
         void slotWindowActivated(toToolWidget*) override;
 
@@ -296,6 +299,8 @@ class toBrowser : public toToolWidget
         QAction *refreshAct;
         QAction *FilterButton;
         QAction *clearFilterAct;
+        QLineEdit *QuickFilter;   // narrows the object lists while typing
+        QTimer *QuickTimer;
         QAction *addTableAct;
         QAction *modTableAct;
         QAction *modConstraintAct;

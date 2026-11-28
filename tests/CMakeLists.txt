@@ -232,6 +232,13 @@ target_link_libraries(datafiltertest PRIVATE Qt6::Core Qt6::Widgets)
 set_target_properties(datafiltertest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME datafilter COMMAND datafiltertest)
 
+# What the filter field over the Schema Browser's lists makes of its text.
+add_executable(namefiltertest namefiltertest.cpp ${PROJECT_SOURCE_DIR}/src/core/tonamefilter.cpp)
+target_include_directories(namefiltertest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(namefiltertest PRIVATE Qt6::Core)
+set_target_properties(namefiltertest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME namefilter COMMAND namefiltertest)
+
 # The local index of a database's structure: what is put in, read back, and
 # searched, on a file in a temporary directory.
 add_executable(metadataindextest metadataindextest.cpp

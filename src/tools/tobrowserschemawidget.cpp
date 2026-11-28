@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tobrowserschemawidget.h"
+#include "core/tonamefilter.h"
 #include "core/tocodemodel.h"
 #include "core/utils.h"
 
@@ -127,6 +128,26 @@ toBrowserSchemaCodeBrowser::toBrowserSchemaCodeBrowser(QWidget * parent)
     connect(this, &QAbstractItemView::clicked,
             m_model, &toCodeModel::addChildContent);
     connect(m_model, &toCodeModel::dataReady, this, &QTreeView::expandAll);
+    connect(m_model, &toCodeModel::dataReady, this, &toBrowserSchemaCodeBrowser::applyNameFilter);
+}
+
+void toBrowserSchemaCodeBrowser::setNameFilter(const QRegularExpression &pattern)
+{
+    m_nameFilter = pattern;
+    applyNameFilter();
+}
+
+void toBrowserSchemaCodeBrowser::applyNameFilter()
+{
+    // The first level is the headings (Packages, Procedures ...), the second the objects.
+    setUpdatesEnabled(false);
+    for (int heading = 0; heading < m_model->rowCount(); heading++)
+    {
+        const QModelIndex parent = m_model->index(heading, 0);
+        for (int row = 0; row < m_model->rowCount(parent); row++)
+            setRowHidden(row, parent, !toNameFilter::shows(m_nameFilter, m_model->index(row, 0, parent).data().toString()));
+    }
+    setUpdatesEnabled(true);
 }
 
 QString toBrowserSchemaCodeBrowser::objectName()

@@ -35,6 +35,7 @@
 #ifndef TOBROWSERSCHEMAWIDGET_H
 #define TOBROWSERSCHEMAWIDGET_H
 
+#include <QtCore/QRegularExpression>
 #include <QTreeView>
 
 #include "toresulttableview.h"
@@ -121,9 +122,17 @@ class toBrowserSchemaCodeBrowser : public QTreeView,
          */
         void setFilter(toViewFilter *filter);
 
+        /** Show only the objects whose name fits the pattern of the filter
+         * field (see core/tonamefilter.h). The headings and what is under an
+         * object (a package's parts) stay. */
+        void setNameFilter(const QRegularExpression &pattern);
+
     private:
+        void applyNameFilter();
+
         toCodeModel *m_model;
         toViewFilter *m_filter;
+        QRegularExpression m_nameFilter;
 };
 
 #endif
