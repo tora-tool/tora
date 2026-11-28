@@ -38,7 +38,10 @@
 
 #include <QtGui/QFontDatabase>
 #include <QtGui/QFontMetricsF>
-#include <QtGui/QShortcut>
+#include <QtGui/QClipboard>
+#include <QtGui/QGuiApplication>
+#include <QtGui/QKeyEvent>
+#include <QtWidgets/QMenu>
 #include <QtWidgets/QVBoxLayout>
 
 #include <qtermwidget6/qtermwidget.h>
@@ -79,11 +82,44 @@ namespace
                 m_widget->setTerminalSizeHint(false);
                 setDark(true);
 
-                // the keys of every terminal; Ctrl+C alone belongs to the program
-                QShortcut *copy = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C), m_widget, nullptr, nullptr, Qt::WidgetWithChildrenShortcut);
-                connect(copy, &QShortcut::activated, m_widget, &QTermWidget::copyClipboard);
-                QShortcut *paste = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V), m_widget, nullptr, nullptr, Qt::WidgetWithChildrenShortcut);
-                connect(paste, &QShortcut::activated, m_widget, &QTermWidget::pasteClipboard);
+                // Copy and paste. Ctrl+C alone belongs to the program in the
+                // terminal, so the keys are those of every terminal:
+                // Ctrl+Shift+C and Ctrl+Shift+V, and Shift+Insert. The
+                // widget keeps its keys from shortcuts, so they are taken
+                // from what it reports as pressed.
+                connect(m_widget, &QTermWidget::termKeyPressed, this, [this](QKeyEvent *event)
+                {
+                    const Qt::KeyboardModifiers modifiers = event->modifiers() & ~Qt::KeypadModifier;
+                    if (modifiers == (Qt::ControlModifier | Qt::ShiftModifier) && event->key() == Qt::Key_C)
+                        m_widget->copyClipboard();
+                    else if ((modifiers == (Qt::ControlModifier | Qt::ShiftModifier) && event->key() == Qt::Key_V)
+                             || (modifiers == Qt::ShiftModifier && event->key() == Qt::Key_Insert))
+                        m_widget->pasteClipboard();
+                });
+                // and a menu on the right mouse button
+                m_widget->setContextMenuPolicy(Qt::CustomContextMenu);
+                connect(m_widget, &QWidget::customContextMenuRequested, this, [this](const QPoint &at)
+                {
+                    QMenu menu(this);
+                    QAction *copy = menu.addAction(tr("&Copy"), m_widget, &QTermWidget::copyClipboard);
+                    copy->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C));
+                    copy->setEnabled(!m_widget->selectedText().isEmpty());
+                    QAction *paste = menu.addAction(tr("&Paste"), m_widget, &QTermWidget::pasteClipboard);
+                    paste->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V));
+                    paste->setEnabled(!QGuiApplication::clipboard()->text().isEmpty());
+                    menu.addSeparator();
+                    menu.addAction(tr("Copy &all that is on the screen"), this, [this]()
+                    {
+                        // from the first line kept to the last on the screen
+                        m_widget->setSelectionStart(0, 0);
+                        m_widget->setSelectionEnd(m_widget->historyLinesCount() + m_widget->screenLinesCount() - 1, m_widget->screenColumnsCount() - 1);
+                        m_widget->copyClipboard();
+                    });
+                    menu.addSeparator();
+                    QAction *hint = menu.addAction(tr("Select with the mouse; hold Shift if the program takes the mouse itself"));
+                    hint->setEnabled(false);
+                    menu.exec(m_widget->mapToGlobal(at));
+                });
                 connect(m_widget, &QTermWidget::finished, this, &toTerminal::finished);
             }
 
