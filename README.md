@@ -164,12 +164,14 @@ Planned, none of it started:
   [MCP](https://modelcontextprotocol.io) servers. It is off by default,
   works on schema metadata unless you choose to give it rows, and puts the
   SQL it writes into the editor instead of running it.
+- **The PL/SQL debugger.** TOra 2 had one (breakpoints, stepping, stack,
+  watches); it was left out of TOra 3 and its code is in `obsolete/debug`.
+  It is to be ported to the current code.
 - **A Windows release and a macOS build.** Windows already builds, see
-  below.
+  above.
 - **Packaging**: RPM and DEB, once the license question is settled.
 
-Before those: the remaining items under Known issues, and continuous
-integration.
+Before those: the remaining items under Known issues.
 
 ## Layout
 
