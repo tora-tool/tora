@@ -216,6 +216,7 @@ toResultDrawing::toResultDrawing(QWidget *parent, const char *name, toWFlags f)
     slider->setMaximum(10);
     slider->setTickPosition(QSlider::TicksAbove);
     slider->setTickInterval(1);
+    slider->setToolTip(tr("Distance between the tables in the drawing"));
     toolbar->addWidget(slider);
     connect(slider, SIGNAL(valueChanged(int)), this, SLOT(setDistance(int)));
 

@@ -484,6 +484,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
         Select->additionalItem(tr("No system"));
         Select->setSelected(tr("Only active users"));
         Select->refresh();
+        Select->setToolTip(tr("Sessions to show"));
         toolbar->addWidget(Select);
 
         connect(Select, SIGNAL(activated(int)), this, SLOT(slotRefresh()));
@@ -533,6 +534,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
     QLineEdit *filter = new QLineEdit;
     filter->setMinimumWidth(50);
     filter->setMaximumWidth(150);
+    filter->setToolTip(tr("Show only the sessions that contain this text"));
     toolbar->addWidget(filter);
 
     connect(filter,

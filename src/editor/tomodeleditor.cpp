@@ -232,6 +232,7 @@ toModelEditor::toModelEditor(QWidget *parent,
     Toolbar->addSeparator();
 
     NullCheck = new QCheckBox(tr("NULL"), Toolbar);
+    NullCheck->setToolTip(tr("Set the value to NULL"));
     Toolbar->addWidget(NullCheck);
     connect(NullCheck, SIGNAL(toggled(bool)), this, SLOT(setNull(bool)));
     NullCheck->setEnabled(!Editor->isReadOnly());

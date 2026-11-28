@@ -196,6 +196,7 @@ toMemoEditor::toMemoEditor(QWidget *parent,
     Toolbar->addSeparator();
 
     Null = new QCheckBox(tr("NULL"), Toolbar);
+    Null->setToolTip(tr("Set the value to NULL"));
     Toolbar->addWidget(Null);
     connect(Null, SIGNAL(toggled(bool)), this, SLOT(null(bool)));
     Null->setEnabled(!Editor->isReadOnly());

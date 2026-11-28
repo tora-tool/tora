@@ -281,10 +281,15 @@ toAWR::toAWR(/*toTool *tool,*/ QWidget *parent, toConnection &_connection)
     connect(startdate, SIGNAL(dateChanged(QDate)), this, SLOT(startDateChanged(QDate)));
     connect(enddate, SIGNAL(dateChanged(QDate)), this, SLOT(endDateChanged(QDate)));
 
+    dbid->setToolTip(tr("Database instance"));
     toolbar->addWidget(dbid);
+    startdate->setToolTip(tr("Day of the first snapshot"));
     toolbar->addWidget(startdate);
+    fsnap->setToolTip(tr("First snapshot of the report"));
     toolbar->addWidget(fsnap);
+    enddate->setToolTip(tr("Day of the last snapshot"));
     toolbar->addWidget(enddate);
+    tsnap->setToolTip(tr("Last snapshot of the report"));
     toolbar->addWidget(tsnap);
 
     try

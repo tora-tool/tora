@@ -165,6 +165,7 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
     Type = new QComboBox(toolbar);
     Type->addItem(tr("SGA"));
     Type->addItem(tr("Long operations"));
+    Type->setToolTip(tr("Where the statements are read from"));
     toolbar->addWidget(Type);
 
     toolbar->addSeparator();
@@ -186,6 +187,7 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
     Limit->addItem(tr("Top buffergets/exec"));
     Limit->addItem(tr("Top rows/exec"));
     Limit->addItem(tr("Top buffers/row"));
+    Limit->setToolTip(tr("Which statements to show"));
     toolbar->addWidget(Limit);
 
     toolbar->addSeparator();
@@ -198,6 +200,7 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
     SQL_ID->setMaxLength(13); // sql_id VARCHAR2(13)
     SQL_ID->setPlaceholderText("sql_id");
     connect(SQL_ID, SIGNAL(returnPressed()), this, SLOT(refresh(void)));
+    SQL_ID->setToolTip(tr("Show only the statement with this SQL ID"));
     toolbar->addWidget(SQL_ID);
 
     toolbar->addWidget(new Utils::toSpacer());

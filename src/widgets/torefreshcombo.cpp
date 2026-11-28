@@ -10,6 +10,7 @@ toRefreshCombo::toRefreshCombo(QWidget *parent, const QString& def)
 {
 	this->setObjectName("toRefreshCombo");
 	this->setEditable(false);
+	this->setToolTip(tr("Refresh automatically at this interval"));
 
 	addItem(tr("None"));
 	addItem(tr("2 seconds"));

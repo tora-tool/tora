@@ -473,6 +473,7 @@ toProfiler::toProfiler(QWidget *parent, toConnection &connection)
     Repeat = new QSpinBox(toolbar);
     Repeat->setValue(5);
     Repeat->setMaximum(1000);
+    Repeat->setToolTip(tr("Number of times to run the statement"));
     toolbar->addWidget(Repeat);
 
     toolbar->addSeparator();
@@ -481,6 +482,7 @@ toProfiler::toProfiler(QWidget *parent, toConnection &connection)
 
     Comment = new QLineEdit(toolbar);
     Comment->setText(tr("Unknown"));
+    Comment->setToolTip(tr("Comment stored with the profiler run"));
     toolbar->addWidget(Comment);
 
     toolbar->addSeparator();

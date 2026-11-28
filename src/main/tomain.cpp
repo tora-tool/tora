@@ -338,6 +338,7 @@ void toMain::createToolbars()
     ConnectionSelection = new QComboBox(connectionToolbar);
     ConnectionSelection->setMinimumWidth(300);
     ConnectionSelection->setFocusPolicy(Qt::NoFocus);
+    ConnectionSelection->setToolTip(tr("Connection used by new tools"));
     connectionToolbar->addWidget(ConnectionSelection);
     ConnectionSelection->setModel(&toConnectionRegistrySing::Instance());
     connect(ConnectionSelection, SIGNAL(currentIndexChanged(int)), &toConnectionRegistrySing::Instance(), SLOT(slotViewIndexChanged(int)));
@@ -387,6 +388,7 @@ void toMain::createStatusbar()
 
     QToolButton *dispStatus = new toPopupButton(statusBar(), "dispStatus");
     dispStatus->setIcon(toIcons::icon("up"));
+    dispStatus->setToolTip(tr("Earlier status messages"));
     statusBar()->addPermanentWidget(dispStatus, 0);
     statusMenu = new QMenu(dispStatus);
     dispStatus->setMenu(statusMenu);

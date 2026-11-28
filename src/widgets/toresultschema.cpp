@@ -45,6 +45,7 @@ toResultSchema::toResultSchema(QWidget *parent, const char *name)
     if(name == NULL)
         setObjectName("toResultSchema");
 
+    setToolTip(tr("Schema"));
     setSQL(toSQL::sql(toSQL::TOSQL_USERLIST));
 
     toConnection &conn = toConnection::currentConnection(parent);

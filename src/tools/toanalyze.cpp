@@ -215,6 +215,7 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
         Analyzed->addItem(tr("All"));
         Analyzed->addItem(tr("Not analyzed"));
         Analyzed->addItem(tr("Analyzed"));
+        Analyzed->setToolTip(tr("Show all objects, or only those with or without statistics"));
         toolbar->addWidget(Analyzed);
     }
 
@@ -229,6 +230,7 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
         Type = new QComboBox(toolbar);
         Type->addItem(tr("Tables"));
         Type->addItem(tr("Indexes"));
+        Type->setToolTip(tr("Kind of object to work on"));
         toolbar->addWidget(Type);
 
         toolbar->addSeparator();
@@ -238,6 +240,7 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
         Operation->addItem(tr("Estimate statistics"));
         Operation->addItem(tr("Delete statistics"));
         Operation->addItem(tr("Validate references"));
+        Operation->setToolTip(tr("Operation to run on the selected objects"));
         toolbar->addWidget(Operation);
         connect(Operation,
                 SIGNAL(activated(int)),
@@ -252,6 +255,7 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
         For->addItem(tr("Table"));
         For->addItem(tr("Indexed columns"));
         For->addItem(tr("Local indexes"));
+        For->setToolTip(tr("What to gather statistics for"));
         toolbar->addWidget(For);
 
         toolbar->addSeparator();
@@ -265,6 +269,7 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
         Sample->setValue(100);
         Sample->setSuffix(" " + tr("%"));
         Sample->setEnabled(false);
+        Sample->setToolTip(tr("Share of the rows to sample when estimating"));
         toolbar->addWidget(Sample);
     }
     else if (connection.providerIs("QPSQL"))
@@ -272,6 +277,7 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
         Type = new QComboBox(toolbar);
         Type->addItem(tr("Tables"));
         Type->addItem(tr("Indexes"));
+        Type->setToolTip(tr("Kind of object to work on"));
         toolbar->addWidget(Type);
 
         toolbar->addSeparator();
@@ -279,6 +285,7 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
         Operation = new QComboBox(toolbar);
         Operation->addItem(tr("Vacuum table"));
         Operation->addItem(tr("Analyze table"));
+        Operation->setToolTip(tr("Operation to run on the selected objects"));
         toolbar->addWidget(Operation);
         connect(Operation,
                 SIGNAL(activated(int)),
@@ -293,6 +300,7 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
         Operation = new QComboBox(toolbar);
         Operation->addItem(tr("Analyze table"));
         Operation->addItem(tr("Optimize table"));
+        Operation->setToolTip(tr("Operation to run on the selected objects"));
         toolbar->addWidget(Operation);
         connect(Operation,
                 SIGNAL(activated(int)),
@@ -311,6 +319,7 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
     Parallel = new QSpinBox(toolbar);
     Parallel->setMinimum(1);
     Parallel->setMaximum(100);
+    Parallel->setToolTip(tr("Number of statements to run at the same time"));
     toolbar->addWidget(Parallel);
 
     toolbar->addSeparator();
@@ -335,7 +344,8 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
     Stop->setIcon(toIcons::icon("stop"));
     Stop->setText(tr("Stop current run"));
     Stop->setEnabled(false);
-    connect(Stop, SIGNAL(triggered(QAction *)), this, SLOT(slotStop()));
+    connect(Stop, &QToolButton::clicked, this, &toAnalyze::slotStop);
+    Stop->setToolTip(tr("Stop current run"));
     toolbar->addWidget(Stop);
 
     Statistics = new toResultTableView(true, false, container);

@@ -253,6 +253,7 @@ toLogOutput::toLogOutput(QWidget *parent, toConnection &connection)
     Type->addItem(tr("SQL Output"));
     Type->addItem(tr("Log4PL/SQL"));
     Type->setCurrentIndex(toConfigurationNewSingle::Instance().option(ToConfiguration::Output::SourceTypeInt).toInt());
+    Type->setToolTip(tr("Where the output is read from"));
     Toolbar->addWidget(Type);
     connect(Type, SIGNAL(activated(int)), this, SLOT(changeType()));
 
