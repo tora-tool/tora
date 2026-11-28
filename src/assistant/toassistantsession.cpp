@@ -34,6 +34,8 @@
 
 #include "assistant/toassistantsession.h"
 
+#include "assistant/toassistantgui.h"
+
 #include "core/toconfiguration.h"
 #include "core/todatabaseconfig.h"
 #include "core/toconnection.h"
@@ -55,6 +57,10 @@
 #include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTimer>
+#include <QtGui/QAction>
+#include <QtWidgets/QApplication>
+#include <QtWidgets/QMainWindow>
+#include <QtWidgets/QMenuBar>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QPushButton>
 
@@ -923,6 +929,110 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
     emit activity(tr("Script running in your worksheet's session ..."));
     if (!m_running)
         next();
+}
+
+// ---- TOra itself: its actions, and the grid of results that shows
+
+namespace
+{
+    QMainWindow *mainWindow()
+    {
+        for (QWidget *widget : QApplication::topLevelWidgets())
+            if (QMainWindow *window = qobject_cast<QMainWindow*>(widget))
+                if (window->menuBar() && !window->menuBar()->actions().isEmpty())
+                    return window;
+        return nullptr;
+    }
+}
+
+QList<toAssistantContext::GuiAction> toAssistantSession::guiActions()
+{
+    QList<GuiAction> actions;
+    for (const toAssistantGui::Found &found : toAssistantGui::actions(mainWindow(), toWorkSpaceSingle::Instance().currentTool()))
+        actions << found.described;
+    return actions;
+}
+
+void toAssistantSession::triggerAction(const QString &id, std::function<void(const Triggered &)> done)
+{
+    Triggered result;
+    QAction *action = nullptr;
+    QString what;
+    for (const toAssistantGui::Found &found : toAssistantGui::actions(mainWindow(), toWorkSpaceSingle::Instance().currentTool()))
+        if (found.described.id == id)
+        {
+            action = found.action;
+            what = found.described.path + " > " + found.described.text;
+        }
+    if (!action)
+    {
+        result.message = "there is no such action now";
+        done(result);
+        return;
+    }
+    // The ceiling of the connection's type: an action can change the database -
+    // executing what is in the editor is one - so on production the user is asked.
+    if (toAssistantPermissions::of(m_connection).production())
+    {
+        QMessageBox box(QMessageBox::Critical, tr("The assistant asks to use TOra"),
+                        tr("The assistant wants to choose this for you, on %1, which you have marked as PRODUCTION:").arg(m_connection.description(false)),
+                        QMessageBox::NoButton, mainWindow());
+        box.setInformativeText("<b>" + what.toHtmlEscaped() + "</b>");
+        box.setTextFormat(Qt::RichText);
+        QPushButton *yes = box.addButton(tr("Do it"), QMessageBox::ActionRole);
+        QPushButton *no = box.addButton(tr("Don't"), QMessageBox::RejectRole);
+        box.setDefaultButton(no);
+        box.setEscapeButton(no);
+        box.exec();
+        if (box.clickedButton() != yes)
+        {
+            result.declined = true;
+            done(result);
+            return;
+        }
+    }
+    emit activity(tr("Action: %1").arg(what));
+    // Not from here: an action that opens a dialog does not come back until
+    // the dialog is closed, and the agent is not to wait for that. The action
+    // is triggered from the event loop, and a moment later it is seen whether
+    // a dialog stands open.
+    const QPointer<QAction> guarded(action);
+    QTimer::singleShot(0, this, [guarded]()
+    {
+        if (guarded && guarded->isEnabled())
+            guarded->trigger();
+    });
+    QTimer::singleShot(500, this, [done]()
+    {
+        Triggered triggered;
+        triggered.done = true;
+        if (QWidget *dialog = QApplication::activeModalWidget())
+            triggered.dialog = dialog->windowTitle().isEmpty() ? QString("a dialog") : dialog->windowTitle();
+        done(triggered);
+    });
+}
+
+toAssistantContext::Grid toAssistantSession::readResults(int maxRows)
+{
+    return toAssistantGui::readGrid(toWorkSpaceSingle::Instance().currentTool(), maxRows);
+}
+
+QString toAssistantSession::exportResults(const QString &format, const QString &path, QString &saved)
+{
+    const QDir project(toAssistantPermissions::projectFolder());
+    if (path.isEmpty() || QDir::isAbsolutePath(path))
+        return "give a path relative to the project folder " + project.absolutePath();
+    const QString target = QDir::cleanPath(project.absoluteFilePath(path));
+    if (!target.startsWith(project.absolutePath() + "/"))
+        return "the file has to be inside the project folder " + project.absolutePath();
+    QDir().mkpath(QFileInfo(target).absolutePath());
+    const QString problem = toAssistantGui::exportGrid(toWorkSpaceSingle::Instance().currentTool(), format, target);
+    if (problem.isEmpty())
+    {
+        saved = target;
+        emit activity(tr("The results were saved as %1.").arg(QDir::toNativeSeparators(target)));
+    }
+    return problem;
 }
 
 // ---- the local index

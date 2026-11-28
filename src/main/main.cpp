@@ -72,6 +72,8 @@
 #include "core/toiconsizestyle.h"
 #include <QApplication>
 #include "assistant/toassistantmcp.h"
+#include "assistant/toassistantgui.h"
+#include <cstdlib>
 #include <QMessageBox>
 #include <QtNetwork/QNetworkProxyFactory>
 
@@ -344,7 +346,8 @@ int main(int argc, char **argv)
         // version string changes with every commit, so only its release
         // part is compared.
         const QString release = QString::fromLatin1(TORAVERSION).section('-', 0, 0);
-        if (toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastVersion).toString().section('-', 0, 0) != release)
+        const bool checkActions = QCoreApplication::arguments().contains("--check-actions");
+        if (!checkActions && toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastVersion).toString().section('-', 0, 0) != release)
         {
             QMessageBox notice(QMessageBox::NoIcon, QString::fromLatin1("TOra"),
                                QString::fromLatin1("<h3>TOra %1</h3><p>%2</p><p>%3</p><p>%4</p>")
@@ -373,7 +376,30 @@ int main(int argc, char **argv)
         qRegisterMetaType<toConnection::exception>("toConnection::exception");
         qRegisterMetaType<toDictionary>("toDictionary");
 
-        new toMain;
+        toMain *mainWindow = new toMain;
+
+        // "tora --check-actions": for the tests. Every action of the menus and
+        // toolbars has to have a name of its own, by which the assistant
+        // knows it; they are listed, and the program ends with 1 if one has
+        // none or two have the same.
+        if (checkActions)
+        {
+            qApp->processEvents();
+            const QList<toAssistantGui::Found> actions = toAssistantGui::actions(mainWindow, nullptr);
+            QStringList unnamed, duplicates;
+            int count = 0;
+            toAssistantGui::check(mainWindow, unnamed, duplicates, count);
+            for (const toAssistantGui::Found &found : actions)
+                printf("%s\t%s > %s\n", qPrintable(found.described.id), qPrintable(found.described.path), qPrintable(found.described.text));
+            for (const QString &each : std::as_const(unnamed))
+                printf("NO NAME: %s\n", qPrintable(each));
+            for (const QString &each : std::as_const(duplicates))
+                printf("NAME USED TWICE: %s\n", qPrintable(each));
+            printf("%d actions of menus and toolbars, %d without a name, %d names used twice\n", count, int(unnamed.size()), int(duplicates.size()));
+            fflush(stdout);
+            // without the tidying up of a program that was never used
+            std::_Exit(unnamed.isEmpty() && duplicates.isEmpty() && count > 20 ? 0 : 1);
+        }
 
         int ret = qApp->exec();
         return ret;

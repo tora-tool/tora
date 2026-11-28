@@ -215,6 +215,15 @@ target_link_libraries(scriptsplittest PRIVATE Qt6::Core)
 set_target_properties(scriptsplittest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME scriptsplit COMMAND scriptsplittest)
 
+# TOra's actions, by which the assistant knows what a user can do: the
+# program itself is started, without a window on a screen and with a
+# settings folder of its own, lists the actions of its menus and toolbars
+# and fails if one has no name or two have the same.
+add_test(NAME actions COMMAND tora --check-actions)
+set_tests_properties(actions PROPERTIES
+  ENVIRONMENT "QT_QPA_PLATFORM=offscreen;HOME=${CMAKE_CURRENT_BINARY_DIR}/actions-home;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/actions-home/config;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/actions-home/data;APPDATA=${CMAKE_CURRENT_BINARY_DIR}/actions-home;LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/actions-home"
+  TIMEOUT 120)
+
 # The local index of a database's structure: what is put in, read back, and
 # searched, on a file in a temporary directory.
 add_executable(metadataindextest metadataindextest.cpp

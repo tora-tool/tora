@@ -478,6 +478,17 @@ QList<toAssistantTool> makeTools()
                            "After your own compile_object TOra refreshes it by itself; you need not. NEXT: repeat the lookup that was missing something." },
         { "add_schema_to_index", "WHEN: the user asks to index another schema, or you keep needing objects of a schema that is not indexed. "
                                  "NEXT: search_schema, find_columns and describe_table then answer for that schema too." },
+        { "list_actions", "WHEN: the user asks for something of TOra you have no tool for, or asks what TOra can do or where a feature is - "
+                          "the schema browser, the session manager, storage, security, an export, a preference. Everything a user can click is here. "
+                          "Never say TOra cannot do something before you have looked. NEXT: trigger_action with the id, or tell the user the menu path and the key." },
+        { "trigger_action", "WHEN: you found the action for what the user wants with list_actions. Prefer the tool made for the job where there is one "
+                            "(run_query, compile_object, export_results ...): it gives you the result back, which an action does not. "
+                            "NEXT: read_results or read_editor to see what it did; if a dialog opened, tell the user it waits for them." },
+        { "read_results", "WHEN: the user speaks of what they see in the grid - \"these rows\", \"the result\" - or after an action that filled it. "
+                          "For data you need yourself, run_query is better: you choose the columns and the rows. NEXT: answer from the rows." },
+        { "export_results", "WHEN: the user wants the rows of the grid as a file. NEXT: say where the file is." },
+        { "generate_ddl", "WHEN: the DDL of several objects is wanted at once - a script to recreate them, a comparison. For one object get_ddl does. "
+                          "NEXT: put it into a tab with open_tab, or into a file of the project." },
         { "get_ddl", "WHEN: you need the exact definition of an object as the database has it, for example before changing a view. NEXT: change it and compile_object." },
         { "describe_routine", "WHEN: before you call a procedure or function, for its parameters and their order. NEXT: write the call." },
         { "get_source", "WHEN: you are asked to change, explain or debug existing PL/SQL. Read it before you write. "
@@ -510,6 +521,9 @@ QList<toAssistantTool> makeTools()
     static const QMap<QString, QPair<toAssistantTool::Effect, bool> > effects
     {
         { "add_schema_to_index", { toAssistantTool::Writes, true } }, // a setting of TOra's, and its own file
+        { "export_results", { toAssistantTool::Writes, true } },
+        // an action can be anything the user can click: executing the editor's statement among them
+        { "trigger_action", { toAssistantTool::Changes, false } },
         { "open_tab", { toAssistantTool::Writes, false } },
         { "write_editor", { toAssistantTool::Writes, false } },
         { "save_editor_to_file", { toAssistantTool::Writes, true } },
@@ -781,6 +795,211 @@ QList<toAssistantTool> makeTools()
         if (more)
             result.insert("more_exist", true);
         done(result);
+    });
+
+    add("list_actions",
+        "Everything a user can do in TOra by menu, toolbar or key: every action of the main window's menus and toolbars and of the tool in front, "
+        "each with its id, where it is (the menu path), what it says, its tooltip, its key, and whether it is enabled or checked now. "
+        "The list changes with the tool in front. Give words to narrow it.",
+        inputSchema({ { "words", "string", "Only actions with all these words in their text, tooltip or path, for example \"explain plan\" or \"export\". All if left out." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        const QStringList words = text(input, "words").toLower().split(' ', Qt::SkipEmptyParts);
+        QJsonArray actions;
+        int left = 0;
+        for (const toAssistantContext::GuiAction &action : context.guiActions())
+        {
+            const QString all = (action.path + " " + action.text + " " + action.tooltip + " " + action.id).toLower();
+            bool matches = true;
+            for (const QString &word : words)
+                matches = matches && all.contains(word);
+            if (!matches)
+                continue;
+            if (actions.size() >= 400)
+            {
+                ++left;
+                continue;
+            }
+            QJsonObject entry { { "id", action.id }, { "where", action.path }, { "text", action.text } };
+            if (!action.tooltip.isEmpty())
+                entry.insert("tooltip", action.tooltip);
+            if (!action.shortcut.isEmpty())
+                entry.insert("key", action.shortcut);
+            if (!action.enabled)
+                entry.insert("enabled", false);
+            if (action.checkable)
+                entry.insert("checked", action.checked);
+            if (!toAssistantTools::actionRefused(action).isEmpty())
+                entry.insert("not_for_you", true);
+            actions << entry;
+        }
+        QJsonObject result { { "actions", actions } };
+        if (left > 0)
+            result.insert("more_not_shown", left);
+        if (actions.isEmpty())
+            result.insert("note", words.isEmpty() ? "TOra's window could not be reached" : "no action has all these words; try fewer or others");
+        done(result);
+    });
+
+    add("trigger_action",
+        "Do what the user would by choosing an action of TOra: a menu entry, a toolbar button. Give the id from list_actions. "
+        "It does not return what the action produced; look with read_results, read_editor or get_context. If the action opens a dialog, "
+        "you are told that it is open and waits for the user: you cannot fill it in. Refused whatever your mode: commit, rollback, closing a connection "
+        "or TOra, dropping objects, killing sessions, and what changes how TOra connects. On a Production connection the user is asked first.",
+        inputSchema({ { "id!", "string", "The id of the action, from list_actions." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        const QString id = text(input, "id");
+        for (const toAssistantContext::GuiAction &action : context.guiActions())
+        {
+            if (action.id != id)
+                continue;
+            const QString refused = toAssistantTools::actionRefused(action);
+            if (!refused.isEmpty())
+            {
+                done(error(refused));
+                return;
+            }
+            if (!action.enabled)
+            {
+                done(error(QString("\"%1\" is disabled just now: it does not apply to what is in front, or needs a connection or a selection").arg(action.text)));
+                return;
+            }
+            const QString what = action.path + " > " + action.text;
+            context.triggerAction(id, [done, what](const toAssistantContext::Triggered &triggered)
+            {
+                if (triggered.declined)
+                    done(QJsonObject { { "done", false }, { "declined_by_user", true } });
+                else if (!triggered.done)
+                    done(error(triggered.message));
+                else if (!triggered.dialog.isEmpty())
+                    done(QJsonObject { { "done", true }, { "action", what }, { "dialog_open", triggered.dialog },
+                                       { "note", "A dialog has opened and waits for the user. Tell them; you cannot fill it in or close it." } });
+                else
+                    done(QJsonObject { { "done", true }, { "action", what } });
+            });
+            return;
+        }
+        done(error(QString("there is no action \"%1\" now; the actions change with the tool in front: call list_actions").arg(id)));
+    });
+
+    add("read_results",
+        "The rows that show in the grid of results of the tool in front: the names of the columns and the rows the grid has loaded, as text. "
+        "It reads what is on the user's screen and runs nothing.",
+        inputSchema({ { "max_rows", "integer", "How many rows to return at most: 100 if left out, 1000 at most." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        const toAssistantContext::Grid grid = context.readResults(qBound(1, input.value("max_rows").toInt(100), 1000));
+        if (!grid.ok)
+        {
+            done(error(grid.problem));
+            return;
+        }
+        const int Widest = 2000;
+        QJsonArray rows;
+        for (const QStringList &row : grid.rows)
+        {
+            QJsonArray values;
+            for (const QString &value : row)
+                values << value.left(Widest);
+            rows << values;
+        }
+        QJsonObject result { { "columns", QJsonArray::fromStringList(grid.columns) }, { "rows", rows }, { "row_count", rows.size() },
+                             { "rows_loaded_in_the_grid", grid.loaded } };
+        if (grid.more)
+            result.insert("more_rows_exist", true);
+        done(result);
+    });
+
+    add("export_results",
+        "Write the rows of the grid of results that shows in the tool in front to a file in the user's project folder, as TOra's own export does: "
+        "csv (comma separated, with the column names), or excel (an XML spreadsheet that Excel and LibreOffice open; not the zipped .xlsx form).",
+        inputSchema({ { "path!", "string", "The file, relative to the project folder, for example exports/accounts.csv. Folders are made as needed." },
+                      { "format", "string", "csv or excel. Taken from the ending of the path if left out: .csv, else .xml or .xls for excel." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        const QString path = text(input, "path");
+        QString format = text(input, "format").toLower();
+        if (format.isEmpty())
+            format = path.endsWith(".csv", Qt::CaseInsensitive) ? "csv"
+                     : path.endsWith(".xml", Qt::CaseInsensitive) || path.endsWith(".xls", Qt::CaseInsensitive) ? "excel" : QString();
+        if (format == "xlsx")
+            format = "excel";
+        if (format != "csv" && format != "excel")
+        {
+            done(error("the format is csv or excel; name it, or end the path in .csv or .xml"));
+            return;
+        }
+        QString saved;
+        const QString problem = context.exportResults(format, path, saved);
+        done(problem.isEmpty() ? QJsonObject { { "saved_as", saved }, { "format", format == "csv" ? "CSV" : "XML spreadsheet" } } : error(problem));
+    });
+
+    add("generate_ddl",
+        "The DDL of several objects at once, as DBMS_METADATA writes it, one after the other in the order given.",
+        inputSchema({ { "objects!", "array", "The objects, each as \"TYPE NAME\" or \"TYPE SCHEMA.NAME\", for example \"TABLE CI_ACCT\" or \"PACKAGE_BODY SCRATCH.CI_PREM_API\". "
+                                              "Types as DBMS_METADATA names them: TABLE, VIEW, INDEX, PACKAGE, PACKAGE_BODY, PROCEDURE, FUNCTION, TRIGGER, SEQUENCE, SYNONYM, TYPE. At most 50." } }),
+        true, { "ddl" },
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        QStringList objects;
+        for (const QJsonValue &value : input.value("objects").toArray())
+            if (!value.toString().trimmed().isEmpty())
+                objects << value.toString().simplified();
+        if (objects.isEmpty() || objects.size() > 50)
+        {
+            done(error("give between one and fifty objects, each as \"TYPE NAME\""));
+            return;
+        }
+        struct State
+        {
+            QStringList objects;
+            QJsonArray results;
+            std::function<void(qsizetype)> step;
+        };
+        auto state = std::make_shared<State>();
+        state->objects = objects;
+        const toAssistantStatement *statement = toAssistantTools::statement("ddl");
+        state->step = [state, &context, statement, done](qsizetype at)
+        {
+            if (at >= state->objects.size())
+            {
+                // as in compile_object: what is needed is taken out before the steps let go
+                const Done finish = done;
+                const auto keep = state;
+                keep->step = nullptr;
+                finish(QJsonObject { { "ddl", keep->results } });
+                return;
+            }
+            const QString object = state->objects[at];
+            const QString type = object.section(' ', 0, 0).toUpper(), name = object.section(' ', 1);
+            if (name.isEmpty())
+            {
+                state->results << QJsonObject { { "object", object }, { "error", "give it as \"TYPE NAME\"" } };
+                const auto next = state->step; // a copy: the last step lets go of the one that runs
+                next(at + 1);
+                return;
+            }
+            const QString schema = name.contains('.') ? storedName(name.section('.', 0, 0)) : context.currentSchema();
+            const QString plain = storedName(name.contains('.') ? name.section('.', 1) : name);
+            context.run(*statement, QString::fromLatin1(statement->sql), { type, plain, schema }, 1, [state, at, object](const Rows &rows)
+            {
+                if (rows.ok)
+                    state->results << QJsonObject { { "object", object }, { "ddl", rows.rows.value(0).value(0).trimmed() } };
+                else
+                    state->results << QJsonObject { { "object", object }, { "error", explained(rows.error, "the object through DBMS_METADATA") } };
+                const auto next = state->step;
+                if (next)
+                    next(at + 1);
+            });
+        };
+        // through a copy: the last step lets go of the function, which must not be the one running
+        const auto first = state->step;
+        first(0);
     });
 
     add("index_status",
@@ -1229,8 +1448,13 @@ QList<toAssistantTool> makeTools()
                 result.insert("next", state->allValid ? "All valid. Test it, then tell the user what you built."
                               : fromEditor ? "Fix the errors in the editor with write_editor (mode replace), then call compile_object again."
                               : "Fix the errors and call compile_object again.");
-                state->step = nullptr; // lets go of itself
-                done(result);
+                // The steps let go of each other. That destroys this very
+                // function with what it holds, so what is still needed is
+                // taken out of it first.
+                const Done finish = done;
+                const auto keep = state;
+                keep->step = nullptr;
+                finish(result);
                 return;
             }
             const toAssistantContext::Unit target = state->targets[at];
@@ -1284,7 +1508,9 @@ QList<toAssistantTool> makeTools()
                     next(stop ? state->units.size() : at + 1);
             });
         };
-        state->step(0);
+        // through a copy: the last step lets go of the function, which must not be the one running
+        const auto first = state->step;
+        first(0);
     });
 
     add("run_script",
@@ -1425,6 +1651,9 @@ QString toAssistantTools::instructions()
         "fix the code with write_editor in mode replace -> compile_object again. Repeat until everything is VALID. "
         "Then test it (run_query, run_script) and report. Do not hand the user code that you have not compiled.\n"
         "5. To see or test data use run_query: it is read only and cannot change anything.\n"
+        "6. TOra does much more than these tools: a schema browser, a PL/SQL editor, session and storage and security managers, exports, "
+        "preferences. When the user asks for something you have no tool for, or where something is, call list_actions: it lists everything "
+        "a user can click, with menu path and key, and trigger_action does it. Look before you say that TOra cannot.\n"
         "\n"
         "What you may change, and who decides:\n"
         "- Whether you ask the user before a tool runs is up to your own permission mode; TOra's tools tell you which of them only read "
@@ -1569,6 +1798,32 @@ QString toAssistantTools::briefing()
                                            tool.enabledByDefault ? QString() : QString(" (only if the user has switched it on)"));
     }
     return text;
+}
+
+QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &action)
+{
+    // by what it says and where it is: the names of TOra's actions are made of that too
+    const QString all = (action.text + " | " + action.id + " | " + action.tooltip).toLower();
+    struct Rule
+    {
+        const char *pattern;
+        const char *why;
+    };
+    static const Rule rules[] =
+    {
+        { "\\bcommit\\b", "committing is the user's to do, with TOra's Commit button" },
+        { "\\brollback\\b|\\broll back\\b", "rolling back is the user's to do, with TOra's Rollback button" },
+        { "\\bquit\\b|\\bexit\\b", "closing TOra is the user's to do" },
+        { "\\bdisconnect\\b|close[_ ]connection|\\bnew[_ ]connection\\b|change[_ ]connection|\\bconnection[_ ]settings\\b",
+          "opening, closing and changing connections is the user's to do" },
+        { "\\bdrop\\b|\\btruncate\\b|\\bpurge\\b|\\bdelete (user|role|table|tablespace|object|index|schema)|\\bremove (user|role|tablespace)",
+          "an action that drops or empties objects is not triggered for you; if the user wants it, write the statement and use execute_statement, where they decide" },
+        { "\\bkill\\b|\\bshutdown\\b|\\bshut down\\b|\\bstartup\\b|restart (the )?database", "ending sessions and stopping or starting the database is the user's to do" },
+    };
+    for (const Rule &rule : rules)
+        if (QRegularExpression(QLatin1String(rule.pattern)).match(all).hasMatch())
+            return QString("not done: \"%1\" - %2").arg(action.text, QLatin1String(rule.why));
+    return QString();
 }
 
 bool toAssistantTools::locksRows(const QString &sql)

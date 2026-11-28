@@ -154,6 +154,32 @@ class Fake : public toAssistantContext
         QStringList compiledSql, compiledUnits, scripts;
         QList<Compiled> compileAnswers;
         Script scriptAnswer;
+        QList<GuiAction> guiActions() override { return gui; }
+        void triggerAction(const QString &id, std::function<void(const Triggered &)> done) override
+        {
+            triggeredIds << id;
+            done(triggerAnswer);
+        }
+        Grid readResults(int maxRows) override
+        {
+            Grid shown = grid;
+            if (shown.rows.size() > maxRows)
+            {
+                shown.rows = shown.rows.mid(0, maxRows);
+                shown.more = true;
+            }
+            return shown;
+        }
+        QString exportResults(const QString &format, const QString &path, QString &saved) override
+        {
+            exported << format + ":" + path;
+            saved = "/home/u/project/" + path;
+            return QString();
+        }
+        QList<GuiAction> gui;
+        QStringList triggeredIds, exported;
+        Triggered triggerAnswer;
+        Grid grid;
         IndexStatus indexStatus() const override { return indexState; }
         void refreshIndex(bool full, std::function<void(const QString &, bool)> done) override
         {
@@ -223,7 +249,7 @@ int main(int argc, char **argv)
     // The tools are those of the design, no more and no fewer. A tool added
     // has to be added here too, on purpose.
     const QStringList expected = {
-        "get_context", "list_objects", "describe_table", "search_schema", "find_columns", "index_status", "refresh_index", "add_schema_to_index", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
+        "get_context", "list_objects", "describe_table", "search_schema", "find_columns", "list_actions", "trigger_action", "read_results", "export_results", "generate_ddl", "index_status", "refresh_index", "add_schema_to_index", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
         "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "run_query", "execute_statement", "open_tab", "write_editor", "save_editor_to_file", "compile_object", "run_script", "sample_rows"
     };
     QStringList names, usedStatements;
@@ -253,9 +279,10 @@ int main(int argc, char **argv)
     // What each tool does to the world, for the agent's own modes of asking
     for (const toAssistantTool &tool : toAssistantTools::all())
     {
-        const bool changes = tool.name == "execute_statement" || tool.name == "run_script" || tool.name == "compile_object";
+        const bool changes = tool.name == "execute_statement" || tool.name == "run_script" || tool.name == "compile_object"
+                             || tool.name == "trigger_action";
         const bool writes = tool.name == "write_editor" || tool.name == "open_tab" || tool.name == "save_editor_to_file"
-                            || tool.name == "add_schema_to_index";
+                            || tool.name == "add_schema_to_index" || tool.name == "export_results";
         check(tool.effect == (changes ? toAssistantTool::Changes : writes ? toAssistantTool::Writes : toAssistantTool::Reads),
               tool.name + " is marked for what it does: reads, writes the editor or a file, or changes the database");
     }
@@ -658,6 +685,77 @@ int main(int argc, char **argv)
         fake.scriptAnswer = toAssistantContext::Script();
         fake.scriptAnswer.refused = "there is no worksheet";
         check(call("run_script", { { "script", "delete from t;" }, { "reason", "x" } }, fake).value("error").toString().contains("no worksheet"), "a refusal of TOra's says why");
+    }
+
+    // Everything a user can click: listed, triggered, and what is never triggered
+    {
+        Fake fake;
+        const auto action = [](const char *id, const char *path, const char *text, bool enabled = true)
+        {
+            toAssistantContext::GuiAction a;
+            a.id = id;
+            a.path = path;
+            a.text = text;
+            a.enabled = enabled;
+            return a;
+        };
+        fake.gui << action("file.commit_connection", "File", "Commit Connection") << action("file.rollback_connection", "File", "Rollback Connection")
+                 << action("file.close_connection", "File", "Close Connection") << action("file.new_connection", "File", "New Connection")
+                 << action("file.quit", "File", "Quit") << action("tool.browser.drop_table", "Tool in front (Schema Browser)", "Drop table")
+                 << action("tool.session.kill_session", "Tool in front (Sessions)", "Kill session")
+                 << action("tools.schema_browser", "Tools", "Schema Browser") << action("tool.sql_editor.explain_plan", "Tool in front (SQL Editor)", "Explain plan")
+                 << action("edit.undo", "Edit", "Undo", false) << action("edit.preferences", "Edit", "Preferences");
+        fake.gui[7].shortcut = "F3";
+        QJsonObject result = call("list_actions", {}, fake);
+        check(result.value("actions").toArray().size() == 11, "list_actions lists them all");
+        const QJsonObject browser = result.value("actions").toArray().at(7).toObject();
+        check(browser.value("id").toString() == "tools.schema_browser" && browser.value("where").toString() == "Tools" && browser.value("key").toString() == "F3"
+              && !browser.contains("not_for_you") && result.value("actions").toArray().at(0).toObject().value("not_for_you").toBool()
+              && result.value("actions").toArray().at(9).toObject().value("enabled").toBool(true) == false,
+              "list_actions: id, where, key; what is disabled and what is not for the agent is marked");
+        check(call("list_actions", { { "words", "explain plan" } }, fake).value("actions").toArray().size() == 1
+              && call("list_actions", { { "words", "zebra" } }, fake).value("actions").toArray().isEmpty(), "list_actions narrowed by words");
+
+        fake.triggerAnswer.done = true;
+        result = call("trigger_action", { { "id", "tools.schema_browser" } }, fake);
+        check(result.value("done").toBool() && fake.triggeredIds == QStringList { "tools.schema_browser" } && !result.contains("dialog_open"), "trigger_action does it");
+        fake.triggerAnswer.dialog = "Preferences";
+        result = call("trigger_action", { { "id", "edit.preferences" } }, fake);
+        check(result.value("dialog_open").toString() == "Preferences" && result.value("note").toString().contains("waits for the user"), "a dialog that opened is told, not waited for");
+        const qsizetype before = fake.triggeredIds.size();
+        for (const char *refused : { "file.commit_connection", "file.rollback_connection", "file.close_connection", "file.new_connection", "file.quit",
+                                     "tool.browser.drop_table", "tool.session.kill_session" })
+            check(call("trigger_action", { { "id", refused } }, fake).value("error").toString().startsWith("not done"), QString("trigger_action refuses %1").arg(refused));
+        check(call("trigger_action", { { "id", "edit.undo" } }, fake).value("error").toString().contains("disabled")
+              && call("trigger_action", { { "id", "no.such" } }, fake).value("error").toString().contains("list_actions")
+              && fake.triggeredIds.size() == before, "nor what is disabled or not there; none of these reached TOra");
+        using toAssistantTools::actionRefused;
+        check(actionRefused(action("x", "Tools", "Schema Browser")).isEmpty() && actionRefused(action("x", "Edit", "Search Replace")).isEmpty()
+              && actionRefused(action("x", "File", "Stop All Queries")).isEmpty() && !actionRefused(action("x", "Tool", "Truncate table")).isEmpty()
+              && !actionRefused(action("file.change_connection", "File", "Change")).isEmpty(), "the rules refuse by what an action says or is called, and not more");
+
+        // the grid that shows
+        check(call("read_results", {}, fake).contains("error"), "read_results without a grid says so");
+        fake.grid.ok = true;
+        fake.grid.columns = QStringList { "ACCT_ID", "SETUP_DT" };
+        fake.grid.rows = { { "4714448086", "2017-01-01" }, { "6105672394", "" }, { "1117042342", "2017-05-22" } };
+        fake.grid.loaded = 3;
+        result = call("read_results", { { "max_rows", 2 } }, fake);
+        check(result.value("columns").toArray().size() == 2 && result.value("row_count").toInt() == 2 && result.value("more_rows_exist").toBool()
+              && result.value("rows").toArray().at(1).toArray().at(1).toString().isEmpty(), "read_results: columns, rows up to the limit, null as no text");
+        check(call("export_results", { { "path", "out/accounts.csv" } }, fake).value("format").toString() == "CSV" && fake.exported.last() == "csv:out/accounts.csv"
+              && call("export_results", { { "path", "a.xml" } }, fake).value("format").toString() == "XML spreadsheet"
+              && call("export_results", { { "path", "a.dat" }, { "format", "xlsx" } }, fake).contains("saved_as") && fake.exported.last() == "excel:a.dat"
+              && call("export_results", { { "path", "a.dat" } }, fake).contains("error"), "export_results: the format by name or by the ending of the path");
+
+        // DDL of several objects
+        fake.answer("ddl", { { "CREATE TABLE X (A NUMBER)" } });
+        result = call("generate_ddl", { { "objects", QJsonArray { "table emp", "PACKAGE_BODY hr.pay", "nonsense" } } }, fake);
+        const QJsonArray ddl = result.value("ddl").toArray();
+        check(ddl.size() == 3 && ddl.at(0).toObject().value("ddl").toString().startsWith("CREATE TABLE") && ddl.at(2).toObject().contains("error")
+              && fake.bound.value(0) == (QStringList { "TABLE", "EMP", "SCOTT" }) && fake.bound.value(1) == (QStringList { "PACKAGE_BODY", "PAY", "HR" }),
+              "generate_ddl: each object by type, name and schema, in order");
+        check(call("generate_ddl", { { "objects", QJsonArray() } }, fake).contains("error"), "generate_ddl wants at least one object");
     }
 
     // The index itself: its state, a refresh, another schema

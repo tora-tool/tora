@@ -196,7 +196,8 @@ toMain::toMain()
     reportTimer->start();
 #endif
 
-    if (Connections.isEmpty())
+    // (not when TOra is started only to have its actions checked: nobody is there to answer)
+    if (Connections.isEmpty() && !QCoreApplication::arguments().contains("--check-actions"))
     {
         addConnection();
     }

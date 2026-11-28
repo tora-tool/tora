@@ -188,6 +188,66 @@ class toAssistantContext
             done("there is no local index here", false);
         }
 
+        /** Something the user can do in TOra: an entry of a menu, a button of a toolbar */
+        struct GuiAction
+        {
+            QString id;       // its name, for trigger_action
+            QString path;     // where it is: "File", "Toolbar Connections", "Tool in front (SQL Editor)"
+            QString text, tooltip, shortcut;
+            bool enabled = true, checkable = false, checked = false;
+        };
+        /** Every action of the main window's menus and toolbars and of the tool in front */
+        virtual QList<GuiAction> guiActions()
+        {
+            return QList<GuiAction>();
+        }
+        struct Triggered
+        {
+            bool done = false;
+            bool declined = false; // by the user, on a production connection
+            QString message;       // why not, if not done
+            /** A dialog that has opened and waits for the user; empty if none */
+            QString dialog;
+        };
+        /** Do what the user would by choosing that action. Does not wait
+         * for a dialog the action opens: it says that one is open. */
+        virtual void triggerAction(const QString &id, std::function<void(const Triggered &)> done)
+        {
+            Q_UNUSED(id);
+            Triggered result;
+            result.message = "TOra's actions cannot be reached here";
+            done(result);
+        }
+
+        /** The grid of results that shows in the tool in front */
+        struct Grid
+        {
+            bool ok = false;
+            QString problem;
+            QStringList columns;
+            QList<QStringList> rows;
+            /** Rows the grid has loaded; there may be more in the database */
+            int loaded = 0;
+            bool more = false;
+        };
+        virtual Grid readResults(int maxRows)
+        {
+            Q_UNUSED(maxRows);
+            Grid grid;
+            grid.problem = "there is no grid of results here";
+            return grid;
+        }
+        /** Write the grid of results to a file in the project folder.
+         * @param format "csv" or "excel" @param path relative to that folder
+         * @return why not, or empty; the full path in "saved" */
+        virtual QString exportResults(const QString &format, const QString &path, QString &saved)
+        {
+            Q_UNUSED(format);
+            Q_UNUSED(path);
+            Q_UNUSED(saved);
+            return "results cannot be exported here";
+        }
+
         /** What a CREATE statement makes */
         struct Unit
         {
@@ -433,6 +493,12 @@ namespace toAssistantTools
      * Sent as the instructions of the MCP server, and written to the
      * agent's folder as CLAUDE.md, AGENTS.md and GEMINI.md. */
     QString briefing();
+
+    /** Actions of TOra's that an agent is not to trigger, whatever its
+     * mode: committing and rolling back, closing a connection or the
+     * program, dropping things, killing sessions, and what changes how
+     * TOra connects. @return why not, for the agent; empty if it may */
+    QString actionRefused(const toAssistantContext::GuiAction &action);
 
     /** A query that locks the rows it reads: SELECT ... FOR UPDATE */
     bool locksRows(const QString &sql);
