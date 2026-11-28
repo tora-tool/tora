@@ -91,7 +91,7 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     m_mode = new QComboBox(body);
     m_mode->addItem(tr("Terminal"));
     m_mode->addItem(tr("Chat window"));
-    m_mode->setCurrentIndex(qBound(0, QSettings().value("Assistant/Mode", 0).toInt(), 1));
+    m_mode->setCurrentIndex(qBound(0, QSettings().value("Assistant/Mode", toTerminal::available() ? 0 : 1).toInt(), 1));
     chooser->addWidget(m_mode);
     m_setup = new QPushButton(tr("Set up..."), body);
     m_setup->setToolTip(tr("The command lines of an agent of your own"));
@@ -348,7 +348,7 @@ QString toAssistantDock::startText() const
     if (wantsChat())
         return tr("Start %1 in a chat window").arg(agent.name);
 #ifdef Q_OS_MACOS
-    return toTerminal::available() ? tr("Start %1").arg(agent.name) : tr("Open %1 in Terminal").arg(agent.name);
+    return toTerminal::available() ? tr("Start %1").arg(agent.name) : tr("Open %1 in a Terminal window").arg(agent.name);
 #else
     return toTerminal::available() ? tr("Start %1").arg(agent.name) : tr("Open %1 in Windows Terminal").arg(agent.name);
 #endif
@@ -445,6 +445,23 @@ void toAssistantDock::start()
                 tr("Try again"));
         return;
     }
+    if (m_loginWindow && agent.id == "claude")
+    {
+        // the login alone, in a window of the system; then the user starts the agent here
+        m_loginWindow = false;
+        toAssistantLaunch login;
+        login.program = program;
+        login.arguments << "auth" << "login";
+        login.workingDirectory = toAssistantPermissions::projectFolder();
+        login.environment = toAssistantLaunch::withoutApiSettings(QProcess::systemEnvironment());
+        if (openInSystemTerminal(login))
+            say(tr("<p>Log in in the terminal window that has opened. When it says you are logged in, come back and press the button below.</p>"),
+                tr("Start"));
+        else
+            say(tr("<p>A terminal window could not be opened. Run <code>claude auth login</code> in a terminal yourself, then try again.</p>"), tr("Try again"));
+        return;
+    }
+    m_loginWindow = false;
     if (agent.id != "claude" || m_loginHere)
     {
         // other agents say themselves if a login is missing: in the terminal, or as an answer in the chat
@@ -478,6 +495,15 @@ void toAssistantDock::start()
                 // logged in, but with a key that bills an API: not started, and no way around it here
                 say(tr("<p><b>%1</b></p><p>Log in with your own account instead (<code>claude auth login</code>). How to: %2</p>"
                        "<p>Then come back and try again.</p>").arg(why.toHtmlEscaped(), link), tr("Try again"));
+            else if (!toTerminal::available())
+            {
+                // No terminal in this build: the login is done in a window
+                // of the system, and the user comes back here to start.
+                say(tr("<p><b>%1</b></p><p>\"Log in\" opens a terminal window that takes you through logging in with your own account; "
+                       "your browser opens for that. TOra sees nothing of the login. When it says you are logged in, close that window "
+                       "and press \"Start\" here. How it works: %2</p>").arg(why.toHtmlEscaped(), link), tr("Log in"));
+                m_loginWindow = true;
+            }
             else
             {
                 // Claude Code asks for the login itself when it starts; the user does it, in the terminal
@@ -654,40 +680,51 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
     }
 
     // No terminal widget in this build: a terminal window of the system, set up the same way
-#ifdef Q_OS_MACOS
-    // Terminal runs a file that ends in ".command". The file sets the
-    // folder and the environment and starts the agent; it lives with the
-    // other files of the session and goes with them.
-    const auto quoted = [](const QString &text)
+    if (openInSystemTerminal(how))
     {
-        return "'" + QString(text).replace("'", "'\\''") + "'";
-    };
-    QString script = "#!/bin/zsh\ncd " + quoted(how.workingDirectory) + " || exit 1\n";
-    // the variables that keep an agent from billing an API are those taken out of the environment: unset here too
-    for (const QString &entry : QProcess::systemEnvironment())
-        if (!how.environment.contains(entry))
-            script += "unset " + entry.section('=', 0, 0) + "\n";
-    script += "exec " + quoted(how.program);
-    for (const QString &argument : how.arguments)
-        script += " " + quoted(argument);
-    script += "\n";
-    const QString scriptFile = m_files->filePath("start-agent.command");
-    QFile file(scriptFile);
-    const bool written = file.open(QIODevice::WriteOnly) && file.write(script.toUtf8()) >= 0;
-    file.close();
-    file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-    if (written && QProcess::startDetached("/usr/bin/open", { "-a", "Terminal", scriptFile }))
-    {
-        say(tr("<p>%1 is open in a Terminal window, with TOra's tools for %2. "
-               "Keep this dock open while you use it: the tools go with it.</p>").arg(agent.name.toHtmlEscaped(), connection.description(false).toHtmlEscaped()),
+        say(tr("<p>%1 is open in a terminal window of its own, with TOra's tools for %2. "
+               "Keep this dock open while you use it: the tools go with it.</p>"
+               "<p>To talk to it here in TOra, choose \"Chat window\" above.</p>").arg(agent.name.toHtmlEscaped(), connection.description(false).toHtmlEscaped()),
             tr("Open another"));
         m_restart->hide();
     }
     else
     {
         stop();
-        say(tr("<p>Terminal could not be started.</p>"), again);
+        say(tr("<p>A terminal window could not be opened.</p>"), again);
     }
+}
+
+// Start a program in a terminal window of the system: Terminal on macOS,
+// Windows Terminal on Windows. For builds without a terminal of TOra's own.
+bool toAssistantDock::openInSystemTerminal(const toAssistantLaunch &how)
+{
+#ifdef Q_OS_MACOS
+    // Terminal runs a file that ends in ".command". The file sets the
+    // folder and the environment and starts the program; it lives with the
+    // other files of the session and goes with them.
+    if (!m_files)
+        m_files.reset(new QTemporaryDir);
+    const auto quoted = [](const QString &text)
+    {
+        return "'" + QString(text).replace("'", "'\\''") + "'";
+    };
+    QString script = "#!/bin/zsh\ncd " + quoted(how.workingDirectory) + " || exit 1\n";
+    // what was taken out of the environment for the program is unset here too
+    for (const QString &entry : QProcess::systemEnvironment())
+        if (!how.environment.contains(entry) && !entry.startsWith("TERM=") && !entry.startsWith("COLORTERM="))
+            script += "unset " + entry.section('=', 0, 0) + "\n";
+    script += "exec " + quoted(how.program);
+    for (const QString &argument : how.arguments)
+        script += " " + quoted(argument);
+    script += "\n";
+    static int count = 0;
+    const QString scriptFile = m_files->filePath(QString("start-%1.command").arg(++count));
+    QFile file(scriptFile);
+    const bool written = file.open(QIODevice::WriteOnly) && file.write(script.toUtf8()) >= 0;
+    file.close();
+    file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    return written && QProcess::startDetached("/usr/bin/open", { "-a", "Terminal", scriptFile });
 #else
     QProcess window;
     QProcessEnvironment environment;
@@ -697,18 +734,6 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
     window.setWorkingDirectory(how.workingDirectory);
     window.setProgram("wt.exe");
     window.setArguments(QStringList { "-d", QDir::toNativeSeparators(how.workingDirectory), "--", how.program } + how.arguments);
-    if (window.startDetached())
-    {
-        say(tr("<p>%1 is open in a Windows Terminal window, with TOra's tools for %2. "
-               "Keep this dock open while you use it: the tools go with it.</p>").arg(agent.name.toHtmlEscaped(), connection.description(false).toHtmlEscaped()),
-            tr("Open another"));
-        m_restart->hide();
-    }
-    else
-    {
-        stop();
-        say(tr("<p>Windows Terminal (<code>wt.exe</code>) could not be started. It is part of Windows 11 and in the Microsoft Store for Windows 10.</p>"),
-            again);
-    }
+    return window.startDetached();
 #endif
 }

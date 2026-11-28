@@ -44,6 +44,7 @@
 class toAssistantChat;
 class toAssistantSession;
 struct toAssistantAgent;
+struct toAssistantLaunch;
 class QComboBox;
 class QTabWidget;
 class toConnection;
@@ -92,6 +93,7 @@ class toAssistantDock : public toDocklet
         void welcome();
         QString startText() const;
         bool wantsChat() const;
+        bool openInSystemTerminal(const toAssistantLaunch &how);
 
         QStackedWidget *m_pages;
         QLabel *m_message, *m_connectionLabel, *m_activity;
@@ -106,6 +108,8 @@ class toAssistantDock : public toDocklet
         toTerminal *m_terminal = nullptr;
         // the next start goes ahead though nobody is logged in: Claude Code asks for the login itself
         bool m_loginHere = false;
+        // the next press of the button opens a terminal window of the system for the login alone
+        bool m_loginWindow = false;
         QPointer<toAssistantSession> m_session;
         QPointer<QProcess> m_check;
         std::unique_ptr<QTemporaryDir> m_files; // the MCP configuration of the running session
