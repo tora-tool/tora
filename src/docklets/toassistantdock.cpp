@@ -157,9 +157,9 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
                                    "Whether it asks you first is set in the agent itself; on a connection you have marked as production TOra shows you every change. "
                                    "It never commits for you. Other MCP servers you have configured keep their own permissions."), body);
     notice->setWordWrap(true);
-    QFont small = notice->font();
-    small.setPointSizeF(small.pointSizeF() * 0.9);
-    notice->setFont(small);
+    QFont smaller = notice->font();
+    smaller.setPointSizeF(smaller.pointSizeF() * 0.9);
+    notice->setFont(smaller);
     layout->addWidget(notice);
 
     setWidget(body);
