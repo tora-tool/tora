@@ -1,0 +1,16 @@
+@quoted
+plain
+two words
+"Sal Grade" s
+ROOT_scott"Dept Table"_1
+"
+""
+back\slash
+line\nbreak
+a \"quoted\" word
+ends with a backslash\
+mid\\dle
+naïve 日本
+<b>not html</b>
+{ } [ ] = ; , -> /* */ // #
+

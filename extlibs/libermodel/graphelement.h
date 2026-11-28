@@ -126,6 +126,14 @@ private:
 
 QTextStream& operator<<(QTextStream& s, const GraphElement& n);
 
+/**
+ * The text as a quoted string of the DOT language: in double quotes, with a
+ * backslash before each double quote inside. Reading the string gives the
+ * text back, unless it has a backslash right before a double quote or at
+ * its end: the language cannot say that, and the backslash comes back twice.
+ */
+QString dotQuoted(const QString& text);
+
 ///}
 
 #endif

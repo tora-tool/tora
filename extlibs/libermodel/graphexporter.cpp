@@ -75,12 +75,7 @@ QString GraphExporter::writeDot(const DotGraph* graph, const QString& fileName)
   
   QTextStream stream(&f);
 
-  stream << "digraph \"";
-  if (graph->id()!="\"\"")
-  {
-    stream <<graph->id();
-  }
-  stream <<"\" {\n";
+  stream << "digraph " << dotQuoted(graph->id()) << " {\n";
 
   stream << "graph [" << *graph <<"]" << Qt::endl;
 

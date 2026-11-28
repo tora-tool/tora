@@ -161,11 +161,13 @@ endforeach()
 # Graphviz output: every <name>.xdot under dot is read as the QueryModel panel
 # reads what the layout program wrote, and the graph built from it compared
 # with <name>.dump. The <name>.txt files hold drawing operations, number lists
-# and colors, one a line, for the parsers of those.
+# and colors, one a line, for the parsers of those, and texts to be written
+# as quoted strings.
 # The expected files agree with what the Boost.Spirit grammar made of the same
 # input before it was replaced, except where that grammar gave up: at the
 # operation "t" (font characteristics), which made it drop the rest of a
-# label, and at ports, which it took for part of the node name.
+# label, and at ports, which it took for part of the node name. It also left
+# the backslash of \" in names and values; see quoted.txt for that.
 add_executable(dotdump dotdump.cpp)
 target_link_libraries(dotdump PRIVATE ermodel)
 set_target_properties(dotdump PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

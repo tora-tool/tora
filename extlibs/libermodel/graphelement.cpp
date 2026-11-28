@@ -168,6 +168,30 @@ void GraphElement::exportToGraphviz(void* element) const
 }
 #endif
 
+QString dotQuoted(const QString& text)
+{
+  QString quoted;
+  quoted.reserve(text.size() + 2);
+  quoted += QLatin1Char('"');
+  qsizetype backslashes = 0; // directly before the current character
+  for (const QChar c : text)
+  {
+    if (c == QLatin1Char('"'))
+    {
+      // Backslashes pair up, and one left over would escape the quote, so
+      // those before a quote are doubled. Graphviz draws each pair as one.
+      quoted += QString(backslashes, QLatin1Char('\\'));
+      quoted += QLatin1Char('\\');
+    }
+    quoted += c;
+    backslashes = c == QLatin1Char('\\') ? backslashes + 1 : 0;
+  }
+  // the same for backslashes before the closing quote
+  quoted += QString(backslashes, QLatin1Char('\\'));
+  quoted += QLatin1Char('"');
+  return quoted;
+}
+
 QTextStream& operator<<(QTextStream& s, const GraphElement& n)
 {
   QMap<QString,QString>::const_iterator it, it_end;
@@ -183,7 +207,7 @@ QTextStream& operator<<(QTextStream& s, const GraphElement& n)
         {
           label.replace(QLatin1Char('\n'),"\\n");
 //           kDebug() << it.key() << "=\"" << label << "\",";
-          s << it.key() << "=\"" << label << "\",";
+          s << it.key() << "=" << dotQuoted(label) << ",";
         }
       }
       else if (it.key() == "_draw_" || it.key() == "_ldraw_")
@@ -193,7 +217,7 @@ QTextStream& operator<<(QTextStream& s, const GraphElement& n)
       {
 //         ///kDebug() << it.key() << it.value();
         
-          s << it.key() << "=\"" << it.value() << "\",";
+          s << it.key() << "=" << dotQuoted(it.value()) << ",";
       }
     }
   }

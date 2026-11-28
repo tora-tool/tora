@@ -50,17 +50,6 @@ bool isNameChar(char c)
   return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || static_cast<unsigned char>(c) >= 128;
 }
 
-// An ID as it stands in the text, quotes included, becomes the name or the
-// value it denotes. Escapes are left as they are; the users of the values
-// know them.
-std::string unquoted(std::string_view id)
-{
-  if (!id.empty() && id.front() == '"')
-    id.remove_prefix(1);
-  if (!id.empty() && id.back() == '"')
-    id.remove_suffix(1);
-  return std::string(id);
-}
 
 /*
  * The tokens of the DOT language, see
@@ -74,7 +63,7 @@ public:
     End,
     Name,       // letters, digits and underscores
     Numeral,
-    Quoted,     // "...", with \" for a quote inside
+    Quoted,     // "...", with \" for a double quote inside
     Html,       // <...>, with matching angle brackets inside
     EdgeOp,     // -> or --
     Character,  // one of { } [ ] = , ; :
@@ -114,6 +103,30 @@ public:
   const Token& token() const
   {
     return m_token;
+  }
+
+  // Returns the name or value that the current token, an ID, denotes and
+  // goes on to the token after it. A quoted string loses its quotes, and
+  // \" in it becomes a double quote. That is the only escape of the
+  // language; others, such as \n in a label, are for those who use the value.
+  std::string takeId()
+  {
+    const Token id = take();
+    if (id.kind != Quoted)
+      return std::string(id.text);
+    std::string value;
+    const std::string_view inner = id.text.substr(1, id.text.size() - 2);
+    for (size_t pos = 0; pos < inner.size(); ++pos)
+    {
+      if (inner[pos] == '\\' && pos + 1 < inner.size())
+      {
+        ++pos;
+        if (inner[pos] != '"')
+          value += '\\';
+      }
+      value += inner[pos];
+    }
+    return value;
   }
 
   // Returns the current token and goes on to the one after it
@@ -197,8 +210,8 @@ private:
     {
       for (size_t pos = m_pos + 1; pos < m_text.size(); ++pos)
       {
-        if (m_text[pos] == '\\' && at(pos + 1) == '"')
-          ++pos;
+        if (m_text[pos] == '\\')
+          ++pos; // the character after a backslash never ends the string
         else if (m_text[pos] == '"')
         {
           m_pos = pos + 1;
@@ -262,7 +275,7 @@ public:
       return false;
     m_scanner.take();
     if (token().isId())
-      m_helper.graph->setId(QString::fromStdString(std::string(m_scanner.take().text)));
+      m_helper.graph->setId(QString::fromStdString(m_scanner.takeId()));
     if (!character('{') || !statements() || !character('}'))
       return false;
     m_helper.finalactions();
@@ -316,13 +329,13 @@ private:
 
     if (!token().isId())
       return false;
-    const std::string id = unquoted(m_scanner.take().text);
+    const std::string id = m_scanner.takeId();
     if (character('='))
     {
       // ID = ID sets an attribute of the graph or subgraph
       if (!token().isId())
         return false;
-      m_helper.attributes[id] = unquoted(m_scanner.take().text);
+      m_helper.attributes[id] = m_scanner.takeId();
       setGraphAttributes();
       return true;
     }
@@ -381,7 +394,7 @@ private:
       m_scanner.take();
       if (!token().isId())
         return false;
-      m_helper.edgebound(unquoted(m_scanner.take().text));
+      m_helper.edgebound(m_scanner.takeId());
       if (!port())
         return false;
     }
@@ -417,13 +430,13 @@ private:
       {
         if (!token().isId())
           return false;
-        const std::string name = unquoted(m_scanner.take().text);
+        const std::string name = m_scanner.takeId();
         std::string value;
         if (character('='))
         {
           if (!token().isId())
             return false;
-          value = unquoted(m_scanner.take().text);
+          value = m_scanner.takeId();
         }
         m_helper.attributes[name] = value;
         if (!character(','))
@@ -441,7 +454,7 @@ private:
     {
       m_scanner.take();
       if (token().isId())
-        m_helper.subgraphid = unquoted(m_scanner.take().text);
+        m_helper.subgraphid = m_scanner.takeId();
       if (!token().is('{'))
       {
         m_helper.subgraphid.clear();

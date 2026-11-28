@@ -283,7 +283,7 @@ void GraphSubgraph::retrieveSelectedElementsIds(QList<QString> selection)
 
 QTextStream& operator<<(QTextStream& s, const GraphSubgraph& sg)
 {
-  s << "subgraph " << '"' << sg.id() << '"' << "  {" << Qt::endl
+  s << "subgraph " << dotQuoted(sg.id()) << "  {" << Qt::endl
     << "graph [ " 
     << dynamic_cast<const GraphElement&>(sg) 
     << " ]" << Qt::endl;

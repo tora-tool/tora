@@ -153,7 +153,7 @@ void GraphEdge::updateWithEdge(edge_t* edge)
 QTextStream& operator<<(QTextStream& s, const GraphEdge& e)
 {
   QString additionalAttrs;
-  QString srcLabel = QString("\"%1\"").arg(e.fromNode()->id());
+  QString srcLabel = dotQuoted(e.fromNode()->id());
   if (const GraphSubgraph *sg = dynamic_cast<const GraphSubgraph*>(e.fromNode()))
   {
       // No way to create arrow from subraph directly
@@ -161,19 +161,19 @@ QTextStream& operator<<(QTextStream& s, const GraphEdge& e)
       // ltail/lhead work only when compound=true is set on graph level
       if (!sg->content().empty())
       {
-          additionalAttrs += QString("ltail=\"%1\",").arg(e.fromNode()->id());
-          srcLabel = QString("\"%1\"").arg(sg->content().first()->id());
+          additionalAttrs += "ltail=" + dotQuoted(e.fromNode()->id()) + ",";
+          srcLabel = dotQuoted(sg->content().first()->id());
       }
   }
-  QString tgtLabel = QString("\"%1\"").arg(e.toNode()->id());
+  QString tgtLabel = dotQuoted(e.toNode()->id());
   if (const GraphSubgraph *sg = dynamic_cast<const GraphSubgraph*>(e.toNode()))
   {
       // No way to create arrow to subraph directly
       // Draw arrow to it's first node, and use lhead to hide part of the edge
       if (!sg->content().empty())
       {
-          additionalAttrs += QString("lhead=\"%1\",").arg(e.toNode()->id());
-          tgtLabel = QString("\"%1\"").arg(sg->content().first()->id());
+          additionalAttrs += "lhead=" + dotQuoted(e.toNode()->id()) + ",";
+          tgtLabel = dotQuoted(sg->content().first()->id());
       }
   }
   s << srcLabel << " -> " << tgtLabel << "  ["

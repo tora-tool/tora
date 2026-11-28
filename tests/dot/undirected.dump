@@ -1,9 +1,9 @@
 PARSED
-GRAPH "my graph" undirected width=654.48 height=552.07 z=1
+GRAPH my graph undirected width=654.48 height=552.07 z=1
     _draw_ = 'c 9 -#fffffe00 C 7 -#ffffff P 4 0 0 0 744.07 654.48 744.07 654.48 0 '
     bb = '0,0,654.48,744.07'
     fontsize = '11'
-    id = '"my graph"'
+    id = 'my graph'
     splines = 'line'
     xdotversion = '1.7'
     op c '#fffffe00'
@@ -226,18 +226,19 @@ NODE node z=2
     op F 14 'Times-Roman'
     op c '#000000'
     op T 412 460 0 26 'node'
-NODE q\\"uoted z=2
+NODE q"uoted z=2
     _draw_ = 'c 7 -#000000 e 428.58 87.93 40.09 18 '
-    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 428.58 82.88 0 42.75 7 -q\\"uoted '
+    _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 428.58 82.88 0 42.75 7 -q"uoted '
     fontsize = '11'
     height = '0.5'
-    id = 'q\\"uoted'
+    id = 'q"uoted'
     pos = '428.58,87.929'
     width = '1.1137'
     op c '#000000'
     op e 428 87 40 18
     op F 14 'Times-Roman'
     op c '#000000'
+    op T 428 82 0 42 'q"uoted'
 NODE semi;colon z=2
     _draw_ = 'c 7 -#000000 e 51.86 606.79 51.86 18 '
     _ldraw_ = 'F 14 11 -Times-Roman c 7 -#000000 T 51.86 601.74 0 60 10 -semi;colon '
@@ -342,7 +343,7 @@ NODE g in plain z=3
     op F 14 'Times-Roman'
     op c '#000000'
     op T 155 396 0 6 'g'
-EDGE #hash -> q\\"uoted z=4
+EDGE #hash -> q"uoted z=4
     _draw_ = 'c 7 -#000000 B 4 407.48 136.42 411.62 126.92 416.7 115.24 420.83 105.73 '
     fontsize = '11'
     pos = '407.48,136.42 411.62,126.92 416.7,115.24 420.83,105.73'
@@ -427,7 +428,7 @@ EDGE node -> Graph z=4
     pos = '422.86,483.01 427.95,491.65 434.13,502.13 439.26,510.83'
     op c '#000000'
     op B 4 422 483 427 491 434 502 439 510
-EDGE q\\"uoted -> back\\\\slash z=4
+EDGE q"uoted -> back\\\\slash z=4
     _draw_ = 'c 7 -#000000 B 4 433.31 69.92 436.03 59.56 439.44 46.58 442.17 36.19 '
     fontsize = '11'
     pos = '433.31,69.92 436.03,59.561 439.44,46.581 442.17,36.19'

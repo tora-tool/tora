@@ -1,0 +1,15 @@
+'plain' "plain" 'plain'
+'two words' "two words" 'two words'
+'"Sal Grade" s' "\"Sal Grade\" s" '"Sal Grade" s'
+'ROOT_scott"Dept Table"_1' "ROOT_scott\"Dept Table\"_1" 'ROOT_scott"Dept Table"_1'
+'"' "\"" '"'
+'""' "\"\"" '""'
+'back\slash' "back\slash" 'back\slash'
+'line\nbreak' "line\nbreak" 'line\nbreak'
+'a \"quoted\" word' "a \\\"quoted\\\" word" 'a \\"quoted\\" word' DIFFERENT
+'ends with a backslash\' "ends with a backslash\\" 'ends with a backslash\\' DIFFERENT
+'mid\\dle' "mid\\dle" 'mid\\dle'
+'naïve 日本' "naïve 日本" 'naïve 日本'
+'<b>not html</b>' "<b>not html</b>" '<b>not html</b>'
+'{ } [ ] = ; , -> /* */ // #' "{ } [ ] = ; , -> /* */ // #" '{ } [ ] = ; , -> /* */ // #'
+'' "" ''

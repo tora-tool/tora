@@ -38,7 +38,9 @@
 //
 // When the first line is "@renderop", "@reals" or "@color", every following
 // line is instead given to the parser of drawing operations, of number lists
-// or of colors, and the result printed.
+// or of colors, and the result printed. After "@quoted" every line is
+// printed as the quoted string that is written for it into a graph for the
+// layout program, with what reading that string gives back.
 #include "binaryio.h"
 #include "dotgrammar.h"
 #include "dotgraph.h"
@@ -199,6 +201,20 @@ int main()
             for (double value : values)
                 std::cout << " " << value;
             std::cout << "\n";
+        }
+        else if (mode == "@quoted")
+        {
+            const QString quoted = dotQuoted(QString::fromUtf8(line));
+            DotGraph graph;
+            phelper = new DotGraphParsingHelper;
+            phelper->graph = &graph;
+            phelper->z = 1;
+            phelper->maxZ = 1;
+            const bool parsed = parse(("graph " + quoted + " { }").toStdString());
+            delete phelper;
+            phelper = nullptr;
+            std::cout << " " << quoted.toStdString() << " '" << graph.id().toStdString() << "'"
+                      << (parsed && graph.id().toUtf8() == line ? "" : " DIFFERENT") << "\n";
         }
         else if (mode == "@color")
         {

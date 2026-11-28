@@ -51,14 +51,14 @@ NODE ROOT#EMP z=2
     op T 194 175 0 35 'EMP e'
 NODE ROOT#SALGRADE z=2
     _draw_ = 'c 7 -#000000 e 250 106 55.97 18 '
-    _ldraw_ = 'F 12 5 -arial c 7 -#000000 T 250 101.72 0 72 13 -\\"Sal Grade\\" s '
+    _ldraw_ = 'F 12 5 -arial c 7 -#000000 T 250 101.72 0 72 13 -"Sal Grade" s '
     comment = '[2,6]'
     fontname = 'arial'
     fontsize = '12'
     height = '0.5'
     id = 'ROOT#SALGRADE'
-    label = '\\"Sal Grade\\" s'
-    name = '\\"Sal Grade\\" s'
+    label = '"Sal Grade" s'
+    name = '"Sal Grade" s'
     pos = '250,106'
     tooltip = 's'
     width = '1.5547'
@@ -66,7 +66,7 @@ NODE ROOT#SALGRADE z=2
     op e 250 106 55 18
     op F 12 'arial'
     op c '#000000'
-    op T 250 101 0 72 '\\"Sal Grade\\"'
+    op T 250 101 0 72 '"Sal Grade" s'
 NODE cluster_0#DEPT in cluster_0 z=3
     _draw_ = 'c 7 -#000000 e 118 106 36.89 18 '
     _ldraw_ = 'F 12 5 -arial c 7 -#000000 T 118 101.72 0 42 6 -DEPT d '
