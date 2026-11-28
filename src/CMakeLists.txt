@@ -54,12 +54,33 @@ target_include_directories(tora PRIVATE
 
 file(RELATIVE_PATH _bin_to_prefix "${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_BINDIR}" "${CMAKE_BINARY_DIR}")
 string(REGEX REPLACE "/$" "" _bin_to_prefix "${_bin_to_prefix}")
+if(APPLE)
+  # On macOS TOra is an application bundle, TOra.app. The providers are in
+  # its PlugIns folder, beside the Qt plugins that macdeployqt puts there.
+  set(_providers_path "../PlugIns")
+  set(_share_path "../Resources")
+  set(MACOSX_BUNDLE_ICON_FILE tora.icns)
+  target_sources(tora PRIVATE icons/tora.icns)
+  set_source_files_properties(icons/tora.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  set_target_properties(tora PROPERTIES
+    MACOSX_BUNDLE ON
+    OUTPUT_NAME TOra
+    MACOSX_BUNDLE_INFO_PLIST ${PROJECT_SOURCE_DIR}/cmake/Info.plist.in
+    MACOSX_BUNDLE_BUNDLE_NAME TOra
+    MACOSX_BUNDLE_GUI_IDENTIFIER io.github.tora-tool.tora
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_COPYRIGHT "GNU General Public License, version 2. See COPYING and AUTHORS.")
+else()
+  set(_providers_path "${_bin_to_prefix}/${CMAKE_INSTALL_LIBDIR}/tora")
+  set(_share_path "${_bin_to_prefix}/${CMAKE_INSTALL_DATADIR}/tora")
+endif()
 target_compile_definitions(tora PRIVATE
   HAVE_GITREVISION_H=1
   EXPLICIT_EXPORT
   # Both are relative to the directory of the executable
-  PROVIDERS_RELATIVE_PATH="${_bin_to_prefix}/${CMAKE_INSTALL_LIBDIR}/tora"
-  SHARE_RELATIVE_PATH="${_bin_to_prefix}/${CMAKE_INSTALL_DATADIR}/tora"
+  PROVIDERS_RELATIVE_PATH="${_providers_path}"
+  SHARE_RELATIVE_PATH="${_share_path}"
   $<$<NOT:$<CONFIG:Debug>>:TOBUILDTYPE_RELEASE=1 QT_NO_DEBUG_OUTPUT>)
 
 target_link_libraries(tora PRIVATE
@@ -92,10 +113,44 @@ if(TORA_ENABLE_ORACLE)
   target_link_libraries(poracle PRIVATE tora trotl Qt6::Core Qt6::Widgets QScintilla::QScintilla)
   add_dependencies(poracle tora_gitrevision)
   set_target_properties(poracle PROPERTIES PREFIX "lib" BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
+  if(APPLE)
+    # Into the bundle, with nothing of this machine in them: no path to the
+    # Oracle client they were built against. TOra loads the client itself,
+    # by its full path, before it loads these (see tooraclefind.cpp).
+    set_target_properties(poracle trotl PROPERTIES
+      LIBRARY_OUTPUT_DIRECTORY $<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns
+      BUILD_WITH_INSTALL_RPATH ON
+      INSTALL_RPATH "@loader_path")
+  endif()
   install(TARGETS poracle LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/tora)
 endif()
 
-install(TARGETS tora RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS tora RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} BUNDLE DESTINATION .)
+
+if(APPLE)
+  # "ninja macdeploy" makes TOra.app complete: the Qt frameworks and plugins
+  # and the other libraries it needs are copied in, for the providers too,
+  # and the whole is signed ad hoc, without which macOS on Apple silicon
+  # runs nothing. The Oracle client is not part of it and never is.
+  get_target_property(_qmake Qt6::qmake IMPORTED_LOCATION)
+  get_filename_component(_qt_bin ${_qmake} DIRECTORY)
+  find_program(MACDEPLOYQT NAMES macdeployqt macdeployqt6 HINTS ${_qt_bin})
+  if(MACDEPLOYQT)
+    set(_deploy_plugins "")
+    if(TORA_ENABLE_ORACLE)
+      set(_deploy_plugins
+        -executable=$<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/libporacle.so
+        -executable=$<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/libtrotl.dylib)
+      set(_deploy_depends poracle)
+    endif()
+    add_custom_target(macdeploy
+      COMMAND ${MACDEPLOYQT} $<TARGET_BUNDLE_DIR:tora> ${_deploy_plugins} -verbose=1
+      COMMAND codesign --force --deep --sign - $<TARGET_BUNDLE_DIR:tora>
+      DEPENDS tora ${_deploy_depends}
+      COMMENT "Completing TOra.app with macdeployqt and signing it ad hoc"
+      VERBATIM)
+  endif()
+endif()
 if(UNIX AND NOT APPLE)
   install(FILES tora.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 endif()

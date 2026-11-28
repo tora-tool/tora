@@ -120,8 +120,16 @@ QSet<QString> toOracleInstantFinder::m_paths = QSet<QString>()
         << QString::fromLatin1("E:\\oracle\\instantclient*")
         << QString::fromLatin1("D:\\devel\\instantclient*")
 #elif defined(Q_OS_MAC)
-        << QString::fromLatin1("../PlugIns/")
+        // where a user of a Mac has an Instant Client: beside the others in a
+        // folder "oracle" of their own, where Oracle's script unpacks it
+        // (Downloads), in their home, under /opt, or put into the application
+        << QDir::homePath() + QString::fromLatin1("/oracle/instantclient*")
+        << QDir::homePath() + QString::fromLatin1("/Downloads/instantclient*")
+        << QDir::homePath() + QString::fromLatin1("/instantclient*")
+        << QString::fromLatin1("/opt/oracle/instantclient*")
         << QString::fromLatin1("/opt/instantclient*")
+        << QString::fromLatin1("../PlugIns/")
+        << QString::fromLatin1("../Frameworks/instantclient*")
 #endif
         << QDir::currentPath()
         ;
@@ -362,72 +370,31 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
     else
         TLOG(5, toNoDecorator, __HERE__) << "Failed" << std::endl;
 #elif defined(Q_OS_MAC)
-    // There is cyclic dependency between libclntsh and libnnz11, so neither of them can be loaded via dlopen
-    // Both libraries have useless libary search path compiled in them:
-    //     /ade/b/3071542110/oracle/rdbms/lib/libclntsh.dylib.11.1
-    // This can be solved by:
-    // - set DYLD_LIBRARY_PATH to Oracle instant client home, but this does not work with newest OS X "El Capitan"
-    // - fix Instantclient libs by using fix_oralib.rb. This needs Xcode command line tools to be installed: install_name_tool
-    // - copy Instantclient into ~/Library/Frameworks/instantclient.framework (the framework suffix is mandatory)
-    //   this also requires fix_oralib.rb
-    // - "copy" Instantclient libs into users ~/lib
-    //   ln -sf $ORACLE_HOME/libclntsh.dylib.11 ~/lib/
-    //   ln -sf $ORACLE_HOME/libnnz11.dylib     ~/lib/
-    // The last option is used.
-    // So far libtrotl is static and compiled into poracle.so
-    int retval;
-    QDir cwdDir(QDir::currentPath());
-    QDir userLib(QDir::homePath() + QDir::separator() + "lib");
-    if ( userLib.mkpath(userLib.absolutePath()))
-      TLOG(5, toNoDecorator, __HERE__) << "mkdir -p " << userLib.absolutePath() << std::endl;
-    else
-      throw QString("Could not create: %1").arg(userLib.absolutePath());
-
-    if ( !QDir::setCurrent(userLib.absolutePath()))
-      throw QString("Could change cwd: %1").arg(userLib.absolutePath());
-#if 0  // If embedding instant client
-    QDir pathDir(params.value("PATH").toString());
-    QFileInfoList libraries = pathDir.entryInfoList( QStringList() << "libclntsh*.dylib*" << "libnnz*.dylib*", QDir::Files );
-    for (QFileInfo const&library : std::as_const(libraries))
-    {
-      if (library.isFile())
-      {
-	TLOG(5, toNoDecorator, __HERE__) << "Re-creating symlink:" << library.absoluteFilePath() << std::endl;
-	QFileInfo targetLibrary(userLib, library.fileName());
-	if (targetLibrary.isSymLink())
-	{
-	  TLOG(5, toNoDecorator, __HERE__) << "rm -f " << targetLibrary.fileName() << std::endl;
-	  retval = unlink(targetLibrary.fileName().toStdString().c_str());
-	}
-	TLOG(5, toNoDecorator, __HERE__) << "ln -sf " << library.absoluteFilePath() << ' ' << targetLibrary.fileName() << std::endl;
-	retval = symlink(library.absoluteFilePath().toStdString().c_str(), targetLibrary.fileName().toStdString().c_str());
-      }
-    }
-
-    QDir installDir(QCoreApplication::applicationDirPath());
-    TLOG(5, toNoDecorator, __HERE__) << "Location: " << QCoreApplication::applicationDirPath() << std::endl;
-
-    if( installDir != cwdDir)
-      QDir::setCurrent(installDir.absolutePath());
-
+    // The client is loaded by its full path. No DYLD_ variable is needed,
+    // which macOS would strip anyway, and nothing is put into the user's
+    // home. The libraries of an Instant Client name each other by @rpath
+    // and carry @loader_path as their search path, so one finds the others
+    // beside it. TOra's wrapper and provider name the client by @rpath as
+    // well and have no search path for it: dyld gives them the library
+    // that is loaded already, which has that very name. (Tried on macOS 26
+    // with Instant Client 23.)
     TLOG(5, toNoDecorator, __HERE__) << "Loading: " << libPath.absoluteFilePath() << std::endl;
     Utils::toLibrary::LHandle hmoduleOCI = Utils::toLibrary::loadLibrary(libPath);
     if ( hmoduleOCI)
         TLOG(5, toNoDecorator, __HERE__) << " OK" << std::endl;
-#else
-    //if embedding
-    //install_name_tool -change @rpath/libclntsh.dylib.11.1 @loader_path/libclntsh.dylib.11.1 libporacle.so
-#endif
-    QDir::setCurrent(QCoreApplication::applicationDirPath() + "/../PlugIns/");
-    TLOG(5, toNoDecorator, __HERE__) << "Loading: " PROVIDER_LIB << std::endl;
-    TLOG(5, toNoDecorator, __HERE__) << "From: " << QDir::currentPath() << std::endl;
-    Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(PROVIDER_LIB));
-    if ( hmodulePOracle)
-      TLOG(5, toNoDecorator, __HERE__) << " OK" << std::endl;
-    else
-      TLOG(5, toNoDecorator, __HERE__) << " Failed" << std::endl;
 
-    QDir::setCurrent(cwdDir.absolutePath());
+    const QDir providers(Utils::toProvidersDir());
+    TLOG(5, toNoDecorator, __HERE__) << "Loading: " TROTL_LIB " from " << providers.absolutePath() << std::endl;
+    Utils::toLibrary::LHandle hmoduleTrotl = Utils::toLibrary::loadLibrary(QFileInfo(providers, TROTL_LIB));
+    if ( hmoduleTrotl)
+        TLOG(5, toNoDecorator, __HERE__) << " OK" << std::endl;
+
+    TLOG(5, toNoDecorator, __HERE__) << "Loading: " PROVIDER_LIB << std::endl;
+    Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(providers, PROVIDER_LIB));
+    if ( hmodulePOracle)
+        TLOG(5, toNoDecorator, __HERE__) << " OK" << std::endl;
+    else
+        TLOG(5, toNoDecorator, __HERE__) << " Failed" << std::endl;
 #else
     /* Steps to load libclntsh.so on Linux
     All these approaches fail:
