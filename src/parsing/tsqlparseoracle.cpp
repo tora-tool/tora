@@ -359,6 +359,7 @@ bool OracleStatement::isIdentifierTerminal(Terminal *terminal)
         case PlSqlParser::RuleNon_reserved_keywords_pre12c:
         case PlSqlParser::RuleNon_reserved_keywords_in_12c:
         case PlSqlParser::RuleNon_reserved_keywords_in_18c:
+        case PlSqlParser::RuleTora_extra_names: // see extlibs/plsql-grammar/README.md
             return true;
         default:
             return false;

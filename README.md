@@ -151,7 +151,7 @@ Known gaps:
 - The formatter lays out CREATE TABLE and views with rules of their own;
   other DDL gets the general rules, which fill lines. It does not align
   the columns of declarations. Text the grammar does not parse (about one
-  statement in twenty of Oracle's own scripts) is left as it is, with a
+  statement in thirty of Oracle's own scripts) is left as it is, with a
   message.
 - The Oracle highlighter colors a one-letter alias `a` as a keyword.
 - The MySQL and PostgreSQL providers are compiled but untested.

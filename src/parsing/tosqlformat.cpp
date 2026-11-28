@@ -635,7 +635,8 @@ class Builder
                 static const QSet<size_t> nameRules = {
                     PlSqlParser::RuleRegular_id, PlSqlParser::RuleId_expression,
                     PlSqlParser::RuleNon_reserved_keywords_pre12c, PlSqlParser::RuleNon_reserved_keywords_in_12c,
-                    PlSqlParser::RuleNon_reserved_keywords_in_18c
+                    PlSqlParser::RuleNon_reserved_keywords_in_18c,
+                    PlSqlParser::RuleTora_extra_names // see extlibs/plsql-grammar/README.md
                 };
                 const antlr4::Token *token = terminal->getSymbol();
                 const size_t index = token->getTokenIndex();

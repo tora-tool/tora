@@ -1,0 +1,18 @@
+==== Toad ====
+-- Words that are keywords elsewhere and names here; see extlibs/plsql-grammar/README.md
+INSERT INTO metaxsl$ (xmltag, transform) VALUES (1, 2);
+GRANT SELECT ON xdb.path_view TO public;
+SELECT compatible, big, latest, fixed FROM xdb.t WHERE characters = 1;
+BEGIN
+    p(compatible => 1, latest => 2);
+END;
+/
+==== Modern ====
+-- Words that are keywords elsewhere and names here; see extlibs/plsql-grammar/README.md
+INSERT INTO metaxsl$ (xmltag, transform) VALUES (1, 2);
+GRANT SELECT ON xdb.path_view TO public;
+SELECT compatible, big, latest, fixed FROM xdb.t WHERE characters = 1;
+BEGIN
+    p(compatible => 1, latest => 2);
+END;
+/
