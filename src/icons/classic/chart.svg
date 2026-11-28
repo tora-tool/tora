@@ -1,0 +1,6 @@
+<!-- TOra icon "chart", redrawn from the original 16 pixel bitmap src/icons/chart.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect x="1.5" y="2" width="12.5" height="12.5" fill="#FFFFFF"/>
+<path d="M1.5 2 V14.5 H14" fill="none" stroke="#000000"/>
+<path d="M3 2h1v1h-1z M5 2h1v1h-1z M7 2h1v1h-1z M9 2h1v1h-1z M11 2h1v1h-1z M13 2h1v1h-1z M3 6h1v1h-1z M5 6h1v1h-1z M7 6h1v1h-1z M9 6h1v1h-1z M11 6h1v1h-1z M13 6h1v1h-1z M3 10h1v1h-1z M5 10h1v1h-1z M7 10h1v1h-1z M9 10h1v1h-1z M11 10h1v1h-1z M13 10h1v1h-1z M5 4h1v1h-1z M9 4h1v1h-1z M13 4h1v1h-1z M5 8h1v1h-1z M9 8h1v1h-1z M13 8h1v1h-1z M5 12h1v1h-1z M9 12h1v1h-1z M13 12h1v1h-1z" fill="#000000"/>
+</svg>

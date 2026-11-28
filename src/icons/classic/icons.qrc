@@ -1,14 +1,21 @@
 <!DOCTYPE RCC>
 <RCC version="1.0">
     <qresource prefix="/icons">
+        <file>add.svg</file>
         <file>awrtool.svg</file>
+        <file>axis.svg</file>
+        <file>background.svg</file>
         <file>changeconnect.svg</file>
+        <file>chart.svg</file>
         <file>clock.svg</file>
+        <file>close.svg</file>
+        <file>coalesce.svg</file>
         <file>commit.svg</file>
         <file>compile.svg</file>
         <file>connect.svg</file>
         <file>copy.svg</file>
         <file>cut.svg</file>
+        <file>deindent.svg</file>
         <file>describe.svg</file>
         <file>disconnect.svg</file>
         <file>down.svg</file>
@@ -20,15 +27,36 @@
         <file>explainplan.svg</file>
         <file>fileopen.svg</file>
         <file>filesave.svg</file>
+        <file>filter.svg</file>
+        <file>forward.svg</file>
+        <file>grid.svg</file>
+        <file>indent.svg</file>
         <file>insertsaved.svg</file>
+        <file>kill.svg</file>
+        <file>legend.svg</file>
         <file>lockconnection.svg</file>
+        <file>logging.svg</file>
+        <file>minus.svg</file>
+        <file>new.svg</file>
+        <file>next.svg</file>
+        <file>noclock.svg</file>
+        <file>nofilter.svg</file>
+        <file>offline.svg</file>
+        <file>online.svg</file>
         <file>paste.svg</file>
+        <file>previous.svg</file>
+        <file>print.svg</file>
         <file>recall.svg</file>
         <file>redo.svg</file>
         <file>refresh.svg</file>
+        <file>return.svg</file>
+        <file>rewind.svg</file>
         <file>rollback.svg</file>
         <file>savelast.svg</file>
         <file>search.svg</file>
+        <file>shrink.svg</file>
+        <file>single.svg</file>
+        <file>sql.svg</file>
         <file>sqlid.svg</file>
         <file>stop.svg</file>
         <file>toanalyze.svg</file>
@@ -48,17 +76,27 @@
         <file>totemporary.svg</file>
         <file>totuning.svg</file>
         <file>toworksheet.svg</file>
+        <file>trash.svg</file>
+        <file>tree.svg</file>
         <file>undo.svg</file>
         <file>unittest.svg</file>
         <file>up.svg</file>
+        <file>wordwrap.svg</file>
+        <file>16/add.xpm</file>
         <file>16/awrtool.xpm</file>
+        <file>16/axis.xpm</file>
+        <file>16/background.xpm</file>
         <file>16/changeconnect.xpm</file>
+        <file>16/chart.xpm</file>
         <file>16/clock.xpm</file>
+        <file>16/close.xpm</file>
+        <file>16/coalesce.xpm</file>
         <file>16/commit.xpm</file>
         <file>16/compile.xpm</file>
         <file>16/connect.xpm</file>
         <file>16/copy.xpm</file>
         <file>16/cut.xpm</file>
+        <file>16/deindent.xpm</file>
         <file>16/describe.xpm</file>
         <file>16/disconnect.xpm</file>
         <file>16/down.xpm</file>
@@ -70,13 +108,34 @@
         <file>16/explainplan.xpm</file>
         <file>16/fileopen.xpm</file>
         <file>16/filesave.xpm</file>
+        <file>16/filter.xpm</file>
+        <file>16/forward.xpm</file>
+        <file>16/grid.xpm</file>
+        <file>16/indent.xpm</file>
         <file>16/insertsaved.xpm</file>
+        <file>16/kill.xpm</file>
+        <file>16/legend.xpm</file>
+        <file>16/logging.xpm</file>
+        <file>16/minus.xpm</file>
+        <file>16/new.xpm</file>
+        <file>16/next.xpm</file>
+        <file>16/noclock.xpm</file>
+        <file>16/nofilter.xpm</file>
+        <file>16/offline.xpm</file>
+        <file>16/online.xpm</file>
         <file>16/paste.xpm</file>
+        <file>16/previous.xpm</file>
+        <file>16/print.xpm</file>
         <file>16/recall.xpm</file>
         <file>16/redo.xpm</file>
         <file>16/refresh.xpm</file>
+        <file>16/return.xpm</file>
+        <file>16/rewind.xpm</file>
         <file>16/rollback.xpm</file>
         <file>16/search.xpm</file>
+        <file>16/shrink.xpm</file>
+        <file>16/single.xpm</file>
+        <file>16/sql.xpm</file>
         <file>16/stop.xpm</file>
         <file>16/toanalyze.xpm</file>
         <file>16/tobackup.xpm</file>
@@ -95,6 +154,8 @@
         <file>16/totemporary.xpm</file>
         <file>16/totuning.xpm</file>
         <file>16/toworksheet.xpm</file>
+        <file>16/trash.xpm</file>
+        <file>16/tree.xpm</file>
         <file>16/undo.xpm</file>
         <file>16/unittest.xpm</file>
         <file>16/up.xpm</file>

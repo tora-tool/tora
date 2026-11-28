@@ -1,0 +1,7 @@
+<!-- TOra icon "background", redrawn from the original 16 pixel bitmap src/icons/background.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect x="1.5" y="1.5" width="11" height="10" fill="#A0A0A0" stroke="#000000"/>
+<rect x="2" y="2" width="10" height="1" fill="#666666"/>
+<path d="M2 3.5 H12" stroke="#000000"/>
+<path d="M11.5 8.2 V15.6 L14.7 10.9 Z" fill="#0FFE14" stroke="#000000" stroke-linejoin="miter"/>
+</svg>

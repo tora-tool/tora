@@ -1,0 +1,7 @@
+<!-- TOra icon "wordwrap", redrawn from the original 42 pixel bitmap src/icons/wordwrap.xpm; the SVG keeps its 42 unit grid -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 42 42">
+<path d="M2 3 H8 L13 22 L18 3 H24 L29.5 22 L34 3 H40 L32.5 33 H26.5 L21 14 L15.5 33 H9.5 Z" fill="#C8C8C8"/>
+<path d="M1 2 H7 L12 21 L17 2 H23 L28.5 21 L33 2 H39 L31.5 32 H25.5 L20 13 L14.5 32 H8.5 Z" fill="#000000"/>
+<path d="M38 10 V36.8 H20" fill="none" stroke="#E00000" stroke-width="3.4" stroke-linejoin="miter"/>
+<path d="M21.5 32.2 V41.4 L16.5 36.8 Z" fill="#E00000"/>
+</svg>

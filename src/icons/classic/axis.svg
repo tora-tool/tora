@@ -1,0 +1,4 @@
+<!-- TOra icon "axis", redrawn from the original 16 pixel bitmap src/icons/axis.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect x="3.5" y="1" width="11" height="11.5" fill="#FFFFFF"/><path d="M3.5 1 V12.5 H15" fill="none" stroke="#000000"/><path d="M1.5 1 V3 M1.5 11 V13 M3 14.5 H5 M12 14.5 H14" fill="none" stroke="#000000"/>
+</svg>

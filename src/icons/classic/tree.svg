@@ -1,0 +1,8 @@
+<!-- TOra icon "tree", redrawn from the original 16 pixel bitmap src/icons/tree.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M3.5 5 V13 M4 6.5 H8 M11.5 10 V13" fill="none" stroke="#000000"/>
+<rect x="1" y="0" width="5" height="5" fill="#E69500"/><path d="M5.5 0 V4.5 H1" fill="none" stroke="#AC7100"/>
+<rect x="8" y="5" width="5" height="5" fill="#E69500"/><path d="M12.5 5 V9.5 H8" fill="none" stroke="#AC7100"/>
+<rect x="4" y="11" width="5" height="5" fill="#E69500"/><path d="M8.5 11 V15.5 H4" fill="none" stroke="#AC7100"/>
+<rect x="11" y="11" width="5" height="5" fill="#E69500"/><path d="M15.5 11 V15.5 H11" fill="none" stroke="#AC7100"/>
+</svg>

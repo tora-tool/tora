@@ -1,0 +1,7 @@
+<!-- TOra icon "indent", redrawn from the original 16 pixel bitmap src/icons/indent.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect x="1" y="1" width="14" height="14" fill="#FFFFFF"/>
+<path d="M2 1.5 H14 M8 3.5 H11 M8 5.5 H14 M8 7.5 H12 M8 9.5 H11 M8 11.5 H15 M2 13.5 H9" fill="none" stroke="#000000"/>
+<path d="M3 5.5 H5 V6.5 H6 V7.5 H7 V8.5 H6 V9.5 H5 V9.5 H3 V8.5 H1 V6.5 H3 Z" fill="#000000"/>
+<path d="M2 7 H6 V8 H2 Z M4 6 H5 V9 H4 Z" fill="#00FF00"/>
+</svg>

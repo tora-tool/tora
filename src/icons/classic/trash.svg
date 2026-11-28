@@ -1,0 +1,7 @@
+<!-- TOra icon "trash", redrawn from the original 16 pixel bitmap src/icons/trash.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<path d="M3.5 7 V14 L5 15.5 H11 L12.5 14 V7 Z" fill="#7F7F7F" stroke="#000000" stroke-linejoin="round"/>
+<path d="M4 7.5 H12 M5.5 8 V14.5 M8.5 8 V15 M10.5 8 V14.5" fill="none" stroke="#000000"/>
+<ellipse cx="8" cy="4.5" rx="5.5" ry="2.1" fill="#D6D6D6" stroke="#000000"/>
+<rect x="7" y="3.8" width="2" height="1.8" fill="#000000"/>
+</svg>
