@@ -28,30 +28,30 @@ select |
   nothing
 select * from emp e join dept d on |
   conditions for '':
-    d.deptno = e.deptno
+    [d.deptno = e.deptno]
 SELECT * FROM emp e JOIN dept d ON |
   conditions for '':
-    D.DEPTNO = E.DEPTNO
+    [D.DEPTNO = E.DEPTNO]
 select * from dept d join emp e on |
   conditions for '':
-    e.deptno = d.deptno
+    [e.deptno = d.deptno]
 select * from emp e join emp m on |
   conditions for '':
-    m.mgr = e.empno
-    m.empno = e.mgr
+    [m.mgr = e.empno]
+    [m.empno = e.mgr]
 select * from emp e join project p on |
   conditions for '':
-    p.lead_empno = e.empno
+    [p.lead_empno = e.empno]
 select * from emp e join bonus b on |
   conditions for '':
-    b.ename = e.ename
+    [b.ename = e.ename]
 select * from emp e join dept d on d.deptno = e.deptno join project p on |
   conditions for '':
-    p.lead_empno = e.empno
-    p.deptno = d.deptno
+    [p.lead_empno = e.empno]
+    [p.deptno = d.deptno]
 select * from hr.employees e join hr.departments d on |
   conditions for '':
-    d.department_id = e.department_id
+    [d.department_id = e.department_id]
 select * from emp e join dept d on d.|
   columns for '': deptno dname loc
 select * from emp e join dept d on de|
@@ -72,6 +72,6 @@ with big as (select empno, ename from emp) select | from big b join dept d on 1 
   names for '': b empno ename d deptno dname loc
 select * from emp e join (select deptno, dname from dept) d on |
   conditions for '':
-    d.deptno = e.deptno
+    [d.deptno = e.deptno]
 select (select | from dept d) from emp e
   names for '': d dname loc e empno ename job mgr d.deptno e.deptno

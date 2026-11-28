@@ -39,7 +39,10 @@
 //   schema SCOTT: EMP(EMPNO,ENAME) DEPT(DEPTNO,"Mixed Case")
 //   current SCOTT
 //
-// (and lines "foreign SCOTT.EMP(DEPTNO) SCOTT.DEPT(DEPTNO)" for foreign keys)
+// (and lines "foreign SCOTT.EMP(DEPTNO) SCOTT.DEPT(DEPTNO)" for foreign keys,
+// "routine SCOTT.PKG.NAME(P1 IN NUMBER, P2 OUT DATE DEFAULT) RETURN NUMBER" for
+// procedures and functions, with nothing between the dots for one that is not
+// in a package)
 // and goes on with cases separated by lines "====". A case is SQL with "|"
 // where the cursor is; a first line "names upper" or "names lower" sets the
 // option for the case of names.
@@ -74,6 +77,15 @@ class Described : public toCompletionSchema
         {
             return keys.value(schema + "." + table);
         }
+        QList<Routine> routines(const QString &schema, const QString &package, const QString &name) const override
+        {
+            QList<Routine> found;
+            for (const Routine &routine : all.value(schema + "." + package))
+                if (name.isEmpty() || routine.name == name)
+                    found << routine;
+            return found;
+        }
+        QMap<QString, QList<Routine> > all;
         QMap<QString, QMap<QString, QStringList> > tables;
         QMap<QString, QList<ForeignKey> > keys;
 };
@@ -91,9 +103,32 @@ int main()
     Described schema;
     toCompletionOptions options;
     while (!lines.isEmpty() && (lines.first().startsWith("schema ") || lines.first().startsWith("current ")
-                                || lines.first().startsWith("foreign ")))
+                                || lines.first().startsWith("foreign ") || lines.first().startsWith("routine ")))
     {
         const QString line = lines.takeFirst();
+        if (line.startsWith("routine "))
+        {
+            // routine SCOTT.PKG.NAME(P1 IN NUMBER, P2 OUT VARCHAR2 DEFAULT) RETURN NUMBER
+            // routine SCOTT..NAME(...) for one that stands for itself
+            const QRegularExpressionMatch match = QRegularExpression("^routine (\\w+)\\.(\\w*)\\.(\\w+)\\(([^)]*)\\)(?: RETURN (.+))?$").match(line);
+            toCompletionSchema::Routine routine;
+            routine.name = match.captured(3);
+            routine.returns = match.captured(5);
+            for (const QString &text : match.captured(4).split(',', Qt::SkipEmptyParts))
+            {
+                QStringList words = text.trimmed().split(' ');
+                toCompletionSchema::Parameter parameter;
+                parameter.hasDefault = words.last() == "DEFAULT";
+                if (parameter.hasDefault)
+                    words.removeLast();
+                parameter.name = words.takeFirst();
+                parameter.type = words.takeLast();
+                parameter.mode = words.join(' ');
+                routine.parameters << parameter;
+            }
+            schema.all[match.captured(1) + "." + match.captured(2)] << routine;
+            continue;
+        }
         if (line.startsWith("foreign "))
         {
             // foreign SCOTT.EMP(DEPTNO) SCOTT.DEPT(DEPTNO)
@@ -146,13 +181,16 @@ int main()
         }
         sql.remove(cursor, 1);
         const toCompletion result = toSqlComplete(sql, cursor, schema, caseOptions);
-        static const char *const kinds[] = { "nothing", "columns", "objects", "names", "conditions" };
+        static const char *const kinds[] = { "nothing", "columns", "objects", "names", "conditions", "members", "parameters" };
         std::cout << "  " << kinds[result.kind];
         if (result.kind != toCompletion::None)
             std::cout << " for '" << sql.mid(result.replaceFrom, result.replaceTo - result.replaceFrom).toStdString() << "':";
+        const bool lines = result.kind == toCompletion::Conditions || result.kind == toCompletion::Parameters;
         for (const QString &item : result.items)
-            std::cout << (result.kind == toCompletion::Conditions ? "\n    " : " ") << item.toStdString();
+            std::cout << (lines ? "\n    [" : " ") << item.toStdString() << (lines ? "]" : "");
         std::cout << "\n";
+        for (const QString &tip : result.callTips)
+            std::cout << "  tip at " << result.callAt << ": " << tip.toStdString() << "\n";
     }
     return 0;
 }

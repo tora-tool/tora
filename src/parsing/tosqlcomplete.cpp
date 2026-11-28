@@ -187,6 +187,9 @@ class Completer
             m_typedFrom = qualifiers.isEmpty() ? result.replaceFrom : qualifiers.first().start;
             collectTables();
 
+            // the call the cursor is in, if it is one of a known routine
+            const QList<toCompletionSchema::Routine> called = calledRoutines(result);
+
             QStringList names, qualified;
             if (qualifiers.size() == 1)
             {
@@ -204,20 +207,41 @@ class Completer
                 }
                 else
                 {
-                    // a table that the statement does not name yet
+                    // a table that the statement does not name yet, or a package
                     result.kind = toCompletion::Columns;
                     names = m_schema.columns(m_options.currentSchema, name);
+                    if (names.isEmpty())
+                    {
+                        result.kind = toCompletion::Members;
+                        names = memberNames(m_options.currentSchema, name);
+                    }
                 }
             }
             else if (qualifiers.size() == 2)
             {
                 result.kind = toCompletion::Columns;
                 names = m_schema.columns(stored(qualifiers[0]), stored(qualifiers[1]));
+                if (names.isEmpty())
+                {
+                    result.kind = toCompletion::Members;
+                    names = memberNames(stored(qualifiers[0]), stored(qualifiers[1]));
+                }
             }
             else if (qualifiers.isEmpty() && tableExpected(at))
             {
                 result.kind = toCompletion::Objects;
                 names = m_schema.objects(m_options.currentSchema);
+            }
+            else if (qualifiers.isEmpty() && !called.isEmpty() && at >= 0
+                     && (m_tokens[size_t(at)].text == "," || m_tokens[size_t(at)].end == result.callAt + 1)
+                     && m_tokens[size_t(at)].end <= result.replaceFrom
+                     && !(names = parameterNames(called, prefix)).isEmpty())
+            {
+                // At the start of an argument: the parameters not given yet, as "name => "
+                result.kind = toCompletion::Parameters;
+                for (const QString &name : std::as_const(names))
+                    result.items << written(name) + " => ";
+                return result;
             }
             else if (qualifiers.isEmpty())
             {
@@ -484,6 +508,77 @@ class Completer
                     item.push_back(&token);
             }
             finish();
+            return names;
+        }
+
+        // The names of the procedures and functions of a package, each once
+        QStringList memberNames(const QString &schema, const QString &package) const
+        {
+            QStringList names;
+            for (const toCompletionSchema::Routine &routine : m_schema.routines(schema, package, QString()))
+                if (!names.contains(routine.name))
+                    names << routine.name;
+            return names;
+        }
+
+        // The routines that the call around the cursor may be of; sets the call tips
+        QList<toCompletionSchema::Routine> calledRoutines(toCompletion &result) const
+        {
+            QList<toCompletionSchema::Routine> routines;
+            if (m_group == 0)
+                return routines;
+            // the parenthesis that opens the cursor's group, and the name before it
+            size_t open = 0;
+            while (open < m_tokens.size() && !(m_tokens[open].text == "(" && m_tokens[open].end == m_groupStart.value(m_group)))
+                ++open;
+            if (open == 0 || open >= m_tokens.size() || !m_tokens[open - 1].word)
+                return routines;
+            QList<Token> name { m_tokens[open - 1] };
+            for (size_t i = open - 1; i >= 2 && m_tokens[i - 1].text == "." && m_tokens[i - 2].word && name.size() < 3; i -= 2)
+                name.prepend(m_tokens[i - 2]);
+
+            if (name.size() == 1)
+            {
+                if (m_options.unqualifiedCalls)
+                    routines = m_schema.routines(m_options.currentSchema, QString(), stored(name[0]));
+            }
+            else if (name.size() == 2)
+            {
+                // package.routine, or schema.routine
+                routines = m_schema.routines(m_options.currentSchema, stored(name[0]), stored(name[1]));
+                if (routines.isEmpty() && m_schema.hasSchema(stored(name[0])))
+                    routines = m_schema.routines(stored(name[0]), QString(), stored(name[1]));
+            }
+            else
+                routines = m_schema.routines(stored(name[0]), stored(name[1]), stored(name[2]));
+
+            for (const toCompletionSchema::Routine &routine : std::as_const(routines))
+            {
+                QStringList parameters;
+                for (const toCompletionSchema::Parameter &parameter : routine.parameters)
+                    parameters << parameter.name + " " + parameter.mode + " " + parameter.type
+                                  + (parameter.hasDefault ? QStringLiteral(" DEFAULT") : QString());
+                result.callTips << routine.name + "(" + parameters.join(", ") + ")"
+                                   + (routine.returns.isEmpty() ? QString() : " RETURN " + routine.returns);
+            }
+            if (!routines.isEmpty())
+                result.callAt = m_tokens[open].start;
+            return routines;
+        }
+
+        // The parameters of the routines called that the call does not name yet
+        QStringList parameterNames(const QList<toCompletionSchema::Routine> &routines, const QString &prefix) const
+        {
+            QSet<QString> given;
+            for (size_t i = 0; i + 2 < m_tokens.size(); ++i)
+                if (m_tokens[i].group == m_group && m_tokens[i].word && m_tokens[i + 1].text == "=" && m_tokens[i + 2].text == ">")
+                    given.insert(stored(m_tokens[i]));
+            QStringList names;
+            for (const toCompletionSchema::Routine &routine : routines)
+                for (const toCompletionSchema::Parameter &parameter : routine.parameters)
+                    if (!given.contains(parameter.name) && !names.contains(parameter.name)
+                            && parameter.name.startsWith(prefix, Qt::CaseInsensitive))
+                        names << parameter.name;
             return names;
         }
 

@@ -76,6 +76,34 @@ class toCompletionSchema
             Q_UNUSED(table);
             return QList<ForeignKey>();
         }
+
+        struct Parameter
+        {
+            QString name;
+            QString mode; // IN, OUT or IN OUT
+            QString type;
+            bool hasDefault = false;
+        };
+
+        /** A procedure or function; one for each overload of a name */
+        struct Routine
+        {
+            QString name;
+            QList<Parameter> parameters;
+            QString returns; // the type a function returns, empty for a procedure
+        };
+
+        /** The procedures and functions of a package, or, with an empty
+         * package, those of a schema that stand for themselves.
+         * @param name only those of this name; empty for all (of a package)
+         */
+        virtual QList<Routine> routines(const QString &schema, const QString &package, const QString &name) const
+        {
+            Q_UNUSED(schema);
+            Q_UNUSED(package);
+            Q_UNUSED(name);
+            return QList<Routine>();
+        }
 };
 
 struct toCompletionOptions
@@ -87,6 +115,12 @@ struct toCompletionOptions
      * is always written as it is stored, in quotes.
      */
     toSqlFormatOptions::Case identifierCase = toSqlFormatOptions::Unchanged;
+    /** Look up a routine that is called without a package or schema in front,
+     * for its parameters. That asks the source of names for every such word
+     * before a parenthesis, "nvl(" and "count(" included, so the editor sets
+     * it only when completion is asked for by key.
+     */
+    bool unqualifiedCalls = true;
 };
 
 struct toCompletion
@@ -97,7 +131,9 @@ struct toCompletion
         Columns, // of one table, after "alias." or "table."
         Objects, // tables and views
         Names,   // columns of the tables of the statement, and their aliases
-        Conditions // of a join, behind ON: "d.deptno = e.deptno"
+        Conditions, // of a join, behind ON: "d.deptno = e.deptno"
+        Members,    // the procedures and functions of a package
+        Parameters  // of the call the cursor is in: "p_name => "
     };
 
     Kind kind = None;
@@ -106,6 +142,13 @@ struct toCompletion
     /** The part of the text that an item replaces: the word typed so far, empty at the cursor */
     int replaceFrom = 0;
     int replaceTo = 0;
+
+    /** If the cursor is in the parentheses of a call of a known procedure or
+     * function: what it takes, a line for each overload. Set whatever kind is.
+     */
+    QStringList callTips;
+    /** Where that call's opening parenthesis is */
+    int callAt = -1;
 };
 
 /** What can be completed at a position of a text.

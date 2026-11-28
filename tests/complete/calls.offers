@@ -1,0 +1,78 @@
+begin acct_api.| end;
+  members for '': close_account balance reset
+begin acct_api.b| end;
+  members for 'b': balance
+BEGIN ACCT_API.CL| END;
+  members for 'CL': CLOSE_ACCOUNT
+begin hr.hr_api.| end;
+  members for '': hire
+begin acct_api.close_account(| ); end;
+  parameters for '':
+    [p_acct_id => ]
+    [p_reason => ]
+    [p_force => ]
+  tip at 28: CLOSE_ACCOUNT(P_ACCT_ID IN NUMBER, P_REASON IN VARCHAR2 DEFAULT, P_FORCE IN BOOLEAN DEFAULT)
+begin acct_api.close_account(p_acct_id => 1, |); end;
+  parameters for '':
+    [p_reason => ]
+    [p_force => ]
+  tip at 28: CLOSE_ACCOUNT(P_ACCT_ID IN NUMBER, P_REASON IN VARCHAR2 DEFAULT, P_FORCE IN BOOLEAN DEFAULT)
+begin acct_api.close_account(p_acct_id => 1, p_f|); end;
+  parameters for 'p_f':
+    [p_force => ]
+  tip at 28: CLOSE_ACCOUNT(P_ACCT_ID IN NUMBER, P_REASON IN VARCHAR2 DEFAULT, P_FORCE IN BOOLEAN DEFAULT)
+begin acct_api.close_account(1, |); end;
+  parameters for '':
+    [p_acct_id => ]
+    [p_reason => ]
+    [p_force => ]
+  tip at 28: CLOSE_ACCOUNT(P_ACCT_ID IN NUMBER, P_REASON IN VARCHAR2 DEFAULT, P_FORCE IN BOOLEAN DEFAULT)
+BEGIN ACCT_API.CLOSE_ACCOUNT(|); END;
+  parameters for '':
+    [P_ACCT_ID => ]
+    [P_REASON => ]
+    [P_FORCE => ]
+  tip at 28: CLOSE_ACCOUNT(P_ACCT_ID IN NUMBER, P_REASON IN VARCHAR2 DEFAULT, P_FORCE IN BOOLEAN DEFAULT)
+select acct_api.balance(|) from dual
+  parameters for '':
+    [p_acct_id => ]
+    [p_as_of => ]
+  tip at 23: BALANCE(P_ACCT_ID IN NUMBER) RETURN NUMBER
+  tip at 23: BALANCE(P_ACCT_ID IN NUMBER, P_AS_OF IN DATE) RETURN NUMBER
+select acct_api.balance(e.|) from emp e
+  columns for '': empno ename deptno
+  tip at 23: BALANCE(P_ACCT_ID IN NUMBER) RETURN NUMBER
+  tip at 23: BALANCE(P_ACCT_ID IN NUMBER, P_AS_OF IN DATE) RETURN NUMBER
+select acct_api.balance(p_acct_id => e.empno, |) from emp e
+  parameters for '':
+    [p_as_of => ]
+  tip at 23: BALANCE(P_ACCT_ID IN NUMBER) RETURN NUMBER
+  tip at 23: BALANCE(P_ACCT_ID IN NUMBER, P_AS_OF IN DATE) RETURN NUMBER
+select acct_api.balance(en|) from emp e
+  names for 'en': ename
+  tip at 23: BALANCE(P_ACCT_ID IN NUMBER) RETURN NUMBER
+  tip at 23: BALANCE(P_ACCT_ID IN NUMBER, P_AS_OF IN DATE) RETURN NUMBER
+begin log_it(|); end;
+  parameters for '':
+    [p_text => ]
+    [p_level => ]
+  tip at 12: LOG_IT(P_TEXT IN VARCHAR2, P_LEVEL IN OUT NUMBER)
+begin hr.hr_api.hire(|); end;
+  parameters for '':
+    [p_name => ]
+    [p_id => ]
+  tip at 20: HIRE(P_NAME IN VARCHAR2, P_ID OUT NUMBER)
+begin hr.ping(|); end;
+  nothing
+  tip at 13: PING()
+begin acct_api.reset(|); end;
+  nothing
+  tip at 20: RESET()
+begin acct_api.close_account(p_acct_id => nvl(|), p_force => true); end;
+  nothing
+begin acct_api.nosuch(|); end;
+  nothing
+select count(|) from emp
+  names for '': empno ename deptno
+begin acct_api.close_account(p_acct_id => 1); acct_api.| end;
+  members for '': close_account balance reset

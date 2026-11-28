@@ -34,6 +34,8 @@
 
 #pragma once
 
+#include <QtCore/QHash>
+#include <QtCore/QVariant>
 #include "core/toconfiguration.h"
 #include "core/toeditorconfiguration.h"
 #include "editor/tosqltext.h"
@@ -148,7 +150,7 @@ class toWorksheetText : public toSqlText
          * inserted at once.
          * @return false if there is nothing to offer
          */
-        bool completeFromSchema(bool askedFor);
+        bool completeFromSchema(bool askedFor, bool tipOnly = false);
         void completeWithText(QString const&);
         void displayCompletePopup(QStringList const& compleList);
 
@@ -182,6 +184,9 @@ class toWorksheetText : public toSqlText
         long m_complPosition;
         // what the choice from the popup replaces, in positions of the editor; -1 for the word at the cursor
         long m_complFrom, m_complTo;
+        // The procedures and functions looked up for completion, by
+        // "schema.package.name"; what the database said stays for the editor's life
+        QHash<QString, QVariant> m_routines;
         int m_complLine, m_complLinePos;
 
         QString m_filename;
