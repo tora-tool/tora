@@ -45,7 +45,7 @@ find_package(QScintilla REQUIRED)
 # opens the agent in a terminal window of the system instead.
 find_package(qtermwidget6 QUIET)
 # ANTLR 4: the tool generates the SQL lexers at build time, the runtime is linked in.
-# The tool is the antlr4 command of a distribution package or, where there is
+# The tool is the antlr4 command of a distribution package (antlr with Homebrew) or, where there is
 # none, the jar from antlr.org run with Java. It has to be of the runtime's version.
 find_package(antlr4-runtime 4.10 REQUIRED CONFIG)
 set(ANTLR4_JAR "" CACHE FILEPATH "The ANTLR 4 tool as a jar; empty to use the antlr4 command")
@@ -53,7 +53,7 @@ if(ANTLR4_JAR)
   find_package(Java REQUIRED COMPONENTS Runtime)
   set(ANTLR4_COMMAND ${Java_JAVA_EXECUTABLE} -jar ${ANTLR4_JAR})
 else()
-  find_program(ANTLR4_EXECUTABLE NAMES antlr4 REQUIRED)
+  find_program(ANTLR4_EXECUTABLE NAMES antlr4 antlr REQUIRED)
   set(ANTLR4_COMMAND ${ANTLR4_EXECUTABLE})
 endif()
 # The runtime as a shared library where there is one, else the static one
