@@ -222,6 +222,17 @@ target_link_libraries(assistanttoolstest PRIVATE Qt6::Core)
 set_target_properties(assistanttoolstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME assistanttools COMMAND assistanttoolstest)
 
+# The conversation of the AI assistant: what goes to each of the three
+# services, and the loop of tool calls, against a stand-in for the service.
+add_executable(assistantagenttest assistantagenttest.cpp
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistantagent.cpp
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistantbackend.cpp
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp)
+target_include_directories(assistantagenttest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(assistantagenttest PRIVATE Qt6::Core)
+set_target_properties(assistantagenttest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME assistantagent COMMAND assistantagenttest)
+
 # Graphviz output: every <name>.xdot under dot is read as the QueryModel panel
 # reads what the layout program wrote, and the graph built from it compared
 # with <name>.dump. The <name>.txt files hold drawing operations, number lists
