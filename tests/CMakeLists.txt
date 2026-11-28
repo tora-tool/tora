@@ -158,6 +158,30 @@ foreach(_case IN LISTS _cases)
       -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
 endforeach()
 
+# Formatter: every <name>.sql under format is laid out and the result compared
+# with <name>.out next to it. The tool also lays the result out again and
+# says so if that changes it.
+add_executable(formatdump formatdump.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tosqlformat.cpp)
+target_include_directories(formatdump PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(formatdump PRIVATE Qt6::Core plsqlgrammar)
+set_target_properties(formatdump PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+
+file(GLOB _cases CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/format/*.sql)
+if(NOT _cases)
+  message(FATAL_ERROR "No test cases found in ${CMAKE_CURRENT_SOURCE_DIR}/format")
+endif()
+foreach(_case IN LISTS _cases)
+  get_filename_component(_name ${_case} NAME_WE)
+  string(REGEX REPLACE "\\.sql$" ".out" _expected ${_case})
+  add_test(NAME format.${_name}
+    COMMAND ${CMAKE_COMMAND}
+      -DDUMP=$<TARGET_FILE:formatdump>
+      -DINPUT=${_case}
+      -DEXPECTED=${_expected}
+      -DACTUAL=${CMAKE_CURRENT_BINARY_DIR}/format.${_name}.out
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
+endforeach()
+
 # Graphviz output: every <name>.xdot under dot is read as the QueryModel panel
 # reads what the layout program wrote, and the graph built from it compared
 # with <name>.dump. The <name>.txt files hold drawing operations, number lists

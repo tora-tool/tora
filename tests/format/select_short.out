@@ -1,0 +1,4 @@
+SELECT e.empno, e.ename, d.dname
+FROM emp e JOIN dept d ON d.deptno = e.deptno
+WHERE e.sal > 1000 AND d.loc = :loc
+ORDER BY e.ename;

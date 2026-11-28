@@ -1,0 +1,43 @@
+-- width 70
+INSERT INTO emp (empno, ename) VALUES (1, 'A');
+INSERT INTO emp (empno, ename, job, mgr, hiredate, sal, comm, deptno)
+VALUES (
+    emp_seq.nextval, :ename, 'CLERK', 7902, sysdate, 800, NULL, 20
+)
+RETURNING empno INTO :new_id;
+INSERT INTO bonus
+SELECT ename, job, sal, comm FROM emp WHERE comm IS NOT NULL;
+INSERT /*+ append */ INTO archive (id, payload)
+SELECT id, payload
+FROM live
+WHERE created < add_months(sysdate, -12) AND status = 'CLOSED';
+INSERT ALL
+INTO a (x) VALUES (1)
+INTO b (y) VALUES (2)
+SELECT * FROM dual;
+
+UPDATE emp SET sal = sal * 1.1;
+UPDATE emp e
+SET
+    e.sal = e.sal * 1.1,
+    e.comm = NVL(e.comm, 0) + 100,
+    (e.job, e.mgr) = (SELECT job, mgr FROM emp WHERE empno = 7788)
+WHERE e.deptno = 10 AND e.hiredate < DATE '1982-01-01'
+RETURNING e.empno, e.sal BULK COLLECT INTO :ids, :sals;
+
+DELETE emp;
+DELETE FROM emp e
+WHERE
+    e.deptno = 40
+    OR NOT EXISTS (SELECT NULL FROM dept d WHERE d.deptno = e.deptno);
+
+MERGE INTO bonus b
+USING (SELECT ename, sal FROM emp WHERE deptno = 10) e
+ON (b.ename = e.ename)
+WHEN MATCHED THEN UPDATE SET b.sal = e.sal, b.comm = 0
+    WHERE e.sal > 0
+    DELETE WHERE b.sal > 9000
+WHEN NOT MATCHED THEN INSERT (b.ename, b.sal) VALUES (e.ename, e.sal)
+    WHERE e.sal > 100;
+
+LOCK TABLE emp IN EXCLUSIVE MODE NOWAIT;

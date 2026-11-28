@@ -10,3 +10,4 @@ tests/**/*.diff    -text
 tests/**/*.scan    -text
 tests/**/*.xdot    -text
 tests/**/*.dump    -text
+tests/**/*.out     -text

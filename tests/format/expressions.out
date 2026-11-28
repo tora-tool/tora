@@ -1,0 +1,95 @@
+-- width 70
+SELECT
+    CASE
+        WHEN sal > 3000 THEN 'high'
+        WHEN sal > 1000 THEN 'middle'
+        ELSE 'low'
+    END band,
+    CASE job WHEN 'CLERK' THEN 1 ELSE 2 END,
+    DECODE(deptno, 10, 'ten', 20, 'twenty', 'other')
+FROM emp;
+
+SELECT
+    CASE
+        WHEN e.sal > 3000 AND e.comm IS NOT NULL THEN
+            'high earner with a commission'
+        WHEN e.sal > 1000 THEN 'middle of the range'
+        ELSE 'low'
+    END AS salary_band
+FROM emp e;
+
+SELECT
+    -1,
+    +2,
+    a - -b,
+    2 * -x,
+    -(a + b),
+    1.5e3,
+    .5,
+    3.,
+    a || b || 'c',
+    mod(a, 2),
+    a ** 2
+FROM t
+WHERE a != b AND c <> d AND e ^= f AND g <= h AND i >= j;
+
+SELECT
+    t."Mixed Case",
+    t.name,
+    t.type,
+    t.date_created,
+    "TABLE".id,
+    scott.emp.ename,
+    e.sal@remote,
+    emp.rowid,
+    t.x(+)
+FROM "My Table" t, emp@remote e
+WHERE t.id(+) = e.id AND :bind1 = :b2 AND e.c = :1;
+
+SELECT
+    TO_CHAR(sysdate, 'YYYY-MM-DD'),
+    SUBSTR(ename, 1, 3),
+    COUNT(DISTINCT job),
+    CAST(sal AS NUMBER(10, 2)),
+    EXTRACT(year FROM hiredate),
+    TRIM(BOTH 'x' FROM name),
+    q'[it's]',
+    n'text',
+    TIMESTAMP '2020-01-01 00:00:00',
+    INTERVAL '1' DAY
+FROM emp;
+
+SELECT
+    deptno,
+    SUM(sal) OVER (
+        PARTITION BY deptno
+        ORDER BY hiredate
+        ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+    ) running,
+    ROW_NUMBER() OVER (ORDER BY sal DESC) rn,
+    LISTAGG(ename, ', ') WITHIN GROUP (ORDER BY ename) names,
+    dbms_random.value(low => 1, high => 10)
+FROM emp;
+
+SELECT
+    some_package.some_function(
+        first_argument_name => 'a fairly long value',
+        second_argument_name => another_function(1, 2, 3),
+        third => 4
+    ) + another_package.other_function(x) * 100
+FROM dual;
+
+SELECT ename
+FROM emp
+WHERE
+    empno IN (
+        7369, 7499, 7521, 7566, 7654, 7698, 7782, 7788, 7839, 7844,
+        7876, 7900, 7902, 7934, 8000, 8001
+    )
+    OR ename IN ('SMITH', 'ALLEN', NVL(:name, 'WARD'));
+
+SELECT
+    'a string
+over two lines' s,
+    x
+FROM t;

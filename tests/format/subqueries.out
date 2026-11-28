@@ -1,0 +1,46 @@
+-- width 70
+WITH
+    high AS (SELECT deptno, MAX(sal) top FROM emp GROUP BY deptno),
+    low AS (SELECT deptno, MIN(sal) bottom FROM emp GROUP BY deptno)
+SELECT d.dname, h.top, l.bottom
+FROM
+    dept d
+    JOIN high h ON h.deptno = d.deptno
+    JOIN low l ON l.deptno = d.deptno;
+
+SELECT ename
+FROM emp
+WHERE
+    deptno IN (SELECT deptno FROM dept WHERE loc = 'DALLAS')
+    AND EXISTS (
+        SELECT NULL
+        FROM bonus b
+        WHERE b.ename = emp.ename AND b.amount > 0
+    )
+    AND sal > (SELECT AVG(sal) FROM emp);
+
+SELECT v.deptno, v.total
+FROM (SELECT deptno, SUM(sal) total FROM emp GROUP BY deptno) v
+WHERE v.total > 5000;
+
+SELECT
+    empno, (SELECT dname FROM dept d WHERE d.deptno = e.deptno) dname
+FROM emp e;
+
+SELECT ename FROM emp WHERE deptno = 10
+UNION ALL
+SELECT ename FROM emp WHERE deptno = 20
+MINUS
+SELECT ename FROM retired
+INTERSECT
+(SELECT ename FROM emp WHERE job = 'CLERK')
+ORDER BY 1;
+
+SELECT
+    level,
+    lpad(' ', 2 * level) || ename tree,
+    sys_connect_by_path(ename, '/') path
+FROM emp
+START WITH mgr IS NULL
+CONNECT BY NOCYCLE PRIOR empno = mgr AND level < 5
+ORDER SIBLINGS BY ename;
