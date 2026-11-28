@@ -1,114 +1,157 @@
-TOra - Toolkit for Oracle
-=========================
+# TOra, modernized
 
-TOra - An Oracle Toolkit for DBA's and developers
+TOra is a toolkit for Oracle developers and DBAs: a SQL worksheet, a schema
+browser, a PL/SQL editor, and session, storage and security tools. See
+[README](README) for the feature list of the original project.
 
-Shared/mixed copyright is held throughout files in this product
+This repository is a fork of [tora-tool/tora](https://github.com/tora-tool/tora)
+(upstream master of 2024-03-03, commit `ba20ba52`) on the branch `modernize`.
+Its aim is a native Linux Oracle client that builds on a current distribution
+with current tools and no compatibility layers.
 
-Portions Copyright (C) 2000-2001 Underscore AB
-Portions Copyright (C) 2003-2005 Quest Software, Inc.
-Portions Copyright (C) 2004-2013 Numerous Other Contributors
+It is work in progress. It builds and runs on Fedora 45 against Oracle 26ai.
+Only Linux has been built, and only the Oracle provider has been run.
 
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation;  only version 2 of
-the License is valid for this program.
+**No binaries are published.** TOra is licensed under GPL version 2 only,
+and some of what it links is not compatible with that; see
+[LICENSING-NOTES.md](LICENSING-NOTES.md). Building it yourself for your own
+use is not affected.
 
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
+## What changed compared with upstream
 
-You should have received a copy of the GNU General Public License
-along with this program as the file COPYING.txt; if not, please see
-http://www.gnu.org/licenses/old-licenses/gpl-2.0.txt.
+| Area | Upstream | Here |
+|---|---|---|
+| GUI toolkit | Qt 5 (Qt 4 remnants) | Qt 6 only, no Core5Compat |
+| Language and build | C++11, CMake 2.8 style with its own find modules | C++20, CMake 3.25+ with imported targets, Ninja |
+| Libraries | bundled QScintilla, ANTLR 3 runtime, Loki | system QScintilla, ANTLR 4 runtime and Boost; Loki removed |
+| SQL lexers and parser | ANTLR 3 grammars | ANTLR 4. The editor lexers are ported grammars; the statement parser uses the PL/SQL grammar of [antlr/grammars-v4](https://github.com/antlr/grammars-v4), vendored unmodified in `extlibs/plsql-grammar` |
+| Icons | 16 pixel bitmaps | one scalable set made from [Lucide](https://lucide.dev), which follows light and dark color schemes |
+| Tests | none run by the build | `ctest` runs token, parse tree, query graph and outline comparisons |
 
-     As a special exception, you have permission to link this program
-     with the Oracle Client libraries and distribute executables, as long
-     as you follow the requirements of the GNU GPL in regard to all of the
-     software in the executable aside from Oracle client libraries.
+Changes you see when using it:
 
-All trademarks belong to their respective owners.
+- **Editor.** Syntax colors that work, with distinct colors for bind
+  variables and quoted identifiers; a monospace font; line spacing; a tint on
+  the current line; matching parentheses; a light and a dark scheme that
+  follow the desktop. All adjustable under Preferences, Editor.
+- **Commit and Rollback.** Labeled buttons with their own icons in the main
+  toolbar and in the worksheet toolbar. While the session has uncommitted
+  changes the Commit button is highlighted and the status bar says so.
+  Changes made by a PL/SQL block are noticed too. Closing a worksheet,
+  disconnecting or quitting with changes pending asks whether to commit,
+  roll back or cancel.
+- **Result grids.** NULL is shown as dimmed italic text instead of a colored
+  cell.
+- **QueryModel panel.** Draws the joins of a query, written as ANSI joins or
+  as a comma list with conditions.
+- **Outline panel.** Lists the procedures, functions, cursors, types and
+  exceptions of the PL/SQL in the focused editor; double-click goes to the
+  declaration.
+- **Layout.** A new profile starts with the side panels closed; the View
+  menu opens them. Every toolbar control has a tooltip.
 
-For information about license see the COPYING file. TOra is 
-distributed under the GPL which basically means that any derivatory 
-work must be released under the GPL license as well.
+Loki's singletons and factories are replaced by two small headers,
+`src/core/tosingleton.h` and `src/core/tofactory.h`.
 
-TOra is supported for running with an Oracle 8.1.7 or newer
-client installation. It has been verified to work with Oracle 10g and 11g.
+## Building on Fedora
 
-WINDOWS / ORACLE NOTICE: The windows build of tora includes a stub Oracle DLL to
-enable the product to work with other database engines even if oracle is not 
-installed. If you have Oracle client installed, and want oracle support in TOra to
-function, remove the oci.dll file from the TOra installation directory after 
-installing it.
+Tested on Fedora 45 (GCC 16, Qt 6.11, CMake 4.3).
 
-In addition, TOra also supports postgres and mysql if your Qt library
-is compiled with that support.
+### 1. Packages
 
-Toolkit for Oracle is a program for database developers and administrators. The
-features that are available so far is (As of version 1.2):
+```sh
+sudo dnf install git gcc-c++ cmake ninja-build \
+    qt6-qtbase-devel qt6-qtsvg qt6-qttools-devel qscintilla-qt6-devel \
+    boost-devel antlr4 antlr4-cpp-runtime-devel graphviz
+```
 
-* Handles multiple connections
-* Support Oracle & MySQL
-* Advanced SQL Worksheet
-	* Explain plan
-	* PL/SQL auto indentation
-	* Statement statistics
-	* Error location indication
-	* SQL syntax highlighting
-	* Code completion
-	* Visualization of result
-	* PL/SQL block parsing
-	* Statement statistics comparison
-* Schema browser
-	* Table & view editing
-	* References & dependencies
-	* Reverse engeneering of objects
-	* Tab & tree based browsing
-	* Object & data filtering
-* PL/SQL Editor/Debugger
-	* Breakpoints
-	* Watches
-	* Line stepping
-	* SQL Output viewing
-	* Structure tree parsing
-* Server tuning
-	* Server overview
-	* Tuning charts
-	* Wait state analyzer
-	* I/O by tablespace & file
-	* Performance indicators
-	* Server statistics
-	* Parameter editor (P-file editor)
-* Security manager
-* Storage manager with object & extent viewer
+`graphviz` is needed at run time only, by the QueryModel panel.
 
-* Session manager
-* Rollback manager with snapshot too old detection
-* SGA and long operations trace
-* Current session information
+### 2. Oracle client
 
-* PL/SQL profiler
-* Explain plan browser
-* Statistics manager
-* DBMS alert tool
-* Invalid object browser
-* SQL Output viewer
-* Database/schema comparison and search
-* Extract schema objects to SQL script
+The Oracle provider is built against the Oracle Call Interface (OCI). Any of
+these will do:
 
-* Easily extendable
-* Possible to add support for new or older Oracle versions without programming.
-* SQL template help
-* Full UNICODE support
-* Printing of any list, text or chart
+- a database or full client home: set `ORACLE_HOME`;
+- an Instant Client with its SDK package: set `OCI_ROOT` to its directory.
 
-For installation instructions see the file INSTALL.
+Nothing from Oracle is part of this repository; the build reads the headers
+where they are.
 
-TOra is developed by a community of Open Source developers. The original 
-(pre 1.3.15) development was done by Henrik Johnson of Quest Software, Inc.
+To build without the Oracle provider, add `-DTORA_ENABLE_ORACLE=OFF` to the
+`cmake` line below. What is left are the MySQL and PostgreSQL providers,
+which go through Qt's SQL drivers and have not been run since the port.
 
-The homepage for the TOra project is at http://torasql.com/
+### 3. Build, test, run
 
-If you encounter problems you can send an e-mail to tora-develop@lists.sourceforge.net or create a ticket on github.
+```sh
+git clone -b modernize <URL of this repository> tora
+cd tora
+export ORACLE_HOME=/path/to/oracle/home      # or OCI_ROOT=/path/to/instantclient
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+ninja -C build
+(cd build && ctest)
+build/bin/tora
+```
+
+TOra runs from the build directory. At run time the Oracle client libraries
+must be found, as for any OCI program: through `ORACLE_HOME`, or
+`LD_LIBRARY_PATH` for an Instant Client. Set `TNS_ADMIN` if you connect
+through `tnsnames.ora`.
+
+To install under your home directory:
+
+```sh
+cmake --install build --prefix ~/.local/tora
+```
+
+## Known issues
+
+Checked so far by tests and by rendering off screen, not yet confirmed in
+daily use:
+
+- **Outline panel.** It was empty in upstream and in this fork until
+  recently. The rewritten panel passes its tests; its behavior in the
+  worksheet and the PL/SQL editor against a real database is unconfirmed.
+  Packages that use syntax the grammar lacks (`CHARACTER SET any_cs`,
+  `PRAGMA interface`) are outlined only in part, and the panel says so.
+- **QueryModel edges for ANSI joins.** Covered by a test; seen on screen only
+  for the comma form.
+- Alias completion, indenting (Ctrl+Alt+\\), the dark editor scheme.
+
+Known gaps:
+
+- The indenter handles queries and DML. It leaves PL/SQL and DDL alone.
+- The Oracle highlighter colors a one-letter alias `a` as a keyword.
+- The MySQL and PostgreSQL providers are compiled but untested.
+- The Teradata and DB2 providers, translations, packaging (RPM, DEB, CPack)
+  and the Windows and macOS builds are not carried over to the new build
+  system. The old files for them are still in the tree and do not work as
+  they are.
+- Qt signal connections are still written as strings in most places. A
+  connection to a signal that Qt 6 removed fails only at run time, with
+  "QObject::connect: No such signal" on the console.
+- The bundled `dtl` and a few Boost headers are still used.
+- Three deprecation warnings remain (`QSqlField::typeID` in the MySQL and
+  PostgreSQL providers).
+
+## Layout
+
+- `src/`: TOra. `src/parsing/` holds the lexers and the parser adapter,
+  `src/icons/lucide/` the icons and how to add one.
+- `extlibs/trotl`: C++ wrapper over OCI, used by the Oracle provider.
+- `extlibs/plsql-grammar`: the vendored PL/SQL grammar; its README names the
+  pinned commit and how to update.
+- `extlibs/libermodel`: the graph widget of the QueryModel panel.
+- `tests/`: the test tools and their cases.
+- `cmake/`: `FindOCI.cmake`, `FindQScintilla.cmake`, the version header.
+
+## License
+
+TOra is free software under the GNU General Public License, version 2 only,
+with an exception that permits linking the Oracle client libraries; see
+[COPYING](COPYING) and the notice at the top of each source file. Bundled
+third-party parts keep their own licenses, listed in
+[LICENSING-NOTES.md](LICENSING-NOTES.md).
+
+Credit for TOra belongs to its authors; see [AUTHORS](AUTHORS).
