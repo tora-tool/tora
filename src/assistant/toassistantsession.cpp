@@ -953,7 +953,7 @@ QList<toAssistantContext::GuiAction> toAssistantSession::guiActions()
     return actions;
 }
 
-void toAssistantSession::triggerAction(const QString &id, std::function<void(const Triggered &)> done)
+void toAssistantSession::triggerAction(const QString &id, const QStringList &runs, std::function<void(const Triggered &)> done)
 {
     Triggered result;
     QAction *action = nullptr;
@@ -977,8 +977,12 @@ void toAssistantSession::triggerAction(const QString &id, std::function<void(con
         QMessageBox box(QMessageBox::Critical, tr("The assistant asks to use TOra"),
                         tr("The assistant wants to choose this for you, on %1, which you have marked as PRODUCTION:").arg(m_connection.description(false)),
                         QMessageBox::NoButton, mainWindow());
-        box.setInformativeText("<b>" + what.toHtmlEscaped() + "</b>");
+        box.setInformativeText("<b>" + what.toHtmlEscaped() + "</b>"
+                               + (runs.isEmpty() ? QString() : "<p>" + tr("It executes what is in the editor: %n statement(s), under \"Show Details\". "
+                                                                      "Nothing is committed for you.", nullptr, int(runs.size())) + "</p>"));
         box.setTextFormat(Qt::RichText);
+        if (!runs.isEmpty())
+            box.setDetailedText(runs.join("\n\n-- next statement\n"));
         QPushButton *yes = box.addButton(tr("Do it"), QMessageBox::ActionRole);
         QPushButton *no = box.addButton(tr("Don't"), QMessageBox::RejectRole);
         box.setDefaultButton(no);

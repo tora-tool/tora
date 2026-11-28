@@ -155,9 +155,10 @@ class Fake : public toAssistantContext
         QList<Compiled> compileAnswers;
         Script scriptAnswer;
         QList<GuiAction> guiActions() override { return gui; }
-        void triggerAction(const QString &id, std::function<void(const Triggered &)> done) override
+        void triggerAction(const QString &id, const QStringList &runs, std::function<void(const Triggered &)> done) override
         {
             triggeredIds << id;
+            lastRuns = runs;
             done(triggerAnswer);
         }
         Grid readResults(int maxRows) override
@@ -177,7 +178,7 @@ class Fake : public toAssistantContext
             return QString();
         }
         QList<GuiAction> gui;
-        QStringList triggeredIds, exported;
+        QStringList triggeredIds, exported, lastRuns;
         Triggered triggerAnswer;
         Grid grid;
         IndexStatus indexStatus() const override { return indexState; }
@@ -733,6 +734,44 @@ int main(int argc, char **argv)
         check(actionRefused(action("x", "Tools", "Schema Browser")).isEmpty() && actionRefused(action("x", "Edit", "Search Replace")).isEmpty()
               && actionRefused(action("x", "File", "Stop All Queries")).isEmpty() && !actionRefused(action("x", "Tool", "Truncate table")).isEmpty()
               && !actionRefused(action("file.change_connection", "File", "Change")).isEmpty(), "the rules refuse by what an action says or is called, and not more");
+
+        // An action that executes what is in the editor is held to the rules of execute_statement and run_script
+        using toAssistantTools::actionExecutes;
+        check(actionExecutes(action("tool.sql_editor.execute_current_statement", "Tool in front (SQL Editor)", "Execute current statement"))
+              && actionExecutes(action("tool.sql_editor.execute_all_statements", "Tool in front (SQL Editor)", "Execute all statements"))
+              && actionExecutes(action("tool.sql_editor.run_script", "Tool in front (SQL Editor)", "Run script"))
+              && actionExecutes(action("tool.sql_editor.refresh", "Tool in front (SQL Editor)", "Refresh"))
+              && actionExecutes(action("tool.plsql_editor.compile", "Tool in front (PL/SQL Editor)", "Compile"))
+              && actionExecutes(action("tool.sql_editor.actual_plan", "Tool in front (SQL Editor)", "Actual plan"))
+              && !actionExecutes(action("tool.sql_editor.explain_plan", "Tool in front (SQL Editor)", "Explain plan"))
+              && !actionExecutes(action("tool.sql_editor.describe", "Tool in front (SQL Editor)", "Describe under cursor"))
+              && !actionExecutes(action("tools.schema_browser", "Tools", "Schema Browser")) && !actionExecutes(action("edit.search_replace", "Edit", "Search Replace")),
+              "which actions execute the editor's text");
+        fake.gui << action("tool.sql_editor.execute_current_statement", "Tool in front (SQL Editor)", "Execute current statement");
+        check(call("list_actions", { { "words", "execute current" } }, fake).value("actions").toArray().at(0).toObject().value("destructive").toBool()
+              && !call("list_actions", { { "words", "explain plan" } }, fake).value("actions").toArray().at(0).toObject().contains("destructive"),
+              "list_actions marks them destructive, and Explain plan not");
+        const qsizetype ranBefore = fake.triggeredIds.size();
+        for (const char *text : { "drop table emp", "create or replace package p as end;\n/", "update emp set sal = 1;\ncommit;", "select * from emp for update",
+                                  "insert into t values (1);\ntruncate table t;", "" })
+        {
+            fake.whole = text;
+            check(call("trigger_action", { { "id", "tool.sql_editor.execute_current_statement" } }, fake).value("error").toString().contains("not run this way"),
+                  QString("Execute is refused with this in the editor: '%1'").arg(QString(text).simplified()));
+        }
+        check(fake.triggeredIds.size() == ranBefore, "and none of that was executed");
+        fake.whole = "update emp set sal = sal * 2 where empno = 1;\nselect count(*) from emp;";
+        check(call("trigger_action", { { "id", "tool.sql_editor.execute_current_statement" } }, fake).value("done").toBool()
+              && fake.lastRuns == (QStringList { "update emp set sal = sal * 2 where empno = 1", "select count(*) from emp" }),
+              "DML and queries may be executed; what will run is handed on, for the dialog on a production connection");
+        fake.whole = "drop table emp;\nselect 1 from dual;";
+        fake.selected = "select 1 from dual";
+        check(call("trigger_action", { { "id", "tool.sql_editor.execute_current_statement" } }, fake).value("done").toBool() && fake.lastRuns == QStringList { "select 1 from dual" },
+              "with a selection it is the selection that is judged, as it is the selection that runs");
+        fake.selected.clear();
+        fake.whole = "drop table emp";
+        check(call("trigger_action", { { "id", "tool.sql_editor.explain_plan" } }, fake).value("done").toBool() && fake.lastRuns.isEmpty(),
+              "an action that executes nothing is not held to the editor's text");
 
         // the grid that shows
         check(call("read_results", {}, fake).contains("error"), "read_results without a grid says so");

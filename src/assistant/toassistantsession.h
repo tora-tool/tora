@@ -113,7 +113,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         /** Put back the source the object last compiled had before; the user is asked.
          * @return what was done, or why nothing, for the user */
         QList<GuiAction> guiActions() override;
-        void triggerAction(const QString &id, std::function<void(const Triggered &)> done) override;
+        void triggerAction(const QString &id, const QStringList &runs, std::function<void(const Triggered &)> done) override;
         Grid readResults(int maxRows) override;
         QString exportResults(const QString &format, const QString &path, QString &saved) override;
         IndexStatus indexStatus() const override;

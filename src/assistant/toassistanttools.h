@@ -210,10 +210,13 @@ class toAssistantContext
             QString dialog;
         };
         /** Do what the user would by choosing that action. Does not wait
-         * for a dialog the action opens: it says that one is open. */
-        virtual void triggerAction(const QString &id, std::function<void(const Triggered &)> done)
+         * for a dialog the action opens: it says that one is open.
+         * @param runs for an action that executes what is in the editor: the
+         * statements it will run, to be shown to the user where TOra asks */
+        virtual void triggerAction(const QString &id, const QStringList &runs, std::function<void(const Triggered &)> done)
         {
             Q_UNUSED(id);
+            Q_UNUSED(runs);
             Triggered result;
             result.message = "TOra's actions cannot be reached here";
             done(result);
@@ -499,6 +502,17 @@ namespace toAssistantTools
      * program, dropping things, killing sessions, and what changes how
      * TOra connects. @return why not, for the agent; empty if it may */
     QString actionRefused(const toAssistantContext::GuiAction &action);
+    /** An action that executes what is in the editor: Execute, Execute
+     * all, Run script, Refresh, Compile, a plan that runs the statement.
+     * What it would run is held to the rules of execute_statement and
+     * run_script before it is triggered (see executionRefused). */
+    bool actionExecutes(const toAssistantContext::GuiAction &action);
+    /** Whether the editor's text may be executed through an action, by
+     * those rules: nothing that commits or rolls back, no DDL (code goes
+     * through compile_object, other DDL through execute_statement), no
+     * query that locks rows. @param statements what would run, cut up
+     * @return why not, for the agent; empty if it may */
+    QString executionRefused(const QString &editorText, QStringList &statements);
 
     /** A query that locks the rows it reads: SELECT ... FOR UPDATE */
     bool locksRows(const QString &sql);

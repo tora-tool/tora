@@ -832,6 +832,9 @@ QList<toAssistantTool> makeTools()
                 entry.insert("checked", action.checked);
             if (!toAssistantTools::actionRefused(action).isEmpty())
                 entry.insert("not_for_you", true);
+            else if (toAssistantTools::actionExecutes(action))
+                // runs what is in the editor, whatever that is
+                entry.insert("destructive", true);
             actions << entry;
         }
         QJsonObject result { { "actions", actions } };
@@ -846,7 +849,9 @@ QList<toAssistantTool> makeTools()
         "Do what the user would by choosing an action of TOra: a menu entry, a toolbar button. Give the id from list_actions. "
         "It does not return what the action produced; look with read_results, read_editor or get_context. If the action opens a dialog, "
         "you are told that it is open and waits for the user: you cannot fill it in. Refused whatever your mode: commit, rollback, closing a connection "
-        "or TOra, dropping objects, killing sessions, and what changes how TOra connects. On a Production connection the user is asked first.",
+        "or TOra, dropping objects, killing sessions, and what changes how TOra connects. An action marked destructive in list_actions executes "
+        "what is in the editor: the text there is held to the rules of execute_statement and run_script first, so DDL and COMMIT in it are refused. "
+        "On a Production connection the user is asked first.",
         inputSchema({ { "id!", "string", "The id of the action, from list_actions." } }),
         true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
@@ -867,8 +872,22 @@ QList<toAssistantTool> makeTools()
                 done(error(QString("\"%1\" is disabled just now: it does not apply to what is in front, or needs a connection or a selection").arg(action.text)));
                 return;
             }
+            // An action that executes what is in the editor is held to what
+            // execute_statement and run_script are held to: the text is read
+            // and judged before the action is triggered.
+            QStringList runs;
+            if (toAssistantTools::actionExecutes(action))
+            {
+                const QString selected = context.editorSelection();
+                const QString refusedToRun = toAssistantTools::executionRefused(selected.trimmed().isEmpty() ? context.editorText() : selected, runs);
+                if (!refusedToRun.isEmpty())
+                {
+                    done(error(QString("\"%1\" executes what is in the editor, and that is not run this way: %2").arg(action.text, refusedToRun)));
+                    return;
+                }
+            }
             const QString what = action.path + " > " + action.text;
-            context.triggerAction(id, [done, what](const toAssistantContext::Triggered &triggered)
+            context.triggerAction(id, runs, [done, what](const toAssistantContext::Triggered &triggered)
             {
                 if (triggered.declined)
                     done(QJsonObject { { "done", false }, { "declined_by_user", true } });
@@ -1823,6 +1842,42 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
     for (const Rule &rule : rules)
         if (QRegularExpression(QLatin1String(rule.pattern)).match(all).hasMatch())
             return QString("not done: \"%1\" - %2").arg(action.text, QLatin1String(rule.why));
+    return QString();
+}
+
+bool toAssistantTools::actionExecutes(const toAssistantContext::GuiAction &action)
+{
+    // by what it says and is called, as actionRefused goes. "Explain plan"
+    // alone runs nothing; a plan that executes the statement says so.
+    static const QRegularExpression runs("\\bexecut|\\brun\\b|\\bre-?run|\\brefresh\\b|\\bcompile|\\bstep\\b|actual[_ ]plan|\\bgather\\b");
+    static const QRegularExpression editor("sql[_ ]editor|worksheet|pl/?sql|\\beditor\\b|\\bscript\\b");
+    const QString what = (action.text + " | " + action.tooltip + " | " + action.id).toLower();
+    if (!runs.match(what).hasMatch())
+        return false;
+    // of a tool with an editor, or a thing of the main window that says it runs the editor's text
+    return editor.match((action.path + " | " + what).toLower()).hasMatch() || what.contains("statement") || what.contains("execut");
+}
+
+QString toAssistantTools::executionRefused(const QString &editorText, QStringList &statements)
+{
+    statements = splitScript(editorText);
+    if (statements.isEmpty())
+        return "the editor has nothing to execute";
+    for (const QString &statement : std::as_const(statements))
+    {
+        const Kind kind = classify(statement);
+        const QString start = statement.simplified().left(60);
+        toAssistantContext::Unit unit;
+        if (kind == Transaction)
+            return QString("\"%1\" - committing and rolling back are the user's to do").arg(start);
+        if (compileTarget(statement, unit))
+            return QString("\"%1 ...\" creates code, which goes through compile_object").arg(start);
+        static const QRegularExpression alterSession("^\\s*ALTER\\s+SESSION\\b", QRegularExpression::CaseInsensitiveOption);
+        if (kind == Definition && !alterSession.match(statement).hasMatch())
+            return QString("\"%1 ...\" is DDL, which Oracle commits at once: use execute_statement for it, one statement at a time").arg(start);
+        if (kind == Query && locksRows(statement))
+            return QString("\"%1 ...\" locks rows with FOR UPDATE").arg(start);
+    }
     return QString();
 }
 
