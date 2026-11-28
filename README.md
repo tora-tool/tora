@@ -150,6 +150,37 @@ The workflow keeps each Windows build for 14 days as the artifact
 `tora-windows-x64` of its run, for testers; [TESTING.md](TESTING.md) says how
 to use it.
 
+## Building on macOS
+
+Built and tested on an Apple silicon Mac with macOS 26, natively for arm64.
+`.github/workflows/build.yml` has the same steps as a job.
+
+```sh
+brew install cmake ninja qt qscintilla2 antlr antlr4-cpp-runtime graphviz
+git clone -b modernize https://github.com/mark97753/tora.git tora
+cd tora
+export OCI_ROOT=~/oracle/instantclient_23_26     # an Instant Client with its SDK
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+ninja -C build
+(cd build && ctest)
+ninja -C build macdeploy                         # completes build/bin/TOra.app
+open build/bin/TOra.app
+```
+
+The Instant Client for macOS on Apple silicon is version 23; Oracle offers
+it as disk images (Basic or Basic Light, and the SDK for building). TOra
+does not contain it. At start it looks for one in the folder set under
+Preferences (Oracle home), in `ORACLE_HOME`, and in `~/oracle/instantclient*`,
+`~/Downloads/instantclient*` (where Oracle's own script unpacks it),
+`~/instantclient*`, `/opt/oracle/instantclient*` and `/opt/instantclient*`,
+and loads it by its full path. No `DYLD_LIBRARY_PATH` is needed, which
+macOS would not pass on anyway.
+
+The application is signed ad hoc, not with a developer certificate: a copy
+downloaded from elsewhere has to be let through Gatekeeper once (right
+click, Open). The assistant dock has no terminal of its own on macOS; its
+chat window works, and "Open in Terminal" starts the agent in Terminal.
+
 ## Known issues
 
 Checked so far by tests and by rendering off screen, not yet confirmed in
@@ -181,9 +212,12 @@ Known gaps:
 - Windows: built and tested by the workflow, and the packaged program
   starts; nobody has worked with it yet. It needs an Oracle Instant Client
   on the PATH.
-- The Teradata and DB2 providers, translations, packaging (RPM, DEB, CPack)
-  and the macOS build are not carried over to the new build system. The old
-  files for them are still in the tree and do not work as they are.
+- The Teradata and DB2 providers, translations and packaging (RPM, DEB,
+  CPack, a disk image for macOS) are not carried over to the new build
+  system. The old files for them are still in the tree and do not work as
+  they are.
+- macOS: built, tested and started on Apple silicon; nobody has worked
+  with it yet.
 - The schema extraction, comparison and search tool is back in the build
   but has not been run against a database since the port. Its report mode
   is not built.
@@ -226,8 +260,7 @@ Planned:
   package members and parameters; import
   and export (Excel, CSV, Data Pump, SQL*Loader, data comparison); a visual
   query builder; tuning advice and plan comparison.
-- **A Windows release and a macOS build.** Windows already builds, see
-  above.
+- **Releases for Windows and macOS.** Both already build, see above.
 - **Packaging**: RPM and DEB, once the license question is settled.
 
 Before those: the remaining items under Known issues.

@@ -216,3 +216,87 @@ jobs:
           name: tora-windows-x64
           path: package
           retention-days: 14
+
+  macos:
+    name: macOS, Apple silicon
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Packages
+        run: |
+          brew update --quiet
+          brew install ninja qt qscintilla2 antlr antlr4-cpp-runtime
+
+      # Disk images, not archives: each is mounted, copied from and let go.
+      - name: Oracle Instant Client
+        run: |
+          mkdir -p "$RUNNER_TEMP/oracle/instantclient"
+          for part in basic sdk; do
+            curl -fsSL -o "$RUNNER_TEMP/oracle/$part.dmg" "$ORACLE_DOWNLOADS/mac/instantclient/instantclient-$part-macos-arm64.dmg"
+            volume=$(hdiutil attach -nobrowse -readonly "$RUNNER_TEMP/oracle/$part.dmg" | tail -1 | awk -F'\t' '{print $NF}')
+            cp -R "$volume"/* "$RUNNER_TEMP/oracle/instantclient/"
+            hdiutil detach -quiet "$volume"
+          done
+          echo "OCI_ROOT=$RUNNER_TEMP/oracle/instantclient" >> "$GITHUB_ENV"
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+
+      - name: Build
+        run: ninja -C build -k 0
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      # TOra.app made complete: the Qt frameworks and the other libraries
+      # copied in, the whole signed ad hoc. The Oracle client is not in it.
+      - name: Package
+        run: |
+          ninja -C build macdeploy
+          codesign --verify --deep --strict build/bin/TOra.app
+          mkdir package
+          ditto build/bin/TOra.app package/TOra.app
+          cp README.md TESTING.md LICENSING-NOTES.md COPYING package/
+
+      # Nothing it needs may be left on the machine it was built on: no
+      # library of the package is to come from Homebrew. Then it is started
+      # and has to stay up, with the Oracle client found where the finder
+      # looks, by its full path and with no DYLD_ variable.
+      - name: Start the packaged program
+        run: |
+          app=package/TOra.app
+          for binary in "$app"/Contents/MacOS/TOra "$app"/Contents/PlugIns/libporacle.so "$app"/Contents/PlugIns/libtrotl.dylib "$app"/Contents/Frameworks/*.dylib; do
+            if otool -L "$binary" | tail -n +2 | grep -E '/opt/homebrew|/usr/local/(Cellar|opt)'; then
+              echo "$binary still names a library of the build machine"; exit 1
+            fi
+          done
+          mkdir -p "$HOME/oracle" && ln -s "$OCI_ROOT" "$HOME/oracle/instantclient_ci"
+          DYLD_PRINT_LIBRARIES=1 "$app/Contents/MacOS/TOra" > tora.out 2> tora.err &
+          pid=$!
+          sleep 20
+          if ! kill -0 $pid 2>/dev/null; then
+            echo "TOra ended by itself"; grep -v '^dyld\[' tora.err | tail -40; exit 1
+          fi
+          kill $pid
+          grep -q 'libporacle.so' tora.err || { echo "the Oracle provider was not loaded"; grep -v '^dyld\[' tora.err | tail -40; exit 1; }
+          if grep '^dyld\[' tora.err | grep -E '/opt/homebrew|/usr/local/(Cellar|opt)'; then
+            echo "a library was loaded from the build machine"; exit 1
+          fi
+          echo "started, with the Oracle provider loaded"
+
+      # A zip of the application for testers, kept for 14 days. ditto keeps
+      # the links and the signature that a plain zip would lose.
+      - name: Zip
+        if: always()
+        run: |
+          [ -d package/TOra.app ] && (cd package && ditto -c -k --sequesterRsrc --keepParent TOra.app TOra.app.zip && rm -rf TOra.app) || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tora-macos-arm64
+          path: package
+          retention-days: 14

@@ -342,7 +342,11 @@ QString toAssistantDock::startText() const
         return wantsChat() ? tr("Start the agent in a chat window") : tr("Start the agent");
     if (wantsChat())
         return tr("Start %1 in a chat window").arg(agent.name);
+#ifdef Q_OS_MACOS
+    return toTerminal::available() ? tr("Start %1").arg(agent.name) : tr("Open %1 in Terminal").arg(agent.name);
+#else
     return toTerminal::available() ? tr("Start %1").arg(agent.name) : tr("Open %1 in Windows Terminal").arg(agent.name);
+#endif
 }
 
 bool toAssistantDock::wantsChat() const
@@ -638,6 +642,41 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
     }
 
     // No terminal widget in this build: a terminal window of the system, set up the same way
+#ifdef Q_OS_MACOS
+    // Terminal runs a file that ends in ".command". The file sets the
+    // folder and the environment and starts the agent; it lives with the
+    // other files of the session and goes with them.
+    const auto quoted = [](const QString &text)
+    {
+        return "'" + QString(text).replace("'", "'\\''") + "'";
+    };
+    QString script = "#!/bin/zsh\ncd " + quoted(how.workingDirectory) + " || exit 1\n";
+    // the variables that keep an agent from billing an API are those taken out of the environment: unset here too
+    for (const QString &entry : QProcess::systemEnvironment())
+        if (!how.environment.contains(entry))
+            script += "unset " + entry.section('=', 0, 0) + "\n";
+    script += "exec " + quoted(how.program);
+    for (const QString &argument : how.arguments)
+        script += " " + quoted(argument);
+    script += "\n";
+    const QString scriptFile = m_files->filePath("start-agent.command");
+    QFile file(scriptFile);
+    const bool written = file.open(QIODevice::WriteOnly) && file.write(script.toUtf8()) >= 0;
+    file.close();
+    file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    if (written && QProcess::startDetached("/usr/bin/open", { "-a", "Terminal", scriptFile }))
+    {
+        say(tr("<p>%1 is open in a Terminal window, with TOra's tools for %2. "
+               "Keep this dock open while you use it: the tools go with it.</p>").arg(agent.name.toHtmlEscaped(), connection.description(false).toHtmlEscaped()),
+            tr("Open another"));
+        m_restart->hide();
+    }
+    else
+    {
+        stop();
+        say(tr("<p>Terminal could not be started.</p>"), again);
+    }
+#else
     QProcess window;
     QProcessEnvironment environment;
     for (const QString &entry : how.environment)
@@ -660,3 +699,4 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
             again);
     }
 }
+#endif

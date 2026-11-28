@@ -46,6 +46,10 @@ set_target_properties(tora PROPERTIES
   WIN32_EXECUTABLE ON
   BUILD_RPATH "$ORIGIN"
   INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/tora")
+if(APPLE)
+  # "$ORIGIN" means nothing to macOS; what the bundle needs macdeployqt puts into it
+  set_target_properties(tora PROPERTIES BUILD_RPATH "" INSTALL_RPATH "@executable_path/../Frameworks")
+endif()
 
 target_include_directories(tora PRIVATE
   ${PROJECT_SOURCE_DIR}
