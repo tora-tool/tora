@@ -50,6 +50,7 @@
 #include <QtCore/QStandardPaths>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
+#include <QtWidgets/QMainWindow>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QStackedWidget>
 #include <QtWidgets/QVBoxLayout>
@@ -72,7 +73,23 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     m_restart->setToolTip(tr("End Claude Code and start it again, for the connection that is current now"));
     m_restart->hide();
     top->addWidget(m_restart);
+    // A floating window is put back at the side with one click; dragging
+    // it there does not work on every desktop.
+    m_dock = new QPushButton(tr("Dock at the side"), body);
+    m_dock->setToolTip(tr("Put this window into the right side of the main window, over its whole height"));
+    m_dock->setVisible(isFloating());
+    top->addWidget(m_dock);
     layout->addLayout(top);
+    connect(this, &QDockWidget::topLevelChanged, m_dock, &QWidget::setVisible);
+    connect(m_dock, &QPushButton::clicked, this, [this]()
+    {
+        if (QMainWindow *window = qobject_cast<QMainWindow*>(parentWidget()))
+        {
+            window->addDockWidget(Qt::RightDockWidgetArea, this);
+            setFloating(false);
+            window->resizeDocks({ this }, { defaultWidth() }, Qt::Horizontal);
+        }
+    });
 
     m_pages = new QStackedWidget(body);
     QWidget *messagePage = new QWidget(m_pages);
@@ -120,6 +137,16 @@ toAssistantDock::~toAssistantDock()
 QIcon toAssistantDock::icon() const
 {
     return toIcons::icon("describe");
+}
+
+Qt::DockWidgetArea toAssistantDock::defaultArea() const
+{
+    return Qt::RightDockWidgetArea;
+}
+
+int toAssistantDock::defaultWidth() const
+{
+    return 620;
 }
 
 QString toAssistantDock::name() const

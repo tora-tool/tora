@@ -66,6 +66,17 @@ class toDocklet : public QDockWidget
                            toWFlags flags = {});
         virtual ~toDocklet() {}
 
+        /** The side of the main window the docklet is at until the user moves it */
+        virtual Qt::DockWidgetArea defaultArea() const
+        {
+            return Qt::LeftDockWidgetArea;
+        }
+        /** The width it gets when first shown; 0 to leave that to the layout */
+        virtual int defaultWidth() const
+        {
+            return 0;
+        }
+
 
         /**
          * Get the icon for this docklet

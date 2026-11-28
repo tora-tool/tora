@@ -37,6 +37,7 @@
 #ifdef TORA_HAVE_QTERMWIDGET
 
 #include <QtGui/QFontDatabase>
+#include <QtGui/QFontMetricsF>
 #include <QtGui/QPalette>
 #include <QtGui/QShortcut>
 #include <QtWidgets/QVBoxLayout>
@@ -57,7 +58,20 @@ namespace
                 layout->addWidget(m_widget);
                 setFocusProxy(m_widget);
 
-                m_widget->setTerminalFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+                // The widget puts every character into a cell of a whole
+                // number of pixels. A font whose letters are a fraction
+                // wider runs over what follows, so it is asked for with
+                // full hinting; and if bold is not as wide as regular,
+                // bold is shown by color alone.
+                QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+                font.setHintingPreference(QFont::PreferFullHinting);
+                font.setKerning(false);
+                m_widget->setTerminalFont(font);
+                QFont bold = font;
+                bold.setBold(true);
+                const QString sample(80, 'm');
+                if (qAbs(QFontMetricsF(font).horizontalAdvance(sample) - QFontMetricsF(bold).horizontalAdvance(sample)) > 0.5)
+                    m_widget->setBoldIntense(false);
                 m_widget->setScrollBarPosition(QTermWidget::ScrollBarRight);
                 m_widget->setHistorySize(10000);
                 // it would close the window it is in when its program ends

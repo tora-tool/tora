@@ -67,6 +67,9 @@ class toAssistantDock : public toDocklet
 
         QIcon icon() const override;
         QString name() const override;
+        /** At the right, over the whole height of the window, wide enough for a terminal */
+        Qt::DockWidgetArea defaultArea() const override;
+        int defaultWidth() const override;
 
     private slots:
         void start();
@@ -78,7 +81,7 @@ class toAssistantDock : public toDocklet
 
         QStackedWidget *m_pages;
         QLabel *m_message, *m_connectionLabel, *m_activity;
-        QPushButton *m_start, *m_restart;
+        QPushButton *m_start, *m_restart, *m_dock;
         QWidget *m_terminalPage;
         toTerminal *m_terminal = nullptr;
         QPointer<toAssistantSession> m_session;

@@ -433,7 +433,7 @@ void toMain::createStatusbar()
 void toMain::createDocklets()
 {
     for (const auto docklets = toDocklet::docklets(); toDocklet *let : docklets)
-    addDockWidget(Qt::LeftDockWidgetArea, let);
+        addDockWidget(let->defaultArea(), let);
 }
 
 
@@ -581,10 +581,12 @@ void toMain::viewCallback(QAction *action)
         return;
     }
 
-    addDockWidget(Qt::LeftDockWidgetArea, let);
-    restoreDockWidget(let);
+    addDockWidget(let->defaultArea(), let);
+    const bool placedBefore = restoreDockWidget(let);
     // Without a saved position for this panel nothing above shows it
     let->show();
+    if (!placedBefore && let->defaultWidth() > 0)
+        resizeDocks({ let }, { let->defaultWidth() }, Qt::Horizontal);
     moveDocklet(let, dockWidgetArea(let));
 }
 
