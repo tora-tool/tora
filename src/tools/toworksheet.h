@@ -102,6 +102,13 @@ namespace ToConfiguration
                 , ExecLogBool             // #define CONF_EXEC_LOG
                 , ToplevelDescribeBool    // #define CONF_TOPLEVEL_DESCRIBE
                 , AutoLoad                // #define CONF_AUTO_LOAD (Default file)
+                , KeyboardSchemeInt       // a value of KeyboardScheme
+            };
+            /** Which keys run, explain and describe in the worksheet */
+            enum KeyboardScheme
+            {
+                ToadKeys,   // F9 statement, F5 script, Ctrl+E explain plan
+                ClassicKeys // TOra's: Ctrl+Return statement, F8 all, F9 step, F5 again, F6 explain plan
             };
             QVariant defaultValue(int option) const;
     };

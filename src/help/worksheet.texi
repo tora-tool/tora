@@ -19,24 +19,24 @@ There is a toolbar and a tool menu available for the worksheet. They both contai
 
 @item @strong{Execute Current Statement}
     This executes the statement you current are within or after. When executed the statement executed will be
-    highlighted in the editor. The keyboard shortcut is @strong{CTRL-Return} and @strong{F9}.
+    highlighted in the editor. The keyboard shortcut is @strong{F9} and @strong{CTRL-Return}. (With the keys of TOra chosen in the preferences, see below: @strong{CTRL-Return} only.)
 @item @strong{Step through statements}
     By pressing this button you can execute all statements entered (and separated by semicolon).
-    The keyboard shortcut is @strong{F9}.
+    The keyboard shortcut is @strong{SHIFT+F9} (keys of TOra: @strong{F9}).
 @item @strong{Execute All Statements}
     Execute all the statements in the editor. You get no result from the execution, the statement is simply executed.
     You can investigate the success of the commands in the @strong{Logging} pane of the result. The keyboard
-    shortcut is @strong{F8}.
+    shortcut is @strong{F5} or @strong{F8} (keys of TOra: @strong{F8}).
 @item @strong{Execute Newline Separated}
     Execute a statement that is separated by two newlines (one empty line) instead of the normal ';' character.
     Could be useful for people who are familiar with some other Oracle tools. The keyboard shortcut is @strong{SHIFT+F9}.
     Only available in the menu, not in the toolbar.
 @item @strong{Reexecute last statement}
-    This will re-execute the last executed statement. The keyboard shortcut is @strong{F5}.
+    This will re-execute the last executed statement. The keyboard shortcut is @strong{SHIFT+F5} (keys of TOra: @strong{F5}).
 @item @strong{Describe under cursor}
     Describe the table currently under the cursor. The keyboard shortcut is @strong{F4}.
 @item @strong{Explain plan of current statement}
-    Displays explain plan of current statement.
+    Displays explain plan of current statement. The keyboard shortcut is @strong{CTRL+E} or @strong{F6} (keys of TOra: @strong{F6}). Which keys are used, those of Toad or those of TOra, is chosen under @strong{Keys} in the worksheet preferences; it applies to worksheets opened afterwards.
 @item @strong{Stop execution}
     Abort execution of the currently running query. This will not work in Windows where the query will keep running in the background until the first row of the query is returned and consume server resources before it is aborted. When you execute a new statement the current execution will be aborted. 	
 @item @strong{Clear execution log}

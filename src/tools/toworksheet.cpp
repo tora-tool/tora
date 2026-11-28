@@ -120,6 +120,8 @@ namespace ToConfiguration
                 return QVariant((bool)true);
             case AutoLoad:
                 return QVariant(QString(""));
+            case KeyboardSchemeInt:
+                return QVariant((int)ToadKeys);
             default:
                 Q_ASSERT_X( false, qPrintable(__QHERE__), qPrintable(QString("Context Worksheet un-registered enum value: %1").arg(option)));
                 return QVariant();
@@ -240,30 +242,44 @@ void toWorksheet::createActions()
 {
     parseAct = new QAction(tr("Check syntax of buffer"), this);
     parseAct->setShortcut(Qt::CTRL | Qt::Key_F9);
+    // The keys of Toad, or those TOra always had. Describe (F4), check
+    // syntax (Ctrl+F9) and Ctrl+Return for the current statement are the
+    // same in both.
+    const bool toadKeys = toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::KeyboardSchemeInt).toInt()
+                          == ToConfiguration::Worksheet::ToadKeys;
     connect(parseAct, &QAction::triggered, this, &toWorksheet::slotParse);
 
     executeAct = new QAction(toIcons::icon("execute"),
                              tr("Execute current statement"),
                              this);
-    executeAct->setShortcut(Qt::CTRL | Qt::Key_Return);
+    if (toadKeys)
+        executeAct->setShortcuts({ QKeySequence(Qt::Key_F9), QKeySequence(Qt::CTRL | Qt::Key_Return) });
+    else
+        executeAct->setShortcut(Qt::CTRL | Qt::Key_Return);
     connect(executeAct, &QAction::triggered, this, &toWorksheet::slotExecute);
 
     executeStepAct = new QAction(toIcons::icon("executestep"),
                                  tr("Step through statements"),
                                  this);
-    executeStepAct->setShortcut(Qt::Key_F9);
+    executeStepAct->setShortcut(toadKeys ? QKeySequence(Qt::SHIFT | Qt::Key_F9) : QKeySequence(Qt::Key_F9));
     connect(executeStepAct, &QAction::triggered, this, &toWorksheet::slotExecuteStep);
 
     executeAllAct = new QAction(toIcons::icon("executeall"),
                                 tr("Execute all statements"),
                                 this);
-    executeAllAct->setShortcut(Qt::Key_F8);
+    if (toadKeys)
+        executeAllAct->setShortcuts({ QKeySequence(Qt::Key_F5), QKeySequence(Qt::Key_F8) });
+    else
+        executeAllAct->setShortcut(Qt::Key_F8);
     connect(executeAllAct, &QAction::triggered, this, &toWorksheet::slotExecuteAll);
 
     refreshAct = new QAction(toIcons::icon("refresh"),
                              tr("Reexecute Last Statement"),
                              this);
-    refreshAct->setShortcut(QKeySequence::Refresh); //NOTE: on Win and MacOSX Refresh is bound to "F5"
+    if (toadKeys)
+        refreshAct->setShortcut(Qt::SHIFT | Qt::Key_F5);
+    else
+        refreshAct->setShortcut(QKeySequence::Refresh); // F5
     connect(refreshAct, &QAction::triggered, this, &toWorksheet::slotRefreshSetup);
 
     describeAct = new QAction(toIcons::icon("describe"),
@@ -281,7 +297,10 @@ void toWorksheet::createActions()
     explainAct = new QAction(toIcons::icon("explainplan"),
                              tr("Explain plan of current statement"),
                              this);
-    explainAct->setShortcut(Qt::Key_F6);
+    if (toadKeys)
+        explainAct->setShortcuts({ QKeySequence(Qt::CTRL | Qt::Key_E), QKeySequence(Qt::Key_F6) });
+    else
+        explainAct->setShortcut(Qt::Key_F6);
     connect(explainAct, &QAction::triggered, this, &toWorksheet::slotExplainPlan);
 
     stopAct = new QAction(toIcons::icon("stop"),
