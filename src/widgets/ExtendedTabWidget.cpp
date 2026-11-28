@@ -47,6 +47,8 @@ void ExtendedTabWidget::addPage(QWidget *page, const QIcon &icon, const QString 
 void ExtendedTabWidget::removePage(int index)
 {
     QWidget *widget = stackWidget->widget(index);
+    if (!widget)
+        return;
     stackWidget->removeWidget(widget);
    
     QPushButton* button = (QPushButton*)buttonGroup->button(index);

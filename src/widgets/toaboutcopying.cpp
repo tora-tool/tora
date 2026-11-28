@@ -86,7 +86,13 @@ toAboutCopying::toAboutCopying(QWidget* parent, const char* name)
             QString LicenseText = opened ? QString::fromUtf8(f.readAll()) : QString();
             textGraphViz->setPlainText(LicenseText);
         } else {
-            tabWidget->removePage(6); // No page after this one
+            // Find the page instead of counting: the list of licenses changes
+            for (int i = 0; i < tabWidget->count(); ++i)
+                if (tabWidget->widget(i) == textGraphViz->parentWidget())
+                {
+                    tabWidget->removePage(i);
+                    break;
+                }
         }
     }
 }
