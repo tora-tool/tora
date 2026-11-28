@@ -136,9 +136,10 @@ Known gaps:
   and the Windows and macOS builds are not carried over to the new build
   system. The old files for them are still in the tree and do not work as
   they are.
-- Qt signal connections are still written as strings in most places. A
-  connection to a signal that Qt 6 removed fails only at run time, with
-  "QObject::connect: No such signal" on the console.
+- Code that is not built yet (the schema extraction and comparison tool,
+  the extended MySQL screens, some menus of the old browser) still has
+  Qt 5 era signal connections and will need the same work as the rest when
+  it is brought back.
 - The bundled `dtl` and a few Boost headers are still used.
 - Three deprecation warnings remain (`QSqlField::typeID` in the MySQL and
   PostgreSQL providers).
