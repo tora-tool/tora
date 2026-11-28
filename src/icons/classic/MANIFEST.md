@@ -8,35 +8,38 @@ files that were in `src/icons/` until commit 932b7499; get one with
 They are the same files as in upstream TOra (tora-tool/tora, `src/icons/`).
 An SVG has the name the original had, which is also the name TOra loads it by.
 
-| SVG | Replaces | Batch | Notes |
-|---|---|---|---|
-| `changeconnect.svg` | `changeconnect.xpm` | 1 | Original is 16x14, drawn one pixel down. |
-| `clock.svg` | `clock.xpm` | 1 |  |
-| `commit.svg` | `commit.xpm` | 1 | Same bucket as rollback and tooutput. |
-| `connect.svg` | `connect.xpm` | 1 | Original is 16x14, drawn one pixel down. Same plug as changeconnect. |
-| `copy.svg` | `copy.xpm` | 1 |  |
-| `cut.svg` | `cut.xpm` | 1 |  |
-| `describe.svg` | `describe.xpm` | 1 |  |
-| `disconnect.svg` | `disconnect.xpm` | 1 |  |
-| `down.svg` | `down.xpm` | 1 |  |
-| `eraselog.svg` | `eraselog.xpm` | 1 |  |
-| `execute.svg` | `execute.xpm` | 1 |  |
-| `executeall.svg` | `executeall.xpm` | 1 |  |
-| `executestep.svg` | `executestep.xpm` | 1 |  |
-| `explainplan.svg` | `explainplan.xpm` | 1 |  |
-| `fileopen.svg` | `fileopen.xpm` | 1 | Original is 16x13, drawn one pixel down. The yellow and white checker of the folder is filled with the color it averages to. |
-| `filesave.svg` | `filesave.xpm` | 1 | Original is 14x14, drawn one pixel in from the edges. |
-| `insertsaved.svg` | `insertsaved.xpm` | 1 |  |
-| `lockconnection.svg` | `lockconnection.xpm` | 1 | Original is 32x32; the SVG keeps its 32 unit grid. |
-| `paste.svg` | `paste.xpm` | 1 | The two-olive checker of the clipboard is filled with the color it averages to. |
-| `recall.svg` | `recall.xpm` | 1 |  |
-| `redo.svg` | `redo.xpm` | 1 |  |
-| `refresh.svg` | `refresh.xpm` | 1 | Original is 16x14, drawn one pixel down. |
-| `rollback.svg` | `rollback.xpm` | 1 |  |
-| `savelast.svg` | `previous.xpm (shared)` | 1 | No original of its own: the action used previous.xpm. Floppy of filesave.xpm with the triangle of previous.xpm. |
-| `search.svg` | `search.xpm` | 1 |  |
-| `sqlid.svg` | `describe.xpm (shared)` | 1 | No original of its own: the action used describe.xpm. Card with "ID" and the lens of describe.xpm, so it differs from describe. |
-| `stop.svg` | `stop.xpm` | 1 |  |
-| `tooutput.svg` | `tooutput.xpm` | 1 |  |
-| `undo.svg` | `undo.xpm` | 1 |  |
-| `up.svg` | `up.xpm` | 1 |  |
+At 16 pixels TOra draws the original bitmap itself, kept unchanged in `16/`;
+"the SVG" in that column means there is no 16 pixel original to draw.
+
+| SVG | Replaces | At 16 pixels | Batch | Notes |
+|---|---|---|---|---|
+| `changeconnect.svg` | `changeconnect.xpm` | `16/changeconnect.xpm` | 1 | Original is 16x14, drawn one pixel down. |
+| `clock.svg` | `clock.xpm` | `16/clock.xpm` | 1 |  |
+| `commit.svg` | `commit.xpm` | `16/commit.xpm` | 1 | Same bucket as rollback and tooutput. |
+| `connect.svg` | `connect.xpm` | `16/connect.xpm` | 1 | Original is 16x14, drawn one pixel down. Same plug as changeconnect. |
+| `copy.svg` | `copy.xpm` | `16/copy.xpm` | 1 |  |
+| `cut.svg` | `cut.xpm` | `16/cut.xpm` | 1 |  |
+| `describe.svg` | `describe.xpm` | `16/describe.xpm` | 1 |  |
+| `disconnect.svg` | `disconnect.xpm` | `16/disconnect.xpm` | 1 |  |
+| `down.svg` | `down.xpm` | `16/down.xpm` | 1 |  |
+| `eraselog.svg` | `eraselog.xpm` | `16/eraselog.xpm` | 1 |  |
+| `execute.svg` | `execute.xpm` | `16/execute.xpm` | 1 |  |
+| `executeall.svg` | `executeall.xpm` | `16/executeall.xpm` | 1 |  |
+| `executestep.svg` | `executestep.xpm` | `16/executestep.xpm` | 1 |  |
+| `explainplan.svg` | `explainplan.xpm` | `16/explainplan.xpm` | 1 |  |
+| `fileopen.svg` | `fileopen.xpm` | `16/fileopen.xpm` | 1 | Original is 16x13, drawn one pixel down. The yellow and white checker of the folder is filled with the color it averages to. |
+| `filesave.svg` | `filesave.xpm` | `16/filesave.xpm` | 1 | Original is 14x14, drawn one pixel in from the edges. |
+| `insertsaved.svg` | `insertsaved.xpm` | `16/insertsaved.xpm` | 1 |  |
+| `lockconnection.svg` | `lockconnection.xpm` | the SVG | 1 | Original is 32x32; the SVG keeps its 32 unit grid. |
+| `paste.svg` | `paste.xpm` | `16/paste.xpm` | 1 | The two-olive checker of the clipboard is filled with the color it averages to. |
+| `recall.svg` | `recall.xpm` | `16/recall.xpm` | 1 |  |
+| `redo.svg` | `redo.xpm` | `16/redo.xpm` | 1 |  |
+| `refresh.svg` | `refresh.xpm` | `16/refresh.xpm` | 1 | Original is 16x14, drawn one pixel down. |
+| `rollback.svg` | `rollback.xpm` | `16/rollback.xpm` | 1 |  |
+| `savelast.svg` | `previous.xpm (shared)` | the SVG | 1 | No original of its own: the action used previous.xpm. Floppy of filesave.xpm with the triangle of previous.xpm. |
+| `search.svg` | `search.xpm` | `16/search.xpm` | 1 |  |
+| `sqlid.svg` | `describe.xpm (shared)` | the SVG | 1 | No original of its own: the action used describe.xpm. Card with "ID" and the lens of describe.xpm, so it differs from describe. |
+| `stop.svg` | `stop.xpm` | `16/stop.xpm` | 1 |  |
+| `tooutput.svg` | `tooutput.xpm` | `16/tooutput.xpm` | 1 |  |
+| `undo.svg` | `undo.xpm` | `16/undo.xpm` | 1 |  |
+| `up.svg` | `up.xpm` | `16/up.xpm` | 1 |  |

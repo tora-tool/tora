@@ -5,8 +5,16 @@ vectors. They keep the shapes, colors and meaning of the bitmaps; only the
 edges are new, so they stay sharp at any size. `MANIFEST.md` lists which
 original each one replaces.
 
+The original bitmaps are kept, unchanged, in `16/`. At 16 pixels TOra draws
+the bitmap, whose pixels were placed by hand, and at every other size the
+SVG; on a display with a device pixel ratio of 2, a 16 pixel icon is 32
+device pixels and so drawn from the SVG. An original smaller than 16 by 16 is
+centered, as a toolbar button centered it. An icon with no 16 pixel original
+(`lockconnection` was drawn at 32, `sqlid` and `savelast` are new) is drawn
+from the SVG at every size.
+
 The icons are loaded by name through `toIcons::icon()`
-(`src/core/toicons.h`), from `:/icons/<name>.svg`. A name is listed in either
+(`src/core/toicons.h`), from `:/icons/<name>.svg` and `:/icons/16/<name>.xpm`. A name is listed in either
 `icons.qrc` here or `../lucide/icons.qrc`, never both, so while the set is
 being redrawn an icon comes from this directory once it exists here and from
 the Lucide set until then.
@@ -23,6 +31,6 @@ How they are drawn:
 - Colors are fixed; unlike the Lucide set, nothing is drawn in
   `currentColor`, just as the bitmaps did not follow the color scheme.
 
-`contact-sheet-<batch>.png` shows each original next to its SVG at 16, 24, 32
-and 48 pixels; the SVGs there are rendered by Qt's SVG image plugin, the one
-TOra uses.
+`contact-sheet-<batch>.png` shows each original next to the icon as TOra
+draws it, at 16, 24, 32 and 48 pixels. The tools that make the sheets and
+help trace the originals are in `utils/icons/classic`.

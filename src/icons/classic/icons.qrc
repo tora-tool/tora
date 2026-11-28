@@ -31,5 +31,32 @@
         <file>tooutput.svg</file>
         <file>undo.svg</file>
         <file>up.svg</file>
+        <file>16/changeconnect.xpm</file>
+        <file>16/clock.xpm</file>
+        <file>16/commit.xpm</file>
+        <file>16/connect.xpm</file>
+        <file>16/copy.xpm</file>
+        <file>16/cut.xpm</file>
+        <file>16/describe.xpm</file>
+        <file>16/disconnect.xpm</file>
+        <file>16/down.xpm</file>
+        <file>16/eraselog.xpm</file>
+        <file>16/execute.xpm</file>
+        <file>16/executeall.xpm</file>
+        <file>16/executestep.xpm</file>
+        <file>16/explainplan.xpm</file>
+        <file>16/fileopen.xpm</file>
+        <file>16/filesave.xpm</file>
+        <file>16/insertsaved.xpm</file>
+        <file>16/paste.xpm</file>
+        <file>16/recall.xpm</file>
+        <file>16/redo.xpm</file>
+        <file>16/refresh.xpm</file>
+        <file>16/rollback.xpm</file>
+        <file>16/search.xpm</file>
+        <file>16/stop.xpm</file>
+        <file>16/tooutput.xpm</file>
+        <file>16/undo.xpm</file>
+        <file>16/up.xpm</file>
     </qresource>
 </RCC>
