@@ -40,7 +40,6 @@
 #include "core/tocache.h"
 #include "core/toqvalue.h"
 #include "core/toraversion.h"
-#include "widgets/toabout.h"
 #include "core/toconf.h"
 #include "main/tomain.h"
 #include "core/utils.h"
@@ -329,14 +328,25 @@ int main(int argc, char **argv)
             TLOG(1, toDecorator, __HERE__) << "	Ignored exception." << std::endl;
         }
 
-        // Show the About dialog on the first start of a release. The full version
-        // string changes with every commit, so compare only its release part.
+        // On the first start of a release a short notice is shown: the
+        // program and its version, whose it is, that it is free software
+        // without warranty, and where the rest is. The names of everybody
+        // who wrote TOra and the license are under Help, About. The full
+        // version string changes with every commit, so only its release
+        // part is compared.
         const QString release = QString::fromLatin1(TORAVERSION).section('-', 0, 0);
         if (toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastVersion).toString().section('-', 0, 0) != release)
         {
-            toAbout about(NULL, "About TOra", true, 4);
-            if (!about.exec())
-                exit (2);
+            QMessageBox notice(QMessageBox::NoIcon, QString::fromLatin1("TOra"),
+                               QString::fromLatin1("<h3>TOra %1</h3><p>%2</p><p>%3</p><p>%4</p>")
+                               .arg(QString::fromLatin1(TORAVERSION),
+                                    qApp->translate("main", "Copyright the TOra authors."),
+                                    qApp->translate("main", "TOra is free software under the GNU General Public License, version 2, with no warranty."),
+                                    qApp->translate("main", "See Help > About for the authors and the license.")),
+                               QMessageBox::Ok);
+            notice.setTextFormat(Qt::RichText);
+            notice.setIconPixmap(QPixmap(QString::fromLatin1(":/icons/tora.xpm")));
+            notice.exec();
             toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::LastVersion, QString(TORAVERSION));
         }
 
