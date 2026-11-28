@@ -15,7 +15,7 @@ with current tools and no compatibility layers.
 The version is 4.0.0-alpha.1: moving to Qt 6 with a new parser is a break
 from the 3.x line, which stays the old one. It builds on Fedora 45 and
 Fedora 46 and runs against Oracle 26ai.
-Only Linux has been built, and only the Oracle provider has been run.
+It also builds on Windows. Only the Oracle provider has been run, and only on Linux.
 
 **No binaries are published.** TOra is licensed under GPL version 2 only,
 and some of what it links is not compatible with that; see
@@ -112,6 +112,14 @@ To install under your home directory:
 cmake --install build --prefix ~/.local/tora
 ```
 
+## Building on Windows
+
+`.github/workflows/build.yml` is the reference: it builds with Visual Studio
+2022, Qt from the Qt installer, the ANTLR runtime and Boost from vcpkg,
+QScintilla from its source and the SDK of an Oracle Instant Client, runs the
+tests, and packages the program with the Qt libraries it needs. The same
+workflow builds and tests on Fedora.
+
 ## Known issues
 
 Checked so far by tests and by rendering off screen, not yet confirmed in
@@ -132,10 +140,12 @@ Known gaps:
 - The indenter handles queries and DML. It leaves PL/SQL and DDL alone.
 - The Oracle highlighter colors a one-letter alias `a` as a keyword.
 - The MySQL and PostgreSQL providers are compiled but untested.
+- Windows: built and tested by the workflow, and the packaged program
+  starts; nobody has worked with it yet. It needs an Oracle Instant Client
+  on the PATH.
 - The Teradata and DB2 providers, translations, packaging (RPM, DEB, CPack)
-  and the Windows and macOS builds are not carried over to the new build
-  system. The old files for them are still in the tree and do not work as
-  they are.
+  and the macOS build are not carried over to the new build system. The old
+  files for them are still in the tree and do not work as they are.
 - The schema extraction, comparison and search tool is back in the build
   but has not been run against a database since the port. Its report mode
   is not built.
@@ -156,7 +166,8 @@ Planned, none of it started:
   [MCP](https://modelcontextprotocol.io) servers. It is off by default,
   works on schema metadata unless you choose to give it rows, and puts the
   SQL it writes into the editor instead of running it.
-- **Windows and macOS builds.**
+- **A Windows release and a macOS build.** Windows already builds, see
+  below.
 - **Packaging**: RPM and DEB, once the license question is settled.
 
 Before those: the remaining items under Known issues, and continuous
