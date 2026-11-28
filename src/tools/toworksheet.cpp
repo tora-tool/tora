@@ -1148,30 +1148,27 @@ void toWorksheet::assistantRan()
     }
 }
 
-QStringList toWorksheet::assistantStatements(const QString &script)
+void toWorksheet::runForAssistant(const QString &sql, toSyntaxAnalyzer::statementClassEnum type,
+                                  std::function<void(bool, const QString &)> done)
 {
-    QStringList result;
-    toSyntaxAnalyzer *analyzer = Editor->analyzer();
-    for (toSyntaxAnalyzer::statement statement : analyzer->getStatements(script))
+    // The statement is made here from the text itself. The editor's
+    // analyzer is not asked: it reads statements out of the editor by their
+    // lines, which would run whatever stands there.
+    toSyntaxAnalyzer::statement statement;
+    statement.sql = sql;
+    statement.firstWord = sql.trimmed().section(QRegularExpression("\\s"), 0, 0).toUpper();
+    statement.statementType = type;
+    statement.posFrom = statement.posTo = 0;
+    if (sql.trimmed().isEmpty())
     {
-        analyzer->sanitizeStatement(statement);
-        if (!statement.sql.trimmed().isEmpty())
-            result << statement.sql;
-    }
-    return result;
-}
-
-void toWorksheet::runForAssistant(const QString &sql, std::function<void(bool, const QString &)> done)
-{
-    if (Editor->analyzer()->getStatements(sql).isEmpty())
-    {
-        done(true, tr("TOra does not take this for a statement"));
+        done(true, tr("there is no statement"));
         return;
     }
     m_assistantDone = std::move(done);
     try
     {
-        query(sql, Normal);
+        // DontSelectQueryEnum: the selection in the editor stays as it is
+        query(statement, Normal, DontSelectQueryEnum);
     }
     catch (...)
     {

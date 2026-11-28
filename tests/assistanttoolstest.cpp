@@ -145,9 +145,9 @@ class Fake : public toAssistantContext
             compiledUnits << unit.type + " " + (unit.owner.isEmpty() ? unit.name : unit.owner + "." + unit.name);
             done(compileAnswers.isEmpty() ? Compiled() : compileAnswers.takeFirst());
         }
-        void runScript(const QString &script, const QString &reason, std::function<void(const Script &)> done) override
+        void runScript(const QStringList &statements, const QString &reason, std::function<void(const Script &)> done) override
         {
-            scripts << reason + "|" + script;
+            scripts << reason + "|" + statements.join("\n====\n");
             done(scriptAnswer);
         }
         int connectionType = Development, tabsOpened = 0;
@@ -232,7 +232,8 @@ int main(int argc, char **argv)
     const QStringList takeSql { "run_query", "execute_statement", "compile_object", "run_script", "write_editor", "open_tab" };
     for (const toAssistantTool &tool : toAssistantTools::all())
     {
-        check(takeSql.contains(tool.name) == tool.inputSchema.value("properties").toObject().contains("sql"),
+        check(takeSql.contains(tool.name) == (tool.inputSchema.value("properties").toObject().contains("sql")
+                                              || tool.inputSchema.value("properties").toObject().contains("script")),
               tool.name + ": takes SQL of the agent's only if it is one of the tools known to");
         check(tool.description.contains("WHEN:") && tool.description.contains("NEXT:"), tool.name + " says when to use it and what comes next");
     }
@@ -586,22 +587,63 @@ int main(int argc, char **argv)
         fake.connectionType = toAssistantContext::Production;
         check(call("get_context", {}, fake).value("ceiling").toString().contains("every change"), "get_context on production names the ceiling");
 
-        // run_script
+        // run_script: the splitter
+        const QString package = "create or replace package p as\n  procedure a;\n  x constant varchar2(10) := 'a;b';\nend p;\n/\n"
+                                "create or replace package body p as\n  procedure a is\n  begin\n    if 1 = 1 then\n      null;\n    end if;\n  end;\nend p;\n/\n";
+        QStringList cutUp = splitScript(package);
+        check(cutUp.size() == 2 && cutUp[0].startsWith("create or replace package p") && cutUp[0].endsWith("end p;")
+              && cutUp[1].startsWith("create or replace package body p") && cutUp[1].endsWith("end p;") && cutUp[1].contains("end if;"),
+              QString("a package and its body are two statements, whole: %1 pieces").arg(cutUp.size()));
+        const QString nested = "declare\n  n number := 0;\nbegin\n  for i in 1 .. 3 loop\n    begin\n      if i > 1 then\n        n := n + i;\n      end if;\n"
+                               "    exception when others then null;\n    end;\n  end loop;\n  dbms_output.put_line(n);\nend;\n/";
+        cutUp = splitScript(nested);
+        check(cutUp.size() == 1 && cutUp[0].startsWith("declare") && cutUp[0].endsWith("end;") && cutUp[0].count(';') == 8,
+              QString("a block with nested BEGIN, IF and END IF is one statement: %1 pieces").arg(cutUp.size()));
+        const QString trigger = "create or replace trigger emp_biu\nbefore insert or update on emp\nfor each row\nbegin\n"
+                                "  :new.ename := upper(:new.ename);\n  if :old.sal > :new.sal then\n    raise_application_error(-20001, 'no; never');\n  end if;\nend;\n/\n"
+                                "select count(*) from emp;";
+        cutUp = splitScript(trigger);
+        check(cutUp.size() == 2 && cutUp[0].contains(":new.ename := upper(:new.ename);") && cutUp[0].endsWith("end;") && cutUp[1] == "select count(*) from emp",
+              QString("a trigger with :new and :old is one statement, the query after it another: %1 pieces").arg(cutUp.size()));
+        cutUp = splitScript("-- set up\ninsert into t values (1, 'a;b', q'[it's; here]');\nupdate t set a = 2 /* not; yet */ where b = \"odd;name\";\n\n"
+                            "begin\n  null;\nend;\n/\ndelete from t\n/\nselect 1 from dual; select 2 from dual\n-- the end\n");
+        check(cutUp.size() == 6 && cutUp[0].endsWith("q'[it's; here]')") && cutUp[1].startsWith("update t") && cutUp[1].endsWith("\"odd;name\"")
+              && cutUp[2] == "begin\n  null;\nend;" && cutUp[3] == "delete from t" && cutUp[4] == "select 1 from dual" && cutUp[5].startsWith("select 2 from dual"),
+              QString("statements end at their semicolon or a slash line; a semicolon in a text, a comment or a quoted name ends nothing: %1 pieces: %2")
+              .arg(cutUp.size()).arg(cutUp.join(" | ")));
+        check(splitScript("").isEmpty() && splitScript("-- nothing\n/* at all */\n").isEmpty() && splitScript("select 10/2 from dual").size() == 1,
+              "nothing, comments alone, and a slash that divides");
+
+        // run_script: only what is passed, never the editor; no DDL
+        fake.whole = "drop table everything";
         toAssistantContext::ScriptStatement first, second;
         first.sql = "insert into t values (1)";
         first.ok = true;
-        first.message = "1 row processed";
+        first.message = "1 row(s) processed";
         second.sql = "begin dbms_output.put_line('hi'); end;";
         second.ok = true;
+        second.output = "hi\n";
         fake.scriptAnswer.statements << first << second;
-        fake.scriptAnswer.output = "hi\n";
-        result = call("run_script", { { "sql", "insert into t values (1);\nbegin dbms_output.put_line('hi'); end;\n/" }, { "reason", "try it" } }, fake);
-        check(fake.scripts.size() == 1 && fake.scripts[0].startsWith("try it|insert") && result.value("all_ok").toBool()
-              && result.value("statements").toArray().size() == 2 && result.value("dbms_output").toString() == "hi\n"
-              && result.value("note").toString().contains("Nothing was committed"), "run_script: status of each statement and the output");
+        result = call("run_script", { { "script", "insert into t values (1);\nbegin dbms_output.put_line('hi'); end;\n/" }, { "reason", "try it" } }, fake);
+        check(fake.scripts.size() == 1 && fake.scripts[0] == "try it|insert into t values (1)\n====\nbegin dbms_output.put_line('hi'); end;"
+              && result.value("all_ok").toBool() && result.value("statements").toArray().size() == 2
+              && result.value("statements").toArray().at(1).toObject().value("dbms_output").toString() == "hi\n"
+              && !result.value("statements").toArray().at(0).toObject().contains("dbms_output")
+              && result.value("note").toString().contains("Nothing was committed"), "run_script: each statement as passed, its status and its own output");
+        call("run_script", { { "sql", "delete from t;" }, { "reason", "the other name" } }, fake);
+        check(fake.scripts.size() == 2 && fake.scripts[1] == "the other name|delete from t", "the script is taken under the name sql too");
+        const qsizetype ranBefore = fake.scripts.size();
+        check(call("run_script", { { "reason", "x" } }, fake).value("error").toString().contains("no script given") && fake.scripts.size() == ranBefore,
+              "without a script nothing is run: the editor's text is not taken in its place");
+        for (const char *refused : { "create or replace package p as end;\n/", "insert into t values (1);\ncreate table x (a number);",
+                                     "drop table t;", "update t set a = 1;\ncommit;", "truncate table t", "create or replace view v as select 1 x from dual;" })
+            check(call("run_script", { { "script", refused }, { "reason", "x" } }, fake).contains("error"), QString("run_script refuses: %1").arg(QString(refused).simplified()));
+        check(fake.scripts.size() == ranBefore, "and none of those reached the database");
+        check(!call("run_script", { { "script", "alter session set nls_date_format = 'YYYY-MM-DD';\nselect sysdate from dual;" }, { "reason", "x" } }, fake).contains("error"),
+              "ALTER SESSION is no DDL and may be in a script");
         fake.scriptAnswer = toAssistantContext::Script();
-        fake.scriptAnswer.refused = "the script has a COMMIT";
-        check(call("run_script", { { "sql", "commit;" }, { "reason", "x" } }, fake).value("error").toString().contains("COMMIT"), "a refused script says why");
+        fake.scriptAnswer.refused = "there is no worksheet";
+        check(call("run_script", { { "script", "delete from t;" }, { "reason", "x" } }, fake).value("error").toString().contains("no worksheet"), "a refusal of TOra's says why");
     }
 
     // With a local index the catalog tools read from it and ask the database nothing

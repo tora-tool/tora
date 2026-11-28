@@ -135,7 +135,7 @@ void toAssistantSession::next()
         next();
         return;
     }
-    if (job.loan && job.sql == QLatin1String(OutputSql))
+    if (job.scriptEnd)
         m_stopScriptAt.reset();
     const auto failed = [this, job](const QString &why)
     {
@@ -406,7 +406,17 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
     proposeSql(sql, reason);
     emit activity(tr("Statement running in your worksheet ..."));
     const QPointer<toAssistantSession> self(this);
-    sheet->runForAssistant(sql, [self, done](bool error, const QString &message)
+    // what kind of statement it is, in the worksheet's terms; and without the
+    // semicolon that ends a statement but is no part of it
+    QString statement = sql.trimmed();
+    toAssistantContext::Unit unit;
+    const bool code = kind == toAssistantTools::Block || (toAssistantTools::compileTarget(statement, unit) && unit.type != "VIEW");
+    if (!code)
+        while (statement.endsWith(';'))
+            statement.chop(1);
+    const toSyntaxAnalyzer::statementClassEnum type = kind == toAssistantTools::Change ? toSyntaxAnalyzer::DML
+            : kind == toAssistantTools::Block ? toSyntaxAnalyzer::PLSQL : toSyntaxAnalyzer::DDL;
+    sheet->runForAssistant(statement, type, [self, done](bool error, const QString &message)
     {
         Outcome ran;
         ran.ran = !error;
@@ -768,7 +778,7 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
 
 // ---- scripts
 
-void toAssistantSession::runScript(const QString &script, const QString &reason, std::function<void(const Script &)> done)
+void toAssistantSession::runScript(const QStringList &statements, const QString &reason, std::function<void(const Script &)> done)
 {
     Script outcome;
     toWorksheet *sheet = worksheet();
@@ -778,10 +788,9 @@ void toAssistantSession::runScript(const QString &script, const QString &reason,
         done(outcome);
         return;
     }
-    const QStringList statements = sheet->assistantStatements(script);
     if (statements.isEmpty())
     {
-        outcome.refused = "TOra finds no statement in this script";
+        outcome.refused = "there is no statement to run";
         done(outcome);
         return;
     }
@@ -854,13 +863,17 @@ void toAssistantSession::runScript(const QString &script, const QString &reason,
     auto failed = std::make_shared<bool>(false);
     const QPointer<toWorksheet> shown(sheet);
 
+    // Output is switched on in that same session, without a limit of size,
+    // and read after each statement, so that each has its own lines.
     Job enable;
     enable.loan = loan;
-    enable.sql = "begin dbms_output.enable(1000000); end;";
+    enable.sql = "begin dbms_output.enable(null); end;";
     enable.done = [](const Rows &) {};
     m_jobs << enable;
-    for (const QString &statement : statements)
+    for (qsizetype i = 0; i < statements.size(); ++i)
     {
+        const QString statement = statements[i];
+        const bool last = i + 1 == statements.size();
         Job each;
         each.loan = loan;
         each.sql = statement;
@@ -869,28 +882,35 @@ void toAssistantSession::runScript(const QString &script, const QString &reason,
             ScriptStatement ran;
             ran.sql = statement;
             ran.ok = rows.ok;
-            ran.message = !rows.ok ? rows.error : rows.processed >= 0 ? QString("%1 row(s) processed").arg(rows.processed) : QString("done");
+            ran.message = !rows.ok ? rows.error : rows.processed > 0 ? QString("%1 row(s) processed").arg(rows.processed) : QString("done");
             result->statements << ran;
             if (!rows.ok)
                 *failed = true;
         };
-        m_jobs << each;
+        Job output;
+        output.loan = loan;
+        output.sql = OutputSql;
+        output.scriptEnd = last;
+        output.done = [this, result, shown, done, last, failed](const Rows &rows)
+        {
+            // of the statement that has just run; none if it was passed over after a failure
+            if (!result->statements.isEmpty() && result->statements.last().output.isEmpty() && result->statements.last().outputError.isEmpty())
+            {
+                if (rows.ok)
+                    result->statements.last().output = rows.rows.value(0).value(0);
+                else
+                    result->statements.last().outputError = rows.error;
+            }
+            if (!last)
+                return;
+            if (shown)
+                shown->assistantRan();
+            emit activity(*failed ? tr("The script stopped at a statement that failed; nothing was committed for you.")
+                          : tr("The script ran; nothing was committed for you."));
+            done(*result);
+        };
+        m_jobs << each << output;
     }
-    Job output;
-    output.loan = loan;
-    output.sql = OutputSql;
-    output.done = [this, result, shown, done](const Rows &rows)
-    {
-        if (rows.ok)
-            result->output = rows.rows.value(0).value(0);
-        else
-            result->outputError = rows.error;
-        if (shown)
-            shown->assistantRan();
-        emit activity(tr("The script ran; nothing was committed for you."));
-        done(*result);
-    };
-    m_jobs << output;
     // the first failure empties the queue of the statements that follow it
     m_stopScriptAt = failed;
     emit activity(tr("Script running in your worksheet's session ..."));

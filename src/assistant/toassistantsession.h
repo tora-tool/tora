@@ -108,7 +108,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         bool writeEditor(const QString &text, WriteMode mode) override;
         QString saveEditor(const QString &path, QString &saved) override;
         void compile(const QString &sql, const Unit &unit, std::function<void(const Compiled &)> done) override;
-        void runScript(const QString &script, const QString &reason, std::function<void(const Script &)> done) override;
+        void runScript(const QStringList &statements, const QString &reason, std::function<void(const Script &)> done) override;
 
         /** Put back the source the object last compiled had before; the user is asked.
          * @return what was done, or why nothing, for the user */
@@ -136,6 +136,8 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
             int timeoutSeconds = 0; // 0: none
             // the session to run it in; null: the assistant's own
             QSharedPointer<toConnectionSubLoan> loan;
+            // the last job of a script
+            bool scriptEnd = false;
             std::function<void(const Rows &)> done;
         };
         void next();

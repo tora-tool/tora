@@ -204,6 +204,8 @@ class toAssistantContext
             QString sql;
             bool ok = false;
             QString message;
+            /** What it wrote with DBMS_OUTPUT, or why that could not be read */
+            QString output, outputError;
         };
         struct Script
         {
@@ -211,15 +213,15 @@ class toAssistantContext
             /** Why nothing was run, if so */
             QString refused;
             QList<ScriptStatement> statements;
-            /** What the script wrote with DBMS_OUTPUT, or why that could not be read */
-            QString output, outputError;
         };
-        /** Run a script - statements and PL/SQL blocks - in the user's
-         * session, stopping at the first that fails. Nothing is committed.
-         * On a Production connection the user is shown all of it first. */
-        virtual void runScript(const QString &script, const QString &reason, std::function<void(const Script &)> done)
+        /** Run these statements - each exactly as it is given, none read
+         * from anywhere else - in the user's session, one after the other,
+         * stopping at the first that fails, with what each wrote with
+         * DBMS_OUTPUT. Nothing is committed. On a Production connection
+         * the user is shown all of them first. */
+        virtual void runScript(const QStringList &statements, const QString &reason, std::function<void(const Script &)> done)
         {
-            Q_UNUSED(script);
+            Q_UNUSED(statements);
             Q_UNUSED(reason);
             Script result;
             result.refused = "scripts cannot be run here";
@@ -389,6 +391,13 @@ namespace toAssistantTools
     /** A text with several units, each ended by a line with "/" alone, cut
      * into them. @param firstLines the line of the text each begins at, from 1 */
     QStringList splitUnits(const QString &text, QList<int> &firstLines);
+
+    /** A script cut into its statements by the rules of SQL*Plus: a PL/SQL
+     * block or unit (BEGIN, DECLARE, CREATE PACKAGE and its like) runs to
+     * a line with "/" alone, semicolons and all; any other statement ends
+     * at its semicolon, which is left off, or at such a line. What is in
+     * quotes or comments ends nothing. */
+    QStringList splitScript(const QString &script);
 
     /** Everything an agent is told about working in TOra: the hand-written
      * part on how to work, and the list of tools made from the registry.

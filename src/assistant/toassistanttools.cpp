@@ -494,7 +494,8 @@ QList<toAssistantTool> makeTools()
                             "write -> compile_object -> read the errors -> fix with write_editor (mode replace) -> compile_object again, until it is VALID. "
                             "Do not ask the user to compile or to tell you the errors, and do not stop at the first error. "
                             "NEXT: when VALID, test it with run_query or run_script, and tell the user what you built." },
-        { "run_script", "WHEN: several statements or a PL/SQL block should run - a test of what you compiled, a set of DDL. "
+        { "run_script", "WHEN: several statements or a PL/SQL block should run - a test of what you compiled, a batch of DML. Not for DDL and not for creating code. "
+                        "Use DBMS_OUTPUT.PUT_LINE in a block to see values: they come back with the statement. "
                         "NEXT: read the status of each statement and the DBMS_OUTPUT; fix and run again if something failed." },
         { "sample_rows", "WHEN: you need to see what the values of a table look like. NEXT: write the query." },
     };
@@ -1217,21 +1218,54 @@ QList<toAssistantTool> makeTools()
     });
 
     add("run_script",
-        "Run a script - several statements, or a PL/SQL block - in the user's session, and get the status of each statement and what the script wrote "
-        "with DBMS_OUTPUT. The user is shown the whole script first and decides. It stops at the first statement that fails. Nothing is committed, "
-        "and a script with COMMIT or ROLLBACK as a statement of its own is refused. Without sql it runs the text of the editor tab in front.",
-        inputSchema({ { "sql", "string", "The script. Statements end with a semicolon, PL/SQL blocks with a line with / alone. Leave out to run the editor tab in front." },
-                      { "reason!", "string", "One or two sentences for the user: what the script does and why. Shown in the dialog." } }),
+        "Run a script you pass: SQL statements ended by semicolons and PL/SQL blocks ended by a line with / alone, as in SQL*Plus. "
+        "Only what you pass is run - never what is in the editor. It runs in the user's session, statement by statement, stops at the first "
+        "that fails, and returns for each its status and what it wrote with DBMS_OUTPUT. Nothing is committed. "
+        "DDL is refused here: CREATE OR REPLACE of code goes through compile_object, other DDL through execute_statement, one statement at a time. "
+        "A COMMIT or ROLLBACK as a statement of its own is refused too. On a Production connection the user is shown the whole script first and decides.",
+        inputSchema({ { "script!", "string", "The script. Statements end with a semicolon; a PL/SQL block ends with a line holding / alone." },
+                      { "reason!", "string", "One or two sentences for the user: what the script does and why." } }),
         true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
-        const QString script = text(input, "sql").isEmpty() ? context.editorText() : input.value("sql").toString();
+        // "sql" is what the other tools call it; taken too, so that a slip of the name does not run something else
+        const QString script = input.contains("script") ? input.value("script").toString() : input.value("sql").toString();
         if (script.trimmed().isEmpty())
         {
-            done(error("no script given, and the editor tab in front is empty"));
+            done(error("no script given: pass it as \"script\". This tool runs only what it is passed; "
+                       "to run what is in the editor, read it with read_editor and pass it."));
             return;
         }
-        context.runScript(script, text(input, "reason"), [done](const toAssistantContext::Script &ran)
+        const QStringList statements = toAssistantTools::splitScript(script);
+        if (statements.isEmpty())
+        {
+            done(error("there is no statement in this script"));
+            return;
+        }
+        for (const QString &statement : statements)
+        {
+            const toAssistantTools::Kind kind = toAssistantTools::classify(statement);
+            const QString start = statement.simplified().left(60);
+            toAssistantContext::Unit unit;
+            if (kind == toAssistantTools::Transaction)
+            {
+                done(error(QString("not run: \"%1\" - committing and rolling back are the user's to do; take it out of the script").arg(start)));
+                return;
+            }
+            if (toAssistantTools::compileTarget(statement, unit))
+            {
+                done(error(QString("not run: \"%1 ...\" creates code, which goes through compile_object, not through a script").arg(start)));
+                return;
+            }
+            static const QRegularExpression alterSession("^\\s*ALTER\\s+SESSION\\b", QRegularExpression::CaseInsensitiveOption);
+            if (kind == toAssistantTools::Definition && !alterSession.match(statement).hasMatch())
+            {
+                done(error(QString("not run: \"%1 ...\" is DDL, which Oracle commits at once. DDL does not run through a script: "
+                                   "use execute_statement for it, one statement at a time.").arg(start)));
+                return;
+            }
+        }
+        context.runScript(statements, text(input, "reason"), [done](const toAssistantContext::Script &ran)
         {
             if (ran.declined)
             {
@@ -1248,17 +1282,17 @@ QList<toAssistantTool> makeTools()
             bool allOk = true;
             for (const toAssistantContext::ScriptStatement &statement : ran.statements)
             {
-                statements << QJsonObject { { "statement", statement.sql.simplified().left(120) }, { "ok", statement.ok },
-                                            { "database_said", statement.message } };
+                QJsonObject entry { { "statement", statement.sql.simplified().left(120) }, { "ok", statement.ok },
+                                    { "database_said", statement.message } };
+                if (!statement.outputError.isEmpty())
+                    entry.insert("dbms_output_error", statement.outputError);
+                else if (!statement.output.isEmpty())
+                    entry.insert("dbms_output", statement.output);
+                statements << entry;
                 allOk = allOk && statement.ok;
             }
-            QJsonObject result { { "ran", true }, { "all_ok", allOk }, { "statements", statements },
-                                 { "note", "Nothing was committed. Tell the user that what the script changed is theirs to commit or roll back." } };
-            if (!ran.outputError.isEmpty())
-                result.insert("dbms_output_error", ran.outputError);
-            else
-                result.insert("dbms_output", ran.output);
-            done(result);
+            done(QJsonObject { { "ran", true }, { "all_ok", allOk }, { "statements", statements },
+                               { "note", "Nothing was committed. Tell the user that what the script changed is theirs to commit or roll back." } });
         });
     });
 
@@ -1470,6 +1504,105 @@ QStringList toAssistantTools::splitUnits(const QString &text, QList<int> &firstL
     }
     close();
     return units;
+}
+
+QStringList toAssistantTools::splitScript(const QString &script)
+{
+    // A statement that begins like this is PL/SQL: its semicolons are its own
+    static const QRegularExpression unit(
+        "^(?:BEGIN\\b|DECLARE\\b|<<|WITH (?:FUNCTION|PROCEDURE)\\b|"
+        "CREATE (?:OR REPLACE )?(?:(?:NON)?EDITIONABLE )?(?:(?:NO )?FORCE )?(?:(?:NON)?EDITIONABLE )?"
+        "(?:PACKAGE|PROCEDURE|FUNCTION|TRIGGER|TYPE|LIBRARY)\\b)");
+    QStringList statements;
+    QString current;
+    const auto close = [&statements, &current](bool keepSemicolons)
+    {
+        QString statement = current.trimmed();
+        current.clear();
+        if (!keepSemicolons)
+            while (statement.endsWith(';'))
+                statement.chop(1);
+        // what is left may be comments alone
+        if (!bareSql(statement).isEmpty())
+            statements << statement;
+    };
+    enum { Code, LineComment, BlockComment, Text, Name, QuotedText } state = Code;
+    QChar quoteEnd;
+    for (const QString &line : script.split('\n'))
+    {
+        if (state == LineComment)
+            state = Code;
+        if (state == Code && line.trimmed() == "/")
+        {
+            close(unit.match(bareSql(current)).hasMatch());
+            continue;
+        }
+        for (qsizetype i = 0; i < line.size(); ++i)
+        {
+            const QChar c = line[i];
+            const QChar next = i + 1 < line.size() ? line[i + 1] : QChar();
+            current += c;
+            switch (state)
+            {
+                case Code:
+                    if (c == '-' && next == '-')
+                        state = LineComment;
+                    else if (c == '/' && next == '*')
+                    {
+                        state = BlockComment;
+                        current += next;
+                        ++i;
+                    }
+                    else if ((c == 'q' || c == 'Q') && next == '\'' && i + 2 < line.size()
+                             && (i == 0 || !(line[i - 1].isLetterOrNumber() || line[i - 1] == '_')))
+                    {
+                        // q'[ ... ]': ends at the closing bracket and a quote
+                        const QChar open = line[i + 2];
+                        quoteEnd = open == '[' ? QChar(']') : open == '(' ? QChar(')') : open == '{' ? QChar('}') : open == '<' ? QChar('>') : open;
+                        current += next;
+                        current += open;
+                        i += 2;
+                        state = QuotedText;
+                    }
+                    else if (c == '\'')
+                        state = Text;
+                    else if (c == '"')
+                        state = Name;
+                    else if (c == ';' && !unit.match(bareSql(current)).hasMatch())
+                        close(false);
+                    break;
+                case LineComment:
+                    break;
+                case BlockComment:
+                    if (c == '*' && next == '/')
+                    {
+                        current += next;
+                        ++i;
+                        state = Code;
+                    }
+                    break;
+                case Text:
+                    if (c == '\'')
+                        state = Code; // a doubled quote opens the text again at once
+                    break;
+                case Name:
+                    if (c == '"')
+                        state = Code;
+                    break;
+                case QuotedText:
+                    if (c == quoteEnd && next == '\'')
+                    {
+                        current += next;
+                        ++i;
+                        state = Code;
+                    }
+                    break;
+            }
+        }
+        current += '\n';
+    }
+    close(unit.match(bareSql(current)).hasMatch());
+    return statements;
 }
 
 QString toAssistantTools::briefing()

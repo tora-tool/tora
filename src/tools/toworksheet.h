@@ -131,14 +131,15 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         /** Run one statement as if the user had, with its result shown
          * here and its transaction the worksheet's, and say how it went:
          * for the assistant, after the user has agreed to the statement.
+         * Exactly the text given is run: nothing is read from the editor.
+         * @param type what kind of statement it is
          * @param done error: it failed; message: what the database said */
-        void runForAssistant(const QString &sql, std::function<void(bool error, const QString &message)> done);
+        void runForAssistant(const QString &sql, toSyntaxAnalyzer::statementClassEnum type,
+                             std::function<void(bool error, const QString &message)> done);
         /** The session of this worksheet, held for it from now on: for a script the user has agreed to */
         QSharedPointer<toConnectionSubLoan> assistantLoan();
         /** Something was run in that session: show whether it left changes to commit */
         void assistantRan();
-        /** A script cut into its statements, as the worksheet would cut it */
-        QStringList assistantStatements(const QString &script);
 
         bool canHandle(const toConnection &) override;
 
