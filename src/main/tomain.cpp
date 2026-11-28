@@ -330,6 +330,10 @@ void toMain::createToolbars()
     connectionToolbar->addAction(fileMenu.closeConnAct);
     connectionToolbar->addAction(fileMenu.commitAct);
     connectionToolbar->addAction(fileMenu.rollbackAct);
+    // These two end a transaction: spell them out
+    for (QAction *action : { fileMenu.commitAct, fileMenu.rollbackAct })
+        if (QToolButton *button = qobject_cast<QToolButton*>(connectionToolbar->widgetForAction(action)))
+            button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     connectionToolbar->addSeparator();
 
     connectionToolbar->addAction(fileMenu.stopAct);
@@ -371,6 +375,12 @@ void toMain::createStatusbar()
     SelectionLabel->setMinimumWidth(90);
     SelectionLabel->setText("Sel: Normal");
 #endif
+
+    PendingLabel = new QLabel(tr("Uncommitted changes"), statusBar());
+    PendingLabel->setToolTip(tr("The session of the current tool has a transaction open. Commit or roll back to end it."));
+    PendingLabel->setStyleSheet("QLabel { background-color: #f67400; color: white; font-weight: bold; border-radius: 3px; padding: 1px 8px; }");
+    PendingLabel->hide();
+    statusBar()->addPermanentWidget(PendingLabel);
 
     toEditorTypeButtonSingle::Instance().setDisabled(true);
     statusBar()->addPermanentWidget(&toEditorTypeButtonSingle::Instance());
@@ -708,6 +718,7 @@ void toMain::setNeedCommit(toToolWidget *tool, bool needCommit)
         fileMenu.commitAct->setDisabled(true);
         fileMenu.rollbackAct->setDisabled(true);
         fileMenu.stopAct->setDisabled(true);
+        PendingLabel->hide();
         return;
     }
 
@@ -723,6 +734,7 @@ void toMain::setNeedCommit(toToolWidget *tool, bool needCommit)
 
     fileMenu.commitAct->setEnabled(needCommit);
     fileMenu.rollbackAct->setEnabled(needCommit);
+    PendingLabel->setVisible(needCommit);
 }
 
 bool toMain::delCurrentConnection(void)

@@ -63,11 +63,13 @@ toFileMenu::toFileMenu()
 
     commitAct = new QAction(toIcons::icon("commit"), tr("&Commit Connection"), this);
     commitAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_C);
+    commitAct->setIconText(tr("Commit"));
     commitAct->setToolTip(tr("Commit transaction"));
     commitAct->setDisabled(true);
 
     rollbackAct = new QAction(toIcons::icon("rollback"), tr("&Rollback Connection"), this);
     rollbackAct->setShortcut(Qt::CTRL | Qt::Key_Less);
+    rollbackAct->setIconText(tr("Rollback"));
     rollbackAct->setToolTip(tr("Rollback transaction"));
     rollbackAct->setDisabled(true);
 

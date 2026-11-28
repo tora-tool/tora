@@ -314,6 +314,8 @@ class toMain : public toMainWindow
 
         /** Current column/row label - diplayed in bottom right,  updated by worksheet widget*/
         QLabel *ColumnLabel, *RowLabel, *MemoryLabel;
+        // Shown while the session of the current tool has a transaction open
+        QLabel *PendingLabel;
 
         //! \brief Display current type of text edit selection (normal/block)
         QLabel * SelectionLabel;

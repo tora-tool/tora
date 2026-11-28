@@ -288,6 +288,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
 
         QMenu *ToolMenu;
 
+        QAction *commitAct, *rollbackAct;
         QAction *parseAct, *lockConnectionAct, *outputAct, *executeAct, *executeStepAct,
                 *executeAllAct,
                 *refreshAct, *describeAct, *describeActNew, *explainAct, *stopAct, *eraseAct,
@@ -295,6 +296,10 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
 
         QSharedPointer<toConnectionSubLoan> LockedConnection;
         bool lockConnectionActClicked;
+
+        /** Tell the buttons of this worksheet and the main window whether
+         * the session has changes to commit */
+        void setNeedCommit(bool needCommit);
 };
 
 

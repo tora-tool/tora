@@ -34,6 +34,7 @@
 
 #include "tools/toworksheet.h"
 #include "core/toicons.h"
+#include <QtWidgets/QToolButton>
 #include <QtCore/QRegularExpression>
 #include "ui_toworksheetsetupui.h"
 
@@ -295,6 +296,31 @@ void toWorksheet::createActions()
     lockConnectionAct->setCheckable(true);
     connect(lockConnectionAct, SIGNAL(toggled(bool)), this, SLOT(slotLockConnection(bool)));
 
+    // The main window has these too, with the shortcuts. Here they are next to Run.
+    commitAct = new QAction(toIcons::icon("commit"), tr("Commit"), this);
+    commitAct->setToolTip(tr("Commit the changes of this session"));
+    commitAct->setEnabled(false);
+    connect(commitAct, &QAction::triggered, this, [this]()
+    {
+        try
+        {
+            commitChanges();
+        }
+        TOCATCH
+    });
+
+    rollbackAct = new QAction(toIcons::icon("rollback"), tr("Rollback"), this);
+    rollbackAct->setToolTip(tr("Roll back the changes of this session"));
+    rollbackAct->setEnabled(false);
+    connect(rollbackAct, &QAction::triggered, this, [this]()
+    {
+        try
+        {
+            rollbackChanges();
+        }
+        TOCATCH
+    });
+
     outputAct = new QAction(toIcons::icon("tooutput"),
                                     tr("Enable output"),
                                     this);
@@ -340,6 +366,13 @@ void toWorksheet::setup(bool autoLoad)
     workToolbar->addAction(executeAllAct);
     workToolbar->addAction(stopAct);
     workToolbar->addAction(lockConnectionAct);
+
+    workToolbar->addSeparator();
+    workToolbar->addAction(commitAct);
+    workToolbar->addAction(rollbackAct);
+    for (QAction *action : { commitAct, rollbackAct })
+        if (QToolButton *button = qobject_cast<QToolButton*>(workToolbar->widgetForAction(action)))
+            button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 
     workToolbar->addSeparator();
     workToolbar->addAction(outputAct);
@@ -901,6 +934,13 @@ toWorksheet::~toWorksheet()
 {
 }
 
+void toWorksheet::setNeedCommit(bool needCommit)
+{
+    commitAct->setEnabled(needCommit);
+    rollbackAct->setEnabled(needCommit);
+    toGlobalEventSingle::Instance().setNeedCommit(this, needCommit);
+}
+
 bool toWorksheet::hasTransaction() const
 {
     if (LockedConnection)
@@ -915,7 +955,7 @@ void toWorksheet::commitChanges()
     if (!lockConnectionActClicked)
         unlockConnection();
     else
-        toGlobalEventSingle::Instance().setNeedCommit(this, this->hasTransaction());
+        setNeedCommit(this->hasTransaction());
 }
 
 void toWorksheet::rollbackChanges()
@@ -925,7 +965,7 @@ void toWorksheet::rollbackChanges()
     if (!lockConnectionActClicked)
         unlockConnection();
     else
-        toGlobalEventSingle::Instance().setNeedCommit(this, this->hasTransaction());
+        setNeedCommit(this->hasTransaction());
 }
 
 toWorksheetText* toWorksheet::editor(void)
@@ -1406,7 +1446,7 @@ void toWorksheet::slotFirstResult(const QString &sql,
                     (*LockedConnection)->commit();
                 }
                 else
-                    toGlobalEventSingle::Instance().setNeedCommit(this, this->hasTransaction());
+                    setNeedCommit(this->hasTransaction());
             }
         }
         TOCATCH;
@@ -1577,6 +1617,16 @@ void toWorksheet::slotQueryDone(void)
             Utils::toBusy busy;
             if ( !(*LockedConnection)->hasTransaction())
                 unlockConnection();
+        }
+        TOCATCH
+    }
+    // Any kind of statement can leave changes behind, a PL/SQL block as well as DML
+    if (LockedConnection)
+    {
+        try
+        {
+            Utils::toBusy busy;
+            setNeedCommit(hasTransaction());
         }
         TOCATCH
     }
@@ -2189,7 +2239,7 @@ void toWorksheet::unlockConnection()
     lockConnectionAct->setEnabled(true);
     lockConnectionAct->blockSignals(oldVal);
 
-    toGlobalEventSingle::Instance().setNeedCommit(this, false);
+    setNeedCommit(false);
 }
 
 bool toWorksheet::checkUnlockConnection()
