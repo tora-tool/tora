@@ -13,6 +13,7 @@
         <file>addtemplate.svg</file>
         <file>adduser.svg</file>
         <file>addwatch.svg</file>
+        <file>argument.svg</file>
         <file>awrtool.svg</file>
         <file>axis.svg</file>
         <file>background.svg</file>
@@ -52,8 +53,11 @@
         <file>fileopen.svg</file>
         <file>filesave.svg</file>
         <file>filter.svg</file>
+        <file>findnext.svg</file>
+        <file>findprevious.svg</file>
         <file>forward.svg</file>
         <file>function.svg</file>
+        <file>functioninvalid.svg</file>
         <file>grid.svg</file>
         <file>indent.svg</file>
         <file>index.svg</file>
@@ -77,15 +81,21 @@
         <file>offline.svg</file>
         <file>online.svg</file>
         <file>outline.svg</file>
+        <file>package.svg</file>
+        <file>packageinvalid.svg</file>
         <file>paste.svg</file>
         <file>prevbug.svg</file>
         <file>previous.svg</file>
         <file>print.svg</file>
+        <file>procedure.svg</file>
+        <file>procedureinvalid.svg</file>
         <file>querymodel.svg</file>
         <file>readtablespace.svg</file>
         <file>recall.svg</file>
         <file>redo.svg</file>
         <file>refresh.svg</file>
+        <file>replaceall.svg</file>
+        <file>replacenext.svg</file>
         <file>return.svg</file>
         <file>returnfrom.svg</file>
         <file>rewind.svg</file>
@@ -130,11 +140,14 @@
         <file>toworksheet.svg</file>
         <file>trash.svg</file>
         <file>tree.svg</file>
+        <file>type.svg</file>
+        <file>typeinvalid.svg</file>
         <file>undo.svg</file>
         <file>unittest.svg</file>
         <file>up.svg</file>
         <file>view.svg</file>
         <file>wordwrap.svg</file>
         <file>writetablespace.svg</file>
+        <file>xmlwrap.svg</file>
     </qresource>
 </RCC>

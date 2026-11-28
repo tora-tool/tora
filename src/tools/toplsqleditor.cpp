@@ -35,6 +35,7 @@
 #include "tools/toplsqleditor.h"
 #include "tools/toplsqltext.h"
 #include "core/utils.h"
+#include "core/toicons.h"
 #include "core/tologger.h"
 #include "core/toconnection.h"
 #include "core/toconnectionsubloan.h"
@@ -65,11 +66,11 @@ static struct TypeMapType
     bool WantName;
     bool Declaration;
 }
-TypeMap[] = { { "FUNCTION", "Fc", ":/icons/function.png", true , true },    // Must be first in list
-    { "PROCEDURE", "Pr", ":/icons/procedure.png", true , true },
-    { "PACKAGE", "Pkg", ":/icons/package.png", true , true },
+TypeMap[] = { { "FUNCTION", "Fc", "function", true , true },    // Must be first in list
+    { "PROCEDURE", "Pr", "procedure", true , true },
+    { "PACKAGE", "Pkg", "package", true , true },
     { "DECLARE", "Anon", NULL, false, true },
-    { "TYPE", "Type", ":/icons/type.png", true , false},
+    { "TYPE", "Type", "type", true , false},
     { "CURSOR", "Cursor", NULL, true , false},
     { "IF", "Condition", NULL, false, false},
     { "LOOP", "Loop", NULL, false, false},
@@ -111,7 +112,7 @@ class toContentsItem : public toTreeWidgetItem
         {
             Line = line;
             if (!icon.isNull())
-                setIcon(0, QIcon(icon));
+                setIcon(0, toIcons::icon(icon));
             int space = text(0).indexOf(" ");
             if (space != -1)
                 setText(0, text(0).mid(space));
@@ -484,7 +485,7 @@ void toPLSQLWidget::updateArguments(toSQLParse::statement &statements, toTreeWid
                 else if (first)
                 {
                     // arguments
-                    new toContentsItem(parent, ":/icons/argument.png", (*j).String, (*j).Line);
+                    new toContentsItem(parent, "argument", (*j).String, (*j).Line);
                     first = false;
                 }
             }
@@ -568,7 +569,7 @@ void toPLSQLWidget::updateContent(toSQLParse::statement &statements,
                         declaration = false;
                     else if ((*j).isToken() && (*j).String.toUpper() != "END")
                         // variables
-                        new toContentsItem(item, ":/icons/type.png", (*j).String, (*j).Line);
+                        new toContentsItem(item, "type", (*j).String, (*j).Line);
                 }
             }
             updateContent(*i, item);

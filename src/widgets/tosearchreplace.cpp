@@ -35,6 +35,7 @@
 #include "widgets/tosearchreplace.h"
 #include "widgets/tohelp.h"
 #include "core/utils.h"
+#include "core/toicons.h"
 #include "core/tomainwindow.h"
 #include "core/toeditmenu.h"
 #include "core/toeditwidget.h"
@@ -51,6 +52,10 @@ toSearchReplace::toSearchReplace(QWidget *parent)
     , m_editWidget(NULL)
 {
     setupUi(this);
+    SearchPrevious->setIcon(toIcons::icon("findprevious"));
+    SearchNext->setIcon(toIcons::icon("findnext"));
+    Replace->setIcon(toIcons::icon("replacenext"));
+    ReplaceAll->setIcon(toIcons::icon("replaceall"));
 
     QAction *action = new QAction(this);
     action->setShortcut(QKeySequence::HelpContents);

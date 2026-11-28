@@ -152,7 +152,7 @@ toMemoEditor::toMemoEditor(QWidget *parent,
             Editor, SLOT(setWordWrap(bool)));
     Toolbar->addAction(WordWrapAct);
 
-    QAction * XMLWrapAct = new QAction(QIcon(":/icons/xmlwrap.png"), tr("XML Format"), Toolbar);
+    QAction * XMLWrapAct = new QAction(toIcons::icon("xmlwrap"), tr("XML Format"), Toolbar);
     XMLWrapAct->setCheckable(true);
     connect(XMLWrapAct, SIGNAL(toggled(bool)),
             Editor, SLOT(setXMLWrap(bool)));

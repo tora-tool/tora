@@ -36,10 +36,6 @@
      <property name="toolTip">
       <string>Jump to previous match</string>
      </property>
-     <property name="icon">
-      <iconset resource="../tora.qrc">
-       <normaloff>:/icons/find_prev.png</normaloff>:/icons/find_prev.png</iconset>
-     </property>
      <property name="shortcut">
       <string>Ctrl+P</string>
      </property>
@@ -98,10 +94,6 @@
      <property name="toolTip">
       <string>Jump to next match</string>
      </property>
-     <property name="icon">
-      <iconset resource="../tora.qrc">
-       <normaloff>:/icons/find_next.png</normaloff>:/icons/find_next.png</iconset>
-     </property>
      <property name="shortcut">
       <string>Ctrl+N</string>
      </property>
@@ -128,10 +120,6 @@
      <property name="toolTip">
       <string>Replace next match</string>
      </property>
-     <property name="icon">
-      <iconset resource="../tora.qrc">
-       <normaloff>:/icons/replace_next.png</normaloff>:/icons/replace_next.png</iconset>
-     </property>
     </widget>
    </item>
    <item row="1" column="0">
@@ -151,10 +139,6 @@
     <widget class="QPushButton" name="ReplaceAll">
      <property name="toolTip">
       <string>Replace all matches</string>
-     </property>
-     <property name="icon">
-      <iconset resource="../tora.qrc">
-       <normaloff>:/icons/replace_all.png</normaloff>:/icons/replace_all.png</iconset>
      </property>
     </widget>
    </item>

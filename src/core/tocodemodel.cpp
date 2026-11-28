@@ -39,6 +39,7 @@
 #include "core/tomainwindow.h"
 #include "core/toqvalue.h"
 #include "core/utils.h"
+#include "core/toicons.h"
 #include "core/toeventquery.h"
 
 // List all code objects and its status (IN/VALID)
@@ -279,43 +280,43 @@ QVariant toCodeModel::data(const QModelIndex &index, int role) const
                 || item == packageItem)
         {
             if (item->status() == "VALID")
-                return QPixmap(":/icons/package.png");
+                return toIcons::icon("package");
             else
-                return QPixmap(":/icons/package-invalid.png");
+                return toIcons::icon("packageinvalid");
         }
         if (item->type() == "PROCEDURE"
                 || item == procItem)
         {
             if (item->status() == "VALID")
-                return QPixmap(":/icons/procedure.png");
+                return toIcons::icon("procedure");
             else
-                return QPixmap(":/icons/procedure-invalid.png");
+                return toIcons::icon("procedureinvalid");
         }
         if (item->type() == "FUNCTION"
                 || item == funcItem)
         {
             if (item->status() == "VALID")
-                return QPixmap(":/icons/function.png");
+                return toIcons::icon("function");
             else
-                return QPixmap(":/icons/function-invalid.png");
+                return toIcons::icon("functioninvalid");
         }
 
         if (item->type() == "MACRO"
                 || item == macroItem)
         {
             if (item->status() == "VALID")
-                return QPixmap(":/icons/function.png");
+                return toIcons::icon("function");
             else
-                return QPixmap(":/icons/function-invalid.png");
+                return toIcons::icon("functioninvalid");
         }
 
         if (item->type() == "TYPE"
                 || item == typeItem)
         {
             if (item->status() == "VALID")
-                return QPixmap(":/icons/type.png");
+                return toIcons::icon("type");
             else
-                return QPixmap(":/icons/type-invalid.png");
+                return toIcons::icon("typeinvalid");
         }
         return QVariant();
     }

@@ -114,22 +114,6 @@
         <file>icons/toramini.xpm</file>
         <file>icons/twirl.mng</file>
 
-        <file>icons/function.png</file>
-        <file>icons/function-invalid.png</file>
-        <file>icons/package.png</file>
-        <file>icons/package-invalid.png</file>
-        <file>icons/param.png</file>
-        <file>icons/procedure.png</file>
-        <file>icons/procedure-invalid.png</file>
-        <file>icons/type.png</file>
-        <file>icons/argument.png</file>
-        <file>icons/type-invalid.png</file>
-        <file>icons/xmlwrap.png</file>
-
-        <file>icons/find_next.png</file>
-        <file>icons/find_prev.png</file>
-        <file>icons/replace_all.png</file>
-        <file>icons/replace_next.png</file>
 
         <file>templates/hints.tpl</file>
         <file>templates/log4plsql.tpl</file>
