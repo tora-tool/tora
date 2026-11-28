@@ -1,0 +1,50 @@
+#0 accepted
+[select a.acct_id, p.per_id from ci_acct a, ci_per p where a.x = p.y and a.z <= 5 and b <> 'it''s' -- end
+]
+#1 accepted
+[select 1.5, -2, .5, 7., a||b, a**2, x.y.z%type from "Quoted Name"."T"@dblink]
+#2 accepted
+[begin
+  <<outer>>
+  for i in 1..10 loop
+    null;
+  end loop;
+end;]
+#3 accepted
+[select /* hint :notbind */ :b1, ':nobind', ":nobind" from dual]
+bind b1 type= direction=in size=1,1
+#4 accepted
+[select 1 from dual -- trailing comment without a line end :b]
+bind b type= direction=in size=1,1
+#5 accepted
+[PROMPT hello :x
+select 1 from dual]
+#6 accepted
+[prompt hello
+select 1 from dual]
+#7 accepted
+[select a from t where a NOT in (1) and not b]
+#8 accepted
+[select $$plsql_unit, a#b, c$d from dual]
+#9 accepted
+[select a from t where a != 1 and b ^= 2 and c ~= 3 and d >= 4]
+#10 rejected
+[select ]
+#11 rejected
+[select a ]
+#12 rejected
+[select ]
+#13 rejected
+[select caf]
+#14 accepted
+[select 'café' from dual]
+#15 accepted
+[select a from t where x = :x         and y = :y                  and z = :x]
+bind x type=int direction=in size=1,1
+bind y type=char direction=out size=30,5
+#16 accepted
+[a
+bc
+d	e]
+#17 accepted
+[]

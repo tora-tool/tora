@@ -1,0 +1,597 @@
+select :x from dual
+@@
+begin :x := 1; end;
+@@
+insert into t values (:x, :x)
+@@
+:x
+@@
+x:xy
+@@
+/* :x */
+@@
+-- :x
+
+@@
+-- :x
+@@
+':x'
+@@
+":x"
+@@
+a.:x
+@@
+select :1 from dual
+@@
+begin :1 := 1; end;
+@@
+insert into t values (:1, :1)
+@@
+:1
+@@
+x:1y
+@@
+/* :1 */
+@@
+-- :1
+
+@@
+-- :1
+@@
+':1'
+@@
+":1"
+@@
+a.:1
+@@
+select :x1_y.z from dual
+@@
+begin :x1_y.z := 1; end;
+@@
+insert into t values (:x1_y.z, :x1_y.z)
+@@
+:x1_y.z
+@@
+x:x1_y.zy
+@@
+/* :x1_y.z */
+@@
+-- :x1_y.z
+
+@@
+-- :x1_y.z
+@@
+':x1_y.z'
+@@
+":x1_y.z"
+@@
+a.:x1_y.z
+@@
+select :name<int> from dual
+@@
+begin :name<int> := 1; end;
+@@
+insert into t values (:name<int>, :name<int>)
+@@
+:name<int>
+@@
+x:name<int>y
+@@
+/* :name<int> */
+@@
+-- :name<int>
+
+@@
+-- :name<int>
+@@
+':name<int>'
+@@
+":name<int>"
+@@
+a.:name<int>
+@@
+select :name<char[32]> from dual
+@@
+begin :name<char[32]> := 1; end;
+@@
+insert into t values (:name<char[32]>, :name<char[32]>)
+@@
+:name<char[32]>
+@@
+x:name<char[32]>y
+@@
+/* :name<char[32]> */
+@@
+-- :name<char[32]>
+
+@@
+-- :name<char[32]>
+@@
+':name<char[32]>'
+@@
+":name<char[32]>"
+@@
+a.:name<char[32]>
+@@
+select :name<char[32],in> from dual
+@@
+begin :name<char[32],in> := 1; end;
+@@
+insert into t values (:name<char[32],in>, :name<char[32],in>)
+@@
+:name<char[32],in>
+@@
+x:name<char[32],in>y
+@@
+/* :name<char[32],in> */
+@@
+-- :name<char[32],in>
+
+@@
+-- :name<char[32],in>
+@@
+':name<char[32],in>'
+@@
+":name<char[32],in>"
+@@
+a.:name<char[32],in>
+@@
+select :n<int,out> from dual
+@@
+begin :n<int,out> := 1; end;
+@@
+insert into t values (:n<int,out>, :n<int,out>)
+@@
+:n<int,out>
+@@
+x:n<int,out>y
+@@
+/* :n<int,out> */
+@@
+-- :n<int,out>
+
+@@
+-- :n<int,out>
+@@
+':n<int,out>'
+@@
+":n<int,out>"
+@@
+a.:n<int,out>
+@@
+select :n<int,inout[10]> from dual
+@@
+begin :n<int,inout[10]> := 1; end;
+@@
+insert into t values (:n<int,inout[10]>, :n<int,inout[10]>)
+@@
+:n<int,inout[10]>
+@@
+x:n<int,inout[10]>y
+@@
+/* :n<int,inout[10]> */
+@@
+-- :n<int,inout[10]>
+
+@@
+-- :n<int,inout[10]>
+@@
+':n<int,inout[10]>'
+@@
+":n<int,inout[10]>"
+@@
+a.:n<int,inout[10]>
+@@
+select :n<char[4],out[8]> from dual
+@@
+begin :n<char[4],out[8]> := 1; end;
+@@
+insert into t values (:n<char[4],out[8]>, :n<char[4],out[8]>)
+@@
+:n<char[4],out[8]>
+@@
+x:n<char[4],out[8]>y
+@@
+/* :n<char[4],out[8]> */
+@@
+-- :n<char[4],out[8]>
+
+@@
+-- :n<char[4],out[8]>
+@@
+':n<char[4],out[8]>'
+@@
+":n<char[4],out[8]>"
+@@
+a.:n<char[4],out[8]>
+@@
+select :x<y from dual
+@@
+begin :x<y := 1; end;
+@@
+insert into t values (:x<y, :x<y)
+@@
+:x<y
+@@
+x:x<yy
+@@
+/* :x<y */
+@@
+-- :x<y
+
+@@
+-- :x<y
+@@
+':x<y'
+@@
+":x<y"
+@@
+a.:x<y
+@@
+select :x<y[3 from dual
+@@
+begin :x<y[3 := 1; end;
+@@
+insert into t values (:x<y[3, :x<y[3)
+@@
+:x<y[3
+@@
+x:x<y[3y
+@@
+/* :x<y[3 */
+@@
+-- :x<y[3
+
+@@
+-- :x<y[3
+@@
+':x<y[3'
+@@
+":x<y[3"
+@@
+a.:x<y[3
+@@
+select :x<y[3] from dual
+@@
+begin :x<y[3] := 1; end;
+@@
+insert into t values (:x<y[3], :x<y[3])
+@@
+:x<y[3]
+@@
+x:x<y[3]y
+@@
+/* :x<y[3] */
+@@
+-- :x<y[3]
+
+@@
+-- :x<y[3]
+@@
+':x<y[3]'
+@@
+":x<y[3]"
+@@
+a.:x<y[3]
+@@
+select :x<y, from dual
+@@
+begin :x<y, := 1; end;
+@@
+insert into t values (:x<y,, :x<y,)
+@@
+:x<y,
+@@
+x:x<y,y
+@@
+/* :x<y, */
+@@
+-- :x<y,
+
+@@
+-- :x<y,
+@@
+':x<y,'
+@@
+":x<y,"
+@@
+a.:x<y,
+@@
+select :x<y,in from dual
+@@
+begin :x<y,in := 1; end;
+@@
+insert into t values (:x<y,in, :x<y,in)
+@@
+:x<y,in
+@@
+x:x<y,iny
+@@
+/* :x<y,in */
+@@
+-- :x<y,in
+
+@@
+-- :x<y,in
+@@
+':x<y,in'
+@@
+":x<y,in"
+@@
+a.:x<y,in
+@@
+select :x<y,foo> from dual
+@@
+begin :x<y,foo> := 1; end;
+@@
+insert into t values (:x<y,foo>, :x<y,foo>)
+@@
+:x<y,foo>
+@@
+x:x<y,foo>y
+@@
+/* :x<y,foo> */
+@@
+-- :x<y,foo>
+
+@@
+-- :x<y,foo>
+@@
+':x<y,foo>'
+@@
+":x<y,foo>"
+@@
+a.:x<y,foo>
+@@
+select :x<1> from dual
+@@
+begin :x<1> := 1; end;
+@@
+insert into t values (:x<1>, :x<1>)
+@@
+:x<1>
+@@
+x:x<1>y
+@@
+/* :x<1> */
+@@
+-- :x<1>
+
+@@
+-- :x<1>
+@@
+':x<1>'
+@@
+":x<1>"
+@@
+a.:x<1>
+@@
+select :x<> from dual
+@@
+begin :x<> := 1; end;
+@@
+insert into t values (:x<>, :x<>)
+@@
+:x<>
+@@
+x:x<>y
+@@
+/* :x<> */
+@@
+-- :x<>
+
+@@
+-- :x<>
+@@
+':x<>'
+@@
+":x<>"
+@@
+a.:x<>
+@@
+select :X<INT,OUT> from dual
+@@
+begin :X<INT,OUT> := 1; end;
+@@
+insert into t values (:X<INT,OUT>, :X<INT,OUT>)
+@@
+:X<INT,OUT>
+@@
+x:X<INT,OUT>y
+@@
+/* :X<INT,OUT> */
+@@
+-- :X<INT,OUT>
+
+@@
+-- :X<INT,OUT>
+@@
+':X<INT,OUT>'
+@@
+":X<INT,OUT>"
+@@
+a.:X<INT,OUT>
+@@
+select :a:b from dual
+@@
+begin :a:b := 1; end;
+@@
+insert into t values (:a:b, :a:b)
+@@
+:a:b
+@@
+x:a:by
+@@
+/* :a:b */
+@@
+-- :a:b
+
+@@
+-- :a:b
+@@
+':a:b'
+@@
+":a:b"
+@@
+a.:a:b
+@@
+select : x from dual
+@@
+begin : x := 1; end;
+@@
+insert into t values (: x, : x)
+@@
+: x
+@@
+x: xy
+@@
+/* : x */
+@@
+-- : x
+
+@@
+-- : x
+@@
+': x'
+@@
+": x"
+@@
+a.: x
+@@
+select := from dual
+@@
+begin := := 1; end;
+@@
+insert into t values (:=, :=)
+@@
+:=
+@@
+x:=y
+@@
+/* := */
+@@
+-- :=
+
+@@
+-- :=
+@@
+':='
+@@
+":="
+@@
+a.:=
+@@
+select :x:=:y from dual
+@@
+begin :x:=:y := 1; end;
+@@
+insert into t values (:x:=:y, :x:=:y)
+@@
+:x:=:y
+@@
+x:x:=:yy
+@@
+/* :x:=:y */
+@@
+-- :x:=:y
+
+@@
+-- :x:=:y
+@@
+':x:=:y'
+@@
+":x:=:y"
+@@
+a.:x:=:y
+@@
+select :x<y[0]> from dual
+@@
+begin :x<y[0]> := 1; end;
+@@
+insert into t values (:x<y[0]>, :x<y[0]>)
+@@
+:x<y[0]>
+@@
+x:x<y[0]>y
+@@
+/* :x<y[0]> */
+@@
+-- :x<y[0]>
+
+@@
+-- :x<y[0]>
+@@
+':x<y[0]>'
+@@
+":x<y[0]>"
+@@
+a.:x<y[0]>
+@@
+select :x<y[007],inout[0]> from dual
+@@
+begin :x<y[007],inout[0]> := 1; end;
+@@
+insert into t values (:x<y[007],inout[0]>, :x<y[007],inout[0]>)
+@@
+:x<y[007],inout[0]>
+@@
+x:x<y[007],inout[0]>y
+@@
+/* :x<y[007],inout[0]> */
+@@
+-- :x<y[007],inout[0]>
+
+@@
+-- :x<y[007],inout[0]>
+@@
+':x<y[007],inout[0]>'
+@@
+":x<y[007],inout[0]>"
+@@
+a.:x<y[007],inout[0]>
+@@
+select ::x from dual
+@@
+begin ::x := 1; end;
+@@
+insert into t values (::x, ::x)
+@@
+::x
+@@
+x::xy
+@@
+/* ::x */
+@@
+-- ::x
+
+@@
+-- ::x
+@@
+'::x'
+@@
+"::x"
+@@
+a.::x
+@@
+select :x<y>z> from dual
+@@
+begin :x<y>z> := 1; end;
+@@
+insert into t values (:x<y>z>, :x<y>z>)
+@@
+:x<y>z>
+@@
+x:x<y>z>y
+@@
+/* :x<y>z> */
+@@
+-- :x<y>z>
+
+@@
+-- :x<y>z>
+@@
+':x<y>z>'
+@@
+":x<y>z>"
+@@
+a.:x<y>z>

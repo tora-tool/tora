@@ -35,149 +35,358 @@
 #include "trotl_common.h"
 #include "trotl_parser.h"
 
-#ifdef __clang__
-#pragma GCC diagnostic ignored "-Wunused-local-typedefs"
-#endif
-
-#include <boost/bind.hpp>
-//#include <boost/spirit.hpp>
-#include <boost/spirit/include/classic.hpp>
-//#include <boost/spirit/actor/clear_actor.hpp>
-#include <boost/spirit/include/classic_clear_actor.hpp>
-#include <boost/function.hpp>
-
 #include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <cstring>
 
 namespace trotl
 {
 
-using namespace boost::spirit::classic;
+namespace
+{
+
+// The scanner is case sensitive: "NOT" and "PROMPT" are recognized in
+// capitals only and "in", "out" and "inout" in lower case only. The grammar
+// this replaces asked for a scan without regard to case, but its rules never
+// received that setting. Statements are split exactly as they were.
+//
+// Each function tries to match at "p". On success it moves "p" behind the
+// match and returns true; on failure it leaves "p" alone.
+class Scanner
+{
+	public:
+		explicit Scanner(const char *end) : _end(end) {}
+
+		char at(const char *p) const
+		{
+			return *p;
+		}
+		bool more(const char *p) const
+		{
+			return p < _end;
+		}
+		bool ch(const char *&p, char c) const
+		{
+			if (!more(p) || at(p) != c)
+				return false;
+			++p;
+			return true;
+		}
+		bool notCh(const char *&p, char c) const
+		{
+			if (!more(p) || at(p) == c)
+				return false;
+			++p;
+			return true;
+		}
+		bool str(const char *&p, const char *literal) const
+		{
+			const char *q = p;
+			for (; *literal; ++literal, ++q)
+				if (!more(q) || at(q) != *literal)
+					return false;
+			p = q;
+			return true;
+		}
+		bool alpha(const char *&p) const
+		{
+			if (!more(p) || !std::isalpha(static_cast<unsigned char>(at(p))))
+				return false;
+			++p;
+			return true;
+		}
+		bool alnum(const char *&p) const
+		{
+			if (!more(p) || !std::isalnum(static_cast<unsigned char>(at(p))))
+				return false;
+			++p;
+			return true;
+		}
+		bool digit(const char *&p) const
+		{
+			if (!more(p) || !std::isdigit(static_cast<unsigned char>(at(p))))
+				return false;
+			++p;
+			return true;
+		}
+		bool blank(const char *&p) const
+		{
+			return ch(p, ' ') || ch(p, '\t');
+		}
+		bool eol(const char *&p) const
+		{
+			return str(p, "\r\n") || ch(p, '\r') || ch(p, '\n');
+		}
+		bool atEol(const char *p) const
+		{
+			return eol(p);
+		}
+
+		// alpha (alnum | _ | # | $)*
+		bool word(const char *&p) const
+		{
+			if (!alpha(p))
+				return false;
+			while (alnum(p) || ch(p, '_') || ch(p, '#') || ch(p, '$'))
+				;
+			return true;
+		}
+		// " alnum* (anything but ")* "
+		bool quotedWord(const char *&p) const
+		{
+			const char *q = p;
+			if (!ch(q, '"'))
+				return false;
+			while (alnum(q))
+				;
+			while (notCh(q, '"'))
+				;
+			if (!ch(q, '"'))
+				return false;
+			p = q;
+			return true;
+		}
+		// alpha (alnum | _ | .)*
+		bool bindName(const char *&p) const
+		{
+			if (!alpha(p))
+				return false;
+			while (alnum(p) || ch(p, '_') || ch(p, '.'))
+				;
+			return true;
+		}
+		// digit+
+		bool unsignedNumber(const char *&p) const
+		{
+			if (!digit(p))
+				return false;
+			while (digit(p))
+				;
+			return true;
+		}
+		// -? digit+
+		bool number(const char *&p) const
+		{
+			const char *q = p;
+			ch(q, '-');
+			if (!unsignedNumber(q))
+				return false;
+			p = q;
+			return true;
+		}
+		// number (. digit+)?
+		bool floatNumber(const char *&p) const
+		{
+			if (!number(p))
+				return false;
+			const char *q = p;
+			if (ch(q, '.') && unsignedNumber(q))
+				p = q;
+			return true;
+		}
+		// $ (alnum | _ | # | $)*
+		bool preprocessor(const char *&p) const
+		{
+			if (!ch(p, '$'))
+				return false;
+			while (alnum(p) || ch(p, '_') || ch(p, '#') || ch(p, '$'))
+				;
+			return true;
+		}
+		// The first that matches wins, so "<=", ">=" and "<>" are never
+		// reached: "<" and ">" come before them.
+		bool operatorToken(const char *&p) const
+		{
+			return str(p, "**") || str(p, "NOT")
+			       || ch(p, '+') || ch(p, '-') || ch(p, '*') || ch(p, '/')
+			       || str(p, "||")
+			       || ch(p, '=') || ch(p, '<') || ch(p, '>')
+			       || str(p, "<=") || str(p, ">=") || str(p, "<>")
+			       || str(p, "!=") || str(p, "~=") || str(p, "^=") || str(p, ":=");
+		}
+		bool delimiter(const char *&p) const
+		{
+			return str(p, "..") || ch(p, ';') || ch(p, ',') || ch(p, '(') || ch(p, ')')
+			       || ch(p, '.') || ch(p, '[') || ch(p, ']') || ch(p, '@')
+			       || blank(p) || eol(p);
+		}
+		// ' (anything but ' | '')* '
+		bool stringLiteral(const char *&p) const
+		{
+			const char *q = p;
+			if (!ch(q, '\''))
+				return false;
+			while (notCh(q, '\'') || str(q, "''"))
+				;
+			if (!ch(q, '\''))
+				return false;
+			p = q;
+			return true;
+		}
+		bool inOut(const char *&p) const
+		{
+			return str(p, "inout") || str(p, "out") || str(p, "in");
+		}
+		// << word >>
+		bool label(const char *&p) const
+		{
+			const char *q = p;
+			if (!str(q, "<<") || !word(q) || !str(q, ">>"))
+				return false;
+			p = q;
+			return true;
+		}
+		// label | (word | preprocessor | quoted) (. (word | quoted))? (. (word | quoted))? (% (word | quoted))?
+		bool wordToken(const char *&p) const
+		{
+			if (label(p))
+				return true;
+			if (!(word(p) || preprocessor(p) || quotedWord(p)))
+				return false;
+			for (char separator : { '.', '.', '%' })
+			{
+				const char *q = p;
+				if (ch(q, separator) && (word(q) || quotedWord(q)))
+					p = q;
+			}
+			return true;
+		}
+		// open, then everything up to close, then close
+		bool comment(const char *&p) const
+		{
+			const char *q = p;
+			if (str(q, "/*"))
+			{
+				while (more(q) && !startsWith(q, "*/"))
+					++q;
+				if (str(q, "*/"))
+				{
+					p = q;
+					return true;
+				}
+			}
+			for (const char *open : { "--", "PROMPT" })
+			{
+				q = p;
+				if (!str(q, open))
+					continue;
+				while (more(q) && !atEol(q))
+					++q;
+				// a comment at the very end, without a line end, is not one
+				if (eol(q))
+				{
+					p = q;
+					return true;
+				}
+			}
+			return false;
+		}
+
+	private:
+		bool startsWith(const char *p, const char *literal) const
+		{
+			return str(p, literal);
+		}
+
+		const char *_end;
+};
+
+}
 
 bool SimplePlsqlParser::parse (const tstring &statement)
 {
-	static rule<> word_tm = (alpha_p >> *(alnum_p | ch_p('_') /*| ch_p('%')*/ | ch_p('#') | ch_p('$') ));
-	static rule<> quoted_word_tm = ch_p('"') >> (*alnum_p|ch_p(' ')) >> *(~ch_p('"')) >> ch_p('"');
-	static rule<> bind_tm = (alpha_p >> *(alnum_p | ch_p('_') | ch_p('.')));
-	static rule<> unumber_tm = (+digit_p);
-	static rule<> number_tm = (!ch_p('-')) >> unumber_tm;
-	static rule<> float_tm = (number_tm >> !(ch_p('.') >> unumber_tm ));
-	static rule<> preproc_tm = ch_p('$') >> *(alnum_p | ch_p('_') | ch_p('#') | ch_p('$') );
+	const char *p = statement.c_str();
+	const char *const end = p + statement.size();
+	const Scanner s(end);
 
-#if 1
-	static rule<> operator_tm = ( str_p("**") | str_p("NOT") |
-	                              ch_p('+')   | ch_p('-') |
-	                              ch_p('*')   | ch_p('/') |
-	                              str_p("||") |
-	                              ch_p('=')   | ch_p('<') |
-	                              ch_p('>')   | str_p("<=") |
-	                              str_p(">=") | str_p("<>") |
-	                              str_p("!=") | str_p("~=") |
-	                              str_p("^=") | str_p(":=")
-	                            );
-#else // use this branch if you have gcc 4.3.3 see gcc bug 36391
-	static rule<> operator1_tm = ( str_p("**") | str_p("NOT") |
-	                               ch_p('+')   | ch_p('-') |
-	                               ch_p('*')   | ch_p('/') |
-	                               str_p("||") | ch_p('='));
-	static rule<> operator2_tm = ( ch_p('<') | ch_p('>') |
-	                               str_p("<=") | str_p(">=") |
-	                               str_p("<>") | str_p("!=") |
-	                               str_p("~=") | str_p("^=") | str_p(":=") );
-	static rule<> operator_tm = ( operator1_tm | operator2_tm );
+	// [ digit+ ]
+	// The number is taken as soon as it is read, also when "]" does not follow.
+	auto bracket = [&](const char *&at) -> bool
+	{
+		const char *q = at;
+		if (!s.ch(q, '['))
+			return false;
+		const char *number = q;
+		if (!s.unsignedNumber(q))
+			return false;
+		_bindvar.setname("bracket", number, q);
+		if (!s.ch(q, ']'))
+			return false;
+		at = q;
+		return true;
+	};
 
-#endif
+	// : (name | digit+) ( < name [n]? (, (inout | out | in) [n]?)? > )?
+	// What is read of the part in angle brackets is kept even when the part
+	// turns out not to be one, for example for want of the ">".
+	auto bindVariable = [&](const char *&at) -> bool
+	{
+		const char *q = at;
+		if (!s.ch(q, ':'))
+			return false;
+		const char *name = q;
+		if (!(s.bindName(q) || s.unsignedNumber(q)))
+			return false;
+		_bindvar.setname("bindname", name, q);
 
-	static rule<> delim_tm= ( str_p("..") | ch_p(';') | ',' | '(' | ')' |  '.' | '[' | ']' | '@' | blank_p | eol_p );
-	//static rule<> char_tm2= ( /*ch_p('*') | ch_p('.') |*/
-	//static rule<> char_tm3= ( ch_p('+') | ch_p('-') | ch_p('/') | ch_p('!') );
-	//static rule<> char_tm4= ( /*ch_p('<') | ch_p('>') | c_p('%') |*/
-	//static rule<> char_tm= ( char_tm1 | char_tm2 /*| char_tm3*/ | char_tm4 );
+		const char *r = q;
+		if (s.ch(r, '<'))
+		{
+			const char *type = r;
+			if (s.bindName(r))
+			{
+				_bindvar.setname("bindtype", type, r);
+				bracket(r);
+				const char *t = r;
+				if (s.ch(t, ','))
+				{
+					const char *direction = t;
+					if (s.inOut(t))
+					{
+						_bindvar.setname("inout", direction, t);
+						bracket(t);
+						r = t;
+					}
+				}
+				if (s.ch(r, '>'))
+					q = r;
+			}
+		}
+		bindvar_callback("bindvar", at, q);
+		at = q;
+		return true;
+	};
 
-// 	  static rule<> char_tm= ( ch_p('=') | ';' | ',' | '|' |
-// 				     ch_p('*') | '.' | '(' | ')' |
-// 				     ch_p('+') | '-' | '/' | '!' |
-// 				     ch_p('<') | '>' | '%' | blank_p | eol_p
-// 				     );
+	while (p < end)
+	{
+		const char *begin = p;
+		if (s.comment(p))
+			token_callback("comment", begin, p);
+		else if (s.wordToken(p))
+			token_callback("word", begin, p);
+		else if (s.quotedWord(p))
+			token_callback("qword", begin, p);
+		else if (bindVariable(p))
+			;
+		else if (s.operatorToken(p))
+			token_callback("character", begin, p);
+		else if (s.stringLiteral(p))
+			token_callback("string", begin, p);
+		else if (s.floatNumber(p) || s.unsignedNumber(p) || s.number(p))
+			token_callback("number", begin, p);
+		else if (s.delimiter(p))
+			token_callback("character", begin, p);
+		else
+			break;
+	}
+	const bool matched = p == end;
 
-	static rule<> appos_tm = (ch_p('\'') >> ch_p('\''));
-	static rule<> string_tm = ch_p('\'') >> *(~ch_p('\'')|appos_tm) >> ch_p('\'');
-	static rule<> inout_tm = str_p("inout") | str_p("out") | str_p("in");
-
-	static rule<> label_tm = str_p("<<") >> word_tm >> str_p(">>");
-
-	rule<> operator_cl = operator_tm
-	                     [boost::bind(&SimplePlsqlParser::token_callback, boost::ref(*this), "character", _1, _2)];
-
-// 	  rule<> char_cl= char_tm
-// 	  [boost::bind(&SimplePlsqlParser::token_callback, boost::ref(*this), "character", _1, _2)];
-
-	rule<> delim_cl= delim_tm
-	                 [boost::bind(&SimplePlsqlParser::token_callback, boost::ref(*this), "character", _1, _2)];
-
-	rule<> number_cl = (float_tm|unumber_tm|number_tm)
-	                   [boost::bind(&SimplePlsqlParser::token_callback, boost::ref(*this), "number", _1, _2)];
-
-	rule<> word_cl = (label_tm | ((word_tm|preproc_tm|quoted_word_tm) >>
-	                              !( ch_p('.') >> (word_tm|quoted_word_tm)) >>
-	                              !( ch_p('.') >> (word_tm|quoted_word_tm)) >>
-	                              !( ch_p('%') >> (word_tm|quoted_word_tm))
-	                             ))
-	                 [boost::bind(&SimplePlsqlParser::token_callback, boost::ref(*this), "word", _1, _2)];
-
-	rule<> quoted_word_cl = quoted_word_tm
-	                        [boost::bind(&SimplePlsqlParser::token_callback, boost::ref(*this), "qword", _1, _2)];
-
-	rule<> string_cl = string_tm
-	                   [boost::bind(&SimplePlsqlParser::token_callback, boost::ref(*this), "string", _1, _2)];
-
-	rule<> bracket_cl = ( ch_p('[') >> unumber_tm[boost::bind(&BindVarDecl::setname, boost::ref(_bindvar), "bracket", _1, _2)] >> ch_p(']') );
-
-	rule<> bindvar = (ch_p(':') >>
-	                  (bind_tm|unumber_tm)[boost::bind(&BindVarDecl::setname, boost::ref(_bindvar), "bindname", _1, _2)] >>
-	                  !(
-	                  ch_p('<') >>
-	                  (bind_tm)[boost::bind(&BindVarDecl::setname, boost::ref(_bindvar), "bindtype", _1, _2)] >>
-	                  (!bracket_cl) >>
-	                  !(ch_p(',') >>
-	                    inout_tm[boost::bind(&BindVarDecl::setname, boost::ref(_bindvar), "inout", _1, _2)] >>
-	                    (!bracket_cl)
-	                   )>>
-	                  ch_p('>')
-	                  )
-	                  )
-	                 [boost::bind(&SimplePlsqlParser::bindvar_callback, boost::ref(*this), "bindvar", _1, _2)];
-
-	rule<> comment_cl = (confix_p("/*", *(anychar_p | ch_p(':') ) , "*/") | confix_p("--", *anychar_p, eol_p) | confix_p("PROMPT", *anychar_p, eol_p))
-	                    [boost::bind(&SimplePlsqlParser::token_callback, boost::ref(*this), "comment", _1, _2)];
-
-	//	  rule<> endslash = (eol_p >> ch_p('/') >> (*blank_p) >> eol_p)
-	//	  [boost::bind(&token_callback, boost::ref(_words), boost::ref(_bindvar), "endslash", _1, _2)];
-
-	rule<> eq_cl = ( (ch_p(':') >> ch_p('=') ))
-	               [boost::bind(&SimplePlsqlParser::token_callback, boost::ref(*this), "eq", _1, _2)];
-
-	bool p = boost::spirit::classic::parse(statement.c_str(),
-// Note: as_lower_d wont compile on 64bit linux if BOOST_VERSION < 1.37.0
-#if (BOOST_VERSION >= 103700)
-	                                       as_lower_d[(
-#endif
-	                                                       // Begin grammar
-	                                                       *(comment_cl | word_cl | quoted_word_cl |
-	                                                                       bindvar | operator_cl |string_cl| /*eq_cl |*/
-	                                                                       number_cl | delim_cl)
-#if (BOOST_VERSION >= 103700)
-	                                                       )]
-#endif
-	                                       //,
-	                                       //  End grammar
-	                                       //space_p
-	                                      ).full;
-
-	for(unsigned itr2=0; itr2 < _bindvars.size(); ++itr2)
+for(unsigned itr2=0; itr2 < _bindvars.size(); ++itr2)
 		_bindvars.at(itr2).print();
 //	  std::cout << "Bindvar count: " << _bindvars.size() << std::endl;
 
-	return p;
+	return matched;
 };
 
 

@@ -153,3 +153,31 @@ foreach(_case IN LISTS _cases)
       -DACTUAL=${CMAKE_CURRENT_BINARY_DIR}/diff.${_name}.diff
       -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
 endforeach()
+
+# trotl's statement scanner: tests/trotl/<name>.txt holds statements separated
+# by lines "@@"; what the scanner makes of them is compared with <name>.scan.
+# The expected files were produced by the Boost.Spirit grammar the scanner
+# replaced, so they pin its behavior, oddities included.
+if(TORA_ENABLE_ORACLE)
+  add_executable(scandump scandump.cpp ${PROJECT_SOURCE_DIR}/extlibs/trotl/src/trotl_parser.cpp)
+  target_include_directories(scandump PRIVATE ${PROJECT_SOURCE_DIR}/extlibs/trotl/src
+    $<TARGET_PROPERTY:OCI::OCI,INTERFACE_INCLUDE_DIRECTORIES>)
+  target_compile_definitions(scandump PRIVATE EXPLICIT_EXPORT TROTL_MAKE_DLL)
+  set_target_properties(scandump PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+
+  file(GLOB _cases CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/trotl/*.txt)
+  if(NOT _cases)
+    message(FATAL_ERROR "No test cases found in ${CMAKE_CURRENT_SOURCE_DIR}/trotl")
+  endif()
+  foreach(_case IN LISTS _cases)
+    get_filename_component(_name ${_case} NAME_WE)
+    string(REGEX REPLACE "\\.txt$" ".scan" _expected ${_case})
+    add_test(NAME trotl.${_name}
+      COMMAND ${CMAKE_COMMAND}
+        -DDUMP=$<TARGET_FILE:scandump>
+        -DINPUT=${_case}
+        -DEXPECTED=${_expected}
+        -DACTUAL=${CMAKE_CURRENT_BINARY_DIR}/trotl.${_name}.scan
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
+  endforeach()
+endif()

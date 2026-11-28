@@ -43,7 +43,6 @@ namespace trotl
 {
 
 //using namespace std;
-//using namespace boost::spirit;
 
 //Class holding bind variable data
 struct TROTL_EXPORT BindVarDecl

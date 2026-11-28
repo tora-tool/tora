@@ -88,7 +88,6 @@ typedef struct  UB10 { ub1 bytes[10]; } UB10;
 
 //TODO
 //#include <fstream>
-//#define USE_BOOST_THREAD_MANAGER
 //#include "ts_log/critical_section.h"
 //#include "ts_log/ts_log.h"
 //thread_safe_log get_log();

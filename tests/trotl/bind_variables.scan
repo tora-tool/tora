@@ -1,0 +1,773 @@
+#0 accepted
+[select :x from dual]
+bind x type= direction=in size=1,1
+#1 accepted
+[begin :x := 1; end;]
+bind x type= direction=in size=1,1
+#2 accepted
+[insert into t values (:x, :x)]
+bind x type= direction=in size=1,1
+#3 accepted
+[:x]
+bind x type= direction=in size=1,1
+#4 accepted
+[x:xy]
+bind xy type= direction=in size=1,1
+#5 accepted
+[/* :x */]
+#6 accepted
+[-- :x
+]
+#7 accepted
+[-- :x]
+bind x type= direction=in size=1,1
+#8 accepted
+[':x']
+#9 accepted
+[":x"]
+#10 accepted
+[a.:x]
+bind x type= direction=in size=1,1
+#11 accepted
+[select :1 from dual]
+bind 1 type= direction=in size=1,1
+#12 accepted
+[begin :1 := 1; end;]
+bind 1 type= direction=in size=1,1
+#13 accepted
+[insert into t values (:1, :1)]
+bind 1 type= direction=in size=1,1
+#14 accepted
+[:1]
+bind 1 type= direction=in size=1,1
+#15 accepted
+[x:1y]
+bind 1 type= direction=in size=1,1
+#16 accepted
+[/* :1 */]
+#17 accepted
+[-- :1
+]
+#18 accepted
+[-- :1]
+bind 1 type= direction=in size=1,1
+#19 accepted
+[':1']
+#20 accepted
+[":1"]
+#21 accepted
+[a.:1]
+bind 1 type= direction=in size=1,1
+#22 accepted
+[select :x1_y.z from dual]
+bind x1_y.z type= direction=in size=1,1
+#23 accepted
+[begin :x1_y.z := 1; end;]
+bind x1_y.z type= direction=in size=1,1
+#24 accepted
+[insert into t values (:x1_y.z, :x1_y.z)]
+bind x1_y.z type= direction=in size=1,1
+#25 accepted
+[:x1_y.z]
+bind x1_y.z type= direction=in size=1,1
+#26 accepted
+[x:x1_y.zy]
+bind x1_y.zy type= direction=in size=1,1
+#27 accepted
+[/* :x1_y.z */]
+#28 accepted
+[-- :x1_y.z
+]
+#29 accepted
+[-- :x1_y.z]
+bind x1_y.z type= direction=in size=1,1
+#30 accepted
+[':x1_y.z']
+#31 accepted
+[":x1_y.z"]
+#32 accepted
+[a.:x1_y.z]
+bind x1_y.z type= direction=in size=1,1
+#33 accepted
+[select :name      from dual]
+bind name type=int direction=in size=1,1
+#34 accepted
+[begin :name      := 1; end;]
+bind name type=int direction=in size=1,1
+#35 accepted
+[insert into t values (:name     , :name     )]
+bind name type=int direction=in size=1,1
+#36 accepted
+[:name     ]
+bind name type=int direction=in size=1,1
+#37 accepted
+[x:name     y]
+bind name type=int direction=in size=1,1
+#38 accepted
+[/* :name<int> */]
+#39 accepted
+[-- :name<int>
+]
+#40 accepted
+[-- :name     ]
+bind name type=int direction=in size=1,1
+#41 accepted
+[':name<int>']
+#42 accepted
+[":name<int>"]
+#43 accepted
+[a.:name     ]
+bind name type=int direction=in size=1,1
+#44 accepted
+[select :name           from dual]
+bind name type=char direction=in size=32,1
+#45 accepted
+[begin :name           := 1; end;]
+bind name type=char direction=in size=32,1
+#46 accepted
+[insert into t values (:name          , :name          )]
+bind name type=char direction=in size=32,1
+#47 accepted
+[:name          ]
+bind name type=char direction=in size=32,1
+#48 accepted
+[x:name          y]
+bind name type=char direction=in size=32,1
+#49 accepted
+[/* :name<char[32]> */]
+#50 accepted
+[-- :name<char[32]>
+]
+#51 accepted
+[-- :name          ]
+bind name type=char direction=in size=32,1
+#52 accepted
+[':name<char[32]>']
+#53 accepted
+[":name<char[32]>"]
+#54 accepted
+[a.:name          ]
+bind name type=char direction=in size=32,1
+#55 accepted
+[select :name              from dual]
+bind name type=char direction=in size=32,1
+#56 accepted
+[begin :name              := 1; end;]
+bind name type=char direction=in size=32,1
+#57 accepted
+[insert into t values (:name             , :name             )]
+bind name type=char direction=in size=32,1
+#58 accepted
+[:name             ]
+bind name type=char direction=in size=32,1
+#59 accepted
+[x:name             y]
+bind name type=char direction=in size=32,1
+#60 accepted
+[/* :name<char[32],in> */]
+#61 accepted
+[-- :name<char[32],in>
+]
+#62 accepted
+[-- :name             ]
+bind name type=char direction=in size=32,1
+#63 accepted
+[':name<char[32],in>']
+#64 accepted
+[":name<char[32],in>"]
+#65 accepted
+[a.:name             ]
+bind name type=char direction=in size=32,1
+#66 accepted
+[select :n          from dual]
+bind n type=int direction=out size=1,1
+#67 accepted
+[begin :n          := 1; end;]
+bind n type=int direction=out size=1,1
+#68 accepted
+[insert into t values (:n         , :n         )]
+bind n type=int direction=out size=1,1
+#69 accepted
+[:n         ]
+bind n type=int direction=out size=1,1
+#70 accepted
+[x:n         y]
+bind n type=int direction=out size=1,1
+#71 accepted
+[/* :n<int,out> */]
+#72 accepted
+[-- :n<int,out>
+]
+#73 accepted
+[-- :n         ]
+bind n type=int direction=out size=1,1
+#74 accepted
+[':n<int,out>']
+#75 accepted
+[":n<int,out>"]
+#76 accepted
+[a.:n         ]
+bind n type=int direction=out size=1,1
+#77 accepted
+[select :n                from dual]
+bind n type=int direction=inout size=1,10
+#78 accepted
+[begin :n                := 1; end;]
+bind n type=int direction=inout size=1,10
+#79 accepted
+[insert into t values (:n               , :n               )]
+bind n type=int direction=inout size=1,10
+#80 accepted
+[:n               ]
+bind n type=int direction=inout size=1,10
+#81 accepted
+[x:n               y]
+bind n type=int direction=inout size=1,10
+#82 accepted
+[/* :n<int,inout[10]> */]
+#83 accepted
+[-- :n<int,inout[10]>
+]
+#84 accepted
+[-- :n               ]
+bind n type=int direction=inout size=1,10
+#85 accepted
+[':n<int,inout[10]>']
+#86 accepted
+[":n<int,inout[10]>"]
+#87 accepted
+[a.:n               ]
+bind n type=int direction=inout size=1,10
+#88 accepted
+[select :n                 from dual]
+bind n type=char direction=out size=4,8
+#89 accepted
+[begin :n                 := 1; end;]
+bind n type=char direction=out size=4,8
+#90 accepted
+[insert into t values (:n                , :n                )]
+bind n type=char direction=out size=4,8
+#91 accepted
+[:n                ]
+bind n type=char direction=out size=4,8
+#92 accepted
+[x:n                y]
+bind n type=char direction=out size=4,8
+#93 accepted
+[/* :n<char[4],out[8]> */]
+#94 accepted
+[-- :n<char[4],out[8]>
+]
+#95 accepted
+[-- :n                ]
+bind n type=char direction=out size=4,8
+#96 accepted
+[':n<char[4],out[8]>']
+#97 accepted
+[":n<char[4],out[8]>"]
+#98 accepted
+[a.:n                ]
+bind n type=char direction=out size=4,8
+#99 accepted
+[select :x<y from dual]
+bind x type=y direction=in size=1,1
+#100 accepted
+[begin :x<y := 1; end;]
+bind x type=y direction=in size=1,1
+#101 accepted
+[insert into t values (:x<y, :x<y)]
+bind x type=y direction=in size=1,1
+#102 accepted
+[:x<y]
+bind x type=y direction=in size=1,1
+#103 accepted
+[x:x<yy]
+bind x type=yy direction=in size=1,1
+#104 accepted
+[/* :x<y */]
+#105 accepted
+[-- :x<y
+]
+#106 accepted
+[-- :x<y]
+bind x type=y direction=in size=1,1
+#107 accepted
+[':x<y']
+#108 accepted
+[":x<y"]
+#109 accepted
+[a.:x<y]
+bind x type=y direction=in size=1,1
+#110 accepted
+[select :x<y[3 from dual]
+bind x type=y direction=in size=3,1
+#111 accepted
+[begin :x<y[3 := 1; end;]
+bind x type=y direction=in size=3,1
+#112 accepted
+[insert into t values (:x<y[3, :x<y[3)]
+bind x type=y direction=in size=3,1
+#113 accepted
+[:x<y[3]
+bind x type=y direction=in size=3,1
+#114 accepted
+[x:x<y[3y]
+bind x type=y direction=in size=3,1
+#115 accepted
+[/* :x<y[3 */]
+#116 accepted
+[-- :x<y[3
+]
+#117 accepted
+[-- :x<y[3]
+bind x type=y direction=in size=3,1
+#118 accepted
+[':x<y[3']
+#119 accepted
+[":x<y[3"]
+#120 accepted
+[a.:x<y[3]
+bind x type=y direction=in size=3,1
+#121 accepted
+[select :x<y[3] from dual]
+bind x type=y direction=in size=3,1
+#122 accepted
+[begin :x<y[3] := 1; end;]
+bind x type=y direction=in size=3,1
+#123 accepted
+[insert into t values (:x<y[3], :x<y[3])]
+bind x type=y direction=in size=3,1
+#124 accepted
+[:x<y[3]]
+bind x type=y direction=in size=3,1
+#125 accepted
+[x:x<y[3]y]
+bind x type=y direction=in size=3,1
+#126 accepted
+[/* :x<y[3] */]
+#127 accepted
+[-- :x<y[3]
+]
+#128 accepted
+[-- :x<y[3]]
+bind x type=y direction=in size=3,1
+#129 accepted
+[':x<y[3]']
+#130 accepted
+[":x<y[3]"]
+#131 accepted
+[a.:x<y[3]]
+bind x type=y direction=in size=3,1
+#132 accepted
+[select :x<y, from dual]
+bind x type=y direction=in size=1,1
+#133 accepted
+[begin :x<y, := 1; end;]
+bind x type=y direction=in size=1,1
+#134 accepted
+[insert into t values (:x<y,, :x<y,)]
+bind x type=y direction=in size=1,1
+#135 accepted
+[:x<y,]
+bind x type=y direction=in size=1,1
+#136 accepted
+[x:x<y,y]
+bind x type=y direction=in size=1,1
+#137 accepted
+[/* :x<y, */]
+#138 accepted
+[-- :x<y,
+]
+#139 accepted
+[-- :x<y,]
+bind x type=y direction=in size=1,1
+#140 accepted
+[':x<y,']
+#141 accepted
+[":x<y,"]
+#142 accepted
+[a.:x<y,]
+bind x type=y direction=in size=1,1
+#143 accepted
+[select :x<y,in from dual]
+bind x type=y direction=in size=1,1
+#144 accepted
+[begin :x<y,in := 1; end;]
+bind x type=y direction=in size=1,1
+#145 accepted
+[insert into t values (:x<y,in, :x<y,in)]
+bind x type=y direction=in size=1,1
+#146 accepted
+[:x<y,in]
+bind x type=y direction=in size=1,1
+#147 accepted
+[x:x<y,iny]
+bind x type=y direction=in size=1,1
+#148 accepted
+[/* :x<y,in */]
+#149 accepted
+[-- :x<y,in
+]
+#150 accepted
+[-- :x<y,in]
+bind x type=y direction=in size=1,1
+#151 accepted
+[':x<y,in']
+#152 accepted
+[":x<y,in"]
+#153 accepted
+[a.:x<y,in]
+bind x type=y direction=in size=1,1
+#154 accepted
+[select :x<y,foo> from dual]
+bind x type=y direction=in size=1,1
+#155 accepted
+[begin :x<y,foo> := 1; end;]
+bind x type=y direction=in size=1,1
+#156 accepted
+[insert into t values (:x<y,foo>, :x<y,foo>)]
+bind x type=y direction=in size=1,1
+#157 accepted
+[:x<y,foo>]
+bind x type=y direction=in size=1,1
+#158 accepted
+[x:x<y,foo>y]
+bind x type=y direction=in size=1,1
+#159 accepted
+[/* :x<y,foo> */]
+#160 accepted
+[-- :x<y,foo>
+]
+#161 accepted
+[-- :x<y,foo>]
+bind x type=y direction=in size=1,1
+#162 accepted
+[':x<y,foo>']
+#163 accepted
+[":x<y,foo>"]
+#164 accepted
+[a.:x<y,foo>]
+bind x type=y direction=in size=1,1
+#165 accepted
+[select :x<1> from dual]
+bind x type= direction=in size=1,1
+#166 accepted
+[begin :x<1> := 1; end;]
+bind x type= direction=in size=1,1
+#167 accepted
+[insert into t values (:x<1>, :x<1>)]
+bind x type= direction=in size=1,1
+#168 accepted
+[:x<1>]
+bind x type= direction=in size=1,1
+#169 accepted
+[x:x<1>y]
+bind x type= direction=in size=1,1
+#170 accepted
+[/* :x<1> */]
+#171 accepted
+[-- :x<1>
+]
+#172 accepted
+[-- :x<1>]
+bind x type= direction=in size=1,1
+#173 accepted
+[':x<1>']
+#174 accepted
+[":x<1>"]
+#175 accepted
+[a.:x<1>]
+bind x type= direction=in size=1,1
+#176 accepted
+[select :x<> from dual]
+bind x type= direction=in size=1,1
+#177 accepted
+[begin :x<> := 1; end;]
+bind x type= direction=in size=1,1
+#178 accepted
+[insert into t values (:x<>, :x<>)]
+bind x type= direction=in size=1,1
+#179 accepted
+[:x<>]
+bind x type= direction=in size=1,1
+#180 accepted
+[x:x<>y]
+bind x type= direction=in size=1,1
+#181 accepted
+[/* :x<> */]
+#182 accepted
+[-- :x<>
+]
+#183 accepted
+[-- :x<>]
+bind x type= direction=in size=1,1
+#184 accepted
+[':x<>']
+#185 accepted
+[":x<>"]
+#186 accepted
+[a.:x<>]
+bind x type= direction=in size=1,1
+#187 accepted
+[select :X<INT,OUT> from dual]
+bind X type=INT direction=in size=1,1
+#188 accepted
+[begin :X<INT,OUT> := 1; end;]
+bind X type=INT direction=in size=1,1
+#189 accepted
+[insert into t values (:X<INT,OUT>, :X<INT,OUT>)]
+bind X type=INT direction=in size=1,1
+#190 accepted
+[:X<INT,OUT>]
+bind X type=INT direction=in size=1,1
+#191 accepted
+[x:X<INT,OUT>y]
+bind X type=INT direction=in size=1,1
+#192 accepted
+[/* :X<INT,OUT> */]
+#193 accepted
+[-- :X<INT,OUT>
+]
+#194 accepted
+[-- :X<INT,OUT>]
+bind X type=INT direction=in size=1,1
+#195 accepted
+[':X<INT,OUT>']
+#196 accepted
+[":X<INT,OUT>"]
+#197 accepted
+[a.:X<INT,OUT>]
+bind X type=INT direction=in size=1,1
+#198 accepted
+[select :a:b from dual]
+bind a type= direction=in size=1,1
+bind b type= direction=in size=1,1
+#199 accepted
+[begin :a:b := 1; end;]
+bind a type= direction=in size=1,1
+bind b type= direction=in size=1,1
+#200 accepted
+[insert into t values (:a:b, :a:b)]
+bind a type= direction=in size=1,1
+bind b type= direction=in size=1,1
+#201 accepted
+[:a:b]
+bind a type= direction=in size=1,1
+bind b type= direction=in size=1,1
+#202 accepted
+[x:a:by]
+bind a type= direction=in size=1,1
+bind by type= direction=in size=1,1
+#203 accepted
+[/* :a:b */]
+#204 accepted
+[-- :a:b
+]
+#205 accepted
+[-- :a:b]
+bind a type= direction=in size=1,1
+bind b type= direction=in size=1,1
+#206 accepted
+[':a:b']
+#207 accepted
+[":a:b"]
+#208 accepted
+[a.:a:b]
+bind a type= direction=in size=1,1
+bind b type= direction=in size=1,1
+#209 rejected
+[select ]
+#210 rejected
+[begin ]
+#211 rejected
+[insert into t values (]
+#212 rejected
+[]
+#213 rejected
+[x]
+#214 accepted
+[/* : x */]
+#215 accepted
+[-- : x
+]
+#216 rejected
+[-- ]
+#217 accepted
+[': x']
+#218 accepted
+[": x"]
+#219 rejected
+[a.]
+#220 accepted
+[select := from dual]
+#221 accepted
+[begin := := 1; end;]
+#222 accepted
+[insert into t values (:=, :=)]
+#223 accepted
+[:=]
+#224 accepted
+[x:=y]
+#225 accepted
+[/* := */]
+#226 accepted
+[-- :=
+]
+#227 accepted
+[-- :=]
+#228 accepted
+[':=']
+#229 accepted
+[":="]
+#230 accepted
+[a.:=]
+#231 accepted
+[select :x:=:y from dual]
+bind x type= direction=in size=1,1
+bind y type= direction=in size=1,1
+#232 accepted
+[begin :x:=:y := 1; end;]
+bind x type= direction=in size=1,1
+bind y type= direction=in size=1,1
+#233 accepted
+[insert into t values (:x:=:y, :x:=:y)]
+bind x type= direction=in size=1,1
+bind y type= direction=in size=1,1
+#234 accepted
+[:x:=:y]
+bind x type= direction=in size=1,1
+bind y type= direction=in size=1,1
+#235 accepted
+[x:x:=:yy]
+bind x type= direction=in size=1,1
+bind yy type= direction=in size=1,1
+#236 accepted
+[/* :x:=:y */]
+#237 accepted
+[-- :x:=:y
+]
+#238 accepted
+[-- :x:=:y]
+bind x type= direction=in size=1,1
+bind y type= direction=in size=1,1
+#239 accepted
+[':x:=:y']
+#240 accepted
+[":x:=:y"]
+#241 accepted
+[a.:x:=:y]
+bind x type= direction=in size=1,1
+bind y type= direction=in size=1,1
+#242 accepted
+[select :x       from dual]
+bind x type=y direction=in size=1,1
+#243 accepted
+[begin :x       := 1; end;]
+bind x type=y direction=in size=1,1
+#244 accepted
+[insert into t values (:x      , :x      )]
+bind x type=y direction=in size=1,1
+#245 accepted
+[:x      ]
+bind x type=y direction=in size=1,1
+#246 accepted
+[x:x      y]
+bind x type=y direction=in size=1,1
+#247 accepted
+[/* :x<y[0]> */]
+#248 accepted
+[-- :x<y[0]>
+]
+#249 accepted
+[-- :x      ]
+bind x type=y direction=in size=1,1
+#250 accepted
+[':x<y[0]>']
+#251 accepted
+[":x<y[0]>"]
+#252 accepted
+[a.:x      ]
+bind x type=y direction=in size=1,1
+#253 accepted
+[select :x                  from dual]
+bind x type=y direction=inout size=7,1
+#254 accepted
+[begin :x                  := 1; end;]
+bind x type=y direction=inout size=7,1
+#255 accepted
+[insert into t values (:x                 , :x                 )]
+bind x type=y direction=inout size=7,1
+#256 accepted
+[:x                 ]
+bind x type=y direction=inout size=7,1
+#257 accepted
+[x:x                 y]
+bind x type=y direction=inout size=7,1
+#258 accepted
+[/* :x<y[007],inout[0]> */]
+#259 accepted
+[-- :x<y[007],inout[0]>
+]
+#260 accepted
+[-- :x                 ]
+bind x type=y direction=inout size=7,1
+#261 accepted
+[':x<y[007],inout[0]>']
+#262 accepted
+[":x<y[007],inout[0]>"]
+#263 accepted
+[a.:x                 ]
+bind x type=y direction=inout size=7,1
+#264 rejected
+[select ]
+#265 rejected
+[begin ]
+#266 rejected
+[insert into t values (]
+#267 rejected
+[]
+#268 rejected
+[x]
+#269 accepted
+[/* ::x */]
+#270 accepted
+[-- ::x
+]
+#271 rejected
+[-- ]
+#272 accepted
+['::x']
+#273 accepted
+["::x"]
+#274 rejected
+[a.]
+#275 accepted
+[select :x   z> from dual]
+bind x type=y direction=in size=1,1
+#276 accepted
+[begin :x   z> := 1; end;]
+bind x type=y direction=in size=1,1
+#277 accepted
+[insert into t values (:x   z>, :x   z>)]
+bind x type=y direction=in size=1,1
+#278 accepted
+[:x   z>]
+bind x type=y direction=in size=1,1
+#279 accepted
+[x:x   z>y]
+bind x type=y direction=in size=1,1
+#280 accepted
+[/* :x<y>z> */]
+#281 accepted
+[-- :x<y>z>
+]
+#282 accepted
+[-- :x   z>]
+bind x type=y direction=in size=1,1
+#283 accepted
+[':x<y>z>']
+#284 accepted
+[":x<y>z>"]
+#285 accepted
+[a.:x   z>]
+bind x type=y direction=in size=1,1

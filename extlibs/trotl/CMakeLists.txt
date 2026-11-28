@@ -26,7 +26,7 @@ target_compile_definitions(trotl
   PRIVATE TROTL_MAKE_DLL
   PUBLIC EXPLICIT_EXPORT
   INTERFACE TROTL_DLL)
-target_link_libraries(trotl PUBLIC OCI::OCI Boost::headers)
+target_link_libraries(trotl PUBLIC OCI::OCI)
 set_target_properties(trotl PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 # A DLL goes next to the executable, where Windows looks for it
 install(TARGETS trotl

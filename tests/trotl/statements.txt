@@ -1,0 +1,45 @@
+select a.acct_id, p.per_id from ci_acct a, ci_per p where a.x = p.y and a.z <= 5 and b <> 'it''s' -- end
+
+@@
+select 1.5, -2, .5, 7., a||b, a**2, x.y.z%type from "Quoted Name"."T"@dblink
+@@
+begin
+  <<outer>>
+  for i in 1..10 loop
+    null;
+  end loop;
+end;
+@@
+select /* hint :notbind */ :b1, ':nobind', ":nobind" from dual
+@@
+select 1 from dual -- trailing comment without a line end :b
+@@
+PROMPT hello :x
+select 1 from dual
+@@
+prompt hello
+select 1 from dual
+@@
+select a from t where a NOT in (1) and not b
+@@
+select $$plsql_unit, a#b, c$d from dual
+@@
+select a from t where a != 1 and b ^= 2 and c ~= 3 and d >= 4
+@@
+select 'unterminated from dual
+@@
+select a & b from dual
+@@
+select {fn now()} from dual
+@@
+select café from dual
+@@
+select 'café' from dual
+@@
+select a from t where x = :x<int,in> and y = :y<char[30],out[5]> and z = :x
+@@
+a
+bc
+d	e
+@@
+
