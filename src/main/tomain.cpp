@@ -719,6 +719,7 @@ void toMain::setNeedCommit(toToolWidget *tool, bool needCommit)
         fileMenu.rollbackAct->setDisabled(true);
         fileMenu.stopAct->setDisabled(true);
         PendingLabel->hide();
+        Utils::toHighlightAction(fileMenu.commitAct, false);
         return;
     }
 
@@ -735,6 +736,7 @@ void toMain::setNeedCommit(toToolWidget *tool, bool needCommit)
     fileMenu.commitAct->setEnabled(needCommit);
     fileMenu.rollbackAct->setEnabled(needCommit);
     PendingLabel->setVisible(needCommit);
+    Utils::toHighlightAction(fileMenu.commitAct, needCommit);
 }
 
 bool toMain::delCurrentConnection(void)

@@ -938,6 +938,7 @@ void toWorksheet::setNeedCommit(bool needCommit)
 {
     commitAct->setEnabled(needCommit);
     rollbackAct->setEnabled(needCommit);
+    Utils::toHighlightAction(commitAct, needCommit);
     toGlobalEventSingle::Instance().setNeedCommit(this, needCommit);
 }
 
@@ -2249,8 +2250,9 @@ bool toWorksheet::checkUnlockConnection()
         if (!this->hasTransaction())
             return true;
 
-        QString str = tr("Commit work in session?");
-        switch (Utils::toAskUser(this, QMessageBox::Warning, tr("Commit work?"), str, QStringList() << tr("&Commit") << tr("&Rollback") << tr("Cancel")))
+        QString str = tr("This session has uncommitted changes.\n\n"
+                         "Commit saves them, Rollback discards them, Cancel leaves the session open.");
+        switch (Utils::toAskUser(this, QMessageBox::Warning, tr("Uncommitted changes"), str, QStringList() << tr("&Commit") << tr("&Rollback") << tr("Cancel"), 2, 2))
         {
             case 0:
                 (*LockedConnection)->commit();

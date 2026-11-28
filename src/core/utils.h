@@ -64,6 +64,7 @@
 
 typedef Qt::WindowFlags toWFlags;
 
+class QAction;
 class QComboBox;
 class toConnection;
 class toConnectionRegistry;
@@ -128,6 +129,11 @@ namespace Utils
      *  or the desktop's color for dimmed text when none is set.
      */
     TORA_EXPORT QColor toNullColor();
+
+    /** Make the toolbar buttons of an action stand out, or look normal again.
+     * For an action the user should not overlook, like Commit while changes
+     * are pending. */
+    TORA_EXPORT void toHighlightAction(QAction *action, bool highlight);
 
     /** Show a message with one to three buttons carrying the given labels and
      *  wait for the user to press one.

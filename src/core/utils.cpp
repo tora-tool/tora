@@ -34,6 +34,8 @@
 
 #include "core/utils.h"
 #include "core/todatabaseconfig.h"
+#include <QtGui/QAction>
+#include <QtWidgets/QToolButton>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QPalette>
 #include <QPushButton>
@@ -322,6 +324,27 @@ namespace Utils
         box.exec();
         return added.indexOf(box.clickedButton());
     }
+
+    void toHighlightAction(QAction *action, bool highlight)
+
+    {
+
+        // A tint of the amber the icons use for "needs attention", with the text
+
+        // left in the palette's color so that it reads in light and dark schemes
+
+        static const QString style("QToolButton { background-color: rgba(246, 116, 0, 70); border: 1px solid #f67400; border-radius: 3px; font-weight: bold; }");
+
+        const QList<QObject*> users = action->associatedObjects();
+
+        for (QObject *user : users)
+
+            if (QToolButton *button = qobject_cast<QToolButton*>(user))
+
+                button->setStyleSheet(highlight ? style : QString());
+
+    }
+
 
     QColor toNullColor()
     {
