@@ -46,7 +46,7 @@
 void toSettingTab::loadSettings(QWidget *widget)
 {
     QList<QWidget*> lst = widget->findChildren<QWidget*>();
-    Q_FOREACH(QWidget *w, lst)
+    for (QWidget *w : std::as_const(lst))
     {
         qDebug() << w->objectName();
         if (w->objectName() == "qt_spinbox_lineedit") // internal widget inside QSpinBox
@@ -147,7 +147,7 @@ void toSettingTab::loadSettings(QWidget *widget)
 void toSettingTab::saveSettings(QWidget *widget)
 {
     QList<QWidget*> lst = widget->findChildren<QWidget*>();
-    Q_FOREACH(QWidget *w, lst)
+    for (QWidget *w : std::as_const(lst))
     {
         qDebug() << w->objectName();
         if (w->objectName() == "qt_spinbox_lineedit") // internal widget inside QSpinBox

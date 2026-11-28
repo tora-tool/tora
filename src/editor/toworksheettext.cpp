@@ -423,7 +423,7 @@ void toWorksheetText::autoCompleteColumnName(QString const& context, toSqlText::
         toQAdditionalDescriptions d  = e->description;
         toQColumnDescriptionList dl = d.value("COLUMNLIST").value<toQColumnDescriptionList>();
 
-        foreach(toCache::ColumnDescription cd, dl)
+        for (const toCache::ColumnDescription &cd : std::as_const(dl))
         {
             TLOG(0, toNoDecorator, __HERE__) << cd.Name << std::endl;
             if (cd.Name.startsWith(secondWord.text().toUpper()))
@@ -641,7 +641,7 @@ void toWorksheetText::gotoPrevBookmark()
     --curline;
 
     int newline = -1;
-    foreach(int i, m_bookmarks)
+    for (const auto bookmarks = m_bookmarks; int i : bookmarks)
     {
         if (curline < i)
             break;
@@ -658,7 +658,7 @@ void toWorksheetText::gotoNextBookmark()
     ++curline;
 
     int newline = -1;
-    foreach(int i, m_bookmarks)
+    for (const auto bookmarks = m_bookmarks; int i : bookmarks)
     {
         if (curline > i)
             continue;
@@ -692,7 +692,7 @@ QStringList toWorksheetText::getCompletionList(QString &partial)
     if (retval2.size() <= 100) // Do not waste CPU on sorting huge completition list TODO: limit the amount of returned entries
         retval2.sort();
     TLOG(0, toTimeDelta, __HERE__) << "Sort" << std::endl;
-    Q_FOREACH(QString t, retval)
+    for (const QString &t : std::as_const(retval))
     {
         //TLOG(0, toNoDecorator, __HERE__) << " Tab: " << t << std::endl;
     }

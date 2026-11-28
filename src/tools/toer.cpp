@@ -211,7 +211,7 @@ void toERSchema::slotQueryDone(void)
         Query = NULL;
     }
 
-    Q_FOREACH(QString const&t, m_Tables)
+    for (const auto tables = m_Tables; QString const&t : tables)
     {
         QMap<QString,QString> ta; // table atributes
         ta["name"] = t;
@@ -224,7 +224,7 @@ void toERSchema::slotQueryDone(void)
     }
     m_Tables.clear();
 
-    Q_FOREACH(Reference const&r, m_References)
+    for (const auto references = m_References; Reference const&r : references)
     {
         QMap<QString,QString> ea; // edge attreibutes
         m_Graph.addNewEdge(r.first, r.second, ea);

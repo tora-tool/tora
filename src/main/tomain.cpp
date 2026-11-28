@@ -114,7 +114,7 @@ toMain::toMain()
         // A new profile starts with the whole window given to the work area.
         // The panels are opened from the View menu, and from then on the
         // saved layout decides.
-        foreach(toDocklet * let, toDocklet::docklets())
+        for (const auto docklets = toDocklet::docklets(); toDocklet *let : docklets)
         let->hide();
     }
     else
@@ -245,7 +245,7 @@ void toMain::createMenus()
     if (toDocklet::docklets().count())
     {
         viewMenu = menuBar()->addMenu(tr("&View"));
-        foreach(toDocklet * let, toDocklet::docklets())
+        for (const auto dockletsCopy = toDocklet::docklets(); toDocklet *let : dockletsCopy)
         {
             viewMenu->addAction(new QAction(let->icon(),
                                             let->name(),
@@ -410,7 +410,7 @@ void toMain::createStatusbar()
 
 void toMain::createDocklets()
 {
-    foreach(toDocklet * let, toDocklet::docklets())
+    for (const auto docklets = toDocklet::docklets(); toDocklet *let : docklets)
     addDockWidget(Qt::LeftDockWidgetArea, let);
 }
 
@@ -435,7 +435,7 @@ void toMain::createDockbars()
     // goes wrong, or a new setup, add any visible docklets to the
     // dockbar.
 
-    foreach(toDocklet * let, toDocklet::docklets())
+    for (const auto dockletsCopy = toDocklet::docklets(); toDocklet *let : dockletsCopy)
     {
         if (let->isVisible())
             moveDocklet(let, dockWidgetArea(let));
@@ -465,7 +465,7 @@ void toMain::updateWindowsMenu(void)
 
     toToolWidget *currentTool = toWorkSpaceSingle::Instance().currentTool();
     int index = 0;
-    Q_FOREACH(toToolWidget *tool, tools)
+    for (toToolWidget *tool : std::as_const(tools))
     {
         QAction *action = tool->activationAction();
         windowsMenu->addAction(action);
@@ -817,7 +817,7 @@ void toMain::setCoordinates(int line, int col)
 void toMain::updateStatusMenu(void)
 {
     statusMenu->clear();
-    foreach(QString const& message, StatusMessages)
+    for (const auto statusMessages = StatusMessages; QString const&message : statusMessages)
     {
         QAction *s = new QAction(statusMenu);
         if (message.length() > 75)
@@ -951,7 +951,7 @@ void toMain::reportFocus()
 void toMain::checkCaching(void)
 {
     int num = 0;
-    foreach(toConnection * conn, Connections.connections())
+    for (const auto connections = Connections.connections(); toConnection *conn : connections)
     {
         if (conn->getCache().cacheRefreshRunning())
             num++;
@@ -975,7 +975,7 @@ void toMain::exportData(std::map<QString, QString> &data, const QString &prefix)
         int id = 1;
         std::map<toConnection *, int> connMap;
         {
-            foreach(toConnection * i, Connections)
+            for (const auto connections = Connections; toConnection *i : connections)
             {
                 QString key = prefix + ":Connection:" + QString::number(id);
                 if (toConfigurationNewSingle::Instance().savePassword())
@@ -984,7 +984,7 @@ void toMain::exportData(std::map<QString, QString> &data, const QString &prefix)
                 data[key + ":Host"] = i->host();
 
                 QString options;
-                foreach (QString const & o, i->options())
+                for (const auto optionsCopy = i->options(); QString const &o : optionsCopy)
                 {
                     options += "," + o;
                 }

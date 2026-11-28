@@ -1489,7 +1489,7 @@ void toWorksheet::slotExecuteAll()
                            0,
                            Editor->lines(),
                            this);
-    Q_FOREACH(toSyntaxAnalyzer::statement stat, stats)
+    for (toSyntaxAnalyzer::statement stat : std::as_const(stats))
     {
         dialog.setValue(stat.lineFrom);
         qApp->processEvents();
@@ -1828,7 +1828,7 @@ void toWorksheet::slotShowSaved()
 
     QList<QVariant> statements = settings.value("sql").toList();
     QAction *last = 0;
-    foreach(QVariant v, statements)
+    for (const QVariant &v : std::as_const(statements))
     {
         QAction *a = new QAction(v.toString().left(50), SavedMenu);
         a->setData(v.toString());
@@ -1846,7 +1846,7 @@ void toWorksheet::slotShowInsertSaved()
 
     QList<QVariant> statements = settings.value("sql").toList();
     QAction *last = 0;
-    foreach(QVariant v, statements)
+    for (const QVariant &v : std::as_const(statements))
     {
         QAction *a = new QAction(v.toString().left(50), InsertSavedMenu);
         a->setData(v.toString());

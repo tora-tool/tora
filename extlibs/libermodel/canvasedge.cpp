@@ -107,7 +107,7 @@ QPainterPath CanvasEdge::shape () const
   }
   return m_boundingRegion;
   /*
-  foreach (const DotRenderOp& dro, edge()->renderOperations())
+  for (const auto renderOperations = edge()->renderOperations(); const DotRenderOp&dro : renderOperations)
   {
     if ( dro.renderop == "B" )
     {
@@ -205,7 +205,7 @@ Q_UNUSED(widget)
   QColor backColor;
   
   QList<QPointF> allPoints;
-  foreach (const DotRenderOp& dro, edge()->renderOperations())
+  for (const auto renderOperations = edge()->renderOperations(); const DotRenderOp&dro : renderOperations)
   {
     //     kDebug() << edge()->fromNode()->id() << "->" << edge()->toNode()->id() << "renderop" << dro.renderop << "; selected:" << edge()->isSelected();
     if (dro.renderop == "c")
@@ -423,9 +423,9 @@ Q_UNUSED(widget)
 //     p->drawRect(m_boundingRect);
     qreal maxDist = 0;
     QPair<QPointF,QPointF> pointsPair;
-    foreach(const QPointF& point1, allPoints)
+    for (const auto allPointsCopy = allPoints; const QPointF&point1 : allPointsCopy)
     {
-      foreach(const QPointF& point2, allPoints)
+      for (const QPointF&point2 : std::as_const(allPoints))
       {
         if (distance(point1, point2) > maxDist)
         {
@@ -479,7 +479,7 @@ void CanvasEdge::computeBoundingRect()
   else
   {
     QPolygonF points;
-    foreach (const DotRenderOp& dro, edge()->renderOperations())
+    for (const auto renderOperations = edge()->renderOperations(); const DotRenderOp&dro : renderOperations)
     {
 //       kDebug() << dro.renderop  << ", ";
       if ( (dro.renderop != "B") && (dro.renderop != "p") &&  (dro.renderop != "P") ) continue;

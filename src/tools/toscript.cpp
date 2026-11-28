@@ -293,7 +293,7 @@ toExtract::ObjectList toScript::createObjectList(QItemSelectionModel * selection
         return lst;
 
     toScriptTreeItem * item;
-    foreach (QModelIndex i, selections->selectedIndexes())
+    for (const auto selectedIndexes = selections->selectedIndexes(); const QModelIndex &i : selectedIndexes)
     {
         item = static_cast<toScriptTreeItem*>(i.internalPointer());
         Q_ASSERT_X(item, "toScript::createObjectList()", "fatal logic error - never should go there");
@@ -333,22 +333,22 @@ toExtract::ObjectList toScript::createObjectList(QItemSelectionModel * selection
         lst.append(userOther);
     }
 
-    foreach(auto i, tables)
+    for (const auto &i : std::as_const(tables))
     {
         lst.append(QPair<QString, ObjectRef>("TABLE CONTENTS", i.second));
     }
 
     if (ScriptUI->IncludeDDL->isChecked())
     {
-        foreach(auto i, tables)
+        for (const auto &i : std::as_const(tables))
         {
             lst.append(QPair<QString, ObjectRef>("TABLE REFERENCES", i.second));
         }
-        foreach(auto i, roles)
+        for (const auto &i : std::as_const(roles))
         {
             lst.append(QPair<QString, ObjectRef>("ROLE GRANTS", i.second));
         }
-        foreach(auto i, users)
+        for (const auto &i : std::as_const(users))
         {
             lst.append(QPair<QString, ObjectRef>("USER GRANTS", i.second));
         }

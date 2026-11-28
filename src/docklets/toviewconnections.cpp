@@ -123,7 +123,7 @@ void toViewConnections::handleActivated(const QModelIndex &index)
 
     // checks for existing connection
     QList<toConnection*> const& connections = toConnectionRegistrySing::Instance().connections();
-    foreach(toConnection * conn, connections)
+    for (toConnection *conn : std::as_const(connections))
     {
         try
         {

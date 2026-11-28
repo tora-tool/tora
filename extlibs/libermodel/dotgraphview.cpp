@@ -563,7 +563,7 @@ bool DotGraphView::displayGraph()
   
   ///kDebug() << "Creating" << d->m_graph->subgraphs().size() << "CanvasSubgraphs from" << d->m_graph;
   int zvalue = -1;
-  foreach (GraphSubgraph* gsubgraph,m_graph->subgraphs())
+  for (const auto subgraphs = m_graph->subgraphs(); GraphSubgraph*gsubgraph : subgraphs)
   {
     int newZvalue = displaySubgraph(gsubgraph, zvalue);
     if (newZvalue > zvalue)
@@ -571,7 +571,7 @@ bool DotGraphView::displayGraph()
   }
 
   ///kDebug() << "Creating" << d->m_graph->nodes().size() << "nodes from" << d->m_graph;
-  foreach (QString id, m_graph->nodes().keys())
+  for (const auto keys = m_graph->nodes().keys(); const QString &id : keys)
   {
     GraphNode* gnode = m_graph->nodes()[id];
     ///kDebug() << "Handling" << id << (void*)gnode;
@@ -595,7 +595,7 @@ bool DotGraphView::displayGraph()
   }
 
   ///kDebug() << "Creating" << m_graph->edges().size() << "edges from" << m_graph;
-  foreach (GraphEdge* gedge, m_graph->edges())
+  for (const auto edgesCopy = m_graph->edges(); GraphEdge*gedge : edgesCopy)
   {
     ///kDebug() << "One GraphEdge:" << gedge->id();
     if (gedge->canvasEdge() == 0
@@ -621,7 +621,7 @@ bool DotGraphView::displayGraph()
       gedge->canvasEdge()->computeBoundingRect();
   }
   ///kDebug() << "Adding graph render operations: " << m_graph->renderOperations().size();
-  foreach (const DotRenderOp& dro,m_graph->renderOperations())
+  for (const auto renderOperations = m_graph->renderOperations(); const DotRenderOp&dro : renderOperations)
   {
     if ( dro.renderop == "T" )
     {
@@ -702,7 +702,7 @@ int DotGraphView::displaySubgraph(GraphSubgraph* gsubgraph, int zValue, CanvasEl
                           m_canvas->addItem(csubgraph);
                           ///kDebug() << " one CanvasSubgraph... Done";
   }
-  foreach (GraphElement* element, gsubgraph->content())
+  for (const auto content = gsubgraph->content(); GraphElement*element : content)
   {
     GraphNode* gnode = dynamic_cast<GraphNode*>(element);
     if (gnode->canvasNode()==0)
@@ -724,7 +724,7 @@ int DotGraphView::displaySubgraph(GraphSubgraph* gsubgraph, int zValue, CanvasEl
   gsubgraph->canvasSubgraph()->computeBoundingRect();
 
   int newZvalue = zValue;
-  foreach(GraphSubgraph* ssg, gsubgraph->subgraphs())
+  for (const auto subgraphs = gsubgraph->subgraphs(); GraphSubgraph*ssg : subgraphs)
   {
     int hereZvalue = displaySubgraph(ssg, zValue, gsubgraph->canvasSubgraph());
     if (hereZvalue > newZvalue)
@@ -1120,21 +1120,21 @@ void DotGraphView::mousePressEvent(QMouseEvent* e)
       {
         m_editingMode = None;
       }
-      foreach(GraphEdge* e, m_graph->edges())
+      for (const auto edges = m_graph->edges(); GraphEdge*e : edges)
       {
         if (e->isSelected()) {
           e->setSelected(false);
           e->canvasEdge()->update();
         }
       }
-      foreach(GraphNode* n, m_graph->nodes())
+      for (const auto nodes = m_graph->nodes(); GraphNode*n : nodes)
       {
         if (n->isSelected()) {
           n->setSelected(false);
           n->canvasElement()->update();
         }
       }
-      foreach(GraphSubgraph* s, m_graph->subgraphs())
+      for (const auto subgraphs = m_graph->subgraphs(); GraphSubgraph*s : subgraphs)
       {
         if (s->isSelected()) {
           s->setSelected(false);
@@ -1194,7 +1194,7 @@ void DotGraphView::mouseReleaseEvent(QMouseEvent* e)
     ///kDebug() << "Stopping selection" << scene() << m_canvas;
     QList<QGraphicsItem *> items = scene()->selectedItems();
     QList<QString> selection;
-    foreach (QGraphicsItem * item, items)
+    for (QGraphicsItem *item : std::as_const(items))
     {
       CanvasElement* element = dynamic_cast<CanvasElement*>(item);
       element->element()->setSelected(true);
@@ -1798,12 +1798,12 @@ void DotGraphView::prepareAddNewEdge(QMap<QString,QString> attribs)
 {
   ///kDebug() << attribs;
   bool anySelected = false;
-  foreach (GraphEdge* edge, m_graph->edges())
+  for (const auto edges = m_graph->edges(); GraphEdge*edge : edges)
   {
     if (edge->isSelected())
     {
       anySelected = true;
-      foreach(const QString& k, attribs.keys())
+      for (const auto keys = attribs.keys(); const QString&k : keys)
       {
         edge->attributes()[k] = attribs[k];
       }
@@ -1946,7 +1946,7 @@ void DotGraphView::slotEdgeSelected(CanvasEdge* edge, Qt::KeyboardModifiers modi
   selection.push_back(edge->edge()->id());
   if (!modifiers.testFlag(Qt::ControlModifier))
   {
-    foreach(GraphEdge* e, m_graph->edges())
+    for (const auto edges = m_graph->edges(); GraphEdge*e : edges)
     {
       if (e->canvasEdge() != edge)
       {
@@ -1954,19 +1954,19 @@ void DotGraphView::slotEdgeSelected(CanvasEdge* edge, Qt::KeyboardModifiers modi
         e->canvasEdge()->update();
       }
     }
-    foreach(GraphNode* n, m_graph->nodes())
+    for (const auto nodes = m_graph->nodes(); GraphNode*n : nodes)
     {
       n->setSelected(false);
       n->canvasNode()->update();
     }
-    foreach(GraphSubgraph* s, m_graph->subgraphs())
+    for (const auto subgraphs = m_graph->subgraphs(); GraphSubgraph*s : subgraphs)
     {
       s->setElementSelected(0, false, true);
     }
   }
   else
   {
-    foreach(GraphEdge* e, m_graph->edges())
+    for (const auto edges = m_graph->edges(); GraphEdge*e : edges)
     {
       if (e->canvasEdge() != edge)
       {
@@ -1976,14 +1976,14 @@ void DotGraphView::slotEdgeSelected(CanvasEdge* edge, Qt::KeyboardModifiers modi
         }
       }
     }
-    foreach(GraphNode* n, m_graph->nodes())
+    for (const auto nodes = m_graph->nodes(); GraphNode*n : nodes)
     {
       if (n->isSelected())
       {
         selection.push_back(n->id());
       }
     }
-    foreach(GraphSubgraph* s, m_graph->subgraphs())
+    for (const auto subgraphs = m_graph->subgraphs(); GraphSubgraph*s : subgraphs)
     {
       if (s->isSelected())
       {
@@ -2001,14 +2001,14 @@ void DotGraphView::slotElementSelected(CanvasElement* element, Qt::KeyboardModif
   selection.push_back(element->element()->id());
   if (!modifiers.testFlag(Qt::ControlModifier))
   {
-    foreach(GraphEdge* e, m_graph->edges())
+    for (const auto edges = m_graph->edges(); GraphEdge*e : edges)
     {
       if (e->isSelected()) {
         e->setSelected(false);
         e->canvasEdge()->update();
       }
     }
-    foreach(GraphNode* e, m_graph->nodes())
+    for (const auto nodes = m_graph->nodes(); GraphNode*e : nodes)
     {
       if (e->canvasElement() != element)
       {
@@ -2018,28 +2018,28 @@ void DotGraphView::slotElementSelected(CanvasElement* element, Qt::KeyboardModif
         }
       }
     }
-    foreach(GraphSubgraph* s, m_graph->subgraphs())
+    for (const auto subgraphs = m_graph->subgraphs(); GraphSubgraph*s : subgraphs)
     {
       s->setElementSelected(element->element(), true, true);
     }
   }
   else
   {
-    foreach(GraphEdge* e, m_graph->edges())
+    for (const auto edges = m_graph->edges(); GraphEdge*e : edges)
     {
       if (e->isSelected())
       {
         selection.push_back(e->id());
       }
     }
-    foreach(GraphNode* n, m_graph->nodes())
+    for (const auto nodes = m_graph->nodes(); GraphNode*n : nodes)
     {
       if (n->isSelected())
       {
         selection.push_back(n->id());
       }
     }
-    foreach(GraphSubgraph* s, m_graph->subgraphs())
+    for (const auto subgraphs = m_graph->subgraphs(); GraphSubgraph*s : subgraphs)
     {
       s->retrieveSelectedElementsIds(selection);
     }
@@ -2050,7 +2050,7 @@ void DotGraphView::slotElementSelected(CanvasElement* element, Qt::KeyboardModif
 void DotGraphView::removeSelectedEdges()
 {
   ///kDebug();
-  foreach(GraphEdge* e, m_graph->edges())
+  for (const auto edges = m_graph->edges(); GraphEdge*e : edges)
   {
     if (e->isSelected())
     {
@@ -2063,7 +2063,7 @@ void DotGraphView::removeSelectedEdges()
 void DotGraphView::removeSelectedNodes()
 {
   ///kDebug();
-  foreach(GraphNode* e, m_graph->nodes())
+  for (const auto nodes = m_graph->nodes(); GraphNode*e : nodes)
   {
     if (e->isSelected())
     {
@@ -2076,7 +2076,7 @@ void DotGraphView::removeSelectedNodes()
 void DotGraphView::removeSelectedSubgraphs()
 {
   ///kDebug();
-  foreach(GraphSubgraph* e, m_graph->subgraphs())
+  for (const auto subgraphs = m_graph->subgraphs(); GraphSubgraph*e : subgraphs)
   {
     if (e->isSelected())
     {

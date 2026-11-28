@@ -133,7 +133,7 @@ toDocklet* toDockbar::removeDocklet(toDocklet *let)
 
 void toDockbar::setAllVisible(bool visible)
 {
-    foreach(QString name, Docklets.keys())
+    for (const auto keys = Docklets.keys(); const QString &name : keys)
     {
         toDocklet *let = toDocklet::docklet(name);
         if (!let)
@@ -155,7 +155,7 @@ QByteArray toDockbar::saveState() const
     QByteArray buf;
     QDataStream data(&buf, QIODevice::WriteOnly);
 
-    foreach(QString name, Docklets.keys())
+    for (const auto keys = Docklets.keys(); const QString &name : keys)
     {
         toDocklet *let = toDocklet::docklet(name);
         if (!let)

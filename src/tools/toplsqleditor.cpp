@@ -680,7 +680,7 @@ void toPLSQLWidget::cleanupResults(const QString & type)
 {
     if ((m_errItem != NULL) && (type == PLSQL_ERROR || type.isNull()))
     {
-        foreach (QTreeWidgetItem * c, m_errItem->takeChildren())
+        for (const auto takeChildren = m_errItem->takeChildren(); QTreeWidgetItem *c : takeChildren)
         delete c;
         delete m_errItem;
         m_errItem = NULL;
@@ -688,7 +688,7 @@ void toPLSQLWidget::cleanupResults(const QString & type)
 
     if ((m_warnItem != NULL) && (type == PLSQL_WARNING || type.isNull()))
     {
-        foreach (QTreeWidgetItem * c, m_warnItem->takeChildren())
+        for (const auto takeChildren = m_warnItem->takeChildren(); QTreeWidgetItem *c : takeChildren)
         delete c;
         delete m_warnItem;
         m_warnItem = NULL;
@@ -696,7 +696,7 @@ void toPLSQLWidget::cleanupResults(const QString & type)
 
     if ((m_staticItem != NULL) && (type == PLSQL_STATIC || type.isNull()))
     {
-        foreach (QTreeWidgetItem * c, m_staticItem->takeChildren())
+        for (const auto takeChildren = m_staticItem->takeChildren(); QTreeWidgetItem *c : takeChildren)
         delete c;
         delete m_staticItem;
         m_staticItem = NULL;

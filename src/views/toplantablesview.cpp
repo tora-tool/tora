@@ -131,7 +131,7 @@ void toPlanTablesView::setSQL(QString const& sql)
                 SQLParser::TokenSubquery const* snode = static_cast<SQLParser::TokenSubquery const*>(&*node);
                 QList<SQLParser::Token*> tables = snode->nodeTables().values();
 
-                foreach(SQLParser::Token * table, tables)
+                for (SQLParser::Token *table : std::as_const(tables))
                 {
                     if ( table->getTokenType() != SQLParser::Token::S_TABLE_REF)
                         continue;
@@ -149,7 +149,7 @@ void toPlanTablesView::setSQL(QString const& sql)
             {
                 SQLParser::TokenSubquery const* snode = static_cast<SQLParser::TokenSubquery const*>(&*node);
                 QList<SQLParser::Token*> tables = snode->nodeTables().values();
-                foreach(SQLParser::Token * table, tables)
+                for (SQLParser::Token *table : std::as_const(tables))
                 {
                     if ( table->getTokenType() != SQLParser::Token::S_TABLE_REF)
                         continue;

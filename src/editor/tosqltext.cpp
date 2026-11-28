@@ -329,7 +329,7 @@ void toSqlText::indentPriv(SQLParser::Token const* root, QList<SQLParser::Token 
     }
 
     QList<SQLParser::Token const*> me, pre, post;
-    foreach(Token const *t, root->prevTokens())
+    for (const auto prevTokens = root->prevTokens(); Token const *t : prevTokens)
     {
         if (!white.match(t->toString()).hasMatch())
         {
@@ -342,7 +342,7 @@ void toSqlText::indentPriv(SQLParser::Token const* root, QList<SQLParser::Token 
         root->metadata().insert("INDENT_DEPTH", depth);
         me.append(root);
     }
-    foreach(Token const* t, root->postTokens())
+    for (const auto postTokens = root->postTokens(); Token const*t : postTokens)
     {
         if (!white.match(t->toString()).hasMatch())
         {
@@ -351,7 +351,7 @@ void toSqlText::indentPriv(SQLParser::Token const* root, QList<SQLParser::Token 
         }
     }
 
-    foreach(QPointer<Token> child, root->getChildren())
+    for (const auto getChildren = root->getChildren(); const QPointer<Token> &child : getChildren)
     {
         Position child_position = child->getValidPosition();
 

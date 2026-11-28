@@ -45,7 +45,7 @@ toSciLexerSQL::toSciLexerSQL(QObject *parent)
 
     toStylesMap stylesMap = toEditorTheme::styles();
     QFont font(stylesMap.value(QsciLexerSQL::Default).Font);
-    Q_FOREACH(int key, stylesMap.keys())
+    for (const auto keys = stylesMap.keys(); int key : keys)
     {
     	QsciLexerSQL::setColor(stylesMap.value(key).FGColor, key);
     	QsciLexerSQL::setPaper(stylesMap.value(key).BGColor, key);

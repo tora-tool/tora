@@ -407,7 +407,7 @@ toQAdditionalDescriptions* toOracleConnectionSub::decribe(toCache::ObjectRef con
                 std::vector<trotl::DescribeColumn*> &sourceCols = (d->whatIsThis() == ::trotl::Describe::O_VIEW) ?
                         static_cast<trotl::DescribeView*>(d)->_columns :
                         static_cast<trotl::DescribeTable*>(d)->_columns;
-                foreach(::trotl::DescribeColumn *dc, sourceCols)
+                for (::trotl::DescribeColumn *dc : std::as_const(sourceCols))
                 {
                     targetCols.append(toCache::ColumnDescription());
                     toCache::ColumnDescription &lastColumn = targetCols.last();

@@ -152,7 +152,7 @@ void PlainTextEdit::insertFromMimeData(const QMimeData *source)
             return;
         toConnection &conn = toConnection::currentConnection(view);
         QModelIndexList indexes = view->selectionModel()->selectedIndexes();
-        foreach(QModelIndex index, indexes)
+        for (const QModelIndex &index : std::as_const(indexes))
         {
             QString header = view->model()->headerData(index.column(), Qt::Horizontal, Qt::DisplayRole).toString();
             QString value = view->model()->data(index, Qt::EditRole).toString();
@@ -163,7 +163,7 @@ void PlainTextEdit::insertFromMimeData(const QMimeData *source)
 		continue;
 	    list.append(value);
         }
-        foreach(QString name, values.keys())
+        for (const auto keys = values.keys(); const QString &name : keys)
         {
             toParamGet::setDefault(conn, QString(":%1").arg(name), values[name]);
         }

@@ -189,14 +189,14 @@ void toResultTableViewEdit::deleteRecord(void)
     {
         QSet<QModelIndex> rows;
         QItemSelection const sel(selectionModel()->selection());
-        Q_FOREACH(QItemSelectionRange r, sel)
+        for (const QItemSelectionRange &r : std::as_const(sel))
         {
-            Q_FOREACH(QModelIndex i, r.indexes())
+            for (const auto indexes = r.indexes(); const QModelIndex &i : indexes)
             {
                 rows << Model->createIndex(i.row(), 0);
             }
         }
-        Q_FOREACH(QModelIndex ind, rows)
+        for (const QModelIndex &ind : std::as_const(rows))
         {
             editModel()->deleteRow(ind);
         }

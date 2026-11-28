@@ -303,7 +303,7 @@ void toScintilla::paste()
 #ifdef QT_DEBUG
     QMimeData const *md = QApplication::clipboard()->mimeData();
     TLOG(0, toDecorator, __HERE__) << md->formats().join("'") << std::endl;
-    Q_FOREACH(QString format, md->formats())
+    for (const auto formats = md->formats(); const QString &format : formats)
     {
         QByteArray ba = md->data(format);
         TLOG(0, toNoDecorator, __HERE__) << format << std::endl

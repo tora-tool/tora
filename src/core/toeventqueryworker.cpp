@@ -102,7 +102,7 @@ void toEventQueryWorker::toQueryPriv::init()
         // Try to switch the current NLS_SETTINGS (not implemented yet)
         if ( m_ConnectionSubLoan->isInitialized() == false)
         {
-            Q_FOREACH(QString sql, m_ConnectionSubLoan.initStrings())
+            for (const auto initStrings = m_ConnectionSubLoan.initStrings(); const QString &sql : initStrings)
             {
                 if (sql.isEmpty())
                     continue;

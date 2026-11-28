@@ -155,7 +155,7 @@ void toExtract::create(QTextStream &ret, const toExtract::ObjectList &objects)
     {
         Utils::toBusy busy;
         int num = 1;
-        foreach(auto i, objects)
+        for (const auto &i : std::as_const(objects))
         {
             if (progress)
             {
@@ -231,7 +231,7 @@ std::list<QString> toExtract::describe(const toExtract::ObjectList &objects)
     {
         Utils::toBusy busy;
         int num = 1;
-        foreach(auto i, objects)
+        for (const auto &i : std::as_const(objects))
         {
             if (progress)
             {
@@ -327,7 +327,7 @@ QString toExtract::generateHeading(const QString &action, const QList<QPair<QStr
     {
         str += qApp->translate("toExtract", "-- Generating %1 statement for:\n").arg(action);
     }
-    foreach(auto i, objects)
+    for (const auto &i : std::as_const(objects))
     {
         if (i.first == "TABLE REFERENCES")
         {

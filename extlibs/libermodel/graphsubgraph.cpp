@@ -52,9 +52,9 @@ void GraphSubgraph::updateWithSubgraph(const GraphSubgraph& subgraph)
   GraphElement::updateWithElement(subgraph);
 
   bool found = false;
-  foreach (GraphElement* updatingge, subgraph.content())
+  for (const auto contentCopy = subgraph.content(); GraphElement*updatingge : contentCopy)
   {
-    foreach (GraphElement* ge, content())
+    for (const auto contentCopy = content(); GraphElement*ge : contentCopy)
     {
       if (ge->id() == updatingge->id())
       {
@@ -194,7 +194,7 @@ void GraphSubgraph::removeElement(GraphElement* element)
 GraphElement* GraphSubgraph::elementNamed(const QString& id)
 {
   if (this->id() == id) return this;
-  foreach (GraphElement* element, content())
+  for (const auto contentCopy = content(); GraphElement*element : contentCopy)
   {
     if (element->id() == id)
     {
@@ -234,7 +234,7 @@ bool GraphSubgraph::setElementSelected(
     setSelected(false);
     canvasElement()->update();
   }
-  foreach (GraphElement* el, content())
+  for (const auto contentCopy = content(); GraphElement*el : contentCopy)
   {
     if (dynamic_cast<GraphSubgraph*>(el) != 0)
     {
@@ -268,7 +268,7 @@ void GraphSubgraph::retrieveSelectedElementsIds(QList<QString> selection)
   {
     selection.push_back(id());
   }
-  foreach (GraphElement* el, content())
+  for (const auto contentCopy = content(); GraphElement*el : contentCopy)
   {
     if (dynamic_cast<GraphSubgraph*>(el) != 0)
     {
@@ -287,7 +287,7 @@ QTextStream& operator<<(QTextStream& s, const GraphSubgraph& sg)
     << "graph [ " 
     << dynamic_cast<const GraphElement&>(sg) 
     << " ]" << Qt::endl;
-  foreach (const GraphElement* el, sg.content())
+  for (const auto content = sg.content(); const GraphElement*el : content)
   {
     s << *(dynamic_cast<const GraphNode*>(el));
   }

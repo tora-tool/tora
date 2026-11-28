@@ -217,10 +217,10 @@ QWidget *widget)
   Q_UNUSED(widget)
   QString msg;
   QTextStream dd(&msg);
-  foreach (const DotRenderOp &op, element()->renderOperations())
+  for (const auto renderOperations = element()->renderOperations(); const DotRenderOp &op : renderOperations)
   {
     dd << element()->id() << " an op: " << op.renderop << " ";
-    foreach (int i, op.integers)
+    for (const auto integers = op.integers; int i : integers)
     {
       dd << i << " ";
     }

@@ -162,7 +162,7 @@ void toScriptSchemaWidget::objectsView_selectionChanged(const QItemSelection & s
     setEnabled(false);
     WorkingWidget->show();
 
-    foreach (QModelIndex i, selected.indexes())
+    for (const auto indexes = selected.indexes(); const QModelIndex &i : indexes)
     subSelectionChanged(i);
 
     WorkingWidget->hide();

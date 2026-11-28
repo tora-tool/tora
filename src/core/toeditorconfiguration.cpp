@@ -145,7 +145,7 @@ void ToConfiguration::Editor::saveUserType(QSettings &s, QVariant &val, int key)
     QMetaEnum StyleNameEnum(ENUM_REF(toSyntaxAnalyzer,WordClassEnum));
     toStylesMap dMap = defaultValue(EditStyleMap).value<toStylesMap>();
     toStylesMap wMap = val.value<toStylesMap>();
-    Q_FOREACH(int k, wMap.keys())
+    for (const auto keys = wMap.keys(); int k : keys)
     {
         const char* i = StyleNameEnum.valueToKey(k);
         if (i != NULL)
@@ -176,7 +176,7 @@ void ToConfiguration::Editor::loadUserType(QSettings &s, QVariant &val, int key)
     Q_ASSERT_X( key == EditStyleMap, qPrintable(__QHERE__), qPrintable(QString("Unknown key to store: %1").arg(key)));
     QMetaEnum StyleNameEnum(ENUM_REF(toSyntaxAnalyzer,WordClassEnum));
     toStylesMap dMap = defaultValue(EditStyleMap).value<toStylesMap>();
-    Q_FOREACH(int k, dMap.keys())
+    for (const auto keys = dMap.keys(); int k : keys)
     {
         const char* i = StyleNameEnum.valueToKey(k);
         if (i != NULL)

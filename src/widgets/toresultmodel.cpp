@@ -320,7 +320,7 @@ QMimeData* toResultModel::mimeData(const QModelIndexList &indexes) const
     int currentRow = -1;
     int currentCol = -1;
 
-    foreach (QModelIndex index, indexes)
+    for (const QModelIndex &index : std::as_const(indexes))
     {
         if (index.isValid())
         {

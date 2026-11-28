@@ -141,7 +141,7 @@ void toConfiguration::saveAll()
 {
     m_settings.beginGroup("preferences");
 
-    Q_FOREACH(QString key, m_optionToEnumMap.keys())
+    for (const auto keys = m_optionToEnumMap.keys(); const QString &key : keys)
     {
         int optionKey = m_optionToEnumMap.value(key);
         ToConfiguration::ConfigContext const* ctx = m_configContextPtrMap.value(optionKey);
@@ -304,7 +304,7 @@ void toConfiguration::logUnknownOption(QString const&)
 void toConfiguration::notifyOservers(int option, QVariant const&value) const
 {
     QSet<toConfigOptionObserver*> const& observers = m_observers.value(option);
-    foreach(toConfigOptionObserver *o, observers)
+    for (toConfigOptionObserver *o : std::as_const(observers))
     {
         o->notify(value);
     }

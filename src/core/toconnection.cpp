@@ -150,7 +150,7 @@ QList<QString> toConnection::running(void) const
     Utils::toBusy busy;
     QMutexLocker lock(&ConnectionLock);
     QList<QString> ret;
-    Q_FOREACH(toConnectionSub *conn, LentConnections)
+    for (const auto lentConnections = LentConnections; toConnectionSub *conn : lentConnections)
     {
         static QString sql("Session: %1\n%2\n");
         toQueryAbstr *query = conn->query();
@@ -208,7 +208,7 @@ void toConnection::commit(void)
     if (LoanCnt.loadAcquire())
         throw qApp->translate("toConnection::commit", "Couldn't commit, while connection is active");
 
-    Q_FOREACH(toConnectionSub *conn, Connections)
+    for (const auto connections = Connections; toConnectionSub *conn : connections)
     {
         conn->commit();
     }
@@ -229,7 +229,7 @@ void toConnection::delWidget(QWidget *widget)
     // Iterate over all the tool windows, increment the counter for every tool using this toConnection instance
     QSet<QWidget*>::size_type toolCnt = 0;
     QList<toToolWidget*> tools = toWorkSpaceSingle::Instance().toolWindowList();
-    Q_FOREACH(toToolWidget *tool, tools)
+    for (toToolWidget *tool : std::as_const(tools))
     {
         if (this->ConnectionOptions == tool->connection().connectionOptions())
             toolCnt++;
@@ -247,7 +247,7 @@ void toConnection::addWidget(QWidget *widget)
     // Iterate over all the tool windows, increment the counter for every tool using this instance
     QSet<QWidget*>::size_type toolCnt = 0;
     QList<toToolWidget*> tools = toWorkSpaceSingle::Instance().toolWindowList();
-    Q_FOREACH(toToolWidget *tool, tools)
+    for (toToolWidget *tool : std::as_const(tools))
     {
         if (this->ConnectionOptions == tool->connection().connectionOptions())
             toolCnt++;
@@ -262,7 +262,7 @@ void toConnection::addWidget(QWidget *widget)
 bool toConnection::closeWidgets(void)
 {
     //for (QList<QPointer<QWidget> >::iterator i = Widgets.begin(); i != Widgets.end();  i++)
-    Q_FOREACH(QWidget* widget, Widgets)
+    for (const auto widgets = Widgets; QWidget*widget : widgets)
     {
         if (toToolWidget *toolWidget = dynamic_cast<toToolWidget*>(widget))
         {
@@ -285,7 +285,7 @@ void toConnection::connectionsMenu(QMenu *menu)
 {
     menu->clear();
     //menu->disconnect(this);
-    Q_FOREACH(QAction *a, ConnectionActions)
+    for (const auto connectionActions = ConnectionActions; QAction *a : connectionActions)
     {
         bool removed = ConnectionActions.remove(a);
         delete a;
@@ -294,7 +294,7 @@ void toConnection::connectionsMenu(QMenu *menu)
     QMutexLocker clock(&ConnectionLock);
     QMenu *active = menu->addMenu(tr("Active connections"));
     active->setDisabled(true);
-    Q_FOREACH(toConnectionSub* conn, LentConnections)
+    for (const auto lentConnections = LentConnections; toConnectionSub*conn : lentConnections)
     {
         QMenu *sess = menu->addMenu(conn->sessionId().first()+" "+conn->lastSql());
         QAction *cancel = new QAction("Cancel", this);
@@ -306,7 +306,7 @@ void toConnection::connectionsMenu(QMenu *menu)
     menu->addSeparator();
     QMenu *inactive = menu->addMenu(tr("Inactive connections"));
     inactive->setDisabled(true);
-    Q_FOREACH(toConnectionSub* conn, Connections)
+    for (const auto connectionsCopy = Connections; toConnectionSub*conn : connectionsCopy)
     {
         QMenu *sess = menu->addMenu(conn->sessionId().first()+" "+conn->lastSql());
         QAction *close = new QAction("Close", this);
@@ -439,7 +439,7 @@ void toConnection::allExecute(QString const& sql)
 #if 0
     try
     {
-        Q_FOREACH(toConnectionSub *con, Connections)
+        for (const auto connections = Connections; toConnectionSub *con : connections)
         {
             //TODO
             toQuery q(*con, sql, toQueryParams());

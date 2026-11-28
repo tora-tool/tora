@@ -143,7 +143,7 @@ graph_t* GraphExporter::exportToGraphviz(const DotGraph* graph)
   
   //   kDebug() << "writing nodes";
   GraphNodeMap::const_iterator nit;
-  foreach (GraphNode* n, graph->nodes())
+  for (const auto nodesCopy = graph->nodes(); GraphNode*n : nodesCopy)
   {
     node_t* node = agnode(agraph, n->id().toUtf8().data(), 1);
     n->exportToGraphviz(node);
@@ -151,7 +151,7 @@ graph_t* GraphExporter::exportToGraphviz(const DotGraph* graph)
   
   ///kDebug() << "writing edges";
   GraphEdgeMap::const_iterator eit;
-  foreach (GraphEdge* e, graph->edges())
+  for (const auto edgesCopy = graph->edges(); GraphEdge*e : edgesCopy)
   {
     ///kDebug() << "writing edge" << e->id();
     edge_t* edge = agedge(agraph, agnode(agraph, e->fromNode()->id().toUtf8().data(), 0),

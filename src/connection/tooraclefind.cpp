@@ -226,7 +226,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
         QStringList slLDPath64 = QString(getenv("LD_LIBRARY_PATH64")).split(';', Qt::SkipEmptyParts );
         slEnvPaths.append(slLDPath64);
 #endif
-        foreach(QString sHome, slEnvPaths)
+        for (const QString &sHome : std::as_const(slEnvPaths))
         {
             if ( sHome.isEmpty())
                 continue;
@@ -254,7 +254,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
 #endif
 
     // populate the list of the possible oracle homes
-    foreach( QString p, m_paths)
+    for (const auto paths = m_paths; const QString &p : paths)
     {
         /** special case, path contains a wildcard
          */
@@ -267,7 +267,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
                 continue;
 
             QStringList sSubdirPaths = dParentPath.entryList( QStringList() << i.fileName());
-            foreach( QString s, sSubdirPaths)
+            for (const QString &s : std::as_const(sSubdirPaths))
             {
                 QDir dSubDirPath(dParentPath);
                 dSubDirPath.cd(s);
@@ -289,12 +289,12 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
         }
     }
 
-    foreach( QString s, possibleOracleHomes)
+    for (const QString &s : std::as_const(possibleOracleHomes))
     {
         QDir d(s);
         QStringList sLibraries = d.entryList( m_libname);
         QString version;
-        foreach( QString sLibrary, sLibraries)
+        for (const QString &sLibrary : std::as_const(sLibraries))
         {
             QString sLibPath = QDir::toNativeSeparators(d.canonicalPath()) + QDir::separator() + sLibrary;
 
@@ -388,7 +388,7 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
 #if 0  // If embedding instant client
     QDir pathDir(params.value("PATH").toString());
     QFileInfoList libraries = pathDir.entryInfoList( QStringList() << "libclntsh*.dylib*" << "libnnz*.dylib*", QDir::Files );
-    foreach(QFileInfo const& library, libraries)
+    for (QFileInfo const&library : std::as_const(libraries))
     {
       if (library.isFile())
       {
@@ -562,7 +562,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams> toOracleFinder::find
 
 #ifdef Q_OS_WIN32
     QSettings settings("HKEY_LOCAL_MACHINE\\Software\\ORACLE", QSettings::NativeFormat);
-    foreach(QString key, settings.childGroups())
+    for (const auto childGroups = settings.childGroups(); const QString &key : childGroups)
     {
         QString sHome = settings.value(key + '/' + "ORACLE_HOME").toString();
         if ( sHome.isEmpty())
@@ -599,7 +599,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams> toOracleFinder::find
     }
 #endif
 
-    foreach( QString s, possibleOracleHomes)
+    for (const QString &s : std::as_const(possibleOracleHomes))
     {
         QDir ohDir(s);
 #ifdef Q_OS_WIN32
@@ -609,7 +609,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams> toOracleFinder::find
 #endif
         QStringList sLibraries = ohLibDir.entryList( m_libname);
         QString version;
-        foreach( QString sLibrary, sLibraries)
+        for (const QString &sLibrary : std::as_const(sLibraries))
         {
             QString sLibPath = QDir::toNativeSeparators(ohLibDir.canonicalPath()) + QDir::separator() + sLibrary;
 

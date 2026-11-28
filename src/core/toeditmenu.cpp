@@ -179,7 +179,7 @@ void toEditMenu::commandCallback(QAction *action)
         int selectionType = action->isChecked()
                                         ? QsciScintillaBase::SC_SEL_RECTANGLE
                                                 : QsciScintillaBase::SC_SEL_STREAM;
-        foreach (QWidget * i, QApplication::allWidgets())
+        for (const auto allWidgets = QApplication::allWidgets(); QWidget *i : allWidgets)
         {
             toScintilla * w = qobject_cast<toScintilla*>(i);
             if (w)

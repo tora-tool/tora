@@ -54,7 +54,7 @@ toBrowserBaseWidget::toBrowserBaseWidget(QWidget * parent)
 bool toBrowserBaseWidget::maybeSave()
 {
     bool ret = true;
-    foreach (PRESULT i, m_tabs.values())
+    for (const auto values = m_tabs.values(); const PRESULT &i : values)
     {
         toResultTableData * d = dynamic_cast<toResultTableData*>(i.first);
         if (d)

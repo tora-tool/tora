@@ -58,8 +58,7 @@ void ShortcutEditorDialog::keysNotUnique(QString value)
 
 void ShortcutEditorDialog::acceptDialog()
 {
-    QPair<QString, QString> p;
-    foreach (p, model->values())
+    for (const auto values = model->values(); const QPair<QString, QString> &p : values)
     {
         if (p.first.isEmpty())
         {
@@ -93,8 +92,7 @@ void ShortcutEditorDialog::exportButton_clicked()
     xml.writeStartDocument();
     xml.writeStartElement("sqliteman-shortcuts");
 
-    QPair<QString, QString> p;
-    foreach (p, model->values())
+    for (const auto values = model->values(); const QPair<QString, QString> &p : values)
     {
         xml.writeStartElement("pair");
         xml.writeAttribute("key", p.first);

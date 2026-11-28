@@ -183,7 +183,7 @@ QList<QString> toOracleProvider::databases(const QString &host, const QString &u
 #ifdef Q_OS_WIN32
     {
         QSettings settings("HKEY_LOCAL_MACHINE\\Software\\ORACLE", QSettings::NativeFormat);
-        foreach(QString key, settings.childGroups())
+        for (const auto childGroups = settings.childGroups(); const QString &key : childGroups)
         {
             QString sHome = settings.value(key + '/' + "ORACLE_HOME").toString();
             if ( sHome.isEmpty())
@@ -251,7 +251,7 @@ QList<QString> toOracleProvider::databases(const QString &host, const QString &u
 
     QList<QString> ret;
 
-    foreach(QString filename, tnsnames)
+    for (const auto tnsnamesCopy = tnsnames; const QString &filename : tnsnamesCopy)
     {
         // This block of code parses TNS file and extract all DB's from it
         QFile file(filename);

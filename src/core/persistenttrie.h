@@ -118,7 +118,7 @@ namespace QmlJS
             if (trie.isNull())
                 return;
             base.append(trie->prefix);
-            foreach (const TrieNode::Ptr subT, trie->postfixes)
+            for (const auto postfixesCopy = trie->postfixes; const TrieNode::Ptr &subT : postfixesCopy)
             {
                 enumerateTrieNode(subT,t,base);
             }

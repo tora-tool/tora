@@ -1334,7 +1334,7 @@ void toSecurity::displaySQL(void)
 {
     QList<QString> lines = sql();
     QString res;
-    foreach(QString line, lines)
+    for (const QString &line : std::as_const(lines))
     {
         res += line + ";\n";
     }
@@ -1487,7 +1487,7 @@ void toSecurity::saveChanges()
 {
     QList<QString> sqlList = sql();
     toConnectionSubLoan conn(connection());
-    foreach(QString sql, sqlList)
+    for (const QString &sql : std::as_const(sqlList))
     {
         try
         {

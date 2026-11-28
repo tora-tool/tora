@@ -58,8 +58,7 @@ bool ShortcutModel::setData(const QModelIndex & index, const QVariant & value, i
     if (index.column() == 0)
     {
         // ensure it's unique. Message is handled in the ShortcutEditorDialog
-        QPair<QString, QString> p;
-        foreach (p, m_values)
+        for (const QPair<QString, QString> &p : std::as_const(m_values))
         {
             if (p.first == newVal)
             {
@@ -127,10 +126,8 @@ void ShortcutModel::insertRow(QString key, QString value)
 void ShortcutModel::saveValues()
 {
     EditorShortcutsMap ret;
-    QPair<QString, QString> p;
-
-    foreach (p, m_values)
-    ret[p.first] = p.second;
+    for (const QPair<QString, QString> &p : std::as_const(m_values))
+        ret[p.first] = p.second;
 
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::EditorShortcutsMap, QVariant(ret));
 }

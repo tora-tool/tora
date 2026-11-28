@@ -75,7 +75,7 @@ void GraphElement::updateWithElement(const GraphElement& element)
     m_z = element.z();
     modified = true;
   }
-  foreach (const QString &attrib, element.attributes().keys())
+  for (const auto keys = element.attributes().keys(); const QString &attrib : keys)
   {
     if ( (!m_attributes.contains(attrib)) || (m_attributes[attrib] != element.attributes()[attrib]) )
     {
@@ -92,12 +92,12 @@ void GraphElement::updateWithElement(const GraphElement& element)
   {
     ///kDebug() << "modified: update render operations";
     m_renderOperations = element.m_renderOperations;
-/*    foreach (DotRenderOp op, m_renderOperations)
+/*    for (const auto renderOperations = m_renderOperations; const DotRenderOp &op : renderOperations)
     {
       QString msg;
       QTextStream dd(&msg);
       dd << "an op: " << op.renderop << " ";
-      foreach (int i, op.integers)
+      for (const auto integers = op.integers; int i : integers)
       {
         dd << i << " ";
       }

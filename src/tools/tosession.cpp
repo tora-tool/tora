@@ -1031,7 +1031,7 @@ void toSession::slotChangeCursor()
 void toSession::slotCancelBackend()
 {
     QModelIndexList selected = Sessions->view()->selectionModel()->selectedRows(1);
-    foreach(QModelIndex item, selected)
+    for (const QModelIndex &item : std::as_const(selected))
     {
         if (!item.isValid())
             return;
@@ -1171,7 +1171,7 @@ void toSessionDisconnect::slotKillDisconnect()
     QModelIndexList selected = SessionView->selectionModel()->selectedRows();
     QString sql;
 
-    foreach(QModelIndex item, selected)
+    for (const QModelIndex &item : std::as_const(selected))
     {
         if (!item.isValid())
             continue;
@@ -1194,7 +1194,7 @@ void toSessionDisconnect::slotKill()
     QModelIndexList selected = SessionView->selectionModel()->selectedRows();
     QString sql;
 
-    foreach(QModelIndex item, selected)
+    for (const QModelIndex &item : std::as_const(selected))
     {
         if (!item.isValid())
             continue;
@@ -1218,7 +1218,7 @@ void toSessionDisconnect::slotKillImmediate()
     QModelIndexList selected = SessionView->selectionModel()->selectedRows();
     QString sql;
 
-    foreach(QModelIndex item, selected)
+    for (const QModelIndex &item : std::as_const(selected))
     {
         if (!item.isValid())
             continue;
@@ -1374,7 +1374,7 @@ void toSessionDisconnect::slotExecuteAll()
 
     toConnection &conn = toConnection::currentConnection(SessionView);
 
-    Q_FOREACH(toSyntaxAnalyzer::statement statement, stats)
+    for (toSyntaxAnalyzer::statement statement : std::as_const(stats))
     {
         progressBar->setValue(currentStatement);
         analyzer.sanitizeStatement(statement);

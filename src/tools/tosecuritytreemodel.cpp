@@ -303,7 +303,7 @@ void toSecurityTreeModel::setupModelData(const QString & user)
         typeMap[ownerItem][type]->appendChild(objectItem);
 
         toSecurityTreeItem * grantItem;
-        foreach(QString right, m_SQLObjectPrivs[type])
+        for (const auto sQLObjectPrivs = m_SQLObjectPrivs[type]; const QString &right : sQLObjectPrivs)
         {
             grantItem = new toSecurityTreeItem(objectItem, right, name, type, owner);
             objectItem->appendChild(grantItem);
@@ -345,7 +345,7 @@ QList<QString> toSecurityTreeModel::sql(const QString &user)
     QString grant("GRANT %1 ON %2 TO %3");
     QString revoke("REVOKE %1 ON %2 FROM %3");
 
-    foreach (toSecurityTreeItem * i, m_objectList)
+    for (const auto objectList = m_objectList; toSecurityTreeItem *i : objectList)
     {
         if (!i->changed())
             continue;

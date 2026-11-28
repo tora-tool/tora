@@ -294,7 +294,7 @@ void toResultDrawing::query(const QString &, toQueryParams const& params)
     }
 
 
-    Q_FOREACH(Table const&t, tables)
+    for (Table const&t : std::as_const(tables))
     {
         QMap<QString,QString> ta; // table attributes
         ta["name"] = t.name;
@@ -307,7 +307,7 @@ void toResultDrawing::query(const QString &, toQueryParams const& params)
         newGraph.addNewNode(ta);
     }
 
-    Q_FOREACH(Edge const&r, edges)
+    for (Edge const&r : std::as_const(edges))
     {
         QMap<QString,QString> ea; // edge attributes
         ea["fontname"] = fixed.family();

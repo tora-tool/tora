@@ -118,7 +118,7 @@ toPreferences::toPreferences(QWidget* parent, const char* name, bool modal, toWF
         addWidget(item, new toDatabaseSetting(Parent));
 
         QList<QString> providers = toConnectionProviderRegistrySing::Instance().providers();
-        foreach(QString const & provider, providers)
+        for (QString const &provider : std::as_const(providers))
         {
             QWidget *tab = toConnectionProviderRegistrySing::Instance().get(provider).configurationTab(Parent);
             if (tab)

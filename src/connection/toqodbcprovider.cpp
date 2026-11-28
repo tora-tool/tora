@@ -59,7 +59,7 @@ QList<QString> toQODBCProvider::databases(const QString &host, const QString &us
 #ifdef Q_OS_WIN32
     {
         QSettings settings("HKEY_CURRENT_USER\\Software\\ODBC\\ODBC.INI", QSettings::NativeFormat);
-        foreach(QString key, settings.childGroups())
+        for (const auto childGroups = settings.childGroups(); const QString &key : childGroups)
         {
             QString s = key;
             QString t = settings.value(key + '/' + "Driver").toString();
@@ -78,7 +78,7 @@ QList<QString> toQODBCProvider::databases(const QString &host, const QString &us
 
     {
         QSettings settings("HKEY_LOCAL_MACHINE\\Software\\ODBC\\ODBC.INI", QSettings::NativeFormat);
-        foreach(QString key, settings.childGroups())
+        for (const auto childGroups = settings.childGroups(); const QString &key : childGroups)
         {
             QString s = key;
             QString t = settings.value(key + '/' + "Driver").toString();
@@ -103,7 +103,7 @@ QList<QString> toQODBCProvider::databases(const QString &host, const QString &us
         odbcINI = QFileInfo("/etc/odbc.ini");
 
     QSettings settings(odbcINI.absoluteFilePath(), QSettings::IniFormat);
-    foreach(QString key, settings.childGroups())
+    for (const auto childGroups = settings.childGroups(); const QString &key : childGroups)
     {
         QString s = key;
         ret << key;

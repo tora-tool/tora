@@ -162,12 +162,12 @@ void toDiffText::setText (const QString& oldTxt, const QString& newTxt)
 
     sequence Old, New;
     unsigned i = 0;
-    foreach(QString line, oldLines)
+    for (const QString &line : std::as_const(oldLines))
     {
         Old.push_back(Line(line, i++));
     }
     i = 0;
-    foreach(QString line, newLines)
+    for (const QString &line : std::as_const(newLines))
     {
         New.push_back(Line(line, i++));
     }
@@ -177,7 +177,7 @@ void toDiffText::setText (const QString& oldTxt, const QString& newTxt)
 
     auto seq = d.getSes().getSequence();
     int lineNumber = 0;
-    foreach(auto &e, seq)
+    for (auto &e : std::as_const(seq))
     {
         Line line = e.first;
         auto info  = e.second;

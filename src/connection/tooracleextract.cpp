@@ -246,7 +246,7 @@ QString toOracleExtract::createComments(
             if (PROMPT)
             {
                 QStringList lines = sql.split(QRegularExpression("\n|\r\n|\r"));
-                foreach(QString line, lines)
+                for (const QString &line : std::as_const(lines))
                 {
                     ret += QString("PROMPT %1\n").arg(line);
                 }
@@ -267,7 +267,7 @@ QString toOracleExtract::createComments(
             if (PROMPT)
             {
                 QStringList lines = sql.split(QRegularExpression("\n|\r\n|\r"));
-                foreach(QString line, lines)
+                for (const QString &line : std::as_const(lines))
                 {
                     ret += QString("PROMPT %1\n").arg(line);
                 }

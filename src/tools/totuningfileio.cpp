@@ -363,11 +363,11 @@ void toTuningFileIO::receiveData(toEventQuery*)
 
 void toTuningFileIO::changeConnection(void)
 {
-    foreach(toBarChart *b, ReadsCharts.values())
+    for (const auto values = ReadsCharts.values(); toBarChart *b : values)
         delete b;
     ReadsCharts.clear();
 
-    foreach(toLineChart *l, TimeCharts.values())
+    for (const auto values = TimeCharts.values(); toLineChart *l : values)
         delete l;
     TimeCharts.clear();
     LastValues.clear();

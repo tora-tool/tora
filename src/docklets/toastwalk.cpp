@@ -22,7 +22,7 @@ std::function<bool(Statement &source, DotGraph &target, Token & n)> root = [](St
 
     SQLParser::TokenSubquery * snode = static_cast<SQLParser::TokenSubquery*>(&node);
     QList<SQLParser::Token*> tables = snode->nodeTables().values();
-    foreach(SQLParser::Token * table, tables)
+    for (SQLParser::Token *table : std::as_const(tables))
     {
         if ( table->getTokenType() != SQLParser::Token::S_TABLE_REF)
             continue;

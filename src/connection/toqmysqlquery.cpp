@@ -470,7 +470,7 @@ QStringList mysqlQuery::queryParam(const QString &in, toQueryParams &params)
     	ret << sql;
     } else {
     	QStringList databases = query()->connection().getCache().userList(toCache::DATABASES);
-    	Q_FOREACH(QString database, databases)
+    	for (const auto databasesCopy = databases; const QString &database : databasesCopy)
     	{
     		QString new_sql(sql);
     		new_sql.replace(allDatabases, database);

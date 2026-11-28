@@ -397,15 +397,15 @@ QSet< GraphNode* >& DotGraph::nodesOfCell(unsigned int id)
 
 void DotGraph::storeOriginalAttributes()
 {
-  foreach (GraphNode* node, nodes())
+  for (const auto nodesCopy = nodes(); GraphNode*node : nodesCopy)
   {
     node->storeOriginalAttributes();
   }
-  foreach (GraphEdge* edge, edges())
+  for (const auto edgesCopy = edges(); GraphEdge*edge : edgesCopy)
   {
     edge->storeOriginalAttributes();
   }
-  foreach (GraphSubgraph* subgraph, subgraphs())
+  for (const auto subgraphsCopy = subgraphs(); GraphSubgraph*subgraph : subgraphsCopy)
   {
     subgraph->storeOriginalAttributes();
   }
@@ -568,7 +568,7 @@ void DotGraph::updateWithGraph(const DotGraph& newGraph)
          m_layoutCommand = newGraph.layoutCommand();
 
   computeCells();
-  foreach (GraphSubgraph* nsg, newGraph.subgraphs())
+  for (const auto subgraphsCopy = newGraph.subgraphs(); GraphSubgraph*nsg : subgraphsCopy)
   {
     ///kDebug() << "subgraph" << nsg->id();
     if (subgraphs().contains(nsg->id()))
@@ -589,7 +589,7 @@ void DotGraph::updateWithGraph(const DotGraph& newGraph)
       subgraphs().insert(nsg->id(), newSubgraph);
     }
   }
-  foreach (GraphNode* ngn, newGraph.nodes())
+  for (const auto nodesCopy = newGraph.nodes(); GraphNode*ngn : nodesCopy)
   {
     ///kDebug() << "node " << ngn->id();
     if (nodes().contains(ngn->id()))
@@ -611,7 +611,7 @@ void DotGraph::updateWithGraph(const DotGraph& newGraph)
 //       kDebug() << "new inserted";
     }
   }
-  foreach (GraphEdge* nge, newGraph.edges())
+  for (const auto edgesCopy = newGraph.edges(); GraphEdge*nge : edgesCopy)
   {
     ///kDebug() << "edge " << nge->id();
     if (edges().contains(nge->id()))
@@ -748,7 +748,7 @@ void DotGraph::removeSubgraphNamed(const QString& subgraphName)
     delete subgraph->canvasSubgraph();
     subgraph->setCanvasSubgraph(0);
   }
-  foreach(GraphElement* element, subgraph->content())
+  for (const auto content = subgraph->content(); GraphElement*element : content)
   {
     if (dynamic_cast<GraphNode*>(element) != 0)
     {
@@ -772,7 +772,7 @@ void DotGraph::removeSubgraphNamed(const QString& subgraphName)
 void DotGraph::removeEdge(const QString& id)
 {
   ///kDebug() << id;
-  foreach (const QString& eid, edges().keys())
+  for (const auto keys = edges().keys(); const QString&eid : keys)
   {
     GraphEdge* edge = edges()[eid];
     if (edge->id() ==id)
@@ -792,7 +792,7 @@ void DotGraph::removeEdge(const QString& id)
 void DotGraph::removeElement(const QString& id)
 {
   ///kDebug() << id;
-  foreach (const QString& eid, nodes().keys())
+  for (const auto keys = nodes().keys(); const QString&eid : keys)
   {
     GraphNode* node = nodes()[eid];
     if (node->id() == id)
@@ -801,7 +801,7 @@ void DotGraph::removeElement(const QString& id)
       return;
     }
   }
-  foreach (const QString& eid, edges().keys())
+  for (const auto keys = edges().keys(); const QString&eid : keys)
   {
     GraphEdge* edge = edges()[eid];
     if (edge->id() == id)
@@ -810,7 +810,7 @@ void DotGraph::removeElement(const QString& id)
       return;
     }
   }
-  foreach (const QString& sid, subgraphs().keys())
+  for (const auto keys = subgraphs().keys(); const QString&sid : keys)
   {
     GraphSubgraph* subgraph = subgraphs()[sid];
     if (subgraph->id() == id)
@@ -839,21 +839,21 @@ void DotGraph::setAttribute(const QString& elementId, const QString& attributeNa
 
 GraphElement* DotGraph::elementNamed(const QString& id)
 {
-  foreach (const QString& nid, nodes().keys())
+  for (const auto keys = nodes().keys(); const QString&nid : keys)
   {
     if (nid == id)
     {
       return nodes()[nid];
     }
   }
-  foreach (const QString& eid, edges().keys())
+  for (const auto keys = edges().keys(); const QString&eid : keys)
   {
     if (eid == id)
     {
       return edges()[eid];
     }
   }
-  foreach (const QString& sid, subgraphs().keys())
+  for (const auto keys = subgraphs().keys(); const QString&sid : keys)
   {
     GraphElement* element = subgraphs()[sid]->elementNamed(id);
     if (element != 0)

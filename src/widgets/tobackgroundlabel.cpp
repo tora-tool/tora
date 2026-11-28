@@ -85,7 +85,7 @@ void toBackgroundLabel::mouseReleaseEvent(QMouseEvent *e)
         {
             QString str = "Currently running SQL:\n\n";
             QList<toConnection*> const& conns = toConnectionRegistrySing::Instance().connections();
-            foreach (toConnection const * conn, conns)
+            for (toConnection const *conn : std::as_const(conns))
             {
                 QList<QString> running = conn->running();
                 if (running.empty())
@@ -93,7 +93,7 @@ void toBackgroundLabel::mouseReleaseEvent(QMouseEvent *e)
 
                 str += "On connection " + conn->description(false) + ":\n\n";
                 int num = 1;
-                foreach (QString const & q, running)
+                for (QString const &q : std::as_const(running))
                 {
                     str += QString::number(num) + ". " + q + "\n\n";
                     num++;

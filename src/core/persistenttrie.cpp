@@ -134,7 +134,7 @@ namespace QmlJS
                     complete(res, trie->postfixes[0],QString(), base2, flags);
                     return;
                 }
-                foreach (TrieNode::Ptr t, trie->postfixes)
+                for (const auto postfixesCopy = trie->postfixes; const TrieNode::Ptr &t : postfixesCopy)
                 {
                     if ((flags & Partial) != 0)
                         res.append(base2 + t->prefix);
@@ -143,7 +143,7 @@ namespace QmlJS
                 }
                 return;
             }
-            foreach (const TrieNode::Ptr v, trie->postfixes)
+            for (const auto postfixesCopy = trie->postfixes; const TrieNode::Ptr &v : postfixesCopy)
             {
                 QString::const_iterator vi = v->prefix.constBegin(), vEnd = v->prefix.constEnd();
                 if (vi != vEnd && (*vi == *j || ((flags & CaseInsensitive) != 0
@@ -266,7 +266,7 @@ namespace QmlJS
                     return true;
                 if (i == iEnd)
                 {
-                    foreach (const TrieNode::Ptr t, trie->postfixes)
+                    for (const auto postfixes = trie->postfixes; const TrieNode::Ptr &t : postfixes)
                     if (t->prefix.isEmpty())
                         return true;
                     return trie->postfixes.isEmpty();
@@ -276,7 +276,7 @@ namespace QmlJS
             if (i != iEnd)
                 return false;
             bool res = false;
-            foreach (const TrieNode::Ptr v, trie->postfixes)
+            for (const auto postfixes = trie->postfixes; const TrieNode::Ptr &v : postfixes)
             {
                 QString::const_iterator vi = v->prefix.constBegin(), vEnd = v->prefix.constEnd();
                 if (vi != vEnd && (*vi == *j || ((flags & CaseInsensitive) != 0
@@ -400,7 +400,7 @@ namespace QmlJS
                     {
                         if (v1->postfixes.isEmpty() && v2->postfixes.isEmpty())
                             return std::make_pair(v1, 3);
-                        foreach (P t1, v1->postfixes)
+                        for (const auto postfixes = v1->postfixes; const P &t1 : postfixes)
                         if (t1->prefix.isEmpty())
                         {
                             if (index1 == 0)
@@ -409,7 +409,7 @@ namespace QmlJS
                                 return std::make_pair(TrieNode::create(
                                                           v1->prefix.left(index1).append(v2->prefix), v2->postfixes),0);
                         }
-                        foreach (P t2, v2->postfixes)
+                        for (const auto postfixes = v2->postfixes; const P &t2 : postfixes)
                         if (t2->prefix.isEmpty())
                             return std::make_pair(v1,1);
                         return std::make_pair(P(0), 0);
@@ -417,10 +417,10 @@ namespace QmlJS
                     QMap<QString,int> p1, p2;
                     QList<P> p3;
                     int ii = 0;
-                    foreach (P t1, v1->postfixes)
+                    for (const auto postfixes = v1->postfixes; const P &t1 : postfixes)
                     p1[t1->prefix] = ii++;
                     ii = 0;
-                    foreach (P t2, v2->postfixes)
+                    for (const auto postfixes = v2->postfixes; const P &t2 : postfixes)
                     p2[t2->prefix] = ii++;
                     MapIterator p1Ptr = p1.constBegin(), p2Ptr = p2.constBegin(),
                                 p1End = p1.constEnd(), p2End = p2.constEnd();
@@ -528,7 +528,7 @@ namespace QmlJS
                     }
                 }
                 // i == iEnd && j != jEnd
-                foreach (const P &t1, v1->postfixes)
+                for (const auto postfixes = v1->postfixes; const P &t1 : postfixes)
                 if ((!t1->prefix.isEmpty()) && t1->prefix.at(0) == *j)
                 {
                     std::pair<P,int> res = intersectF(v2,t1,j-v2->prefix.constBegin());
@@ -544,7 +544,7 @@ namespace QmlJS
             else
             {
                 // i != iEnd && j == jEnd
-                foreach (P t2, v2->postfixes)
+                for (const auto postfixes = v2->postfixes; const P &t2 : postfixes)
                 if (!t2->prefix.isEmpty() && t2->prefix.at(0) == *i)
                 {
                     std::pair<P,int> res = intersectF(v1,t2,i-v1->prefix.constBegin());
@@ -584,7 +584,7 @@ namespace QmlJS
                 return dbg << "Trie{*NULL*}";
             dbg<<"Trie{ contents:[";
             bool first = true;
-            foreach (const QString &s, stringList(trie))
+            for (const auto stringListCopy = stringList(trie); const QString &s : stringListCopy)
             {
                 if (!first)
                     dbg << ",";
@@ -609,7 +609,7 @@ namespace QmlJS
             dbg << trie->prefix;
             int newIndent = indent + trie->prefix.size() + 3;
             bool newLine = false;
-            foreach (TrieNode::Ptr sub, trie->postfixes)
+            for (const auto postfixes = trie->postfixes; const TrieNode::Ptr &sub : postfixes)
             {
                 if (newLine)
                 {

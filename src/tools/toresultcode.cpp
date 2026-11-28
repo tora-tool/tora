@@ -152,7 +152,7 @@ void toResultCode::query(const QString &sql, toQueryParams const& param)
             m_offset = 0;
             QStringList lines = text.split(QRegularExpression("\n|\r\n"));
             QRegularExpression pattern(QRegularExpression::anchoredPattern(QString::fromLatin1("\\s*[A-Z ]*%1.*%2.*").arg(type).arg(name)), QRegularExpression::DotMatchesEverythingOption);
-            foreach(QString line, lines)
+            for (const QString &line : std::as_const(lines))
             {
 
                 if (pattern.match(line).hasMatch())

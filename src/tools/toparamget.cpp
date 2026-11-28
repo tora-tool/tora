@@ -119,7 +119,7 @@ toQueryParams toParamGet::getParam(toConnection &conn, QWidget *parent, QString 
     toParamGet *widget = new toParamGet(parent);
 
     int num = 0;
-    foreach(QString BindParam, BindParamList)
+    for (const QString &BindParam : std::as_const(BindParamList))
     {
         widget->createWidgetRow(BindParam, num);
         num++;
@@ -135,7 +135,7 @@ toQueryParams toParamGet::getParam(toConnection &conn, QWidget *parent, QString 
     if (widget->exec())
     {
         int ix = 0;
-        foreach(QComboBox * current, widget->Values)
+        for (const auto values = widget->Values; QComboBox *current : values)
         {
             QString val;
             if (current->isEnabled())

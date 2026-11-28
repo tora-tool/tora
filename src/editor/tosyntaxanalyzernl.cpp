@@ -85,7 +85,7 @@ toSyntaxAnalyzer::statementList toSyntaxAnalyzerNL::getStatements(QString const&
     unsigned lineStart = 0, lineEnd = 0;
     unsigned lineNumber = 1;
     bool splitOnSemi = false;
-    foreach(QString const &line, lines)
+    for (const auto linesCopy = lines; QString const &line : linesCopy)
     {
         if ( WS.match(line).hasMatch())
         {
@@ -104,7 +104,7 @@ toSyntaxAnalyzer::statementList toSyntaxAnalyzerNL::getStatements(QString const&
             {
                 // try to deduce statement type
                 QStringList words = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
-                foreach(QString const &word, words)
+                for (const auto wordsCopy = words; QString const &word : wordsCopy)
                 {
                     switch (statementClass(word))
                     {

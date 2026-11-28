@@ -77,7 +77,7 @@ void toChangeConnection::popupMenu(void)
         menu()->clear();
         toConnection &conn = toConnection::currentConnection(this);
         QList<toConnection*> const& cons = toConnectionRegistrySing::Instance().connections();
-        foreach(toConnection const * i, cons)
+        for (toConnection const *i : std::as_const(cons))
         {
             if (toToolWidget::currentTool(this)->canHandle(*i))
             {

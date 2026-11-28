@@ -85,7 +85,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toQSqlFinder::find(
 
     QStringList drivers = QSqlDatabase::drivers();
 
-    Q_FOREACH(QString driver, drivers)
+    for (const QString &driver : std::as_const(drivers))
     {
         TLOG(5, toNoDecorator, __HERE__) << "QT supported driver:'" << driver << "'" << std::endl;
     }

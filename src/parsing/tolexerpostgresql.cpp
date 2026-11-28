@@ -70,7 +70,7 @@ toLexerPostgreSQL::toLexerPostgreSQL(QObject *parent)
     toStylesMap stylesMap = toEditorTheme::styles();
     QFont font(stylesMap.value(QsciLexerSQL::Default).Font);
     // each style used has to have description set to non-empty string, otherwise it will be ignored by QScintilla
-    Q_FOREACH(int style, stylesMap.keys())
+    for (const auto keys = stylesMap.keys(); int style : keys)
     {
     	styleNames[style] = stylesMap.value(style).Name;
     	setColor(stylesMap.value(style).FGColor, style);

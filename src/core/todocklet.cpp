@@ -79,7 +79,7 @@ toDockletHolder* toDocklet::registerDocklet(QString name, toDockletHolder *holde
 
 toDocklet* toDocklet::docklet(QString name)
 {
-    foreach(toDockletHolder * holder, Docklets().values())
+    for (const auto values = Docklets().values(); toDockletHolder *holder : values)
     {
         toDocklet *let = holder->docklet();
         if (let->name() == name)
@@ -94,7 +94,7 @@ QList<toDocklet *> toDocklet::docklets()
 {
     QList<toDockletHolder *> holders = Docklets().values();
     QList<toDocklet *> ret;
-    foreach(toDockletHolder * hold, holders)
+    for (toDockletHolder *hold : std::as_const(holders))
     ret.append(hold->docklet());
     return ret;
 }

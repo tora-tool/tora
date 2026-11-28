@@ -233,7 +233,7 @@ QString toIndent::indent(QString const&input)
         LineBuffer lineBuf;
 
         TLOG(8, toNoDecorator, __HERE__) << "IDEPTH" << "\t" << "LINE" << "\t" << "TYPE" << "\t" << "SLEN"<< "\t" << "MARK" << '\t' << "TOKEN" << std::endl;
-        foreach(Token const *token, list)
+        for (Token const *token : std::as_const(list))
         {
             int depth = token->metadata().value("INDENT_DEPTH").toInt();
             int line = token->getPosition().getLine();
@@ -567,7 +567,7 @@ static void indentPriv(SQLParser::Token const* root, QList<SQLParser::Token cons
     int preStrLen(0), meStrLen(0), postStrLen(0); // total length of tokens in list pre, me, post
 
     // set INDENT_DEPTH for all pre spacer tokens (token on the left side from me)
-    foreach(Token const *t, root->prevTokens())
+    for (const auto prevTokens = root->prevTokens(); Token const *t : prevTokens)
     {
         if (white.match(t->toString()).hasMatch())
             continue;
@@ -587,7 +587,7 @@ static void indentPriv(SQLParser::Token const* root, QList<SQLParser::Token cons
     }
 
     // set INDENT_DEPTH for all pre spacer tokens (token on the right side from me)
-    foreach(Token const* t, root->postTokens())
+    for (const auto postTokens = root->postTokens(); Token const*t : postTokens)
     {
         if (white.match(t->toString()).hasMatch())
             continue;
@@ -600,7 +600,7 @@ static void indentPriv(SQLParser::Token const* root, QList<SQLParser::Token cons
 
     // recursively iterate over all CHILDREN get their leaves lists
     int leftSonsLegth(0), rightSonsLenght(0); // total length of leaves on each side (in chars)
-    foreach(QPointer<Token> child, root->getChildren())
+    for (const auto getChildren = root->getChildren(); const QPointer<Token> &child : getChildren)
     {
         Position child_position = child->getValidPosition();
 

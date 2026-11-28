@@ -256,7 +256,7 @@ QList<toCache::CacheEntry const*> toCache::getEntriesInSchema(QString const& sch
     QList<toCache::CacheEntry const*> retval;
 
     QList<ObjectRef> objs = entryMap.keys(); // TODO there must be a better way of searching QMap (do not copy keys)
-    Q_FOREACH(ObjectRef const & o, objs)
+    for (ObjectRef const &o : std::as_const(objs))
     {
         if ((entryMap.value(o)->type == type || type == toCache::ANY) && o.first == schemaU)
             retval.append(entryMap.value(o));
@@ -306,7 +306,7 @@ QStringList toCache::userList(UserListType listType) const
     QReadLocker lock(&cacheLock);
     QStringList retval;
     QMap<QString, CacheEntry const*> const& map = (listType == USERS ? usersMap : (listType == OWNERS ? ownersMap : databasesMap));
-    Q_FOREACH(CacheEntry const * e, map)
+    for (CacheEntry const *e : std::as_const(map))
     {
         retval.append(e->name.first);
     }
@@ -419,14 +419,14 @@ void toCache::upsertSchemaEntries(QString const& schema, QString const& objType,
 
     // Clear whole schema
     QList<ObjectRef> objs = entryMap.keys(); // TODO there must be a better way of deleting from QMap
-    Q_FOREACH(ObjectRef const & o, objs)
+    for (ObjectRef const &o : std::as_const(objs))
     {
         if (o.first == schema && entryMap.value(o)->type == type)
             entryMap.remove(o);
     }
 
     // Add new entries in the schema
-    Q_FOREACH(CacheEntry * e, rows)
+    for (CacheEntry *e : std::as_const(rows))
     {
         entryMap.insert(e->name, e);
     }
@@ -447,13 +447,13 @@ void toCache::upsertSchemaEntries(QString const& schema, QString const& objType,
     if (type == SYNONYM)
     {
         QList<ObjectRef> objs = synonymMap.keys(); // TODO there must be a better way of deleting from QMap
-        Q_FOREACH(ObjectRef const & o, objs)
+        for (ObjectRef const &o : std::as_const(objs))
         {
             if (o.first == schema)
                 synonymMap.remove(o);
         }
 
-        Q_FOREACH(CacheEntry * e, rows)
+        for (CacheEntry *e : std::as_const(rows))
         {
             synonymMap.insert(e->name, e);
         }
@@ -467,7 +467,7 @@ void toCache::upsertUserList(QList<CacheEntry*> const& r, UserListType listType)
     QString username;
     if (listType == USERS)
     {
-        Q_FOREACH(CacheEntry const * e, r)
+        for (CacheEntry const *e : std::as_const(r))
         {
             username = e->name.first;
             if (usersMap.contains(username)) // Do not replace existing entry
@@ -480,7 +480,7 @@ void toCache::upsertUserList(QList<CacheEntry*> const& r, UserListType listType)
     else if (listType == DATABASES)
     {
     	QString dbname;
-    	Q_FOREACH(CacheEntry const * e, r)
+    	for (CacheEntry const *e : std::as_const(r))
 		{
             dbname = e->name.first;
             if (databasesMap.contains(dbname)) // Do not replace existing entry
@@ -492,7 +492,7 @@ void toCache::upsertUserList(QList<CacheEntry*> const& r, UserListType listType)
     }
     else     // listType == OWNERS
     {
-        Q_FOREACH(CacheEntry const * e, r)
+        for (CacheEntry const *e : std::as_const(r))
         {
             username = e->name.first;
             if (ownersMap.contains(username))
@@ -674,13 +674,13 @@ void toCache::writeDiskCache()
         out << (quint32) entryMap.size();
 
         QList<CacheEntry const*> vUsersMap = usersMap.values();
-        Q_FOREACH(CacheEntry const*e, vUsersMap)
+        for (CacheEntry const*e : std::as_const(vUsersMap))
         {
             out << (*e);
         }
 
         QList<CacheEntry const*> vEntryMap = entryMap.values();
-        Q_FOREACH(CacheEntry const*e, vEntryMap)
+        for (CacheEntry const*e : std::as_const(vEntryMap))
         {
             out << (*e);
         }
@@ -782,7 +782,7 @@ bool toCache::loadDiskCache()
 void toCache::clearCache()
 {
     QList<CacheEntry const*> v = entryMap.values();
-    Q_FOREACH(CacheEntry const * e, v)
+    for (CacheEntry const *e : std::as_const(v))
     {
         delete e;
     }
@@ -792,7 +792,7 @@ void toCache::clearCache()
     columnCache.clear();
 
     QList<CacheEntry const*> u = usersMap.values();
-    Q_FOREACH(CacheEntry const * e, u)
+    for (CacheEntry const *e : std::as_const(u))
     {
         delete e;
     }

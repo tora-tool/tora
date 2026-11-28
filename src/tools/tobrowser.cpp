@@ -1482,7 +1482,7 @@ void toBrowser::changeConnection(void)
         addTab(directoriesSplitter, tr("Directories"), connection().providerIs("Oracle"));
         addTab(accessSplitter, tr("Access"), connection().providerIs("QMYSQL"));
 
-        foreach (toBrowserBaseWidget * w, m_browsersMap.values())
+        for (const auto values = m_browsersMap.values(); toBrowserBaseWidget *w : values)
         w->changeConnection();
 
         toToolWidget::setCaption(QString());
@@ -2025,7 +2025,7 @@ void toBrowser::closeEvent(QCloseEvent *event)
 {
     bool acceptEvent = true;
 
-    foreach (toBrowserBaseWidget * w, m_browsersMap.values())
+    for (const auto values = m_browsersMap.values(); toBrowserBaseWidget *w : values)
     acceptEvent &= w->maybeSave();
 
     if (acceptEvent)

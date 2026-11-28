@@ -94,7 +94,7 @@ int main(int argc, char **argv)
         QSettings newSettings (TOORGNAME, TOAPPNAME);
         oldSettings.beginGroup("connections");
         newSettings.beginGroup("connections");
-        Q_FOREACH(QString key, oldSettings.allKeys())
+        for (const auto allKeys = oldSettings.allKeys(); const QString &key : allKeys)
         {
             newSettings.setValue(key, oldSettings.value(key));
         }
@@ -200,7 +200,7 @@ int main(int argc, char **argv)
             QLabel *label = splash.label();
             progress->setRange(1, plugins.size() + finders.size()*2);
             qApp->processEvents();
-            Q_FOREACH(QString path, plugins)
+            for (const QString &path : std::as_const(plugins))
             {
                 label->setText(qApp->translate("main", "Loading plugin %1").arg(path));
                 qApp->processEvents();
@@ -251,7 +251,7 @@ int main(int argc, char **argv)
             // Loop over all providers found and try to load desired Oracle client
             // 1st try to load requested Oracle client (if set) then load thick (TNS) Oracle client
             QDir oHome = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::OracleHomeDirectory).toString();
-            Q_FOREACH(toConnectionProviderFinder::ConnectionProvirerParams const& params, allProviders)
+            for (toConnectionProviderFinder::ConnectionProvirerParams const&params : std::as_const(allProviders))
             {
                 QString providerName = params.value("PROVIDER").toString();
                 if ( params.value("PROVIDER").toString() != ORACLE_PROVIDER)
@@ -271,7 +271,7 @@ int main(int argc, char **argv)
                 }
                 TOCATCH;
             }
-            Q_FOREACH(toConnectionProviderFinder::ConnectionProvirerParams const& params, allProviders)
+            for (toConnectionProviderFinder::ConnectionProvirerParams const&params : std::as_const(allProviders))
             {
                 QString providerName = params.value("PROVIDER").toString();
                 if (params.value("PROVIDER").toString() != ORACLE_PROVIDER)
@@ -295,7 +295,7 @@ int main(int argc, char **argv)
                 TOCATCH;
             }
             // Load all remaining providers
-            Q_FOREACH(toConnectionProviderFinder::ConnectionProvirerParams provider, allProviders)
+            for (const toConnectionProviderFinder::ConnectionProvirerParams &provider : std::as_const(allProviders))
             {
                 QString providerName = provider.value("PROVIDER").toString();
                 if (toConnectionProviderRegistrySing::Instance().providers().contains(providerName))

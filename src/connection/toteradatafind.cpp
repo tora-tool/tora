@@ -125,7 +125,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toTeradataFinder::f
     }
     while (false);
 
-    foreach(QString sLibPath, m_paths)
+    for (const auto paths = m_paths; const QString &sLibPath : paths)
     {
         QDir dLibPath(sLibPath);
         if ( !dLibPath.exists() || !dLibPath.isReadable())
@@ -136,7 +136,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toTeradataFinder::f
 
 #ifdef Q_OS_WIN32
     QSettings settings("HKEY_LOCAL_MACHINE\\SOFTWARE\\Teradata\\Client", QSettings::NativeFormat);
-    foreach(QString key, settings.childGroups())
+    for (const auto childGroups = settings.childGroups(); const QString &key : childGroups)
     {
         QString sRoot = settings.value(key + "/Teradata CLIv2/InstallDLLsPath").toString();
         if ( sRoot.isEmpty())
@@ -153,12 +153,12 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toTeradataFinder::f
     }
 #endif
 
-    foreach( QString sRoot, possibleRoots)
+    for (const QString &sRoot : std::as_const(possibleRoots))
     {
         QDir dRoot(sRoot);
         QStringList sLibraries = dRoot.entryList( m_libname);
 
-        foreach( QString sLibrary, sLibraries)
+        for (const QString &sLibrary : std::as_const(sLibraries))
         {
             QString sLibPath = QDir::toNativeSeparators(dRoot.canonicalPath()) + QDir::separator() + sLibrary;
 

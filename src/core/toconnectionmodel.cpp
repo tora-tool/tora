@@ -85,7 +85,7 @@ void toConnectionModel::readConfig()
         Settings.beginGroup("options");
         QSet<QString> options;
         QStringList keys = Settings.allKeys();
-        foreach(QString const & s, keys)
+        for (QString const &s : std::as_const(keys))
         {
             if (Settings.value(s, false).toBool())
                 options.insert(s);
@@ -163,7 +163,7 @@ void toConnectionModel::saveConnection(toConnectionOptions const &opt)
 
     Settings.remove("options");
     Settings.beginGroup("options");
-    Q_FOREACH(QString s, opt.options)
+    for (const auto optionsCopy = opt.options; const QString &s : optionsCopy)
     {
         Settings.setValue(s, true);
     }

@@ -31,7 +31,7 @@ ExtendedTabWidget::ExtendedTabWidget(QWidget *parent) : QWidget(parent)
 QSize ExtendedTabWidget::sizeHint() const
 {
     int xMax=0, yMax=0;
-    foreach( QAbstractButton* button, buttonGroup->buttons() )
+    for (const auto buttons = buttonGroup->buttons(); QAbstractButton*button : buttons)
     {
         xMax = qMax(xMax, button->sizeHint().width());
         yMax = qMax(yMax, button->sizeHint().height());

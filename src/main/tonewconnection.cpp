@@ -82,7 +82,7 @@ toNewConnection::toNewConnection(QWidget* parent, toWFlags fl)
     proxyModel()->setFilterWildcard("*");
 
     QList<QString> lst = toConnectionProviderRegistrySing::Instance().providers();
-    foreach(QString p, lst)
+    for (const QString &p : std::as_const(lst))
     {
         try
         {
@@ -233,7 +233,7 @@ void toNewConnection::writeSettings(bool checkHistory)
 
         Settings.beginGroup("options");
         QList<QCheckBox *> widgets = OptionGroup->findChildren<QCheckBox *>();
-        Q_FOREACH(QCheckBox * box, widgets)
+        for (QCheckBox *box : std::as_const(widgets))
         Settings.setValue(box->text(), box->isChecked());
         Settings.endGroup(); // options
         Settings.endGroup(); // history/0
@@ -254,7 +254,7 @@ void toNewConnection::writeSettings(bool checkHistory)
     }
 
     QMap<int, toConnectionOptions> c = connectionModel()->availableConnections();
-    foreach(int row, c.keys())
+    for (const auto keys = c.keys(); int row : keys)
     {
         if (row == skip)// && ++skipped)
             continue;
@@ -274,7 +274,7 @@ void toNewConnection::writeSettings(bool checkHistory)
             Settings.setValue("password", Utils::toObfuscate(opt.password));
         }
         Settings.beginGroup("options");
-        Q_FOREACH(QString s, opt.options)
+        for (const auto optionsCopy = opt.options; const QString &s : optionsCopy)
             Settings.setValue(s, true);
         Settings.endGroup();
 
@@ -348,7 +348,7 @@ void toNewConnection::loadPrevious(const QModelIndex & current)
     colorComboBox->setCurrentIndex(ix);
 
     QList<QCheckBox *> widgets = OptionGroup->findChildren<QCheckBox *>();
-    Q_FOREACH(QCheckBox * box, widgets)
+    for (QCheckBox *box : std::as_const(widgets))
     box->setChecked(opt.options.find(box->text()) != opt.options.end());
 }
 
@@ -390,7 +390,7 @@ void toNewConnection::changeProvider(int current)
         Host->clear();
         Username->clear();
         Password->clear();
-        foreach(QString const & host, ProviderRef.hosts())
+        for (const auto hosts = ProviderRef.hosts(); QString const &host : hosts)
         {
             if (host.isEmpty())
                 continue;
@@ -429,7 +429,7 @@ void toNewConnection::changeProvider(int current)
             PortLabel->hide();
             Port->hide();
             QList<QString> databases = ProviderRef.databases("", Username->text(), Password->text());
-            Q_FOREACH(QString const & s, databases)
+            for (QString const &s : std::as_const(databases))
             {
                 Database->addItem(s);
             }
@@ -444,11 +444,11 @@ void toNewConnection::changeProvider(int current)
 
         // Database connection options
         QList<QWidget *> widgets = OptionGroup->findChildren<QWidget *>();
-        foreach(QWidget * w, widgets)
+        for (QWidget *w : std::as_const(widgets))
         delete w;
 
         QList<QString> options = toConnectionProviderRegistrySing::Instance().get(provider).options();
-        foreach(QString option, options)
+        for (QString option : std::as_const(options))
         {
 
             if (option == "-")
@@ -495,7 +495,7 @@ void toNewConnection::changeHost(void)
             QString current = Database->currentText();
 
             Database->clear();
-            Q_FOREACH(QString const & s, databases)
+            for (QString const &s : std::as_const(databases))
             {
                 Database->addItem(s);
             }
@@ -518,7 +518,7 @@ void toNewConnection::importButton_clicked()
 
     Previous->setSortingEnabled(false);
 
-    foreach (toConnectionOptions opt, dia.availableConnections().values())
+    for (const auto values = dia.availableConnections().values(); const toConnectionOptions &opt : values)
     {
         if (connectionModel()->findConnection(opt) >= 0)
             continue;
@@ -560,7 +560,7 @@ toConnection* toNewConnection::makeConnection(bool savePrefs, bool test)
         toConnectionOptions opts = makeConnectionOtions(test);
 
         // checks for existing connection
-        foreach(toConnection * conn, toConnectionRegistrySing::Instance().connections())
+        for (const auto connections = toConnectionRegistrySing::Instance().connections(); toConnection *conn : connections)
         {
             if (opts == *conn)
                 return conn;
@@ -617,7 +617,7 @@ toConnectionOptions toNewConnection::makeConnectionOtions(bool test) const
         options.insert("TEST");
 
     QList<QCheckBox *> widgets = OptionGroup->findChildren<QCheckBox *>();
-    foreach(QCheckBox * box, widgets)
+    for (QCheckBox *box : std::as_const(widgets))
     {
         if (box->isChecked())
         {

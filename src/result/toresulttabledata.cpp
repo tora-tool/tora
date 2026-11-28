@@ -173,7 +173,7 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
     toConnection &conn = connection();
     QList<QString> priKeys = conn.getTraits().primaryKeys(conn, toCache::ObjectRef(Owner, Table, Owner));
     SQL = "SELECT ";
-    Q_FOREACH(QString c, priKeys)
+    for (const QString &c : std::as_const(priKeys))
     {
         SQL += c + ",";
     }

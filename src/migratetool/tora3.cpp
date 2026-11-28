@@ -72,7 +72,7 @@ namespace MigrateTool
         loadMap(file.fileName(), config);
         QList<toConnectionOptions> l;
         loadConnections(config, l);
-        foreach(toConnectionOptions o, l)
+        for (const toConnectionOptions &o : std::as_const(l))
         {
             ret[key] = o;
             ++key;
@@ -207,7 +207,7 @@ namespace MigrateTool
         QStringList options = str.split(",");
         QSet<QString> values;
 
-        foreach(QString const & val, options)
+        for (QString const &val : std::as_const(options))
         {
             if (val.startsWith("*"))
                 values.insert(val.mid(1));

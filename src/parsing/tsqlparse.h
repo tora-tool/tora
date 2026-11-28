@@ -338,12 +338,12 @@ namespace SQLParser
             QString toStringFull() const
             {
                 QString retval;
-                foreach(QPointer<Token> space, _mSpacesPrev)
+                for (const auto spacesPrev = _mSpacesPrev; const QPointer<Token> &space : spacesPrev)
                 {
                     retval += space->toString();
                 }
                 retval += this->toString();
-                foreach(QPointer<Token> space, _mSpacesPost)
+                for (const auto spacesPost = _mSpacesPost; const QPointer<Token> &space : spacesPost)
                 {
                     retval += space->toString();
                 }
@@ -356,7 +356,7 @@ namespace SQLParser
                 QString retval_pre, retval_post;
                 //retval_pre += '[';
                 //retval += getPosition().toString();
-                foreach(QPointer<Token> child, _mChildren)
+                for (const auto childrenCopy = _mChildren; const QPointer<Token> &child : childrenCopy)
                 {
                     Position child_position = child->getValidPosition();
 
@@ -374,7 +374,7 @@ namespace SQLParser
                 QString retval;
                 retval += "(";
                 retval += _mStr + "/" + getTokenATypeName() + "[" + getTokenTypeString() + "]";
-                foreach(QPointer<Token> child, _mChildren)
+                for (const auto childrenCopy = _mChildren; const QPointer<Token> &child : childrenCopy)
                 {
                     retval += "(";
                     retval += child->toLispStringRecursive();
@@ -446,7 +446,7 @@ namespace SQLParser
             inline void replaceChild(int index, Token* newOne)
             {
                 _mChildren.replace(index, newOne);
-                foreach(QPointer<Token> child, newOne->_mChildren)
+                for (const auto children = newOne->_mChildren; const QPointer<Token> &child : children)
                 {
                     child->_mParent = newOne;
                 }
@@ -483,7 +483,7 @@ namespace SQLParser
             void updateDepth()
             {
                 _mDepth = _mParent ? _mParent->_mDepth + 1 : 0;
-                foreach(QPointer<Token> child, _mChildren)
+                for (const QPointer<Token> &child : std::as_const(_mChildren))
                     child->updateDepth();
             }
 
