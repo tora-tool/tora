@@ -34,7 +34,9 @@
 
 #include "docklets/toassistantdock.h"
 
+#include "assistant/toassistantacp.h"
 #include "assistant/toassistantchat.h"
+#include "assistant/toassistantclaudestream.h"
 #include "assistant/toassistantlaunch.h"
 #include "assistant/toassistantsession.h"
 #include "core/toconfiguration.h"
@@ -350,8 +352,8 @@ void toAssistantDock::agentChosen()
     m_mode->setEnabled(agent.chat());
     if (!agent.chat())
         m_mode->setCurrentIndex(0);
-    m_mode->setToolTip(agent.chat() ? tr("In the terminal the agent runs as it does anywhere. The chat window shows the same conversation as text in TOra.")
-                       : tr("The chat window is for agents that speak the Agent Client Protocol; %1 runs in the terminal.").arg(agent.name));
+    m_mode->setToolTip(agent.chat() ? tr("In the terminal the agent runs as it does anywhere. The chat window shows the conversation as text in TOra, and you type there.")
+                       : tr("%1 has no chat window in TOra; it runs in the terminal.").arg(agent.name));
     m_setup->setVisible(agent.id == "custom");
     if (!m_session)
         welcome();
@@ -522,14 +524,23 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
 
     if (wantsChat())
     {
-        const toAssistantLaunch how = toAssistantLaunch::chat(agent, program, allowWeb, allowShell, directory, QProcess::systemEnvironment());
+        QStringList reading;
+        for (const toAssistantTool &tool : toAssistantTools::all())
+            if (tool.effect == toAssistantTool::Reads)
+                reading << tool.name;
+        const bool claude = agent.id == "claude";
+        const toAssistantLaunch how = claude
+                                      ? toAssistantLaunch::claudeChat(program, configFile, reading, allowWeb, allowShell, directory, QProcess::systemEnvironment())
+                                      : toAssistantLaunch::chat(agent, program, allowWeb, allowShell, directory, QProcess::systemEnvironment());
         if (!how.problem.isEmpty())
         {
             stop();
             say("<p>" + how.problem.toHtmlEscaped() + "</p>", again);
             return;
         }
-        m_chat = new toAssistantChat(agent.name, m_terminalPage);
+        toAssistantConversation *conversation = claude ? static_cast<toAssistantConversation*>(new toAssistantClaudeStream)
+                                                : static_cast<toAssistantConversation*>(new toAssistantAcp);
+        m_chat = new toAssistantChat(agent.name, conversation, m_terminalPage);
         m_terminalPage->layout()->addWidget(m_chat);
         m_connectionLabel->setText(label);
         m_pages->setCurrentIndex(1);

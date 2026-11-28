@@ -37,7 +37,7 @@
 #include <QtCore/QJsonDocument>
 
 toAssistantAcp::toAssistantAcp(QObject *parent)
-    : QObject(parent)
+    : toAssistantConversation(parent)
 {
 }
 

@@ -38,11 +38,11 @@
 
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonValue>
+#include <QtCore/QPointer>
 #include <QtWidgets/QWidget>
 
-class toAssistantAcp;
-class QHBoxLayout;
-class QLabel;
+class toAssistantConversation;
+class QMessageBox;
 class QPlainTextEdit;
 class QProcess;
 class QPushButton;
@@ -78,13 +78,15 @@ class toAssistantChatView : public QWidget
 /** The chat window of the assistant dock: an agent program that speaks the
  * Agent Client Protocol, started here, with a view of the conversation and
  * a field for the user to type in. What the user types is what the agent
- * is sent; TOra adds nothing to it.
+ * is sent; TOra adds nothing to it. What the agent asks permission for is
+ * put to the user in a dialog.
  */
 class toAssistantChat : public QWidget
 {
         Q_OBJECT;
     public:
-        toAssistantChat(const QString &agentName, QWidget *parent);
+        /** @param conversation how the agent is talked to; the chat takes it over */
+        toAssistantChat(const QString &agentName, toAssistantConversation *conversation, QWidget *parent);
         ~toAssistantChat();
 
         /** Start the agent and open a session with these MCP servers */
@@ -106,11 +108,10 @@ class toAssistantChat : public QWidget
         toAssistantChatView *m_view;
         QPlainTextEdit *m_input;
         QPushButton *m_send, *m_stop;
-        QWidget *m_permission;
-        QLabel *m_permissionText;
-        QHBoxLayout *m_permissionButtons;
+        // the questions of permission that are open, each a dialog
+        QList<QPointer<QMessageBox> > m_questions;
         QProcess *m_process;
-        toAssistantAcp *m_acp;
+        toAssistantConversation *m_acp;
         QByteArray m_pending; // of the agent's output, up to the last whole line
         QString m_errors;     // what it wrote to standard error, for when it ends early
 };

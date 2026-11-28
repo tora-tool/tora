@@ -3,6 +3,7 @@
 // pieces of an answer, a tool and a permission, stopping, and what is
 // refused.
 #include "assistant/toassistantacp.h"
+#include "assistant/toassistantclaudestream.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QJsonDocument>
@@ -153,6 +154,84 @@ int main(int argc, char **argv)
     other.start("/tmp", QJsonArray());
     other.receive(json({ { "jsonrpc", "2.0" }, { "id", otherSent.value(0).value("id") }, { "result", QJsonObject { { "protocolVersion", 2 } } } }));
     check(otherSent.size() == 1 && otherLog.size() == 1 && otherLog[0].contains("version 2") && !other.ready(), "an agent of another version is not talked to");
+
+    // ---- Claude Code's own line protocol, for its chat window
+    {
+        toAssistantClaudeStream claude;
+        QList<QJsonObject> out;
+        QStringList seen;
+        QJsonValue wanted;
+        claude.setSender([&out](const QByteArray &line) { out << QJsonDocument::fromJson(line).object(); });
+        QObject::connect(&claude, &toAssistantConversation::started, [&](const QString &agent) { seen << "started " + agent; });
+        QObject::connect(&claude, &toAssistantConversation::said, [&](const QString &chunk) { seen << "said " + chunk; });
+        QObject::connect(&claude, &toAssistantConversation::thought, [&](const QString &chunk) { seen << "thought " + chunk; });
+        QObject::connect(&claude, &toAssistantConversation::toolChanged, [&](const QString &id, const QString &title, const QString &, const QString &status)
+        {
+            seen << "tool " + id + " [" + title + "] " + status;
+        });
+        QObject::connect(&claude, &toAssistantConversation::permissionAsked, [&](const QJsonValue &request, const QString &title, const QJsonArray &options)
+        {
+            wanted = request;
+            seen << QString("asked [%1] %2 options").arg(title).arg(options.size());
+        });
+        QObject::connect(&claude, &toAssistantConversation::turnEnded, [&](const QString &reason) { seen << "ended " + reason; });
+        QObject::connect(&claude, &toAssistantConversation::failed, [&](const QString &why) { seen << "failed " + why; });
+        QObject::connect(&claude, &toAssistantConversation::loginNeeded, [&](const QString &) { seen << "login"; });
+
+        claude.start("/home/u/project", QJsonArray());
+        check(out.value(0).value("type").toString() == "control_request" && out.value(0).value("request").toObject().value("subtype").toString() == "initialize"
+              && claude.ready() && seen == QStringList { "started Claude Code" }, "Claude Code: the program at this end makes itself known");
+        claude.prompt("fix the package");
+        check(out.value(1) == QJsonDocument::fromJson("{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"fix the package\"},\"parent_tool_use_id\":null}").object()
+              && claude.busy(), "Claude Code: what the user typed, as a user message");
+        seen.clear();
+        const auto in = [&claude](const char *line) { claude.receive(line); };
+        in("{\"type\":\"system\",\"subtype\":\"init\",\"apiKeySource\":\"none\"}");
+        in("{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"hm\"}},\"parent_tool_use_id\":null}");
+        in("{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"I'll \"}},\"parent_tool_use_id\":null}");
+        in("{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"compile it.\"}},\"parent_tool_use_id\":null}");
+        in("{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\"}},\"parent_tool_use_id\":null}");
+        in("{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"I'll compile it.\"}]},\"parent_tool_use_id\":null}");
+        in("{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"mcp__tora__compile_object\",\"input\":{}}]},\"parent_tool_use_id\":null}");
+        check(seen == (QStringList { "thought hm", "said I'll ", "said compile it.", "tool t1 [compile_object] in_progress" }),
+              "Claude Code: the answer in pieces, not said again whole; a tool of TOra's by its plain name: " + seen.join(" / "));
+        seen.clear();
+        in("{\"type\":\"control_request\",\"request_id\":\"r1\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"mcp__tora__compile_object\",\"input\":{\"sql\":\"create or replace package p as end;\"}}}");
+        check(seen == QStringList { "asked [compile_object: create or replace package p as end;] 2 options" } && wanted.toString() == "r1", "Claude Code asks whether it may: " + seen.join(" / "));
+        claude.answerPermission(wanted, "allow");
+        check(out.last() == QJsonDocument::fromJson("{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"r1\","
+                                                    "\"response\":{\"behavior\":\"allow\",\"updatedInput\":{\"sql\":\"create or replace package p as end;\"}}}}").object(),
+              "a yes goes back with the tool's input, as Claude Code wants it");
+        seen.clear();
+        in("{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"t1\",\"content\":\"...\"}]},\"parent_tool_use_id\":null}");
+        in("{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"from a subagent\"}]},\"parent_tool_use_id\":\"t9\"}");
+        in("{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"stop_reason\":\"end_turn\",\"result\":\"done\"}");
+        check(seen == (QStringList { "tool t1 [] completed", "ended end_turn" }) && !claude.busy(), "Claude Code: the tool's result, the end of the turn; a subagent's words are not the answer: " + seen.join(" / "));
+
+        // a no; and stopping while it waits
+        claude.prompt("drop it");
+        in("{\"type\":\"control_request\",\"request_id\":\"r2\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"mcp__tora__execute_statement\",\"input\":{\"sql\":\"drop table t\"}}}");
+        claude.answerPermission(wanted, "deny");
+        check(out.last().value("response").toObject().value("response").toObject().value("behavior").toString() == "deny", "a no is a deny");
+        in("{\"type\":\"control_request\",\"request_id\":\"r3\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"Write\",\"input\":{\"file_path\":\"/tmp/x\"}}}");
+        seen.clear();
+        claude.cancel();
+        check(out.at(out.size() - 2).value("response").toObject().value("request_id").toString() == "r3"
+              && out.at(out.size() - 2).value("response").toObject().value("response").toObject().value("behavior").toString() == "deny"
+              && out.last().value("request").toObject().value("subtype").toString() == "interrupt" && claude.busy(),
+              "stop: what waits is denied, then the turn is interrupted");
+        in("{\"type\":\"result\",\"subtype\":\"error_during_execution\",\"is_error\":true}");
+        check(seen == QStringList { "ended cancelled" } && !claude.busy(), "the stopped turn ends as canceled, not as an error: " + seen.join(" / "));
+        in("{\"type\":\"control_request\",\"request_id\":\"r4\",\"request\":{\"subtype\":\"mcp_message\"}}");
+        check(out.last().value("response").toObject().value("subtype").toString() == "error", "what TOra does not offer is answered, so that Claude Code does not wait");
+
+        seen.clear();
+        claude.prompt("hello");
+        in("{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"Not logged in. Please run /login\"}");
+        check(seen == (QStringList { "login", "ended error" }), "not logged in is told as that: " + seen.join(" / "));
+        check(toAssistantClaudeStream::describe("Read", { { "file_path", "/tmp/a.sql" } }) == "Read: /tmp/a.sql"
+              && toAssistantClaudeStream::describe("mcp__tora__get_context", {}) == "get_context", "a tool in a line for the user");
+    }
 
     if (failures)
         std::cout << failures << " check(s) failed\n";

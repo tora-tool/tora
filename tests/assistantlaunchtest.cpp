@@ -37,7 +37,7 @@ int main(int argc, char **argv)
     check(launch.program == "/usr/bin/claude" && launch.workingDirectory == "/tmp/work", "program and directory");
 
     // The rule that matters most: nothing that makes Claude Code run without the user typing
-    for (const char *forbidden : { "-p", "--print", "--input-format", "--output-format", "--bare", "--strict-mcp-config",
+    for (const char *forbidden : { "-p", "--print", "--input-format", "--output-format", "--bare", "--strict-mcp-config", "--include-partial-messages",
                                    "--dangerously-skip-permissions", "--permission-mode" })
         check(!launch.arguments.contains(forbidden), QString("not started with %1").arg(forbidden));
     check(launch.arguments.size() == 6, "nothing is passed besides the three options: " + launch.arguments.join(' '));
@@ -88,7 +88,15 @@ int main(int argc, char **argv)
         for (const toAssistantAgent &agent : toAssistantAgent::all())
             ids << agent.id;
         check(ids == (QStringList { "claude", "codex", "copilot", "gemini", "agy", "grok", "custom" }), "the agents: " + ids.join(' '));
-        check(!toAssistantAgent::find("claude").chat(), "Claude Code has no chat window: it is not to be driven by a program");
+        check(toAssistantAgent::find("claude").chat(), "Claude Code has a chat window too");
+        const toAssistantLaunch claudeChat = toAssistantLaunch::claudeChat("/usr/bin/claude", "/tmp/mcp.json", { "get_context" }, false, false, folder, system);
+        check(claudeChat.arguments.mid(0, 9) == (QStringList { "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                                                               "--include-partial-messages", "--permission-prompt-tool", "stdio" })
+              && claudeChat.arguments.contains("--mcp-config") && claudeChat.arguments.contains("mcp__tora__get_context")
+              && claudeChat.arguments.value(claudeChat.arguments.indexOf("--disallowedTools") + 1) == "NotebookEdit,Bash,WebFetch,WebSearch"
+              && !claudeChat.arguments.contains("--dangerously-skip-permissions") && !claudeChat.arguments.contains("--permission-mode")
+              && !claudeChat.environment.join(' ').contains("ANTHROPIC_API_KEY"),
+              "Claude Code for the chat window: lines of JSON, TOra's tools, the same tools off, no API key: " + claudeChat.arguments.join(' '));
         check(toAssistantAgent::find("copilot").chat() && toAssistantAgent::find("gemini").chat() && toAssistantAgent::find("grok").chat()
               && !toAssistantAgent::find("codex").chat(), "which agents speak the Agent Client Protocol themselves");
         check(start("claude", false, false).arguments.contains("--mcp-config"), "Claude Code through this door is started as before");
@@ -146,7 +154,7 @@ int main(int argc, char **argv)
         const toAssistantLaunch chat = toAssistantLaunch::chat(toAssistantAgent::find("copilot"), "/usr/bin/copilot", false, false, folder, system);
         check(chat.problem.isEmpty() && chat.arguments == (QStringList { "--acp", "--deny-tool=shell", "--deny-tool=url" }), "copilot for the chat window: " + chat.arguments.join(' '));
         check(toAssistantLaunch::chat(toAssistantAgent::find("grok"), "/usr/bin/grok", true, false, folder, system).arguments == (QStringList { "agent", "stdio" }), "grok for the chat window");
-        check(!toAssistantLaunch::chat(toAssistantAgent::find("claude"), "/usr/bin/claude", false, false, folder, system).problem.isEmpty(), "no chat window for Claude Code");
+        check(!toAssistantLaunch::chat(toAssistantAgent::find("codex"), "/usr/bin/codex", false, false, folder, system).problem.isEmpty(), "no chat window for an agent that has none");
         const QJsonObject server = toAssistantLaunch::chatServers("/opt/tora/bin/tora", "SOCK").at(0).toObject();
         check(server.value("name").toString() == "tora" && server.value("command").toString() == "/opt/tora/bin/tora" && !server.contains("type")
               && server.value("env").isArray() && server.value("args").toArray().size() == 2, "the tools as the protocol's session/new takes them");

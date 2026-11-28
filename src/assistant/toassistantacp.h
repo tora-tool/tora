@@ -34,11 +34,12 @@
 
 #pragma once
 
+#include "assistant/toassistantconversation.h"
+
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonObject>
 #include <QtCore/QJsonValue>
 #include <QtCore/QMap>
-#include <QtCore/QObject>
 
 #include <functional>
 
@@ -52,47 +53,20 @@
  * session is made: no reading or writing of files through the client, no
  * terminal. What the agent asks permission for is passed on to the user.
  */
-class toAssistantAcp : public QObject
+class toAssistantAcp : public toAssistantConversation
 {
         Q_OBJECT;
     public:
         explicit toAssistantAcp(QObject *parent = nullptr);
 
-        /** Where lines for the agent go; each without its line end */
-        void setSender(std::function<void(const QByteArray &)> send);
-        /** A line the agent wrote */
-        void receive(const QByteArray &line);
-
-        /** Greet the agent and open a session in a folder, with these MCP servers */
-        void start(const QString &workingDirectory, const QJsonArray &mcpServers);
-        /** The session is open: prompt() may be called */
-        bool ready() const;
-        /** A turn is running */
-        bool busy() const;
-        /** The user says something */
-        void prompt(const QString &text);
-        /** End the running turn. What the agent was waiting to be allowed is answered as canceled. */
-        void cancel();
-        /** The user's answer to permissionAsked(); an empty option for none */
-        void answerPermission(const QJsonValue &request, const QString &optionId);
-
-    signals:
-        /** The session is open. @param agent what the agent calls itself */
-        void started(const QString &agent);
-        /** The agent says something: a piece of its answer, to be added to what came before */
-        void said(const QString &chunk);
-        /** A piece of what it thinks */
-        void thought(const QString &chunk);
-        /** A tool it uses, or news of one named before. Empty texts: unchanged. */
-        void toolChanged(const QString &id, const QString &title, const QString &kind, const QString &status);
-        /** It asks whether it may do something. @param options each with optionId, name and kind */
-        void permissionAsked(const QJsonValue &request, const QString &title, const QJsonArray &options);
-        /** The turn is over. @param stopReason end_turn, max_tokens, refusal, cancelled, ... */
-        void turnEnded(const QString &stopReason);
-        /** The agent wants a login first. @param how the names of the ways it offers */
-        void loginNeeded(const QString &how);
-        /** Something went wrong; the conversation cannot go on if the session was not open yet */
-        void failed(const QString &why);
+        void setSender(std::function<void(const QByteArray &)> send) override;
+        void receive(const QByteArray &line) override;
+        void start(const QString &workingDirectory, const QJsonArray &mcpServers) override;
+        bool ready() const override;
+        bool busy() const override;
+        void prompt(const QString &text) override;
+        void cancel() override;
+        void answerPermission(const QJsonValue &request, const QString &optionId) override;
 
     private:
         int request(const QString &method, const QJsonObject &params, const QString &what);

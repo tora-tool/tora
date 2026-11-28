@@ -212,10 +212,13 @@ Planned:
   you mark as production TOra shows you every change. It never commits.
   The dock has a chooser for the agent: Claude Code, Codex, GitHub Copilot
   CLI, Gemini CLI, Antigravity CLI, Grok, or a command of your own. Agents
-  that speak the Agent Client Protocol can be shown in a chat window in
-  place of the terminal; Claude Code runs in the terminal only. Only
-  Claude Code has been run with TOra so far: the others are set up from
-  their documentation.
+  can also be shown in a chat window in place of the terminal: Claude
+  Code through its own line protocol, others through the Agent Client
+  Protocol. There TOra passes on what you type, shows the answer as it is
+  written, and puts the agent's questions of permission to you in a
+  dialog. Only Claude Code has been run with TOra so far: the others are
+  set up from their documentation. TOra never reads or stores the login of
+  an agent; it only starts the program you have installed and signed in to.
 - **The PL/SQL debugger.** TOra 2 had one (breakpoints, stepping, stack,
   watches); it was left out of TOra 3 and its code is in `obsolete/debug`.
   It is to be ported to the current code.

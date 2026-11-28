@@ -156,9 +156,8 @@ QList<toAssistantAgent> toAssistantAgent::all()
         return QCoreApplication::translate("toAssistantAgent", text);
     };
     QList<toAssistantAgent> agents;
-    // Claude Code has no chat window: driving it by program is billed as an
-    // API by Anthropic, not under the user's subscription.
-    agents << toAssistantAgent { "claude", "Claude Code", { "claude" }, {}, "https://code.claude.com/docs/en/setup", QString() };
+    // in the chat window Claude Code is talked to in its own way, not in the common protocol: see claudeChat()
+    agents << toAssistantAgent { "claude", "Claude Code", { "claude" }, { "-p" }, "https://code.claude.com/docs/en/setup", QString() };
     agents << toAssistantAgent { "codex", "Codex (ChatGPT)", { "codex" }, {}, "https://github.com/openai/codex",
                                  tr("Not yet tried with TOra. Its own sandbox and approval settings decide what it may do on this computer.") };
     agents << toAssistantAgent { "copilot", "GitHub Copilot CLI", { "copilot" }, { "--acp" },
@@ -397,6 +396,18 @@ toAssistantLaunch toAssistantLaunch::chat(const toAssistantAgent &agent, const Q
     }
     else if (agent.id == "grok" && !allowWeb)
         launch.arguments << "--disable-web-search";
+    return launch;
+}
+
+toAssistantLaunch toAssistantLaunch::claudeChat(const QString &claude, const QString &mcpConfigFile, const QStringList &readingTools,
+                                                bool allowWeb, bool allowShell, const QString &workingDirectory,
+                                                const QStringList &systemEnvironment)
+{
+    // the same as for the terminal, and in front of it what makes Claude Code talk in lines of JSON
+    toAssistantLaunch launch = claudeCode(claude, mcpConfigFile, readingTools, allowWeb, allowShell, workingDirectory, systemEnvironment);
+    // "--permission-prompt-tool stdio": what Claude Code would ask the user it asks the program at the other end, here
+    launch.arguments = QStringList { "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                                     "--include-partial-messages", "--permission-prompt-tool", "stdio" } + launch.arguments;
     return launch;
 }
 

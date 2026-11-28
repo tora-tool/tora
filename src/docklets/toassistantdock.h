@@ -59,8 +59,8 @@ class QStackedWidget;
  * In the terminal the agent runs as it does anywhere: the user types, and
  * TOra sends it nothing. In the chat window, for agents that speak the
  * Agent Client Protocol, TOra shows the conversation and passes on what
- * the user types, and nothing else. Claude Code has no chat window, as it
- * is not to be driven by a program. Where this build has no terminal
+ * the user types, and nothing else; Claude Code has a chat window too,
+ * through its own line protocol. Where this build has no terminal
  * widget (Windows) the agent is opened in a terminal window of the system.
  */
 class toAssistantDock : public toDocklet

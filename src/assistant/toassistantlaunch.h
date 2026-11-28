@@ -105,6 +105,14 @@ struct toAssistantLaunch
      * in the protocol (chatServers), not on the command line. */
     static toAssistantLaunch chat(const toAssistantAgent &agent, const QString &program, bool allowWeb, bool allowShell,
                                   const QString &workingDirectory, const QStringList &systemEnvironment);
+    /** How Claude Code is started for the chat window: in its mode for
+     * programs, with JSON lines both ways (see toAssistantClaudeStream).
+     * As in the terminal, TOra's reading tools are allowed beforehand and
+     * its own shell and web tools are off unless allowed; for the rest it
+     * asks, and the chat window passes the question on. */
+    static toAssistantLaunch claudeChat(const QString &claude, const QString &mcpConfigFile, const QStringList &readingTools,
+                                        bool allowWeb, bool allowShell, const QString &workingDirectory,
+                                        const QStringList &systemEnvironment);
     /** TOra's tools as the protocol's session/new takes them */
     static QJsonArray chatServers(const QString &toraProgram, const QString &socketName);
 

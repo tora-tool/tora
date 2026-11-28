@@ -34,15 +34,18 @@
 
 #include "assistant/toassistantchat.h"
 
-#include "assistant/toassistantacp.h"
+#include "assistant/toassistantconversation.h"
 
 #include <QtCore/QJsonObject>
+#include <QtCore/QMap>
+
+#include <memory>
 #include <QtCore/QProcess>
 #include <QtCore/QTimer>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QTextDocument>
 #include <QtWidgets/QHBoxLayout>
-#include <QtWidgets/QLabel>
+#include <QtWidgets/QMessageBox>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QScrollBar>
@@ -200,33 +203,20 @@ toAssistantChatView *toAssistantChatView::create(QWidget *parent)
     return new RichTextView(parent);
 }
 
-toAssistantChat::toAssistantChat(const QString &agentName, QWidget *parent)
+toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversation *conversation, QWidget *parent)
     : QWidget(parent)
     , m_agentName(agentName)
     , m_view(toAssistantChatView::create(this))
     , m_input(new QPlainTextEdit(this))
     , m_send(new QPushButton(tr("Send"), this))
     , m_stop(new QPushButton(tr("Stop"), this))
-    , m_permission(new QWidget(this))
-    , m_permissionText(new QLabel(m_permission))
-    , m_permissionButtons(new QHBoxLayout)
     , m_process(new QProcess(this))
-    , m_acp(new toAssistantAcp(this))
+    , m_acp(conversation)
 {
+    m_acp->setParent(this);
     QVBoxLayout *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_view, 1);
-
-    // where the agent asks to be allowed something
-    QVBoxLayout *permission = new QVBoxLayout(m_permission);
-    permission->setContentsMargins(6, 6, 6, 6);
-    m_permissionText->setWordWrap(true);
-    permission->addWidget(m_permissionText);
-    permission->addLayout(m_permissionButtons);
-    m_permission->setAutoFillBackground(true);
-    m_permission->setBackgroundRole(QPalette::AlternateBase);
-    m_permission->hide();
-    layout->addWidget(m_permission);
 
     QHBoxLayout *bottom = new QHBoxLayout;
     m_input->setPlaceholderText(tr("Ask %1. Enter sends, Shift+Enter starts a new line.").arg(agentName));
@@ -289,19 +279,19 @@ toAssistantChat::toAssistantChat(const QString &agentName, QWidget *parent)
         emit finished();
     });
 
-    connect(m_acp, &toAssistantAcp::started, this, [this](const QString &agent)
+    connect(m_acp, &toAssistantConversation::started, this, [this](const QString &agent)
     {
         m_view->addNote(tr("Connected to %1, with TOra's tools.").arg(agent.isEmpty() ? m_agentName : agent));
         m_send->setEnabled(true);
         m_input->setFocus();
     });
-    connect(m_acp, &toAssistantAcp::said, m_view, &toAssistantChatView::addAnswer);
-    connect(m_acp, &toAssistantAcp::thought, m_view, &toAssistantChatView::addThought);
-    connect(m_acp, &toAssistantAcp::toolChanged, this, [this](const QString &id, const QString &title, const QString &, const QString &status)
+    connect(m_acp, &toAssistantConversation::said, m_view, &toAssistantChatView::addAnswer);
+    connect(m_acp, &toAssistantConversation::thought, m_view, &toAssistantChatView::addThought);
+    connect(m_acp, &toAssistantConversation::toolChanged, this, [this](const QString &id, const QString &title, const QString &, const QString &status)
     {
         m_view->setTool(id, title, status);
     });
-    connect(m_acp, &toAssistantAcp::turnEnded, this, [this](const QString &reason)
+    connect(m_acp, &toAssistantConversation::turnEnded, this, [this](const QString &reason)
     {
         m_view->endAnswer();
         clearPermission();
@@ -313,33 +303,46 @@ toAssistantChat::toAssistantChat(const QString &agentName, QWidget *parent)
             m_view->addNote(tr("The agent declined."));
         setBusy(false);
     });
-    connect(m_acp, &toAssistantAcp::failed, this, [this](const QString &why)
+    connect(m_acp, &toAssistantConversation::failed, this, [this](const QString &why)
     {
         m_view->addNote(tr("The agent reports an error: %1").arg(why));
     });
-    connect(m_acp, &toAssistantAcp::loginNeeded, this, [this](const QString &how)
+    connect(m_acp, &toAssistantConversation::loginNeeded, this, [this](const QString &how)
     {
         m_view->addNote(tr("%1 wants you to log in first%2. Start it in the terminal once, log in there, and come back.")
                         .arg(m_agentName, how.isEmpty() ? QString() : " (" + how + ")"));
     });
-    connect(m_acp, &toAssistantAcp::permissionAsked, this, [this](const QJsonValue &request, const QString &title, const QJsonArray &options)
+    // The agent asks whether it may do something: a dialog with the answers
+    // it offers. The conversation goes on behind it, so it does not block.
+    connect(m_acp, &toAssistantConversation::permissionAsked, this, [this](const QJsonValue &request, const QString &title, const QJsonArray &options)
     {
-        clearPermission();
-        m_permissionText->setText(tr("%1 asks whether it may: <b>%2</b>").arg(m_agentName.toHtmlEscaped(), title.toHtmlEscaped()));
+        QMessageBox *box = new QMessageBox(QMessageBox::Question, tr("%1 asks for permission").arg(m_agentName),
+                                           tr("%1 wants to use a tool:").arg(m_agentName), QMessageBox::NoButton, window());
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setInformativeText(title);
+        // closing the dialog without choosing is a no: the answer that refuses, if the agent offers one
+        auto answers = std::make_shared<QMap<QAbstractButton*, QString> >();
+        QString refusal;
         for (const QJsonValue &value : options)
         {
             const QJsonObject option = value.toObject();
-            QPushButton *button = new QPushButton(option.value("name").toString(), m_permission);
-            const QString id = option.value("optionId").toString();
-            connect(button, &QPushButton::clicked, this, [this, request, id]()
+            const bool refuses = option.value("kind").toString().startsWith("reject");
+            QPushButton *button = box->addButton(option.value("name").toString(), refuses ? QMessageBox::RejectRole : QMessageBox::AcceptRole);
+            answers->insert(button, option.value("optionId").toString());
+            if (refuses && refusal.isEmpty())
             {
-                m_acp->answerPermission(request, id);
-                clearPermission();
-            });
-            m_permissionButtons->addWidget(button);
+                refusal = option.value("optionId").toString();
+                box->setDefaultButton(button);
+                box->setEscapeButton(button);
+            }
         }
-        m_permissionButtons->addStretch();
-        m_permission->show();
+        connect(box, &QMessageBox::finished, this, [this, box, request, answers, refusal]()
+        {
+            m_acp->answerPermission(request, answers->value(box->clickedButton(), refusal));
+        });
+        m_questions << box;
+        m_view->addNote(tr("Asked you: %1").arg(title));
+        box->open();
     });
 }
 
@@ -392,14 +395,17 @@ void toAssistantChat::setBusy(bool busy)
     m_stop->setEnabled(busy);
 }
 
+// The turn is over or stopped: questions still open are moot, and are
+// answered by the conversation itself.
 void toAssistantChat::clearPermission()
 {
-    while (QLayoutItem *item = m_permissionButtons->takeAt(0))
-    {
-        delete item->widget();
-        delete item;
-    }
-    m_permission->hide();
+    for (const QPointer<QMessageBox> &box : std::as_const(m_questions))
+        if (box)
+        {
+            disconnect(box, nullptr, this, nullptr);
+            box->close();
+        }
+    m_questions.clear();
 }
 
 bool toAssistantChat::eventFilter(QObject *watched, QEvent *event)

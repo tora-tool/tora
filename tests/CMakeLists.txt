@@ -254,8 +254,10 @@ set_target_properties(assistantlaunchtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUT
 add_test(NAME assistantlaunch COMMAND assistantlaunchtest)
 
 # TOra's side of the Agent Client Protocol, against a stand-in for the agent.
-qt_wrap_cpp(_acp_moc ${PROJECT_SOURCE_DIR}/src/assistant/toassistantacp.h)
-add_executable(assistantacptest assistantacptest.cpp ${_acp_moc} ${PROJECT_SOURCE_DIR}/src/assistant/toassistantacp.cpp)
+qt_wrap_cpp(_acp_moc ${PROJECT_SOURCE_DIR}/src/assistant/toassistantacp.h ${PROJECT_SOURCE_DIR}/src/assistant/toassistantconversation.h
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistantclaudestream.h)
+add_executable(assistantacptest assistantacptest.cpp ${_acp_moc} ${PROJECT_SOURCE_DIR}/src/assistant/toassistantacp.cpp
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistantclaudestream.cpp)
 target_include_directories(assistantacptest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(assistantacptest PRIVATE Qt6::Core)
 set_target_properties(assistantacptest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
