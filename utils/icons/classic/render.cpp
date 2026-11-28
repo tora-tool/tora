@@ -3,7 +3,7 @@
 //   iconrender icon <out dir> <size> <name>...   toIcons::icon(name) at size, as <name>_<size>.png
 //   iconrender disabled <out dir> <size> <name>... the same, as a disabled action shows it
 //   iconrender svg  <out dir> <size> <name>...   the SVG alone, without the 16 pixel bitmap
-//   iconrender xpm  <out.png> <file.xpm>         an original bitmap, centered in a 16 pixel square if smaller
+//   iconrender xpm  <out.png> <file>             an original bitmap (XPM or PNG), centered in a 16 pixel square if smaller
 #include "core/toicons.h"
 
 #include <QtCore/QDir>
@@ -20,7 +20,7 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
     if (argc >= 4 && !std::strcmp(argv[1], "xpm"))
     {
-        const QImage original(QString::fromLocal8Bit(argv[3]), "XPM");
+        const QImage original(QString::fromLocal8Bit(argv[3]));
         if (original.isNull())
             return std::fprintf(stderr, "cannot read %s\n", argv[3]), 1;
         const int extent = qMax(16, qMax(original.width(), original.height()));

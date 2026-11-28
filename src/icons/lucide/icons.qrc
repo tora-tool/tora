@@ -1,22 +1,5 @@
 <!DOCTYPE RCC>
 <RCC version="1.0">
     <qresource prefix="/icons">
-        <file>argument.svg</file>
-        <file>connections.svg</file>
-        <file>directory.svg</file>
-        <file>findnext.svg</file>
-        <file>findprevious.svg</file>
-        <file>functioninvalid.svg</file>
-        <file>outline.svg</file>
-        <file>package.svg</file>
-        <file>packageinvalid.svg</file>
-        <file>procedure.svg</file>
-        <file>procedureinvalid.svg</file>
-        <file>querymodel.svg</file>
-        <file>replaceall.svg</file>
-        <file>replacenext.svg</file>
-        <file>type.svg</file>
-        <file>typeinvalid.svg</file>
-        <file>xmlwrap.svg</file>
     </qresource>
 </RCC>

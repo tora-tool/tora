@@ -6,6 +6,11 @@ files that were in `src/icons/` until commit 932b7499; get one with
     git show 932b7499^:src/icons/<name>.xpm
 
 They are the same files as in upstream TOra (tora-tool/tora, `src/icons/`).
+The icons of the code outline, the search bar and the XML button were PNG
+files instead, in `src/icons/` until commit 1f84e00a (`git show
+1f84e00a^:src/icons/<name>.png`); the object icons among them were drawn in
+Inkscape, and those drawings, in `src/icons/svg/` until the same commit, are
+used here as they are, cropped to the picture.
 An SVG has the name the original had, which is also the name TOra loads it by.
 
 At 16 pixels TOra draws the original bitmap itself, kept unchanged in `16/`;
@@ -26,6 +31,7 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `addtemplate.svg` | `addtemplate.xpm` | `16/addtemplate.xpm` | 4 | totemplate.xpm with the plus. |
 | `adduser.svg` | `adduser.xpm` | `16/adduser.xpm` | 4 |  |
 | `addwatch.svg` | `addwatch.xpm` | `16/addwatch.xpm` | 5 |  |
+| `argument.svg` | `argument.png` | `16/argument.png`, unchanged | 6 | Original is 9x7, centered as a button showed it. |
 | `awrtool.svg` | `awrtool.xpm` | `16/awrtool.xpm` | 2 | The page of toworksheet.xpm with a letter A. |
 | `axis.svg` | `axis.xpm` | `16/axis.xpm` | 3 |  |
 | `background.svg` | `background.xpm` | `16/background.xpm` | 3 |  |
@@ -42,6 +48,7 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `compile.svg` | `compile.xpm` | `16/compile.xpm` | 2 | The same picture as recall.xpm, so the same drawing as recall.svg. |
 | `compilewarning.svg` | `compilewarning.xpm` | `16/compilewarning.xpm` | 5 | The bolt of compile.xpm with a dark red square. |
 | `connect.svg` | `connect.xpm` | `16/connect.xpm` | 1 | Original is 16x14, drawn one pixel down. Same plug as changeconnect. |
+| `connections.svg` | none: the dock used `connect.xpm` | `16/connections.xpm`, new | 6 | No original of its own. Made from classic pixels: changeconnect.xpm without the drop-down triangle. |
 | `copy.svg` | `copy.xpm` | `16/copy.xpm` | 1 |  |
 | `copyuser.svg` | `copyuser.xpm` | `16/copyuser.xpm` | 4 | Two of the person of adduser.xpm with a green equals sign. |
 | `cut.svg` | `cut.xpm` | `16/cut.xpm` | 1 |  |
@@ -49,6 +56,7 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `deindent.svg` | `deindent.xpm` | `16/deindent.xpm` | 3 |  |
 | `delwatch.svg` | `delwatch.xpm` | `16/delwatch.xpm` | 5 |  |
 | `describe.svg` | `describe.xpm` | `16/describe.xpm` | 1 |  |
+| `directory.svg` | none: the dock used a style icon | `16/directory.xpm`, new | 6 | No original of its own. Made from classic pixels: fileopen.xpm without the arrow. |
 | `disbreakpoint.svg` | `disbreakpoint.xpm` | `16/disbreakpoint.xpm` | 5 | Original is 8x8; the SVG keeps it centered in 16, as a button showed it. |
 | `disconnect.svg` | `disconnect.xpm` | `16/disconnect.xpm` | 1 |  |
 | `down.svg` | `down.xpm` | `16/down.xpm` | 1 |  |
@@ -64,8 +72,11 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `fileopen.svg` | `fileopen.xpm` | `16/fileopen.xpm` | 1 | Original is 16x13, drawn one pixel down. The yellow and white checker of the folder is filled with the color it averages to. |
 | `filesave.svg` | `filesave.xpm` | `16/filesave.xpm` | 1 | Original is 14x14, drawn one pixel in from the edges. |
 | `filter.svg` | `filter.xpm` | `16/filter.xpm` | 3 |  |
+| `findnext.svg` | `find_next.png` | `16/findnext.png`, unchanged | 6 |  |
+| `findprevious.svg` | `find_prev.png` | `16/findprevious.png`, unchanged | 6 | The chevron of find_next.png, upside down. |
 | `forward.svg` | `forward.xpm` | `16/forward.xpm` | 3 |  |
-| `function.svg` | `function.xpm` | `16/function.xpm` | 4 | An opaque white square, as in the original. |
+| `function.svg` | `function.png` | `16/function.png`, unchanged | 6 | The original Inkscape drawing (src/icons/svg/function.svg, removed in commit 1f84e00a), cropped. The older function.xpm, a black f(x), was used only in code that is commented out and is not redrawn. |
+| `functioninvalid.svg` | `function-invalid.png` | `16/functioninvalid.png`, unchanged | 6 | The original Inkscape drawing, cropped. |
 | `grid.svg` | `grid.xpm` | `16/grid.xpm` | 3 | The same picture as chart.xpm, so the same drawing as chart.svg. |
 | `indent.svg` | `indent.xpm` | `16/indent.xpm` | 3 | Differs from deindent only in the direction of the small green arrow. |
 | `index.svg` | `index.xpm` | `16/index.xpm` | 4 | An opaque white square under the table, as in the original. |
@@ -88,14 +99,22 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `nofilter.svg` | `nofilter.xpm` | `16/nofilter.xpm` | 3 |  |
 | `offline.svg` | `offline.xpm` | `16/offline.xpm` | 3 |  |
 | `online.svg` | `online.xpm` | `16/online.xpm` | 3 |  |
+| `outline.svg` | none: the dock used `connect.xpm` | `16/outline.xpm`, new | 6 | No original of its own. Made from classic pixels: the page of indent.xpm without the arrow. |
+| `package.svg` | `package.png` | `16/package.png`, unchanged | 6 | The original Inkscape drawing, cropped. |
+| `packageinvalid.svg` | `package-invalid.png` | `16/packageinvalid.png`, unchanged | 6 | The original Inkscape drawing, cropped. |
 | `paste.svg` | `paste.xpm` | `16/paste.xpm` | 1 | The two-olive checker of the clipboard is filled with the color it averages to. |
 | `prevbug.svg` | `prevbug.xpm` | `16/prevbug.xpm` | 5 | The bug of todebug.xpm with a minus. |
 | `previous.svg` | `previous.xpm` | `16/previous.xpm` | 3 |  |
 | `print.svg` | `print.xpm` | `16/print.xpm` | 3 | The olive and silver checker of the printer is filled with the color it averages to, as is its dotted side. |
+| `procedure.svg` | `procedure.png` | `16/procedure.png`, unchanged | 6 | The original Inkscape drawing, cropped. |
+| `procedureinvalid.svg` | `procedure-invalid.png` | `16/procedureinvalid.png`, unchanged | 6 | The original Inkscape drawing, cropped. |
+| `querymodel.svg` | none: the dock used `connect.xpm` | `16/querymodel.xpm`, new | 6 | No original of its own. Made from classic pixels: two linked tables in the style of table.xpm. |
 | `readtablespace.svg` | `readtablespace.xpm` | `16/readtablespace.xpm` | 4 |  |
 | `recall.svg` | `recall.xpm` | `16/recall.xpm` | 1 |  |
 | `redo.svg` | `redo.xpm` | `16/redo.xpm` | 1 |  |
 | `refresh.svg` | `refresh.xpm` | `16/refresh.xpm` | 1 | Original is 16x14, drawn one pixel down. |
+| `replaceall.svg` | `replace_all.png` | `16/replaceall.png`, unchanged | 6 | The chevron of replace_next.png with the lines of replace_all.png. |
+| `replacenext.svg` | `replace_next.png` | `16/replacenext.png`, unchanged | 6 |  |
 | `return.svg` | `return.xpm` | `16/return.xpm` | 3 |  |
 | `returnfrom.svg` | `returnfrom.xpm` | `16/returnfrom.xpm` | 5 | The same picture as insertsaved.xpm, so the same drawing as insertsaved.svg. |
 | `rewind.svg` | `rewind.xpm` | `16/rewind.xpm` | 3 |  |
@@ -140,9 +159,12 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `toworksheet.svg` | `toworksheet.xpm` | `16/toworksheet.xpm` | 2 |  |
 | `trash.svg` | `trash.xpm` | `16/trash.xpm` | 3 |  |
 | `tree.svg` | `tree.xpm` | `16/tree.xpm` | 3 |  |
+| `type.svg` | `type.png` | `16/type.png`, unchanged | 6 | The original Inkscape drawing, cropped. |
+| `typeinvalid.svg` | `type-invalid.png` | `16/typeinvalid.png`, unchanged | 6 | The original Inkscape drawing, cropped. |
 | `undo.svg` | `undo.xpm` | `16/undo.xpm` | 1 |  |
 | `unittest.svg` | `unittest.xpm` | `16/unittest.xpm` | 2 |  |
 | `up.svg` | `up.xpm` | `16/up.xpm` | 1 |  |
 | `view.svg` | `view.xpm` | `16/view.xpm` | 4 | An opaque white square under the table, as in the original. |
 | `wordwrap.svg` | `wordwrap.xpm` | the SVG | 3 | Original is 42x42; the SVG keeps its 42 unit grid. |
 | `writetablespace.svg` | `writetablespace.xpm` | `16/writetablespace.xpm` | 4 |  |
+| `xmlwrap.svg` | `xmlwrap.png` | the SVG | 6 | Original is 48x48; the SVG keeps its 48 unit grid. |

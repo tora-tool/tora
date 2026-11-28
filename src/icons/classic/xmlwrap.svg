@@ -1,0 +1,18 @@
+<!-- TOra icon "xmlwrap", redrawn from the original 48 pixel bitmap src/icons/xmlwrap.png; the SVG keeps its 48 unit grid -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 48 48">
+<defs>
+  <linearGradient id="paper" x1="7" y1="3" x2="40" y2="44" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#E6E7E8"/><stop offset=".5" stop-color="#F6F6F6"/><stop offset="1" stop-color="#FEFEFE"/>
+  </linearGradient>
+  <linearGradient id="curl" x1="34" y1="37" x2="40" y2="43" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#B4B4B4"/>
+  </linearGradient>
+</defs>
+<path d="M7 3.5 H41.5 V35.5 L32.5 44.5 H7 Z" fill="url(#paper)" stroke="#000000" stroke-opacity=".12"/>
+<path d="M32.5 44.5 Q34 38 41.5 35.5 Q37 39.5 32.5 44.5 Z" fill="url(#curl)" stroke="#000000" stroke-opacity=".15" stroke-width=".8"/>
+<g fill="none" stroke="#E85793" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M16.5 20 L11 23.8 L16.5 27.6"/>
+  <path d="M26.5 19 L21.5 28.5"/>
+  <path d="M31.5 20 L37 23.8 L31.5 27.6"/>
+</g>
+</svg>

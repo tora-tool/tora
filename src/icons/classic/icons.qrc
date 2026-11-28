@@ -13,6 +13,7 @@
         <file>addtemplate.svg</file>
         <file>adduser.svg</file>
         <file>addwatch.svg</file>
+        <file>argument.svg</file>
         <file>awrtool.svg</file>
         <file>axis.svg</file>
         <file>background.svg</file>
@@ -29,6 +30,7 @@
         <file>compile.svg</file>
         <file>compilewarning.svg</file>
         <file>connect.svg</file>
+        <file>connections.svg</file>
         <file>copy.svg</file>
         <file>copyuser.svg</file>
         <file>cut.svg</file>
@@ -36,6 +38,7 @@
         <file>deindent.svg</file>
         <file>delwatch.svg</file>
         <file>describe.svg</file>
+        <file>directory.svg</file>
         <file>disbreakpoint.svg</file>
         <file>disconnect.svg</file>
         <file>down.svg</file>
@@ -51,8 +54,11 @@
         <file>fileopen.svg</file>
         <file>filesave.svg</file>
         <file>filter.svg</file>
+        <file>findnext.svg</file>
+        <file>findprevious.svg</file>
         <file>forward.svg</file>
         <file>function.svg</file>
+        <file>functioninvalid.svg</file>
         <file>grid.svg</file>
         <file>indent.svg</file>
         <file>index.svg</file>
@@ -75,14 +81,22 @@
         <file>nofilter.svg</file>
         <file>offline.svg</file>
         <file>online.svg</file>
+        <file>outline.svg</file>
+        <file>package.svg</file>
+        <file>packageinvalid.svg</file>
         <file>paste.svg</file>
         <file>prevbug.svg</file>
         <file>previous.svg</file>
         <file>print.svg</file>
+        <file>procedure.svg</file>
+        <file>procedureinvalid.svg</file>
+        <file>querymodel.svg</file>
         <file>readtablespace.svg</file>
         <file>recall.svg</file>
         <file>redo.svg</file>
         <file>refresh.svg</file>
+        <file>replaceall.svg</file>
+        <file>replacenext.svg</file>
         <file>return.svg</file>
         <file>returnfrom.svg</file>
         <file>rewind.svg</file>
@@ -127,12 +141,15 @@
         <file>toworksheet.svg</file>
         <file>trash.svg</file>
         <file>tree.svg</file>
+        <file>type.svg</file>
+        <file>typeinvalid.svg</file>
         <file>undo.svg</file>
         <file>unittest.svg</file>
         <file>up.svg</file>
         <file>view.svg</file>
         <file>wordwrap.svg</file>
         <file>writetablespace.svg</file>
+        <file>xmlwrap.svg</file>
         <file>16/add.xpm</file>
         <file>16/addfile.xpm</file>
         <file>16/addindex.xpm</file>
@@ -145,6 +162,7 @@
         <file>16/addtemplate.xpm</file>
         <file>16/adduser.xpm</file>
         <file>16/addwatch.xpm</file>
+        <file>16/argument.png</file>
         <file>16/awrtool.xpm</file>
         <file>16/axis.xpm</file>
         <file>16/background.xpm</file>
@@ -161,6 +179,7 @@
         <file>16/compile.xpm</file>
         <file>16/compilewarning.xpm</file>
         <file>16/connect.xpm</file>
+        <file>16/connections.xpm</file>
         <file>16/copy.xpm</file>
         <file>16/copyuser.xpm</file>
         <file>16/cut.xpm</file>
@@ -168,6 +187,7 @@
         <file>16/deindent.xpm</file>
         <file>16/delwatch.xpm</file>
         <file>16/describe.xpm</file>
+        <file>16/directory.xpm</file>
         <file>16/disbreakpoint.xpm</file>
         <file>16/disconnect.xpm</file>
         <file>16/down.xpm</file>
@@ -183,8 +203,11 @@
         <file>16/fileopen.xpm</file>
         <file>16/filesave.xpm</file>
         <file>16/filter.xpm</file>
+        <file>16/findnext.png</file>
+        <file>16/findprevious.png</file>
         <file>16/forward.xpm</file>
-        <file>16/function.xpm</file>
+        <file>16/function.png</file>
+        <file>16/functioninvalid.png</file>
         <file>16/grid.xpm</file>
         <file>16/indent.xpm</file>
         <file>16/index.xpm</file>
@@ -206,14 +229,22 @@
         <file>16/nofilter.xpm</file>
         <file>16/offline.xpm</file>
         <file>16/online.xpm</file>
+        <file>16/outline.xpm</file>
+        <file>16/package.png</file>
+        <file>16/packageinvalid.png</file>
         <file>16/paste.xpm</file>
         <file>16/prevbug.xpm</file>
         <file>16/previous.xpm</file>
         <file>16/print.xpm</file>
+        <file>16/procedure.png</file>
+        <file>16/procedureinvalid.png</file>
+        <file>16/querymodel.xpm</file>
         <file>16/readtablespace.xpm</file>
         <file>16/recall.xpm</file>
         <file>16/redo.xpm</file>
         <file>16/refresh.xpm</file>
+        <file>16/replaceall.png</file>
+        <file>16/replacenext.png</file>
         <file>16/return.xpm</file>
         <file>16/returnfrom.xpm</file>
         <file>16/rewind.xpm</file>
@@ -255,6 +286,8 @@
         <file>16/toworksheet.xpm</file>
         <file>16/trash.xpm</file>
         <file>16/tree.xpm</file>
+        <file>16/type.png</file>
+        <file>16/typeinvalid.png</file>
         <file>16/undo.xpm</file>
         <file>16/unittest.xpm</file>
         <file>16/up.xpm</file>

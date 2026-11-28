@@ -25,6 +25,13 @@ import tempfile
 from PIL import Image, ImageDraw, ImageFont
 
 ORIGINALS = '932b7499^'
+# The icons whose originals were PNG files, until commit 1f84e00a, and those files' names
+PNG_ORIGINALS = '1f84e00a^'
+PNG_NAMES = {'function': 'function', 'functioninvalid': 'function-invalid', 'package': 'package',
+             'packageinvalid': 'package-invalid', 'procedure': 'procedure', 'procedureinvalid': 'procedure-invalid',
+             'type': 'type', 'typeinvalid': 'type-invalid', 'argument': 'argument', 'findnext': 'find_next',
+             'findprevious': 'find_prev', 'replacenext': 'replace_next', 'replaceall': 'replace_all',
+             'xmlwrap': 'xmlwrap'}
 SIZES = [16, 24, 32, 48]
 
 
@@ -38,8 +45,11 @@ def font(bold=False, size=13):
 
 def original(render, tmp, name):
     """The original bitmap as an RGBA image in a square of at least 16, or None if there is none"""
-    xpm = os.path.join(tmp, name + '.xpm')
-    shown = subprocess.run(['git', 'show', '%s:src/icons/%s.xpm' % (ORIGINALS, name)], capture_output=True)
+    xpm = os.path.join(tmp, name + '.orig')
+    if name in PNG_NAMES:
+        shown = subprocess.run(['git', 'show', '%s:src/icons/%s.png' % (PNG_ORIGINALS, PNG_NAMES[name])], capture_output=True)
+    else:
+        shown = subprocess.run(['git', 'show', '%s:src/icons/%s.xpm' % (ORIGINALS, name)], capture_output=True)
     if shown.returncode:
         return None
     open(xpm, 'wb').write(shown.stdout)

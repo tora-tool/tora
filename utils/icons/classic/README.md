@@ -2,8 +2,10 @@
 
 Tools for redrawing TOra's original bitmaps as the SVG icons in
 `src/icons/classic`. Run them from the top of the repository. The originals
-are read from git, from `src/icons/<name>.xpm` as it was before commit
-932b7499 removed it.
+are read from git: `src/icons/<name>.xpm` as it was before commit 932b7499
+removed it, and for the icons whose originals were PNG files,
+`src/icons/<name>.png` as it was before commit 1f84e00a (`sheet.py` knows
+which).
 
 - `trace.py <name>...` prints an original as a grid of its XPM characters
   with the palette, to trace it. One SVG unit is one original pixel.

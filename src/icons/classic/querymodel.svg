@@ -1,0 +1,6 @@
+<!-- TOra icon "querymodel", no original of its own (the dock used connect.xpm): two linked tables in the style of src/icons/table.xpm -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect x="0.5" y="1.5" width="6" height="5" fill="#FFFFFF" stroke="#000000"/><path d="M0.5 3.5 H6.5 M0.5 3.5 H6.5 M3.5 1.5 V6.5" fill="none" stroke="#000000"/>
+<rect x="9.5" y="9.5" width="6" height="5" fill="#FFFFFF" stroke="#000000"/><path d="M9.5 11.5 H15.5 M9.5 11.5 H15.5 M12.5 9.5 V14.5" fill="none" stroke="#000000"/>
+<path d="M6.5 4.5 H12.5 V9" fill="none" stroke="#000000"/>
+</svg>

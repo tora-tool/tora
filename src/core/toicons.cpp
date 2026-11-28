@@ -69,7 +69,9 @@ namespace
                     qWarning("toIcons: there is no icon named \"%s\"", qPrintable(name));
 
                 // A bitmap smaller than the square is centered in it, as a button did with it
-                const QImage bitmap(QString::fromLatin1(":/icons/16/%1.xpm").arg(name));
+                QImage bitmap(QString::fromLatin1(":/icons/16/%1.xpm").arg(name));
+                if (bitmap.isNull())
+                    bitmap = QImage(QString::fromLatin1(":/icons/16/%1.png").arg(name));
                 if (!bitmap.isNull() && bitmap.width() <= BitmapExtent && bitmap.height() <= BitmapExtent)
                 {
                     m_bitmap = QImage(BitmapExtent, BitmapExtent, QImage::Format_ARGB32_Premultiplied);
