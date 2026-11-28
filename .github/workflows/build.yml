@@ -170,12 +170,28 @@ jobs:
       - name: Package
         shell: pwsh
         run: |
-          windeployqt --release --no-translations build\bin\tora.exe
-          Copy-Item qscintilla\bin\qscintilla2_qt6.dll build\bin\
-          New-Item -ItemType Directory -Force package\tora | Out-Null
-          Copy-Item -Recurse build\bin package\tora\
+          New-Item -ItemType Directory -Force package\tora\bin | Out-Null
+          Copy-Item build\bin\tora.exe, build\bin\trotl.dll, build\bin\antlr4-runtime.dll package\tora\bin\
+          Copy-Item qscintilla\bin\qscintilla2_qt6.dll package\tora\bin\
           Copy-Item -Recurse build\lib package\tora\
+          # QScintilla is named too: it needs Qt libraries that tora.exe does not name
+          windeployqt --release --no-translations --no-compiler-runtime package\tora\bin\tora.exe package\tora\bin\qscintilla2_qt6.dll
           Copy-Item README.md, LICENSING-NOTES.md, COPYING package\tora\
+
+      # Start what was packaged with nothing but Windows itself on the PATH, so
+      # that a library missing from the package is noticed here.
+      - name: Start the packaged program
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:QT_PLUGIN_PATH = ''
+          $process = Start-Process -FilePath package\tora\bin\tora.exe -PassThru
+          Start-Sleep -Seconds 15
+          if ($process.HasExited) {
+            throw "tora.exe ended by itself with exit code $($process.ExitCode)"
+          }
+          $process.Modules | Where-Object { $_.FileName -like "$PWD*" } | ForEach-Object { $_.ModuleName } | Sort-Object
+          Stop-Process -Id $process.Id -Force
 
       # For testing only. The Oracle client is not in it: install an Instant
       # Client and put its directory on PATH.
