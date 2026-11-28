@@ -37,7 +37,6 @@
 #include "ui_tosyntaxsetupui.h"
 #include "core/tosettingtab.h"
 #include "core/utils.h"
-#include "parsing/toindent.h"
 #include "core/tostyle.h"
 #include "core/toeditorconfiguration.h"
 
@@ -88,8 +87,8 @@ class toSyntaxSetup
 
         void reIndent();
     private:
-        QMap<QString, QVariant> indentParams;
-        toIndent indentInst;
+        // the statement shown on the Layout tab, as it was before it was laid out
+        QString LayoutExample;
 
         int wordClass() const;         // returns enum toSyntaxAnalyzer::wordClass
         void checkFixedWidth(const QFont &fnt);

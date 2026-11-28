@@ -650,7 +650,7 @@
      </widget>
      <widget class="QWidget" name="IndentTab">
       <attribute name="title">
-       <string>Indent</string>
+       <string>Layout</string>
       </attribute>
       <layout class="QHBoxLayout" name="horizontalLayout_11">
        <item>
@@ -662,7 +662,7 @@
           </sizepolicy>
          </property>
          <property name="title">
-          <string>Indent options</string>
+          <string>Layout of SQL</string>
          </property>
          <layout class="QVBoxLayout" name="verticalLayout_2">
           <item>
@@ -694,7 +694,7 @@
             <item>
              <widget class="QLabel" name="label_3">
               <property name="text">
-               <string>Indent depth:</string>
+               <string>Indent width:</string>
               </property>
              </widget>
             </item>
@@ -711,118 +711,107 @@
            </layout>
           </item>
           <item>
-           <widget class="Line" name="line">
-            <property name="orientation">
-             <enum>Qt::Horizontal</enum>
-            </property>
-           </widget>
+           <layout class="QHBoxLayout">
+            <item>
+             <widget class="QLabel" name="FormatStyleIntLabel">
+              <property name="text">
+               <string>&amp;Style:</string>
+              </property>
+              <property name="buddy">
+               <cstring>FormatStyleInt</cstring>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QComboBox" name="FormatStyleInt">
+              <property name="toolTip">
+               <string>Toad: the keywords of the clauses end in one column. Modern: clauses start at the left, and what does not fit goes below the keyword.</string>
+              </property>
+              <item>
+               <property name="text">
+                <string>Toad</string>
+               </property>
+              </item>
+              <item>
+               <property name="text">
+                <string>Modern</string>
+               </property>
+              </item>
+             </widget>
+            </item>
+           </layout>
           </item>
           <item>
-           <widget class="QCheckBox" name="ReUseNewlinesBool">
-            <property name="text">
-             <string>Re-use new lines</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
+           <layout class="QHBoxLayout">
+            <item>
+             <widget class="QLabel" name="FormatKeywordCaseIntLabel">
+              <property name="text">
+               <string>&amp;Keywords:</string>
+              </property>
+              <property name="buddy">
+               <cstring>FormatKeywordCaseInt</cstring>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QComboBox" name="FormatKeywordCaseInt">
+              <property name="toolTip">
+               <string>How keywords such as SELECT are written</string>
+              </property>
+              <item>
+               <property name="text">
+                <string>UPPER</string>
+               </property>
+              </item>
+              <item>
+               <property name="text">
+                <string>lower</string>
+               </property>
+              </item>
+              <item>
+               <property name="text">
+                <string>As written</string>
+               </property>
+              </item>
+             </widget>
+            </item>
+           </layout>
           </item>
           <item>
-           <widget class="QLabel" name="LinebreakLabel">
-            <property name="text">
-             <string>Line break for:</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QCheckBox" name="BreakOnSelectBool">
-            <property name="text">
-             <string>SELECT</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QCheckBox" name="BreakOnFromBool">
-            <property name="text">
-             <string>FROM</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QCheckBox" name="BreakOnWhereBool">
-            <property name="text">
-             <string>WHERE</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QCheckBox" name="BreakOnGroupBool">
-            <property name="text">
-             <string>GROUP BY / HAVING</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QCheckBox" name="BreakOnOrderBool">
-            <property name="text">
-             <string>ORDER BY</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QCheckBox" name="BreakOnModelBool">
-            <property name="text">
-             <string>MODEL</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QCheckBox" name="BreakOnPivotBool">
-            <property name="text">
-             <string>PIVOT</string>
-            </property>
-            <property name="checkable">
-             <bool>true</bool>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="Line" name="line_2">
-            <property name="orientation">
-             <enum>Qt::Horizontal</enum>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QCheckBox" name="WidthModeBool">
-            <property name="enabled">
-             <bool>false</bool>
-            </property>
-            <property name="text">
-             <string>Width mode</string>
-            </property>
-           </widget>
+           <layout class="QHBoxLayout">
+            <item>
+             <widget class="QLabel" name="FormatIdentifierCaseIntLabel">
+              <property name="text">
+               <string>&amp;Names:</string>
+              </property>
+              <property name="buddy">
+               <cstring>FormatIdentifierCaseInt</cstring>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QComboBox" name="FormatIdentifierCaseInt">
+              <property name="toolTip">
+               <string>How names of tables, columns and the like are written, unless they are in double quotes</string>
+              </property>
+              <item>
+               <property name="text">
+                <string>UPPER</string>
+               </property>
+              </item>
+              <item>
+               <property name="text">
+                <string>lower</string>
+               </property>
+              </item>
+              <item>
+               <property name="text">
+                <string>As written</string>
+               </property>
+              </item>
+             </widget>
+            </item>
+           </layout>
           </item>
           <item>
            <spacer name="verticalSpacer_2">

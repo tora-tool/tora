@@ -51,8 +51,7 @@
  *
  * - A keyword or operator that governs a clause is the node of that clause
  *   and what it governs are its children: SELECT, FROM, WHERE, WITH, UNION,
- *   a comparison operator. toIndent indents a token by the number of
- *   ancestors that have text.
+ *   a comparison operator.
  * - Conditions joined by AND and OR are a sequence: the first condition is
  *   followed by one AND/OR node per further condition, holding it.
  * - A table reference and a plain dotted identifier are nodes without text

@@ -44,7 +44,7 @@
 #include "core/tosyntaxanalyzer.h"
 #include "editor/tosyntaxanalyzernl.h"
 #include "editor/tosyntaxanalyzeroracle.h"
-#include "parsing/toindent.h"
+#include "parsing/tosqlformat.h"
 #include "core/toeditorconfiguration.h"
 
 #include <QFontDialog>
@@ -60,7 +60,6 @@ toSyntaxSetup::toSyntaxSetup(QWidget *parent, const char *name, toWFlags fl)
     , Current(NULL)
     , WordClassEnum(ENUM_REF(toSyntaxAnalyzer,WordClassEnum))
     , Styles(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::EditStyleMap).value<toStylesMap>())
-    , indentInst(indentParams)
 {
     using namespace ToConfiguration;
 
@@ -154,25 +153,16 @@ toSyntaxSetup::toSyntaxSetup(QWidget *parent, const char *name, toWFlags fl)
         IndentExample->setHighlighter(toSqlText::QsciSql);
     else
         IndentExample->setHighlighter(toSqlText::Oracle);
-    QString SqlExample;
     QFile f(":/editor/complex.sql");
     if (f.open(QFile::ReadOnly))
-        SqlExample = QString::fromUtf8(f.readAll());
-    IndentExample->setText(indentInst.indent(SqlExample));
+        LayoutExample = QString::fromUtf8(f.readAll());
+    reIndent();
 
-    connect(IndentLineWidthInt, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged), this,  [=, this](int newValue) { indentInst.setProperty("IndentLineWidthInt", QVariant((int)newValue)); reIndent(); });
-    connect(IndentWidthInt,     static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged), this,  [=, this](int newValue) { indentInst.setProperty("IndentWidthInt",     QVariant((int)newValue)); reIndent(); });
-    connect(ReUseNewlinesBool,  &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("ReUseNewlinesBool", QVariant(newValue)); reIndent(); });
-
-    connect(BreakOnSelectBool,  &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnSelectBool", QVariant(newValue)); reIndent(); });
-    connect(BreakOnFromBool,    &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnFromBool",   QVariant(newValue)); reIndent(); });
-    connect(BreakOnWhereBool,   &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnWhereBool",  QVariant(newValue)); reIndent(); });
-    connect(BreakOnGroupBool,   &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnGroupBool",  QVariant(newValue)); reIndent(); });
-    connect(BreakOnOrderBool,   &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnOrderBool",  QVariant(newValue)); reIndent(); });
-    connect(BreakOnModelBool,   &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnModelBool",  QVariant(newValue)); reIndent(); });
-    connect(BreakOnPivotBool,   &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnPivotBool",  QVariant(newValue)); reIndent(); });
-    //connect(BreakOnLimitBool,  &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("BreakOnLimitBool", QVariant(newValue)); reIndent(); });
-    connect(WidthModeBool,     &QCheckBox::toggled, this, [=, this](bool newValue) { indentInst.setProperty("WidthModeBool",     QVariant(newValue));  reIndent(); });
+    // every option shows at once in the example
+    connect(IndentLineWidthInt, &QSpinBox::valueChanged, this, &toSyntaxSetup::reIndent);
+    connect(IndentWidthInt, &QSpinBox::valueChanged, this, &toSyntaxSetup::reIndent);
+    for (QComboBox *combo : { FormatStyleInt, FormatKeywordCaseInt, FormatIdentifierCaseInt })
+        connect(combo, &QComboBox::currentIndexChanged, this, &toSyntaxSetup::reIndent);
 }
 
 void toSyntaxSetup::checkFixedWidth(const QFont &fnt)
@@ -373,10 +363,13 @@ void toSyntaxSetup::saveSetting(void)
 
 void toSyntaxSetup::reIndent()
 {
-	Utils::toBusy busy;
-	QString oldSQL = IndentExample->text();
-	QString newSQL = indentInst.indent(oldSQL);
-	IndentExample->beginUndoAction();
-	IndentExample->setText(newSQL);
-	IndentExample->endUndoAction();
+    Utils::toBusy busy;
+    toSqlFormatOptions options;
+    options.style = toSqlFormatOptions::Style(FormatStyleInt->currentIndex());
+    options.keywordCase = toSqlFormatOptions::Case(FormatKeywordCaseInt->currentIndex());
+    options.identifierCase = toSqlFormatOptions::Case(FormatIdentifierCaseInt->currentIndex());
+    options.lineWidth = IndentLineWidthInt->value();
+    options.indentWidth = IndentWidthInt->value();
+    const toSqlFormatResult result = toSqlFormat(LayoutExample, options);
+    IndentExample->setText(result.ok ? result.text : result.error);
 }

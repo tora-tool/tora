@@ -50,7 +50,7 @@
 #include "core/tosyntaxanalyzer.h"
 
 #include "parsing/tsqlparse.h"
-#include "parsing/toindent.h"
+#include "parsing/tosqlformat.h"
 
 
 #ifdef TORA_EXPERIMENTAL
@@ -302,13 +302,24 @@ void toSqlText::indentCurrentSql() // slot
     analyzer()->sanitizeStatement(stat);
     try
     {
-		toIndent indentInst;
-        QString newSQL = indentInst.indent(stat.sql);
+        using namespace ToConfiguration;
+        toConfiguration &configuration = toConfigurationNewSingle::Instance();
+        toSqlFormatOptions options;
+        options.style = toSqlFormatOptions::Style(configuration.option(Editor::FormatStyleInt).toInt());
+        options.keywordCase = toSqlFormatOptions::Case(configuration.option(Editor::FormatKeywordCaseInt).toInt());
+        options.identifierCase = toSqlFormatOptions::Case(configuration.option(Editor::FormatIdentifierCaseInt).toInt());
+        options.lineWidth = configuration.option(Editor::IndentLineWidthInt).toInt();
+        options.indentWidth = configuration.option(Editor::IndentWidthInt).toInt();
+        const toSqlFormatResult result = toSqlFormat(stat.sql, options);
+        if (!result.ok)
+            throw result.error;
+        if (result.text == stat.sql)
+            return;
 
         beginUndoAction();
         setSelection(stat.posFrom, stat.posTo);
         removeSelectedText();
-        insert(newSQL);
+        insert(result.text);
         endUndoAction();
     }
     TOCATCH

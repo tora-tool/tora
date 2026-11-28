@@ -78,17 +78,9 @@ namespace ToConfiguration
                 // 3rd tab Indent
                 , IndentLineWidthInt = 3500
                 , IndentWidthInt
-                , ReUseNewlinesBool
-                , BreakOnSelectBool
-                , BreakOnFromBool
-                , BreakOnWhereBool
-                , BreakOnGroupBool
-                , BreakOnOrderBool
-                , BreakOnModelBool
-                , BreakOnPivotBool
-                , BreakOnLimitBool
-                , BreakOnJoinBool
-                , WidthModeBool
+                , FormatStyleInt          // toSqlFormatOptions::Style
+                , FormatKeywordCaseInt    // toSqlFormatOptions::Case
+                , FormatIdentifierCaseInt // toSqlFormatOptions::Case
             };
             virtual QVariant defaultValue(int option) const;
 
