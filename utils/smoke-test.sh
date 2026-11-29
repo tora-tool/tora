@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs TOra's smoke test off screen with a profile of its own, so that the
+# user's settings are not touched: it connects, opens every tool, runs and
+# explains a query, opens a table's data, and prints a line for each step.
+#
+#   utils/smoke-test.sh [path to tora]
+#
+# The login is taken from the environment and never printed:
+# TORA_SMOKE_USER, TORA_SMOKE_PASS, TORA_SMOKE_DSN (host:port/service), each
+# falling back to OUAF_ORA_USER, OUAF_ORA_PASS, OUAF_ORA_DSN.
+set -eu
+tora=${1:-build/bin/tora}
+profile=$(mktemp -d)
+trap 'rm -rf "$profile"' EXIT
+XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" QT_QPA_PLATFORM=offscreen \
+    timeout 300 "$tora" --smoke-test 2> "$profile/errors.txt"

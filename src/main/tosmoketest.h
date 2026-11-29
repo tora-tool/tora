@@ -69,7 +69,14 @@ class toSmokeTest : public QObject
         bool trigger(toToolWidget *tool, const QString &text);
         bool waitForRows(toToolWidget *tool, int seconds, QStringList *firstRow = nullptr);
 
+        void watch();
+
         QMainWindow *m_window;
+        // what the step under way is, for a dialog that opens during it; and whether TOra threw
+        QString m_doing;
+        bool m_thrown = false;
+        // dialogs that belong to a step and are no failure: the offer to build the local index
+        int m_expected = 0;
         toConnection *m_connection = nullptr;
         int m_failed = 0, m_steps = 0;
 };

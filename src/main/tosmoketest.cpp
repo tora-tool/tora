@@ -90,27 +90,47 @@ void toSmokeTest::wait(int milliseconds)
     loop.exec();
 }
 
+// A dialog runs a loop of its own, inside whatever the test is waiting in:
+// so dialogs are seen to from a timer, which goes on in that loop. One that
+// asks or tells something is noted against the step under way and backed
+// out of.
+void toSmokeTest::watch()
+{
+    QWidget *dialog = QApplication::activeModalWidget();
+    if (!dialog || dialog->property("smokeSeen").toBool())
+        return;
+    dialog->setProperty("smokeSeen", true);
+    QString says = dialog->windowTitle();
+    if (const QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
+        says += ": " + box->text();
+    if (says.contains("exception", Qt::CaseInsensitive))
+    {
+        m_thrown = true;
+        step(m_doing + ": TOra threw", false, says);
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        std::_Exit(1);
+    }
+    // the offer to build the local index of a database seen for the first time is TOra's way
+    if (says.contains("index", Qt::CaseInsensitive) && m_doing == "connect")
+        step("connect: the local index is offered", true, says);
+    // a tool that needs tables of its own asks before it makes them; the test says no
+    else if (says.contains("tables doesn't exist", Qt::CaseInsensitive) || says.contains("table doesn't exist", Qt::CaseInsensitive))
+        step(m_doing + ": asks to create its tables (answered no)", true, says);
+    else
+        step(m_doing + ": a dialog opened", false, says);
+    if (QDialog *asked = qobject_cast<QDialog*>(dialog))
+        asked->reject();
+    else
+        dialog->close();
+}
+
 bool toSmokeTest::look(const QString &after)
 {
-    // a dialog that asks or tells something: noted, and backed out of
-    for (int i = 0; i < 5; ++i)
-    {
-        QWidget *dialog = QApplication::activeModalWidget();
-        if (!dialog)
-            break;
-        QString says = dialog->windowTitle();
-        if (const QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
-            says += ": " + box->text();
-        const bool thrown = says.contains("exception", Qt::CaseInsensitive);
-        step(after + (thrown ? ": TOra threw" : ": a dialog opened"), false, says);
-        if (thrown)
-            return false;
-        if (QDialog *asked = qobject_cast<QDialog*>(dialog))
-            asked->reject();
-        else
-            dialog->close();
-        wait(200);
-    }
+    m_doing = after;
+    watch();
+    if (m_thrown)
+        return false;
     // TOra's window of warnings
     for (QWidget *top : QApplication::topLevelWidgets())
         if (toMessage *message = qobject_cast<toMessage*>(top))
@@ -172,6 +192,11 @@ void toSmokeTest::run()
     printf("smoke test as %s on %s\n", qPrintable(user), qPrintable(dsn));
     fflush(stdout);
 
+    QTimer *watcher = new QTimer(this);
+    connect(watcher, &QTimer::timeout, this, &toSmokeTest::watch);
+    watcher->start(300);
+    m_doing = "connect";
+
     // ---- connect, as the New Connection dialog does for the Instant Client
     try
     {
@@ -206,6 +231,7 @@ void toSmokeTest::run()
         if (!tool->menuItem() || !tool->canHandle(*m_connection) || !tool->offered())
             continue;
         const QString name = QString::fromLatin1(tool->menuItem());
+        m_doing = "open " + name;
         const qsizetype before = toWorkSpaceSingle::Instance().toolWindowList().size();
         QString problem;
         try
@@ -237,15 +263,19 @@ void toSmokeTest::run()
     // ---- a query in the SQL Editor, and its plan
     if (alive && sheet)
     {
+        m_doing = "SQL Editor";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
         wait(500);
         sheet->editor()->setText("select sysdate, user from dual");
         sheet->editor()->setCursorPosition(0, 5);
+        sheet->editor()->setFocus();
+        wait(1000);
         QStringList row;
         const bool triggered = trigger(sheet, "Execute current statement");
         const bool rows = triggered && waitForRows(sheet, 20, &row);
+        const toAssistantContext::Grid seen = toAssistantGui::readGrid(sheet, 5);
         step("SQL Editor: execute a query", rows, !triggered ? QString("the action \"Execute current statement\" was not found or is disabled")
-             : rows ? row.join(" | ") : QString("no row came"));
+             : rows ? row.join(" | ") : QString("no row came (%1)").arg(seen.problem.isEmpty() ? QString("the grid has %1 rows").arg(seen.rows.size()) : seen.problem));
         alive = look("execute a query");
         if (alive)
         {
@@ -266,6 +296,7 @@ void toSmokeTest::run()
     // ---- the Schema Browser: the list of tables, one table, its data
     if (alive && browser)
     {
+        m_doing = "Schema Browser";
         toWorkSpaceSingle::Instance().setCurrentTool(browser);
         const bool listed = waitForRows(browser, 30);
         step("Schema Browser: the list of tables", listed, listed ? QString() : QString("no table was listed in 30 seconds"));
