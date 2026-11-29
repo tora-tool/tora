@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 # The helper that renders TOra's icons for the contact sheets; see README.md.
 # Built on its own, outside TOra's build:
 #   cmake -S utils/icons/classic -B <dir> -G Ninja && ninja -C <dir>

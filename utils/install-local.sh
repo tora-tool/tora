@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 # Installs the build into a directory of its own under the home directory, so
 # that the TOra in daily use is not the one being rebuilt: a running program
 # that loads its Oracle plugin after a rebuild gets a plugin that does not

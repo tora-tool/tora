@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 // Checks the log of what agents did through TOra's tools: the line for a
 // call, what came of it, and what goes into the file of the day.
 #include "assistant/toassistantlog.h"

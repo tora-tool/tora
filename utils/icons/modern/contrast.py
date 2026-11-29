@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 """Measures how well icons stand out from the light and dark toolbars.
 
 For each icon, size and theme it reports, over the icon's silhouette edge

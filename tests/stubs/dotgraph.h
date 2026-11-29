@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 #pragma once
 #include <QtCore/QMap>
 #include <QtCore/QString>

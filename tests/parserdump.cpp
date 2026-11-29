@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 /* Parses the statement on standard input with the "OracleDML" parser and
  * prints its token tree: one token per line, indented by depth, as
  * TYPE 'text', followed by what the parser resolved for it:

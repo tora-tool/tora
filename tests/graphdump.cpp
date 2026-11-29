@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 /* Parses the statement on standard input and prints the graph the QueryModel
  * panel would draw for it: one line per table (NODE), subquery (SUBGRAPH) and
  * join (EDGE). Used by the regression tests, see tests/CMakeLists.txt.

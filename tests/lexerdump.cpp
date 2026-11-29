@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 /* Prints the tokens a lexer produces for the text on standard input, one per
  * line as TYPE[text], with #n appended to the type when the token carries a
  * block context. Line ends inside a token are shown as \n and \r.

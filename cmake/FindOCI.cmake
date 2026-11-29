@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 # Locates the Oracle Call Interface from a full client/database home or an Instant Client SDK.
 # Honors OCI_ROOT, then the ORACLE_HOME environment variable.
 # Defines the imported target OCI::OCI.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 // Checks the cutting of a script into its statements, as the worksheet's Run
 // Script and the assistant's run_script do it: by the rules of SQL*Plus.
 #include "core/toscriptsplit.h"

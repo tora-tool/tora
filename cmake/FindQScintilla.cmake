@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 # Locates QScintilla built for Qt 6 and defines the imported target QScintilla::QScintilla.
 # QScintilla_ROOT names a directory with include/Qsci and lib, for a QScintilla
 # built by hand; a distribution package puts it where Qt is.

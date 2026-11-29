@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 # Adapt the target neutral grammars for the C++ target, as upstream's
 # Cpp/transformGrammar.py does. Usage:
 #   cmake -DIN=<dir with the .g4 files> -DOUT=<dir to write to> -P prepare.cmake

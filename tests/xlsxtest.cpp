@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 // Checks the Excel workbook TOra writes for a grid of results: that it is
 // one, and what is in its sheet. Built only where libxlsxwriter is.
 #include "core/toxlsxwriter.h"

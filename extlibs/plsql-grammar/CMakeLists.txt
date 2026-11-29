@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 # Oracle SQL and PL/SQL parser generated from the ANTLR grammar, see README.md
 set(_gen ${CMAKE_CURRENT_BINARY_DIR}/generated)
 set(_grammars ${CMAKE_CURRENT_SOURCE_DIR}/PlSqlLexer.g4 ${CMAKE_CURRENT_SOURCE_DIR}/PlSqlParser.g4)

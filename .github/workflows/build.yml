@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
+
 name: build
 
 # The free minutes are few, and Windows and macOS minutes count double and

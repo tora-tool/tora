@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 # Test inputs and expected outputs are compared byte by byte and some hold
 # particular line ends on purpose: no conversion on any platform.
 tests/**/*.sql     -text

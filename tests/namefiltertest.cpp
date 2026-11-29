@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 // Checks what a "filter the names" field makes of the text typed into it.
 #include "core/tonamefilter.h"
 

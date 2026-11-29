@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 """Draws contact sheets that compare TOra's original bitmaps with the classic icons.
 
     sheet.py [--zoom] <iconrender> <out.png> <title> <name>...

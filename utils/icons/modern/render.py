@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 """Renders SVG icons to PNG tiles the way TOra draws them.
 
 As toIcons does (src/core/toicons.cpp), "currentColor" is replaced with the

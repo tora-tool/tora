@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 // Checks TOra's tools as a Model Context Protocol server, without an agent
 // and without a database: the handshake, the list of tools, a call and its
 // answer, what is refused, and the same over the local socket.

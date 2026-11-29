@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 // Checks how the assistant dock starts Claude Code: interactively, never
 // with a prompt, with TOra's tools and without the ones that are off, and
 // with nothing in the environment that would bill an API.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 // Checks the store of the chat window's conversations: kept, listed by
 // agent and folder with the newest first, and read back.
 #include "assistant/toassistantchatstore.h"

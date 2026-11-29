@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 // Checks what TOra makes of a tunnel's file, and that the token reaches
 // cloudflared through its environment only.
 #include "core/totunnel.h"

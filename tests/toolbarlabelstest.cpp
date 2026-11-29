@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 // Checks that every icon has a label of one or two words for the toolbar
 // buttons, and what a button shows for the texts actions have.
 #include "core/totoolbarlabels.h"

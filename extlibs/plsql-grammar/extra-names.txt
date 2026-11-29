@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 # Keywords of the grammar that Oracle accepts as names and that the grammar's
 # rule regular_id leaves out. prepare.cmake adds them to that rule at build
 # time; see README.md. One word a line, the name of the token in PlSqlLexer.g4.

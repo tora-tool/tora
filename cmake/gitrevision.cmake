@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 # Writes gitrevision.h from the state of the git checkout. Run at build time,
 # so that the version the application shows is that of the sources it was
 # built from, not of the last configure run. The file is only rewritten when

@@ -29,7 +29,7 @@ TOra's copyright is held by many contributors, so that is their decision.
 
 ## TOra itself
 
-Every source file of TOra carries this notice:
+Every source file that comes from upstream TOra carries this notice:
 
 > This program is free software; you can redistribute it and/or modify it
 > under the terms of the GNU General Public License as published by the Free
@@ -40,6 +40,44 @@ followed by a special exception that permits linking with the Oracle client
 libraries. There is no "or any later version" clause and no exception for
 other libraries. `README.LICENSE` says that an earlier exception for
 closed-source Qt builds no longer applies.
+
+## New files of the 4.x fork
+
+The files of this fork fall into two groups.
+
+**Upstream files**, modified or not, keep the header they came with: GPL
+version 2 only, with the exception for the Oracle client libraries. That
+header is not changed here, since only the people who hold the copyright can
+change those terms. Files that were ported or copied from an upstream file
+count as upstream files even where their name or place is new:
+`src/sources.cmake`, `cmake/Info.plist.in`, `src/parsing/tsqllexermysql.cpp`,
+`src/parsing/tsqllexerpostgresql.cpp` and `src/parsing/tsqlparseoracle.cpp`.
+
+**Files written from scratch for 4.x** start with
+
+    SPDX-License-Identifier: GPL-2.0-or-later
+    Copyright (C) 2026 Mark Williams
+
+that is, GPL version 2 or, at the choice of whoever receives them, any later
+version. To list them:
+
+    git grep -l "SPDX-License-Identifier: GPL-2.0-or-later"
+
+Documentation, test data and icons written for 4.x carry no header (a header
+would change what the tests compare, and Markdown shows it). They are under
+the same terms as the new source files, except the icons in
+`src/icons/classic`, which are redrawn from upstream's pictures and stay
+under upstream's terms.
+
+What this means for the program as a whole: it combines both groups, so it
+can only be distributed under the terms both allow, which is GPL version 2.
+The "or later" on the new files changes nothing today. It means these files
+will not stand in the way if upstream moves to "GPL 2 or later" (open
+question 2 below), and that they can be reused in a GPL 3 program.
+
+Not decided: the new header does not repeat upstream's exception for linking
+with the Oracle client libraries, and `extlibs/trotl/src/trotl_factory.h`,
+written for this fork inside the BSD-licensed trotl, has no license header.
 
 ## 1. QScintilla
 

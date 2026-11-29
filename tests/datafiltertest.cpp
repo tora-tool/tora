@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 // Checks the conditions the sort and filter dialog of the Data tab writes:
 // a value as the type of its column wants it, and what is SQL already left alone.
 #include "result/todatafilter.h"

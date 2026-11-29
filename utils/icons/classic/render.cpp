@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 // Renders TOra's icons the way TOra draws them, for the contact sheets.
 //
 //   iconrender icon <out dir> <size> <name>...   toIcons::icon(name) at size, as <name>_<size>.png

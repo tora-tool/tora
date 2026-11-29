@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 # Runs TOra's smoke test off screen with a profile of its own, so that the
 # user's settings are not touched: it connects, opens every tool, runs and
 # explains a query, opens a table's data, and prints a line for each step.

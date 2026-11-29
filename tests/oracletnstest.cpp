@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 // Checks where TOra looks for the Oracle client's tnsnames.ora, and in
 // which order.
 #include "core/tooracletns.h"

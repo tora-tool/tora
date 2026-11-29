@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 // Checks the local index of a database's structure on a file in a temporary
 // directory: what is put in is found again in the shape completion and the
 // assistant ask for, search finds names and comments, and a refresh of one

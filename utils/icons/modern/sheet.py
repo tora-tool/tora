@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 """Builds a contact sheet of TOra's modern icon set (style C, soft gradient).
 
 Every icon is rendered the way TOra draws it (see render.py): through Qt's

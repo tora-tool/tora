@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+
 // Checks TOra's side of the Agent Client Protocol against a stand-in for
 // the agent: the greeting, the session with TOra's tools, a turn with
 // pieces of an answer, a tool and a permission, stopping, and what is

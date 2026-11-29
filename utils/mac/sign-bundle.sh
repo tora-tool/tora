@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Mark Williams
 # Signs TOra.app ad hoc, without which macOS on Apple silicon runs nothing.
 #
 #   utils/mac/sign-bundle.sh path/to/TOra.app
