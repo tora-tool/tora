@@ -286,10 +286,15 @@ namespace
     // The session and the start of its last statement, on one line
     QString sessionLabel(toConnectionSub *conn)
     {
-        const QString sql = conn->lastSql().simplified();
+        // toQuery puts "#" behind a statement that is over
+        QString sql = conn->lastSql().simplified();
+        const bool over = sql.endsWith('#');
+        if (over)
+            sql.chop(1);
         QString label = QCoreApplication::translate("toConnection", "Session %1").arg(conn->sessionId().value(0));
         if (!sql.isEmpty())
-            label += ": " + (sql.size() > 48 ? sql.left(48) + QString::fromUtf8("\xe2\x80\xa6") : sql);
+            label += (over ? QCoreApplication::translate("toConnection", ", last: ") : QCoreApplication::translate("toConnection", ", running: "))
+                     + (sql.size() > 48 ? sql.left(48) + QString::fromUtf8("\xe2\x80\xa6") : sql);
         return label.replace('&', "&&");   // an ampersand in a statement is not a key
     }
 }

@@ -16,9 +16,6 @@
     <verstretch>0</verstretch>
    </sizepolicy>
   </property>
-  <property name="windowTitle">
-   <string/>
-  </property>
   <widget class="QTabWidget" name="Tabs">
    <property name="geometry">
     <rect>

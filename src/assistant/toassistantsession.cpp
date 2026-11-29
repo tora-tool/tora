@@ -576,7 +576,7 @@ toAssistantContext::Situation toAssistantSession::situation() const
         tab.file = editor->filename();
         tab.current = tool == toWorkSpaceSingle::Instance().currentTool();
         tab.modified = editor->isModified();
-        tab.lines = editor->lines();
+        tab.lines = editor->text().isEmpty() ? 0 : editor->lines();
         now.tabs << tab;
     }
     if (toToolWidget *front = toWorkSpaceSingle::Instance().currentTool())

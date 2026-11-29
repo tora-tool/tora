@@ -286,15 +286,22 @@ toAssistantContext::Grid toAssistantGui::readGrid(QWidget *tool, int maxRows)
                     value.prepend(QString(depth * 2, ' '));
                 values << value;
             }
-            grid.rows << values;
+            // a row with nothing in it that only holds others (the root of a
+            // plan) is not a row of the result
             const QModelIndex self = model->index(row, 0, parent);
-            if (depth < 64 && model->hasChildren(self))
-                read(self, depth + 1);
+            const bool holds = model->hasChildren(self);
+            bool blank = true;
+            for (const QString &value : std::as_const(values))
+                blank = blank && value.trimmed().isEmpty();
+            if (!(blank && holds))
+                grid.rows << values;
+            if (depth < 64 && holds)
+                read(self, blank ? depth : depth + 1);
         }
     };
     read(QModelIndex(), 0);
     grid.more = cut || rows > maxRows || model->canFetchMore(QModelIndex());
-    grid.loaded = rows;
+    grid.loaded = qMax(rows, int(grid.rows.size()));   // a tree has more rows than its top level
     grid.ok = true;
     return grid;
 }

@@ -1196,7 +1196,11 @@ QList<toAssistantTool> makeTools()
             if (now.tabs.isEmpty())
                 result.insert("error", "no editor of this connection is open; open_tab opens one");
             else if (inFront)
-                result.insert("error", "the editor in front is empty");
+            {
+                // an empty editor is an answer, not a failure
+                result.insert("text", "");
+                result.insert("note", "the editor in front is empty");
+            }
             else
                 result.insert("error", QString("the tool in front is not an editor%1; this reads the editor in front. Open editors: %2. "
                                                "Bring one to the front with its entry of the Window menu (list_actions, trigger_action), or ask the user to.")

@@ -177,6 +177,7 @@ class toQueryAbstr : public QObject
         toQueryParams m_Params;
         QString m_SQL;
         QString m_SQLName;
+        QString m_Shown;   // what the session shows as its statement while this runs
         bool m_eof;
         unsigned long m_rowsProcessed;
 

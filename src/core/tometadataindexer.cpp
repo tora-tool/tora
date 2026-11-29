@@ -690,7 +690,11 @@ void toMetadataIndexer::end()
                             : tr("Local index checked in %1 s (%2 s reading the dictionary): %3, %4 objects, %5."))
                            .arg(seconds, locale.toString(asked / 1000.0, 'f', 1), schemas.join(", "),
                                 locale.toString(objects), locale.formattedDataSize(size));
-            m_index->setNote(full ? "built" : "checked", QDateTime::currentDateTime().toString(Qt::ISODate));
+            // a build is a check too: "last checked" is never before "built"
+            const QString when = QDateTime::currentDateTime().toString(Qt::ISODate);
+            if (full)
+                m_index->setNote("built", when);
+            m_index->setNote("checked", when);
             m_index->setNote("result", m_lastResult);
             emit progress(0, 0, QString());
             emit changed();

@@ -447,7 +447,8 @@ int main(int argc, char **argv)
     {
         Fake looking;
         QJsonObject seen = call("read_editor", {}, looking);
-        check(seen.contains("error") && seen.value("connection").toString() == "scott@testdb", "read_editor without an editor says so, and still names the connection");
+        check(!seen.contains("error") && seen.value("text").toString().isEmpty() && seen.value("note").toString().contains("empty")
+              && seen.value("connection").toString() == "scott@testdb", "read_editor on an empty editor in front gives an empty text and says so, and names the connection");
         looking.editor = "select * from emp";
         looking.whole = "select 1 from dual;\nselect * from emp;";
         looking.selected = "from emp";
