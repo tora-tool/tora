@@ -150,6 +150,51 @@ void toBrowserSchemaCodeBrowser::applyNameFilter()
     setUpdatesEnabled(true);
 }
 
+bool toBrowserSchemaCodeBrowser::chosenCode(QString &name, QString &type, bool &whole)
+{
+    toCodeModelItem *item = static_cast<toCodeModelItem*>(currentIndex().internalPointer());
+    if (!item || !item->parent())
+        return false;
+    const QString kind = item->type();
+    whole = false;
+    if ((kind == "SPEC" || kind == "BODY") && item->parent()->parent())
+    {
+        name = item->parent()->display();
+        type = kind == "SPEC" ? QString("PACKAGE") : QString("PACKAGE BODY");
+        return true;
+    }
+    if (kind == "PACKAGE" || kind == "PROCEDURE" || kind == "FUNCTION" || kind == "TYPE")
+    {
+        name = item->display();
+        type = kind;
+        whole = kind == "PACKAGE" || kind == "TYPE";
+        return true;
+    }
+    return false;
+}
+
+void toBrowserSchemaCodeBrowser::setChosenStatus(const QMap<QString, QString> &status)
+{
+    toCodeModelItem *item = static_cast<toCodeModelItem*>(currentIndex().internalPointer());
+    if (!item || !item->parent() || status.isEmpty())
+        return;
+    // the object: invalid when one of its parts is
+    toCodeModelItem *object = item->type() == "SPEC" || item->type() == "BODY" ? item->parent() : item;
+    bool valid = true;
+    for (const QString &each : status)
+        valid = valid && each == "VALID";
+    object->setStatus(valid ? QString("VALID") : QString("INVALID"));
+    // its parts, where they are listed: SPEC and BODY of a package
+    for (int i = 0; i < object->childCount(); ++i)
+    {
+        toCodeModelItem *part = object->child(i);
+        const QString key = part->type() == "SPEC" ? QString("PACKAGE") : part->type() == "BODY" ? QString("PACKAGE BODY") : QString();
+        if (status.contains(key))
+            part->setStatus(status.value(key));
+    }
+    viewport()->update();
+}
+
 QString toBrowserSchemaCodeBrowser::objectName()
 {
     toCodeModelItem *item = static_cast<toCodeModelItem*>(currentIndex().internalPointer());

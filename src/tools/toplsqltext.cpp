@@ -437,6 +437,14 @@ bool toPLSQL::hasCode(const QString &pSchema, const QString &pType, const QStrin
     return true; // try displaying the code in case of error
 } // hasCode
 
+void toPLSQL::openObject(const QString &schema, const QString &name, const QString &type, bool withBody)
+{
+    Utils::toBusy busy;
+    viewSource(schema, name, type, 0, true);
+    if (withBody && (type == "PACKAGE" || (type == "TYPE" && hasCode(schema, "TYPE BODY", name))))
+        viewSource(schema, name, type + " BODY", 0);
+}
+
 void toPLSQL::changePackage(const QModelIndex &current, const QModelIndex &previous)
 {
     Utils::toBusy busy;

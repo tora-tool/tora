@@ -241,6 +241,12 @@ class toBrowser : public toToolWidget
         void mainTab_currentChanged(int, Caching caching = USE_CACHE);
 
         void slotSelected(const QString&);
+
+        /** The Code tab: compile what is chosen in the list, on a session of
+         *  its own (ALTER ... COMPILE commits), and say whether it is valid */
+        void compileCode(void);
+        /** The Code tab: show what is chosen in the PL/SQL Editor of the connection */
+        void loadCode(void);
     signals:
         void filterChanged(toViewFilter*);
 
@@ -298,6 +304,8 @@ class toBrowser : public toToolWidget
         toBrowserFilter   *Filter;
 
         QAction *refreshAct;
+        QAction *compileCodeAct;
+        QAction *loadCodeAct;
         QAction *FilterButton;
         QAction *clearFilterAct;
         QLineEdit *QuickFilter;   // narrows the object lists while typing

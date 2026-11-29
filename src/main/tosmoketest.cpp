@@ -24,6 +24,8 @@
 #include "main/tomessage.h"
 #include "tools/tobrowser.h"
 #include "tools/tobrowsercodewidget.h"
+#include "tools/tobrowserschemawidget.h"
+#include <QtWidgets/QTabWidget>
 #include "editor/tosqltext.h"
 #include "tools/toresulttableindexes.h"
 #include "tools/toresulttableview.h"
@@ -436,6 +438,67 @@ void toSmokeTest::run()
                             && spec.startsWith("PACKAGE", Qt::CaseInsensitive) && !spec.startsWith("PACKAGE BODY", Qt::CaseInsensitive);
             step("Schema Browser: a package's spec and body", ok,
                  QString("%1: spec \"%2\", body \"%3\"").arg(package, spec.left(40).simplified(), body.left(40).simplified()));
+        }
+    }
+
+    // ---- the Code tab's toolbar: a package chosen in the list, loaded into the PL/SQL Editor
+    if (alive && browser)
+    {
+        m_doing = "Schema Browser, Load in PL/SQL Editor";
+        const QString package = otherSession("select min(object_name) from user_objects where object_type = 'PACKAGE BODY'");
+        QAction *load = browser->findChild<QAction*>("browserLoadCode");
+        toBrowserSchemaCodeBrowser *list = browser->findChild<toBrowserSchemaCodeBrowser*>();
+        QTabWidget *tabs = nullptr;
+        for (QTabWidget *each : browser->findChildren<QTabWidget*>(Qt::FindDirectChildrenOnly))
+            tabs = tabs ? tabs : each;
+        if (package.isEmpty() || package == "(none)")
+            step("Schema Browser: Load in PL/SQL Editor", true, "skipped: the user owns no package body");
+        else if (!load || !list || !tabs)
+            step("Schema Browser: Load in PL/SQL Editor", false, "no Code tab, list or button");
+        else
+        {
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->widget(i)->isAncestorOf(list))
+                    tabs->setCurrentIndex(i);
+            QModelIndex found;
+            for (int tries = 0; tries < 40 && !found.isValid(); ++tries)
+            {
+                wait(500);
+                const QModelIndexList hits = list->model()->match(list->model()->index(0, 0), Qt::DisplayRole, package, 1,
+                                                                  Qt::MatchExactly | Qt::MatchRecursive);
+                if (!hits.isEmpty())
+                    found = hits.first();
+            }
+            QString text;
+            QStringList seen;
+            toToolWidget *opened = nullptr;
+            if (found.isValid())
+            {
+                list->setCurrentIndex(found);
+                load->trigger();
+                wait(3000);
+                for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+                    if (tool->metaObject()->className() == QByteArray("toPLSQL"))
+                    {
+                        opened = tool;
+                        for (toSqlText *editor : tool->findChildren<toSqlText*>())
+                        {
+                            // the editor writes the code as it is to be run: CREATE OR REPLACE PACKAGE ...
+                            const QString first = editor->text().trimmed().section('\n', 0, 0);
+                            if (first.contains("PACKAGE", Qt::CaseInsensitive) && first.contains(package, Qt::CaseInsensitive))
+                                text = editor->text().trimmed();
+                            else if (text.isEmpty() && !first.isEmpty())
+                                seen << first.left(60);
+                        }
+                    }
+            }
+            step("Schema Browser: Load in PL/SQL Editor", !text.isEmpty(),
+                 !found.isValid() ? QString("%1 is not in the Code list").arg(package)
+                 : !opened ? QString("no PL/SQL Editor opened") : text.isEmpty() ? QString("the editor shows no package; it shows: %1").arg(seen.join(" | "))
+                 : QString("%1: \"%2\"").arg(package, text.left(40).simplified()));
+            if (opened)
+                toWorkSpaceSingle::Instance().closeToolWidget(opened);
+            toWorkSpaceSingle::Instance().setCurrentTool(browser);
         }
     }
 

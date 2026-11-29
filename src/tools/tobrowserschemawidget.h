@@ -113,6 +113,13 @@ class toBrowserSchemaCodeBrowser : public QTreeView,
         QString objectName();
         //! \brief Returns uppercased item's db object type.
         QString objectType();
+        /** The code object chosen: its name, and its type as ALL_OBJECTS has it
+         *  ("PACKAGE BODY" for the body of a package); whole when a package or a
+         *  type itself is chosen, spec and body. False when a heading is chosen. */
+        bool chosenCode(QString &name, QString &type, bool &whole);
+        /** After a compile: the statuses of the chosen object's parts, by type
+         *  as ALL_OBJECTS has them, for the marks in the list */
+        void setChosenStatus(const QMap<QString, QString> &status);
         void refreshWithParams(const QString & schema, const QString & filter);
 
         /**

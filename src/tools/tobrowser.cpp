@@ -59,6 +59,12 @@
 #include "core/toconnectionsub.h"
 #include "core/toconnectiontraits.h"
 #include "core/toglobalevent.h"
+#include "core/toconnectionregistry.h"
+#include "core/toconnectionsubloan.h"
+#include "core/toquery.h"
+#include "core/totool.h"
+#include "tools/toplsqltext.h"
+#include "widgets/toworkspace.h"
 #include "core/toconfiguration.h"
 #include "toresultview.h"
 
@@ -71,6 +77,7 @@
 #include <QTimer>
 #include <QSplitter>
 #include <QToolBar>
+#include <QMessageBox>
 #include <QButtonGroup>
 
 #ifdef TOEXTENDED_MYSQL
@@ -1161,14 +1168,33 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     codeSplitter = new QSplitter(Qt::Horizontal, m_mainTab);
     codeSplitter->setObjectName(TAB_PLSQL);
 //     m_mainTab->addTab(codeSplitter, tr("Cod&e"));
-    codeView = new toBrowserSchemaCodeBrowser(codeSplitter);
+    // the list of code under its toolbar, as Toad has it
+    QWidget *codeWidget = new QWidget(codeSplitter);
+    QVBoxLayout *codeLayout = new QVBoxLayout(codeWidget);
+    codeLayout->setSpacing(0);
+    codeLayout->setContentsMargins(0, 0, 0, 0);
+    QToolBar *codeToolbar = Utils::toAllocBar(codeWidget, tr("Code"));
+    codeLayout->addWidget(codeToolbar);
+    compileCodeAct = new QAction(toIcons::icon("compile"), tr("Compile"), this);
+    compileCodeAct->setObjectName("browserCompileCode");
+    compileCodeAct->setToolTip(tr("Compile the package, procedure, function or type chosen (a package's spec or body alone when one of them is chosen)"));
+    connect(compileCodeAct, &QAction::triggered, this, &toBrowser::compileCode);
+    codeToolbar->addAction(compileCodeAct);
+    loadCodeAct = new QAction(toIcons::icon("tosqledit"), tr("Load in PL/SQL Editor"), this);
+    loadCodeAct->setObjectName("browserLoadCode");
+    loadCodeAct->setToolTip(tr("Open the code chosen in the PL/SQL Editor, to change and compile it there (also by a double click)"));
+    connect(loadCodeAct, &QAction::triggered, this, &toBrowser::loadCode);
+    codeToolbar->addAction(loadCodeAct);
+    codeView = new toBrowserSchemaCodeBrowser(codeWidget);
+    codeLayout->addWidget(codeView);
 //     codeView->setReadAll(true);
 //     codeView->setSQL(SQLListSQL);
-    codeView->resize(FIRST_WIDTH * 2, codeView->height());
+    codeWidget->resize(FIRST_WIDTH * 2, codeView->height());
+    connect(codeView, &QAbstractItemView::doubleClicked, this, &toBrowser::loadCode);
     connect(codeView, &toBrowserSchemaCodeBrowser::clicked,  this, qOverload<const QModelIndex &>(&toBrowser::changeItem));
     connect(this, &toBrowser::filterChanged, codeView, &toBrowserSchemaCodeBrowser::setFilter);
 
-    codeSplitter->setStretchFactor(codeSplitter->indexOf(codeView), 0);
+    codeSplitter->setStretchFactor(codeSplitter->indexOf(codeWidget), 0);
 
     codeBrowserWidget = new toBrowserCodeWidget(codeSplitter);
     codeSplitter->setStretchFactor(codeSplitter->indexOf(codeBrowserWidget), 1);
@@ -1634,6 +1660,125 @@ void toBrowser::changeItem(const QModelIndex &)
     else if (browser->objectType() == "PROCEDURE"
              || browser->objectType() == "FUNCTION")
         m_browsersMap[ix]->setCurrentIndex(toBrowserCodeWidget::BodyTab);
+}
+
+void toBrowser::compileCode(void)
+{
+    QString name, type;
+    bool whole = false;
+    if (!codeView->chosenCode(name, type, whole))
+    {
+        Utils::toStatusMessage(tr("Choose a package, procedure, function or type to compile"));
+        return;
+    }
+    toConnection &conn = connection();
+    const QString owner = conn.getTraits().unQuote(schema());
+    // a package or type itself: spec and body; one of its parts: that part
+    const bool body = type.endsWith(" BODY");
+    const QString kind = body ? type.left(type.size() - 5) : type;
+    const QString part = body ? QString(" BODY") : (!whole && (kind == "PACKAGE" || kind == "TYPE")) ? QString(" SPECIFICATION") : QString();
+    const QString sql = QString("ALTER %1 \"%2\".\"%3\" COMPILE%4").arg(kind, owner, name, part);
+    QStringList types { type };
+    if (whole)
+        types << kind + " BODY";
+
+    Utils::toBusy busy;
+    int errors = 0;
+    QMap<QString, QString> status;
+    try
+    {
+        // a session of its own: the implicit commit of ALTER does not touch
+        // what is open in the user's editors
+        toConnectionSubLoan c(conn);
+        try
+        {
+            toQuery compile(c, sql, toQueryParams());
+        }
+        catch (const QString &problem)
+        {
+            // "success with compilation error": the errors are read below
+            if (!problem.contains("24344"))
+                throw;
+        }
+        catch (const std::exception &problem)
+        {
+            if (!QString::fromUtf8(problem.what()).contains("24344"))
+                throw;
+        }
+        const QString list = "'" + types.join("','") + "'";
+        toQuery count(c, QString("SELECT COUNT(*) FROM sys.all_errors WHERE owner = :o<char[129]> AND name = :n<char[129]>"
+                                 " AND type IN (%1) AND attribute = 'ERROR'").arg(list),
+                      toQueryParams() << owner << name);
+        errors = count.readValue().toInt();
+        toQuery states(c, QString("SELECT object_type, status FROM sys.all_objects WHERE owner = :o<char[129]> AND object_name = :n<char[129]>"
+                                  " AND object_type IN (%1)").arg(list),
+                       toQueryParams() << owner << name);
+        while (!states.eof())
+        {
+            const QString objectType = (QString) states.readValue();
+            status.insert(objectType, (QString) states.readValue());
+        }
+    }
+    catch (const QString &problem)
+    {
+        Utils::toStatusMessage(tr("%1 %2.%3 was not compiled: %4").arg(type, owner, name, problem));
+        return;
+    }
+    catch (const std::exception &problem)
+    {
+        Utils::toStatusMessage(tr("%1 %2.%3 was not compiled: %4").arg(type, owner, name, QString::fromUtf8(problem.what())));
+        return;
+    }
+    codeView->setChosenStatus(status);
+    if (errors == 0)
+    {
+        Utils::toStatusMessage(tr("%1 %2.%3 compiled, valid").arg(whole ? kind : type, owner, name), false, false);
+        return;
+    }
+    if (QMessageBox::question(this, tr("Compile"),
+                              tr("%1 %2.%3 compiled with %n error(s).\n\nOpen it in the PL/SQL Editor to see them on their lines?", "", errors)
+                              .arg(whole ? kind : type, owner, name),
+                              QMessageBox::Open | QMessageBox::Close, QMessageBox::Open) == QMessageBox::Open)
+        loadCode();
+}
+
+void toBrowser::loadCode(void)
+{
+    QString name, type;
+    bool whole = false;
+    if (!codeView->chosenCode(name, type, whole))
+        return; // a heading: a double click opens or closes it
+    toConnection &conn = connection();
+    // the PL/SQL Editor of this connection, else a new one
+    toPLSQL *editor = nullptr;
+    for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+    {
+        toPLSQL *each = qobject_cast<toPLSQL*>(tool);
+        if (each && &each->connection() == &conn)
+        {
+            editor = each;
+            break;
+        }
+    }
+    if (!editor)
+    {
+        // a new tool is made for the connection current in the main window
+        if (&toConnectionRegistrySing::Instance().currentConnection() != &conn)
+        {
+            Utils::toStatusMessage(tr("Make %1 the current connection first").arg(conn.description(false)));
+            return;
+        }
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->name() == "PL/SQL Editor")
+            {
+                editor = qobject_cast<toPLSQL*>(tool->createWindow());
+                break;
+            }
+    }
+    if (!editor)
+        return;
+    editor->openObject(conn.getTraits().unQuote(schema()), name, type, whole);
+    toWorkSpaceSingle::Instance().setCurrentTool(editor);
 }
 
 void toBrowser::clearFilter(void)

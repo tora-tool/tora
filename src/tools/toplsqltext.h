@@ -120,6 +120,10 @@ class toPLSQL : public toToolWidget
         virtual ~toPLSQL();
 
         toPLSQLWidget *currentEditor(void);
+        /** Show the code of an object in a tab of its own, as when it is chosen
+         *  in the list. @param type as ALL_OBJECTS has it ("PACKAGE BODY" for a
+         *  body) @param withBody a package or type: its body too, in a second tab */
+        void openObject(const QString &schema, const QString &name, const QString &type, bool withBody);
         QString schema(void) const override;
         toPLSQLEditor *getAnotherPart(QString &pSchema, QString &pObject, QString &pType);
 
