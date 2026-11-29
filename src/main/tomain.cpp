@@ -274,6 +274,18 @@ void toMain::createMenus()
                 &QMenu::triggered,
                 this,
                 &toMain::viewCallback);
+        // An entry shows or hides its panel: the check mark says which it is now.
+        connect(viewMenu, &QMenu::aboutToShow, this, [this]()
+        {
+            for (QAction *action : viewMenu->actions())
+            {
+                toDocklet *let = toDocklet::docklet(action->text());
+                if (!let)
+                    continue;
+                action->setCheckable(true);
+                action->setChecked(let->isVisible() || (leftDockbar && leftDockbar->contains(let)) || (rightDockbar && rightDockbar->contains(let)));
+            }
+        });
     }
 
     utilitiesMenu = menuBar()->addMenu(tr("&Utilities"));

@@ -304,7 +304,7 @@ class toMain : public toMainWindow
         QToolBar *editToolbar, *toolsToolbar, *connectionToolbar;
 
         /** Toolbars for minimizing docklets*/
-        toDockbar *leftDockbar, *rightDockbar, *bottomDockbar;
+        toDockbar *leftDockbar = nullptr, *rightDockbar = nullptr, *bottomDockbar = nullptr;
 
         /** File menu, Recent files menu (child of fileMenu) - reference to a value held in singleton*/
         toFileMenu &fileMenu;
