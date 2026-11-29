@@ -47,6 +47,8 @@
 #include "core/tometadataindexer.h"
 #include "editor/toworksheettext.h"
 #include "tools/toworksheet.h"
+#include "tools/toplsqltext.h"
+#include "tools/toplsqleditor.h"
 #include "widgets/toworkspace.h"
 
 #include <QtCore/QDateTime>
@@ -236,8 +238,11 @@ void toAssistantSession::next()
 
 QString toAssistantSession::currentSchema() const
 {
-    const QString schema = m_connection.defaultSchema();
-    return schema.isEmpty() ? m_connection.user().toUpper() : schema;
+    // The schema names are resolved in: the user's own, in the agent's
+    // session and in a worksheet's unless its user changed it there. Not
+    // toConnection::defaultSchema(): that is the schema last chosen in the
+    // drop-down of some tool (the browser, ER Schema), which may be any.
+    return m_connection.user().toUpper();
 }
 
 QString toAssistantSession::connectionLabel() const
@@ -253,11 +258,26 @@ toWorksheet *toAssistantSession::worksheet() const
     return sheet && &sheet->connection() == &m_connection ? sheet : nullptr;
 }
 
+// The editor of the PL/SQL Editor, if that tool is in front on this
+// connection: it can be read like a worksheet's. Writing into it and
+// compiling go through compile_object and the worksheet as before.
+toPLSQLEditor *toAssistantSession::plsqlEditor() const
+{
+    toPLSQL *tool = qobject_cast<toPLSQL*>(toWorkSpaceSingle::Instance().currentTool());
+    if (!tool || &tool->connection() != &m_connection || !tool->currentEditor())
+        return nullptr;
+    return tool->currentEditor()->editor();
+}
+
 QString toAssistantSession::editorStatement() const
 {
     toWorksheet *sheet = worksheet();
     if (!sheet)
-        return QString();
+    {
+        // a unit of code is one statement
+        toPLSQLEditor *code = plsqlEditor();
+        return code ? (code->hasSelectedText() ? code->selectedText() : code->text()) : QString();
+    }
     if (sheet->editor()->hasSelectedText())
         return sheet->editor()->selectedText();
     return sheet->editor()->currentStatement().sql;
@@ -266,13 +286,19 @@ QString toAssistantSession::editorStatement() const
 QString toAssistantSession::editorText() const
 {
     toWorksheet *sheet = worksheet();
-    return sheet ? sheet->editor()->text() : QString();
+    if (sheet)
+        return sheet->editor()->text();
+    toPLSQLEditor *code = plsqlEditor();
+    return code ? code->text() : QString();
 }
 
 QString toAssistantSession::editorSelection() const
 {
     toWorksheet *sheet = worksheet();
-    return sheet && sheet->editor()->hasSelectedText() ? sheet->editor()->selectedText() : QString();
+    if (sheet)
+        return sheet->editor()->hasSelectedText() ? sheet->editor()->selectedText() : QString();
+    toPLSQLEditor *code = plsqlEditor();
+    return code && code->hasSelectedText() ? code->selectedText() : QString();
 }
 
 // The SQL goes to the end of the editor as a block of its own, selected, for
@@ -517,6 +543,7 @@ toAssistantContext::Situation toAssistantSession::situation() const
     for (toWorksheet *sheet : worksheetsOf(m_connection))
     {
         Tab tab;
+        tab.kind = "SQL Editor";
         tab.title = sheet->windowTitle();
         tab.file = sheet->editor()->filename();
         tab.current = sheet == front;
@@ -531,6 +558,26 @@ toAssistantContext::Situation toAssistantSession::situation() const
         {
         }
     }
+    // the PL/SQL Editor's tabs: read_editor reads the one in front
+    for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+    {
+        toPLSQL *code = qobject_cast<toPLSQL*>(tool);
+        if (!code || &code->connection() != &m_connection || !code->currentEditor())
+            continue;
+        toPLSQLEditor *editor = code->currentEditor()->editor();
+        Tab tab;
+        tab.kind = "PL/SQL Editor";
+        tab.title = code->windowTitle();
+        if (!editor->object().isEmpty())
+            tab.title += QString(" (%1 %2.%3)").arg(editor->type(), editor->schema(), editor->object());
+        tab.file = editor->filename();
+        tab.current = tool == toWorkSpaceSingle::Instance().currentTool();
+        tab.modified = editor->isModified();
+        tab.lines = editor->lines();
+        now.tabs << tab;
+    }
+    if (toToolWidget *front = toWorkSpaceSingle::Instance().currentTool())
+        now.front = front->windowTitle();
     now.selection = editorSelection();
     return now;
 }

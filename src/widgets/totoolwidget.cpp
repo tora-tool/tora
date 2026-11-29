@@ -73,7 +73,9 @@ toToolWidget::toToolWidget(toTool &tool, const QString &ctx, QWidget *parent, to
     if (name)
     {
         setObjectName(name);
-        setCaption(name);
+        // The title is the tool's name as the menus have it ("ER Schema"),
+        // until the tool gives itself one; "name" is the name of its class.
+        setCaption(tool.name());
     }
     // make sure widget gets deleted
     setAttribute(Qt::WA_DeleteOnClose);

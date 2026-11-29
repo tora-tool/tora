@@ -150,6 +150,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         };
         void next();
         toWorksheet *worksheet() const;
+        class toPLSQLEditor *plsqlEditor() const;
 
         toConnection &m_connection;
         toAssistantMcpServer m_server;

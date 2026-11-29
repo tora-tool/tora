@@ -565,7 +565,8 @@ QList<toAssistantTool> makeTools()
         QJsonArray tabs;
         for (const toAssistantContext::Tab &tab : now.tabs)
         {
-            QJsonObject entry { { "title", tab.title }, { "lines", tab.lines }, { "in_front", tab.current }, { "unsaved_changes", tab.modified } };
+            QJsonObject entry { { "title", tab.title }, { "kind", tab.kind }, { "lines", tab.lines }, { "in_front", tab.current },
+                                { "unsaved_changes", tab.modified } };
             if (!tab.file.isEmpty())
                 entry.insert("file", tab.file);
             tabs << entry;
@@ -583,6 +584,8 @@ QList<toAssistantTool> makeTools()
             { "your_own_tools", QJsonObject { { "web", now.web }, { "shell_commands", now.shell } } },
             { "editor_tabs", tabs }, { "user_has_uncommitted_changes", now.uncommitted },
         };
+        if (!now.front.isEmpty())
+            result.insert("tool_in_front", now.front);
         if (!now.selection.isEmpty())
             result.insert("selection", now.selection.left(4000));
         if (!now.projectFolder.isEmpty())
@@ -1181,7 +1184,23 @@ QList<toAssistantTool> makeTools()
             result.insert("current_schema", context.currentSchema());
         if (statement.isEmpty() && selection.isEmpty() && all.isEmpty())
         {
-            result.insert("error", "there is no editor open, or it is empty");
+            // say which it is: nothing open, an editor that is not in front, or an empty one
+            const toAssistantContext::Situation now = context.situation();
+            bool inFront = false;
+            QStringList open;
+            for (const toAssistantContext::Tab &tab : now.tabs)
+            {
+                inFront = inFront || tab.current;
+                open << "\"" + tab.title + "\"";
+            }
+            if (now.tabs.isEmpty())
+                result.insert("error", "no editor of this connection is open; open_tab opens one");
+            else if (inFront)
+                result.insert("error", "the editor in front is empty");
+            else
+                result.insert("error", QString("the tool in front is not an editor%1; this reads the editor in front. Open editors: %2. "
+                                               "Bring one to the front with its entry of the Window menu (list_actions, trigger_action), or ask the user to.")
+                              .arg(now.front.isEmpty() ? QString() : " (it is \"" + now.front + "\")", open.join(", ")));
             done(result);
             return;
         }

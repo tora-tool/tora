@@ -119,7 +119,6 @@ toSqlText::toSqlText(QWidget *parent, const char *name)
     setHighlighter(highlighterType);
     scheduleParsing();
 
-    m_indent->setCheckable(true);
     m_indent->setShortcut(Qt::CTRL | Qt::ALT | Qt::Key_Backslash);
     connect(m_indent, &QAction::triggered, this, &toSqlText::indentCurrentSql);
 

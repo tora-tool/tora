@@ -116,6 +116,8 @@ class toAssistantContext
         struct Tab
         {
             QString title, file;
+            /** "SQL Editor" or "PL/SQL Editor": write_editor and the like work on the first only */
+            QString kind;
             bool current = false, modified = false;
             int lines = 0;
         };
@@ -126,6 +128,8 @@ class toAssistantContext
             int type = Development;
             bool web = false, shell = false;
             QList<Tab> tabs;
+            /** The tool in front, by its window title; it need not be an editor */
+            QString front;
             QString selection;
             bool uncommitted = false;
             /** The folder the agent's own file tools work in */
