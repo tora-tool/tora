@@ -109,6 +109,8 @@ class toAssistantDock : public toDocklet
         QStackedWidget *m_pages;
         QLabel *m_message, *m_connectionLabel, *m_activity;
         QPushButton *m_start;
+        // start the agent with the conversation it had last in this folder, where the agent can
+        QPushButton *m_continue;
         // the header: the agent, the type of the connection, a new session, restart
         QToolButton *m_agent, *m_badge, *m_new, *m_restart;
         // in its menu

@@ -82,11 +82,56 @@ namespace
                 m_timer.setSingleShot(true);
                 m_timer.setInterval(80);
                 connect(&m_timer, &QTimer::timeout, this, [this]() { render(); });
+
+                // The view follows the conversation as it grows until the
+                // user scrolls up to read; back at the end it follows again.
+                // The height of the text is known only after it is laid
+                // out, which is later than the text is set: so the end is
+                // gone to when the range of the bar changes, not when the
+                // text does.
+                QScrollBar *bar = m_browser->verticalScrollBar();
+                connect(bar, &QScrollBar::rangeChanged, this, [this, bar]()
+                {
+                    if (m_follow)
+                        bar->setValue(bar->maximum());
+                    showToEnd();
+                });
+                connect(bar, &QScrollBar::valueChanged, this, [this, bar](int value)
+                {
+                    if (!m_rendering)
+                        m_follow = value >= bar->maximum() - 4;
+                    showToEnd();
+                });
+
+                // An arrow over the lower right corner while the end is out of sight
+                m_toEnd = new QToolButton(m_browser);
+                m_toEnd->setText(QString::fromUtf8("\xe2\x86\x93"));
+                m_toEnd->setToolTip(tr("Go to the end of the conversation, and follow it again"));
+                m_toEnd->setCursor(Qt::PointingHandCursor);
+                m_toEnd->setFixedSize(30, 30);
+                m_toEnd->setStyleSheet("QToolButton { border: 1px solid palette(mid); border-radius: 15px; background-color: palette(window);"
+                                       " font-size: 14pt; } QToolButton:hover { background-color: palette(midlight); }");
+                m_toEnd->hide();
+                connect(m_toEnd, &QToolButton::clicked, this, [this, bar]()
+                {
+                    m_follow = true;
+                    bar->setValue(bar->maximum());
+                    showToEnd();
+                });
+                m_browser->installEventFilter(this);
+            }
+
+            bool eventFilter(QObject *watched, QEvent *event) override
+            {
+                if (watched == m_browser && event->type() == QEvent::Resize)
+                    showToEnd();
+                return toAssistantChatView::eventFilter(watched, event);
             }
 
             void addUser(const QString &text) override
             {
                 endAnswer();
+                m_follow = true;   // what the user sends is seen, wherever they had scrolled to
                 m_entries << Entry { User, QString(), text, QString() };
                 changed();
             }
@@ -168,9 +213,9 @@ namespace
             void render()
             {
                 QScrollBar *bar = m_browser->verticalScrollBar();
-                // follow the answer as it grows, unless the user has scrolled up to read
-                const bool atEnd = bar->value() >= bar->maximum() - 4;
                 const int was = bar->value();
+                // setting the text moves the bar; that is not the user scrolling
+                m_rendering = true;
                 const QPalette colors = palette();
                 // less than the text, but to be read: two parts text, one part ground
                 const QColor text = colors.color(QPalette::Text), ground = colors.color(QPalette::Base);
@@ -228,10 +273,23 @@ namespace
                     }
                 }
                 m_browser->setHtml(html);
-                bar->setValue(atEnd ? bar->maximum() : was);
+                bar->setValue(m_follow ? bar->maximum() : was);
+                m_rendering = false;
+                showToEnd();
+            }
+
+            void showToEnd()
+            {
+                QScrollBar *bar = m_browser->verticalScrollBar();
+                m_toEnd->setVisible(!m_follow && bar->maximum() > 0);
+                const QSize room = m_browser->viewport()->size();
+                m_toEnd->move(room.width() - m_toEnd->width() - 14, room.height() - m_toEnd->height() - 12);
+                m_toEnd->raise();
             }
 
             QTextBrowser *m_browser;
+            QToolButton *m_toEnd = nullptr;
+            bool m_follow = true, m_rendering = false;
             QFont m_codeFont;
             QList<Entry> m_entries;
             QTimer m_timer;
@@ -478,6 +536,11 @@ void toAssistantChat::setBusy(bool busy)
     m_send->setText(busy ? tr("Stop") : tr("Send"));
     m_send->setToolTip(busy ? tr("Stop the turn that is running") : tr("Send (Enter)"));
     m_send->setEnabled(busy || m_acp->ready());
+}
+
+void toAssistantChat::note(const QString &text)
+{
+    m_view->addNote(text);
 }
 
 void toAssistantChat::setCodeFont(const QFont &font)

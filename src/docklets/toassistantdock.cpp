@@ -236,6 +236,10 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     messageLayout->addWidget(m_message);
     m_start = new QPushButton(messagePage);
     messageLayout->addWidget(m_start, 0, Qt::AlignLeft);
+    m_continue = new QPushButton(tr("Continue the last chat"), messagePage);
+    m_continue->setToolTip(tr("Start the agent with the conversation it had last in this project folder: it remembers what was said and done.\n"
+                              "The agent keeps its conversations itself; TOra asks it to take up the latest."));
+    messageLayout->addWidget(m_continue, 0, Qt::AlignLeft);
     messageLayout->addStretch();
     m_pages->addWidget(messagePage);
     m_terminalPage = new QWidget(m_pages);
@@ -264,6 +268,11 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     setWidget(body);
     writeBriefing();
     connect(m_start, &QPushButton::clicked, this, &toAssistantDock::start);
+    connect(m_continue, &QPushButton::clicked, this, [this]()
+    {
+        m_resume = true;
+        start();
+    });
     connect(m_new, &QToolButton::clicked, this, &toAssistantDock::start);
     connect(m_restart, &QToolButton::clicked, this, [this]()
     {
@@ -444,6 +453,8 @@ void toAssistantDock::say(const QString &html, const QString &button)
     m_message->setText(html);
     m_start->setText(button);
     m_start->setVisible(!button.isEmpty());
+    // only Claude Code is asked to continue for now: the others are started without a way to
+    m_continue->setVisible(!button.isEmpty() && m_agentId == "claude");
     m_pages->setCurrentIndex(0);
     showRunning(false);
 }
@@ -741,6 +752,8 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
         m_tabs->tabBar()->hide();
         m_terminalPage->layout()->addWidget(m_tabs);
         m_chat = new toAssistantChat(agent.name, conversation, m_tabs);
+        if (resume && claude)
+            m_chat->note(tr("Continuing the last conversation in this folder. The agent remembers it; what was said before is not shown again here."));
         // code in the conversation, and what is typed, in the font of the editor
         m_chat->setCodeFont(Utils::toStringToFont(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::ConfCodeFont).toString()));
         m_tabs->addTab(m_chat, tr("Chat"));

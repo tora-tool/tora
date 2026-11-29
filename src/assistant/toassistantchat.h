@@ -96,6 +96,9 @@ class toAssistantChat : public QWidget
         /** The face the conversation is set in */
         static QFont proseFont();
 
+        /** A quiet line in the conversation that is not the agent's */
+        void note(const QString &text);
+
         /** Start the agent and open a session with these MCP servers */
         void start(const toAssistantLaunch &launch, const QJsonArray &mcpServers);
 
