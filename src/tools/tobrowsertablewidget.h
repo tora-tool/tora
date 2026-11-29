@@ -63,6 +63,7 @@ class toBrowserTableWidget : public toBrowserBaseWidget
         toResultGrants *grantsView;
         toResultTableView *triggersView;
         toResultTableData *resultData;
+        class toResultTableIndexes *indexesView;
         toResultItem *resultInfo;
         toResultTableView *statisticsView;
         toResultTableView *partitionsView;

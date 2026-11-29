@@ -206,6 +206,7 @@ set(TORA_HEADERS
   tools/toresultstats.h
   tools/toresultstorage.h
   tools/toresulttableview.h
+  tools/toresulttableindexes.h
   tools/toresulttableviewedit.h
   tools/toresultview.h
   tools/torollback.h
@@ -465,6 +466,7 @@ set(TORA_SOURCES
   tools/toresultstats.cpp
   tools/toresultstorage.cpp
   tools/toresulttableview.cpp
+  tools/toresulttableindexes.cpp
   tools/toresulttableviewedit.cpp
   tools/toresultview.cpp
   tools/torollback.cpp

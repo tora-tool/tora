@@ -49,6 +49,8 @@
 #include "editor/toworksheettext.h"
 #include "main/tomessage.h"
 #include "tools/tobrowser.h"
+#include "tools/toresulttableindexes.h"
+#include "tools/toresulttableview.h"
 #include "tools/toworksheet.h"
 #include "widgets/toworkspace.h"
 
@@ -375,6 +377,39 @@ void toSmokeTest::run()
                 wait(3000);
                 alive = look("choose a table");
                 step("Schema Browser: choose a table", alive, list->model()->index(0, 1).data().toString());
+                // its Indexes tab: the list, and below it the parameters of the first index
+                {
+                    bool there = false;
+                    // of the table's own tabs - the ones with a Data tab -, not the browser's tab of all indexes
+                    for (QTabWidget *tabs : browser->findChildren<QTabWidget*>())
+                    {
+                        bool ofTable = false;
+                        for (int i = 0; i < tabs->count(); ++i)
+                            ofTable = ofTable || tabs->tabText(i).remove('&') == "Data";
+                        for (int i = 0; i < tabs->count() && ofTable && !there; ++i)
+                            if (tabs->isVisible() && tabs->tabText(i).remove('&') == "Indexes")
+                            {
+                                tabs->setCurrentIndex(i);
+                                there = true;
+                            }
+                    }
+                    wait(4000);
+                    alive = look("the Indexes tab");
+                    int listed = -1, parameters = -1;
+                    for (toResultTableIndexes *indexes : browser->findChildren<toResultTableIndexes*>())
+                        if (indexes->isVisible())
+                            for (toResultTableView *view : indexes->findChildren<toResultTableView*>())
+                            {
+                                const int rows = view->model() ? view->model()->rowCount() : 0;
+                                if (view->objectName() == "tableIndexes")
+                                    listed = rows;
+                                else if (view->objectName() == "tableIndexParameters")
+                                    parameters = rows;
+                            }
+                    // a table without an index has nothing in either part; with one, the lower part is filled
+                    step("Schema Browser: the Indexes tab", there && alive && listed >= 0 && (listed == 0 || parameters > 20),
+                         QString("%1 index columns, %2 parameters of the first index").arg(listed).arg(parameters));
+                }
                 // its Data tab
                 bool shown = false;
                 for (QTabWidget *tabs : browser->findChildren<QTabWidget*>())

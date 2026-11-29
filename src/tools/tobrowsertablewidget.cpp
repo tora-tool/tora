@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tobrowsertablewidget.h"
+#include "tools/toresulttableindexes.h"
 #include "tools/tostorage.h"
 #include "widgets/toresultitem.h"
 #include "core/utils.h"
@@ -425,6 +426,9 @@ toBrowserTableWidget::toBrowserTableWidget(QWidget * parent)
     columnsWidget = new toResultCols(this);
     columnsWidget->setObjectName("columnsWidget");
 
+    indexesView = new toResultTableIndexes(this);
+    indexesView->setObjectName("indexesView");
+
     indexView = new toResultTableView(this);
     indexView->setObjectName("indexView");
     indexView->setSQL(SQLTableIndex);
@@ -495,7 +499,17 @@ void toBrowserTableWidget::changeConnection()
         addTab(extractView, "DD&L");
     else
         extractView->hide();
-    addTab(indexView, "&Indexes");
+    // Oracle: the indexes with all that is known of the one chosen, as Toad shows them
+    if (c.providerIs("Oracle"))
+    {
+        indexView->hide();
+        addTab(indexesView, "&Indexes");
+    }
+    else
+    {
+        indexesView->hide();
+        addTab(indexView, "&Indexes");
+    }
 
     if (c.providerIs("Oracle") || c.providerIs("QPSQL"))
         addTab(constraintsView, "C&onstraints");
