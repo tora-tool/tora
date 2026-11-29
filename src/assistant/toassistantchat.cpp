@@ -640,25 +640,41 @@ void toAssistantChat::setCodeFont(const QFont &font)
     fitInput();
 }
 
-// The face of the conversation: a text face made for screens where the
-// system has one, a little larger than the labels of the program, else the
-// program's own.
+namespace
+{
+    int proseFace = 0, prosePoints = 0;
+    QFont proseEditor;
+}
+
+void toAssistantChat::setProse(int face, int points, const QFont &editor)
+{
+    proseFace = face;
+    prosePoints = points;
+    proseEditor = editor;
+}
+
+// The face of the conversation. Automatic: a text face made for screens
+// where the system has one, half a point larger than the labels of the
+// program; else the program's own or the editor's, as the user chose.
 QFont toAssistantChat::proseFont()
 {
-    static const QFont font = []()
+    QFont chosen = QApplication::font();
+    qreal size = chosen.pointSizeF() + prosePoints;
+    if (proseFace == 2 && !proseEditor.family().isEmpty())
+        chosen.setFamily(proseEditor.family());
+    else if (proseFace == 0)
     {
-        QFont chosen = QApplication::font();
-        const QStringList have = QFontDatabase::families();
+        static const QStringList have = QFontDatabase::families();
         for (const char *family : { "Inter", "Inter Variable", "Adwaita Sans", "Segoe UI Variable Text", "Segoe UI", "SF Pro Text" })
             if (have.contains(QLatin1String(family)))
             {
                 chosen.setFamily(QLatin1String(family));
                 break;
             }
-        chosen.setPointSizeF(QApplication::font().pointSizeF() + 0.5);
-        return chosen;
-    }();
-    return font;
+        size += 0.5;
+    }
+    chosen.setPointSizeF(qMax(6.0, size));
+    return chosen;
 }
 
 // The field is as high as its text, between one line and eight

@@ -99,6 +99,9 @@ class toAssistantChat : public QWidget
         void setCodeFont(const QFont &font);
         /** The face the conversation is set in */
         static QFont proseFont();
+        /** The user's choice for it: the face - automatic (0), the program's (1), the editor's (2, the code font given) -
+         * and points more or less than the program's font. For the conversations opened after it. */
+        static void setProse(int face, int points, const QFont &editor);
 
         /** A quiet line in the conversation that is not the agent's */
         void note(const QString &text);

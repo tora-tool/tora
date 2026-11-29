@@ -89,6 +89,8 @@ namespace ToConfiguration
                 , OutputPollingInterval // toOutput refres combo
                 , ToolbarIconSizeInt    // icons of toolbars and dock tabs: Small (16), Medium (24), Large (32)
                 , IconSetInt            // Classic (0), Modern (1); read when the program starts
+                , AssistantFontInt      // the text of the chat: automatic (0), the program's font (1), the editor's (2)
+                , AssistantFontSizeInt  // points more or less than the program's font
                 , DiagnosticsPackBool   // licensed for the Oracle Diagnostics Pack: AWR, ASH and DBA_HIST may be read
                 , ToolbarTextInt        // toolbar buttons: icons only (0), text beside the icon (1), text under the icon (2)
             };

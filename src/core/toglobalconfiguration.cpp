@@ -195,6 +195,10 @@ QVariant ToConfiguration::Global::defaultValue(int option) const
             return QVariant((int)1);  // Modern
         case DiagnosticsPackBool:
             return QVariant((bool)false);
+        case AssistantFontInt:
+            return QVariant((int)0);
+        case AssistantFontSizeInt:
+            return QVariant((int)0);
         case ToolbarTextInt:
             return QVariant((int)0);  // icons only
         default:

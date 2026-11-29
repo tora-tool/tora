@@ -837,6 +837,9 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
         m_tabs->setTabsClosable(true);
         m_tabs->tabBar()->hide();
         m_terminalPage->layout()->addWidget(m_tabs);
+        toAssistantChat::setProse(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantFontInt).toInt(),
+                                  toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantFontSizeInt).toInt(),
+                                  Utils::toStringToFont(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::ConfCodeFont).toString()));
         m_chat = new toAssistantChat(agent.name, conversation, m_tabs);
         m_chat->keep(agent.id, toAssistantPermissions::projectFolder());
         if (!m_handed.isEmpty())

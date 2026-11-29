@@ -773,6 +773,61 @@ Will leave the password unencrypted in the config file.</string>
         </property>
        </widget>
       </item>
+      <item row="16" column="1">
+       <widget class="QLabel" name="AssistantFontLabel">
+        <property name="toolTip">
+         <string>The face and size of the text in the assistant's chat window. Code there is always in the editor's font.</string>
+        </property>
+        <property name="text">
+         <string>Assistant &amp;chat text</string>
+        </property>
+        <property name="buddy">
+         <cstring>AssistantFontInt</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="16" column="2">
+       <layout class="QHBoxLayout" name="assistantFontLayout">
+        <item>
+         <widget class="QComboBox" name="AssistantFontInt">
+          <item>
+           <property name="text">
+            <string>Automatic (a screen text face)</string>
+           </property>
+          </item>
+          <item>
+           <property name="text">
+            <string>The program's font</string>
+           </property>
+          </item>
+          <item>
+           <property name="text">
+            <string>The editor's font</string>
+           </property>
+          </item>
+         </widget>
+        </item>
+        <item>
+         <widget class="QSpinBox" name="AssistantFontSizeInt">
+          <property name="toolTip">
+           <string>Points larger or smaller than the program's font</string>
+          </property>
+          <property name="suffix">
+           <string> pt</string>
+          </property>
+          <property name="prefix">
+           <string>size </string>
+          </property>
+          <property name="minimum">
+           <number>-3</number>
+          </property>
+          <property name="maximum">
+           <number>8</number>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
       <item row="10" column="0">
        <widget class="QCheckBox" name="UpdatesCheckBool">
         <property name="toolTip">
