@@ -23,6 +23,9 @@ if pgrep -u "$(id -u)" -f "^$prefix/bin/tora( |\$)" > /dev/null; then
     echo "TOra from $prefix is running; close it first." >&2
     exit 1
 fi
+# Built first: a build made before the last commit carries the version of
+# the commit before it, marked dirty, in its title bar
+cmake --build "$build" > /dev/null
 cmake --install "$build" --prefix "$prefix" > /dev/null
 # which commit it is, for "is my copy the current one?"
 git -C "$(dirname "$0")/.." describe --always --dirty > "$prefix/COMMIT" 2>/dev/null || true
