@@ -223,7 +223,10 @@ bool toScintilla::showToolTip(toScintilla::ToolTipData const& t)
         return false;
     char *buf = new char[word_len + 1];
     SendScintilla(SCI_GETTEXTRANGE, t.wordStart, t.wordEnd, buf);
-    QString word = bytesAsText(buf, word_len);
+    // Qt's own conversion, not QScintilla's bytesAsText(), which is a
+    // protected helper of that library. The text is UTF-8: toScintilla is
+    // the only QScintilla editor TOra has, and its constructor sets that.
+    QString word = QString::fromUtf8(buf, word_len);
     delete[] buf;
 
     QToolTip::showText(t.globalPos, word, viewport(), t.rect);
