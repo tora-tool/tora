@@ -47,6 +47,27 @@ others) under the user's own login, and gives it TOra's tools, including the
 write-compile-fix loop. A local model can be reached through an agent that
 supports one; TOra has no direct model connection, by design (no API keys).
 
+### DataDam MCP (DBeaver's MCP server)
+
+In the Community source (`plugins/org.jkiss.dbeaver.model.datadam`), release
+date 2026-12-21 in its manifest, so in the release after the one read here.
+DBeaver keeps a WebSocket to its cloud service (`datadam.cloud`) open while
+the user is signed in with a DBeaver account; AI clients connect to the
+hosted MCP server, and requests are relayed to the desktop, which runs them.
+Queries and results pass through DBeaver's servers. Each connection is opted
+in by a check box ("Allow access to this connection via DataDam MCP"). Its
+tools are generic: list projects, connections, catalogs, schemas, tables;
+table details; connection info; execute DQL, DML, DDL, DCL.
+
+TOra's MCP server is local (stdio, started per session), needs no account,
+and sends nothing to a third party; its tools are Oracle's (compile with
+errors on editor lines, plans, the local index, scripts with DBMS_OUTPUT,
+TOra's own actions), with the connection type as the ceiling. Ideas taken
+from DataDam, not built: offer TOra's tools to an agent run outside TOra
+(a "copy MCP setup" item; the server already reaches the running TOra over a
+local socket), and a per-connection switch that keeps the assistant away
+from a connection entirely.
+
 ## Even
 
 | Area | Note |
