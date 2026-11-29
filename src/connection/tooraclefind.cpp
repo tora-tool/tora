@@ -186,7 +186,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
     QList<ConnectionProvirerParams> retval;
     // The places a client may be in, in the order they are tried: the first
     // that can be loaded is used. A client that comes with TOra (in the
-    // application on macOS) goes before the folder the user set, that
+    // application on macOS, in its Resources) goes before the folder the user set, that
     // before ORACLE_HOME and the library paths, and the usual places last.
     struct
     {
@@ -202,9 +202,11 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
     QDir::setCurrent(QCoreApplication::applicationDirPath());
 
 #if defined(Q_OS_MAC)
-    // TOra.app/Contents/Frameworks/instantclient*: the client a build for testers carries
+    // TOra.app/Contents/Resources/instantclient*: the client a build for
+    // testers carries. Not in Frameworks: what is there has to be signed
+    // code, every file of it, and Oracle's folder holds more than libraries.
     {
-        const QDir frameworks(QCoreApplication::applicationDirPath() + "/../Frameworks");
+        const QDir frameworks(QCoreApplication::applicationDirPath() + "/../Resources");
         const QStringList bundled = frameworks.entryList({ "instantclient*" }, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed);
         for (const QString &name : bundled)
             possibleOracleHomes.insert(QDir(frameworks.absoluteFilePath(name)).absolutePath());
@@ -345,7 +347,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
             ohome.insert("PROVIDER", ORACLE_PROVIDER);
 #if defined(Q_OS_MAC)
             // a client inside the application is the one TOra was tested with: it goes first
-            ohome.insert("BUNDLED", d.canonicalPath().startsWith(QDir(QCoreApplication::applicationDirPath() + "/../Frameworks").canonicalPath() + "/"));
+            ohome.insert("BUNDLED", d.canonicalPath().startsWith(QDir(QCoreApplication::applicationDirPath() + "/../Resources").canonicalPath() + "/instantclient"));
 #endif
             retval.append(ohome);
             ohome.clear();

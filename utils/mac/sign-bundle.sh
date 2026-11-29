@@ -4,8 +4,9 @@
 #   utils/mac/sign-bundle.sh path/to/TOra.app
 #
 # Not "codesign --deep": an Oracle Instant Client inside the application
-# (Contents/Frameworks/instantclient*, in a build for testers) keeps the
-# signature Oracle gave it and is not touched. Everything else is signed
+# (Contents/Resources/instantclient, in a build for testers) keeps the
+# signature Oracle gave it and is not touched: it is in Resources, where
+# files are sealed as they are, because its folder holds more than code. Everything else is signed
 # from the inside out, then the application itself.
 set -eu
 app=$1
@@ -14,7 +15,7 @@ app=$1
 sign() { codesign --force --sign - "$1"; }
 
 # libraries and plugins that are single files
-find "$app/Contents" -type f \( -name '*.dylib' -o -name '*.so' \) ! -path '*/Frameworks/instantclient*/*' ! -path '*.framework/*' | while read -r file; do
+find "$app/Contents" -type f \( -name '*.dylib' -o -name '*.so' \) ! -path '*/Resources/instantclient*/*' ! -path '*.framework/*' | while read -r file; do
     sign "$file"
 done
 # what else can be run, apart from the program itself

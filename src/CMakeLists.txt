@@ -143,7 +143,7 @@ if(APPLE)
   # runs nothing. The Oracle client is not part of it, unless a build for
   # testers is asked for with -DTORA_BUNDLE_INSTANTCLIENT=<folder of an
   # Instant Client>: then that folder is copied into the application as
-  # Contents/Frameworks/instantclient, unchanged and with Oracle's license
+  # Contents/Resources/instantclient, unchanged and with Oracle's license
   # files, and TOra uses it before any other (connection/tooraclefind.cpp).
   # Oracle's terms decide who such a build may be given to.
   set(TORA_BUNDLE_INSTANTCLIENT "" CACHE PATH "macOS: the folder of an Oracle Instant Client to put into TOra.app (builds for testers)")
@@ -186,9 +186,9 @@ if(APPLE)
       endif()
       # as it is: nothing of Oracle's is changed, its links between the libraries are relative already
       set(_bundle_client
-        COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_BUNDLE_CONTENT_DIR:tora>/Frameworks/instantclient
-        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_CONTENT_DIR:tora>/Frameworks
-        COMMAND cp -R ${TORA_BUNDLE_INSTANTCLIENT}/ $<TARGET_BUNDLE_CONTENT_DIR:tora>/Frameworks/instantclient)
+        COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_BUNDLE_CONTENT_DIR:tora>/Resources/instantclient
+        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_CONTENT_DIR:tora>/Resources
+        COMMAND cp -R ${TORA_BUNDLE_INSTANTCLIENT}/ $<TARGET_BUNDLE_CONTENT_DIR:tora>/Resources/instantclient)
       message(STATUS "TOra.app will carry the Oracle Instant Client of ${TORA_BUNDLE_INSTANTCLIENT}")
     endif()
     add_custom_target(macdeploy
