@@ -77,30 +77,48 @@ toFileMenu::toFileMenu()
     rollbackAct->setDisabled(true);
 
     currentAct = new QAction(tr("&Current Connection"), this);
+
+    currentAct->setToolTip(tr("Go to the list of connections to choose the one that is current"));
     currentAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_U);
 
     stopAct = new QAction(toIcons::icon("stop"), tr("Stop All Queries"), this);
+
+    stopAct->setToolTip(tr("Cancel every statement that is running on the current connection"));
     stopAct->setShortcut(Qt::CTRL | Qt::Key_J);
 
     refreshAct = new QAction(toIcons::icon("refresh"), tr("Reread Object Cache"), this);
 
+    refreshAct->setToolTip(tr("Read the names of the database\'s objects again, for completion and the browser"));
+
     openAct = new QAction(toIcons::icon("fileopen"), tr("&Open File..."), this);
+
+    openAct->setToolTip(tr("Open a file in the editor that is in front"));
     openAct->setShortcut(QKeySequence::Open);
 
     saveAct = new QAction(toIcons::icon("filesave"), tr("&Save File..."), this);
+
+    saveAct->setToolTip(tr("Save the text of the editor in front to its file"));
     saveAct->setShortcut(QKeySequence::Save);
 
     saveAsAct = new QAction(tr("Save &As..."), this);
+
+    saveAsAct->setToolTip(tr("Save the text of the editor in front under a new name"));
     saveAsAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_S);
 
 #ifdef TORA3_SESSION
     openSessionAct = new QAction(toIcons::icon("fileopen"), tr("Open Session..."), this);
+    openSessionAct->setToolTip(tr("Open the tools and files of a saved session"));
     saveSessionAct = new QAction(toIcons::icon("filesave"), tr("Save Session..."), this);
+    saveSessionAct->setToolTip(tr("Save which tools and files are open, to open them again later"));
     restoreSessionAct = new QAction(tr("Restore Last Session"), this);
+    restoreSessionAct->setToolTip(tr("Open the tools and files that were open when TOra was closed last"));
     closeSessionAct = new QAction(tr("Close Session"), this);
+    closeSessionAct->setToolTip(tr("Close every tool of the session"));
 #endif
 
     quitAct = new QAction(tr("&Quit"), this);
+
+    quitAct->setToolTip(tr("Close TOra"));
 
     addAction(newConnAct);
     addAction(closeConnAct);

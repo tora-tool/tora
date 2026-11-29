@@ -61,9 +61,13 @@ toEditMenu::toEditMenu()
     m_clipboardContent = mimeData && mimeData->hasText() && !clipBoard->text().isEmpty();
 
     undoAct = new QAction(toIcons::icon("undo"), tr("&Undo"), this);
+
+    undoAct->setToolTip(tr("Take back the last change in the editor"));
     undoAct->setShortcut(QKeySequence::Undo);
 
     redoAct = new QAction(toIcons::icon("redo"), tr("&Redo"), this);
+
+    redoAct->setToolTip(tr("Do again what Undo took back"));
     redoAct->setShortcut(QKeySequence::Redo);
 
     cutAct = new QAction(toIcons::icon("cut"), tr("Cu&t"), this);
@@ -83,21 +87,30 @@ toEditMenu::toEditMenu()
     searchReplaceAct->setToolTip(tr("Search & replace"));
 
     searchNextAct = new QAction(tr("Search &Next"), this);
+
+    searchNextAct->setToolTip(tr("Go to the next place the text searched for occurs"));
     searchNextAct->setShortcut(QKeySequence::FindNext);
 
     selectAllAct = new QAction(tr("Select &All"), this);
+
+    selectAllAct->setToolTip(tr("Select the whole text, or every row of the grid"));
     selectAllAct->setShortcut(QKeySequence::SelectAll);
 
 #if 0
     // TODO: this part is waiting for QScintilla backend feature (yet unimplemented).
     selectBlockAct = new QAction(tr("Block Selection"), this);
+    selectBlockAct->setToolTip(tr("Select a rectangle of text: columns across several lines"));
     selectBlockAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_B);
     selectBlockAct->setCheckable(true);
 #endif
 
     readAllAct = new QAction(tr("Read All &Items"), this);
 
+    readAllAct->setToolTip(tr("Read every remaining row of the result into the grid"));
+
     prefsAct = new QAction(tr("&Preferences..."), this);
+
+    prefsAct->setToolTip(tr("The settings of TOra: editor, fonts, keys, connections, tools"));
 
     addAction(undoAct);
     addAction(redoAct);
