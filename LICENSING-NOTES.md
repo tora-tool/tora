@@ -121,11 +121,14 @@ version". Replies:
   > Yes, I agree that my KGraphViewer code used in TOra may be distributed
   > under GPL version 2 or any later version.
 
-  No file in `extlibs/libermodel` names him as a copyright holder (in this
-  tree his name appears only in `cmake/modules/FindPostgreSQL.cmake`, an
-  unused CMake script under its own license). His agreement covers any of
-  his KGraphViewer code that is in these files without a notice of its own,
-  but by the notices it clears none of them.
+  In KGraphViewer's own repository (invent.kde.org/graphics/kgraphviewer,
+  checked 2026-11-29) his notice, "Copyright (C) 2005 Jarosław Staniek", is
+  on 28 files, all page layout and printing code: `KgvGlobal`,
+  `KgvPageLayout*`, `KgvUnit*` and `simpleprinting*`. TOra copied none of
+  them; its `dotgraphview.cpp` has the include of the printing command and
+  the three places that created it commented out. No file in
+  `extlibs/libermodel` names him. His agreement is on record, but none of
+  TOra's files needs it.
 - Gaël de Chalendar (named in all 33 files): no reply yet.
 - Josef Weidendorfer (named in 16, from KCachegrind): no reply yet.
 
