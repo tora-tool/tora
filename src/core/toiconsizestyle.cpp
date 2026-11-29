@@ -47,6 +47,8 @@
 
 #include <QAction>
 #include <QActionEvent>
+#include <QPainter>
+#include <QStyleOption>
 #include <QTabBar>
 #include <QToolBar>
 
@@ -99,10 +101,126 @@ namespace
                         && (qobject_cast<const QMainWindow*>(widget->parentWidget())
                             || widget->parentWidget()->inherits("QDockWidgetGroupWindow")))
                     return m_extent;
+                // Tabs are as wide as their text, with the same room on every side
+                switch (metric)
+                {
+                    case PM_TabBarTabHSpace:
+                        return 22;
+                    case PM_TabBarTabVSpace:
+                        return 10;
+                    case PM_TabBarTabShiftHorizontal:
+                    case PM_TabBarTabShiftVertical:
+                    case PM_TabBarTabOverlap:
+                    case PM_TabBarBaseOverlap:
+                    case PM_TabBarBaseHeight:
+                        return 0;
+                    default:
+                        break;
+                }
                 return QProxyStyle::pixelMetric(metric, option, widget);
             }
 
+            // TOra's tabs, everywhere: flat, no boxes, the chosen one marked
+            // by a line in the highlight color on the side of its page, the
+            // others in a quieter text. Where they do not fit there are
+            // arrows; a text is never cut short.
+            QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const override
+            {
+                if (type == CT_TabBarTab)
+                    return size;   // QTabBar has added the room of the metrics above; the style adds no least width
+                return QProxyStyle::sizeFromContents(type, option, size, widget);
+            }
+
+            int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget, QStyleHintReturn *data) const override
+            {
+                if (hint == SH_TabBar_ElideMode)
+                    return Qt::ElideNone;
+                if (hint == SH_TabBar_PreferNoArrows)
+                    return 0;
+                if (hint == SH_TabBar_Alignment)
+                    return Qt::AlignLeft;
+                return QProxyStyle::styleHint(hint, option, widget, data);
+            }
+
+            void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
+            {
+                const QStyleOptionTab *tab = qstyleoption_cast<const QStyleOptionTab*>(option);
+                if (element == CE_TabBarTabShape && tab)
+                {
+                    const bool chosen = tab->state & State_Selected;
+                    const QColor accent = tab->palette.color(QPalette::Active, QPalette::Highlight);
+                    if (!chosen && (tab->state & State_MouseOver) && (tab->state & State_Enabled))
+                    {
+                        QColor hover = accent;
+                        hover.setAlpha(28);
+                        painter->fillRect(tab->rect, hover);
+                    }
+                    if (chosen)
+                        painter->fillRect(pageSide(tab->rect, tab->shape, MarkWidth), accent);
+                    return;
+                }
+                if (element == CE_TabBarTabLabel && tab && !(tab->state & State_Selected))
+                {
+                    // the tabs that are not chosen step back
+                    QStyleOptionTab quiet(*tab);
+                    const QColor text = tab->palette.color(QPalette::WindowText), back = tab->palette.color(QPalette::Window);
+                    const QColor between((text.red() * 7 + back.red() * 3) / 10, (text.green() * 7 + back.green() * 3) / 10,
+                                         (text.blue() * 7 + back.blue() * 3) / 10);
+                    quiet.palette.setColor(QPalette::WindowText, between);
+                    quiet.palette.setColor(QPalette::ButtonText, between);
+                    QProxyStyle::drawControl(element, &quiet, painter, widget);
+                    return;
+                }
+                QProxyStyle::drawControl(element, option, painter, widget);
+            }
+
+            void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
+            {
+                // One thin line between the tabs and their page, no frame round the page
+                if (element == PE_FrameTabBarBase)
+                {
+                    if (const QStyleOptionTabBarBase *base = qstyleoption_cast<const QStyleOptionTabBarBase*>(option))
+                        painter->fillRect(pageSide(base->rect, base->shape, 1), base->palette.color(QPalette::Mid));
+                    return;
+                }
+                if (element == PE_FrameTabWidget)
+                {
+                    if (const QStyleOptionTabWidgetFrame *frame = qstyleoption_cast<const QStyleOptionTabWidgetFrame*>(option))
+                    {
+                        // the line is on the side of the page where the tabs are
+                        QRect line = frame->rect;
+                        switch (frame->shape)
+                        {
+                            case QTabBar::RoundedSouth: case QTabBar::TriangularSouth: line.setTop(line.bottom()); break;
+                            case QTabBar::RoundedWest:  case QTabBar::TriangularWest:  line.setRight(line.left()); break;
+                            case QTabBar::RoundedEast:  case QTabBar::TriangularEast:  line.setLeft(line.right()); break;
+                            default:                                                   line.setBottom(line.top()); break;
+                        }
+                        painter->fillRect(line, frame->palette.color(QPalette::Mid));
+                    }
+                    return;
+                }
+                if (element == PE_FrameFocusRect && qobject_cast<const QTabBar*>(widget))
+                    return;
+                QProxyStyle::drawPrimitive(element, option, painter, widget);
+            }
+
         private:
+            static constexpr int MarkWidth = 2;
+
+            /** The strip of the rectangle that lies toward the page of the tabs */
+            static QRect pageSide(QRect rect, QTabBar::Shape shape, int width)
+            {
+                switch (shape)
+                {
+                    case QTabBar::RoundedSouth: case QTabBar::TriangularSouth: rect.setBottom(rect.top() + width - 1); break;
+                    case QTabBar::RoundedWest:  case QTabBar::TriangularWest:  rect.setLeft(rect.right() - width + 1); break;
+                    case QTabBar::RoundedEast:  case QTabBar::TriangularEast:  rect.setRight(rect.left() + width - 1); break;
+                    default:                                                   rect.setTop(rect.bottom() - width + 1); break;
+                }
+                return rect;
+            }
+
             static void shorten(QAction *action)
             {
                 if (!action || action->isSeparator())
