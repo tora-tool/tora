@@ -63,6 +63,7 @@
 #include <memory>
 #include <typeinfo>
 
+#include <QtCore/QTemporaryDir>
 #include <QtCore/QTimer>
 #include <QtCore/QString>
 #include <QtCore/QTranslator>
@@ -101,6 +102,17 @@ int main(int argc, char **argv)
         break it (e.g. qscintilla lexers etc.).
      */
     QApplication app(argc, argv);
+
+    // The smoke test keeps its settings to itself, wherever the platform
+    // keeps the user's (on macOS not under the home folder): a folder of
+    // its own for this run, as files.
+    if (QCoreApplication::arguments().contains("--smoke-test"))
+    {
+        static QTemporaryDir smokeSettings;
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, smokeSettings.path());
+        QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, smokeSettings.path());
+    }
 
     /*! Try to transfer some config options from Tora 2.x */
     {

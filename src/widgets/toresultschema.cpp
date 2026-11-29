@@ -129,6 +129,9 @@ void toResultSchema::updateLastSchema(const QString &schema)
 {
     if (schema.isEmpty())
         return;
+    // an entry a tool added to the list ("All", "Any") is that tool's, not a schema
+    if (Additional.contains(schema))
+        return;
     QSettings s;
     s.setValue("schema/" + ConnectionKey, schema);
     if (SelectedFound)
@@ -162,7 +165,30 @@ void toResultSchema::slotUsersFromCache(void)
             SelectedFound = true;
         }
     }
+    fallBackToOwn();
     toResultCombo::slotQueryDone(); // Combo list changed => do select the right field
+}
+
+void toResultSchema::fallBackToOwn()
+{
+    if (Selected.isEmpty() || findText(Selected) >= 0)
+        return;
+    const QString own = connection().providerIs("Oracle") || connection().providerIs("SapDB") ? connection().user().toUpper() : connection().user();
+    const int at = findText(own);
+    if (at < 0)
+        return;
+    const QString wrong = Selected;
+    const bool blocked = blockSignals(true);
+    setCurrentIndex(at);
+    blockSignals(blocked);
+    Selected = own;
+    SelectedFound = true;
+    // what was remembered, and what the connection was told at the start, are put right
+    if (connection().defaultSchema() == wrong)
+        connection().setDefaultSchema(own);
+    QSettings s;
+    if (s.value("schema/" + ConnectionKey).toString() == wrong)
+        s.setValue("schema/" + ConnectionKey, own);
 }
 
 void toResultSchema::slotQueryDone(void)
@@ -187,6 +213,7 @@ void toResultSchema::slotQueryDone(void)
     	connection().getCache().upsertUserList(entries);
     else
     	connection().getCache().upsertUserList(entries, toCache::DATABASES);
+    fallBackToOwn();
     toResultCombo::slotQueryDone();
 }
 

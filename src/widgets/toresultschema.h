@@ -78,6 +78,11 @@ class toResultSchema: public toResultCombo
         // also set schema in toConnection
         void updateLastSchema(const QString &schema);
 
+    private:
+        /** The list is there: a schema wanted that is not in it - one that
+         * was remembered wrongly, or is gone - gives way to the user's own. */
+        void fallBackToOwn();
+
         // refreshes user list from connections cache, no query is executed
         void slotUsersFromCache(void);
 
