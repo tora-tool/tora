@@ -1,15 +1,24 @@
 #!/usr/bin/make -f
 # Builds TOra with CMake through debhelper.
 #
-# Two things TOra needs are not in Debian and are found through the
-# environment (utils/debian/build-deb.sh sets both up in a container):
-#   OCI_ROOT      an Oracle client home or Instant Client SDK, for the Oracle
-#                 provider (FindOCI.cmake reads it); without it the package
-#                 is built without the Oracle provider
-#   ANTLR4_ROOT   a prefix holding the ANTLR 4.10+ C++ runtime, and
-#   ANTLR4_JAR    the ANTLR tool jar of the same version; Debian ships 4.9
+# What TOra needs that is not in Debian comes through the environment
+# (utils/debian/build-deb.sh sets it up in a container):
+#   OCI_ROOT            an Oracle client home or Instant Client SDK, for the
+#                       Oracle provider (FindOCI.cmake reads it); without it
+#                       the package has no Oracle provider
+#   ANTLR4_ROOT         a prefix holding the ANTLR 4.10+ C++ runtime, and
+#   ANTLR4_JAR          the ANTLR tool jar of the same version; Debian ships 4.9
+# Only for a build for testers, never for one given out publicly, since
+# both are Oracle's and may not be passed on freely:
+#   TORA_WITH_XDK=1     link Oracle's XML library (XDK, from a full client
+#                       home in OCI_ROOT) for XMLTYPE; otherwise it is left out
+#   TORA_INSTANTCLIENT  an unpacked Oracle Instant Client to put in the
+#                       package, in /usr/lib/<arch>/tora/instantclient, with
+#                       /usr/bin/tora a launcher that points the loader at it
 
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+DEB_HOST_MULTIARCH ?= $(shell dpkg-architecture -qDEB_HOST_MULTIARCH)
+TORALIB = debian/tora/usr/lib/$(DEB_HOST_MULTIARCH)/tora
 
 CMAKE_ARGS = -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF
 ifneq ($(ANTLR4_ROOT),)
@@ -21,6 +30,10 @@ endif
 ifeq ($(OCI_ROOT),)
 CMAKE_ARGS += -DTORA_ENABLE_ORACLE=OFF
 endif
+ifeq ($(TORA_WITH_XDK),)
+# IGNORE: set, so FindOCI does not look, and false
+CMAKE_ARGS += -DOCI_XDK_INCLUDE_DIR=IGNORE -DOCI_XML_LIBRARY=IGNORE
+endif
 
 %:
 	dh $@ --buildsystem=cmake+ninja
@@ -31,11 +44,33 @@ override_dh_auto_configure:
 override_dh_auto_install:
 	dh_auto_install
 	install -D -m 644 src/icons/tora.png debian/tora/usr/share/icons/hicolor/32x32/apps/tora.png
+ifneq ($(TORA_INSTANTCLIENT),)
+	# Oracle's files as they are, without the Java ones, which TOra does not use
+	mkdir -p $(TORALIB)/instantclient
+	cp -a --no-preserve=ownership $(TORA_INSTANTCLIENT)/. $(TORALIB)/instantclient/
+	rm -f $(TORALIB)/instantclient/*.jar
+	# The client asks for libaio.so.1, which Debian 13 names libaio.so.1t64
+	ln -s /usr/lib/$(DEB_HOST_MULTIARCH)/libaio.so.1t64 $(TORALIB)/instantclient/libaio.so.1
+	mv debian/tora/usr/bin/tora debian/tora/usr/bin/tora.bin
+	sed 's/@MULTIARCH@/$(DEB_HOST_MULTIARCH)/' debian/tora-launcher.sh > debian/tora/usr/bin/tora
+	chmod 755 debian/tora/usr/bin/tora
+	echo 'oracle:Depends=libaio1t64' >> debian/tora.substvars
+else
+	echo 'oracle:Depends=' >> debian/tora.substvars
+endif
 
 # The tests need a display and database servers
 override_dh_auto_test:
 
+# Oracle's libraries are left as they are
+override_dh_strip:
+	dh_strip -Xinstantclient
+override_dh_dwz:
+	dh_dwz -Xinstantclient
+override_dh_makeshlibs:
+	dh_makeshlibs -Xinstantclient
+
 # libtrotl and the Oracle provider link the Oracle client, which TOra loads
 # itself at run time (src/connection/tooraclefind.cpp); it is not a package.
 override_dh_shlibdeps:
-	dh_shlibdeps -Xlibtrotl.so -Xlibporacle.so
+	dh_shlibdeps -Xlibtrotl.so -Xlibporacle.so -Xinstantclient

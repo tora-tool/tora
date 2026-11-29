@@ -4,6 +4,11 @@ TOra for Debian
 Connecting to Oracle
 --------------------
 
+A build for testers (version ending in +instantclient) carries Oracle
+Instant Client in /usr/lib/<arch>/tora/instantclient, with Oracle's license
+files, and /usr/bin/tora is a launcher that points the dynamic loader at
+it: nothing more is needed, and what follows applies to the other builds.
+
 The Oracle provider (/usr/lib/<arch>/tora/libporacle.so) needs an Oracle
 client of release 23ai or later: Instant Client (Basic or Basic Light) or a
 full client home. It is not part of Debian. TOra looks for it through
