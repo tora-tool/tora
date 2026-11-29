@@ -758,6 +758,12 @@ int main(int argc, char **argv)
               && !actionRefused(action("x", "Session > Database sessions of this connection > Session 2786", "Close this database session")).isEmpty()
               && !actionRefused(action("x", "Session > Database sessions of this connection > Session 2786", "Cancel the statement of this database session")).isEmpty(),
               "ending connections and database sessions is refused too");
+        check(!actionRefused(action("security.save_changes", "Toolbar", "Save changes")).isEmpty()
+              && !actionRefused(action("x", "Toolbar", "Apply changes to system")).isEmpty()
+              && !actionExecutes(action("pl_sql_editor.refresh", "Toolbar", "Refresh"))
+              && !actionExecutes(action("tool.plsqleditor.refresh", "Tool in front (PL/SQL Editor)", "Refresh list"))
+              && actionExecutes(action("tool.sql_editor.refresh", "Tool in front (SQL Editor)", "Refresh")),
+              "saving changes in a tool is refused; Refresh executes in the SQL Editor only, not in the PL/SQL Editor");
         fake.gui << action("tool.sql_editor.execute_current_statement", "Tool in front (SQL Editor)", "Execute current statement");
         check(call("list_actions", { { "words", "execute current" } }, fake).value("actions").toArray().at(0).toObject().value("destructive").toBool()
               && !call("list_actions", { { "words", "explain plan" } }, fake).value("actions").toArray().at(0).toObject().contains("destructive"),

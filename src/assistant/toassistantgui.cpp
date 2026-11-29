@@ -169,6 +169,8 @@ QList<toAssistantGui::Found> toAssistantGui::actions(QMainWindow *window, QWidge
     {
         if (tool && tool->isAncestorOf(bar))
             continue; // with the tool, below
+        if (!bar->isVisible() && window->isVisible())
+            continue; // of a tool that is not in front, or of a pane that does not show
         const QString title = plain(bar->windowTitle()).isEmpty() ? plain(bar->objectName()) : plain(bar->windowTitle());
         for (QAction *action : bar->actions())
             walk.add(action, title.isEmpty() ? QString("toolbar") : "toolbar." + slug(title),
@@ -259,18 +261,39 @@ toAssistantContext::Grid toAssistantGui::readGrid(QWidget *tool, int maxRows)
     for (int column = first; column < columns; ++column)
         grid.columns << model->headerData(column, Qt::Horizontal).toString();
     const int rows = model->rowCount();
-    for (int row = 0; row < rows && row < maxRows; ++row)
+    // A tree (a plan, a list by kind) is read with what is under each row,
+    // the first cell set in by its depth. A cell is what it shows; a model
+    // of query results says with an empty value to edit that the cell is
+    // null, whatever word the grid shows for that.
+    bool cut = false;
+    const std::function<void(const QModelIndex &, int)> read = [&](const QModelIndex &parent, int depth)
     {
-        QStringList values;
-        for (int column = first; column < columns; ++column)
+        const int count = model->rowCount(parent);
+        for (int row = 0; row < count; ++row)
         {
-            const QModelIndex index = model->index(row, column);
-            // null is shown as a word in the grid; here it is no text
-            values << (model->data(index, Qt::EditRole).isNull() ? QString() : model->data(index, Qt::DisplayRole).toString());
+            if (grid.rows.size() >= maxRows)
+            {
+                cut = true;
+                return;
+            }
+            QStringList values;
+            for (int column = first; column < columns; ++column)
+            {
+                const QModelIndex index = model->index(row, column, parent);
+                const QVariant toEdit = model->data(index, Qt::EditRole);
+                QString value = toEdit.isValid() && toEdit.toString().isEmpty() ? QString() : model->data(index, Qt::DisplayRole).toString();
+                if (column == first && depth > 0)
+                    value.prepend(QString(depth * 2, ' '));
+                values << value;
+            }
+            grid.rows << values;
+            const QModelIndex self = model->index(row, 0, parent);
+            if (depth < 64 && model->hasChildren(self))
+                read(self, depth + 1);
         }
-        grid.rows << values;
-    }
-    grid.more = rows > maxRows || model->canFetchMore(QModelIndex());
+    };
+    read(QModelIndex(), 0);
+    grid.more = cut || rows > maxRows || model->canFetchMore(QModelIndex());
     grid.loaded = rows;
     grid.ok = true;
     return grid;

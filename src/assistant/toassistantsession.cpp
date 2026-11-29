@@ -550,7 +550,8 @@ toAssistantContext::Situation toAssistantSession::situation() const
         tab.file = sheet->editor()->filename();
         tab.current = sheet == front;
         tab.modified = sheet->editor()->isModified();
-        tab.lines = sheet->editor()->lines();
+        // an empty editor has one line that is empty: none, for the reader
+        tab.lines = sheet->editor()->text().isEmpty() ? 0 : sheet->editor()->lines();
         now.tabs << tab;
         try
         {

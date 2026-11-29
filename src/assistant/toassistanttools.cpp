@@ -1857,6 +1857,9 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
           "opening, closing and changing connections is the user's to do" },
         { "\\bdrop\\b|\\btruncate\\b|\\bpurge\\b|\\bdelete (user|role|table|tablespace|object|index|schema)|\\bremove (user|role|tablespace)",
           "an action that drops or empties objects is not triggered for you; if the user wants it, write the statement and use execute_statement, where they decide" },
+        { "\\b(save|apply)[_ ]changes\\b",
+          "saving changes writes them to the database at once and commits them - rows of a table, or grants, users and storage in the "
+          "administration tools. That is the user's to do; write the statement and use execute_statement, where they decide" },
         { "\\bkill\\b|\\bshutdown\\b|\\bshut down\\b|\\bstartup\\b|restart (the )?database", "ending sessions and stopping or starting the database is the user's to do" },
     };
     for (const Rule &rule : rules)
@@ -1881,7 +1884,7 @@ bool toAssistantTools::actionExecutes(const toAssistantContext::GuiAction &actio
     if (runs.match(what).hasMatch())
         return true;
     // refreshing a result of the worksheet executes its statement again; refreshing a list of the dictionary does not
-    static const QRegularExpression editor("sql[_ ]editor|worksheet");
+    static const QRegularExpression editor("(?<!pl_)(?<!pl/)sql[_ ]editor|worksheet");
     return what.contains("refresh") && editor.match((action.path + " | " + what).toLower()).hasMatch();
 }
 
