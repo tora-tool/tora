@@ -82,6 +82,7 @@ toBrowserViewWidget::toBrowserViewWidget(QWidget * parent)
 
     resultViewSql = new toResultSql(this);
     resultViewSql->setObjectName("resultViewSql");
+    resultViewSql->view()->setObjectName("resultViewSqlText"); // the tab is known by this name
     resultViewSql->setSQL(SQLViewSQL);
 
     triggersView = new toResultTableView(this);

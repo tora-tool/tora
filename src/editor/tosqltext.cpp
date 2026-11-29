@@ -132,7 +132,9 @@ toSqlText::toSqlText(QWidget *parent, const char *name)
             qOverload<int>(&toSqlText::setHighlighter));
     m_parserThread->start();
     setHighlighter(highlighterType);
-    setStatementLineNumbers(toConfigurationNewSingle::Instance().option(Editor::StatementLineNumbersBool).toBool());
+    // The statement margin is off here: an editor that holds one object's
+    // code (the PL/SQL editor, the browser) numbers its lines as Oracle does
+    // already. The SQL Editor, which holds many statements, turns it on.
     scheduleParsing();
 
     m_indent->setShortcut(Qt::CTRL | Qt::ALT | Qt::Key_Backslash);

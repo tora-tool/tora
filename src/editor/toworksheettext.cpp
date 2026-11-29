@@ -146,6 +146,9 @@ toWorksheetText::toWorksheetText(toWorksheet *worksheet, QWidget *parent, const 
     connect(m_parserThread, &QThread::finished,  m_parserThread, &QObject::deleteLater);
     m_parserThread->start();
     scheduleParsing();
+
+    // Many statements in one text: each numbered from 1, as Oracle counts its errors
+    setStatementLineNumbers(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::StatementLineNumbersBool).toBool());
 }
 
 toWorksheetText::~toWorksheetText()

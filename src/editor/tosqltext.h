@@ -132,8 +132,8 @@ class toSqlText : public toScintilla
         void applyTheme();
 
         /** Show or hide the margin that numbers the lines of each statement from 1,
-         *  as Oracle counts them in its error messages. Shown by default when the
-         *  option Editor::StatementLineNumbersBool is set. */
+         *  as Oracle counts them in its error messages. Off by default; the SQL
+         *  Editor shows it when the option Editor::StatementLineNumbersBool is set. */
         void setStatementLineNumbers(bool show);
         HighlighterTypeEnum getHighlighter(void);
 

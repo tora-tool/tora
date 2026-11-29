@@ -23,6 +23,8 @@
 #include "editor/toworksheettext.h"
 #include "main/tomessage.h"
 #include "tools/tobrowser.h"
+#include "tools/tobrowsercodewidget.h"
+#include "editor/tosqltext.h"
 #include "tools/toresulttableindexes.h"
 #include "tools/toresulttableview.h"
 #include "tools/toworksheet.h"
@@ -404,6 +406,38 @@ void toSmokeTest::run()
     }
     else if (alive)
         step("Schema Browser: the list of tables", false, "no Schema Browser window was opened");
+
+    // ---- the Code tab: a package's spec read after its body. The two tabs
+    // once went by one name, and the spec stayed empty.
+    if (alive && browser)
+    {
+        m_doing = "Schema Browser, Code";
+        const QString package = otherSession("select min(object_name) from user_objects where object_type = 'PACKAGE BODY'");
+        toBrowserCodeWidget *code = browser->findChild<toBrowserCodeWidget*>();
+        if (!code)
+            step("Schema Browser: a package's spec and body", false, "no code view in the browser");
+        else if (package.isEmpty() || package == "(none)")
+            step("Schema Browser: a package's spec and body", true, "skipped: the user owns no package body");
+        else
+        {
+            auto shown = [code](const char *view)
+            {
+                QWidget *page = code->findChild<QWidget*>(QLatin1String(view));
+                toSqlText *text = page ? page->findChild<toSqlText*>() : nullptr;
+                return text ? text->text().trimmed() : QString();
+            };
+            code->setCurrentIndex(toBrowserCodeWidget::BodyTab);
+            code->changeParams(browser->schema(), package, "PACKAGE");
+            wait(3000);
+            code->setCurrentIndex(toBrowserCodeWidget::SpecTab);
+            wait(3000);
+            const QString body = shown("bodyView"), spec = shown("declarationView");
+            const bool ok = body.startsWith("PACKAGE BODY", Qt::CaseInsensitive)
+                            && spec.startsWith("PACKAGE", Qt::CaseInsensitive) && !spec.startsWith("PACKAGE BODY", Qt::CaseInsensitive);
+            step("Schema Browser: a package's spec and body", ok,
+                 QString("%1: spec \"%2\", body \"%3\"").arg(package, spec.left(40).simplified(), body.left(40).simplified()));
+        }
+    }
 
     const QString editTable = QString::fromLocal8Bit(qgetenv("TORA_SMOKE_EDIT_TABLE")).toUpper();
     if (alive && browser && !editTable.isEmpty())

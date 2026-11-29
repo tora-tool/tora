@@ -84,6 +84,7 @@ toBrowserTriggerWidget::toBrowserTriggerWidget(QWidget * parent)
 
     codeViewSQL = new toResultSql(this);
     codeViewSQL->setObjectName("codeView");
+    codeViewSQL->view()->setObjectName("codeViewText"); // the tab is known by this name
     codeViewSQL->setSQL(SQLTriggerBody);
 
     columnsWidget = new toResultCols(SQLTriggerCols, this, "columnsWidget");

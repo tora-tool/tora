@@ -113,10 +113,13 @@ toBrowserCodeWidget::toBrowserCodeWidget(QWidget * parent)
 
     declarationResultSQL = new toResultSql(this);
     declarationResultSQL->setObjectName("declarationResult");
+    // the tabs are known by the names of their widgets: each its own
+    declarationResultSQL->view()->setObjectName("declarationView");
     declarationResultSQL->setSQL(SQLSQLHead);
 
     bodyResultSQL = new toResultSql(this);
     bodyResultSQL->setObjectName("bodyResult");
+    bodyResultSQL->view()->setObjectName("bodyView");
     bodyResultSQL->setSQL(SQLSQLBody);
 
     toConnection & c = toConnection::currentConnection(this);

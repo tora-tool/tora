@@ -1134,8 +1134,6 @@ toSessionDisconnect::toSessionDisconnect(toResultTableView *sessionView, QWidget
     setupUi(this);
     progressBar->setHidden(true);
 
-    SQLText->setStatementLineNumbers(false);
-
     int killMode = toConfigurationNewSingle::Instance().option(Session::KillSessionModeInt).toInt();
     DisconnectRdio->setChecked(killMode==Session::Disconnect);
     KillRdio->setChecked(killMode==Session::Kill);
@@ -1249,8 +1247,6 @@ toSessionSetting::toSessionSetting(toTool *tool, QWidget* parent, const char* na
 {
     setupUi(this);
     toSettingTab::loadSettings(this);
-
-    SQLText->setStatementLineNumbers(false);
 
     connect(radioButtonKillProc, &QAbstractButton::toggled, this, &toSessionSetting::killProcToggled);
     connect(radioButtonKillProc, &QAbstractButton::toggled, this, &toSessionSetting::composeKillProc);
