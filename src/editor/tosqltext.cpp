@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toglobalevent.h"
 #include "editor/tosqltext.h"
 #include "core/toeditortheme.h"
 #include "core/toicons.h"
@@ -695,6 +696,15 @@ void toSqlText::populateContextMenu(QMenu *popup)
 {
     popup->addAction(m_wrap);
     popup->addAction(m_indent);
+    popup->addSeparator();
+    // What is selected, else the whole text, into the field of the assistant's chat; the user sends it
+    QAction *send = popup->addAction(hasSelectedText() ? tr("Send the selection to the &assistant") : tr("Send this text to the &assistant"));
+    send->setEnabled(!text().trimmed().isEmpty());
+    connect(send, &QAction::triggered, this, [this]()
+    {
+        const QString code = hasSelectedText() ? selectedText() : text();
+        toGlobalEventSingle::Instance().sendToAssistant("```sql\n" + code.trimmed() + "\n```\n");
+    });
     popup->addSeparator();
     super::populateContextMenu(popup);
 }

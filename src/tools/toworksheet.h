@@ -313,7 +313,9 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         QAction *parseAct, *lockConnectionAct, *outputAct, *executeAct, *executeStepAct,
                 *executeAllAct,
                 *refreshAct, *describeAct, *describeActNew, *explainAct, *stopAct, *eraseAct,
-                *statisticAct, *previousAct, *nextAct, *saveLastAct;
+                *statisticAct, *previousAct, *nextAct, *saveLastAct, *askErrorAct;
+        // the statement that failed last, and what the database said
+        QString m_failedSql, m_failedWith;
 
         QSharedPointer<toConnectionSubLoan> LockedConnection;
         // waits for the outcome of a statement run for the assistant

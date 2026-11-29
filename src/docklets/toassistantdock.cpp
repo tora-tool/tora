@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toglobalevent.h"
 #include "docklets/toassistantdock.h"
 #include "assistant/toassistantlogview.h"
 #include "assistant/toassistantchatstore.h"
@@ -303,6 +304,25 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
 
     setWidget(body);
     writeBriefing();
+    // "Send to the assistant" from an editor, a grid, an error: into the
+    // field of the chat, for the user to send. With no chat running the dock
+    // shows and keeps it for the chat that is started next.
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_sendToAssistant, this, [this](const QString &text)
+    {
+        show();
+        raise();
+        if (m_chat)
+        {
+            if (m_tabs)
+                m_tabs->setCurrentWidget(m_chat);
+            m_chat->compose(text);
+        }
+        else
+        {
+            m_handed += (m_handed.isEmpty() ? QString() : QString("\n")) + text;
+            m_activity->setText(tr("Kept for the chat: start the agent in the chat window to send it."));
+        }
+    });
     connect(m_start, &QPushButton::clicked, this, &toAssistantDock::start);
     connect(m_continue, &QPushButton::clicked, this, [this]()
     {
@@ -819,6 +839,11 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
         m_terminalPage->layout()->addWidget(m_tabs);
         m_chat = new toAssistantChat(agent.name, conversation, m_tabs);
         m_chat->keep(agent.id, toAssistantPermissions::projectFolder());
+        if (!m_handed.isEmpty())
+        {
+            m_chat->compose(m_handed);
+            m_handed.clear();
+        }
         if (!shownAgain.isEmpty())
             m_chat->restore(shownAgain);
         else if (resume && claude)

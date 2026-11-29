@@ -386,6 +386,8 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
 
         void showSingleRecord();
         void findData();
+        void sendToAssistant();
+        QAction *sendAct;
 
     public:
         /** Count, sum, average, smallest and largest of the selected cells. */

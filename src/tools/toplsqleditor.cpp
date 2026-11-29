@@ -633,6 +633,21 @@ toPLSQLWidget::toPLSQLWidget(QWidget * parent)
     m_result->setAllColumnsShowFocus(true);
 
     m_result->setHeaderLabels(QStringList() << tr("Message") << tr("Line"));
+    // a message of the compiler, with the object it is about, to the assistant's chat
+    QAction *ask = new QAction(tr("Ask the &assistant to fix this"), m_result);
+    ask->setToolTip(tr("Put this message, the line and the object into the field of the assistant's chat"));
+    m_result->addAction(ask);
+    m_result->setContextMenuPolicy(Qt::ActionsContextMenu);
+    connect(ask, &QAction::triggered, this, [this]()
+    {
+        const QTreeWidgetItem *item = m_result->currentItem();
+        if (!item || !item->parent())
+            return;   // a heading, not a message
+        const QString object = m_editor->object().isEmpty() ? tr("the code in the PL/SQL Editor")
+                               : QString("%1 %2.%3").arg(m_editor->type(), m_editor->schema(), m_editor->object());
+        toGlobalEventSingle::Instance().sendToAssistant(tr("Compiling %1 gives, at line %2:").arg(object, item->text(1)) + "\n```\n"
+                                                        + item->text(0).trimmed() + "\n```\n" + tr("Fix it and compile again.") + "\n");
+    });
     m_errItem = m_warnItem = m_staticItem = NULL;
 
     m_splitter = new QSplitter(Qt::Vertical, this);

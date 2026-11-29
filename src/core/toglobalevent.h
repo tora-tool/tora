@@ -87,6 +87,10 @@ public:
      */
     void addCustomMenu(QMenu *menu);
 
+    /** Hand a text to the assistant's chat: it is put into the field there
+     * for the user to send, change or drop. Nothing is sent by this. */
+    void sendToAssistant(const QString &text);
+
     /** Called by @ref toTool when a new tool is created.
      * @param tool The tool widget created.
      */
@@ -138,6 +142,7 @@ signals:
     void s_addRecentFile(const QString &filename);
     void s_openPreferences();
     void s_addCustomMenu(QMenu *menu);
+    void s_sendToAssistant(const QString &text);
     void s_toolWidgetAdded(toToolWidget *tool);
     void s_toolWidgetRemoved(toToolWidget *tool);
     void s_toolWidgetsReordered();

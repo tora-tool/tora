@@ -68,6 +68,11 @@ void toGlobalEvent::addCustomMenu(QMenu *menu)
     emit s_addCustomMenu(menu);
 }
 
+void toGlobalEvent::sendToAssistant(const QString &text)
+{
+    emit s_sendToAssistant(text);
+}
+
 void toGlobalEvent::toolWidgetAdded(toToolWidget *tool)
 {
     emit s_toolWidgetAdded(tool);

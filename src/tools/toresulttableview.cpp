@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toglobalevent.h"
 #include "core/toicons.h"
 #include "tools/toresulttableview.h"
 
@@ -148,6 +149,8 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
     sizeHeadersAct = new QAction(tr("To &headings"), this);
     resetColumnsAct = new QAction(tr("Reset colum&ns"), this);
     rowCountAct  = new QAction(tr("C&ount Rows"), this);
+    sendAct      = new QAction(tr("Send to the assistan&t"), this);
+    sendAct->setToolTip(tr("Put the selected cells, or the row of the cursor, with their headings into the field of the assistant's chat"));
     readAllAct   = new QAction(tr("&Read All"), this);
 
     setSelectionBehavior(QAbstractItemView::SelectItems);
@@ -571,6 +574,8 @@ void toResultTableView::contextMenuEvent(QContextMenuEvent *e)
     popup->addAction(copyAct);
     popup->addAction(copyFormatAct);
     popup->addAction(selectAllAct);
+    sendAct->setEnabled(cell);
+    popup->addAction(sendAct);
     popup->addSeparator();
 
     popup->addAction(findAct);
@@ -788,6 +793,11 @@ void toResultTableView::slotMenuCallback(QAction *action)
         calculateSelected();
         return;
     }
+    if (action == sendAct)
+    {
+        sendToAssistant();
+        return;
+    }
     if (action == sizeContentsAct)
     {
         resizeColumnsToContents();
@@ -862,6 +872,58 @@ void toResultTableView::slotMenuCallback(QAction *action)
 
 }
 
+
+// The selected cells - else the row of the cursor - with the headings of
+// their columns, as a table in text, into the field of the assistant's chat.
+void toResultTableView::sendToAssistant()
+{
+    const QAbstractItemModel *shown = model();
+    if (!shown || !selectionModel())
+        return;
+    QModelIndexList cells = selectionModel()->selectedIndexes();
+    if (cells.size() <= 1 && currentIndex().isValid())
+    {
+        cells.clear();
+        for (int column = 0; column < shown->columnCount(); ++column)
+            if (!isColumnHidden(column))
+                cells << shown->index(currentIndex().row(), column);
+    }
+    QList<int> rows, columns;
+    for (const QModelIndex &index : std::as_const(cells))
+    {
+        if (!rows.contains(index.row()))
+            rows << index.row();
+        // the first column is the number of the row
+        if (index.column() > 0 && !columns.contains(index.column()) && !isColumnHidden(index.column()))
+            columns << index.column();
+    }
+    std::sort(rows.begin(), rows.end());
+    std::sort(columns.begin(), columns.end());
+    if (rows.isEmpty() || columns.isEmpty())
+        return;
+    const int Most = 200;
+    const auto cellText = [](QString text)
+    {
+        return text.replace('|', "\\|").replace('\n', ' ');
+    };
+    QStringList lines, heads, rule;
+    for (int column : std::as_const(columns))
+    {
+        heads << cellText(shown->headerData(column, Qt::Horizontal).toString());
+        rule << "---";
+    }
+    lines << "| " + heads.join(" | ") + " |" << "| " + rule.join(" | ") + " |";
+    for (int i = 0; i < rows.size() && i < Most; ++i)
+    {
+        QStringList values;
+        for (int column : std::as_const(columns))
+            values << cellText(shown->index(rows.at(i), column).data(Qt::DisplayRole).toString());
+        lines << "| " + values.join(" | ") + " |";
+    }
+    if (rows.size() > Most)
+        lines << tr("(the first %1 of %2 rows)").arg(Most).arg(rows.size());
+    toGlobalEventSingle::Instance().sendToAssistant(lines.join("\n") + "\n");
+}
 
 void toResultTableView::slotHandleDone(void)
 {

@@ -373,6 +373,18 @@ void toWorksheet::createActions()
                               tr("Save last SQL"),
                               this);
     connect(saveLastAct, &QAction::triggered, this, &toWorksheet::slotSaveLast);
+
+    askErrorAct = new QAction(tr("Ask the assistant about the last &error"), this);
+    askErrorAct->setToolTip(tr("Put the statement that failed last and what the database said into the field of the assistant's chat"));
+    askErrorAct->setEnabled(false);
+    connect(askErrorAct, &QAction::triggered, this, [this]()
+    {
+        if (m_failedWith.isEmpty())
+            return;
+        toGlobalEventSingle::Instance().sendToAssistant(tr("This statement failed:") + "\n```sql\n" + m_failedSql.trimmed() + "\n```\n"
+                                                        + tr("with:") + "\n```\n" + m_failedWith.trimmed() + "\n```\n"
+                                                        + tr("Why, and how do I fix it?") + "\n");
+    });
 }
 
 
@@ -697,6 +709,7 @@ void toWorksheet::slotWindowActivated(toToolWidget *widget)
             ToolMenu->addAction(SavedMenu->menuAction());
 
             ToolMenu->addAction(saveLastAct);
+            ToolMenu->addAction(askErrorAct);
 
             ToolMenu->addSeparator();
 
@@ -1504,6 +1517,13 @@ void toWorksheet::slotFirstResult(const QString &sql,
         }
         tell(error, (QString) result);
     }
+    // for "Ask the assistant about the last error"
+    if (error)
+    {
+        m_failedSql = sql;
+        m_failedWith = (QString) result;
+    }
+    askErrorAct->setEnabled(!m_failedWith.isEmpty());
 
     if (error && result.offset() >= 0 && toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::MoveToErrorBool).toBool())
         Editor->setCursorPosition(m_lastQuery.lineFrom + result.line() - 1, result.column() - 1);
