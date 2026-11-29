@@ -306,7 +306,24 @@ void toSmokeTest::run()
         m_doing = "Schema Browser";
         toWorkSpaceSingle::Instance().setCurrentTool(browser);
         const bool listed = waitForRows(browser, 30);
-        step("Schema Browser: the list of tables", listed, listed ? QString() : QString("no table was listed in 30 seconds"));
+        QString why;
+        if (!listed)
+        {
+            // what there is to see, for the one who reads the failure
+            const toAssistantContext::Grid seen = toAssistantGui::readGrid(browser, 3);
+            int views = 0, showing = 0, withRows = 0;
+            for (QTableView *view : browser->findChildren<QTableView*>())
+            {
+                ++views;
+                showing += view->isVisible() ? 1 : 0;
+                withRows += view->model() && view->model()->rowCount() > 0 ? 1 : 0;
+            }
+            why = QString("no table was listed in 30 seconds (%1; %2 grids, %3 showing, %4 with rows; the browser shows: %5; in front: %6)")
+                  .arg(seen.problem.isEmpty() ? QString("the grid read has %1 rows").arg(seen.rows.size()) : seen.problem)
+                  .arg(views).arg(showing).arg(withRows).arg(browser->isVisible() ? "yes" : "no")
+                  .arg(toWorkSpaceSingle::Instance().currentTool() == browser ? "the browser" : "another tool");
+        }
+        step("Schema Browser: the list of tables", listed, why);
         alive = look("the list of tables");
         if (alive && listed)
         {
