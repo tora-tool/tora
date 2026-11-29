@@ -74,7 +74,7 @@ if(APPLE)
     MACOSX_BUNDLE_GUI_IDENTIFIER io.github.tora-tool.tora
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
-    MACOSX_BUNDLE_COPYRIGHT "GNU General Public License, version 2. See COPYING and AUTHORS.")
+    MACOSX_BUNDLE_COPYRIGHT "GNU General Public License, version 2 or later. See COPYING, COPYING.GPL3 and AUTHORS.")
 else()
   set(_providers_path "${_bin_to_prefix}/${CMAKE_INSTALL_LIBDIR}/tora")
   set(_share_path "${_bin_to_prefix}/${CMAKE_INSTALL_DATADIR}/tora")

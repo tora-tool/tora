@@ -1,56 +1,70 @@
-# Licensing notes for the Qt 6 port
+# Licensing notes
 
 These are findings from reading license headers and package metadata on the
-build machine (Fedora 45) on 2026-11-27. They are not legal advice. Their
-purpose is to say what is known before anyone distributes binaries of this
-port or proposes it upstream.
+build machine (Fedora 45), first written on 2026-11-27 and brought up to date
+when TOra moved to "GPL version 2 or later" on 2026-11-29. They are not legal
+advice.
 
 ## Summary
 
-TOra's own sources are licensed under the GNU GPL **version 2 only**. Three
-things the port links or contains are under licenses that the Free Software
-Foundation's compatibility guidance does not allow to be combined with
-GPL-2.0-only code:
+TOra is licensed under the GNU GPL **version 2 or, at your option, any later
+version**, with an exception that permits linking the Oracle client
+libraries. Until 2026-11-29 upstream's files said "only version 2".
 
-| # | Component | License | New in this port? |
+The program as built links QScintilla, which is under GPL 3 only, so a built
+TOra is distributed under GPL 3. `COPYING` holds the text of version 2,
+`COPYING.GPL3` the text of version 3; the About dialog shows both.
+
+With "or later", the three components that GPL-2.0-only code could not be
+combined with are no longer a problem:
+
+| # | Component | License | Since the move |
 |---|---|---|---|
-| 1 | QScintilla 2.14.1 (editor widget) | GPL-3.0-only | No. The copy bundled in `extlibs/qscintilla2` is under GPL 3 as well. |
-| 2 | Qt 6.11 (all linked modules) | LGPL-3.0-only or GPL-3.0-only | Yes. Qt 5 also offered GPL 2. |
-| 3 | PL/SQL and lexer grammars | Apache-2.0 | No. The ANTLR 3 grammars carried the same license. |
+| 1 | QScintilla 2.14.1 (editor widget) | GPL-3.0-only | Compatible: the whole is distributed under GPL 3. |
+| 2 | Qt 6.11 (all linked modules) | LGPL-3.0-only or GPL-3.0-only | Compatible. |
+| 3 | PL/SQL and lexer grammars | Apache-2.0 | Compatible with GPL 3. |
 
-None of this affects building and using TOra privately. It matters for
-distributing binaries, and it is a question for the upstream project, which
-is in the same position for items 1 and 3 today.
+One part is still under "GPL version 2" only and is not covered by the move:
+most of `extlibs/libermodel` (see "libermodel" below).
 
-The usual way out is for the copyright holders to relicense TOra as "GPL
-version 2 or, at your option, any later version". The combined work would
-then be distributed under GPL 3, with which all three items are compatible.
-TOra's copyright is held by many contributors, so that is their decision.
+## The move to "GPL version 2 or later"
 
-## TOra itself
+Ivan Březina, the last maintainer of upstream TOra (tora-tool/tora), agreed
+in an email to Mark Williams in November 2026:
 
-Every source file that comes from upstream TOra carries this notice:
+> Regarding licensing, I do not mind advancing to GPLv3.
+> I am the last maintainer of Tora, and I think others won't mind.
 
-> This program is free software; you can redistribute it and/or modify it
-> under the terms of the GNU General Public License as published by the Free
-> Software Foundation; only version 2 of the License is valid for this
-> program.
+TOra's copyright notices name Underscore AB (2000-2001), Quest Software
+(2003-2005) and "Numerous Other Contributors" (2004-2013). The project has
+had no other active maintainer or contributor for years, and most of the
+earlier holders are no longer involved or reachable, so consent from each of
+them cannot realistically be obtained. Mark Williams decided on 2026-11-29 to
+make the move on the agreement of the last maintainer, who carries the
+weight of the project, and not to seek separate consent from the earlier
+holders.
 
-followed by a special exception that permits linking with the Oracle client
-libraries. There is no "or any later version" clause and no exception for
-other libraries. `README.LICENSE` says that an earlier exception for
-closed-source Qt builds no longer applies.
+The wording chosen is "version 2 of the License, or (at your option) any
+later version" rather than "version 3": it is the smaller step from
+upstream's "only version 2" (it widens the terms and takes nothing away),
+it includes the version 3 that Ivan agreed to, it matches the files written
+for 4.x, and it keeps the code usable in GPL 2 programs. Ivan is to be told
+the exact wording.
 
-## New files of the 4.x fork
+What changed on 2026-11-29: in every upstream header (568 files, including
+`README`, `copyright.txt` and `obsolete/`) "only version 2 of the License is
+valid for this program" became "either version 2 of the License, or (at
+your option) any later version", and the link to the version 2 text became
+`https://www.gnu.org/licenses/`. The exception for the Oracle client
+libraries is unchanged. The README, the About dialog and its first-start
+notice, the macOS bundle and `debian/copyright` say the same.
 
-The files of this fork fall into two groups.
+## Files of the 4.x fork
 
-**Upstream files**, modified or not, keep the header they came with: GPL
-version 2 only, with the exception for the Oracle client libraries. That
-header is not changed here, since only the people who hold the copyright can
-change those terms. Files that were ported or copied from an upstream file
-count as upstream files even where their name or place is new:
-`src/sources.cmake`, `cmake/Info.plist.in`, `src/parsing/tsqllexermysql.cpp`,
+**Upstream files**, modified or not, keep upstream's header, now "version 2
+or later". Files that were ported or copied from an upstream file count as
+upstream files even where their name or place is new: `src/sources.cmake`,
+`cmake/Info.plist.in`, `src/parsing/tsqllexermysql.cpp`,
 `src/parsing/tsqllexerpostgresql.cpp`, `src/parsing/tsqlparseoracle.cpp` and
 `src/parsing/toantlrlexer.h`. Where such a file also holds code written for
 4.x, a line `Copyright (C) 2026 Mark Williams` follows the upstream header.
@@ -61,23 +75,15 @@ count as upstream files even where their name or place is new:
     Copyright (C) 2026 Mark Williams
 
 followed by upstream's exception for linking with the Oracle client
-libraries, in upstream's words. That is GPL version 2 or, at the choice of
-whoever receives them, any later version, with the same permission for the
-Oracle libraries that the upstream files give. To list them:
+libraries, in upstream's words. To list them:
 
     git grep -l "SPDX-License-Identifier: GPL-2.0-or-later"
 
 Documentation, test data and icons written for 4.x carry no header (a header
 would change what the tests compare, and Markdown shows it). They are under
-the same terms as the new source files, except the icons in
-`src/icons/classic`, which are redrawn from upstream's pictures and stay
-under upstream's terms.
-
-What this means for the program as a whole: it combines both groups, so it
-can only be distributed under the terms both allow, which is GPL version 2.
-The "or later" on the new files changes nothing today. It means these files
-will not stand in the way if upstream moves to "GPL 2 or later" (open
-question 2 below), and that they can be reused in a GPL 3 program.
+the same terms as the new source files. The icons in `src/icons/classic` are
+redrawn from upstream's pictures and are under upstream's terms, which are
+now the same.
 
 `extlibs/trotl/src/trotl_factory.h` was written for this fork inside trotl
 and carries trotl's BSD license, so that the library stays under one license.
@@ -89,6 +95,23 @@ lines it shares with any upstream file. `toantlrlexer.h` holds the statement
 boundary code of upstream's lexers and went back to the upstream header. The
 other files share with upstream only what any code written against TOra's
 and Qt's classes shares: names of enumerators, declarations, short idioms.
+
+## libermodel
+
+`extlibs/libermodel` draws the QueryModel join graph. 33 of its files come
+from KGraphViewer, "Copyright (C) 2005-2007 Gael de Chalendar", and say
+"GNU General Public License as published by the Free Software Foundation,
+version 2", with no "or later": GPL 2 only. Ivan's agreement does not cover
+them, since the copyright is Gael de Chalendar's. Combined with QScintilla
+(GPL 3 only) in one program, they have the problem the rest of TOra had
+before the move. The other files there are "version 2 or later" (6) or LGPL
+2.1 (1), which are fine.
+
+Ways out, none taken yet: ask Gael de Chalendar (or KDE, where KGraphViewer
+is maintained) whether the code may be used under "version 2 or later", or
+check whether current KGraphViewer has been relicensed; or replace these
+files with code written for TOra. The Graphviz reader `dotgrammar.cpp` was
+already rewritten by hand for 4.x but kept its original header.
 
 ## 1. QScintilla
 
@@ -102,7 +125,8 @@ and Qt's classes shares: names of enumerators, declarations, short idioms.
   licenses; whether that exception covers GPL-2.0-only programs, and whether
   it still applies to current QScintilla releases, has not been checked.
 
-GPL 3 and GPL 2 only are not compatible with each other.
+GPL 3 and GPL 2 only are not compatible with each other; GPL 3 and "GPL 2 or
+later" are, the whole being distributed under GPL 3.
 
 ## 2. Qt 6
 
@@ -114,12 +138,10 @@ GPL 3 and GPL 2 only are not compatible with each other.
 - Fedora packages `qt6-qtbase` 6.11.2 and `qt6-qtsvg` 6.11.2, license tag
   `LGPL-3.0-only OR GPL-3.0-only WITH Qt-GPL-exception-1.0`.
 
-No linked Qt module is GPL-3-only: each is also available under LGPL 3. But
-Qt 6 no longer offers GPL 2, which Qt 5 did. The FSF's compatibility table
-lists using an LGPL 3 library from GPL-2.0-only code as not permitted; the Qt
-Company's own guidance treats dynamic linking against LGPL 3 libraries as
-allowed for programs under any license. The two positions differ, and this
-note does not settle which applies.
+No linked Qt module is GPL-3-only: each is also available under LGPL 3. Qt 6
+no longer offers GPL 2, which Qt 5 did. The FSF's compatibility table lists
+using an LGPL 3 library from GPL-2.0-only code as not permitted; with "GPL 2
+or later" the question does not arise.
 
 ## 3. Grammars
 
@@ -134,9 +156,9 @@ note does not settle which applies.
   own and are taken to be under TOra's license.
 
 Apache-2.0 is compatible with GPL 3 but, by the FSF's and the Apache
-Software Foundation's reading, not with GPL 2. The port did not introduce
-this: the ANTLR 3 parser it replaces was generated from Apache-2.0 grammars
-by the same original author.
+Software Foundation's reading, not with GPL 2; with "GPL 2 or later" the
+whole is distributed under GPL 3. The grammar's authors are Ivan Březina and
+Andrea Porcelli.
 
 ## Components without an issue
 
@@ -145,7 +167,6 @@ by the same original author.
 | ANTLR 4 C++ runtime 4.13.2 | BSD-3-Clause | linked |
 | QTermWidget 2.4 (Linux and macOS, optional) | GPL-2.0-or-later | linked; the terminal of the assistant dock |
 | trotl (`extlibs/trotl`) | BSD-style | built and loaded by the Oracle plugin |
-| libermodel (`extlibs/libermodel`, from KGraphViewer) | GPL version 2 | compiled in |
 | Oracle client libraries | proprietary | loaded at run time, covered by TOra's exception |
 | Graphviz `dot` | EPL and others | run as a separate program by the QueryModel panel |
 
@@ -153,9 +174,5 @@ Loki, dtl, Boost, the ANTLR 3 runtime and the ANTLR 3 grammars are no longer use
 
 ## Open questions
 
-1. Does Riverbank's GPL exception in `extlibs/qscintilla2` extend to current
-   QScintilla releases and to GPL-2.0-only programs?
-2. Is upstream willing to move to "GPL 2 or later"? That one change would
-   resolve all three items.
-3. Until then, should distributed builds be avoided, or made only by people
-   who have taken their own advice on the Qt 6 question?
+1. libermodel: may Gael de Chalendar's KGraphViewer code be used under "GPL
+   version 2 or later", or should it be replaced (see "libermodel")?

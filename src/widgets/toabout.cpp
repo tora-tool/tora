@@ -11,8 +11,8 @@
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation;  only version 2 of
- * the License is valid for this program.
+ * as published by the Free Software Foundation;  either version 2 of
+ * the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -21,7 +21,7 @@
  *
  * You should have received a copy of the GNU General Public License
  * along with this program as the file COPYING.txt; if not, please see
- * http://www.gnu.org/licenses/old-licenses/gpl-2.0.txt.
+ * https://www.gnu.org/licenses/.
  *
  *      As a special exception, you have permission to link this program
  *      with the Oracle Client libraries and distribute executables, as long
@@ -68,12 +68,32 @@ toAbout::toAbout(QWidget* parent, const char* name, bool modal, unsigned tab)
     	textBrowserAbout->setHtml(buffer);
     }
 
-    // License Tab
+    // License Tab: TOra is under version 2 or later; the program as built
+    // includes QScintilla, which is under version 3 only, so both texts are shown
     {
-    	QFile f(":/widgets/gpl-2.0-standalone.html");
-    	const bool opened = f.open(QFile::ReadOnly);
-    	QString LicenseText = opened ? QString::fromUtf8(f.readAll()) : QString();
-    	textBrowserLicense->setHtml(LicenseText);
+        auto read = [](const QString &name)
+        {
+            QFile f(name);
+            return f.open(QFile::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        };
+        QString version2 = read(QStringLiteral(":/widgets/gpl-2.0-standalone.html"));
+        const qsizetype body = version2.indexOf(QLatin1String("<body>"));
+        const qsizetype end = version2.lastIndexOf(QLatin1String("</body>"));
+        if (body >= 0 && end > body)
+            version2 = version2.mid(body + 6, end - body - 6);
+        const QString note = tr("TOra is free software: you can redistribute it and/or modify it under the "
+                                "terms of the GNU General Public License as published by the Free Software "
+                                "Foundation, either version 2 of the License, or (at your option) any later "
+                                "version, with an exception that permits linking the Oracle client libraries. "
+                                "The program as built includes QScintilla, which is under version 3 of the "
+                                "License only, so the program as a whole is distributed under version 3. "
+                                "Both versions follow.");
+        textBrowserLicense->setHtml(QStringLiteral("<p>%1</p><h2>%2</h2><pre>%3</pre><h2>%4</h2>%5")
+                                    .arg(note.toHtmlEscaped(),
+                                         tr("GNU General Public License, version 3"),
+                                         read(QStringLiteral(":/widgets/gpl-3.0.txt")).toHtmlEscaped(),
+                                         tr("GNU General Public License, version 2"),
+                                         version2));
     }
 
     // Copyright Tab

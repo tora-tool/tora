@@ -11,8 +11,8 @@
  * 
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation;  only version 2 of
- * the License is valid for this program.
+ * as published by the Free Software Foundation;  either version 2 of
+ * the License, or (at your option) any later version.
  * 
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -21,7 +21,7 @@
  * 
  * You should have received a copy of the GNU General Public License
  * along with this program as the file COPYING.txt; if not, please see
- * http://www.gnu.org/licenses/old-licenses/gpl-2.0.txt.
+ * https://www.gnu.org/licenses/.
  * 
  *      As a special exception, you have permission to link this program
  *      with the Oracle Client libraries and distribute executables, as long

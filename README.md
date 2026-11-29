@@ -297,9 +297,12 @@ Before those: the remaining items under Known issues.
 
 ## License
 
-TOra is free software under the GNU General Public License, version 2 only,
-with an exception that permits linking the Oracle client libraries; see
-[COPYING](COPYING) and the notice at the top of each source file. Bundled
+TOra is free software under the GNU General Public License, version 2 or
+(at your option) any later version, with an exception that permits linking
+the Oracle client libraries; see [COPYING](COPYING) and the notice at the
+top of each source file. The program as built includes QScintilla, which is
+under version 3 only, so builds are distributed under version 3
+([COPYING.GPL3](COPYING.GPL3)). Bundled
 third-party parts keep their own licenses, listed in
 [LICENSING-NOTES.md](LICENSING-NOTES.md).
 

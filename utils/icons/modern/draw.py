@@ -2592,7 +2592,7 @@ def svg(layers, S):
         body.append(f'<path fill="{fill}"{op} fill-rule="{rule}" d="{path_d(p)}"/>')
     d = f"<defs>{''.join(defs)}</defs>" if defs else ""
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{S}" height="{S}" viewBox="0 0 {S} {S}">'
-            f"<!-- Original artwork, drawn for TOra. GPL-2.0-only, as TOra. -->{d}{''.join(body)}</svg>\n")
+            f"<!-- Original artwork, drawn for TOra. GPL-2.0-or-later, as TOra. -->{d}{''.join(body)}</svg>\n")
 
 
 def main():

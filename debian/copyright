@@ -17,7 +17,9 @@ Portions Copyright (C) 2003-2005 Quest Software, Inc.
 Portions Copyright (C) 2004-2016 Numerous Other Contributors
 
 You may use, distribute and copy Toolkit for Oracle under the terms of
-GNU General Public License version 2.
+GNU General Public License version 2 or (at your option) any later version.
+The program as built includes QScintilla (GPL version 3 only), so the
+binary package is distributed under version 3.
 
-On Debian GNU/Linux systems, a copy of the GNU GPL can be found in
-/usr/share/common-licenses/GPL-2.
+On Debian GNU/Linux systems, copies of the GNU GPL can be found in
+/usr/share/common-licenses/GPL-2 and /usr/share/common-licenses/GPL-3.
