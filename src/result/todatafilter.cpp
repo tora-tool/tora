@@ -34,6 +34,8 @@
 
 #include "result/todatafilter.h"
 
+#include <QtCore/QSettings>
+
 #include <QtCore/QRegularExpression>
 #include <QtGui/QFontDatabase>
 #include <QtWidgets/QCheckBox>
@@ -112,8 +114,50 @@ toDataFilterDialog::toDataFilterDialog(const QString &table, const QStringList &
     , m_columns(columns)
     , m_types(types)
 {
+    m_table = table;
     setWindowTitle(tr("Sort and filter %1").arg(table));
     QVBoxLayout *layout = new QVBoxLayout(this);
+
+    // A filter can be kept under a name for this table, and taken again
+    QHBoxLayout *named = new QHBoxLayout;
+    QLabel *nameLabel = new QLabel(tr("Filter &name:"), this);
+    m_name = new QComboBox(this);
+    m_name->setEditable(true);
+    m_name->setInsertPolicy(QComboBox::NoInsert);
+    m_name->setMinimumContentsLength(24);
+    m_name->addItem(QString());
+    m_name->addItems(savedNames(table));
+    m_name->setToolTip(tr("Choose a filter kept for this table, or type a name: with OK the filter and the sorting are kept under it"));
+    nameLabel->setBuddy(m_name);
+    QPushButton *forgetName = new QPushButton(tr("&Delete"), this);
+    forgetName->setToolTip(tr("Delete the filter kept under this name"));
+    named->addWidget(nameLabel);
+    named->addWidget(m_name);
+    named->addWidget(forgetName);
+    named->addStretch();
+    layout->addLayout(named);
+    connect(m_name, &QComboBox::activated, this, [this]()
+    {
+        QString where, orderBy;
+        if (saved(m_table, m_name->currentText(), where, orderBy))
+        {
+            setCriteria(where);
+            setOrder(orderBy);
+        }
+    });
+    connect(forgetName, &QPushButton::clicked, this, [this]()
+    {
+        const QString name = m_name->currentText().trimmed();
+        if (name.isEmpty())
+            return;
+        forget(m_table, name);
+        const int at = m_name->findText(name);
+        if (at > 0)
+            m_name->removeItem(at);
+        m_name->setCurrentIndex(0);
+        m_name->clearEditText();
+    });
+
     QTabWidget *tabs = new QTabWidget(this);
     layout->addWidget(tabs);
 
@@ -238,6 +282,64 @@ toDataFilterDialog::toDataFilterDialog(const QString &table, const QStringList &
     fillColumns();
     resize(640, 460);
     m_value->setFocus();
+}
+
+namespace
+{
+    // a name of a table or a filter as a key of the settings
+    QString key(const QString &text)
+    {
+        return QString::fromLatin1(text.toUtf8().toPercentEncoding());
+    }
+}
+
+QStringList toDataFilterDialog::savedNames(const QString &table)
+{
+    QSettings settings;
+    settings.beginGroup("DataFilters/" + key(table));
+    QStringList names;
+    for (const QString &group : settings.childGroups())
+        names << QString::fromUtf8(QByteArray::fromPercentEncoding(group.toLatin1()));
+    names.sort(Qt::CaseInsensitive);
+    return names;
+}
+
+bool toDataFilterDialog::saved(const QString &table, const QString &name, QString &where, QString &orderBy)
+{
+    if (name.trimmed().isEmpty())
+        return false;
+    QSettings settings;
+    settings.beginGroup("DataFilters/" + key(table) + "/" + key(name.trimmed()));
+    if (!settings.contains("where"))
+        return false;
+    where = settings.value("where").toString();
+    orderBy = settings.value("order").toString();
+    return true;
+}
+
+void toDataFilterDialog::keep(const QString &table, const QString &name, const QString &where, const QString &orderBy)
+{
+    if (name.trimmed().isEmpty())
+        return;
+    QSettings settings;
+    settings.beginGroup("DataFilters/" + key(table) + "/" + key(name.trimmed()));
+    settings.setValue("where", where);
+    settings.setValue("order", orderBy);
+}
+
+void toDataFilterDialog::forget(const QString &table, const QString &name)
+{
+    QSettings settings;
+    settings.remove("DataFilters/" + key(table) + "/" + key(name.trimmed()));
+}
+
+// With a name in the field the filter is kept under it
+void toDataFilterDialog::accept()
+{
+    const QString name = m_name->currentText().trimmed();
+    if (!name.isEmpty() && (!criteria().isEmpty() || !order().isEmpty()))
+        keep(m_table, name, criteria(), order());
+    QDialog::accept();
 }
 
 void toDataFilterDialog::setColumns(const QStringList &columns, const QStringList &types)

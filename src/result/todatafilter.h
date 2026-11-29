@@ -67,6 +67,13 @@ class toDataFilterDialog : public QDialog
         QString order() const;
         bool allTables() const;
 
+        /** The filters saved under a name for a table (QSettings, DataFilters/<table>/<name>):
+         * the names; what one holds; keep one; forget one. */
+        static QStringList savedNames(const QString &table);
+        static bool saved(const QString &table, const QString &name, QString &where, QString &orderBy);
+        static void keep(const QString &table, const QString &name, const QString &where, const QString &orderBy);
+        static void forget(const QString &table, const QString &name);
+
         /** One condition as SQL. The value is written as the type of the
          * column wants it: a number as it is, a date given as 2026-11-28 as
          * a DATE literal, anything else in quotes; what is already SQL - in
@@ -78,6 +85,10 @@ class toDataFilterDialog : public QDialog
         void fillColumns();
         void addSort(bool descending);
 
+        void accept() override;
+
+        QString m_table;
+        QComboBox *m_name;
         QStringList m_columns, m_types;
         QComboBox *m_column, *m_comparison;
         QLineEdit *m_value;

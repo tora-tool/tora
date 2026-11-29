@@ -96,6 +96,37 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     filterMenu->addAction(filterAct);
     filterMenu->addAction(removeAct);
     filterButton->setMenu(filterMenu);
+    // below them the filters kept under a name for this table
+    connect(filterMenu, &QMenu::aboutToShow, this, [this, filterMenu]()
+    {
+        const QList<QAction*> all = filterMenu->actions();
+        for (QAction *action : all)
+            if (action != filterAct && action != removeAct)
+            {
+                filterMenu->removeAction(action);
+                action->deleteLater();
+            }
+        const QString table = Owner + "." + Table;
+        const QStringList names = toDataFilterDialog::savedNames(table);
+        if (!names.isEmpty())
+            filterMenu->addSeparator();
+        for (const QString &name : names)
+        {
+            QAction *action = filterMenu->addAction(QString(name).replace('&', "&&"));
+            connect(action, &QAction::triggered, this, [this, table, name]()
+            {
+                QString where, orderBy;
+                if (!toDataFilterDialog::saved(table, name, where, orderBy) || !maybeSave())
+                    return;
+                AllFilter = false;
+                FilterName = filterName();
+                Criteria[FilterName] = where;
+                Order[FilterName] = orderBy;
+                filterAct->setChecked(true);
+                reload();
+            });
+        }
+    });
     toolbar->addWidget(filterButton);
 
     singleAct = toolbar->addAction(
@@ -484,7 +515,7 @@ void toResultTableData::changeFilter(bool checked)
                     columns << name;
             }
 
-    toDataFilterDialog filter(Table, columns, types, this);
+    toDataFilterDialog filter(Owner + "." + Table, columns, types, this);
     if (!complete)
         connect(&metadata, &toMetadata::arrived, &filter, [&filter, known]()
         {

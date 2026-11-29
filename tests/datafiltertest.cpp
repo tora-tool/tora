@@ -46,6 +46,23 @@ int main(int argc, char **argv)
     same(c("AMOUNT", "=", "12.5", ""), "AMOUNT = 12.5");                                       // the type not known: a number looks like one
     same(c("NAME", "=", "KING", ""), "NAME = 'KING'");
 
+    // Filters kept under a name for a table
+    QCoreApplication::setOrganizationName("tora-test");
+    QCoreApplication::setApplicationName("datafiltertest");
+    const QString table = "SCOTT.EMP/test";
+    for (const QString &name : toDataFilterDialog::savedNames(table))
+        toDataFilterDialog::forget(table, name);
+    toDataFilterDialog::keep(table, "Clerks, by pay", "JOB = 'CLERK'", "SAL DESC");
+    toDataFilterDialog::keep(table, "dept 10", "DEPTNO = 10", "");
+    QString where, orderBy;
+    same(toDataFilterDialog::savedNames(table).join("|"), "Clerks, by pay|dept 10");
+    same(toDataFilterDialog::saved(table, "Clerks, by pay", where, orderBy) ? where + " / " + orderBy : QString("none"), "JOB = 'CLERK' / SAL DESC");
+    same(toDataFilterDialog::saved(table, "nothing", where, orderBy) ? "found" : "none", "none");
+    same(toDataFilterDialog::savedNames("SCOTT.DEPT/test").join("|"), "");   // each table has its own
+    toDataFilterDialog::forget(table, "Clerks, by pay");
+    same(toDataFilterDialog::savedNames(table).join("|"), "dept 10");
+    toDataFilterDialog::forget(table, "dept 10");
+
     if (failures)
         std::cout << failures << " check(s) failed\n";
     else
