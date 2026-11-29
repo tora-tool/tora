@@ -72,6 +72,7 @@ set(TORA_HEADERS
   core/tometadataindex.h
   core/toscriptsplit.h
   core/tooracletns.h
+  core/totunnel.h
   core/toxlsxwriter.h
   core/tonamefilter.h
   core/tometadataindexer.h
@@ -307,6 +308,7 @@ set(TORA_SOURCES
   core/tometadataindex.cpp
   core/toscriptsplit.cpp
   core/tooracletns.cpp
+  core/totunnel.cpp
   core/tooracletnsnow.cpp
   core/toxlsxwriter.cpp
   core/tonamefilter.cpp

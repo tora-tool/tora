@@ -191,6 +191,21 @@ if(APPLE)
         COMMAND cp -R ${TORA_BUNDLE_INSTANTCLIENT}/ $<TARGET_BUNDLE_CONTENT_DIR:tora>/Resources/instantclient)
       message(STATUS "TOra.app will carry the Oracle Instant Client of ${TORA_BUNDLE_INSTANTCLIENT}")
     endif()
+    # The same for a tunnel to the testers' database: a folder with
+    # cloudflared and tunnel.env (see core/totunnel.h), which holds a secret
+    # and is never among the sources.
+    set(TORA_BUNDLE_TUNNEL "" CACHE PATH "macOS: a folder with cloudflared and tunnel.env to put into TOra.app (builds for testers)")
+    set(_bundle_tunnel "")
+    if(TORA_BUNDLE_TUNNEL)
+      if(NOT EXISTS ${TORA_BUNDLE_TUNNEL}/cloudflared OR NOT EXISTS ${TORA_BUNDLE_TUNNEL}/tunnel.env)
+        message(FATAL_ERROR "TORA_BUNDLE_TUNNEL: ${TORA_BUNDLE_TUNNEL} needs cloudflared and tunnel.env")
+      endif()
+      set(_bundle_tunnel
+        COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_BUNDLE_CONTENT_DIR:tora>/Resources/tunnel
+        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_CONTENT_DIR:tora>/Resources/tunnel
+        COMMAND cp -p ${TORA_BUNDLE_TUNNEL}/cloudflared ${TORA_BUNDLE_TUNNEL}/tunnel.env $<TARGET_BUNDLE_CONTENT_DIR:tora>/Resources/tunnel/)
+      message(STATUS "TOra.app will carry the tunnel of ${TORA_BUNDLE_TUNNEL}")
+    endif()
     add_custom_target(macdeploy
       ${_terminal_data}
       COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/imageformats
@@ -198,6 +213,7 @@ if(APPLE)
       COMMAND ${MACDEPLOYQT} $<TARGET_BUNDLE_DIR:tora> ${_deploy_plugins}
               -executable=$<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/imageformats/libqsvg.dylib -verbose=1
       ${_bundle_client}
+      ${_bundle_tunnel}
       COMMAND ${PROJECT_SOURCE_DIR}/utils/mac/sign-bundle.sh $<TARGET_BUNDLE_DIR:tora>
       DEPENDS tora ${_deploy_depends}
       COMMENT "Completing TOra.app with macdeployqt and signing it ad hoc"

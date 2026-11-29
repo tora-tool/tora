@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/tooracletns.h"
+#include "core/totunnel.h"
 #include "main/tonewconnection.h"
 #include "core/toicons.h"
 
@@ -93,6 +94,16 @@ toNewConnection::toNewConnection(QWidget* parent, toWFlags fl)
             where->setToolTip(tr("Looked in:\n%1").arg(looked.join("\n")));
         }
         gridLayout->addWidget(where, gridLayout->rowCount(), 0, 1, -1);
+    }
+    // A build for testers with a tunnel: where its test database is reached
+    if (!toTunnelProcess::instance().description().isEmpty())
+    {
+        QLabel *tunnel = new QLabel(toTunnelProcess::instance().description(), this);
+        tunnel->setObjectName("tunnelLabel");
+        tunnel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        tunnel->setWordWrap(true);
+        tunnel->setToolTip(toTunnelProcess::instance().lastOutput());
+        gridLayout->addWidget(tunnel, gridLayout->rowCount(), 0, 1, -1);
     }
 
     colorComboBox->addItem("None", "");

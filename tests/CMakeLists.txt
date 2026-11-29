@@ -311,6 +311,15 @@ target_link_libraries(oracletnstest PRIVATE Qt6::Core)
 set_target_properties(oracletnstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME oracletns COMMAND oracletnstest)
 
+# The tunnel a build for testers carries: its file, and the token kept out of the arguments.
+qt_wrap_cpp(_tunnel_moc ${PROJECT_SOURCE_DIR}/src/core/totunnel.h)
+add_executable(tunneltest tunneltest.cpp ${_tunnel_moc} ${PROJECT_SOURCE_DIR}/src/core/totunnel.cpp)
+target_include_directories(tunneltest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_compile_definitions(tunneltest PRIVATE tora_EXPORTS PROVIDERS_RELATIVE_PATH="../lib/tora")
+target_link_libraries(tunneltest PRIVATE Qt6::Core)
+set_target_properties(tunneltest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME tunnel COMMAND tunneltest)
+
 # How the assistant dock starts Claude Code: interactively, with TOra's
 # tools, without an API.
 add_executable(assistantlaunchtest assistantlaunchtest.cpp ${PROJECT_SOURCE_DIR}/src/assistant/toassistantlaunch.cpp)

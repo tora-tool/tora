@@ -35,6 +35,7 @@
 #include "main/tosmoketest.h"
 #include "core/toconfiguration.h"
 #include "core/tooracletns.h"
+#include "core/totunnel.h"
 #include "widgets/tosplash.h"
 #include "core/toconnectionprovider.h"
 #include "core/tooracleconst.h"
@@ -347,6 +348,8 @@ int main(int argc, char **argv)
         // Where the client finds tnsnames.ora: looked for and told to it
         // before the first connection (see core/tooracletns.h)
         toOracleTns::apply();
+        // a build for testers may carry a tunnel to its test database: started here, stopped with TOra
+        toTunnelProcess::instance().startIfBundled();
 
         DotGraph::setLayoutCommandPath(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::GraphvizHomeDirectory).toString());
 
