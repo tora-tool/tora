@@ -483,7 +483,11 @@ QList<toAssistantTool> makeTools()
                           "Never say TOra cannot do something before you have looked. NEXT: trigger_action with the id, or tell the user the menu path and the key." },
         { "trigger_action", "WHEN: you found the action for what the user wants with list_actions. Prefer the tool made for the job where there is one "
                             "(run_query, compile_object, export_results ...): it gives you the result back, which an action does not. "
-                            "NEXT: read_results or read_editor to see what it did; if a dialog opened, tell the user it waits for them." },
+                            "NEXT: read_results or read_editor to see what it did; if a dialog opened, read_dialog." },
+        { "read_dialog", "WHEN: a dialog of TOra is open - trigger_action said dialog_open, or refused because one waits. "
+                         "NEXT: tell the user what it asks; if it is only in the way and yours_to_answer names a button, answer_dialog." },
+        { "answer_dialog", "WHEN: an open dialog is in the way and read_dialog named a button that backs out of it. "
+                           "NEXT: go on with what you were doing; say to the user that you closed it and what it had asked." },
         { "read_results", "WHEN: the user speaks of what they see in the grid - \"these rows\", \"the result\" - or after an action that filled it. "
                           "For data you need yourself, run_query is better: you choose the columns and the rows. NEXT: answer from the rows." },
         { "export_results", "WHEN: the user wants the rows of the grid as a file. NEXT: say where the file is." },
@@ -905,6 +909,68 @@ QList<toAssistantTool> makeTools()
             return;
         }
         done(error(QString("there is no action \"%1\" now; the actions change with the tool in front: call list_actions").arg(id)));
+    });
+
+    add("read_dialog",
+        "Read the dialog of TOra that is open and waits for an answer: its title, what it says and its buttons. "
+        "Call it when trigger_action reports dialog_open or refuses because a dialog is open, to tell the user what TOra asks "
+        "and to see whether answer_dialog may close it.",
+        inputSchema({}), true, {},
+        [](const QJsonObject &, toAssistantContext &context, const Done &done)
+    {
+        const toAssistantContext::Dialog dialog = context.readDialog();
+        if (!dialog.open)
+        {
+            done(QJsonObject { { "open", false } });
+            return;
+        }
+        QJsonObject result { { "open", true }, { "title", dialog.title }, { "text", dialog.text },
+                             { "buttons", QJsonArray::fromStringList(dialog.buttons) } };
+        if (dialog.gate)
+            result.insert("yours_to_answer", "none: this is TOra asking the user about something you want to do. Wait for them.");
+        else
+        {
+            QStringList may;
+            for (const QString &button : dialog.buttons)
+                if (toAssistantTools::dialogAnswerRefused(dialog.buttons, button).isEmpty())
+                    may << button;
+            result.insert("yours_to_answer", may.isEmpty() ? QJsonValue("none: every button here agrees to something; it is the user's to answer")
+                          : QJsonValue(QJsonArray::fromStringList(may)));
+        }
+        done(result);
+    });
+
+    add("answer_dialog",
+        "Press a button of the dialog that is open, to back out of it: Cancel or Close where the dialog has one, else No, else an OK that is its only "
+        "button (a message). Never a button that agrees to something, saves, discards, creates or drops: those are the user's, tell them what "
+        "the dialog asks. Never TOra's own questions about what you want to do. Call read_dialog first; give the button as it is named there.",
+        inputSchema({ { "button!", "string", "The button to press, as read_dialog names it." } }),
+        false, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        const QString wanted = text(input, "button");
+        const toAssistantContext::Dialog dialog = context.readDialog();
+        if (!dialog.open)
+        {
+            done(error("no dialog is open"));
+            return;
+        }
+        if (dialog.gate)
+        {
+            done(error("not done: this dialog is TOra asking the user about something you want to do. It is theirs alone to answer."));
+            return;
+        }
+        const QString refused = toAssistantTools::dialogAnswerRefused(dialog.buttons, wanted);
+        if (!refused.isEmpty())
+        {
+            done(error(refused));
+            return;
+        }
+        const QString problem = context.pressDialogButton(wanted);
+        if (!problem.isEmpty())
+            done(error(problem));
+        else
+            done(QJsonObject { { "done", true }, { "dialog", dialog.title }, { "pressed", wanted } });
     });
 
     add("read_results",
@@ -1840,6 +1906,39 @@ QString toAssistantTools::briefing()
                                            tool.enabledByDefault ? QString() : QString(" (only if the user has switched it on)"));
     }
     return text;
+}
+
+QString toAssistantTools::dialogAnswerRefused(const QStringList &buttons, const QString &wanted)
+{
+    const auto is = [](const QString &button, const char *pattern)
+    {
+        return QRegularExpression(QString("^(%1)$").arg(QLatin1String(pattern)), QRegularExpression::CaseInsensitiveOption)
+               .match(button.simplified()).hasMatch();
+    };
+    static const char *const BackOut = "cancel|close|abort|dismiss";
+    static const char *const No = "no|don't|do not|no to all";
+    bool known = false, hasBackOut = false, hasNo = false;
+    for (const QString &button : buttons)
+    {
+        known = known || button.compare(wanted, Qt::CaseInsensitive) == 0;
+        hasBackOut = hasBackOut || is(button, BackOut);
+        hasNo = hasNo || is(button, No);
+    }
+    if (!known)
+        return QString("the dialog has no button \"%1\"; its buttons are: %2").arg(wanted, buttons.join(", "));
+    // the one way out that changes nothing: Cancel or Close; without one, No;
+    // without either, the OK of a message that has nothing else
+    if (is(wanted, BackOut))
+        return QString();
+    if (is(wanted, No) && !hasBackOut)
+        return QString();
+    if (is(wanted, "ok") && buttons.size() == 1)
+        return QString();
+    if (is(wanted, No))
+        return QString("not done: with a Cancel or Close in the dialog, \"%1\" decides something (it may discard what the user did). "
+                       "Back out with the Cancel or Close, or leave it to the user.").arg(wanted);
+    return QString("not done: \"%1\" agrees to what the dialog asks, and that is the user's to decide. Tell them what it asks. "
+                   "You may only back out: %2.").arg(wanted, hasBackOut ? "Cancel or Close" : hasNo ? "No" : "nothing here");
 }
 
 QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &action)

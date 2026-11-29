@@ -237,6 +237,26 @@ class toAssistantContext
             int loaded = 0;
             bool more = false;
         };
+        /** A dialog of TOra that waits for an answer */
+        struct Dialog
+        {
+            bool open = false;
+            /** One of TOra's own questions about the agent (run this? allow that?): never the agent's to answer */
+            bool gate = false;
+            QString title, text;
+            QStringList buttons;
+        };
+        virtual Dialog readDialog()
+        {
+            return Dialog();
+        }
+        /** Press a button of the open dialog. Empty if that was done, else why not. */
+        virtual QString pressDialogButton(const QString &button)
+        {
+            Q_UNUSED(button);
+            return "TOra's dialogs cannot be reached here";
+        }
+
         virtual Grid readResults(int maxRows)
         {
             Q_UNUSED(maxRows);
@@ -505,6 +525,13 @@ namespace toAssistantTools
      * mode: committing and rolling back, closing a connection or the
      * program, dropping things, killing sessions, and what changes how
      * TOra connects. @return why not, for the agent; empty if it may */
+    /** Whether the agent may press this button of a dialog with these
+     * buttons: only the one that backs out - Cancel or Close if there is
+     * one, else No, else an OK that is the only button. Everything that
+     * agrees to something, saves or discards is the user's. Empty if it may,
+     * else why not. */
+    QString dialogAnswerRefused(const QStringList &buttons, const QString &wanted);
+
     QString actionRefused(const toAssistantContext::GuiAction &action);
     /** An action that executes what is in the editor: Execute, Execute
      * all, Run script, Refresh, Compile, a plan that runs the statement.

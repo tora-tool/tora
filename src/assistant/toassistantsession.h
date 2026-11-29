@@ -115,6 +115,8 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QList<GuiAction> guiActions() override;
         void triggerAction(const QString &id, const QStringList &runs, std::function<void(const Triggered &)> done) override;
         Grid readResults(int maxRows) override;
+        Dialog readDialog() override;
+        QString pressDialogButton(const QString &button) override;
         QString exportResults(const QString &format, const QString &path, QString &saved) override;
         IndexStatus indexStatus() const override;
         void refreshIndex(bool full, std::function<void(const QString &result, bool ok)> done) override;

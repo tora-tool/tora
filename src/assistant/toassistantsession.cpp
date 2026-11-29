@@ -51,6 +51,8 @@
 #include "tools/toplsqleditor.h"
 #include "widgets/toworkspace.h"
 
+#include <QtGui/QTextDocument>
+#include <QtWidgets/QLabel>
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
@@ -416,6 +418,7 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
                         production ? tr("The assistant wants to run this on %1, which you have marked as PRODUCTION:").arg(m_connection.description(false))
                         : tr("The assistant wants to run this on %1:").arg(m_connection.description(false)),
                         QMessageBox::NoButton, sheet->window());
+        box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
         box.setInformativeText(QString("<pre>%1</pre><p>%4</p><p><b>%2</b></p>%3")
                                .arg(sql.toHtmlEscaped(), what.toHtmlEscaped(),
                                     reason.isEmpty() ? QString() : tr("<p>Its reason: %1</p>").arg(reason.toHtmlEscaped()),
@@ -693,6 +696,7 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
                         permissions.production() ? tr("The assistant wants to compile %1 on %2, which you have marked as PRODUCTION.").arg(what, m_connection.description(false))
                         : tr("The assistant wants to compile %1 on %2.").arg(what, m_connection.description(false)),
                         QMessageBox::NoButton, parent);
+        box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
         box.setInformativeText(tr("It replaces the object if there is one; Oracle commits that at once, in a session of the assistant's own, "
                                   "so what you have uncommitted is not touched. The source the object has now is saved first, "
                                   "and \"Undo last compile\" in the Assistant dock puts it back.%1")
@@ -811,6 +815,7 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
     QString source = QString::fromUtf8(file.readAll()).trimmed();
     QMessageBox box(QMessageBox::Question, tr("Undo last compile"),
                     tr("Put back the source %1 had before the assistant's last compile?").arg(what), QMessageBox::Yes | QMessageBox::No);
+    box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
     box.setDetailedText(source);
     if (box.exec() != QMessageBox::Yes)
     {
@@ -882,6 +887,7 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
                         production ? tr("The assistant wants to run a script of %n statement(s) on %1, which you have marked as PRODUCTION.", nullptr, int(statements.size())).arg(m_connection.description(false))
                         : tr("The assistant wants to run a script of %n statement(s) on %1.", nullptr, int(statements.size())).arg(m_connection.description(false)),
                         QMessageBox::NoButton, sheet->window());
+        box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
         QString what = tr("It runs in the session of your worksheet, one statement after the other, and stops at the first that fails. "
                           "Nothing is committed for you: afterwards it is yours to Commit or Roll back.");
         if (ddl)
@@ -1029,7 +1035,7 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
         if (const QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
             says = (says.isEmpty() ? QString() : says + ": ") + box->text().simplified();
         result.message = QString("not done: a dialog of TOra is open and waits for the user (\"%1\"). Nothing can be done in TOra until "
-                                 "they have answered it; you cannot fill it in or close it. Tell them, and try again afterwards.").arg(says.left(300));
+                                 "it is answered. read_dialog shows what it asks and whether answer_dialog may back out of it; else tell the user.").arg(says.left(300));
         done(result);
         return;
     }
@@ -1040,6 +1046,7 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
         QMessageBox box(QMessageBox::Critical, tr("The assistant asks to use TOra"),
                         tr("The assistant wants to choose this for you, on %1, which you have marked as PRODUCTION:").arg(m_connection.description(false)),
                         QMessageBox::NoButton, mainWindow());
+        box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
         box.setInformativeText("<b>" + what.toHtmlEscaped() + "</b>"
                                + (runs.isEmpty() ? QString() : "<p>" + tr("It executes what is in the editor: %n statement(s), under \"Show Details\". "
                                                                       "Nothing is committed for you.", nullptr, int(runs.size())) + "</p>"));
@@ -1082,6 +1089,86 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
         }
         done(triggered);
     });
+}
+
+namespace
+{
+    QString buttonText(const QAbstractButton *button)
+    {
+        QString text = button->text();
+        text.replace("&&", QString(QChar(1))).remove('&').replace(QChar(1), '&');
+        return text.simplified();
+    }
+
+    // The buttons that answer a dialog: push buttons that show and can be pressed
+    QList<QAbstractButton*> answerButtons(QWidget *dialog)
+    {
+        QList<QAbstractButton*> buttons;
+        for (QPushButton *button : dialog->findChildren<QPushButton*>())
+            if (button->isVisible() && button->isEnabled() && !buttonText(button).isEmpty())
+                buttons << button;
+        return buttons;
+    }
+}
+
+toAssistantContext::Dialog toAssistantSession::readDialog()
+{
+    Dialog found;
+    QWidget *dialog = QApplication::activeModalWidget();
+    if (!dialog)
+        return found;
+    found.open = true;
+    found.title = dialog->windowTitle();
+    // TOra's questions about the agent are marked; by their title too, to be sure
+    found.gate = dialog->property("assistantGate").toBool() || found.title.contains("assistant", Qt::CaseInsensitive)
+                 || found.title.contains("asks for permission", Qt::CaseInsensitive);
+    if (const QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
+    {
+        found.text = box->text();
+        if (!box->informativeText().isEmpty())
+            found.text += "\n" + box->informativeText();
+    }
+    else
+    {
+        // what the dialog says: its labels, in the order they were made
+        QStringList lines;
+        for (const QLabel *label : dialog->findChildren<QLabel*>())
+            if (label->isVisible() && !label->text().trimmed().isEmpty())
+                lines << label->text();
+        found.text = lines.join("\n");
+    }
+    // as text: a message may be written with tags
+    if (Qt::mightBeRichText(found.text))
+    {
+        QTextDocument plain;
+        plain.setHtml(found.text);
+        found.text = plain.toPlainText();
+    }
+    found.text = found.text.left(4000);
+    for (const QAbstractButton *button : answerButtons(dialog))
+        found.buttons << buttonText(button);
+    return found;
+}
+
+QString toAssistantSession::pressDialogButton(const QString &wanted)
+{
+    QWidget *dialog = QApplication::activeModalWidget();
+    if (!dialog)
+        return "no dialog is open";
+    for (QAbstractButton *button : answerButtons(dialog))
+        if (buttonText(button).compare(wanted, Qt::CaseInsensitive) == 0)
+        {
+            emit activity(tr("Dialog \"%1\": %2").arg(dialog->windowTitle(), buttonText(button)));
+            // from the event loop: the dialog may end the loop it runs in
+            const QPointer<QAbstractButton> guarded(button);
+            QTimer::singleShot(0, this, [guarded]()
+            {
+                if (guarded && guarded->isEnabled())
+                    guarded->click();
+            });
+            return QString();
+        }
+    return "the dialog has no such button";
 }
 
 toAssistantContext::Grid toAssistantSession::readResults(int maxRows)

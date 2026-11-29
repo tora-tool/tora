@@ -161,6 +161,17 @@ class Fake : public toAssistantContext
             lastRuns = runs;
             done(triggerAnswer);
         }
+        Dialog dialog;
+        QStringList pressed;
+        Dialog readDialog() override
+        {
+            return dialog;
+        }
+        QString pressDialogButton(const QString &button) override
+        {
+            pressed << button;
+            return QString();
+        }
         Grid readResults(int maxRows) override
         {
             Grid shown = grid;
@@ -250,7 +261,7 @@ int main(int argc, char **argv)
     // The tools are those of the design, no more and no fewer. A tool added
     // has to be added here too, on purpose.
     const QStringList expected = {
-        "get_context", "list_objects", "describe_table", "search_schema", "find_columns", "list_actions", "trigger_action", "read_results", "export_results", "generate_ddl", "index_status", "refresh_index", "add_schema_to_index", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
+        "get_context", "list_objects", "describe_table", "search_schema", "find_columns", "list_actions", "trigger_action", "read_dialog", "answer_dialog", "read_results", "export_results", "generate_ddl", "index_status", "refresh_index", "add_schema_to_index", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
         "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "run_query", "execute_statement", "open_tab", "write_editor", "save_editor_to_file", "compile_object", "run_script", "sample_rows"
     };
     QStringList names, usedStatements;
@@ -793,6 +804,37 @@ int main(int argc, char **argv)
 
         // the grid that shows
         check(call("read_results", {}, fake).contains("error"), "read_results without a grid says so");
+
+        // Dialogs: read, and backed out of, never agreed to
+        using toAssistantTools::dialogAnswerRefused;
+        check(dialogAnswerRefused({ "Yes", "No" }, "No").isEmpty() && !dialogAnswerRefused({ "Yes", "No" }, "Yes").isEmpty()
+              && dialogAnswerRefused({ "OK" }, "ok").isEmpty() && !dialogAnswerRefused({ "OK", "Cancel" }, "OK").isEmpty()
+              && dialogAnswerRefused({ "OK", "Cancel" }, "Cancel").isEmpty()
+              && !dialogAnswerRefused({ "Save", "Discard", "Cancel" }, "Discard").isEmpty() && !dialogAnswerRefused({ "Save", "Discard", "Cancel" }, "Save").isEmpty()
+              && dialogAnswerRefused({ "Save", "Discard", "Cancel" }, "Cancel").isEmpty()
+              && !dialogAnswerRefused({ "Yes", "No", "Cancel" }, "No").isEmpty() && dialogAnswerRefused({ "Yes", "No", "Cancel" }, "Cancel").isEmpty()
+              && dialogAnswerRefused({ "Reset", "Close" }, "Close").isEmpty() && !dialogAnswerRefused({ "Reset", "Close" }, "Reset").isEmpty()
+              && !dialogAnswerRefused({ "Do it", "Don't" }, "Do it").isEmpty() && dialogAnswerRefused({ "Do it", "Don't" }, "Don't").isEmpty()
+              && !dialogAnswerRefused({ "Yes", "No" }, "Maybe").isEmpty(),
+              "an agent may press the button that backs out of a dialog, and no other");
+        check(!call("read_dialog", {}, fake).value("open").toBool() && call("answer_dialog", { { "button", "No" } }, fake).contains("error"),
+              "without a dialog there is nothing to read or answer");
+        fake.dialog.open = true;
+        fake.dialog.title = "Plan table doesn't exist";
+        fake.dialog.text = "Should TOra try to create it?";
+        fake.dialog.buttons = QStringList { "Yes", "No" };
+        result = call("read_dialog", {}, fake);
+        check(result.value("open").toBool() && result.value("text").toString().contains("create") && result.value("buttons").toArray().size() == 2
+              && result.value("yours_to_answer").toArray() == QJsonArray { "No" }, "read_dialog gives the question, the buttons and which one is the agent's");
+        check(call("answer_dialog", { { "button", "Yes" } }, fake).value("error").toString().startsWith("not done") && fake.pressed.isEmpty(),
+              "answer_dialog does not agree to create something");
+        check(call("answer_dialog", { { "button", "No" } }, fake).value("done").toBool() && fake.pressed == QStringList { "No" }, "it backs out");
+        fake.dialog.gate = true;
+        fake.pressed.clear();
+        check(call("read_dialog", {}, fake).value("yours_to_answer").toString().startsWith("none")
+              && call("answer_dialog", { { "button", "No" } }, fake).value("error").toString().startsWith("not done") && fake.pressed.isEmpty(),
+              "TOra's own question about the agent is not the agent's to answer, not even with No");
+        fake.dialog = toAssistantContext::Dialog();
         fake.grid.ok = true;
         fake.grid.columns = QStringList { "ACCT_ID", "SETUP_DT" };
         fake.grid.rows = { { "4714448086", "2017-01-01" }, { "6105672394", "" }, { "1117042342", "2017-05-22" } };

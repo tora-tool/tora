@@ -459,6 +459,7 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
     {
         QMessageBox *box = new QMessageBox(QMessageBox::Question, tr("%1 asks for permission").arg(m_agentName),
                                            tr("%1 wants to use a tool:").arg(m_agentName), QMessageBox::NoButton, window());
+        box->setProperty("assistantGate", true);   // the user's to answer, never the agent's
         box->setAttribute(Qt::WA_DeleteOnClose);
         box->setInformativeText(title);
         // closing the dialog without choosing is a no: the answer that refuses, if the agent offers one

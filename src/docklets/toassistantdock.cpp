@@ -389,6 +389,7 @@ void toAssistantDock::editPermissions()
     toAssistantPermissions permissions = toAssistantPermissions::of(connection);
 
     QDialog dialog(this);
+    dialog.setProperty("assistantGate", true);   // the user's to answer, never the agent's
     dialog.setWindowTitle(tr("Connection type"));
     QVBoxLayout *layout = new QVBoxLayout(&dialog);
     layout->addWidget(new QLabel(tr("%1 is a").arg(connection.description(false)), &dialog));
@@ -549,6 +550,7 @@ void toAssistantDock::welcome()
 void toAssistantDock::setupCustom()
 {
     QDialog dialog(this);
+    dialog.setProperty("assistantGate", true);   // the user's to answer, never the agent's
     dialog.setWindowTitle(tr("Another agent"));
     QFormLayout *form = new QFormLayout(&dialog);
     QLabel *about = new QLabel(tr("An agent program TOra does not know. In its command line, {mcp_config} stands for a JSON file that names "
