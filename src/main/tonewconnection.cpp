@@ -210,8 +210,10 @@ toNewConnection::toNewConnection(QWidget* parent, toWFlags fl)
     // must make sure this gets called manually.
     changeProvider(Provider->currentIndex());
 
-    int r = connectionModel()->rowCount() - 1;
-    QModelIndex last = connectionModel()->index(r, 1);
+    // The view shows the proxy model: an index for it comes from the proxy,
+    // not from the model behind it.
+    int r = proxyModel()->rowCount() - 1;
+    QModelIndex last = proxyModel()->index(r, 1);
     Previous->setCurrentIndex(last);
     Previous->selectionModel()->clear();
     searchEdit->setFocus(Qt::OtherFocusReason);
