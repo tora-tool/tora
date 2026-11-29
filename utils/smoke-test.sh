@@ -1,6 +1,12 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 Mark Williams
+#
+# As a special exception, you have permission to link this program with the
+# Oracle Client libraries and distribute executables, as long as you follow
+# the requirements of the GNU GPL in regard to all of the software in the
+# executable aside from Oracle client libraries.
+
 # Runs TOra's smoke test off screen with a profile of its own, so that the
 # user's settings are not touched: it connects, opens every tool, runs and
 # explains a query, opens a table's data, and prints a line for each step.

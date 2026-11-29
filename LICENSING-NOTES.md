@@ -51,15 +51,19 @@ header is not changed here, since only the people who hold the copyright can
 change those terms. Files that were ported or copied from an upstream file
 count as upstream files even where their name or place is new:
 `src/sources.cmake`, `cmake/Info.plist.in`, `src/parsing/tsqllexermysql.cpp`,
-`src/parsing/tsqllexerpostgresql.cpp` and `src/parsing/tsqlparseoracle.cpp`.
+`src/parsing/tsqllexerpostgresql.cpp`, `src/parsing/tsqlparseoracle.cpp` and
+`src/parsing/toantlrlexer.h`. Where such a file also holds code written for
+4.x, a line `Copyright (C) 2026 Mark Williams` follows the upstream header.
 
 **Files written from scratch for 4.x** start with
 
     SPDX-License-Identifier: GPL-2.0-or-later
     Copyright (C) 2026 Mark Williams
 
-that is, GPL version 2 or, at the choice of whoever receives them, any later
-version. To list them:
+followed by upstream's exception for linking with the Oracle client
+libraries, in upstream's words. That is GPL version 2 or, at the choice of
+whoever receives them, any later version, with the same permission for the
+Oracle libraries that the upstream files give. To list them:
 
     git grep -l "SPDX-License-Identifier: GPL-2.0-or-later"
 
@@ -75,9 +79,16 @@ The "or later" on the new files changes nothing today. It means these files
 will not stand in the way if upstream moves to "GPL 2 or later" (open
 question 2 below), and that they can be reused in a GPL 3 program.
 
-Not decided: the new header does not repeat upstream's exception for linking
-with the Oracle client libraries, and `extlibs/trotl/src/trotl_factory.h`,
-written for this fork inside the BSD-licensed trotl, has no license header.
+`extlibs/trotl/src/trotl_factory.h` was written for this fork inside trotl
+and carries trotl's BSD license, so that the library stays under one license.
+
+How the two groups were told apart: every file added since the upstream
+commit `ba20ba52` was compared with the whole upstream tree at that commit,
+by git's copy detection with the common header removed and by counting the
+lines it shares with any upstream file. `toantlrlexer.h` holds the statement
+boundary code of upstream's lexers and went back to the upstream header. The
+other files share with upstream only what any code written against TOra's
+and Qt's classes shares: names of enumerators, declarations, short idioms.
 
 ## 1. QScintilla
 
