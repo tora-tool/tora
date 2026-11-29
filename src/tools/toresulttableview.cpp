@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toxlsxwriter.h"
 #include "core/toglobalevent.h"
 #include "core/toicons.h"
 #include "tools/toresulttableview.h"
@@ -1114,6 +1115,18 @@ bool toResultTableView::editSave(bool askfile)
         if (filename.isEmpty())
             return false;
 
+        // a workbook is not a text: it is written to its file as it is made
+        if (settings.type == toListViewFormatterIdentifier::XLSX_BOOK)
+        {
+            if (!filename.endsWith(".xlsx", Qt::CaseInsensitive))
+                filename += ".xlsx";
+            const QString problem = toXlsxWriter::write(filename, settings, model());
+            if (!problem.isEmpty())
+                Utils::toStatusMessage(problem);
+            else
+                Utils::toStatusMessage(tr("Exported to %1").arg(filename), false, false);
+            return problem.isEmpty();
+        }
         return Utils::toWriteFile(filename, exportAsText(settings));
     }
     TOCATCH;

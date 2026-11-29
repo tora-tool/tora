@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toxlsxwriter.h"
 #include "widgets/toresultlistformat.h"
 #include "core/utils.h"
 #include "core/tolistviewformatter.h"
@@ -53,9 +54,17 @@ toResultListFormat::toResultListFormat(QWidget *parent, DialogType type, const c
     formatCombo->addItem(tr("CSV"));
     formatCombo->addItem(tr("HTML"));
     formatCombo->addItem(tr("SQL"));
+    // the two that Excel opens, for a file only: the workbook where TOra can write it
+    if (type == TypeExport)
+    {
+        formatCombo->addItem(tr("XML spreadsheet (.xml)"));
+        if (toXlsxWriter::available())
+            formatCombo->addItem(tr("Excel workbook (.xlsx)"));
+    }
 
     int num = toConfigurationNewSingle::Instance().option(Global::DefaultListFormatInt).toInt();
-    formatCombo->setCurrentIndex(num);
+    // the format used last may be one this dialog does not offer
+    formatCombo->setCurrentIndex(num >= 0 && num < formatCombo->count() ? num : 0);
     formatChanged(num);
 
     bool useColumnHeaders = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ClipboardCHeadersBool).toBool();

@@ -44,6 +44,13 @@ find_package(QScintilla REQUIRED)
 # The terminal of the assistant dock. Where there is none (Windows) the dock
 # opens the agent in a terminal window of the system instead.
 find_package(qtermwidget6 QUIET)
+
+# Excel workbooks (.xlsx) for the export of result grids: optional. Without
+# the library the export offers its other formats.
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+  pkg_check_modules(XLSXWRITER IMPORTED_TARGET xlsxwriter)
+endif()
 # ANTLR 4: the tool generates the SQL lexers at build time, the runtime is linked in.
 # The tool is the antlr4 command of a distribution package (antlr with Homebrew) or, where there is
 # none, the jar from antlr.org run with Java. It has to be of the runtime's version.

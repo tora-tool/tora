@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "main/tosmoketest.h"
 #include "core/toconfiguration.h"
 #include "widgets/tosplash.h"
 #include "core/toconnectionprovider.h"
@@ -60,6 +61,7 @@
 #include <memory>
 #include <typeinfo>
 
+#include <QtCore/QTimer>
 #include <QtCore/QString>
 #include <QtCore/QTranslator>
 #include <QtCore/QLibrary>
@@ -347,7 +349,8 @@ int main(int argc, char **argv)
         // part is compared.
         const QString release = QString::fromLatin1(TORAVERSION).section('-', 0, 0);
         const bool checkActions = QCoreApplication::arguments().contains("--check-actions");
-        if (!checkActions && toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastVersion).toString().section('-', 0, 0) != release)
+        const bool smokeTest = QCoreApplication::arguments().contains("--smoke-test");
+        if (!checkActions && !smokeTest && toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastVersion).toString().section('-', 0, 0) != release)
         {
             QMessageBox notice(QMessageBox::NoIcon, QString::fromLatin1("TOra"),
                                QString::fromLatin1("<h3>TOra %1</h3><p>%2</p><p>%3</p><p>%4</p>")
@@ -377,6 +380,14 @@ int main(int argc, char **argv)
         qRegisterMetaType<toDictionary>("toDictionary");
 
         toMain *mainWindow = new toMain;
+
+        // "tora --smoke-test": the program goes through itself against a
+        // database, with the login from the environment (see tosmoketest.h)
+        if (smokeTest)
+        {
+            toSmokeTest *smoke = new toSmokeTest(mainWindow);
+            QTimer::singleShot(1500, smoke, &toSmokeTest::run);
+        }
 
         // "tora --check-actions": for the tests. Every action of the menus and
         // toolbars has to have a name of its own, by which the assistant

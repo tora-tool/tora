@@ -93,13 +93,16 @@ Fedora 46 (Qt 6.12, CMake 4.4).
 ```sh
 sudo dnf install git gcc-c++ cmake ninja-build \
     qt6-qtbase-devel qt6-qtsvg qt6-qttools-devel qscintilla-qt6-devel \
-    qtermwidget-devel \
+    qtermwidget-devel libxlsxwriter-devel \
     antlr4 antlr4-cpp-runtime-devel graphviz
 ```
 
 `graphviz` is needed at run time only, by the QueryModel panel.
 `qtermwidget-devel` is optional: without it the assistant dock has no
 terminal of its own.
+`libxlsxwriter-devel` is optional too: with it result grids export to Excel
+workbooks (.xlsx); without it to the other formats, among them an XML
+spreadsheet that Excel opens.
 
 ### 2. Oracle client
 

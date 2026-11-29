@@ -124,6 +124,12 @@ class toExportSettings
                 case 4:
                     extension = "*.sql";
                     break;
+                case 5:
+                    extension = "*.xml";
+                    break;
+                case 6:
+                    extension = "*.xlsx";
+                    break;
             };
         }
 

@@ -1008,27 +1008,27 @@ QList<toAssistantTool> makeTools()
 
     add("export_results",
         "Write the rows of the grid of results that shows in the tool in front to a file in the user's project folder, as TOra's own export does: "
-        "csv (comma separated, with the column names), or excel (an XML spreadsheet that Excel and LibreOffice open; not the zipped .xlsx form).",
-        inputSchema({ { "path!", "string", "The file, relative to the project folder, for example exports/accounts.csv. Folders are made as needed." },
-                      { "format", "string", "csv or excel. Taken from the ending of the path if left out: .csv, else .xml or .xls for excel." } }),
+        "csv (comma separated, with the column names), xlsx (an Excel workbook: headings bold, numbers as numbers), or excel (an XML "
+        "spreadsheet that Excel and LibreOffice open, for a TOra built without the workbook library).",
+        inputSchema({ { "path!", "string", "The file, relative to the project folder, for example exports/accounts.xlsx. Folders are made as needed." },
+                      { "format", "string", "csv, xlsx or excel. Taken from the ending of the path if left out: .csv, .xlsx, else .xml or .xls for excel." } }),
         true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         const QString path = text(input, "path");
         QString format = text(input, "format").toLower();
         if (format.isEmpty())
-            format = path.endsWith(".csv", Qt::CaseInsensitive) ? "csv"
+            format = path.endsWith(".csv", Qt::CaseInsensitive) ? "csv" : path.endsWith(".xlsx", Qt::CaseInsensitive) ? "xlsx"
                      : path.endsWith(".xml", Qt::CaseInsensitive) || path.endsWith(".xls", Qt::CaseInsensitive) ? "excel" : QString();
-        if (format == "xlsx")
-            format = "excel";
-        if (format != "csv" && format != "excel")
+        if (format != "csv" && format != "excel" && format != "xlsx")
         {
-            done(error("the format is csv or excel; name it, or end the path in .csv or .xml"));
+            done(error("the format is csv, xlsx or excel; name it, or end the path in .csv, .xlsx or .xml"));
             return;
         }
         QString saved;
         const QString problem = context.exportResults(format, path, saved);
-        done(problem.isEmpty() ? QJsonObject { { "saved_as", saved }, { "format", format == "csv" ? "CSV" : "XML spreadsheet" } } : error(problem));
+        done(problem.isEmpty() ? QJsonObject { { "saved_as", saved }, { "format", format == "csv" ? "CSV" : format == "xlsx" ? "Excel workbook" : "XML spreadsheet" } }
+             : error(problem));
     });
 
     add("screenshot",

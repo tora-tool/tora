@@ -292,6 +292,16 @@ target_link_libraries(assistantchatstoretest PRIVATE Qt6::Core)
 set_target_properties(assistantchatstoretest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME assistantchatstore COMMAND assistantchatstoretest)
 
+# The Excel workbook written for a grid of results, where the library for it is.
+if(XLSXWRITER_FOUND)
+  add_executable(xlsxtest xlsxtest.cpp ${PROJECT_SOURCE_DIR}/src/core/toxlsxwriter.cpp)
+  target_include_directories(xlsxtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+  target_compile_definitions(xlsxtest PRIVATE TORA_HAVE_XLSXWRITER)
+  target_link_libraries(xlsxtest PRIVATE Qt6::Core Qt6::Gui PkgConfig::XLSXWRITER)
+  set_target_properties(xlsxtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+  add_test(NAME xlsx COMMAND xlsxtest)
+endif()
+
 # How the assistant dock starts Claude Code: interactively, with TOra's
 # tools, without an API.
 add_executable(assistantlaunchtest assistantlaunchtest.cpp ${PROJECT_SOURCE_DIR}/src/assistant/toassistantlaunch.cpp)

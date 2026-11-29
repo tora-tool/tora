@@ -71,6 +71,7 @@ set(TORA_HEADERS
   core/tometadata.h
   core/tometadataindex.h
   core/toscriptsplit.h
+  core/toxlsxwriter.h
   core/tonamefilter.h
   core/tometadataindexer.h
   core/tometadataindexrows.h
@@ -133,6 +134,7 @@ set(TORA_HEADERS
   main/toconnectionimport.h
   main/tomain.h
   main/tomessage.h
+  main/tosmoketest.h
   main/tometadataindexdialog.h
   main/tonewconnection.h
   main/topreferences.h
@@ -303,6 +305,7 @@ set(TORA_SOURCES
   core/tometadata.cpp
   core/tometadataindex.cpp
   core/toscriptsplit.cpp
+  core/toxlsxwriter.cpp
   core/tonamefilter.cpp
   core/tometadataindexer.cpp
   core/tometadataindexrows.cpp
@@ -381,6 +384,7 @@ set(TORA_SOURCES
   main/toconnectionimport.cpp
   main/tomain.cpp
   main/tomessage.cpp
+  main/tosmoketest.cpp
   main/tometadataindexdialog.cpp
   main/tonewconnection.cpp
   main/topreferences.cpp

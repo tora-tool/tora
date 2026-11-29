@@ -872,7 +872,7 @@ int main(int argc, char **argv)
               && result.value("rows").toArray().at(1).toArray().at(1).toString().isEmpty(), "read_results: columns, rows up to the limit, null as no text");
         check(call("export_results", { { "path", "out/accounts.csv" } }, fake).value("format").toString() == "CSV" && fake.exported.last() == "csv:out/accounts.csv"
               && call("export_results", { { "path", "a.xml" } }, fake).value("format").toString() == "XML spreadsheet"
-              && call("export_results", { { "path", "a.dat" }, { "format", "xlsx" } }, fake).contains("saved_as") && fake.exported.last() == "excel:a.dat"
+              && call("export_results", { { "path", "a.dat" }, { "format", "xlsx" } }, fake).contains("saved_as") && fake.exported.last() == "xlsx:a.dat"
               && call("export_results", { { "path", "a.dat" } }, fake).contains("error"), "export_results: the format by name or by the ending of the path");
 
         // DDL of several objects

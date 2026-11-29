@@ -95,6 +95,11 @@ target_link_libraries(tora PRIVATE
   plsqlgrammar
   ${CMAKE_DL_LIBS})
 
+if(XLSXWRITER_FOUND)
+  target_link_libraries(tora PRIVATE PkgConfig::XLSXWRITER)
+  target_compile_definitions(tora PRIVATE TORA_HAVE_XLSXWRITER)
+endif()
+
 if(qtermwidget6_FOUND)
   target_link_libraries(tora PRIVATE qtermwidget6)
   target_compile_definitions(tora PRIVATE TORA_HAVE_QTERMWIDGET)

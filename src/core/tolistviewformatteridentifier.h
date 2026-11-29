@@ -36,5 +36,7 @@
 
 namespace toListViewFormatterIdentifier
 {
-    enum { TEXT, TAB_DELIMITED, CSV, HTML, SQL, XLSX};
+    // XLSX is the XML spreadsheet (a text); XLSX_BOOK the zipped workbook, which
+    // has no formatter: it is written to its file by toXlsxWriter
+    enum { TEXT, TAB_DELIMITED, CSV, HTML, SQL, XLSX, XLSX_BOOK };
 }

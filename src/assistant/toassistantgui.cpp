@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toxlsxwriter.h"
 #include "assistant/toassistantgui.h"
 
 #include "core/tolistviewformatter.h"
@@ -311,6 +312,13 @@ QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const Q
     QAbstractItemView *view = gridOf(tool);
     if (!view)
         return "no grid of results shows in the tool in front; run a query in the worksheet first";
+    // a real workbook where TOra was built to write one
+    if (format == "xlsx")
+    {
+        toExportSettings whole(toExportSettings::RowsAll, toExportSettings::ColumnsAll, int(toListViewFormatterIdentifier::XLSX_BOOK),
+                               false, true, QString(), QString());
+        return toXlsxWriter::write(file, whole, view->model());
+    }
     const bool csv = format == "csv";
     // TOra's own writers, as its Export does: for CSV with a comma and quotes, with the names of the columns
     toExportSettings settings(toExportSettings::RowsAll, toExportSettings::ColumnsAll,
