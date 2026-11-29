@@ -7,7 +7,7 @@ user needs and a general-purpose client such as DBeaver covers thinly or not
 at all (the first table), then parity with the commercial Oracle tools (the
 second).
 
-Status as of 2026-11-28, version 4.0.0-alpha.1.
+Status as of 2026-11-29, version 4.0.0-alpha.2.
 
 What the status words mean:
 

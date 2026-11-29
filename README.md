@@ -1,6 +1,6 @@
 # TOra, modernized
 
-> **Alpha (4.0.0-alpha.1):** works for daily SQL editing on Linux; some
+> **Alpha (4.0.0-alpha.2):** works for daily SQL editing on Linux; some
 > features are unfinished. Don't use it against production databases yet.
 
 TOra is a toolkit for Oracle developers and DBAs: a SQL worksheet, a schema
@@ -12,7 +12,7 @@ This repository is a fork of [tora-tool/tora](https://github.com/tora-tool/tora)
 Its aim is a native Linux Oracle client that builds on a current distribution
 with current tools and no compatibility layers.
 
-The version is 4.0.0-alpha.1: moving to Qt 6 with a new parser is a break
+The version is 4.0.0-alpha.2: moving to Qt 6 with a new parser is a break
 from the 3.x line, which stays the old one. It builds on Fedora 45 and
 Fedora 46 and runs against Oracle 26ai.
 It also builds on Windows. Only the Oracle provider has been run, and only on Linux.
