@@ -825,6 +825,19 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
             m_chat->restore(shownAgain);
         else if (resume && claude)
             m_chat->note(tr("Continuing the last conversation in this folder. The agent remembers it; what was said before is not shown again here."));
+        else
+        {
+            // a new conversation: TOra's greeting, for this connection
+            QString connection;
+            int type = toAssistantContext::Development;
+            if (!toConnectionRegistrySing::Instance().isEmpty())
+            {
+                toConnection &current = toConnectionRegistrySing::Instance().currentConnection();
+                connection = current.description(false);
+                type = toAssistantPermissions::of(current).type;
+            }
+            m_chat->welcome(connection, type);
+        }
         // code in the conversation, and what is typed, in the font of the editor
         m_chat->setCodeFont(Utils::toStringToFont(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::ConfCodeFont).toString()));
         m_tabs->addTab(m_chat, tr("Chat"));

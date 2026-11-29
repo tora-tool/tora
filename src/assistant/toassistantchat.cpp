@@ -16,6 +16,7 @@
 #include <memory>
 #include <QtCore/QProcess>
 #include <QtCore/QTimer>
+#include <QtGui/QDesktopServices>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QTextDocument>
 #include <QtCore/QSettings>
@@ -50,7 +51,16 @@ namespace
                 QVBoxLayout *layout = new QVBoxLayout(this);
                 layout->setContentsMargins(0, 0, 0, 0);
                 layout->addWidget(m_browser);
-                m_browser->setOpenExternalLinks(true);
+                // Links of the web open in the browser; "tora-ask:" ones are
+                // examples of the greeting, to be put into the field
+                m_browser->setOpenLinks(false);
+                connect(m_browser, &QTextBrowser::anchorClicked, this, [this](const QUrl &url)
+                {
+                    if (url.scheme() == QLatin1String("tora-ask"))
+                        emit suggestionChosen(url.path());
+                    else
+                        QDesktopServices::openUrl(url);
+                });
                 // no box around it: the conversation is the window
                 m_browser->setFrameShape(QFrame::NoFrame);
                 m_browser->document()->setDocumentMargin(14);
@@ -153,6 +163,11 @@ namespace
                 m_codeFont = font;
                 changed();
             }
+            void setWelcome(const QString &html) override
+            {
+                m_welcome = html;
+                changed();
+            }
             void endAnswer() override
             {
                 if (!m_entries.isEmpty() && m_entries.last().kind == Answer)
@@ -188,6 +203,8 @@ namespace
                         entry.status.clear();
                     m_entries << entry;
                 }
+                if (!m_entries.isEmpty())
+                    m_welcome.clear(); // a conversation shown again needs no greeting
                 m_follow = true;
                 changed();
             }
@@ -255,7 +272,7 @@ namespace
                             " a { color: %4; text-decoration: none; }")
                     .arg(band, family, code, colors.color(QPalette::Link).name())
                     .arg(QString::number(size * 1.35, 'f', 1), QString::number(size * 1.2, 'f', 1), QString::number(size * 1.08, 'f', 1)));
-                QString html;
+                QString html = m_welcome;
                 for (const Entry &entry : std::as_const(m_entries))
                 {
                     switch (entry.kind)
@@ -301,6 +318,7 @@ namespace
             bool m_follow = true, m_rendering = false;
             QFont m_codeFont;
             QList<Entry> m_entries;
+            QString m_welcome;
             QTimer m_timer;
     };
 }
@@ -320,6 +338,15 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
     , m_acp(conversation)
 {
     m_acp->setParent(this);
+    // An example of the greeting goes into the field, in place of the one put
+    // there before; what the user typed stays
+    connect(m_view, &toAssistantChatView::suggestionChosen, this, [this](const QString &text)
+    {
+        if (!m_suggested.isEmpty() && m_input->toPlainText() == m_suggested)
+            m_input->clear();
+        compose(text);
+        m_suggested = m_input->toPlainText();
+    });
     QVBoxLayout *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_view, 1);
@@ -579,6 +606,43 @@ QString toAssistantChat::keepNow()
 {
     store();
     return m_kept.file;
+}
+
+void toAssistantChat::welcome(const QString &connection, int type)
+{
+    // The examples: what to ask first, then the work the assistant is made
+    // for; on production, where TOra shows every change, ones that change
+    // nothing
+    QStringList examples { tr("What can you do in TOra?"),
+                           tr("Which tables in my schema have no primary key?"),
+                           tr("Explain the plan of the statement in my editor and suggest improvements.") };
+    if (type == 2)
+        examples << tr("Which sessions are blocking others right now, and on what?")
+                 << tr("List the invalid objects in my schema and say why each is invalid.");
+    else
+        examples << tr("List the invalid objects in my schema, then fix and recompile them.")
+                 << tr("Write a package with insert, update and delete procedures for the table I name, compile it and fix any errors.");
+
+    const QString rules = type == 0 ? tr("This is a development connection: changes run without TOra asking first.")
+                          : type == 1 ? tr("This is a test connection: TOra asks you once for each object before it is compiled.")
+                          : tr("This is a production connection: TOra shows you every change before it runs.");
+    QString html = QString("<p><b>%1</b></p>").arg(tr("%1 in TOra").arg(m_agentName).toHtmlEscaped());
+    if (connection.isEmpty())
+        html += QString("<p>%1</p>").arg(tr("No connection is open. Open one, and %1 can look at your schema, run queries and work on your code.")
+                                         .arg(m_agentName).toHtmlEscaped());
+    else
+        html += QString("<p>%1</p><p>%2</p>")
+                .arg(tr("%1 works on %2 with TOra's tools. It can look up tables, columns and code in your schema, "
+                        "run queries that change nothing, read execution plans, and write PL/SQL into the editor, "
+                        "compile it, read the errors and fix them until it compiles.")
+                     .arg(m_agentName, connection).toHtmlEscaped(),
+                     (rules + ' ' + tr("Nothing is ever committed for you: you commit or roll back.")).toHtmlEscaped());
+    html += QString("<p>%1</p><ul>").arg(tr("For example (click one to put it in the box below):").toHtmlEscaped());
+    for (const QString &example : std::as_const(examples))
+        html += QString("<li><a href=\"tora-ask:%1\">%2</a></li>")
+                .arg(QString::fromLatin1(QUrl::toPercentEncoding(example)), example.toHtmlEscaped());
+    html += QStringLiteral("</ul>");
+    m_view->setWelcome(html);
 }
 
 void toAssistantChat::compose(const QString &text)

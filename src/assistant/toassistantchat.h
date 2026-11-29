@@ -50,6 +50,14 @@ class toAssistantChatView : public QWidget
         virtual void setEntries(const QJsonArray &entries) = 0;
         /** The font code is shown in: the editor's */
         virtual void setCodeFont(const QFont &font) = 0;
+        /** TOra's own greeting at the top of a new conversation, in HTML. It is
+         *  not part of the conversation: not kept, not sent; a conversation
+         *  shown again has none. Links "tora-ask:<text>" are examples to ask. */
+        virtual void setWelcome(const QString &html) = 0;
+
+    signals:
+        /** An example of the greeting was clicked: its text, for the field to send from */
+        void suggestionChosen(const QString &text);
 
     protected:
         explicit toAssistantChatView(QWidget *parent) : QWidget(parent) {}
@@ -88,6 +96,11 @@ class toAssistantChat : public QWidget
         QString keepNow();
         /** Put a text into the field for the user to send or change: from "Send to the assistant" */
         void compose(const QString &text);
+        /** Greet the user at the top of a new conversation: what the agent can do in
+         *  TOra on this connection, under which rules, with examples to click.
+         *  @param connection as the user knows it, empty when none is open
+         *  @param type toAssistantContext::ConnectionType: development, test, production */
+        void welcome(const QString &connection, int type);
 
         /** Start the agent and open a session with these MCP servers */
         void start(const toAssistantLaunch &launch, const QJsonArray &mcpServers);
@@ -125,6 +138,7 @@ class toAssistantChat : public QWidget
         QToolButton *m_mode;
         void showMode();
         void nextMode();
+        QString m_suggested;  // the example last put into the field, which the next one replaces
         QByteArray m_pending; // of the agent's output, up to the last whole line
         QString m_errors;     // what it wrote to standard error, for when it ends early
 };
