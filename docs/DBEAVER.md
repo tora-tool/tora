@@ -32,6 +32,21 @@ Written 2026-11-29. Status words as in `PARITY.md`.
 | Java in the database | Java classes in the tree | None | small; few users |
 | Running a script in SQL*Plus | Hands a script to the client's `sqlplus` | Runs scripts itself by SQL*Plus's rules; no hand-over | small; useful for scripts with SQL*Plus commands TOra does not know |
 
+## AI
+
+Read from `plugins/org.jkiss.dbeaver.model.ai` (Community). DBeaver calls a
+model service itself: OpenAI with a base URL of choice (so any
+OpenAI-compatible server, such as llama.cpp's `llama-server`, vLLM or LM
+Studio), Ollama, and a ChatGPT account (subscription) through the sign-in
+Codex uses. Claude is reachable only with an API key; a Claude subscription
+cannot be used. It is a chat about the schema; the model does not compile,
+run or fix code by itself.
+
+TOra runs the user's own agent program (Claude Code, Codex, Copilot CLI and
+others) under the user's own login, and gives it TOra's tools, including the
+write-compile-fix loop. A local model can be reached through an agent that
+supports one; TOra has no direct model connection, by design (no API keys).
+
 ## Even
 
 | Area | Note |
