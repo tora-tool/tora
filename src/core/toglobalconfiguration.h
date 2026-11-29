@@ -88,6 +88,8 @@ namespace ToConfiguration
                 , RamThresholdInt
                 , OutputPollingInterval // toOutput refres combo
                 , ToolbarIconSizeInt    // icons of toolbars and dock tabs: Small (16), Medium (24), Large (32)
+                , IconSetInt            // Classic (0), Modern (1); read when the program starts
+                , ToolbarTextInt        // toolbar buttons: icons only (0), text beside the icon (1), text under the icon (2)
             };
             virtual QVariant defaultValue(int) const;
 

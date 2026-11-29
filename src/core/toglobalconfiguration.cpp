@@ -191,6 +191,10 @@ QVariant ToConfiguration::Global::defaultValue(int option) const
             return QVariant(QString("10 seconds"));
         case ToolbarIconSizeInt:
             return QVariant((int)1);  // Medium (24)
+        case IconSetInt:
+            return QVariant((int)1);  // Modern
+        case ToolbarTextInt:
+            return QVariant((int)0);  // icons only
         default:
             Q_ASSERT_X( false, qPrintable(__QHERE__), qPrintable(QString("Context Global un-registered enum value: %1").arg(option)));
             return QVariant();

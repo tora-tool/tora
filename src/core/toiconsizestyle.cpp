@@ -43,6 +43,7 @@
 #include <QProxyStyle>
 #include <QStyleFactory>
 #include <QTabBar>
+#include <QToolBar>
 
 namespace
 {
@@ -53,7 +54,20 @@ namespace
                 : QProxyStyle(key)
                 , m_extent(toIconSizeStyle::toolbarIconExtent())
             {
+                static const Qt::ToolButtonStyle styles[] = { Qt::ToolButtonIconOnly, Qt::ToolButtonTextBesideIcon, Qt::ToolButtonTextUnderIcon };
+                m_buttons = styles[qBound(0, toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ToolbarTextInt).toInt(), 2)];
             }
+
+            // Every toolbar, whoever made it, shows its buttons as the
+            // preference says; a new style object polishes them all again.
+            void polish(QWidget *widget) override
+            {
+                QProxyStyle::polish(widget);
+                if (QToolBar *toolbar = qobject_cast<QToolBar*>(widget))
+                    if (toolbar->toolButtonStyle() != m_buttons)
+                        toolbar->setToolButtonStyle(m_buttons);
+            }
+            using QProxyStyle::polish;
 
             int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override
             {
@@ -70,6 +84,7 @@ namespace
 
         private:
             const int m_extent;
+            Qt::ToolButtonStyle m_buttons;
     };
 }
 

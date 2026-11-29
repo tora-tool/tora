@@ -34,6 +34,8 @@
 
 
 #include "core/toicons.h"
+#include "core/toconfiguration.h"
+#include "core/toglobalconfiguration.h"
 
 #include <QtCore/QBuffer>
 #include <QtCore/QFile>
@@ -47,14 +49,25 @@
 
 namespace
 {
+    /** Whether the modern icons are used. Read once: icons are shared and
+     *  kept, so a change of the preference shows at the next start. */
+    bool modernSet()
+    {
+        static const bool modern = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::IconSetInt).toInt() == 1;
+        return modern;
+    }
+
     /** Draws an SVG icon at any size, in the colors of the current palette.
      *
      *  The SVG is rendered through Qt's image format plugin for SVG, which
      *  belongs to the Qt SVG module but needs nothing of it at build time.
      *
-     *  An icon that also has a bitmap of 16 pixels, the original drawing of
-     *  a classic icon, is drawn with that bitmap at 16 pixels and with the
-     *  SVG at every other size.
+     *  There are two sets with the same names: the classic one under
+     *  ":/icons" and the modern one under ":/icons-modern".
+     *
+     *  At 16 pixels an icon has a drawing of its own where there is one: for
+     *  a classic icon the original bitmap, for a modern one a second SVG on
+     *  a 16 pixel grid. Every other size is drawn from the main SVG.
      */
     class toIconEngine : public QIconEngine
     {
@@ -62,6 +75,20 @@ namespace
             explicit toIconEngine(const QString &name)
                 : m_name(name)
             {
+                if (modernSet())
+                {
+                    QFile file(QString::fromLatin1(":/icons-modern/%1.svg").arg(name));
+                    if (file.open(QIODevice::ReadOnly))
+                    {
+                        m_svg = file.readAll();
+                        QFile small(QString::fromLatin1(":/icons-modern/16/%1.svg").arg(name));
+                        if (small.open(QIODevice::ReadOnly))
+                            m_smallSvg = small.readAll();
+                        return;
+                    }
+                    // an icon the modern set does not have is the classic one
+                }
+
                 QFile file(QString::fromLatin1(":/icons/%1.svg").arg(name));
                 if (file.open(QIODevice::ReadOnly))
                     m_svg = file.readAll();
@@ -120,7 +147,7 @@ namespace
                     image = m_bitmap;
                 else
                 {
-                    QByteArray svg = m_svg;
+                    QByteArray svg = extent == BitmapExtent && !m_smallSvg.isEmpty() ? m_smallSvg : m_svg;
                     svg.replace("currentColor", color.name().toLatin1());
                     QBuffer buffer(&svg);
                     buffer.open(QIODevice::ReadOnly);
@@ -182,6 +209,7 @@ namespace
 
             QString m_name;
             QByteArray m_svg;
+            QByteArray m_smallSvg;  // the drawing for 16 pixels, empty if there is none
             QImage m_bitmap;  // null if the icon has no bitmap
     };
 }
