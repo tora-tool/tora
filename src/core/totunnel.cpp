@@ -39,8 +39,7 @@
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtNetwork/QHostAddress>
-#include <QtNetwork/QNetworkProxy>
-#include <QtNetwork/QTcpSocket>
+#include <QtNetwork/QTcpServer>
 
 toTunnel::Settings toTunnel::parse(const QString &text)
 {
@@ -131,7 +130,7 @@ void toTunnelProcess::startIfBundled()
     // Something listens on the port already: the tunnel of another TOra that
     // is running (or of one that ended without stopping its own). That one
     // is used; a second could not listen there.
-    if (listening())
+    if (portTaken(m_settings.port))
     {
         m_shared = true;
         return;
@@ -158,17 +157,33 @@ void toTunnelProcess::startIfBundled()
     m_process->start();
 }
 
+namespace
+{
+    // Whether something has the port: asked by trying to take it. (Asking by
+    // connecting was answered with yes for every port on a Mac, by whatever
+    // stands between a program and the network there.)
+    bool portTaken(int port)
+    {
+        QTcpServer taker;
+        if (taker.listen(QHostAddress::LocalHost, quint16(port)))
+        {
+            taker.close();
+            return false;
+        }
+        return true;
+    }
+}
+
+// Our own cloudflared says when it listens; the port is not touched while
+// it starts, so as not to be in its way. A tunnel that was there before us
+// was seen to have the port.
 bool toTunnelProcess::listening() const
 {
     if (!m_settings.valid())
         return false;
-    QTcpSocket probe;
-    // this machine itself: never by way of a proxy the system has set, which answers for any port
-    probe.setProxy(QNetworkProxy::NoProxy);
-    probe.connectToHost(QHostAddress::LocalHost, quint16(m_settings.port));
-    const bool answers = probe.waitForConnected(400);
-    probe.abort();
-    return answers;
+    if (m_shared)
+        return true;
+    return m_process && m_process->state() != QProcess::NotRunning && m_output.contains("listener", Qt::CaseInsensitive);
 }
 
 void toTunnelProcess::stop()
