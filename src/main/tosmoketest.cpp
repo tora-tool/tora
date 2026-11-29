@@ -41,6 +41,7 @@
 #include "core/toquery.h"
 #include "core/toconnectionsubloan.h"
 #include "core/toconnection.h"
+#include "core/totunnel.h"
 #include "core/toconnectionoptions.h"
 #include "core/toconnectionregistry.h"
 #include "core/tooracleconst.h"
@@ -204,6 +205,14 @@ void toSmokeTest::run()
     connect(watcher, &QTimer::timeout, this, &toSmokeTest::watch);
     watcher->start(300);
     m_doing = "connect";
+
+    // a build that carries a tunnel has started it a moment ago: it needs that moment to listen
+    if (toTunnelProcess::instance().bundled())
+    {
+        wait(5000);
+        step("the bundled tunnel", !toTunnelProcess::instance().description().contains("not running") && !toTunnelProcess::instance().description().contains("could not"),
+             toTunnelProcess::instance().description());
+    }
 
     // ---- connect, as the New Connection dialog does for the Instant Client
     try
