@@ -175,4 +175,6 @@ Loki, dtl, Boost, the ANTLR 3 runtime and the ANTLR 3 grammars are no longer use
 ## Open questions
 
 1. libermodel: may Gael de Chalendar's KGraphViewer code be used under "GPL
-   version 2 or later", or should it be replaced (see "libermodel")?
+   version 2 or later" (see "libermodel")? Mark Williams asked by email on
+   2026-11-29. If no answer comes, he accepts the remaining risk: the code is
+   about 20 years old and its use in TOra goes back many years.
