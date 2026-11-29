@@ -86,8 +86,11 @@ QString ToConfiguration::Oracle::planTable(QString const& schema)
     bool sharedPlan = toConfigurationNewSingle::Instance().option(SharedPlanBool).toBool();
     QString planTable = toConfigurationNewSingle::Instance().option(PlanTable).toString();
 
-    if (sharedPlan || planTable.contains('.') || schema.isNull())
-        return planTable;
-
-    return schema + '.' + planTable;
+    // The name as it is set, for the database to resolve: the user's own
+    // table of that name if there is one, else the public synonym PLAN_TABLE
+    // every database has since 10g (a global temporary table). Putting the
+    // user's name before it asked for a table most users do not have.
+    Q_UNUSED(sharedPlan);
+    Q_UNUSED(schema);
+    return planTable;
 }

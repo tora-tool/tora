@@ -970,6 +970,19 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
         done(result);
         return;
     }
+    // A dialog that waits for the user stands before everything else in
+    // TOra: an action triggered now would not be carried out, or not where
+    // it is meant. Say so instead of "done".
+    if (QWidget *dialog = QApplication::activeModalWidget())
+    {
+        QString says = dialog->windowTitle();
+        if (const QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
+            says = (says.isEmpty() ? QString() : says + ": ") + box->text().simplified();
+        result.message = QString("not done: a dialog of TOra is open and waits for the user (\"%1\"). Nothing can be done in TOra until "
+                                 "they have answered it; you cannot fill it in or close it. Tell them, and try again afterwards.").arg(says.left(300));
+        done(result);
+        return;
+    }
     // The ceiling of the connection's type: an action can change the database -
     // executing what is in the editor is one - so on production the user is asked.
     if (toAssistantPermissions::of(m_connection).production())
@@ -1011,7 +1024,12 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
         Triggered triggered;
         triggered.done = true;
         if (QWidget *dialog = QApplication::activeModalWidget())
+        {
             triggered.dialog = dialog->windowTitle().isEmpty() ? QString("a dialog") : dialog->windowTitle();
+            // what a message says is what went wrong, as a rule
+            if (const QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
+                triggered.dialog += ": " + box->text().simplified().left(300);
+        }
         done(triggered);
     });
 }

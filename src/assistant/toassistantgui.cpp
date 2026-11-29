@@ -60,7 +60,8 @@ namespace
     QString plain(const QString &text)
     {
         QString result = text;
-        result.remove(QRegularExpression("\\(&\\w\\)")).remove('&').remove("...");
+        // "&&" is an ampersand that shows, "&x" a key
+        result.remove(QRegularExpression("\\(&\\w\\)")).replace("&&", QString(QChar(1))).remove('&').replace(QChar(1), '&').remove("...");
         return result.simplified();
     }
 
@@ -178,7 +179,19 @@ QList<toAssistantGui::Found> toAssistantGui::actions(QMainWindow *window, QWidge
         const QString title = plain(tool->metaObject()->className()).remove(QRegularExpression("^to"));
         const QString name = plain(tool->windowTitle()).isEmpty() ? title : plain(tool->windowTitle());
         for (QAction *action : tool->findChildren<QAction*>())
-            walk.add(action, "tool." + slug(title), QString("Tool in front (%1)").arg(name));
+        {
+            // An action belongs to the widget it was made for: the menu of a
+            // grid to that grid. A tool has many grids, one for each of its
+            // tabs; only what shows is listed, and a grid's menu says so.
+            const QWidget *owner = nullptr;
+            for (QObject *parent = action->parent(); parent && !owner; parent = parent->parent())
+                owner = qobject_cast<QWidget*>(parent);
+            if (owner && owner != tool && !owner->isVisible())
+                continue;
+            const bool grid = owner && qobject_cast<const QAbstractItemView*>(owner);
+            walk.add(action, "tool." + slug(title), grid ? QString("Tool in front (%1), menu of the grid that shows").arg(name)
+                                                         : QString("Tool in front (%1)").arg(name));
+        }
     }
     return walk.found;
 }

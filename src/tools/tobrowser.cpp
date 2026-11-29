@@ -1531,7 +1531,7 @@ void toBrowser::changeConnection(void)
         for (const auto values = m_browsersMap.values(); toBrowserBaseWidget *w : values)
         w->changeConnection();
 
-        toToolWidget::setCaption(QString());
+        toToolWidget::setCaption(tr("Schema Browser"));
 
         m_mainTab->setCurrentIndex(0);
 
@@ -1592,7 +1592,8 @@ void toBrowser::changeItem()
 
             m_browsersMap[ix]->changeParams(schema(), currentItemText(), browser->objectType());
         }
-        toToolWidget::setCaption(currentItemText());
+        // as the SQL Editor names itself and its file
+        toToolWidget::setCaption(currentItemText().isEmpty() ? tr("Schema Browser") : tr("Schema Browser - %1").arg(currentItemText()));
     }
     else
     {

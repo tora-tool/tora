@@ -782,7 +782,7 @@ void toListView::displayMenu(const QPoint &pos)
         if (selectionMode() == Multi || selectionMode() == Extended)
         {
             Menu->addSeparator();
-            selectAllAct = Menu->addAction(tr("Select all"));
+            selectAllAct = Menu->addAction(tr("Select All"));
         }
 
         Menu->addSeparator();

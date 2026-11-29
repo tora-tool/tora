@@ -71,6 +71,9 @@ toOutputWidget::toOutputWidget(QWidget *parent)
                              tr("Poll for output now"),
                              this);
     refreshAct->setShortcut(QKeySequence::Refresh);
+    // F5 here only: this is a pane of a tool, and the tool has an F5 of its own
+    refreshAct->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    addAction(refreshAct);
     connect(refreshAct, &QAction::triggered, this, &toOutputWidget::refresh);
     Toolbar->addAction(refreshAct);
 

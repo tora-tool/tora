@@ -1833,7 +1833,8 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
         { "\\bcommit\\b", "committing is the user's to do, with TOra's Commit button" },
         { "\\brollback\\b|\\broll back\\b", "rolling back is the user's to do, with TOra's Rollback button" },
         { "\\bquit\\b|\\bexit\\b", "closing TOra is the user's to do" },
-        { "\\bdisconnect\\b|close[_ ]connection|\\bnew[_ ]connection\\b|change[_ ]connection|\\bconnection[_ ]settings\\b",
+        { "\\bdisconnect\\b|close[_ ]connection|\\bnew[_ ]connection\\b|change[_ ]connection|\\bconnection[_ ]settings\\b"
+          "|end[_ ]all[_ ]connections|database[_ ]session",
           "opening, closing and changing connections is the user's to do" },
         { "\\bdrop\\b|\\btruncate\\b|\\bpurge\\b|\\bdelete (user|role|table|tablespace|object|index|schema)|\\bremove (user|role|tablespace)",
           "an action that drops or empties objects is not triggered for you; if the user wants it, write the statement and use execute_statement, where they decide" },
@@ -1849,13 +1850,20 @@ bool toAssistantTools::actionExecutes(const toAssistantContext::GuiAction &actio
 {
     // by what it says and is called, as actionRefused goes. "Explain plan"
     // alone runs nothing; a plan that executes the statement says so.
-    static const QRegularExpression runs("\\bexecut|\\brun\\b|\\bre-?run|\\brefresh\\b|\\bcompile|\\bstep\\b|actual[_ ]plan|\\bgather\\b");
-    static const QRegularExpression editor("sql[_ ]editor|worksheet|pl/?sql|\\beditor\\b|\\bscript\\b");
+    // The same answer wherever the action is listed: by what it says, not by
+    // the path it is found under.
     const QString what = (action.text + " | " + action.tooltip + " | " + action.id).toLower();
-    if (!runs.match(what).hasMatch())
+    // what speaks of executing without doing it: the log of what was
+    // executed, the switch that gathers statistics while executing
+    static const QRegularExpression about("\\blog\\b|\\bstatistics?\\b|\\bhistory\\b");
+    if (about.match(what).hasMatch())
         return false;
-    // of a tool with an editor, or a thing of the main window that says it runs the editor's text
-    return editor.match((action.path + " | " + what).toLower()).hasMatch() || what.contains("statement") || what.contains("execut");
+    static const QRegularExpression runs("\\b(re-?)?execut(e|es|ing)\\b|\\bexecute_|\\brun\\b|\\bre-?run\\b|\\bcompile|\\bstep\\b|actual[_ ]plan");
+    if (runs.match(what).hasMatch())
+        return true;
+    // refreshing a result of the worksheet executes its statement again; refreshing a list of the dictionary does not
+    static const QRegularExpression editor("sql[_ ]editor|worksheet");
+    return what.contains("refresh") && editor.match((action.path + " | " + what).toLower()).hasMatch();
 }
 
 QString toAssistantTools::executionRefused(const QString &editorText, QStringList &statements)

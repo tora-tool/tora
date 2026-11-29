@@ -91,7 +91,7 @@ toFileMenu::toFileMenu()
     saveAct->setShortcut(QKeySequence::Save);
 
     saveAsAct = new QAction(tr("Save &As..."), this);
-    saveAsAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_W);
+    saveAsAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_S);
 
 #ifdef TORA3_SESSION
     openSessionAct = new QAction(toIcons::icon("fileopen"), tr("Open Session..."), this);

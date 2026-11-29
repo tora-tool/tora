@@ -747,6 +747,17 @@ int main(int argc, char **argv)
               && !actionExecutes(action("tool.sql_editor.describe", "Tool in front (SQL Editor)", "Describe under cursor"))
               && !actionExecutes(action("tools.schema_browser", "Tools", "Schema Browser")) && !actionExecutes(action("edit.search_replace", "Edit", "Search Replace")),
               "which actions execute the editor's text");
+        check(!actionExecutes(action("tool.sql_editor.clear_execution_log", "Tool in front (SQL Editor)", "Clear execution log"))
+              && !actionExecutes(action("tool.sql_editor.gather", "Tool in front (SQL Editor)", "Gather session statistic of execution"))
+              && !actionExecutes(action("tool.browser.refresh", "Tool in front (Schema Browser)", "Refresh"))
+              && actionExecutes(action("toolbar.run_current_saved_sql", "Toolbar", "Run current saved SQL"))
+              && actionExecutes(action("tool.sql_editor.run_current_saved_sql", "Tool in front (SQL Editor)", "Run current saved SQL"))
+              && actionExecutes(action("tool.sql_editor.reexecute", "Tool in front (SQL Editor)", "Re-execute Last Statement")),
+              "not what only speaks of executing, and the same wherever the action is listed");
+        check(!actionRefused(action("session.end_all_connections", "Session", "End All Connections")).isEmpty()
+              && !actionRefused(action("x", "Session > Database sessions of this connection > Session 2786", "Close this database session")).isEmpty()
+              && !actionRefused(action("x", "Session > Database sessions of this connection > Session 2786", "Cancel the statement of this database session")).isEmpty(),
+              "ending connections and database sessions is refused too");
         fake.gui << action("tool.sql_editor.execute_current_statement", "Tool in front (SQL Editor)", "Execute current statement");
         check(call("list_actions", { { "words", "execute current" } }, fake).value("actions").toArray().at(0).toObject().value("destructive").toBool()
               && !call("list_actions", { { "words", "explain plan" } }, fake).value("actions").toArray().at(0).toObject().contains("destructive"),

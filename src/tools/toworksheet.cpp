@@ -275,7 +275,7 @@ void toWorksheet::createActions()
     connect(executeAllAct, &QAction::triggered, this, &toWorksheet::slotExecuteAll);
 
     refreshAct = new QAction(toIcons::icon("refresh"),
-                             tr("Reexecute Last Statement"),
+                             tr("Re-execute Last Statement"),
                              this);
     if (toadKeys)
         refreshAct->setShortcut(Qt::SHIFT | Qt::Key_F5);

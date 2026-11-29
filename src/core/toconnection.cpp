@@ -281,6 +281,19 @@ bool toConnection::closeWidgets(void)
     return true;
 }
 
+namespace
+{
+    // The session and the start of its last statement, on one line
+    QString sessionLabel(toConnectionSub *conn)
+    {
+        const QString sql = conn->lastSql().simplified();
+        QString label = QCoreApplication::translate("toConnection", "Session %1").arg(conn->sessionId().value(0));
+        if (!sql.isEmpty())
+            label += ": " + (sql.size() > 48 ? sql.left(48) + QString::fromUtf8("\xe2\x80\xa6") : sql);
+        return label.replace('&', "&&");   // an ampersand in a statement is not a key
+    }
+}
+
 void toConnection::connectionsMenu(QMenu *menu)
 {
     menu->clear();
@@ -296,8 +309,8 @@ void toConnection::connectionsMenu(QMenu *menu)
     active->setDisabled(true);
     for (const auto lentConnections = LentConnections; toConnectionSub*conn : lentConnections)
     {
-        QMenu *sess = menu->addMenu(conn->sessionId().first()+" "+conn->lastSql());
-        QAction *cancel = new QAction("Cancel", this);
+        QMenu *sess = menu->addMenu(sessionLabel(conn));
+        QAction *cancel = new QAction(tr("Cancel the statement of this database session"), this);
         cancel->setData(VPtr<toConnectionSub>::asQVariant(conn));
         sess->addAction(cancel);
         ConnectionActions.insert(cancel);
@@ -308,8 +321,8 @@ void toConnection::connectionsMenu(QMenu *menu)
     inactive->setDisabled(true);
     for (const auto connectionsCopy = Connections; toConnectionSub*conn : connectionsCopy)
     {
-        QMenu *sess = menu->addMenu(conn->sessionId().first()+" "+conn->lastSql());
-        QAction *close = new QAction("Close", this);
+        QMenu *sess = menu->addMenu(sessionLabel(conn));
+        QAction *close = new QAction(tr("Close this database session"), this);
         close->setData(VPtr<toConnectionSub>::asQVariant(conn));
         sess->addAction(close);
         ConnectionActions.insert(close);
