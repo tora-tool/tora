@@ -279,6 +279,8 @@ void toSecurityTreeModel::setupModelData(const QString & user)
             ; i++)
     {
         type = toCache::cacheEntryTypeToString((*i)->type);
+        if (type.isEmpty())
+            continue;   // a mark of the cache, not an object
         owner = (*i)->name.first;
         name = (*i)->name.second;
 

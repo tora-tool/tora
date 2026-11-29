@@ -862,11 +862,33 @@ void toCache::clearCache()
             return "TRIGGER";
         case DATABASE:
             return "DATABASE";
-        default:
-            //return NULL;
-            throw QString("toCacheNew: Unknown object type %1").arg(
-                (quint32) objType);
+        case USER:
+            return "USER";
+        case ROLE:
+            return "ROLE";
+        case PROFILE:
+            return "PROFILE";
+        case DATABASE_LINK:
+            return "DATABASE LINK";
+        case TYPE:
+            return "TYPE";
+        case DIRECTORY:
+            return "DIRECTORY";
+        case MATERIALIZED_VIEW:
+            return "MATERIALIZED VIEW";
+        case OTHER:
+            return "OTHER";
+        // Not kinds of objects: the cache's own marks ("this schema was
+        // read") and what is only asked with. They have no name; a caller
+        // that goes through every entry gets an empty one and leaves them
+        // out. This threw, and a tool that listed the cache (the Security
+        // Manager) broke off half built.
+        case NO_TYPE:
+        case ANY:
+        case TORA_SCHEMA_LIST:
+            return QString();
     }
+    return QString();
 }
 
 bool toCache::cacheRefreshRunning() const

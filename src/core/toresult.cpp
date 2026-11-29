@@ -55,7 +55,15 @@ void toResultObject::setup(void)
         Utils::toStatusMessage(tr("Internal error, toResult is not a descendant of toResult"));
         return ;
     }
-    QObject::connect(toToolWidget::currentTool(obj), qOverload<>(&toToolWidget::connectionChange), this, &toResultObject::slotConnectionChanged);
+    // A result that is not inside a tool - in a dialog, or left over from a
+    // tool that could not be built - has no tool whose connection may
+    // change. Looking for one threw, and from here, the event loop, that
+    // ended TOra ("Couldn't find parent tool").
+    toToolWidget *tool = nullptr;
+    for (QObject *above = obj; above && !tool; above = above->parent())
+        tool = dynamic_cast<toToolWidget *>(above);
+    if (tool)
+        QObject::connect(tool, qOverload<>(&toToolWidget::connectionChange), this, &toResultObject::slotConnectionChanged);
     try
     {
         if (Result->Handled)

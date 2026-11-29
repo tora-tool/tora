@@ -171,7 +171,6 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     connect(refreshAct, &QAction::triggered, this, &toResultTableData::refreshWarn);
 
     sumAct = toolbar->addAction(QString::fromUtf8("\xce\xa3"));
-    sumAct->setIconText(tr("Sum"));
     sumAct->setToolTip(tr("Calculate the selected cells: count, sum, average, smallest, largest"));
     connect(sumAct, &QAction::triggered, Edit, &toResultTableView::calculateSelected);
 
