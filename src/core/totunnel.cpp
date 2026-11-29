@@ -39,6 +39,7 @@
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtNetwork/QHostAddress>
+#include <QtNetwork/QNetworkProxy>
 #include <QtNetwork/QTcpSocket>
 
 toTunnel::Settings toTunnel::parse(const QString &text)
@@ -162,6 +163,8 @@ bool toTunnelProcess::listening() const
     if (!m_settings.valid())
         return false;
     QTcpSocket probe;
+    // this machine itself: never by way of a proxy the system has set, which answers for any port
+    probe.setProxy(QNetworkProxy::NoProxy);
     probe.connectToHost(QHostAddress::LocalHost, quint16(m_settings.port));
     const bool answers = probe.waitForConnected(400);
     probe.abort();
