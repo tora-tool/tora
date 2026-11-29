@@ -42,6 +42,11 @@
 #include <QMainWindow>
 #include <QProxyStyle>
 #include <QStyleFactory>
+#include "core/toicons.h"
+#include "core/totoolbarlabels.h"
+
+#include <QAction>
+#include <QActionEvent>
 #include <QTabBar>
 #include <QToolBar>
 
@@ -64,10 +69,25 @@ namespace
             {
                 QProxyStyle::polish(widget);
                 if (QToolBar *toolbar = qobject_cast<QToolBar*>(widget))
+                {
                     if (toolbar->toolButtonStyle() != m_buttons)
                         toolbar->setToolButtonStyle(m_buttons);
+                    // The words of a button are one or two; the sentence an
+                    // action was made with stays its tooltip.
+                    for (QAction *action : toolbar->actions())
+                        shorten(action);
+                    toolbar->removeEventFilter(this);
+                    toolbar->installEventFilter(this);
+                }
             }
             using QProxyStyle::polish;
+
+            bool eventFilter(QObject *watched, QEvent *event) override
+            {
+                if (event->type() == QEvent::ActionAdded && qobject_cast<QToolBar*>(watched))
+                    shorten(static_cast<QActionEvent*>(event)->action());
+                return QProxyStyle::eventFilter(watched, event);
+            }
 
             int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override
             {
@@ -83,6 +103,19 @@ namespace
             }
 
         private:
+            static void shorten(QAction *action)
+            {
+                if (!action || action->isSeparator())
+                    return;
+                const QString tip = action->toolTip();   // made from the text unless set
+                const QString words = toToolbarLabels::shown(action->iconText(), toIcons::name(action->icon()));
+                if (words != action->iconText())
+                {
+                    action->setIconText(words);
+                    action->setToolTip(tip);
+                }
+            }
+
             const int m_extent;
             Qt::ToolButtonStyle m_buttons;
     };

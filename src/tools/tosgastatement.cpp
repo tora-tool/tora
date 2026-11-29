@@ -39,6 +39,7 @@
 #include "widgets/toresultresources.h"
 #include "core/tosql.h"
 #include "core/toconfiguration.h"
+#include "core/toglobalconfiguration.h"
 #include "core/utils.h"
 #include "widgets/toscintilla.h"
 #include "tools/toresultplan.h"
@@ -88,6 +89,7 @@ static toSQL SQLPlanHistory("toSGATrace:PlanHistory",
 toSGAStatement::toSGAStatement(QWidget *parent, const char* name)
     : QTabWidget(parent)
 {
+    PlanHistory = nullptr;
     if (name)
         setObjectName(name);
 
@@ -106,12 +108,17 @@ toSGAStatement::toSGAStatement(QWidget *parent, const char* name)
         Resources = new toResultResources(this);
         addTab(Resources, tr("Information"));
 
-        PlanHistory  = new toResultTableView(this);
-        PlanHistory->setObjectName("columnView");
-        //PlanHistory->setSQLName("toSGATrace:PlanHistory");
-        PlanHistory->setSQL(SQLPlanHistory);
-        PlanHistory->setReadAll(true);
-        addTab(PlanHistory, tr("Plan History"));
+        // The history is AWR data (DBA_HIST): only with a license for the Diagnostics Pack
+        if (toConfigurationNewSingle::Instance().option(ToConfiguration::Global::DiagnosticsPackBool).toBool())
+        {
+            PlanHistory  = new toResultTableView(this);
+            PlanHistory->setObjectName("columnView");
+            //PlanHistory->setSQLName("toSGATrace:PlanHistory");
+            PlanHistory->setSQL(SQLPlanHistory);
+            PlanHistory->setReadAll(true);
+            addTab(PlanHistory, tr("Plan History"));
+            setTabToolTip(indexOf(PlanHistory), tr("From AWR: needs a license for the Oracle Diagnostics Pack"));
+        }
 
         SQLTables = new toPlanTablesView(this);
         SQLTables->setObjectName("toSQLTablesView");
@@ -146,7 +153,7 @@ void toSGAStatement::changeTab(int index)
             PlanNew->refreshWithParams(toQueryParams() << Address << ChildNumber);
         else if (CurrentTab == Resources)
             Resources->refreshWithParams(toQueryParams() << Address);
-        else if (CurrentTab == PlanHistory)
+        else if (PlanHistory && CurrentTab == PlanHistory)
             PlanHistory->refreshWithParams(toQueryParams() << Address);
         else if (CurrentTab == SQLTables->view())
             SQLTables->refreshWithParams(toQueryParams() << Address << ChildNumber);

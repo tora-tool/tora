@@ -93,6 +93,7 @@ set(TORA_HEADERS
   core/toglobalconfiguration.h
   core/toglobalevent.h
   core/toicons.h
+  core/totoolbarlabels.h
   core/toiconsizestyle.h
   core/tohelpcontext.h
   core/tolistviewformatter.h
@@ -326,6 +327,7 @@ set(TORA_SOURCES
   core/toglobalconfiguration.cpp
   core/toglobalevent.cpp
   core/toicons.cpp
+  core/totoolbarlabels.cpp
   core/toiconsizestyle.cpp
   core/tohtml.cpp
   core/tolistviewformatter.cpp

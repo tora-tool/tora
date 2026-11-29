@@ -193,6 +193,8 @@ QVariant ToConfiguration::Global::defaultValue(int option) const
             return QVariant((int)1);  // Medium (24)
         case IconSetInt:
             return QVariant((int)1);  // Modern
+        case DiagnosticsPackBool:
+            return QVariant((bool)false);
         case ToolbarTextInt:
             return QVariant((int)0);  // icons only
         default:

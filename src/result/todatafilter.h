@@ -57,6 +57,9 @@ class toDataFilterDialog : public QDialog
          * @param types their types as declared, in the same order; may be empty */
         toDataFilterDialog(const QString &table, const QStringList &columns, const QStringList &types, QWidget *parent);
 
+        /** The columns, when they are known only after the dialog is open */
+        void setColumns(const QStringList &columns, const QStringList &types);
+
         void setCriteria(const QString &where);
         void setOrder(const QString &orderBy);
         void setAllTables(bool all);

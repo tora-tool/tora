@@ -54,6 +54,9 @@ namespace toIcons
     /** The icon of the given name, a null icon if there is none */
     TORA_EXPORT QIcon icon(const QString &name);
 
+    /** The name an icon was asked for by; empty if it is not one of these */
+    TORA_EXPORT QString name(const QIcon &icon);
+
     /** The icon drawn as a square pixmap of the given extent, for the places that take no QIcon */
     TORA_EXPORT QPixmap pixmap(const QString &name, int extent = 16);
 }

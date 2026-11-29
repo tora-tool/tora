@@ -215,6 +215,11 @@ class toAWRTool : public toTool
             return "AWR Report";
         }
 
+        bool needsDiagnosticsPack() const override
+        {
+            return true;
+        }
+
         bool canHandle(const toConnection &conn) override
         {
             return conn.providerIs("Oracle");

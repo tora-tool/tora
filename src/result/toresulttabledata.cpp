@@ -81,6 +81,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     // The toolbar in the order of Toad's Data tab: filter, record view,
     // export, stop; moving; changing; then the switches.
     filterAct = new QAction(toIcons::icon("filter"), tr("Sort and filter..."), this);
+    filterAct->setIconText(tr("Filter"));
     filterAct->setToolTip(tr("Sort and filter the rows of this table"));
     filterAct->setCheckable(true);
     connect(filterAct, &QAction::triggered, this, &toResultTableData::changeFilter);
@@ -106,6 +107,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     exportAct = toolbar->addAction(
                     toIcons::icon("filesave"),
                     tr("Export the rows to a file"));
+    exportAct->setIconText(tr("Export"));
     connect(exportAct, &QAction::triggered, this, [this]() { Edit->editSave(false); });
 
     stopAct = toolbar->addAction(
@@ -169,6 +171,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     connect(refreshAct, &QAction::triggered, this, &toResultTableData::refreshWarn);
 
     sumAct = toolbar->addAction(QString::fromUtf8("\xce\xa3"));
+    sumAct->setIconText(tr("Sum"));
     sumAct->setToolTip(tr("Calculate the selected cells: count, sum, average, smallest, largest"));
     connect(sumAct, &QAction::triggered, Edit, &toResultTableView::calculateSelected);
 
@@ -267,6 +270,14 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
     FilterName = filterName();
     bool filter = AllFilter || Criteria.contains(FilterName);
     filterAct->setChecked(filter);
+
+    // The filter dialog wants the columns: ask now, so that they are there when it opens.
+    {
+        QStringList columns, types;
+        toMetadata &metadata = toMetadata::of(connection());
+        metadata.columns(Owner, Table, columns);
+        metadata.columnTypes(Owner, Table, types);
+    }
 
     // Without Auto Refresh the rows are read when asked for, not when a table is chosen.
     Waiting = !autoRefresh->isChecked() && !Forced;
@@ -447,13 +458,25 @@ void toResultTableData::changeFilter(bool checked)
     // The columns of the table and their types: from what is known of the
     // table already, without waiting for the database; the names at least
     // are those of the grid.
-    QStringList columns, types;
+    // The columns of the table and their types come from what is known of
+    // the table (the local index, or the dictionary), not from the grid:
+    // the dialog can be opened before any row is there. Asked for when the
+    // table was chosen; if the answer is still on its way the dialog takes
+    // the names of the grid, if it has any, and is filled when it arrives.
     toMetadata &metadata = toMetadata::of(connection());
-    if (metadata.columns(Owner, Table, columns) != toMetadata::Ready || columns.isEmpty()
-            || metadata.columnTypes(Owner, Table, types) != toMetadata::Ready)
+    const QString owner = Owner, table = Table;
+    auto known = [&metadata, owner, table](QStringList &columns, QStringList &types)
     {
-        columns.clear();
-        types.clear();
+        const bool names = metadata.columns(owner, table, columns) == toMetadata::Ready && !columns.isEmpty();
+        const bool declared = metadata.columnTypes(owner, table, types) == toMetadata::Ready;
+        if (!declared)
+            types.clear();
+        return names && declared;
+    };
+
+    QStringList columns, types;
+    const bool complete = known(columns, types);
+    if (columns.isEmpty())
         if (const QAbstractItemModel *model = Edit->model())
             for (int column = 1; column < model->columnCount(); ++column)
             {
@@ -461,9 +484,15 @@ void toResultTableData::changeFilter(bool checked)
                 if (!name.isEmpty() && !columns.contains(name))
                     columns << name;
             }
-    }
 
     toDataFilterDialog filter(Table, columns, types, this);
+    if (!complete)
+        connect(&metadata, &toMetadata::arrived, &filter, [&filter, known]()
+        {
+            QStringList columns, types;
+            if (known(columns, types))
+                filter.setColumns(columns, types);
+        });
     filter.setAllTables(AllFilter);
     filter.setOrder(Order[FilterName]);
     filter.setCriteria(Criteria[FilterName]);

@@ -214,6 +214,16 @@ namespace
     };
 }
 
+namespace
+{
+    // The copies of an icon share its key
+    QHash<qint64, QString> &names()
+    {
+        static QHash<qint64, QString> all;
+        return all;
+    }
+}
+
 QIcon toIcons::icon(const QString &name)
 {
     // QIcon is shared, so every user of a name gets the same engine
@@ -223,7 +233,13 @@ QIcon toIcons::icon(const QString &name)
         return *found;
     QIcon icon(new toIconEngine(name));
     icons.insert(name, icon);
+    names().insert(icon.cacheKey(), name);
     return icon;
+}
+
+QString toIcons::name(const QIcon &icon)
+{
+    return icon.isNull() ? QString() : names().value(icon.cacheKey());
 }
 
 QPixmap toIcons::pixmap(const QString &name, int extent)

@@ -135,6 +135,12 @@ bool toTool::canHandle(const toConnection &conn)
     return true;
 }
 
+bool toTool::offered() const
+{
+    return !needsDiagnosticsPack()
+           || toConfigurationNewSingle::Instance().option(ToConfiguration::Global::DiagnosticsPackBool).toBool();
+}
+
 QAction* toTool::getAction(void)
 {
     if (toolAction)
@@ -145,7 +151,9 @@ QAction* toTool::getAction(void)
     if (menuItem())
         toolAction->setText(menuItem());
     if (toolbarTip())
-        toolAction->setToolTip(toolbarTip());
+        toolAction->setToolTip(needsDiagnosticsPack()
+                               ? qApp->translate("toTool", "%1\nNeeds a license for the Oracle Diagnostics Pack.").arg(QString::fromLatin1(toolbarTip()))
+                               : QString::fromLatin1(toolbarTip()));
 
     connect(toolAction, &QAction::triggered, this, &toTool::createWindow);
 
@@ -193,6 +201,8 @@ QToolBar* toToolsRegistry::toolsToolbar(QToolBar *toolbar) const
                 cfgTools[i.key()] = QVariant((bool)true);
             // only enabled tools are set
             if (cfgTools[i.key()].toBool() == false)
+                continue;
+            if (!pTool->offered())
                 continue;
 
             int priority = pTool->priority();
@@ -266,7 +276,7 @@ void toToolsRegistry::toolsMenu(QMenu *database, QMenu *utilities) const
             if (!cfgTools.contains(i.key()))
                 cfgTools[i.key()] = QVariant((bool)true);
             // only enabled tools are set
-            if (cfgTools[i.key()].toBool() && i.value()->menuItem())
+            if (cfgTools[i.key()].toBool() && i.value()->menuItem() && i.value()->offered())
                 shown.insert(i.value()->name(), i.value());
         }
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::ToolsMap, cfgTools);

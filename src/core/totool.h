@@ -139,6 +139,18 @@ class toTool : public QObject
          */
         virtual bool canHandle(const toConnection &conn);
 
+        /** Whether the tool reads what Oracle licenses with the Diagnostics
+         * Pack (AWR, ASH, the DBA_HIST views). Such a tool is offered only
+         * when the preference says there is a license.
+         */
+        virtual bool needsDiagnosticsPack() const
+        {
+            return false;
+        }
+
+        /** Whether the tool is offered: see needsDiagnosticsPack(). */
+        bool offered() const;
+
         /**
          * This function is called as a last step after the main widget is created. It could
          * be used to insert the tool pretty much anywhere in the user interface if the toolmenu,

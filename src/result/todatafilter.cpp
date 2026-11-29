@@ -240,6 +240,13 @@ toDataFilterDialog::toDataFilterDialog(const QString &table, const QStringList &
     m_value->setFocus();
 }
 
+void toDataFilterDialog::setColumns(const QStringList &columns, const QStringList &types)
+{
+    m_columns = columns;
+    m_types = types;
+    fillColumns();
+}
+
 void toDataFilterDialog::fillColumns()
 {
     QStringList columns = m_columns;

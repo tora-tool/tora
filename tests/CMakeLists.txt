@@ -232,6 +232,14 @@ target_link_libraries(datafiltertest PRIVATE Qt6::Core Qt6::Widgets)
 set_target_properties(datafiltertest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME datafilter COMMAND datafiltertest)
 
+# The words on toolbar buttons: one or two for every icon.
+add_executable(toolbarlabelstest toolbarlabelstest.cpp ${PROJECT_SOURCE_DIR}/src/core/totoolbarlabels.cpp)
+target_include_directories(toolbarlabelstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_compile_definitions(toolbarlabelstest PRIVATE ICON_DIR="${PROJECT_SOURCE_DIR}/src/icons/classic")
+target_link_libraries(toolbarlabelstest PRIVATE Qt6::Core)
+set_target_properties(toolbarlabelstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME toolbarlabels COMMAND toolbarlabelstest)
+
 # What the filter field over the Schema Browser's lists makes of its text.
 add_executable(namefiltertest namefiltertest.cpp ${PROJECT_SOURCE_DIR}/src/core/tonamefilter.cpp)
 target_include_directories(namefiltertest PRIVATE ${PROJECT_SOURCE_DIR}/src)
