@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/tooracletns.h"
 #include "core/toupdater.h"
 #include "widgets/toglobalsetting.h"
 #include "core/toglobalconfiguration.h"
@@ -121,6 +122,12 @@ toGlobalSetting::toGlobalSetting(QWidget *parent, const char *name, toWFlags fl)
     connect(HelpBrowse, &QPushButton::clicked, this, &toGlobalSetting::helpBrowse);
     connect(HelpBrowse_2, &QPushButton::clicked, this, &toGlobalSetting::sessionBrowse);
     connect(OracleHomeBrowse, &QPushButton::clicked, this, &toGlobalSetting::oracleBrowse);
+    connect(TnsAdminBrowse, &QPushButton::clicked, this, [this]()
+    {
+        const QString folder = TOFileDialog::getExistingDirectory(this, tr("Select the folder with tnsnames.ora"), TnsAdminDirectory->text());
+        if (!folder.isEmpty())
+            TnsAdminDirectory->setText(folder);
+    });
     connect(MySQLHomeBrowse, &QPushButton::clicked, this, &toGlobalSetting::mysqlBrowse);
     connect(PgSQLHomeBrowse, &QPushButton::clicked, this, &toGlobalSetting::pqsqlBrowse);
     connect(GraphvizHomeBrowse, &QPushButton::clicked, this, &toGlobalSetting::graphvizBrowse);
@@ -279,6 +286,8 @@ void toGlobalSetting::ColorizedConnectionsConfigure_clicked()
 void toGlobalSetting::saveSetting(void)
 {
     toSettingTab::saveSettings(this);
+    // the folder of tnsnames.ora may have changed: for the connections made from now on
+    toOracleTns::apply();
 
     if (UnlimitedSamples->isChecked())
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::ChartSamplesInt, -1);

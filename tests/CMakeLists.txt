@@ -302,6 +302,15 @@ if(XLSXWRITER_FOUND)
   add_test(NAME xlsx COMMAND xlsxtest)
 endif()
 
+# Where the Oracle client's tnsnames.ora is looked for.
+add_executable(oracletnstest oracletnstest.cpp ${PROJECT_SOURCE_DIR}/src/core/tooracletns.cpp)
+target_include_directories(oracletnstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+# as in the program: the functions are this executable's own
+target_compile_definitions(oracletnstest PRIVATE tora_EXPORTS)
+target_link_libraries(oracletnstest PRIVATE Qt6::Core)
+set_target_properties(oracletnstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME oracletns COMMAND oracletnstest)
+
 # How the assistant dock starts Claude Code: interactively, with TOra's
 # tools, without an API.
 add_executable(assistantlaunchtest assistantlaunchtest.cpp ${PROJECT_SOURCE_DIR}/src/assistant/toassistantlaunch.cpp)

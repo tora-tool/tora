@@ -163,6 +163,33 @@ Also applies for Oracle Instant Client</string>
         </property>
        </widget>
       </item>
+      <item row="8" column="0">
+       <widget class="QLabel" name="TnsAdminLabel">
+        <property name="toolTip">
+         <string>The folder with tnsnames.ora and sqlnet.ora. Empty: TNS_ADMIN if it is set, else network/admin of the Oracle client, ~/oracle/network/admin, ~/.oracle. A program started from the desktop does not have the variables of your shell; on macOS never.</string>
+        </property>
+        <property name="text">
+         <string>TNS_ADMIN</string>
+        </property>
+        <property name="buddy">
+         <cstring>TnsAdminDirectory</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="8" column="1">
+       <widget class="QLineEdit" name="TnsAdminDirectory">
+        <property name="placeholderText">
+         <string>Looked for: TNS_ADMIN, the client's network/admin, ~/oracle/network/admin, ~/.oracle</string>
+        </property>
+       </widget>
+      </item>
+      <item row="8" column="2">
+       <widget class="QPushButton" name="TnsAdminBrowse">
+        <property name="text">
+         <string>Browse</string>
+        </property>
+       </widget>
+      </item>
       <item row="5" column="0">
        <widget class="QLabel" name="label_5">
         <property name="toolTip">

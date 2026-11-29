@@ -53,6 +53,7 @@ namespace ToConfiguration
                 , DefaultSession        // #define CONF_DEFAULT_SESSION
                 , CacheDirectory        // #define CONF_CACHE_DIR
                 , OracleHomeDirectory   // #define CONF_ORACLE_HOME
+                , TnsAdminDirectory     // the folder with tnsnames.ora; empty: looked for (see core/tooracletns.h)
                 , MysqlHomeDirectory    // #define CONF_MYSQL_HOME
                 , PgsqlHomeDirectory    // #define CONF_PGSQL_HOME
                 , GraphvizHomeDirectory

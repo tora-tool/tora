@@ -201,6 +201,8 @@ QVariant ToConfiguration::Global::defaultValue(int option) const
             return QVariant((int)0);
         case ToolbarTextInt:
             return QVariant((int)0);  // icons only
+        case TnsAdminDirectory:
+            return QVariant(QString(""));
         default:
             Q_ASSERT_X( false, qPrintable(__QHERE__), qPrintable(QString("Context Global un-registered enum value: %1").arg(option)));
             return QVariant();

@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/tooracletns.h"
 #include "main/tonewconnection.h"
 #include "core/toicons.h"
 
@@ -46,6 +47,8 @@
 #include "core/toglobalconfiguration.h"
 
 
+#include <QtCore/QDir>
+#include <QtWidgets/QLabel>
 #include <QMessageBox>
 #include <QHeaderView>
 #include <QtCore/QStringList>
@@ -66,6 +69,31 @@ toNewConnection::toNewConnection(QWidget* parent, toWFlags fl)
     , toHelpContext(QString::fromLatin1("newconnection.html"))
 {
     setupUi(this);
+
+    // Which tnsnames.ora the names of this dialog and of the client come
+    // from, and how it was found: a line under everything else
+    {
+        const toOracleTns::Found tns = toOracleTns::current();
+        QLabel *where = new QLabel(this);
+        where->setObjectName("tnsnamesLabel");
+        where->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        where->setForegroundRole(QPalette::PlaceholderText);
+        where->setWordWrap(true);
+        if (!tns.file.isEmpty())
+            where->setText(tr("tnsnames.ora: %1 (%2)").arg(QDir::toNativeSeparators(tns.file), tns.from));
+        else if (!tns.folder.isEmpty())
+            where->setText(tr("No tnsnames.ora in %1 (%2). Connect with host, port and service, or set the folder in Preferences, Global, TNS_ADMIN.")
+                           .arg(QDir::toNativeSeparators(tns.folder), tns.from));
+        else
+        {
+            where->setText(tr("No tnsnames.ora was found. Connect with host, port and service, or set its folder in Preferences, Global, TNS_ADMIN."));
+            QStringList looked;
+            for (const QString &folder : tns.looked)
+                looked << QDir::toNativeSeparators(folder);
+            where->setToolTip(tr("Looked in:\n%1").arg(looked.join("\n")));
+        }
+        gridLayout->addWidget(where, gridLayout->rowCount(), 0, 1, -1);
+    }
 
     colorComboBox->addItem("None", "");
     const QMap<QString, QVariant> ColorsMap(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ColorizedConnectionsMap).toMap());

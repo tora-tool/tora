@@ -34,6 +34,7 @@
 
 #include "main/tosmoketest.h"
 #include "core/toconfiguration.h"
+#include "core/tooracletns.h"
 #include "widgets/tosplash.h"
 #include "core/toconnectionprovider.h"
 #include "core/tooracleconst.h"
@@ -261,13 +262,30 @@ int main(int argc, char **argv)
             label->setText(qApp->translate("main", "Examinating Oracle clients..."));
             qApp->processEvents();
 
-            // Loop over all providers found and try to load desired Oracle client
-            // 1st try to load requested Oracle client (if set) then load thick (TNS) Oracle client
+            // Loop over all providers found and try to load desired Oracle client.
+            // First the client that comes inside TOra, if this build has one;
+            // then the one the user set; then a full (TNS) client; then any Instant Client.
+            for (toConnectionProviderFinder::ConnectionProvirerParams const&params : std::as_const(allProviders))
+            {
+                if (params.value("PROVIDER").toString() != ORACLE_PROVIDER || !params.value("BUNDLED").toBool())
+                    continue;
+                try
+                {
+                    label->setText(qApp->translate("main", "Loading provider %1").arg(params.value("PROVIDER").toString()));
+                    qApp->processEvents();
+                    TLOG(5, toDecoratorNC, __HERE__) << "Loading the client in the application: " << params.value("PATH").toString() << std::endl;
+                    toConnectionProviderRegistrySing::Instance().load(params);
+                    break;
+                }
+                TOCATCH;
+            }
             QDir oHome = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::OracleHomeDirectory).toString();
             for (toConnectionProviderFinder::ConnectionProvirerParams const&params : std::as_const(allProviders))
             {
                 QString providerName = params.value("PROVIDER").toString();
                 if ( params.value("PROVIDER").toString() != ORACLE_PROVIDER)
+                    continue;
+                if (toConnectionProviderRegistrySing::Instance().providers().contains(providerName))
                     continue;
                 QDir pHome(params.value("ORACLE_HOME").toString());
                 if (oHome != pHome)
@@ -325,6 +343,10 @@ int main(int argc, char **argv)
             }
 
         } // end splash
+
+        // Where the client finds tnsnames.ora: looked for and told to it
+        // before the first connection (see core/tooracletns.h)
+        toOracleTns::apply();
 
         DotGraph::setLayoutCommandPath(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::GraphvizHomeDirectory).toString());
 

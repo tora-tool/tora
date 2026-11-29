@@ -94,10 +94,10 @@ class toOracleInstantFinder : public  toConnectionProviderFinder
         void loadLib(ConnectionProvirerParams const&);
 
     private:
-        static QSet<QString> m_paths;
+        static QStringList m_paths;   // in the order they are tried
 };
 
-QSet<QString> toOracleInstantFinder::m_paths = QSet<QString>()
+QStringList toOracleInstantFinder::m_paths = QStringList()
 #if defined(Q_OS_LINUX)
         << QString::fromLatin1("/usr/lib/oracle/11.2/client64/lib")
         << QString::fromLatin1("/usr/lib/oracle/11.2/client/lib")
@@ -129,7 +129,6 @@ QSet<QString> toOracleInstantFinder::m_paths = QSet<QString>()
         << QString::fromLatin1("/opt/oracle/instantclient*")
         << QString::fromLatin1("/opt/instantclient*")
         << QString::fromLatin1("../PlugIns/")
-        << QString::fromLatin1("../Frameworks/instantclient*")
 #endif
         << QDir::currentPath()
         ;
@@ -185,11 +184,32 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
     using namespace ToConfiguration;
 
     QList<ConnectionProvirerParams> retval;
-    QSet<QString> possibleOracleHomes;
+    // The places a client may be in, in the order they are tried: the first
+    // that can be loaded is used. A client that comes with TOra (in the
+    // application on macOS) goes before the folder the user set, that
+    // before ORACLE_HOME and the library paths, and the usual places last.
+    struct
+    {
+        QStringList list;
+        bool contains(const QString &path) const { return list.contains(path); }
+        void insert(const QString &path) { if (!list.contains(path)) list << path; }
+        QStringList::const_iterator begin() const { return list.constBegin(); }
+        QStringList::const_iterator end() const { return list.constEnd(); }
+    } possibleOracleHomes;
     ConnectionProvirerParams ohome;
 
     QDir cwdDir(QDir::currentPath());
     QDir::setCurrent(QCoreApplication::applicationDirPath());
+
+#if defined(Q_OS_MAC)
+    // TOra.app/Contents/Frameworks/instantclient*: the client a build for testers carries
+    {
+        const QDir frameworks(QCoreApplication::applicationDirPath() + "/../Frameworks");
+        const QStringList bundled = frameworks.entryList({ "instantclient*" }, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed);
+        for (const QString &name : bundled)
+            possibleOracleHomes.insert(QDir(frameworks.absoluteFilePath(name)).absolutePath());
+    }
+#endif
 
     do
     {
@@ -257,7 +277,8 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
     //
     {
         QFileInfo ToraDir(QCoreApplication::applicationDirPath() + QDir::separator() + "instantclient*");
-        m_paths.insert(ToraDir.absoluteFilePath());
+        if (!m_paths.contains(ToraDir.absoluteFilePath()))
+            m_paths.prepend(ToraDir.absoluteFilePath());
     }
 #endif
 
@@ -274,7 +295,8 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
             if ( !dParentPath.exists())
                 continue;
 
-            QStringList sSubdirPaths = dParentPath.entryList( QStringList() << i.fileName());
+            // of several versions side by side the newest first
+            QStringList sSubdirPaths = dParentPath.entryList(QStringList() << i.fileName(), QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed);
             for (const QString &s : std::as_const(sSubdirPaths))
             {
                 QDir dSubDirPath(dParentPath);
@@ -321,6 +343,10 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
             ohome.insert("KEY", name());
             ohome.insert("IS INSTANT", true);
             ohome.insert("PROVIDER", ORACLE_PROVIDER);
+#if defined(Q_OS_MAC)
+            // a client inside the application is the one TOra was tested with: it goes first
+            ohome.insert("BUNDLED", d.canonicalPath().startsWith(QDir(QCoreApplication::applicationDirPath() + "/../Frameworks").canonicalPath() + "/"));
+#endif
             retval.append(ohome);
             ohome.clear();
         }
