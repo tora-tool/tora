@@ -107,11 +107,65 @@ them, since the copyright is Gael de Chalendar's. Combined with QScintilla
 before the move. The other files there are "version 2 or later" (6) or LGPL
 2.1 (1), which are fine.
 
-Ways out, none taken yet: ask Gael de Chalendar (or KDE, where KGraphViewer
-is maintained) whether the code may be used under "version 2 or later", or
-check whether current KGraphViewer has been relicensed; or replace these
-files with code written for TOra. The Graphviz reader `dotgrammar.cpp` was
-already rewritten by hand for 4.x but kept its original header.
+Sixteen of the 33 also say "This file was callgraphview.cpp" (or `.h`),
+"part of KCachegrind", "Copyright (C) 2003 Josef Weidendorfer", under GPL
+version 2 only as well. The Graphviz reader `dotgrammar.cpp` was rewritten by
+hand for 4.x but kept its original header.
+
+Mark Williams wrote to the KGraphViewer authors on 2026-11-29 asking whether
+their code in TOra may be distributed under "GPL version 2 or any later
+version". Replies:
+
+- Jarosław Staniek <staniek@kde.org>, 2026-11-29:
+
+  > Yes, I agree that my KGraphViewer code used in TOra may be distributed
+  > under GPL version 2 or any later version.
+
+  No file in `extlibs/libermodel` names him as a copyright holder (in this
+  tree his name appears only in `cmake/modules/FindPostgreSQL.cmake`, an
+  unused CMake script under its own license). His agreement covers any of
+  his KGraphViewer code that is in these files without a notice of its own,
+  but by the notices it clears none of them.
+- Gaël de Chalendar (named in all 33 files): no reply yet.
+- Josef Weidendorfer (named in 16, from KCachegrind): no reply yet.
+
+A file is cleared when every holder named in it has agreed.
+
+| File | Copyright holders named in it | Status |
+|---|---|---|
+| `DotGraphParsingHelper.cpp` | Gaël de Chalendar | pending |
+| `DotGraphParsingHelper.h` | Gaël de Chalendar | pending |
+| `FontsCache.cpp` | Gaël de Chalendar | pending |
+| `FontsCache.h` | Gaël de Chalendar | pending |
+| `Singleton.h` | Gaël de Chalendar | pending |
+| `canvasedge.cpp` | Gaël de Chalendar, Josef Weidendorfer (from KCachegrind) | pending |
+| `canvasedge.h` | Gaël de Chalendar, Josef Weidendorfer (from KCachegrind) | pending |
+| `canvaselement.cpp` | Gaël de Chalendar | pending |
+| `canvaselement.h` | Gaël de Chalendar | pending |
+| `canvasnode.cpp` | Gaël de Chalendar, Josef Weidendorfer (from KCachegrind) | pending |
+| `canvasnode.h` | Gaël de Chalendar, Josef Weidendorfer (from KCachegrind) | pending |
+| `canvassubgraph.cpp` | Gaël de Chalendar | pending |
+| `canvassubgraph.h` | Gaël de Chalendar | pending |
+| `dotdefaults.h` | Gaël de Chalendar | pending |
+| `dotgrammar.cpp` | Gaël de Chalendar | pending |
+| `dotgrammar.h` | Gaël de Chalendar | pending |
+| `dotgraph.cpp` | Gaël de Chalendar | pending |
+| `dotgraph.h` | Gaël de Chalendar | pending |
+| `dotgraphview.cpp` | Gaël de Chalendar, Josef Weidendorfer (from KCachegrind) | pending |
+| `dotgraphview.h` | Gaël de Chalendar, Josef Weidendorfer (from KCachegrind) | pending |
+| `dotrenderop.h` | Gaël de Chalendar | pending |
+| `graphedge.cpp` | Gaël de Chalendar, Josef Weidendorfer (from KCachegrind) | pending |
+| `graphedge.h` | Gaël de Chalendar, Josef Weidendorfer (from KCachegrind) | pending |
+| `graphelement.cpp` | Gaël de Chalendar | pending |
+| `graphelement.h` | Gaël de Chalendar | pending |
+| `graphexporter.cpp` | Gaël de Chalendar, Josef Weidendorfer (from KCachegrind) | pending |
+| `graphexporter.h` | Gaël de Chalendar, Josef Weidendorfer (from KCachegrind) | pending |
+| `graphnode.cpp` | Gaël de Chalendar, Josef Weidendorfer (from KCachegrind) | pending |
+| `graphnode.h` | Gaël de Chalendar, Josef Weidendorfer (from KCachegrind) | pending |
+| `graphsubgraph.cpp` | Gaël de Chalendar | pending |
+| `graphsubgraph.h` | Gaël de Chalendar | pending |
+| `pannerview.cpp` | Gaël de Chalendar, Josef Weidendorfer (from KCachegrind) | pending |
+| `pannerview.h` | Gaël de Chalendar, Josef Weidendorfer (from KCachegrind) | pending |
 
 ## 1. QScintilla
 
@@ -176,5 +230,7 @@ Loki, dtl, Boost, the ANTLR 3 runtime and the ANTLR 3 grammars are no longer use
 
 1. libermodel: may Gael de Chalendar's KGraphViewer code be used under "GPL
    version 2 or later" (see "libermodel")? Mark Williams asked by email on
-   2026-11-29. If no answer comes, he accepts the remaining risk: the code is
-   about 20 years old and its use in TOra goes back many years.
+   2026-11-29. Jarosław Staniek agreed the same day; Gaël de Chalendar and
+   Josef Weidendorfer have not answered yet. If no answer comes, Mark
+   accepts the remaining risk: the code is about 20 years old and its use in
+   TOra goes back many years.
