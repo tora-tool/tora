@@ -35,9 +35,11 @@
 #ifndef TORESULTTABLEDATA_H
 #define TORESULTTABLEDATA_H
 
+#include <QtCore/QSharedPointer>
 #include <QAbstractItemView>
 
 class QCheckBox;
+class toConnectionSubLoan;
 
 #include "widgets/toresultmodeledit.h"
 #include "core/utils.h"
@@ -80,15 +82,31 @@ class toResultTableData
         }
 
         /**
-         * Prompt to save if modified.
+         * Post what is edited and not posted yet: before another table is
+         * shown, the rows are read again or sorted. False if the database
+         * refused a row; then the user stays where the edits are.
          */
         bool maybeSave(void);
+
+        /** Whether rows were posted here that are not committed yet */
+        bool hasUncommitted() const;
+        /** Commit, or roll back, what was posted. As in Toad: posting writes
+         * a row in this tab's session, where only this tab sees it; these
+         * end the transaction. After a rollback the rows are read again. */
+        void commitPosted();
+        void rollbackPosted();
+        /** Before the tool, the connection or TOra is closed: post what is
+         * edited, then ask about what is posted and not committed - commit,
+         * roll back, or stay. False to stay. */
+        bool mayClose();
 
     signals:
         /**
          * Emitted when changes are saved. (used to call FLUSH PRIVILEGES - MySQL only?)
          */
         void changesSaved(void);
+        /** There are, or are no more, posted rows that wait for a commit */
+        void uncommittedChanged(bool uncommitted);
 
     protected:
         virtual void closeEvent(QCloseEvent *);
@@ -110,6 +128,18 @@ class toResultTableData
         QString filterName();
 
         bool commitChanges();
+
+        // The session that holds what was posted and is not committed: made
+        // with the first post, given back with the commit or rollback. While
+        // it is there the rows are read through it, so that the grid shows
+        // what was posted.
+        QSharedPointer<toConnectionSubLoan> Session;
+        void endSession();
+        void showUncommitted();
+        // posting when the cursor leaves a row that was edited, as Toad does
+        void rowLeft(const QModelIndex &current, const QModelIndex &previous);
+        bool Posting = false;
+        QAction *commitAct, *rollbackAct;
 
         // read the rows now, whatever Auto Refresh says
         void reload();

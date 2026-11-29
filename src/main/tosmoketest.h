@@ -68,6 +68,13 @@ class toSmokeTest : public QObject
         bool look(const QString &after);
         bool trigger(toToolWidget *tool, const QString &text);
         bool waitForRows(toToolWidget *tool, int seconds, QStringList *firstRow = nullptr);
+        /** Editing rows on the Data tab, on the table TORA_SMOKE_EDIT_TABLE
+         * names (columns ID number primary key, NAME varchar2 not null, with
+         * the rows 1 one, 2 two, 3 three): post, what another session sees,
+         * rollback, commit, a row the database refuses, add and delete. It
+         * leaves the table as it found it. Not run without that variable. */
+        void editTest(class toBrowser *browser, const QString &table);
+        QString otherSession(const QString &sql);
 
         void watch();
 

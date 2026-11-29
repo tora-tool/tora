@@ -32,6 +32,9 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toquery.h"
+#include "widgets/totoolwidget.h"
+#include "core/toglobalevent.h"
 #include "result/todatafilter.h"
 #include "core/tometadata.h"
 #include "result/toresulttabledata.h"
@@ -175,6 +178,8 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
                     toIcons::icon("minus"),
                     tr("Delete current record from table"));
     connect(deleteAct, &QAction::triggered, Edit, &toResultTableViewEdit::deleteRecord);
+    // a deleted row is posted at once, as in Toad: it is gone from the grid, and a rollback brings it back
+    connect(deleteAct, &QAction::triggered, this, &toResultTableData::save, Qt::QueuedConnection);
 
     duplicateAct = toolbar->addAction(
                        toIcons::icon("duplicaterecord"),
@@ -184,17 +189,35 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     // TOra writes the changes in a session of their own and commits them
     // there: there is no posting without a commit, so no Commit and
     // Rollback buttons as in Toad.
+    // As in Toad: Post writes the edited rows in this tab's session, where
+    // nobody else sees them; Commit makes them last, Rollback takes them
+    // back. Leaving a row that was edited posts it.
     saveAct = toolbar->addAction(
                   toIcons::icon("saverecord"),
-                  tr("Save changes: written to the table and committed"));
+                  tr("Post: write the edited rows to the table. They are yours alone until you commit"));
+    saveAct->setIconText(tr("Post"));
     connect(saveAct, &QAction::triggered, this, &toResultTableData::save);
     saveAct->setDisabled(true);
 
     discardAct = toolbar->addAction(
                      toIcons::icon("canceledit"),
-                     tr("Cancel changes: put back what is not saved yet"));
+                     tr("Cancel edit: put back what is edited and not posted yet"));
     connect(discardAct, &QAction::triggered, Edit, &toResultTableViewEdit::revertChanges);
     discardAct->setDisabled(true);
+
+    commitAct = toolbar->addAction(
+                    toIcons::icon("commit"),
+                    tr("Commit the rows posted here"));
+    commitAct->setIconText(tr("Commit"));
+    connect(commitAct, &QAction::triggered, this, &toResultTableData::commitPosted);
+    commitAct->setDisabled(true);
+
+    rollbackAct = toolbar->addAction(
+                      toIcons::icon("rollback"),
+                      tr("Roll back the rows posted here and read the table again"));
+    rollbackAct->setIconText(tr("Rollback"));
+    connect(rollbackAct, &QAction::triggered, this, &toResultTableData::rollbackPosted);
+    rollbackAct->setDisabled(true);
 
     refreshAct = toolbar->addAction(
                      toIcons::icon("refresh"),
@@ -351,7 +374,11 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
         SQL += " ORDER BY " + keys.join(", ");
     }
 
-    Edit->query(SQL, toQueryParams() << Owner << Table);
+    // with rows posted and not committed the table is read in their session, to show them
+    if (Session)
+        Edit->queryIn(Session, SQL, toQueryParams() << Owner << Table);
+    else
+        Edit->query(SQL, toQueryParams() << Owner << Table);
 }
 
 void toResultTableData::reload()
@@ -381,7 +408,7 @@ void toResultTableData::clearData()
 
 void toResultTableData::closeEvent(QCloseEvent *event)
 {
-    if (maybeSave())
+    if (mayClose())
         event->accept();
     else
         event->ignore();
@@ -395,6 +422,124 @@ void toResultTableData::setModel(toResultModel *model)
     Q_ASSERT_X(Model != NULL || model == NULL, qPrintable(__QHERE__), "Invalid subclass of toResultModel");
     connect(Model, qOverload<bool>(&toResultModelEdit::changed), saveAct, &QAction::setEnabled);
     connect(Model, qOverload<bool>(&toResultModelEdit::changed), discardAct, &QAction::setEnabled);
+    // the selection belongs to the model: with a new model there is a new one to listen to
+    if (Model && Edit->selectionModel())
+        connect(Edit->selectionModel(), &QItemSelectionModel::currentRowChanged, this, &toResultTableData::rowLeft, Qt::UniqueConnection);
+}
+
+// The cursor went to another row: what was edited in the row it left is
+// posted. If the database refuses, the cursor goes back to that row, which
+// keeps its edits.
+void toResultTableData::rowLeft(const QModelIndex &current, const QModelIndex &previous)
+{
+    if (Posting || !Model || !previous.isValid() || current.row() == previous.row() || !Model->changed())
+        return;
+    Posting = true;
+    const bool posted = commitChanges();
+    if (posted)
+        emit changesSaved();
+    else if (previous.row() < Model->rowCount())
+        Edit->setCurrentIndex(Model->index(previous.row(), qMax(1, previous.column())));
+    Posting = false;
+}
+
+// The session is there from the first post to the commit or rollback: that
+// it is there says that something waits. (Asking the database would have
+// to wait for a query that reads in the session.)
+bool toResultTableData::hasUncommitted() const
+{
+    return !Session.isNull();
+}
+
+void toResultTableData::showUncommitted()
+{
+    const bool uncommitted = hasUncommitted();
+    commitAct->setEnabled(uncommitted);
+    rollbackAct->setEnabled(uncommitted);
+    emit uncommittedChanged(uncommitted);
+    // the Commit and Rollback of the main window, and "Uncommitted changes" in its status bar
+    toToolWidget *tool = nullptr;
+    for (QObject *above = this; above && !tool; above = above->parent())
+        tool = dynamic_cast<toToolWidget*>(above);
+    if (tool)
+        toGlobalEventSingle::Instance().setNeedCommit(tool, tool->hasTransaction());
+}
+
+// The transaction is over: its session goes back to the others
+void toResultTableData::endSession()
+{
+    // a query of the grid that still reads in the session is ended first
+    Edit->slotStop();
+    Session.clear();
+    showUncommitted();
+}
+
+void toResultTableData::commitPosted()
+{
+    if (!Session)
+        return;
+    try
+    {
+        if (Model && Model->changed() && !commitChanges())
+            return;   // an edit the database refuses: nothing is committed around it
+        (*Session)->commit();
+        Utils::toStatusMessage(tr("Committed the rows posted to %1.%2").arg(Owner, Table), false, false);
+        endSession();
+        // Read again: a row is known by its ROWID and the mark of its last
+        // change (ORA_ROWSCN), and that mark is one for all rows of a block.
+        // The commit changed it, so what the grid holds of the rows around
+        // the committed ones would no longer be found.
+        reload();
+    }
+    TOCATCH
+}
+
+void toResultTableData::rollbackPosted()
+{
+    if (!Session)
+        return;
+    try
+    {
+        Edit->revertChanges();
+        (*Session)->rollback();
+        Utils::toStatusMessage(tr("Rolled back the rows posted to %1.%2").arg(Owner, Table), false, false);
+        endSession();
+        // what shows now is what is in the table
+        reload();
+    }
+    TOCATCH
+}
+
+bool toResultTableData::mayClose()
+{
+    if (!maybeSave())
+        return false;
+    if (!hasUncommitted())
+    {
+        if (Session)
+            endSession();
+        return true;
+    }
+    setFocus(Qt::OtherFocusReason);
+    const QString text = tr("Rows posted to %1.%2 are not committed.\n\n"
+                            "Commit saves them, Rollback discards them, Cancel leaves the table open.").arg(Owner, Table);
+    switch (Utils::toAskUser(this, QMessageBox::Warning, tr("Uncommitted changes"), text,
+                             QStringList() << tr("&Commit") << tr("&Rollback") << tr("Cancel"), 2, 2))
+    {
+        case 0:
+            commitPosted();
+            return !hasUncommitted();
+        case 1:
+            try
+            {
+                (*Session)->rollback();
+            }
+            TOCATCH
+            endSession();
+            return true;
+        default:
+            return false;
+    }
 }
 
 void toResultTableData::navigate(QAction *action)
@@ -552,31 +697,16 @@ bool toResultTableData::maybeSave(void)
         return true;
     if (!Edit->editModel()->changed())
         return true;
-
-    // grab focus so user can see file and decide to save
-    setFocus(Qt::OtherFocusReason);
-
-    int ret = TOMessageBox::information(
-                  this,
-                  tr("Save changes"),
-                  tr("Save changes to %1.%2?").arg(Owner).arg(Table),
-                  QMessageBox::Save |
-                  QMessageBox::Discard |
-                  QMessageBox::Cancel);
-
-    switch (ret)
-    {
-        case QMessageBox::Save:
-            if (commitChanges())
-                emit changesSaved();
-            return true;
-        case QMessageBox::Discard:
-            return true;
-        case QMessageBox::Cancel:
-            return false;
-    }
-    Q_ASSERT_X(false, qPrintable(__QHERE__), "Invalid Message box response");
-    return true; // never reached
+    // As when the cursor leaves the row: what was edited is posted. Nothing
+    // is lost by that, a rollback takes it back.
+    if (Posting)
+        return true;
+    Posting = true;
+    const bool posted = commitChanges();
+    Posting = false;
+    if (posted)
+        emit changesSaved();
+    return posted;
 }
 
 bool toResultTableData::commitChanges()
@@ -596,14 +726,31 @@ bool toResultTableData::commitChanges()
 
     ProgressBar->setVisible(true);
     ProgressBar->setMaximum(Changes.size());
-    Logging->setVisible(true);
 
     bool error = false;
     unsigned updated = 0, added = 0, deleted = 0;
 
 
-    toConnectionSubLoan conn(connection());
-    // No primary keys
+    // In the session of this tab, made with the first post. A savepoint
+    // before the rows: if the database refuses one, what was posted before
+    // stays and these rows stay edited.
+    if (!Session)
+        Session = QSharedPointer<toConnectionSubLoan>(new toConnectionSubLoan(connection()));
+    else
+        Edit->slotStop();   // the grid may still read in this session; one statement at a time
+    toConnectionSubLoan &conn = *Session;
+    try
+    {
+        toQuery savepoint(conn, QString("SAVEPOINT tora_post"), toQueryParams());
+        savepoint.eof();
+    }
+    catch (const QString &str)
+    {
+        Utils::toStatusMessage(str);
+        ProgressBar->setVisible(false);
+        showUncommitted();
+        return false;
+    }
     for (int changeIndex = 0; changeIndex < Changes.size(); changeIndex++)
     {
         ProgressBar->setValue(changeIndex);
@@ -630,23 +777,31 @@ bool toResultTableData::commitChanges()
         }
         catch (const QString &str)
         {
-            conn->rollback();
+            try
+            {
+                toQuery back(conn, QString("ROLLBACK TO SAVEPOINT tora_post"), toQueryParams());
+                back.eof();
+            }
+            catch (...)
+            {
+            }
             Utils::toStatusMessage(str);
             error = true;
             break;
         }
     }
 
+    ProgressBar->setVisible(false);
     if (!error)
     {
-        conn->commit();
-        ProgressBar->setValue(Changes.size());
         Changes.clear();
         Model->clearStatus();
     }
+    showUncommitted();
+    if (error)
+        return false;
 
-    Utils::toStatusMessage(tr("Saved %1 changes(updated %2, added %3, deleted %4)")
-                           .arg(Changes.size(), 0, 10)
+    Utils::toStatusMessage(tr("Posted, not committed: %1 updated, %2 added, %3 deleted")
                            .arg(updated, 0, 10)
                            .arg(added, 0, 10)
                            .arg(deleted, 0, 10)
@@ -745,7 +900,10 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
     if (change.newValue.isNull())
         sqlValuePlaceHolders = ASSIGNMENT.arg(connTraits.quote(change.columnName)).arg("NULL");
     else
-        sqlValuePlaceHolders = ASSIGNMENT.arg(connTraits.quote(change.columnName)).arg((QString)change.newValue);
+        // as a text in quotes, like the values of the key below and of a new
+        // row: the database turns it into the type of the column. It stood
+        // there bare, which only a number survived.
+        sqlValuePlaceHolders = ASSIGNMENT.arg(connTraits.quote(change.columnName)).arg(connTraits.quoteVarchar(change.newValue.editData()));
 
     for (int i = 1; i < Model->getPriKeys().size() + 1; i++)
     {
@@ -762,12 +920,13 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
     {
         toQuery q(conn, sql, toQueryParams());
         q.eof();
+        // one row is meant: more is a key that is none, and none is a row
+        // somebody else changed or deleted since it was read. Thrown, so
+        // that the post goes back to its savepoint.
         if (q.rowsProcessed() > 1)
-        {
-            Logging->appendPlainText("Rollback;");
-            conn->rollback();
-            return 0;
-        }
+            throw tr("The row is not told apart by its key: %1 rows would change. Nothing was posted.").arg(q.rowsProcessed());
+        if (q.rowsProcessed() == 0)
+            throw tr("The row was not found as it was read: somebody changed or deleted it. Refresh, and edit it again.");
         return q.rowsProcessed();
     }
 }
@@ -864,12 +1023,13 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, toResultMode
     {
         toQuery q(conn, sql, toQueryParams());
         q.eof();
+        // one row is meant: more is a key that is none, and none is a row
+        // somebody else changed or deleted since it was read. Thrown, so
+        // that the post goes back to its savepoint.
         if (q.rowsProcessed() > 1)
-        {
-            Logging->appendPlainText("Rollback;");
-            conn->rollback();
-            return 0;
-        }
+            throw tr("The row is not told apart by its key: %1 rows would change. Nothing was posted.").arg(q.rowsProcessed());
+        if (q.rowsProcessed() == 0)
+            throw tr("The row was not found as it was read: somebody changed or deleted it. Refresh, and edit it again.");
         return q.rowsProcessed();
     }
 }

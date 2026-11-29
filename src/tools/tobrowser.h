@@ -174,6 +174,7 @@ class toBrowser : public toToolWidget
 
         void commitChanges();
         void rollbackChanges();
+        bool hasTransaction() const override;
 
 #ifdef TORA3_SESSION
         virtual void exportData(std::map<QString, QString> &data,

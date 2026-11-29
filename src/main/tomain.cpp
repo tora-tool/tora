@@ -713,8 +713,8 @@ void toMain::commandCallback(QAction *action)
             Q_ASSERT_X(w || b, qPrintable(__QHERE__), "Commit on wrong tool");
             if (w)
                 w->commitChanges();
-            //else
-            //	b->commitChanges();
+            else if (b)
+                b->commitChanges();
         }
         TOCATCH;
     }
@@ -723,8 +723,12 @@ void toMain::commandCallback(QAction *action)
         try
         {
             toWorksheet *w = dynamic_cast<toWorksheet*>(lastToolWidget);
-            Q_ASSERT_X(w, qPrintable(__QHERE__), "Rollback on wrong tool");
-            w->rollbackChanges();
+            toBrowser *b = dynamic_cast<toBrowser*>(lastToolWidget);
+            Q_ASSERT_X(w || b, qPrintable(__QHERE__), "Rollback on wrong tool");
+            if (w)
+                w->rollbackChanges();
+            else if (b)
+                b->rollbackChanges();
         }
         TOCATCH;
     }

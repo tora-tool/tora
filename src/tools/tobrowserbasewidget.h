@@ -104,6 +104,8 @@ class toBrowserBaseWidget : public QTabWidget
         \retval bool true on "all is save". See toResultData::maybeSave().
         */
         bool maybeSave();
+        /** Before the browser is closed: also asks about rows posted and not committed. See toResultTableData::mayClose(). */
+        bool mayClose();
 
         /*! \brief Add given widget/page as a new tab with label.
         It adds page into m_tabs structure as well.

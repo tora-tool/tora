@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "result/toresulttabledata.h"
 #include "tools/tobrowser.h"
 #include "core/toicons.h"
 #include "core/tonamefilter.h"
@@ -1412,6 +1413,8 @@ void toBrowser::slotWindowActivated(toToolWidget* widget)
 
             toGlobalEventSingle::Instance().addCustomMenu(ToolMenu);
         }
+        // the Commit and Rollback of the main window are for this tool now
+        toGlobalEventSingle::Instance().setNeedCommit(this, hasTransaction());
     }
     else
     {
@@ -1688,14 +1691,26 @@ bool toBrowser::canHandle(const toConnection &conn)
            conn.providerIs("SapDB");
 }
 
+// The Commit and Rollback of the main window, with the browser in front:
+// for the rows posted on its Data tabs.
 void toBrowser::commitChanges()
 {
-    //TODO
+    for (toResultTableData *data : findChildren<toResultTableData*>())
+        data->commitPosted();
 }
 
 void toBrowser::rollbackChanges()
 {
-    //TODO
+    for (toResultTableData *data : findChildren<toResultTableData*>())
+        data->rollbackPosted();
+}
+
+bool toBrowser::hasTransaction() const
+{
+    for (const toResultTableData *data : findChildren<toResultTableData*>())
+        if (data->hasUncommitted())
+            return true;
+    return false;
 }
 
 #if TORA3_BROWSER_TOOLS
@@ -2093,8 +2108,9 @@ void toBrowser::closeEvent(QCloseEvent *event)
 {
     bool acceptEvent = true;
 
+    // what is edited is posted; what is posted and not committed is asked about
     for (const auto values = m_browsersMap.values(); toBrowserBaseWidget *w : values)
-    acceptEvent &= w->maybeSave();
+        acceptEvent = acceptEvent && w->mayClose();
 
     if (acceptEvent)
         event->accept();

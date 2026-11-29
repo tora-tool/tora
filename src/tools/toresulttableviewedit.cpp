@@ -67,6 +67,12 @@ toResultTableViewEdit::~toResultTableViewEdit()
 
 void toResultTableViewEdit::query(const QString &SQL, toQueryParams const& params)
 {
+    QSharedPointer<toConnectionSubLoan> none;
+    queryIn(none, SQL, params);
+}
+
+void toResultTableViewEdit::queryIn(QSharedPointer<toConnectionSubLoan> &session, const QString &SQL, toQueryParams const& params)
+{
     revertChanges();
 
     setSqlAndParams(SQL, params);
@@ -80,7 +86,10 @@ void toResultTableViewEdit::query(const QString &SQL, toQueryParams const& param
         PriKeys = connection().getTraits().primaryKeys(connection(), toCache::ObjectRef(Owner, Table, Owner));
     }
 
-    toResultTableView::query(SQL, toQueryParams());
+    if (session)
+        toResultTableView::querySub(session, SQL, toQueryParams());
+    else
+        toResultTableView::query(SQL, toQueryParams());
 #if 0
     emit changed(false);
 #endif

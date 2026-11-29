@@ -78,6 +78,10 @@ class toResultTableViewEdit : public toResultTableView
          */
         virtual void query(const QString &sql, toQueryParams const& param);
 
+        /** The same in a session that is given: the one that holds changes
+         * posted and not committed, so that the grid shows them. */
+        void queryIn(QSharedPointer<toConnectionSubLoan> &session, const QString &sql, toQueryParams const& param);
+
         toResultModelEdit* editModel();
     protected slots:
         // reimplemented

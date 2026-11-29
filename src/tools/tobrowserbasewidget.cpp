@@ -63,6 +63,15 @@ bool toBrowserBaseWidget::maybeSave()
     return ret;
 }
 
+bool toBrowserBaseWidget::mayClose()
+{
+    for (const auto values = m_tabs.values(); const PRESULT &i : values)
+        if (toResultTableData *data = dynamic_cast<toResultTableData*>(i.first))
+            if (!data->mayClose())
+                return false;
+    return true;
+}
+
 int toBrowserBaseWidget::addTab(QWidget * page, const QString & label)
 {
     // show must go *before* QTabWidget::addTab() to prevent

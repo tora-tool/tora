@@ -35,6 +35,11 @@
 #include "main/tosmoketest.h"
 
 #include "assistant/toassistantgui.h"
+#include "result/toresulttabledata.h"
+#include "tools/toresulttableviewedit.h"
+#include "widgets/toresultmodeledit.h"
+#include "core/toquery.h"
+#include "core/toconnectionsubloan.h"
 #include "core/toconnection.h"
 #include "core/toconnectionoptions.h"
 #include "core/toconnectionregistry.h"
@@ -51,7 +56,9 @@
 #include <QtCore/QTimer>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QDialog>
+#include <QtWidgets/QLineEdit>
 #include <QtWidgets/QMainWindow>
+#include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QTabWidget>
 #include <QtWidgets/QTableView>
@@ -336,8 +343,240 @@ void toSmokeTest::run()
     else if (alive)
         step("Schema Browser: the list of tables", false, "no Schema Browser window was opened");
 
+    const QString editTable = QString::fromLocal8Bit(qgetenv("TORA_SMOKE_EDIT_TABLE")).toUpper();
+    if (alive && browser && !editTable.isEmpty())
+        editTest(browser, editTable);
+
     printf("%d of %d steps failed\n", m_failed, m_steps);
     fflush(stdout);
     // without the questions of a program that is closed with work open
     std::_Exit(m_failed ? 1 : 0);
+}
+
+// What a session of its own sees: the first value of the first row, "(none)" for no row
+QString toSmokeTest::otherSession(const QString &sql)
+{
+    try
+    {
+        toConnectionSubLoan other(*m_connection);
+        toQuery query(other, sql, toQueryParams());
+        if (query.eof())
+            return "(none)";
+        return (QString) query.readValue();
+    }
+    catch (const QString &problem)
+    {
+        return "error: " + problem;
+    }
+}
+
+void toSmokeTest::editTest(toBrowser *browser, const QString &table)
+{
+    m_doing = "edit " + table;
+    const QString name = "select name from " + table + " where id = ";
+    const QString count = "select count(*) from " + table;
+    if (otherSession(count) != "3" || otherSession(name + "1") != "one")
+    {
+        step("edit: the table " + table + " as the test wants it", false, "ID 1..3 with NAME one, two, three; found " + otherSession(count) + " rows");
+        return;
+    }
+
+    // the table in the list: narrowed by the field of the browser, then chosen
+    toWorkSpaceSingle::Instance().setCurrentTool(browser);
+    if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+        filter->setText(table);
+    wait(1500);
+    QTableView *list = nullptr;
+    for (QTableView *view : browser->findChildren<QTableView*>())
+        if (view->isVisible() && view->model() && !qobject_cast<toResultTableViewEdit*>(view) && !list)
+            for (int row = 0; row < view->model()->rowCount() && !list; ++row)
+                if (!view->isRowHidden(row) && view->model()->index(row, 1).data().toString() == table)
+                {
+                    view->setCurrentIndex(view->model()->index(row, 1));
+                    view->selectRow(row);
+                    list = view;
+                }
+    if (!list)
+    {
+        step("edit: find " + table + " in the Schema Browser", false, "it is not in the list of tables");
+        return;
+    }
+    wait(2500);
+    toResultTableData *data = nullptr;
+    for (toResultTableData *each : browser->findChildren<toResultTableData*>())
+        if (each->isVisible())
+            data = each;
+    toResultTableViewEdit *grid = data ? data->findChild<toResultTableViewEdit*>() : nullptr;
+    const auto loaded = [&]()
+    {
+        for (int i = 0; i < 40; ++i)
+        {
+            wait(250);
+            if (grid && grid->editModel() && grid->editModel()->rowCount() >= 1)
+                return true;
+        }
+        return false;
+    };
+    if (!data || !grid || !loaded())
+    {
+        step("edit: the rows of " + table + " on the Data tab", false, !data ? "the Data tab does not show" : "no rows came");
+        return;
+    }
+    // the columns of the grid by their headings; the rows by their ID
+    const auto column = [&](const QString &heading)
+    {
+        for (int c = 0; c < grid->editModel()->columnCount(); ++c)
+            if (!grid->isColumnHidden(c) && grid->editModel()->headerData(c, Qt::Horizontal).toString().toUpper() == heading)
+                return c;
+        return -1;
+    };
+    const auto rowOf = [&](const QString &id)
+    {
+        const int c = column("ID");
+        for (int r = 0; r < grid->editModel()->rowCount(); ++r)
+            if (grid->editModel()->index(r, c).data(Qt::EditRole).toString() == id)
+                return r;
+        return -1;
+    };
+    const auto shown = [&](const QString &id)
+    {
+        const int r = rowOf(id);
+        return r < 0 ? QString("(none)") : grid->editModel()->index(r, column("NAME")).data(Qt::EditRole).toString();
+    };
+    const auto type = [&](const QString &id, const QString &text)
+    {
+        const int r = rowOf(id);
+        grid->setCurrentIndex(grid->editModel()->index(r, column("NAME")));
+        return grid->editModel()->setData(grid->editModel()->index(r, column("NAME")), text, Qt::EditRole);
+    };
+    const auto reread = [&]()
+    {
+        data->refreshWarn();
+        wait(500);
+        return loaded();
+    };
+    step("edit: the rows of " + table + " on the Data tab", column("ID") > 0 && column("NAME") > 0 && rowOf("1") >= 0 && shown("2") == "two",
+         QString("%1 rows").arg(grid->editModel()->rowCount()));
+    if (column("NAME") < 0 || rowOf("1") < 0)
+        return;
+
+    // 1. a cell is edited; leaving the row posts it
+    bool typed = type("1", "ONE edited");
+    grid->setCurrentIndex(grid->editModel()->index(rowOf("2"), column("NAME")));
+    wait(1500);
+    step("edit: leaving an edited row posts it", typed && data->hasUncommitted() && !grid->editModel()->changed(),
+         !typed ? QString("the cell took no value") : !data->hasUncommitted() ? QString("nothing waits for a commit") : QString());
+    look("post on leaving a row");
+    step("edit: another session does not see what is posted", otherSession(name + "1") == "one", "it sees: " + otherSession(name + "1"));
+
+    // 2. read again: this tab sees its own posted row
+    const bool again = reread();
+    step("edit: after Refresh the tab shows what it posted", again && shown("1") == "ONE edited", "it shows: " + shown("1"));
+
+    // 3. rollback
+    data->rollbackPosted();
+    wait(500);
+    loaded();
+    step("edit: Rollback takes it back and reads the table again", !data->hasUncommitted() && shown("1") == "one" && otherSession(name + "1") == "one",
+         "the tab shows: " + shown("1"));
+    look("rollback");
+
+    // 4. Post with the button, then Commit
+    typed = type("2", "TWO edited");
+    data->save();
+    wait(1000);
+    const bool posted = data->hasUncommitted() && otherSession(name + "2") == "two";
+    data->commitPosted();
+    wait(500);
+    loaded();
+    step("edit: Post, then Commit: now the other session sees it", typed && posted && !data->hasUncommitted() && otherSession(name + "2") == "TWO edited",
+         "posted and unseen: " + QString(posted ? "yes" : "no") + "; after the commit the other session sees: " + otherSession(name + "2"));
+    look("commit");
+
+    // 5. a row the database refuses (NAME is not null): what was posted before it stays, nothing is lost
+    typed = type("3", "THREE edited");
+    data->save();
+    wait(800);
+    step("edit: a second post after a commit", typed && data->hasUncommitted() && !grid->editModel()->changed() && otherSession(name + "3") == "three",
+         QString("waits for a commit: %1; still edited: %2; last statements: %3").arg(data->hasUncommitted() ? "yes" : "no", grid->editModel()->changed() ? "yes" : "no",
+                 data->findChild<QPlainTextEdit*>("Logging") ? data->findChild<QPlainTextEdit*>("Logging")->toPlainText().right(400) : QString("?")));
+    look("second post");
+    // the same row again before any commit, without reading in between
+    typed = type("3", "THREE twice");
+    data->save();
+    wait(800);
+    step("edit: a row posted is edited and posted again", typed && !grid->editModel()->changed() && otherSession(name + "3") == "three",
+         QString("still edited: %1").arg(grid->editModel()->changed() ? "yes" : "no"));
+    look("post twice");
+    reread();
+    step("edit: read again, the tab shows the second edit", shown("3") == "THREE twice", "it shows: " + shown("3"));
+    typed = type("1", QString());
+    data->save();
+    wait(1000);
+    const QString refusedMessage = QString("row 3 still posted: %1; the refused edit still waits: %2").arg(shown("3"), grid->editModel()->changed() ? "yes" : "no");
+    // the row that was posted before the refused one is still posted: seen by reading in the tab's session later, here by its text
+    step("edit: a row the database refuses is not posted, and what was posted before it stays", data->hasUncommitted() && grid->editModel()->changed()
+         && otherSession(name + "3") == "three", refusedMessage);
+    // the warning about the refused row is expected here
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (toMessage *message = qobject_cast<toMessage*>(top))
+            if (message->isVisible())
+            {
+                message->Message->clear();
+                message->hide();
+            }
+    grid->revertChanges();
+    data->rollbackPosted();
+    wait(500);
+    loaded();
+    step("edit: after cancel and Rollback the table is as before that", shown("3") == "three" && shown("1") == "one" && otherSession(name + "3") == "three",
+         "row 3 shows: " + shown("3"));
+
+    // 5b. a new row, and a row deleted: posted, unseen by others, taken back by Rollback
+    grid->setCurrentIndex(grid->editModel()->index(rowOf("3"), column("NAME")));
+    grid->addRecord();
+    wait(300);
+    int fresh = -1;
+    for (int r = 0; r < grid->editModel()->rowCount(); ++r)
+        if (grid->editModel()->index(r, column("ID")).data(Qt::EditRole).toString().isEmpty())
+            fresh = r;
+    bool added = fresh >= 0;
+    if (added)
+    {
+        grid->editModel()->setData(grid->editModel()->index(fresh, column("ID")), "4", Qt::EditRole);
+        grid->editModel()->setData(grid->editModel()->index(fresh, column("NAME")), "four", Qt::EditRole);
+        data->save();
+        wait(1000);
+    }
+    step("edit: a new row is posted, and unseen by another session", added && data->hasUncommitted() && !grid->editModel()->changed() && otherSession(count) == "3",
+         !added ? QString("no empty row was added") : QString("still edited: %1; the other session counts %2")
+         .arg(grid->editModel()->changed() ? "yes" : "no", otherSession(count)));
+    look("add a row");
+    reread();
+    step("edit: read again, the tab shows the new row", shown("4") == "four" && grid->editModel()->rowCount() == 4, QString("%1 rows").arg(grid->editModel()->rowCount()));
+    grid->setCurrentIndex(grid->editModel()->index(rowOf("1"), column("NAME")));
+    grid->selectRow(rowOf("1"));
+    grid->deleteRecord();
+    data->save();
+    wait(1000);
+    reread();
+    step("edit: a deleted row is posted: gone here, still there for another session", rowOf("1") < 0 && grid->editModel()->rowCount() == 3 && otherSession(name + "1") == "one",
+         QString("%1 rows here; the other session sees row 1 as: %2").arg(grid->editModel()->rowCount()).arg(otherSession(name + "1")));
+    look("delete a row");
+    data->rollbackPosted();
+    wait(500);
+    loaded();
+    step("edit: Rollback brings the deleted row back and takes the new one away", rowOf("1") >= 0 && rowOf("4") < 0 && grid->editModel()->rowCount() == 3 && otherSession(count) == "3",
+         QString("%1 rows").arg(grid->editModel()->rowCount()));
+
+    // 6. back to what the test found: row 2 gets its name again, committed
+    type("2", "two");
+    data->save();
+    wait(800);
+    data->commitPosted();
+    wait(500);
+    loaded();
+    step("edit: the table is left as it was found", otherSession(name + "2") == "two" && otherSession(count) == "3" && !data->hasUncommitted(),
+         "row 2 is: " + otherSession(name + "2"));
+    look("edit test");
 }
