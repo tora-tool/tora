@@ -34,6 +34,7 @@
 
 #pragma once
 
+#include <QtCore/QHash>
 #include "assistant/toassistantmcp.h"
 
 #include <QtCore/QObject>
@@ -132,6 +133,12 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         // toAssistantToolWatcher
         void toolCalled(const QString &name, const QJsonObject &input) override;
         void toolAnswered(const QString &name, const QJsonObject &result, bool failed) override;
+
+    private:
+        // calls that are in the log and not answered yet, by tool, in their order
+        QHash<QString, QList<int>> m_logged;
+
+    public:
 
     signals:
         /** For a line in the dock: what the agent has TOra do */

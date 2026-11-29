@@ -277,6 +277,14 @@ target_link_libraries(assistantmcptest PRIVATE Qt6::Core Qt6::Network Qt6::Sql)
 set_target_properties(assistantmcptest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME assistantmcp COMMAND assistantmcptest)
 
+# The log of what agents did through TOra's tools: lines, outcomes, the file of the day.
+qt_wrap_cpp(_log_moc ${PROJECT_SOURCE_DIR}/src/assistant/toassistantlog.h)
+add_executable(assistantlogtest assistantlogtest.cpp ${_log_moc} ${PROJECT_SOURCE_DIR}/src/assistant/toassistantlog.cpp)
+target_include_directories(assistantlogtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(assistantlogtest PRIVATE Qt6::Core)
+set_target_properties(assistantlogtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME assistantlog COMMAND assistantlogtest)
+
 # How the assistant dock starts Claude Code: interactively, with TOra's
 # tools, without an API.
 add_executable(assistantlaunchtest assistantlaunchtest.cpp ${PROJECT_SOURCE_DIR}/src/assistant/toassistantlaunch.cpp)

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "docklets/toassistantdock.h"
+#include "assistant/toassistantlogview.h"
 
 #include "assistant/toassistantacp.h"
 #include "assistant/toassistantchat.h"
@@ -171,6 +172,15 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     connect(menu->addAction(tr("&Connection type...")), &QAction::triggered, this, &toAssistantDock::editPermissions);
     m_setup = menu->addAction(tr("&Set up the agent's command..."));
     connect(m_setup, &QAction::triggered, this, &toAssistantDock::setupCustom);
+    connect(menu->addAction(tr("&What the assistant did...")), &QAction::triggered, this, [this]()
+    {
+        // one window, kept: the log goes on while it is closed
+        if (!m_log)
+            m_log = new toAssistantLogView(window());
+        m_log->show();
+        m_log->raise();
+        m_log->activateWindow();
+    });
     m_undo = menu->addAction(tr("&Undo last compile"));
     m_undo->setToolTip(tr("Put back the source an object had before the assistant last compiled it"));
     m_undo->setVisible(false);

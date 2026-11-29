@@ -60,6 +60,8 @@ set(TORA_HEADERS
   assistant/toassistantclaudestream.h
   assistant/toassistantconversation.h
   assistant/toassistantgui.h
+  assistant/toassistantlog.h
+  assistant/toassistantlogview.h
   assistant/toassistantlaunch.h
   assistant/toassistantmcp.h
   assistant/toassistantsession.h
@@ -289,6 +291,8 @@ set(TORA_SOURCES
   assistant/toassistantchat.cpp
   assistant/toassistantclaudestream.cpp
   assistant/toassistantgui.cpp
+  assistant/toassistantlog.cpp
+  assistant/toassistantlogview.cpp
   assistant/toassistantlaunch.cpp
   assistant/toassistantmcp.cpp
   assistant/toassistantsession.cpp

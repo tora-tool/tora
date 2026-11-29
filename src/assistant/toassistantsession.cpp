@@ -47,6 +47,7 @@
 #include "core/tometadataindexer.h"
 #include "editor/toworksheettext.h"
 #include "tools/toworksheet.h"
+#include "assistant/toassistantlog.h"
 #include "tools/toplsqltext.h"
 #include "tools/toplsqleditor.h"
 #include "widgets/toworkspace.h"
@@ -1264,13 +1265,20 @@ void toAssistantSession::addIndexSchema(const QString &schema, std::function<voi
     });
 }
 
-void toAssistantSession::toolCalled(const QString &name, const QJsonObject &)
+void toAssistantSession::toolCalled(const QString &name, const QJsonObject &input)
 {
+    // every call is in the log of what the agent did; the answer follows
+    toAssistantLog &log = toAssistantLog::instance();
+    if (log.folder().isEmpty())
+        log.setFolder(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/assistant-history");
+    m_logged[name] << log.begin(m_connection.description(false), name, input);
     emit activity(tr("Tool: %1 ...").arg(name));
 }
 
-void toAssistantSession::toolAnswered(const QString &name, const QJsonObject &, bool failed)
+void toAssistantSession::toolAnswered(const QString &name, const QJsonObject &result, bool failed)
 {
+    if (!m_logged.value(name).isEmpty())
+        toAssistantLog::instance().end(m_logged[name].takeFirst(), result, failed);
     if (name != "write_editor" || failed)
         emit activity(failed ? tr("Tool: %1 could not answer").arg(name) : tr("Tool: %1 answered").arg(name));
 }
