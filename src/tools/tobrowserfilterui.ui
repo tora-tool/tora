@@ -10,7 +10,7 @@
    </rect>
   </property>
   <property name="windowTitle" >
-   <string>Filter setting</string>
+   <string>Object list filter: which tables, views ... are listed</string>
   </property>
   <layout class="QGridLayout" >
    <property name="leftMargin" >

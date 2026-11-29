@@ -894,17 +894,17 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
 
     toolbar->addSeparator();
 
-    FilterButton = new QAction(tr("&Define filter..."), toolbar);
+    FilterButton = new QAction(tr("&Object list filter..."), toolbar);
     FilterButton->setCheckable(true);
     FilterButton->setChecked(!Filter->isEmpty());
     FilterButton->setIcon(toIcons::icon("filter"));
-    FilterButton->setToolTip(tr("Define the object filter"));
+    FilterButton->setToolTip(tr("Object list filter: which objects are listed, by name or tablespace.\nThe rows of a table are filtered on its Data tab."));
     connect(FilterButton, &QAction::triggered, this, &toBrowser::defineFilter);
     FilterButton->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_G);
     toolbar->addAction(FilterButton);
 
     clearFilterAct = new QAction(toIcons::icon("nofilter"),
-                                 tr("Remove any object filter"),
+                                 tr("Remove the object list filter"),
                                  this);
     connect(clearFilterAct, &QAction::triggered, this, &toBrowser::clearFilter);
     clearFilterAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_H);
