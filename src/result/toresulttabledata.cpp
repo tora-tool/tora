@@ -416,10 +416,15 @@ void toResultTableData::closeEvent(QCloseEvent *event)
 
 void toResultTableData::setModel(toResultModel *model)
 {
-    if (model == NULL)
-        Model = NULL;
     Model = dynamic_cast<toResultModelEdit *>(model);
     Q_ASSERT_X(Model != NULL || model == NULL, qPrintable(__QHERE__), "Invalid subclass of toResultModel");
+    if (!Model)
+    {
+        // the old model is gone, and with it its connections and its changes
+        saveAct->setEnabled(false);
+        discardAct->setEnabled(false);
+        return;
+    }
     connect(Model, qOverload<bool>(&toResultModelEdit::changed), saveAct, &QAction::setEnabled);
     connect(Model, qOverload<bool>(&toResultModelEdit::changed), discardAct, &QAction::setEnabled);
     // the selection belongs to the model: with a new model there is a new one to listen to

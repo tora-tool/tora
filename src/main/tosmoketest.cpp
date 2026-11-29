@@ -409,6 +409,16 @@ void toSmokeTest::run()
     if (alive && browser && !editTable.isEmpty())
         editTest(browser, editTable);
 
+    // Closed as a user closes it: its grids go in the middle of the widgets
+    // around them, which once took the program down (the Data tab heard from
+    // its grid after its own buttons were gone)
+    if (alive && browser)
+    {
+        const bool closed = toWorkSpaceSingle::Instance().closeToolWidget(browser);
+        browser = nullptr;
+        step("Schema Browser: close it", closed, closed ? QString() : QString("it would not close"));
+    }
+
     printf("%d of %d steps failed\n", m_failed, m_steps);
     fflush(stdout);
     // without the questions of a program that is closed with work open

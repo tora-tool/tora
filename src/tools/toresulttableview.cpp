@@ -199,6 +199,10 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
 
 toResultTableView::~toResultTableView()
 {
+    // Nothing is told that the model goes: what listens is, as a rule, the
+    // widget around this one, which is being destroyed itself (the Data tab,
+    // the worksheet) and would work on its parts already gone
+    blockSignals(true);
     if (Model && running())
         Model->stop();
     freeModel();
