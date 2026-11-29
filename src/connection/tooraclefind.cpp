@@ -201,17 +201,23 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
     QDir cwdDir(QDir::currentPath());
     QDir::setCurrent(QCoreApplication::applicationDirPath());
 
+    // The client a build for testers carries: on macOS in
+    // TOra.app/Contents/Resources (not in Frameworks: what is there has to be
+    // signed code, every file of it, and Oracle's folder holds more than
+    // libraries), elsewhere beside the providers, as a package puts it
+    // (/usr/lib/<arch>/tora/instantclient).
+    const QDir bundledIn(QCoreApplication::applicationDirPath() +
 #if defined(Q_OS_MAC)
-    // TOra.app/Contents/Resources/instantclient*: the client a build for
-    // testers carries. Not in Frameworks: what is there has to be signed
-    // code, every file of it, and Oracle's folder holds more than libraries.
-    {
-        const QDir frameworks(QCoreApplication::applicationDirPath() + "/../Resources");
-        const QStringList bundled = frameworks.entryList({ "instantclient*" }, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed);
-        for (const QString &name : bundled)
-            possibleOracleHomes.insert(QDir(frameworks.absoluteFilePath(name)).absolutePath());
-    }
+                         "/../Resources"
+#else
+                         "/" PROVIDERS_RELATIVE_PATH
 #endif
+                        );
+    {
+        const QStringList bundled = bundledIn.entryList({ "instantclient*" }, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed);
+        for (const QString &name : bundled)
+            possibleOracleHomes.insert(QDir(bundledIn.absoluteFilePath(name)).absolutePath());
+    }
 
     do
     {
@@ -249,11 +255,12 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
         QStringList slPath = QString(getenv("PATH")).split(';', Qt::SkipEmptyParts );
         slEnvPaths.append(slPath);
 #elif defined(Q_OS_LINUX)
-        QStringList slLDPath = QString(getenv("LD_LIBRARY_PATH")).split(';', Qt::SkipEmptyParts );
+        // the loader's paths are separated by colons (they were split at semicolons, which found nothing in a path of several)
+        QStringList slLDPath = QString(getenv("LD_LIBRARY_PATH")).split(':', Qt::SkipEmptyParts );
         slEnvPaths.append(slLDPath);
-        QStringList slLDPath32 = QString(getenv("LD_LIBRARY_PATH32")).split(';', Qt::SkipEmptyParts );
+        QStringList slLDPath32 = QString(getenv("LD_LIBRARY_PATH32")).split(':', Qt::SkipEmptyParts );
         slEnvPaths.append(slLDPath32);
-        QStringList slLDPath64 = QString(getenv("LD_LIBRARY_PATH64")).split(';', Qt::SkipEmptyParts );
+        QStringList slLDPath64 = QString(getenv("LD_LIBRARY_PATH64")).split(':', Qt::SkipEmptyParts );
         slEnvPaths.append(slLDPath64);
 #endif
         for (const QString &sHome : std::as_const(slEnvPaths))
@@ -345,10 +352,8 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
             ohome.insert("KEY", name());
             ohome.insert("IS INSTANT", true);
             ohome.insert("PROVIDER", ORACLE_PROVIDER);
-#if defined(Q_OS_MAC)
-            // a client inside the application is the one TOra was tested with: it goes first
-            ohome.insert("BUNDLED", d.canonicalPath().startsWith(QDir(QCoreApplication::applicationDirPath() + "/../Resources").canonicalPath() + "/instantclient"));
-#endif
+            // a client that came with TOra is the one it was tested with: it goes first
+            ohome.insert("BUNDLED", bundledIn.exists() && d.canonicalPath().startsWith(bundledIn.canonicalPath() + "/instantclient"));
             retval.append(ohome);
             ohome.clear();
         }
