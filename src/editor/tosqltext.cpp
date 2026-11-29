@@ -66,6 +66,10 @@
 
 #include <Qsci/qsciapis.h>
 #include <Qsci/qsciabstractapis.h>
+#include <Qsci/qscistyle.h>
+
+// Margins: 0 the line numbers of the text, 1 the markers, 2 the lines of each statement
+static const int STATEMENT_MARGIN = 2;
 
 //#include <Qsci/qscilexersql.h>
 
@@ -96,15 +100,25 @@ toSqlText::toSqlText(QWidget *parent, const char *name)
     // Setup QsciScintilla stuff
     // QsciScintilla::setFolding(QsciScintilla::BoxedFoldStyle);
 
+    // Next to the line numbers of the text, the lines of each statement numbered
+    // from 1, as Oracle numbers them in its errors
+    setMarginType(STATEMENT_MARGIN, TextMarginRightJustified);
+    setMarginWidth(STATEMENT_MARGIN, 0);
 
     connect(this, &QsciScintilla::textChanged, this, &toSqlText::highlightBindVariables);
 
-    m_parserTimer->setInterval(5000);   // every 5s
-    m_parserTimer->setSingleShot(true); // repeat only if bg thread responded
+    // The statements are found again a moment after the typing stops
+    m_parserTimer->setInterval(250);
+    m_parserTimer->setSingleShot(true);
     m_parserThread->setObjectName("toSqlText ParserThread");
     m_worker = new toSqlTextWorker(NULL);
     m_worker->moveToThread(m_parserThread);
     connect(m_parserTimer, &QTimer::timeout, this, &toSqlText::process);
+    connect(this, &QsciScintilla::textChanged, this, [this]()
+    {
+        if (m_statementNumbers)
+            m_parserTimer->start();
+    });
     connect(this, &toSqlText::parsingRequested,  m_worker, &toSqlTextWorker::process);
     connect(m_worker, &toSqlTextWorker::processed, this, &toSqlText::processed);
     connect(m_worker, &toSqlTextWorker::finished,  m_parserThread, &QThread::quit);
@@ -118,6 +132,7 @@ toSqlText::toSqlText(QWidget *parent, const char *name)
             qOverload<int>(&toSqlText::setHighlighter));
     m_parserThread->start();
     setHighlighter(highlighterType);
+    setStatementLineNumbers(toConfigurationNewSingle::Instance().option(Editor::StatementLineNumbersBool).toBool());
     scheduleParsing();
 
     m_indent->setShortcut(Qt::CTRL | Qt::ALT | Qt::Key_Backslash);
@@ -225,21 +240,18 @@ void toSqlText::setHighlighter(HighlighterTypeEnum h)
             if (m_analyzerNL == NULL)
                 m_analyzerNL = new toSyntaxAnalyzerNL(this);
             m_currentAnalyzer = m_analyzerNL;
-            m_worker->setAnalyzer(m_currentAnalyzer);
             setLexer(NULL);
             break;
         case QsciSql:
             if (m_analyzerNL == NULL)
                 m_analyzerNL = new toSyntaxAnalyzerNL(this);
             m_currentAnalyzer = m_analyzerNL;
-            m_worker->setAnalyzer(m_currentAnalyzer);
             setLexer(m_currentAnalyzer ? m_currentAnalyzer->createLexer(this) : NULL);
             break;
         case Oracle:
             if ( m_analyzerOracle == NULL)
                 m_analyzerOracle = new toSyntaxAnalyzerOracle(this);
             m_currentAnalyzer = m_analyzerOracle;
-            m_worker->setAnalyzer(m_currentAnalyzer);
             setLexer(m_currentAnalyzer ? m_currentAnalyzer->createLexer(this) : NULL);
             break;
 #ifdef TORA_EXPERIMENTAL
@@ -247,14 +259,12 @@ void toSqlText::setHighlighter(HighlighterTypeEnum h)
             if ( m_analyzerMySQL == NULL)
             	m_analyzerMySQL = new toSyntaxAnalyzerMysql(this);
             m_currentAnalyzer = m_analyzerMySQL;
-            m_worker->setAnalyzer(m_analyzerMySQL);
             setLexer(m_currentAnalyzer ? m_currentAnalyzer->createLexer(this) : NULL);
             break;
         case PostgreSQL:
             if ( m_analyzerPostgreSQL == NULL)
             	m_analyzerPostgreSQL = new toSyntaxAnalyzerPostgreSQL(this);
         	m_currentAnalyzer = m_analyzerPostgreSQL;
-        	m_worker->setAnalyzer(m_analyzerPostgreSQL);
             setLexer(m_currentAnalyzer ? m_currentAnalyzer->createLexer(this) : NULL);
             break;
 #endif
@@ -289,6 +299,9 @@ void toSqlText::setHighlighter(HighlighterTypeEnum h)
         delete lexer;
 
     applyTheme();
+    // Another analyzer may cut the text differently
+    if (m_statementNumbers)
+        m_parserTimer->start();
     //update(); gets called by setFont
 }
 
@@ -422,6 +435,10 @@ void toSqlText::applyTheme()
     }
     else
         setBraceMatching(QsciScintilla::NoBraceMatch);
+
+    // The statement margin; a lexer clears these styles, so they are set again with the theme
+    QsciStyle(OneLine, QStringLiteral("Statement lines"), colors.text, colors.statementPaper, font).apply(this);
+    QsciStyle(OneLineAlt, QStringLiteral("Statement lines, alternate"), colors.text, colors.statementPaperAlt, font).apply(this);
 
     SendScintilla(QsciScintilla::SCI_INDICSETSTYLE, BIND_INDICATOR, QsciScintilla::INDIC_TEXTFORE);
     SendScintilla(QsciScintilla::SCI_INDICSETFORE, BIND_INDICATOR, colors.bindVariable);
@@ -709,16 +726,29 @@ void toSqlText::populateContextMenu(QMenu *popup)
     super::populateContextMenu(popup);
 }
 
+// Hooks for the background work of subclasses, which follows the focus.
+// The statement margin does not: it follows changes of the text.
 void toSqlText::scheduleParsing()
 {
-    if (m_haveFocus && !m_parserTimer->isActive())
-        m_parserTimer->start();
 }
 
 void toSqlText::unScheduleParsing()
 {
-    if (m_parserTimer->isActive())
-        m_parserTimer->stop();
+}
+
+void toSqlText::setStatementLineNumbers(bool show)
+{
+    m_statementNumbers = show;
+    ++m_parseSerial; // an answer on its way is no longer wanted
+    if (show)
+    {
+        m_parserTimer->start();
+        return;
+    }
+    m_parserTimer->stop();
+    clearMarginText();
+    setMarginWidth(STATEMENT_MARGIN, 0);
+    m_statementMarginDigits = 0;
 }
 
 #ifdef TORA_EXPERIMENTAL
@@ -763,41 +793,85 @@ bool toSqlText::showToolTip(toSqlText::ToolTipData const& t)
 
 void toSqlText::process()
 {
-    emit parsingRequested(text());
+    if (!m_statementNumbers)
+        return;
+    const QString sql = text();
+    // Like the bind variables: a text this big is not taken apart as you type
+    if (sql.size() > 2 * 1024 * 1024)
+    {
+        processed(++m_parseSerial, QList<int>());
+        return;
+    }
+    emit parsingRequested(sql, m_currentAnalyzer, ++m_parseSerial);
 }
 
-void toSqlText::processed()
+/** Number the lines of each statement from 1, the statements in alternating colors.
+ *  Only lines whose number or color changes are written: Scintilla moves the
+ *  margin text with its line when lines are added or removed above. */
+void toSqlText::processed(int serial, QList<int> ranges)
 {
-    if (!m_haveFocus) // response was received after the focus was lost
-        return;
+    if (serial != m_parseSerial || !m_statementNumbers)
+        return; // the text has changed since, or the margin was switched off
 
-    scheduleParsing();
+    const int count = lines();
+    QList<int> number(count, 0), style(count, 0);
+    int longest = 0;
+    for (int i = 0; i + 1 < ranges.size(); i += 2)
+    {
+        const int from = qMax(ranges.at(i), 0), to = qMin(ranges.at(i + 1), count - 1);
+        for (int line = from; line <= to; ++line)
+        {
+            number[line] = line - from + 1;
+            style[line] = (i / 2) % 2 ? OneLineAlt : OneLine;
+        }
+        longest = qMax(longest, to - from + 1);
+    }
+
+    char current[32];
+    for (int line = 0; line < count; ++line)
+    {
+        const QByteArray wanted = number.at(line) ? QByteArray::number(number.at(line)) : QByteArray();
+        const long length = SendScintilla(SCI_MARGINGETTEXT, line, (long) 0);
+        bool same = length == wanted.size();
+        if (same && length > 0)
+        {
+            SendScintilla(SCI_MARGINGETTEXT, line, current);
+            same = wanted == QByteArray(current, length)
+                   && SendScintilla(SCI_MARGINGETSTYLE, line) == style.at(line);
+        }
+        if (same)
+            continue;
+        if (wanted.isEmpty())
+            clearMarginText(line);
+        else
+            setMarginText(line, QString::fromLatin1(wanted), style.at(line));
+    }
+
+    const int digits = qMax(2, int(QString::number(longest).size()));
+    if (digits != m_statementMarginDigits)
+    {
+        m_statementMarginDigits = digits;
+        setMarginWidth(STATEMENT_MARGIN, QString(digits + 1, QLatin1Char('0')));
+    }
 }
 
 toSqlTextWorker::toSqlTextWorker(QObject *parent)
     : QObject(parent)
-    , analyzer(NULL)
 {
-
 }
 
 toSqlTextWorker::~toSqlTextWorker()
 {
 }
 
-void toSqlTextWorker::process(QString text)
+// getStatements works on the text it is given alone, so it may run here
+void toSqlTextWorker::process(QString text, toSyntaxAnalyzer *analyzer, int serial)
 {
-    statements.clear();
+    QList<int> ranges;
     if (analyzer)
-    {
-        statements = analyzer->getStatements(text);
-    }
-    emit processed();
-}
-
-void toSqlTextWorker::setAnalyzer(toSyntaxAnalyzer *analyzer)
-{
-    this->analyzer = analyzer;
+        for (const toSyntaxAnalyzer::statement &each : analyzer->getStatements(text))
+            ranges << each.lineFrom << each.lineTo;
+    emit processed(serial, ranges);
 }
 
 toHighlighterTypeButton::toHighlighterTypeButton(QWidget *parent, const char *name)

@@ -128,5 +128,8 @@ toEditorTheme::Colors toEditorTheme::colors()
     retval.matchedBrace = QColor(dark ? "#3b5f8a" : "#b6e3ff");
     retval.unmatchedBrace = QColor(dark ? "#ff7b72" : "#cf222e");
     retval.bindVariable = current.value(toSyntaxAnalyzer::BindVariable).FGColor;
+    // Light cyan and light magenta as TOra always had them, deep tints of the two in the dark
+    retval.statementPaper = dark ? QColor("#1c4148") : QColor(Qt::cyan).lighter(180);
+    retval.statementPaperAlt = dark ? QColor("#4a2645") : QColor(Qt::magenta).lighter(180);
     return retval;
 }

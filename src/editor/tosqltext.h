@@ -81,13 +81,12 @@ class toSqlText : public toScintilla
             QsciSql  = 50
         };
 
-        // Styles alternating colors for linenumbers
+        // Styles of the margin that numbers the lines of each statement, alternating
+        // from one statement to the next. Above the styles a lexer uses (0-127).
         enum Style
         {
-            Default = 30,
             OneLine = 150,
-            OneLineAlt = 151,
-            MaxStyle
+            OneLineAlt = 151
         };
 
         // Word in SQL text a string literal, start position, end position
@@ -131,6 +130,11 @@ class toSqlText : public toScintilla
 
         /** Apply the colors, font, line spacing and brace matching of the editor theme and options */
         void applyTheme();
+
+        /** Show or hide the margin that numbers the lines of each statement from 1,
+         *  as Oracle counts them in its error messages. Shown by default when the
+         *  option Editor::StatementLineNumbersBool is set. */
+        void setStatementLineNumbers(bool show);
         HighlighterTypeEnum getHighlighter(void);
 
         /**
@@ -158,7 +162,7 @@ class toSqlText : public toScintilla
         void setHighlighter(int);
         void highlightBindVariables();
         void process();
-        void processed();
+        void processed(int serial, QList<int> ranges);
 
 #ifdef QT_DEBUG
         // This function should diagnose focus "stealing"
@@ -166,7 +170,7 @@ class toSqlText : public toScintilla
 #endif
 
     signals:
-        void parsingRequested(QString);
+        void parsingRequested(QString text, toSyntaxAnalyzer *analyzer, int serial);
 
     protected:
         /*! \brief Override QScintilla event handler to display code completion popup */
@@ -195,6 +199,9 @@ class toSqlText : public toScintilla
         QTimer *m_parserTimer;
         QThread *m_parserThread;
         toSqlTextWorker *m_worker;
+        bool m_statementNumbers = false;
+        int m_parseSerial = 0; // of the last request; older answers are dropped
+        int m_statementMarginDigits = 0;
     protected:
         bool m_haveFocus; // this flag handles situation when bg thread response is received after focus was lost
 
@@ -216,7 +223,8 @@ class toSqlTextWorker: public QObject
         friend class toSqlText;
     signals:
         void finished();
-        void processed();
+        /** The statements of the text of request serial, as pairs of their first and last line */
+        void processed(int serial, QList<int> ranges);
         void error(QString err);
 
     public:
@@ -224,13 +232,7 @@ class toSqlTextWorker: public QObject
         ~toSqlTextWorker();
 
     public slots:
-        void process(QString);
-
-    protected:
-        void setAnalyzer(toSyntaxAnalyzer*);
-
-        toSyntaxAnalyzer::statementList statements;
-        toSyntaxAnalyzer *analyzer;
+        void process(QString text, toSyntaxAnalyzer *analyzer, int serial);
 };
 
 /**

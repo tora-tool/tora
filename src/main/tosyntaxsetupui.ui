@@ -444,6 +444,16 @@
             </property>
            </widget>
           </item>
+          <item row="23" column="0" colspan="3">
+           <widget class="QCheckBox" name="StatementLineNumbersBool">
+            <property name="text">
+             <string>Number the lines of each statement</string>
+            </property>
+            <property name="toolTip">
+             <string>A second margin numbering the lines of each statement from 1, as Oracle counts them in its error messages</string>
+            </property>
+           </widget>
+          </item>
           <item row="1" column="0" colspan="2">
            <widget class="QCheckBox" name="CaretLineBool">
             <property name="text">

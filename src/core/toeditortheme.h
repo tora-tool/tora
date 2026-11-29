@@ -42,6 +42,8 @@ namespace toEditorTheme
         QColor matchedBrace;     // background of a pair of matching parentheses
         QColor unmatchedBrace;   // text of a parenthesis without a partner
         QColor bindVariable;
+        QColor statementPaper;   // the margin of the lines of each statement, two colors taking turns
+        QColor statementPaperAlt;
     };
 
     /** True when the scheme in effect is a dark one */

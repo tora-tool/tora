@@ -75,6 +75,7 @@ namespace ToConfiguration
                 , ColorSchemeInt        // toEditorTheme::Scheme
                 , LineSpacingInt        // extra pixels between lines
                 , MatchBracesBool       // highlight the parenthesis matching the one at the cursor
+                , StatementLineNumbersBool // a margin numbering the lines of each statement from 1
                 // 3rd tab Indent
                 , IndentLineWidthInt = 3500
                 , IndentWidthInt
