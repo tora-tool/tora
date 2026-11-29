@@ -114,7 +114,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         /** Put back the source the object last compiled had before; the user is asked.
          * @return what was done, or why nothing, for the user */
         QList<GuiAction> guiActions() override;
-        void triggerAction(const QString &id, const QStringList &runs, std::function<void(const Triggered &)> done) override;
+        void triggerAction(const QString &id, const QStringList &runs, bool ask, std::function<void(const Triggered &)> done) override;
         Grid readResults(int maxRows) override;
         Dialog readDialog() override;
         QString screenshot(const QString &what, const QString &path, QString &saved, int &width, int &height) override;

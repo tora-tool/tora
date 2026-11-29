@@ -1010,7 +1010,7 @@ QList<toAssistantContext::GuiAction> toAssistantSession::guiActions()
     return actions;
 }
 
-void toAssistantSession::triggerAction(const QString &id, const QStringList &runs, std::function<void(const Triggered &)> done)
+void toAssistantSession::triggerAction(const QString &id, const QStringList &runs, bool ask, std::function<void(const Triggered &)> done)
 {
     Triggered result;
     QAction *action = nullptr;
@@ -1042,10 +1042,12 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
     }
     // The ceiling of the connection's type: an action can change the database -
     // executing what is in the editor is one - so on production the user is asked.
-    if (toAssistantPermissions::of(m_connection).production())
+    const bool production = toAssistantPermissions::of(m_connection).production();
+    if (production || ask)
     {
-        QMessageBox box(QMessageBox::Critical, tr("The assistant asks to use TOra"),
-                        tr("The assistant wants to choose this for you, on %1, which you have marked as PRODUCTION:").arg(m_connection.description(false)),
+        QMessageBox box(production ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to use TOra"),
+                        production ? tr("The assistant wants to choose this for you, on %1, which you have marked as PRODUCTION:").arg(m_connection.description(false))
+                        : tr("The assistant wants to choose this for you, on %1. It works on many objects at once:").arg(m_connection.description(false)),
                         QMessageBox::NoButton, mainWindow());
         box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
         box.setInformativeText("<b>" + what.toHtmlEscaped() + "</b>"

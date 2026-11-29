@@ -844,6 +844,8 @@ QList<toAssistantTool> makeTools()
             else if (toAssistantTools::actionExecutes(action))
                 // runs what is in the editor, whatever that is
                 entry.insert("destructive", true);
+            else if (toAssistantTools::actionBulk(action))
+                entry.insert("asks_user", "works on many objects at once: TOra asks the user before it is done");
             actions << entry;
         }
         QJsonObject result { { "actions", actions } };
@@ -896,7 +898,7 @@ QList<toAssistantTool> makeTools()
                 }
             }
             const QString what = action.path + " > " + action.text;
-            context.triggerAction(id, runs, [done, what](const toAssistantContext::Triggered &triggered)
+            context.triggerAction(id, runs, toAssistantTools::actionBulk(action), [done, what](const toAssistantContext::Triggered &triggered)
             {
                 if (triggered.declined)
                     done(QJsonObject { { "done", false }, { "declined_by_user", true } });
@@ -2001,6 +2003,13 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
         if (QRegularExpression(QLatin1String(rule.pattern)).match(all).hasMatch())
             return QString("not done: \"%1\" - %2").arg(action.text, QLatin1String(rule.why));
     return QString();
+}
+
+bool toAssistantTools::actionBulk(const toAssistantContext::GuiAction &action)
+{
+    static const QRegularExpression bulk("\\brecompile\\b|\\ball invalid\\b|\\bstart analyz|\\bstart revers|\\bperform defined\\b|\\bextraction\\b"
+                                         "|\\bcoalesce\\b|\\bgather (schema|database)\\b");
+    return bulk.match((action.text + " | " + action.tooltip).toLower()).hasMatch();
 }
 
 bool toAssistantTools::actionExecutes(const toAssistantContext::GuiAction &action)

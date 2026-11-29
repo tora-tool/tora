@@ -216,11 +216,13 @@ class toAssistantContext
         /** Do what the user would by choosing that action. Does not wait
          * for a dialog the action opens: it says that one is open.
          * @param runs for an action that executes what is in the editor: the
-         * statements it will run, to be shown to the user where TOra asks */
-        virtual void triggerAction(const QString &id, const QStringList &runs, std::function<void(const Triggered &)> done)
+         * statements it will run, to be shown to the user where TOra asks
+         * @param ask ask the user first whatever the type of the connection */
+        virtual void triggerAction(const QString &id, const QStringList &runs, bool ask, std::function<void(const Triggered &)> done)
         {
             Q_UNUSED(id);
             Q_UNUSED(runs);
+            Q_UNUSED(ask);
             Triggered result;
             result.message = "TOra's actions cannot be reached here";
             done(result);
@@ -553,6 +555,10 @@ namespace toAssistantTools
      * What it would run is held to the rules of execute_statement and
      * run_script before it is triggered (see executionRefused). */
     bool actionExecutes(const toAssistantContext::GuiAction &action);
+    /** An action that works on many objects at once - recompile all that
+     * is invalid, analyze, reverse a schema, extract: the user is asked
+     * before it is triggered, on a connection of any type. */
+    bool actionBulk(const toAssistantContext::GuiAction &action);
     /** Whether the editor's text may be executed through an action, by
      * those rules: nothing that commits or rolls back, no DDL (code goes
      * through compile_object, other DDL through execute_statement), no

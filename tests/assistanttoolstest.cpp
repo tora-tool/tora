@@ -155,12 +155,14 @@ class Fake : public toAssistantContext
         QList<Compiled> compileAnswers;
         Script scriptAnswer;
         QList<GuiAction> guiActions() override { return gui; }
-        void triggerAction(const QString &id, const QStringList &runs, std::function<void(const Triggered &)> done) override
+        void triggerAction(const QString &id, const QStringList &runs, bool ask, std::function<void(const Triggered &)> done) override
         {
             triggeredIds << id;
             lastRuns = runs;
+            askedFor << ask;
             done(triggerAnswer);
         }
+        QList<bool> askedFor;
         Dialog dialog;
         QStringList pressed;
         Dialog readDialog() override
@@ -785,6 +787,17 @@ int main(int argc, char **argv)
               && !actionExecutes(action("tool.plsqleditor.refresh", "Tool in front (PL/SQL Editor)", "Refresh list"))
               && actionExecutes(action("tool.sql_editor.refresh", "Tool in front (SQL Editor)", "Refresh")),
               "saving changes in a tool is refused; Refresh executes in the SQL Editor only, not in the PL/SQL Editor");
+        using toAssistantTools::actionBulk;
+        check(actionBulk(action("x", "Toolbar", "Recompile all invalid")) && actionBulk(action("x", "Toolbar", "Start analyzing"))
+              && actionBulk(action("x", "Toolbar", "Start reversing")) && actionBulk(action("x", "Toolbar", "Perform defined extraction"))
+              && !actionBulk(action("x", "Toolbar", "Refresh list")) && !actionBulk(action("x", "Database", "Invalid Objects"))
+              && !actionBulk(action("x", "Tool in front (SQL Editor)", "Execute current statement")),
+              "what works on many objects at once is known by what it says");
+        fake.gui << action("tool.invalid.recompile_all_invalid", "Tool in front (Invalid Objects)", "Recompile all invalid");
+        fake.askedFor.clear();
+        check(call("trigger_action", { { "id", "tool.invalid.recompile_all_invalid" } }, fake).value("done").toBool() && fake.askedFor == QList<bool> { true }
+              && call("list_actions", { { "words", "recompile" } }, fake).value("actions").toArray().at(0).toObject().contains("asks_user"),
+              "for such an action TOra is told to ask the user first, on any connection, and list_actions says so");
         fake.gui << action("tool.sql_editor.execute_current_statement", "Tool in front (SQL Editor)", "Execute current statement");
         check(call("list_actions", { { "words", "execute current" } }, fake).value("actions").toArray().at(0).toObject().value("destructive").toBool()
               && !call("list_actions", { { "words", "explain plan" } }, fake).value("actions").toArray().at(0).toObject().contains("destructive"),
