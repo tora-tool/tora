@@ -221,9 +221,15 @@ void toSmokeTest::run()
     // a build that carries a tunnel has started it a moment ago: it needs that moment to listen
     if (toTunnelProcess::instance().bundled())
     {
-        wait(5000);
-        step("the bundled tunnel", !toTunnelProcess::instance().description().contains("not running") && !toTunnelProcess::instance().description().contains("could not"),
-             toTunnelProcess::instance().description());
+        int waited = 0;
+        while (!toTunnelProcess::instance().listening() && waited < 40000)
+        {
+            wait(500);
+            waited += 500;
+        }
+        step("the bundled tunnel", toTunnelProcess::instance().listening(),
+             toTunnelProcess::instance().listening() ? QString("listening after %1 s").arg(waited / 1000.0, 0, 'f', 1)
+             : toTunnelProcess::instance().description() + " " + toTunnelProcess::instance().lastOutput().right(300));
     }
 
     // ---- connect, as the New Connection dialog does for the Instant Client

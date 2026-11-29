@@ -95,6 +95,8 @@ class TORA_EXPORT toTunnelProcess : public QObject
         void startIfBundled();
         void stop();
 
+        /** Whether the tunnel's port answers now: cloudflared takes some seconds from its start to that */
+        bool listening() const;
         /** Whether this build carries a tunnel */
         bool bundled() const { return m_settings.valid(); }
         /** For the user: where to connect and whether the tunnel runs; empty without a tunnel */

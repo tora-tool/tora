@@ -130,15 +130,10 @@ void toTunnelProcess::startIfBundled()
     // Something listens on the port already: the tunnel of another TOra that
     // is running (or of one that ended without stopping its own). That one
     // is used; a second could not listen there.
+    if (listening())
     {
-        QTcpSocket probe;
-        probe.connectToHost(QHostAddress::LocalHost, quint16(m_settings.port));
-        if (probe.waitForConnected(400))
-        {
-            probe.abort();
-            m_shared = true;
-            return;
-        }
+        m_shared = true;
+        return;
     }
     m_process = new QProcess(this);
     m_process->setProgram(program);
@@ -162,6 +157,17 @@ void toTunnelProcess::startIfBundled()
     m_process->start();
 }
 
+bool toTunnelProcess::listening() const
+{
+    if (!m_settings.valid())
+        return false;
+    QTcpSocket probe;
+    probe.connectToHost(QHostAddress::LocalHost, quint16(m_settings.port));
+    const bool answers = probe.waitForConnected(400);
+    probe.abort();
+    return answers;
+}
+
 void toTunnelProcess::stop()
 {
     if (!m_process || m_process->state() == QProcess::NotRunning)
@@ -180,6 +186,7 @@ QString toTunnelProcess::description() const
     if (!m_problem.isEmpty())
         return tr("Tunnel to the test database (%1): %2.").arg(m_settings.hostname, m_problem);
     if (m_shared || (m_process && m_process->state() != QProcess::NotRunning))
-        return tr("Test database through the tunnel: connect to %1.").arg(where);
+        return listening() ? tr("Test database through the tunnel: connect to %1.").arg(where)
+               : tr("The tunnel to the test database is starting; in a few seconds connect to %1.").arg(where);
     return tr("Tunnel to the test database (%1) is not running. It would be at %2.").arg(m_settings.hostname, where);
 }
