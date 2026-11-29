@@ -188,6 +188,15 @@ class Fake : public toAssistantContext
             saved = "/home/u/project/" + path;
             return QString();
         }
+        QStringList pictured;
+        QString screenshot(const QString &what, const QString &path, QString &saved, int &width, int &height) override
+        {
+            pictured << what + ":" + path;
+            saved = "/home/u/project/" + path;
+            width = 1200;
+            height = 800;
+            return QString();
+        }
         QList<GuiAction> gui;
         QStringList triggeredIds, exported, lastRuns;
         Triggered triggerAnswer;
@@ -261,7 +270,7 @@ int main(int argc, char **argv)
     // The tools are those of the design, no more and no fewer. A tool added
     // has to be added here too, on purpose.
     const QStringList expected = {
-        "get_context", "list_objects", "describe_table", "search_schema", "find_columns", "list_actions", "trigger_action", "read_dialog", "answer_dialog", "read_results", "export_results", "generate_ddl", "index_status", "refresh_index", "add_schema_to_index", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
+        "get_context", "list_objects", "describe_table", "search_schema", "find_columns", "list_actions", "trigger_action", "read_dialog", "answer_dialog", "read_results", "export_results", "screenshot", "generate_ddl", "index_status", "refresh_index", "add_schema_to_index", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
         "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "run_query", "execute_statement", "open_tab", "write_editor", "save_editor_to_file", "compile_object", "run_script", "sample_rows"
     };
     QStringList names, usedStatements;
@@ -804,6 +813,12 @@ int main(int argc, char **argv)
 
         // the grid that shows
         check(call("read_results", {}, fake).contains("error"), "read_results without a grid says so");
+
+        result = call("screenshot", { { "what", "tool" }, { "path", "shots/browser" } }, fake);
+        check(result.value("saved_as").toString() == "/home/u/project/shots/browser.png" && result.value("width").toInt() == 1200
+              && fake.pictured == QStringList { "tool:shots/browser.png" }, "screenshot writes a PNG of what was asked for into the project folder");
+        check(call("screenshot", {}, fake).value("saved_as").toString().contains("/screenshots/tora-") && fake.pictured.last().startsWith("window:")
+              && call("screenshot", { { "what", "desktop" } }, fake).contains("error"), "by default the window under a name with the time; nothing but TOra");
 
         // Dialogs: read, and backed out of, never agreed to
         using toAssistantTools::dialogAnswerRefused;

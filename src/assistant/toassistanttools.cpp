@@ -491,6 +491,8 @@ QList<toAssistantTool> makeTools()
         { "read_results", "WHEN: the user speaks of what they see in the grid - \"these rows\", \"the result\" - or after an action that filled it. "
                           "For data you need yourself, run_query is better: you choose the columns and the rows. NEXT: answer from the rows." },
         { "export_results", "WHEN: the user wants the rows of the grid as a file. NEXT: say where the file is." },
+        { "screenshot", "WHEN: the question is how TOra looks - a panel, a toolbar, a tab, a dialog, whether something shows - "
+                        "or you must check what none of your reading tools reach. NEXT: read the saved file, then answer from what you see." },
         { "generate_ddl", "WHEN: the DDL of several objects is wanted at once - a script to recreate them, a comparison. For one object get_ddl does. "
                           "NEXT: put it into a tab with open_tab, or into a file of the project." },
         { "get_ddl", "WHEN: you need the exact definition of an object as the database has it, for example before changing a view. NEXT: change it and compile_object." },
@@ -1025,6 +1027,36 @@ QList<toAssistantTool> makeTools()
         QString saved;
         const QString problem = context.exportResults(format, path, saved);
         done(problem.isEmpty() ? QJsonObject { { "saved_as", saved }, { "format", format == "csv" ? "CSV" : "XML spreadsheet" } } : error(problem));
+    });
+
+    add("screenshot",
+        "A picture of TOra as the user sees it, written as a PNG into the project folder for you to look at with your own file reading: "
+        "the whole window, the tool in front, or the dialog that is open. It shows TOra only, never the rest of the screen. "
+        "For what a grid holds use read_results, for the editor read_editor: this is for how things look - layout, icons, tabs, panels, "
+        "what a tool shows that no other tool of yours reads.",
+        inputSchema({ { "what", "string", "window (default), tool or dialog." },
+                      { "path", "string", "The file, relative to the project folder; default screenshots/tora-<time>.png." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        QString what = text(input, "what").toLower();
+        if (what.isEmpty())
+            what = "window";
+        if (what != "window" && what != "tool" && what != "dialog")
+        {
+            done(error("what is window, tool or dialog"));
+            return;
+        }
+        QString path = text(input, "path");
+        if (path.isEmpty())
+            path = "screenshots/tora-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz") + ".png";
+        if (!path.endsWith(".png", Qt::CaseInsensitive))
+            path += ".png";
+        QString saved;
+        int width = 0, height = 0;
+        const QString problem = context.screenshot(what, path, saved, width, height);
+        done(problem.isEmpty() ? QJsonObject { { "saved_as", saved }, { "of", what }, { "width", width }, { "height", height },
+                                               { "note", "Read the file to see it." } } : error(problem));
     });
 
     add("generate_ddl",

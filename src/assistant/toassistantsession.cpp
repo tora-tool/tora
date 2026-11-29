@@ -1195,6 +1195,46 @@ QString toAssistantSession::exportResults(const QString &format, const QString &
     return problem;
 }
 
+QString toAssistantSession::screenshot(const QString &what, const QString &path, QString &saved, int &width, int &height)
+{
+    const QDir project(toAssistantPermissions::projectFolder());
+    if (path.isEmpty() || QDir::isAbsolutePath(path))
+        return "give a path relative to the project folder " + project.absolutePath();
+    const QString target = QDir::cleanPath(project.absoluteFilePath(path));
+    if (!target.startsWith(project.absolutePath() + "/"))
+        return "the file has to be inside the project folder " + project.absolutePath();
+
+    // TOra's own widgets, drawn by themselves: not the screen, so nothing of other programs
+    QWidget *widget = nullptr;
+    if (what == "dialog")
+    {
+        widget = QApplication::activeModalWidget();
+        if (!widget)
+            return "no dialog is open";
+    }
+    else if (what == "tool")
+    {
+        widget = toWorkSpaceSingle::Instance().currentTool();
+        if (!widget)
+            return "no tool is open";
+    }
+    else
+        widget = mainWindow();
+    if (!widget)
+        return "TOra's window could not be reached";
+    const QPixmap picture = widget->grab();
+    if (picture.isNull())
+        return "the picture could not be taken";
+    QDir().mkpath(QFileInfo(target).absolutePath());
+    if (!picture.save(target, "PNG"))
+        return "the picture could not be written to " + target;
+    saved = target;
+    width = picture.width();
+    height = picture.height();
+    emit activity(tr("A picture of TOra was saved as %1.").arg(QDir::toNativeSeparators(target)));
+    return QString();
+}
+
 // ---- the local index
 
 toAssistantContext::IndexStatus toAssistantSession::indexStatus() const

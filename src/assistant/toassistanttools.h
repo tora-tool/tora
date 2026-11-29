@@ -275,6 +275,21 @@ class toAssistantContext
             return "results cannot be exported here";
         }
 
+        /** A picture of TOra as it shows: its window, the tool in front or
+         * the dialog that is open - of TOra's own widgets, never of the
+         * screen. Written as a PNG into the project folder.
+         * @param what "window", "tool" or "dialog" @param path relative to that folder
+         * @return why not, or empty; the full path in "saved", the size in pixels in width and height */
+        virtual QString screenshot(const QString &what, const QString &path, QString &saved, int &width, int &height)
+        {
+            Q_UNUSED(what);
+            Q_UNUSED(path);
+            Q_UNUSED(saved);
+            Q_UNUSED(width);
+            Q_UNUSED(height);
+            return "TOra's window cannot be pictured here";
+        }
+
         /** What a CREATE statement makes */
         struct Unit
         {
