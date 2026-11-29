@@ -97,6 +97,23 @@ QString toTunnel::folder()
                           );
 }
 
+namespace
+{
+    // Whether something has the port: asked by trying to take it. (Asking by
+    // connecting was answered with yes for every port on a Mac, by whatever
+    // stands between a program and the network there.)
+    bool portTaken(int port)
+    {
+        QTcpServer taker;
+        if (taker.listen(QHostAddress::LocalHost, quint16(port)))
+        {
+            taker.close();
+            return false;
+        }
+        return true;
+    }
+}
+
 toTunnelProcess::toTunnelProcess(QObject *parent)
     : QObject(parent)
 {
@@ -155,23 +172,6 @@ void toTunnelProcess::startIfBundled()
     // TOra goes, the tunnel goes
     connect(qApp, &QCoreApplication::aboutToQuit, this, &toTunnelProcess::stop);
     m_process->start();
-}
-
-namespace
-{
-    // Whether something has the port: asked by trying to take it. (Asking by
-    // connecting was answered with yes for every port on a Mac, by whatever
-    // stands between a program and the network there.)
-    bool portTaken(int port)
-    {
-        QTcpServer taker;
-        if (taker.listen(QHostAddress::LocalHost, quint16(port)))
-        {
-            taker.close();
-            return false;
-        }
-        return true;
-    }
 }
 
 // Our own cloudflared says when it listens; the port is not touched while
