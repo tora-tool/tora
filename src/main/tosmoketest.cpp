@@ -57,6 +57,7 @@
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QLineEdit>
+#include <QtWidgets/QComboBox>
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QMessageBox>
@@ -323,6 +324,13 @@ void toSmokeTest::run()
                   .arg(seen.problem.isEmpty() ? QString("the grid read has %1 rows").arg(seen.rows.size()) : seen.problem)
                   .arg(views).arg(showing).arg(withRows).arg(browser->isVisible() ? "yes" : "no")
                   .arg(toWorkSpaceSingle::Instance().currentTool() == browser ? "the browser" : "another tool");
+            QStringList combos;
+            for (const QComboBox *combo : browser->findChildren<QComboBox*>())
+                if (combo->isVisible())
+                    combos << QString("%1 of %2").arg(combo->currentText().left(30)).arg(combo->count());
+            why += QString("; its schema: \"%1\"; the connection's: \"%2\"; drop-downs: %3; the cache of names is being read: %4")
+                   .arg(browser->schema(), m_connection->defaultSchema(), combos.join(", "),
+                        m_connection->getCache().cacheRefreshRunning() ? "yes" : "no");
         }
         step("Schema Browser: the list of tables", listed, why);
         alive = look("the list of tables");
