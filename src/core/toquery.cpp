@@ -64,7 +64,8 @@ toQueryAbstr::toQueryAbstr(toConnectionSubLoan &conn, QString const& sql, toQuer
     , m_rowsProcessed(0)
     , m_Query(NULL)
 {
-	conn->setLastSql(sql.left(20));
+	// the start of the statement on one line, for the Session menu
+	conn->setLastSql(sql.left(200).simplified().left(60));
     m_SQLName.remove('\'');
 }
 

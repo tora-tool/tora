@@ -168,7 +168,9 @@ void toAssistantSession::next()
             while (q->hasMore())
             {
                 const toQValue value = q->readValue();
-                *values << (value.isNull() ? QString() : (QString) value);
+                // A LOB is a handle, not a text: as a text it was empty. Its
+                // content is read here, while the query that gave it is alive.
+                *values << (value.isNull() ? QString() : value.isComplexType() ? value.userData() : (QString) value);
             }
         };
         // A statement with a limit of time is canceled when that is over
