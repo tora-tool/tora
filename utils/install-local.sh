@@ -1,0 +1,21 @@
+#!/bin/sh
+# Installs the build into a directory of its own under the home directory, so
+# that the TOra in daily use is not the one being rebuilt: a running program
+# that loads its Oracle plugin after a rebuild gets a plugin that does not
+# match it.
+#
+#   utils/install-local.sh [build directory] [prefix]
+#
+# Refuses while a TOra started from the prefix is running.
+set -eu
+build=${1:-build}
+prefix=${2:-$HOME/.local/tora}
+
+if pgrep -u "$(id -u)" -f "^$prefix/bin/tora( |\$)" > /dev/null; then
+    echo "TOra from $prefix is running; close it first." >&2
+    exit 1
+fi
+cmake --install "$build" --prefix "$prefix" > /dev/null
+# which commit it is, for "is my copy the current one?"
+git -C "$(dirname "$0")/.." describe --always --dirty > "$prefix/COMMIT" 2>/dev/null || true
+echo "installed $(cat "$prefix/COMMIT" 2>/dev/null) to $prefix"
