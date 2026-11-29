@@ -34,6 +34,7 @@
 
 #pragma once
 
+#include "assistant/toassistantchatstore.h"
 #include "assistant/toassistantlaunch.h"
 
 #include <QtCore/QJsonArray>
@@ -70,6 +71,9 @@ class toAssistantChatView : public QWidget
         virtual void addNote(const QString &text) = 0;
         /** The answer being written is complete */
         virtual void endAnswer() = 0;
+        /** The conversation as it shows, to keep; and to show one that was kept */
+        virtual QJsonArray entries() const = 0;
+        virtual void setEntries(const QJsonArray &entries) = 0;
         /** The font code is shown in: the editor's */
         virtual void setCodeFont(const QFont &font) = 0;
 
@@ -99,6 +103,15 @@ class toAssistantChat : public QWidget
         /** A quiet line in the conversation that is not the agent's */
         void note(const QString &text);
 
+        /** Keep the conversation in TOra's store as it goes, for this agent and project folder */
+        void keep(const QString &agentId, const QString &projectFolder);
+        /** Show a conversation that was kept, which the agent takes up again */
+        void restore(const QString &file);
+        /** Put the conversation away now. @return the file it is in, empty if there is nothing to keep */
+        QString keepNow();
+        /** Put a text into the field for the user to send or change: from "Send to the assistant" */
+        void compose(const QString &text);
+
         /** Start the agent and open a session with these MCP servers */
         void start(const toAssistantLaunch &launch, const QJsonArray &mcpServers);
 
@@ -117,7 +130,11 @@ class toAssistantChat : public QWidget
         void clearPermission();
         void fitInput();
 
+        void store();
+
         QString m_agentName;
+        // the conversation in TOra's store: agent and folder from keep(), the rest when the agent has named the session
+        toAssistantChatStore::Chat m_kept;
         toAssistantChatView *m_view;
         QPlainTextEdit *m_input;
         // one button: sends, or stops the turn that is running

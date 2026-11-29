@@ -48,6 +48,8 @@
 #include <QtWidgets/QMenu>
 #include <QtGui/QFontDatabase>
 #include <QtWidgets/QApplication>
+#include <QtCore/QLocale>
+#include <QtGui/QTextCursor>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QPlainTextEdit>
@@ -181,6 +183,39 @@ namespace
             {
                 if (!m_entries.isEmpty() && m_entries.last().kind == Answer)
                     m_entries.last().closed = true;
+            }
+            QJsonArray entries() const override
+            {
+                static const char *const kinds[] = { "user", "answer", "thought", "tool", "note" };
+                QJsonArray all;
+                for (const Entry &entry : m_entries)
+                {
+                    QJsonObject each { { "kind", QLatin1String(kinds[entry.kind]) }, { "text", entry.text } };
+                    if (!entry.status.isEmpty())
+                        each.insert("status", entry.status);
+                    all << each;
+                }
+                return all;
+            }
+            void setEntries(const QJsonArray &entries) override
+            {
+                static const QStringList kinds { "user", "answer", "thought", "tool", "note" };
+                m_entries.clear();
+                for (const QJsonValue &value : entries)
+                {
+                    const QJsonObject each = value.toObject();
+                    const int kind = int(kinds.indexOf(each.value("kind").toString()));
+                    if (kind < 0)
+                        continue;
+                    Entry entry { Kind(kind), QString(), each.value("text").toString(), each.value("status").toString() };
+                    entry.closed = true;   // what comes now is new
+                    // a tool that was running when the conversation was put away is not running now
+                    if (entry.kind == Tool && entry.status == "in_progress")
+                        entry.status.clear();
+                    m_entries << entry;
+                }
+                m_follow = true;
+                changed();
             }
 
         private:
@@ -443,6 +478,7 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
         else if (reason == "refusal")
             m_view->addNote(tr("The agent declined."));
         setBusy(false);
+        store();
     });
     connect(m_acp, &toAssistantConversation::failed, this, [this](const QString &why)
     {
@@ -490,6 +526,7 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
 
 toAssistantChat::~toAssistantChat()
 {
+    store();
     // without the signals: this is the end of the widget, not of a conversation to report
     disconnect(m_process, nullptr, this, nullptr);
     if (m_process->state() != QProcess::NotRunning)
@@ -542,6 +579,57 @@ void toAssistantChat::setBusy(bool busy)
 void toAssistantChat::note(const QString &text)
 {
     m_view->addNote(text);
+}
+
+void toAssistantChat::keep(const QString &agentId, const QString &projectFolder)
+{
+    m_kept.agent = agentId;
+    m_kept.folder = projectFolder;
+}
+
+void toAssistantChat::restore(const QString &file)
+{
+    const toAssistantChatStore::Chat was = toAssistantChatStore::load(file);
+    if (was.session.isEmpty())
+        return;
+    // the same file goes on: the agent takes the session up under its id
+    m_kept.file = was.file;
+    m_kept.session = was.session;
+    m_kept.title = was.title;
+    m_kept.started = was.started;
+    m_view->setEntries(was.entries);
+    m_view->addNote(tr("The conversation of %1 goes on here.").arg(QLocale().toString(was.changed, QLocale::ShortFormat)));
+}
+
+QString toAssistantChat::keepNow()
+{
+    store();
+    return m_kept.file;
+}
+
+void toAssistantChat::compose(const QString &text)
+{
+    const QString there = m_input->toPlainText();
+    m_input->setPlainText(there.trimmed().isEmpty() ? text : there + "\n\n" + text);
+    QTextCursor end = m_input->textCursor();
+    end.movePosition(QTextCursor::End);
+    m_input->setTextCursor(end);
+    m_input->setFocus();
+    fitInput();
+}
+
+// After every turn, and when the window goes: what shows is what is kept.
+void toAssistantChat::store()
+{
+    if (m_kept.agent.isEmpty())
+        return;
+    if (m_kept.session.isEmpty())
+        m_kept.session = m_acp->sessionId();
+    m_kept.entries = m_view->entries();
+    // a conversation in which nothing was asked is not one to come back to
+    if (toAssistantChatStore::titleOf(m_kept.entries).isEmpty())
+        return;
+    toAssistantChatStore::save(m_kept);
 }
 
 void toAssistantChat::setCodeFont(const QFont &font)

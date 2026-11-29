@@ -67,6 +67,7 @@ class toAssistantClaudeStream : public toAssistantConversation
         void prompt(const QString &text) override;
         void cancel() override;
         void answerPermission(const QJsonValue &request, const QString &optionId) override;
+        QString sessionId() const override { return m_sessionId; }
         QList<Mode> modes() const override;
         QString mode() const override;
         void setMode(const QString &id) override;
@@ -87,4 +88,5 @@ class toAssistantClaudeStream : public toAssistantConversation
         int m_nextId = 1;
         // Claude Code's permission mode; it says when it changes, by itself as well
         QString m_mode = QStringLiteral("default");
+        QString m_sessionId;
 };

@@ -34,6 +34,7 @@
 
 #include "docklets/toassistantdock.h"
 #include "assistant/toassistantlogview.h"
+#include "assistant/toassistantchatstore.h"
 
 #include "assistant/toassistantacp.h"
 #include "assistant/toassistantchat.h"
@@ -103,6 +104,7 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
         return button;
     };
 
+    toAssistantChatStore::setFolder(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/assistant-history/chats");
     m_agentId = QSettings().value("Assistant/Agent", "claude").toString();
     m_agent = flat(tr("The agent program that runs here. Choosing another takes effect when it is next started."));
     m_agent->setPopupMode(QToolButton::InstantPopup);
@@ -172,6 +174,30 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     connect(menu->addAction(tr("&Connection type...")), &QAction::triggered, this, &toAssistantDock::editPermissions);
     m_setup = menu->addAction(tr("&Set up the agent's command..."));
     connect(m_setup, &QAction::triggered, this, &toAssistantDock::setupCustom);
+    // The conversations kept for this agent and folder, to take one up again
+    QMenu *earlier = menu->addMenu(tr("&Earlier chats"));
+    earlier->setToolTipsVisible(true);
+    connect(earlier, &QMenu::aboutToShow, this, [this, earlier]()
+    {
+        earlier->clear();
+        const QList<toAssistantChatStore::Chat> kept = toAssistantChatStore::list(m_agentId, toAssistantPermissions::projectFolder(), 15);
+        for (const toAssistantChatStore::Chat &chat : kept)
+        {
+            QString title = chat.title;
+            title.replace('&', "&&");
+            QAction *action = earlier->addAction(QLocale().toString(chat.changed, "MMM d, HH:mm") + "   " + title);
+            action->setToolTip(tr("Take up this conversation again: it is shown as it was, and the agent remembers it"));
+            const QString file = chat.file;
+            connect(action, &QAction::triggered, this, [this, file]()
+            {
+                m_resumeFile = file;
+                start();
+            });
+        }
+        if (kept.isEmpty())
+            earlier->addAction(m_agentId == "claude" ? tr("None kept yet for this agent in this folder")
+                               : tr("Only Claude Code can take up a conversation again"))->setEnabled(false);
+    });
     connect(menu->addAction(tr("&What the assistant did...")), &QAction::triggered, this, [this]()
     {
         // one window, kept: the log goes on while it is closed
@@ -280,13 +306,20 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     connect(m_start, &QPushButton::clicked, this, &toAssistantDock::start);
     connect(m_continue, &QPushButton::clicked, this, [this]()
     {
-        m_resume = true;
+        // the newest conversation TOra kept for this agent and folder: shown again as it was.
+        // Without one, the agent is asked for its own latest.
+        const QList<toAssistantChatStore::Chat> kept = toAssistantChatStore::list(m_agentId, toAssistantPermissions::projectFolder(), 1);
+        if (!kept.isEmpty())
+            m_resumeFile = kept.first().file;
+        else
+            m_resume = true;
         start();
     });
     connect(m_new, &QToolButton::clicked, this, &toAssistantDock::start);
     connect(m_restart, &QToolButton::clicked, this, [this]()
     {
         m_resume = true;
+        resumeShown();
         start();
     });
     // the badge and the label follow the connection that is current
@@ -361,6 +394,7 @@ void toAssistantDock::toggleForm()
     if (m_session || m_check)
     {
         m_resume = true;
+        resumeShown();
         start();
     }
 }
@@ -457,6 +491,13 @@ void toAssistantDock::writeBriefing()
         if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
             file.write((marker + "\n\n# Working in TOra\n\n" + toAssistantTools::briefing() + "\n").toUtf8());
     }
+}
+
+// The conversation that shows is put away so that the start that follows shows it again
+void toAssistantDock::resumeShown()
+{
+    if (m_chat && m_agentId == "claude")
+        m_resumeFile = m_chat->keepNow();
 }
 
 void toAssistantDock::say(const QString &html, const QString &button)
@@ -752,7 +793,20 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
             say("<p>" + how.problem.toHtmlEscaped() + "</p>", again);
             return;
         }
-        if (resume && claude)
+        // A conversation of TOra's store is taken up by the id the agent gave it, and shown again
+        QString shownAgain;
+        const QString wanted = m_resumeFile;
+        m_resumeFile.clear();
+        if (claude && !wanted.isEmpty())
+        {
+            const toAssistantChatStore::Chat kept = toAssistantChatStore::load(wanted);
+            if (!kept.session.isEmpty())
+            {
+                how.arguments << "--resume" << kept.session;
+                shownAgain = wanted;
+            }
+        }
+        if (shownAgain.isEmpty() && resume && claude)
             how.arguments << "--continue";
         toAssistantConversation *conversation = claude ? static_cast<toAssistantConversation*>(new toAssistantClaudeStream)
                                                 : static_cast<toAssistantConversation*>(new toAssistantAcp);
@@ -764,7 +818,10 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
         m_tabs->tabBar()->hide();
         m_terminalPage->layout()->addWidget(m_tabs);
         m_chat = new toAssistantChat(agent.name, conversation, m_tabs);
-        if (resume && claude)
+        m_chat->keep(agent.id, toAssistantPermissions::projectFolder());
+        if (!shownAgain.isEmpty())
+            m_chat->restore(shownAgain);
+        else if (resume && claude)
             m_chat->note(tr("Continuing the last conversation in this folder. The agent remembers it; what was said before is not shown again here."));
         // code in the conversation, and what is typed, in the font of the editor
         m_chat->setCodeFont(Utils::toStringToFont(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::ConfCodeFont).toString()));

@@ -67,6 +67,7 @@ class toAssistantAcp : public toAssistantConversation
         void prompt(const QString &text) override;
         void cancel() override;
         void answerPermission(const QJsonValue &request, const QString &optionId) override;
+        QString sessionId() const override { return m_session; }
         QList<Mode> modes() const override;
         QString mode() const override;
         void setMode(const QString &id) override;

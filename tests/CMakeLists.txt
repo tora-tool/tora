@@ -285,6 +285,13 @@ target_link_libraries(assistantlogtest PRIVATE Qt6::Core)
 set_target_properties(assistantlogtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME assistantlog COMMAND assistantlogtest)
 
+# The conversations of the chat window as TOra keeps them.
+add_executable(assistantchatstoretest assistantchatstoretest.cpp ${PROJECT_SOURCE_DIR}/src/assistant/toassistantchatstore.cpp)
+target_include_directories(assistantchatstoretest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(assistantchatstoretest PRIVATE Qt6::Core)
+set_target_properties(assistantchatstoretest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME assistantchatstore COMMAND assistantchatstoretest)
+
 # How the assistant dock starts Claude Code: interactively, with TOra's
 # tools, without an API.
 add_executable(assistantlaunchtest assistantlaunchtest.cpp ${PROJECT_SOURCE_DIR}/src/assistant/toassistantlaunch.cpp)

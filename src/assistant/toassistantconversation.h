@@ -74,6 +74,9 @@ class toAssistantConversation : public QObject
         /** The user's answer to permissionAsked(); an empty option for none */
         virtual void answerPermission(const QJsonValue &request, const QString &optionId) = 0;
 
+        /** The agent's own id of this conversation, by which it can take it up again; empty until it has said it */
+        virtual QString sessionId() const { return QString(); }
+
         /** A way the agent works that the user can choose between: how much
          * it asks before it acts, or planning only. The agent's own. */
         struct Mode

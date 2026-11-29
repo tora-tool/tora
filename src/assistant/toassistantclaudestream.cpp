@@ -166,6 +166,9 @@ void toAssistantClaudeStream::receive(const QByteArray &line)
         return;
     const QJsonObject message = document.object();
     const QString type = message.value("type").toString();
+    // every message of a conversation carries its id
+    if (m_sessionId.isEmpty() && message.value("session_id").isString())
+        m_sessionId = message.value("session_id").toString();
     // what an agent started by Claude Code says among its own is not the answer to the user
     const bool inner = message.contains("parent_tool_use_id") && !message.value("parent_tool_use_id").isNull();
 

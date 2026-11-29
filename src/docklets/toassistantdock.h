@@ -121,6 +121,9 @@ class toAssistantDock : public toDocklet
         bool m_chatForm = false;
         // the next start picks the conversation up again, where the agent can
         bool m_resume = false;
+        // the conversation of TOra's store to take up at the next start: shown again, and the agent told its id
+        QString m_resumeFile;
+        void resumeShown();
         toAssistantChat *m_chat = nullptr;
         // holds the chat window and, when it is open, the terminal: a tab each
         QTabWidget *m_tabs = nullptr;
