@@ -107,7 +107,7 @@ QVariant ToConfiguration::Editor::defaultValue(int option) const
         case ListTextFont:
             return QVariant(QString(""));
         case Extensions:
-            return QVariant(QString("SQL (*.sql *.pkg *.pkb), Text (*.txt), All (*)"));
+            return QVariant(QString("SQL (*.sql *.pkg *.pks *.pkb *.pck *.prc *.fnc *.trg *.typ *.tps *.tpb *.vw), Text (*.txt), All (*)"));
         // 2nd tab
         case EditStyleMap:
             // The user's own styles start out as the scheme of the desktop

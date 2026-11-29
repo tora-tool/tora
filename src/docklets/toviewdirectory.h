@@ -41,6 +41,9 @@
 #include <QListView>
 #include <QFileSystemModel>
 
+class QLineEdit;
+class QToolButton;
+
 // Complete types for the signatures moc generates code for
 Q_MOC_INCLUDE("widgets/totoolwidget.h")
 
@@ -53,6 +56,11 @@ class toViewDirectory : public toDocklet
     private:
         QFileSystemModel *Model;
         QListView *ListView;
+        QLineEdit *Path;            // the folder shown; a path typed here and Enter go there
+        QToolButton *AllFiles;      // checked: every file, else those of Editor::Extensions
+
+        /** Files of the kinds in Editor::Extensions, or all of them */
+        void applyFileFilter();
 
     public:
         toViewDirectory(QWidget *parent = 0,

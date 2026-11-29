@@ -38,6 +38,15 @@
 #include "core/tomainwindow.h"
 #include "core/toconfiguration.h"
 #include "core/toglobalevent.h"
+#include "core/toeditorconfiguration.h"
+
+#include <QtCore/QRegularExpression>
+#include <QtCore/QSettings>
+#include <QtWidgets/QFileDialog>
+#include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QLineEdit>
+#include <QtWidgets/QToolButton>
+#include <QtWidgets/QVBoxLayout>
 #include "editor/toworksheettext.h"
 
 REGISTER_VIEW("Directory", toViewDirectory);
@@ -49,12 +58,63 @@ toViewDirectory::toViewDirectory(QWidget *parent,
     using namespace ToConfiguration;
     setObjectName("Directory Docklet");
 
-    ListView = new QListView(this);
+    QWidget *panel = new QWidget(this);
+    QVBoxLayout *layout = new QVBoxLayout(panel);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(2);
+
+    // The folder shown, a button to choose another, and the switch between
+    // SQL files and all files
+    QHBoxLayout *top = new QHBoxLayout();
+    top->setContentsMargins(2, 2, 2, 0);
+    top->setSpacing(2);
+    Path = new QLineEdit(panel);
+    Path->setToolTip(tr("The folder shown. Type a path and press Enter to go there."));
+    top->addWidget(Path, 1);
+    QToolButton *choose = new QToolButton(panel);
+    choose->setAutoRaise(true);
+    choose->setIcon(toIcons::icon("fileopen"));
+    choose->setToolTip(tr("Choose a folder"));
+    top->addWidget(choose);
+    AllFiles = new QToolButton(panel);
+    AllFiles->setAutoRaise(true);
+    AllFiles->setCheckable(true);
+    AllFiles->setChecked(QSettings().value("Directory/AllFiles", false).toBool());
+    AllFiles->setIcon(toIcons::icon("nofilter"));
+    AllFiles->setToolTip(tr("Show all files, not only SQL files (the kinds are set in Preferences, Editor, File extensions)"));
+    top->addWidget(AllFiles);
+    layout->addLayout(top);
+
+    ListView = new QListView(panel);
+    layout->addWidget(ListView, 1);
     setFocusProxy(ListView);
 
     Model = new QFileSystemModel(this);
-    Model->setFilter(QDir::AllEntries);
+    // Folders whatever their name; no "." (it is the folder shown)
+    Model->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDot);
+    Model->setNameFilterDisables(false); // files of other kinds are left out, not grayed
+    applyFileFilter();
     ListView->setModel(Model);
+
+    connect(Path, &QLineEdit::returnPressed, this, [this]()
+    {
+        const QFileInfo typed(QDir::fromNativeSeparators(Path->text().trimmed()));
+        if (typed.isDir())
+            findRoot(typed);
+        else
+            Path->setText(QDir::toNativeSeparators(Model->rootPath())); // no such folder: back to the one shown
+    });
+    connect(choose, &QToolButton::clicked, this, [this]()
+    {
+        const QString dir = QFileDialog::getExistingDirectory(this, tr("Choose a folder"), Model->rootPath());
+        if (!dir.isEmpty())
+            findRoot(QFileInfo(dir));
+    });
+    connect(AllFiles, &QToolButton::toggled, this, [this](bool all)
+    {
+        QSettings().setValue("Directory/AllFiles", all);
+        applyFileFilter();
+    });
 
     connect(ListView,
             &QAbstractItemView::activated,
@@ -66,7 +126,7 @@ toViewDirectory::toViewDirectory(QWidget *parent,
             this,
             &toViewDirectory::handleToolAdded);
 
-    setWidget(ListView);
+    setWidget(panel);
 
     // default to the default file in worksheet editor if specified
     QString autoload = toConfigurationNewSingle::Instance().option(Worksheet::AutoLoad).toString();
@@ -89,10 +149,27 @@ QString toViewDirectory::name() const
 }
 
 
+void toViewDirectory::applyFileFilter()
+{
+    QStringList patterns;
+    if (!AllFiles->isChecked())
+    {
+        // "SQL (*.sql *.pkb), Text (*.txt), All (*)": the patterns but "*"
+        static const QRegularExpression pattern(QStringLiteral("\\*\\.[^\\s,()]+"));
+        const QString kinds = toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::Extensions).toString();
+        for (QRegularExpressionMatchIterator it = pattern.globalMatch(kinds); it.hasNext(); )
+            patterns << it.next().captured();
+        patterns.removeDuplicates();
+    }
+    Model->setNameFilters(patterns); // none: every file
+}
+
 void toViewDirectory::findRoot(QFileInfo dir)
 {
     if (!dir.isDir())
         dir = QFileInfo(dir.absoluteDir().absolutePath());
+    // ".." of a folder is its parent
+    dir = QFileInfo(QDir::cleanPath(dir.absoluteFilePath()));
 
     QPersistentModelIndex parent = Model->setRootPath(dir.absoluteFilePath());
     ListView->setRootIndex(parent);
@@ -102,7 +179,8 @@ void toViewDirectory::findRoot(QFileInfo dir)
     // Model->refresh(parent);
 
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::LastDir, dir.absoluteFilePath());
-    setToolTip(dir.absoluteFilePath());
+    Path->setText(QDir::toNativeSeparators(dir.absoluteFilePath()));
+    Path->setCursorPosition(0);
 }
 
 
