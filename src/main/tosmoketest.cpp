@@ -77,6 +77,18 @@ namespace
     }
 }
 
+namespace
+{
+    // The end of the test: without the questions of a program that is closed
+    // with work open, but not without stopping the tunnel it started.
+    [[noreturn]] void leave(int code)
+    {
+        toTunnelProcess::instance().stop();
+        fflush(stdout);
+        std::_Exit(code);
+    }
+}
+
 toSmokeTest::toSmokeTest(QMainWindow *window)
     : QObject(window)
     , m_window(window)
@@ -118,7 +130,7 @@ void toSmokeTest::watch()
         step(m_doing + ": TOra threw", false, says);
         printf("%d of %d steps failed\n", m_failed, m_steps);
         fflush(stdout);
-        std::_Exit(1);
+        leave(1);
     }
     // the offer to build the local index of a database seen for the first time is TOra's way
     if (says.contains("index", Qt::CaseInsensitive) && m_doing == "connect")
@@ -194,7 +206,7 @@ void toSmokeTest::run()
     if (user.isEmpty() || password.isEmpty() || dsn.isEmpty())
     {
         printf("FAIL  no login: set TORA_SMOKE_USER, TORA_SMOKE_PASS and TORA_SMOKE_DSN (host:port/service), or the OUAF_ORA_ ones\n");
-        std::_Exit(2);
+        leave(2);
     }
     if (!dsn.startsWith("//"))
         dsn.prepend("//");
@@ -233,7 +245,7 @@ void toSmokeTest::run()
     if (!m_connection)
     {
         printf("%d of %d steps failed\n", m_failed, m_steps);
-        std::_Exit(1);
+        leave(1);
     }
     wait(1500);
     bool alive = look("connect");
@@ -385,7 +397,7 @@ void toSmokeTest::run()
     printf("%d of %d steps failed\n", m_failed, m_steps);
     fflush(stdout);
     // without the questions of a program that is closed with work open
-    std::_Exit(m_failed ? 1 : 0);
+    leave(m_failed ? 1 : 0);
 }
 
 // What a session of its own sees: the first value of the first row, "(none)" for no row

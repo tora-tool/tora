@@ -107,5 +107,7 @@ class TORA_EXPORT toTunnelProcess : public QObject
 
         toTunnel::Settings m_settings;
         QProcess *m_process = nullptr;
+        // the port answered before anything was started: the tunnel of another TOra that runs, which is used as it is
+        bool m_shared = false;
         QString m_output, m_problem;
 };

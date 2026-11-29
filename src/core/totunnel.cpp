@@ -38,6 +38,8 @@
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+#include <QtNetwork/QHostAddress>
+#include <QtNetwork/QTcpSocket>
 
 toTunnel::Settings toTunnel::parse(const QString &text)
 {
@@ -125,6 +127,19 @@ void toTunnelProcess::startIfBundled()
         m_problem = tr("the tunnel's file is not complete");
         return;
     }
+    // Something listens on the port already: the tunnel of another TOra that
+    // is running (or of one that ended without stopping its own). That one
+    // is used; a second could not listen there.
+    {
+        QTcpSocket probe;
+        probe.connectToHost(QHostAddress::LocalHost, quint16(m_settings.port));
+        if (probe.waitForConnected(400))
+        {
+            probe.abort();
+            m_shared = true;
+            return;
+        }
+    }
     m_process = new QProcess(this);
     m_process->setProgram(program);
     m_process->setArguments(toTunnel::arguments(m_settings));
@@ -164,7 +179,7 @@ QString toTunnelProcess::description() const
                           : QString("host 127.0.0.1, port %1, service %2").arg(m_settings.port).arg(m_settings.service);
     if (!m_problem.isEmpty())
         return tr("Tunnel to the test database (%1): %2.").arg(m_settings.hostname, m_problem);
-    if (m_process && m_process->state() != QProcess::NotRunning)
+    if (m_shared || (m_process && m_process->state() != QProcess::NotRunning))
         return tr("Test database through the tunnel: connect to %1.").arg(where);
     return tr("Tunnel to the test database (%1) is not running. It would be at %2.").arg(m_settings.hostname, where);
 }
