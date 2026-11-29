@@ -1,3 +1,11 @@
+tora (4.0.0~alpha.1-1) UNRELEASED; urgency=medium
+
+  * Qt 6 build of the modernize branch: debhelper-compat 13, CMake with
+    Ninja; the Oracle provider is optional and loads the Oracle client at
+    run time.
+
+ -- Mark <166924096+mark97753@users.noreply.github.com>  Sun, 29 Nov 2026 04:42:28 -0800
+
 tora (3.2.83-0ubuntu1) UNRELEASED; urgency=medium
 
   * New version

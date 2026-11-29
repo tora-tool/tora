@@ -1,0 +1,28 @@
+TOra for Debian
+===============
+
+Connecting to Oracle
+--------------------
+
+The Oracle provider (/usr/lib/<arch>/tora/libporacle.so) needs an Oracle
+client of release 23ai or later: Instant Client (Basic or Basic Light) or a
+full client home. It is not part of Debian. TOra looks for it through
+ORACLE_HOME, then LD_LIBRARY_PATH, and loads it when it starts, e.g.
+
+    ORACLE_HOME=/opt/oracle/instantclient_23_9 tora
+
+or, for Instant Client, LD_LIBRARY_PATH=/opt/oracle/instantclient_23_9.
+
+The Oracle client needs libaio.so.1. Since Debian 13 (trixie) the libaio1t64
+package names it libaio.so.1t64, so the Oracle client does not find it and
+TOra starts without the Oracle provider. Install libaio1t64 and add the
+old name:
+
+    sudo apt install libaio1t64
+    sudo ln -s libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1
+
+Without root, put the link in a directory of your own and add that
+directory to LD_LIBRARY_PATH.
+
+PostgreSQL and MySQL are reached through Qt's SQL drivers, the recommended
+packages libqt6sql6-psql and libqt6sql6-mysql.

@@ -1,34 +1,41 @@
 #!/usr/bin/make -f
+# Builds TOra with CMake through debhelper.
+#
+# Two things TOra needs are not in Debian and are found through the
+# environment (utils/debian/build-deb.sh sets both up in a container):
+#   OCI_ROOT      an Oracle client home or Instant Client SDK, for the Oracle
+#                 provider (FindOCI.cmake reads it); without it the package
+#                 is built without the Oracle provider
+#   ANTLR4_ROOT   a prefix holding the ANTLR 4.10+ C++ runtime, and
+#   ANTLR4_JAR    the ANTLR tool jar of the same version; Debian ships 4.9
 
-export DH_VERBOSE=1
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 
-#include /usr/share/cdbs/1/rules/debhelper.mk
-#include /usr/share/cdbs/1/class/cmake.mk
-#DEB_DBG_PACKAGES := tora-dbg
-
-install/tora::
-	# remove some file we don't want to install
-	rm -f $(CURDIR)/debian/tmp/usr/share/doc/tora/README.OSX
-	rm -f $(CURDIR)/debian/tmp/usr/share/doc/tora/README.LICENSE
-	rm -f $(CURDIR)/debian/tmp/usr/share/doc/tora/README.WINDOWS
-	rm -f $(CURDIR)/debian/tmp/usr/share/doc/tora/INSTALL
-	rm -f $(CURDIR)/debian/tmp/usr/share/doc/tora/COPYING
-	rm -f $(CURDIR)/debian/tmp/usr/share/doc/tora/ChangeLog
-	rm -f $(CURDIR)/debian/tmp/usr/share/doc/tora/changelog
-	# this file cannot be installed by dh_install because it has to be renamed
-	-install --owner root --group root --mode=644 $(CURDIR)/src/icons/toramini.xpm $(CURDIR)/debian/tora/usr/share/icons/hicolor/16x16/apps/tora.xpm
-	# we have a desktop file
-	-install --owner root --group root --mode=644 $(CURDIR)/debian/tora.desktop $(CURDIR)/debian/tora/usr/share/applications
+CMAKE_ARGS = -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF
+ifneq ($(ANTLR4_ROOT),)
+CMAKE_ARGS += -DCMAKE_PREFIX_PATH=$(ANTLR4_ROOT)
+endif
+ifneq ($(ANTLR4_JAR),)
+CMAKE_ARGS += -DANTLR4_JAR=$(ANTLR4_JAR)
+endif
+ifeq ($(OCI_ROOT),)
+CMAKE_ARGS += -DTORA_ENABLE_ORACLE=OFF
+endif
 
 %:
-	dh $@ --buildsystem=cmake
+	dh $@ --buildsystem=cmake+ninja
 
 override_dh_auto_configure:
-	dh_auto_configure -- -DCMAKE_BUILD_TYPE=Debug -DUSE_PCH=false
+	dh_auto_configure -- $(CMAKE_ARGS)
 
-override_dh_install:
-	@echo "skip dh_install"
+override_dh_auto_install:
+	dh_auto_install
+	install -D -m 644 src/icons/tora.png debian/tora/usr/share/icons/hicolor/32x32/apps/tora.png
 
+# The tests need a display and database servers
+override_dh_auto_test:
+
+# libtrotl and the Oracle provider link the Oracle client, which TOra loads
+# itself at run time (src/connection/tooraclefind.cpp); it is not a package.
 override_dh_shlibdeps:
-	dh_shlibdeps --dpkg-shlibdeps-params=--ignore-missing-info --exclude=debian/tora/usr/lib64/libtrotl.so --exclude debian/tora/usr/lib64/tora-3.0/libporacle.so
-
+	dh_shlibdeps -Xlibtrotl.so -Xlibporacle.so
