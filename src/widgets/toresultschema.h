@@ -73,14 +73,18 @@ class toResultSchema: public toResultCombo
     protected:
         virtual void connectionChanged(void);
 
+        /** The wheel changes the schema only in the open list: turned over the
+         *  closed box it scrolls what is around it, as it does elsewhere. */
+        void wheelEvent(QWheelEvent *e) override;
+
     private slots:
-        // stores last schema selected in qsettings
-        // also set schema in toConnection
+        /** The schema the user chooses is the connection's schema for the
+         *  tools opened after it, until the connection is closed. */
         void updateLastSchema(const QString &schema);
 
     private:
         /** The list is there: a schema wanted that is not in it - one that
-         * was remembered wrongly, or is gone - gives way to the user's own. */
+         * is gone - gives way to the user's own. */
         void fallBackToOwn();
 
         // refreshes user list from connections cache, no query is executed
@@ -89,8 +93,6 @@ class toResultSchema: public toResultCombo
         virtual void slotQueryDone(); // Overridden
     private:
         void init(toConnection &conn);
-
-        QString ConnectionKey;
 };
 
 #endif

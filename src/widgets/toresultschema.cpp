@@ -36,7 +36,7 @@
 #include "core/utils.h"
 #include "core/toconnection.h"
 
-#include <QtCore/QSettings>
+#include <QtGui/QWheelEvent>
 
 
 toResultSchema::toResultSchema(QWidget *parent, const char *name)
@@ -49,22 +49,12 @@ toResultSchema::toResultSchema(QWidget *parent, const char *name)
     setSQL(toSQL::sql(toSQL::TOSQL_USERLIST));
 
     toConnection &conn = toConnection::currentConnection(parent);
-    ConnectionKey =
-        conn.provider() + "-" +
-        conn.user() + "-" +
-        conn.host() + "-" +
-        conn.database();
 
 	if (!handled())
 		additionalItem("unsupported");
 
+    // The schema the connection was given, or chosen in another tool, else the own
     QString sel = conn.defaultSchema();
-
-    if (sel.isEmpty())
-    {
-        QSettings s;
-        sel = s.value("schema/" + ConnectionKey).toString();
-    }
 
     if (sel.isEmpty())
     {
@@ -89,12 +79,12 @@ toResultSchema::toResultSchema(QWidget *parent, const char *name)
     if (SelectedFound)
         conn.setDefaultSchema(sel);
 
-    // What the user chooses is the schema of the connection from then on,
-    // and is remembered. Only what the user chooses: while the list is
-    // filled its first entry is the current one for a moment (ANONYMOUS, on
-    // Oracle), and that was taken for a choice whenever the list came from
-    // the database and not from the cache - on a slow line, as a rule. Every
-    // tool opened after it then showed that schema.
+    // What the user chooses is the schema of the connection from then on.
+    // Only what the user chooses: while the list is filled its first entry
+    // is the current one for a moment (ANONYMOUS, on Oracle), and that was
+    // taken for a choice whenever the list came from the database and not
+    // from the cache - on a slow line, as a rule. Every tool opened after it
+    // then showed that schema.
     connect(this, &QComboBox::textActivated,
             this, &toResultSchema::updateLastSchema);
 
@@ -132,8 +122,6 @@ void toResultSchema::updateLastSchema(const QString &schema)
     // an entry a tool added to the list ("All", "Any") is that tool's, not a schema
     if (Additional.contains(schema))
         return;
-    QSettings s;
-    s.setValue("schema/" + ConnectionKey, schema);
     if (SelectedFound)
         connection().setDefaultSchema(schema);
 }
@@ -183,12 +171,14 @@ void toResultSchema::fallBackToOwn()
     blockSignals(blocked);
     Selected = own;
     SelectedFound = true;
-    // what was remembered, and what the connection was told at the start, are put right
+    // what the connection was told at the start is put right
     if (connection().defaultSchema() == wrong)
         connection().setDefaultSchema(own);
-    QSettings s;
-    if (s.value("schema/" + ConnectionKey).toString() == wrong)
-        s.setValue("schema/" + ConnectionKey, own);
+}
+
+void toResultSchema::wheelEvent(QWheelEvent *e)
+{
+    e->ignore();
 }
 
 void toResultSchema::slotQueryDone(void)

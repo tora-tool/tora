@@ -135,6 +135,11 @@ int main(int argc, char **argv)
         oldSettings.remove("toWorksheet");
         oldSettings.remove("toWaitEvents");
         oldSettings.remove("toMessage");
+
+        // Up to 4.0.0-alpha.2 the schema chosen in a schema list was
+        // remembered from one start to the next; a connection now opens on
+        // the schema it logged in as
+        newSettings.remove("schema");
     }
 
 #pragma message WARN( "TODO/FIXME: hicolor theme is broken for Docklet icons. But we need to resolve X11 themes one day" )
