@@ -89,7 +89,13 @@ toResultSchema::toResultSchema(QWidget *parent, const char *name)
     if (SelectedFound)
         conn.setDefaultSchema(sel);
 
-    connect(this, &QComboBox::currentTextChanged,
+    // What the user chooses is the schema of the connection from then on,
+    // and is remembered. Only what the user chooses: while the list is
+    // filled its first entry is the current one for a moment (ANONYMOUS, on
+    // Oracle), and that was taken for a choice whenever the list came from
+    // the database and not from the cache - on a slow line, as a rule. Every
+    // tool opened after it then showed that schema.
+    connect(this, &QComboBox::textActivated,
             this, &toResultSchema::updateLastSchema);
 
     connect(&(connection().getCache()), &toCache::userListRefreshed,
