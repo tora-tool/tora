@@ -140,7 +140,13 @@ if(APPLE)
   # "ninja macdeploy" makes TOra.app complete: the Qt frameworks and plugins
   # and the other libraries it needs are copied in, for the providers too,
   # and the whole is signed ad hoc, without which macOS on Apple silicon
-  # runs nothing. The Oracle client is not part of it and never is.
+  # runs nothing. The Oracle client is not part of it, unless a build for
+  # testers is asked for with -DTORA_BUNDLE_INSTANTCLIENT=<folder of an
+  # Instant Client>: then that folder is copied into the application as
+  # Contents/Frameworks/instantclient, unchanged and with Oracle's license
+  # files, and TOra uses it before any other (connection/tooraclefind.cpp).
+  # Oracle's terms decide who such a build may be given to.
+  set(TORA_BUNDLE_INSTANTCLIENT "" CACHE PATH "macOS: the folder of an Oracle Instant Client to put into TOra.app (builds for testers)")
   get_target_property(_qmake Qt6::qmake IMPORTED_LOCATION)
   get_filename_component(_qt_bin ${_qmake} DIRECTORY)
   find_program(MACDEPLOYQT NAMES macdeployqt macdeployqt6 HINTS ${_qt_bin})
@@ -173,13 +179,26 @@ if(APPLE)
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${_terminal_share}/kb-layouts $<TARGET_BUNDLE_CONTENT_DIR:tora>/Resources/kb-layouts
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${_terminal_share}/color-schemes $<TARGET_BUNDLE_CONTENT_DIR:tora>/Resources/color-schemes)
     endif()
+    set(_bundle_client "")
+    if(TORA_BUNDLE_INSTANTCLIENT)
+      if(NOT EXISTS ${TORA_BUNDLE_INSTANTCLIENT}/libclntsh.dylib)
+        message(FATAL_ERROR "TORA_BUNDLE_INSTANTCLIENT: there is no libclntsh.dylib in ${TORA_BUNDLE_INSTANTCLIENT}")
+      endif()
+      # as it is: nothing of Oracle's is changed, its links between the libraries are relative already
+      set(_bundle_client
+        COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_BUNDLE_CONTENT_DIR:tora>/Frameworks/instantclient
+        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_CONTENT_DIR:tora>/Frameworks
+        COMMAND cp -R ${TORA_BUNDLE_INSTANTCLIENT}/ $<TARGET_BUNDLE_CONTENT_DIR:tora>/Frameworks/instantclient)
+      message(STATUS "TOra.app will carry the Oracle Instant Client of ${TORA_BUNDLE_INSTANTCLIENT}")
+    endif()
     add_custom_target(macdeploy
       ${_terminal_data}
       COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/imageformats
       COMMAND ${CMAKE_COMMAND} -E copy ${_svg_plugin} $<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/imageformats/libqsvg.dylib
       COMMAND ${MACDEPLOYQT} $<TARGET_BUNDLE_DIR:tora> ${_deploy_plugins}
               -executable=$<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/imageformats/libqsvg.dylib -verbose=1
-      COMMAND codesign --force --deep --sign - $<TARGET_BUNDLE_DIR:tora>
+      ${_bundle_client}
+      COMMAND ${PROJECT_SOURCE_DIR}/utils/mac/sign-bundle.sh $<TARGET_BUNDLE_DIR:tora>
       DEPENDS tora ${_deploy_depends}
       COMMENT "Completing TOra.app with macdeployqt and signing it ad hoc"
       VERBATIM)
