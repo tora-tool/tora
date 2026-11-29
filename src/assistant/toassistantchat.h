@@ -93,6 +93,8 @@ class toAssistantChat : public QWidget
 
         /** The font of the editor, for code in the conversation and for what the user types */
         void setCodeFont(const QFont &font);
+        /** The face the conversation is set in */
+        static QFont proseFont();
 
         /** Start the agent and open a session with these MCP servers */
         void start(const toAssistantLaunch &launch, const QJsonArray &mcpServers);

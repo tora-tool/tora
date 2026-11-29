@@ -46,6 +46,8 @@
 #include <QtGui/QTextDocument>
 #include <QtCore/QSettings>
 #include <QtWidgets/QMenu>
+#include <QtGui/QFontDatabase>
+#include <QtWidgets/QApplication>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QPlainTextEdit>
@@ -75,7 +77,8 @@ namespace
                 m_browser->setOpenExternalLinks(true);
                 // no box around it: the conversation is the window
                 m_browser->setFrameShape(QFrame::NoFrame);
-                m_browser->document()->setDocumentMargin(10);
+                m_browser->document()->setDocumentMargin(14);
+                m_browser->setFont(toAssistantChat::proseFont());
                 m_timer.setSingleShot(true);
                 m_timer.setInterval(80);
                 connect(&m_timer, &QTimer::timeout, this, [this]() { render(); });
@@ -174,32 +177,53 @@ namespace
                 const QString dim = QColor((2 * text.red() + ground.red()) / 3, (2 * text.green() + ground.green()) / 3,
                                            (2 * text.blue() + ground.blue()) / 3).name();
                 const QString band = colors.color(QPalette::AlternateBase).name();
-                // code stands out from prose
+                // The look of the conversation: prose in a text face with
+                // room between the lines, code in the editor's face a little
+                // smaller on a band, what the agent does (tools, notes) small
+                // and quiet, what the user said on a tint of the highlight.
                 const QString family = m_codeFont.family().isEmpty() ? QString("monospace") : m_codeFont.family();
-                m_browser->document()->setDefaultStyleSheet(QString("pre { background-color: %1; margin: 6px 0px; font-family: '%2'; }"
-                                                                    " code { background-color: %1; font-family: '%2'; }").arg(band, family));
+                const QFont prose = toAssistantChat::proseFont();
+                const qreal size = prose.pointSizeF();
+                const QColor highlight = colors.color(QPalette::Highlight);
+                const QString mine = QColor((highlight.red() + 5 * ground.red()) / 6, (highlight.green() + 5 * ground.green()) / 6,
+                                            (highlight.blue() + 5 * ground.blue()) / 6).name();
+                const QString small = QString::number(size * 0.9, 'f', 1), code = QString::number(size * 0.93, 'f', 1);
+                m_browser->document()->setDefaultStyleSheet(
+                    QString("p, li { line-height: 138%; }"
+                            " p { margin-top: 0px; margin-bottom: 9px; }"
+                            " h1 { font-size: %5pt; font-weight: 600; margin-top: 14px; margin-bottom: 6px; }"
+                            " h2 { font-size: %6pt; font-weight: 600; margin-top: 12px; margin-bottom: 6px; }"
+                            " h3, h4 { font-size: %7pt; font-weight: 600; margin-top: 10px; margin-bottom: 4px; }"
+                            " pre { background-color: %1; margin: 8px 0px; font-family: '%2'; font-size: %3pt; line-height: 100%; }"
+                            " td p, th p, li p { margin-top: 0px; margin-bottom: 0px; }"
+                            " code { background-color: %1; font-family: '%2'; font-size: %3pt; }"
+                            " th { background-color: %1; font-weight: 600; }"
+                            " a { color: %4; text-decoration: none; }")
+                    .arg(band, family, code, colors.color(QPalette::Link).name())
+                    .arg(QString::number(size * 1.35, 'f', 1), QString::number(size * 1.2, 'f', 1), QString::number(size * 1.08, 'f', 1)));
                 QString html;
                 for (const Entry &entry : std::as_const(m_entries))
                 {
                     switch (entry.kind)
                     {
                         case User:
-                            html += QString("<table width=\"100%\" cellpadding=\"6\"><tr><td bgcolor=\"%1\"><b>%2</b></td></tr></table>")
-                                    .arg(band, entry.text.toHtmlEscaped().replace('\n', "<br>"));
+                            html += QString("<table width=\"100%\" cellpadding=\"9\" cellspacing=\"0\" style=\"margin-top:10px; margin-bottom:10px;\">"
+                                            "<tr><td bgcolor=\"%1\">%2</td></tr></table>")
+                                    .arg(mine, entry.text.toHtmlEscaped().replace('\n', "<br>"));
                             break;
                         case Answer:
                             html += markdown(entry.text);
                             break;
                         case Thought:
-                            html += QString("<p style=\"color:%1\"><i>%2</i></p>").arg(dim, entry.text.toHtmlEscaped().replace('\n', "<br>"));
+                            html += QString("<p style=\"color:%1; font-size:%3pt\"><i>%2</i></p>").arg(dim, entry.text.toHtmlEscaped().replace('\n', "<br>"), small);
                             break;
                         case Tool:
-                            html += QString("<p style=\"color:%1\">&#9881; %2%3</p>")
+                            html += QString("<p style=\"color:%1; font-size:%4pt; margin-bottom:4px\">&#9881; %2%3</p>")
                                     .arg(dim, entry.text.toHtmlEscaped(),
-                                         entry.status.isEmpty() || entry.status == "completed" ? QString() : " - " + entry.status.toHtmlEscaped());
+                                         entry.status.isEmpty() || entry.status == "completed" ? QString() : " - " + entry.status.toHtmlEscaped(), small);
                             break;
                         case Note:
-                            html += QString("<p style=\"color:%1\">%2</p>").arg(dim, entry.text.toHtmlEscaped());
+                            html += QString("<p style=\"color:%1; font-size:%3pt\">%2</p>").arg(dim, entry.text.toHtmlEscaped(), small);
                             break;
                     }
                 }
@@ -458,9 +482,31 @@ void toAssistantChat::setBusy(bool busy)
 
 void toAssistantChat::setCodeFont(const QFont &font)
 {
+    // code in the answers is in the editor's face; what the user types is prose
     m_view->setCodeFont(font);
-    m_input->setFont(font);
+    m_input->setFont(proseFont());
     fitInput();
+}
+
+// The face of the conversation: a text face made for screens where the
+// system has one, a little larger than the labels of the program, else the
+// program's own.
+QFont toAssistantChat::proseFont()
+{
+    static const QFont font = []()
+    {
+        QFont chosen = QApplication::font();
+        const QStringList have = QFontDatabase::families();
+        for (const char *family : { "Inter", "Inter Variable", "Adwaita Sans", "Segoe UI Variable Text", "Segoe UI", "SF Pro Text" })
+            if (have.contains(QLatin1String(family)))
+            {
+                chosen.setFamily(QLatin1String(family));
+                break;
+            }
+        chosen.setPointSizeF(QApplication::font().pointSizeF() + 0.5);
+        return chosen;
+    }();
+    return font;
 }
 
 // The field is as high as its text, between one line and eight
