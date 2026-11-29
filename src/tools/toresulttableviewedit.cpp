@@ -156,7 +156,8 @@ void toResultTableViewEdit::handleNewRows(const QModelIndex &parent,
 
 void toResultTableViewEdit::keyPressEvent(QKeyEvent * event)
 {
-    if (event->matches(QKeySequence::Delete))
+    // Not while the Data tab is switched to Read Only.
+    if (event->matches(QKeySequence::Delete) && editTriggers() != QAbstractItemView::NoEditTriggers)
     {
         deleteRecord();
         return;

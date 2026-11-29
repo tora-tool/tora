@@ -35,6 +35,10 @@
 #ifndef TORESULTTABLEDATA_H
 #define TORESULTTABLEDATA_H
 
+#include <QAbstractItemView>
+
+class QCheckBox;
+
 #include "widgets/toresultmodeledit.h"
 #include "core/utils.h"
 #include "ui_toresulttabledataui.h"
@@ -107,6 +111,10 @@ class toResultTableData
 
         bool commitChanges();
 
+        // read the rows now, whatever Auto Refresh says
+        void reload();
+        void applyReadOnly();
+
         void commitUpdate(toConnectionSubLoan &conn, const toQueryAbstr::Row &row, unsigned int &updated);
 
         unsigned commitUpdate(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
@@ -129,6 +137,20 @@ class toResultTableData
         QAction *nextAct;
         QAction *lastAct;
         QAction *singleAct;
+        QAction *exportAct;
+        QAction *stopAct;
+        QAction *sumAct;
+
+        // the switches at the end of the toolbar
+        QCheckBox *sortByKey, *sortDescending, *readOnly, *autoRefresh;
+
+        // how cells are edited when the table is not read only
+        QAbstractItemView::EditTriggers EditTriggers;
+
+        // Auto Refresh is off and the rows of the table have not been asked for
+        bool Waiting;
+        // the rows are read because the user asked
+        bool Forced;
 
         // Owner of table.
         QString Owner;

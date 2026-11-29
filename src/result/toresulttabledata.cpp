@@ -45,6 +45,11 @@
 #include "ui_toresultcontentfilterui.h"
 
 #include <QToolBar>
+#include <QToolButton>
+#include <QMenu>
+#include <QCheckBox>
+#include <QGridLayout>
+#include <QSettings>
 #include <QAction>
 #include <QVBoxLayout>
 #include <QMessageBox>
@@ -56,6 +61,8 @@
 toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags f)
     : QWidget(parent, f)
     , Model(NULL)
+    , Waiting(false)
+    , Forced(false)
     , AllFilter(false)
 {
     setupUi(this);
@@ -71,46 +78,40 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
 
     singleRecordForm(false);
 
-    filterAct = toolbar->addAction(
-                    toIcons::icon("filter"),
-                    tr("Define filter for editor"));
+    // The toolbar in the order of Toad's Data tab: filter, record view,
+    // export, stop; moving; changing; then the switches.
+    filterAct = new QAction(toIcons::icon("filter"), tr("Sort and filter..."), this);
+    filterAct->setToolTip(tr("Sort and filter the rows of this table"));
     filterAct->setCheckable(true);
     connect(filterAct, &QAction::triggered, this, &toResultTableData::changeFilter);
 
-    removeAct = toolbar->addAction(
-                    toIcons::icon("nofilter"),
-                    tr("Remove filters"));
+    removeAct = new QAction(toIcons::icon("nofilter"), tr("Remove the filter"), this);
     connect(removeAct, &QAction::triggered, this, &toResultTableData::removeFilter);
 
-    toolbar->addSeparator();
+    QToolButton *filterButton = new QToolButton(toolbar);
+    filterButton->setDefaultAction(filterAct);
+    filterButton->setPopupMode(QToolButton::MenuButtonPopup);
+    QMenu *filterMenu = new QMenu(filterButton);
+    filterMenu->addAction(filterAct);
+    filterMenu->addAction(removeAct);
+    filterButton->setMenu(filterMenu);
+    toolbar->addWidget(filterButton);
 
-    saveAct = toolbar->addAction(
-                  toIcons::icon("filesave"),
-                  tr("Save changes"));
-    connect(saveAct, &QAction::triggered, this, &toResultTableData::save);
-    saveAct->setDisabled(true);
+    singleAct = toolbar->addAction(
+                    toIcons::icon("single"),
+                    tr("Single record view: one row as a form"));
+    singleAct->setCheckable(true);
+    connect(singleAct, &QAction::toggled, this, &toResultTableData::singleRecordForm);
 
-    addAct = toolbar->addAction(
-                 toIcons::icon("addrecord"),
-                 tr("Add a new record"));
-    connect(addAct, &QAction::triggered, Edit, &toResultTableViewEdit::addRecord);
+    exportAct = toolbar->addAction(
+                    toIcons::icon("filesave"),
+                    tr("Export the rows to a file"));
+    connect(exportAct, &QAction::triggered, this, [this]() { Edit->editSave(false); });
 
-    duplicateAct = toolbar->addAction(
-                       toIcons::icon("duplicaterecord"),
-                       tr("Duplicate an existing record"));
-    connect(duplicateAct, &QAction::triggered, Edit, &toResultTableViewEdit::duplicateRecord);
-
-    deleteAct = toolbar->addAction(
-                    toIcons::icon("trash"),
-                    tr("Delete current record from table"));
-    connect(deleteAct, &QAction::triggered, Edit, &toResultTableViewEdit::deleteRecord);
-
-    toolbar->addSeparator();
-
-    refreshAct = toolbar->addAction(
-                     toIcons::icon("refresh"),
-                     tr("Refresh data"));
-    connect(refreshAct, &QAction::triggered, this, &toResultTableData::refreshWarn);
+    stopAct = toolbar->addAction(
+                  toIcons::icon("stop"),
+                  tr("Stop reading rows"));
+    connect(stopAct, &QAction::triggered, Edit, &toResultTableView::slotStop);
 
     toolbar->addSeparator();
 
@@ -132,11 +133,109 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
 
     toolbar->addSeparator();
 
-    singleAct = toolbar->addAction(
-                    toIcons::icon("single"),
-                    tr("Toggle between table or single record editing"));
-    singleAct->setCheckable(true);
-    connect(singleAct, &QAction::toggled, this, &toResultTableData::singleRecordForm);
+    addAct = toolbar->addAction(
+                 toIcons::icon("addrecord"),
+                 tr("Add a new record"));
+    connect(addAct, &QAction::triggered, Edit, &toResultTableViewEdit::addRecord);
+
+    deleteAct = toolbar->addAction(
+                    toIcons::icon("minus"),
+                    tr("Delete current record from table"));
+    connect(deleteAct, &QAction::triggered, Edit, &toResultTableViewEdit::deleteRecord);
+
+    duplicateAct = toolbar->addAction(
+                       toIcons::icon("duplicaterecord"),
+                       tr("Duplicate an existing record"));
+    connect(duplicateAct, &QAction::triggered, Edit, &toResultTableViewEdit::duplicateRecord);
+
+    // TOra writes the changes in a session of their own and commits them
+    // there: there is no posting without a commit, so no Commit and
+    // Rollback buttons as in Toad.
+    saveAct = toolbar->addAction(
+                  toIcons::icon("saverecord"),
+                  tr("Save changes: written to the table and committed"));
+    connect(saveAct, &QAction::triggered, this, &toResultTableData::save);
+    saveAct->setDisabled(true);
+
+    discardAct = toolbar->addAction(
+                     toIcons::icon("canceledit"),
+                     tr("Cancel changes: put back what is not saved yet"));
+    connect(discardAct, &QAction::triggered, Edit, &toResultTableViewEdit::revertChanges);
+    discardAct->setDisabled(true);
+
+    refreshAct = toolbar->addAction(
+                     toIcons::icon("refresh"),
+                     tr("Refresh data"));
+    connect(refreshAct, &QAction::triggered, this, &toResultTableData::refreshWarn);
+
+    sumAct = toolbar->addAction(QString::fromUtf8("\xce\xa3"));
+    sumAct->setToolTip(tr("Calculate the selected cells: count, sum, average, smallest, largest"));
+    connect(sumAct, &QAction::triggered, Edit, &toResultTableView::calculateSelected);
+
+    toolbar->addSeparator();
+
+    // The switches, two over two as in Toad. They are kept for the next table and the next start.
+    QWidget *switches = new QWidget(toolbar);
+    QGridLayout *grid = new QGridLayout(switches);
+    grid->setContentsMargins(6, 0, 0, 0);
+    grid->setHorizontalSpacing(12);
+    grid->setVerticalSpacing(0);
+    sortByKey = new QCheckBox(tr("Sort by PK"), switches);
+    sortByKey->setToolTip(tr("Order the rows by the primary key, unless the filter says how to sort"));
+    sortDescending = new QCheckBox(tr("Desc"), switches);
+    sortDescending->setToolTip(tr("The primary key downwards: the newest rows first, as a rule"));
+    readOnly = new QCheckBox(tr("Read Only"), switches);
+    readOnly->setToolTip(tr("Look only: no cell can be changed, no row added or deleted"));
+    autoRefresh = new QCheckBox(tr("Auto Refresh"), switches);
+    autoRefresh->setToolTip(tr("Read the rows as soon as a table is chosen. Switched off, they are read on Refresh only"));
+    grid->addWidget(sortByKey, 0, 0);
+    grid->addWidget(sortDescending, 0, 1);
+    grid->addWidget(readOnly, 1, 0);
+    grid->addWidget(autoRefresh, 1, 1);
+    toolbar->addWidget(switches);
+
+    {
+        QSettings settings;
+        settings.beginGroup("DataTab");
+        sortByKey->setChecked(settings.value("SortByKey", false).toBool());
+        sortDescending->setChecked(settings.value("Descending", false).toBool());
+        readOnly->setChecked(settings.value("ReadOnly", false).toBool());
+        autoRefresh->setChecked(settings.value("AutoRefresh", true).toBool());
+    }
+    sortDescending->setEnabled(sortByKey->isChecked());
+    EditTriggers = Edit->editTriggers();
+    applyReadOnly();
+
+    auto keep = [](const char *key, bool value)
+    {
+        QSettings settings;
+        settings.beginGroup("DataTab");
+        settings.setValue(key, value);
+    };
+    connect(sortByKey, &QCheckBox::toggled, this, [this, keep](bool on)
+    {
+        keep("SortByKey", on);
+        sortDescending->setEnabled(on);
+        if (maybeSave())
+            reload();
+    });
+    connect(sortDescending, &QCheckBox::toggled, this, [this, keep](bool on)
+    {
+        keep("Descending", on);
+        if (maybeSave())
+            reload();
+    });
+    connect(readOnly, &QCheckBox::toggled, this, [this, keep](bool on)
+    {
+        keep("ReadOnly", on);
+        applyReadOnly();
+    });
+    connect(autoRefresh, &QCheckBox::toggled, this, [this, keep](bool on)
+    {
+        keep("AutoRefresh", on);
+        if (on && Waiting)
+            reload();
+    });
 
     connect(toolbar,
             &QToolBar::actionTriggered,
@@ -169,6 +268,15 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
     bool filter = AllFilter || Criteria.contains(FilterName);
     filterAct->setChecked(filter);
 
+    // Without Auto Refresh the rows are read when asked for, not when a table is chosen.
+    Waiting = !autoRefresh->isChecked() && !Forced;
+    if (Waiting)
+    {
+        Edit->clearData();
+        Utils::toStatusMessage(tr("Auto Refresh is off: Refresh reads the rows of %1.%2").arg(Owner, Table), false, false);
+        return;
+    }
+
     toConnection &conn = connection();
     QList<QString> priKeys = conn.getTraits().primaryKeys(conn, toCache::ObjectRef(Owner, Table, Owner));
     SQL = "SELECT ";
@@ -193,8 +301,33 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
         SQL += " ORDER BY ";
         SQL += Order[FilterName];
     }
+    else if (sortByKey->isChecked() && !priKeys.isEmpty())
+    {
+        // The key columns are the first of the select list, under their own names.
+        QStringList keys;
+        for (const QString &c : std::as_const(priKeys))
+            keys << (sortDescending->isChecked() ? c + " DESC" : c);
+        SQL += " ORDER BY " + keys.join(", ");
+    }
 
     Edit->query(SQL, toQueryParams() << Owner << Table);
+}
+
+void toResultTableData::reload()
+{
+    // Asked for by the user: read the rows whatever Auto Refresh says.
+    Forced = true;
+    refresh();
+    Forced = false;
+}
+
+void toResultTableData::applyReadOnly()
+{
+    const bool change = !readOnly->isChecked();
+    Edit->setEditTriggers(change ? EditTriggers : QAbstractItemView::NoEditTriggers);
+    addAct->setEnabled(change);
+    deleteAct->setEnabled(change);
+    duplicateAct->setEnabled(change);
 }
 
 void toResultTableData::clearData()
@@ -220,6 +353,7 @@ void toResultTableData::setModel(toResultModel *model)
     Model = dynamic_cast<toResultModelEdit *>(model);
     Q_ASSERT_X(Model != NULL || model == NULL, qPrintable(__QHERE__), "Invalid subclass of toResultModel");
     connect(Model, qOverload<bool>(&toResultModelEdit::changed), saveAct, &QAction::setEnabled);
+    connect(Model, qOverload<bool>(&toResultModelEdit::changed), discardAct, &QAction::setEnabled);
 }
 
 void toResultTableData::navigate(QAction *action)
@@ -301,7 +435,7 @@ void toResultTableData::removeFilter(bool)
     }
 
     maybeSave();
-    refresh();
+    reload();
 }
 
 
@@ -343,7 +477,7 @@ void toResultTableData::changeFilter(bool checked)
         Order[FilterName] = filter.order();
 
         maybeSave();
-        refresh();
+        reload();
     }
 
     if (Criteria[FilterName].isEmpty() && Order[FilterName].isEmpty())
@@ -530,7 +664,7 @@ void toResultTableData::refreshWarn()
     }
 
     clearData();
-    refresh();
+    reload();
 }
 
 unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change)
