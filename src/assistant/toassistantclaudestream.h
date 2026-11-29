@@ -67,6 +67,9 @@ class toAssistantClaudeStream : public toAssistantConversation
         void prompt(const QString &text) override;
         void cancel() override;
         void answerPermission(const QJsonValue &request, const QString &optionId) override;
+        QList<Mode> modes() const override;
+        QString mode() const override;
+        void setMode(const QString &id) override;
 
         /** A tool and what it is given, in a line for the user */
         static QString describe(const QString &tool, const QJsonObject &input);
@@ -82,4 +85,6 @@ class toAssistantClaudeStream : public toAssistantConversation
         // asked and not yet answered: the request, and the input of the tool, which goes back with a yes
         QMap<QString, QJsonObject> m_asked;
         int m_nextId = 1;
+        // Claude Code's permission mode; it says when it changes, by itself as well
+        QString m_mode = QStringLiteral("default");
 };

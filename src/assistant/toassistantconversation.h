@@ -34,6 +34,7 @@
 
 #pragma once
 
+#include <QtCore/QList>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonValue>
 #include <QtCore/QObject>
@@ -73,6 +74,19 @@ class toAssistantConversation : public QObject
         /** The user's answer to permissionAsked(); an empty option for none */
         virtual void answerPermission(const QJsonValue &request, const QString &optionId) = 0;
 
+        /** A way the agent works that the user can choose between: how much
+         * it asks before it acts, or planning only. The agent's own. */
+        struct Mode
+        {
+            QString id, name, tip;
+        };
+        /** The modes the agent offers; none if it has none or has not said yet */
+        virtual QList<Mode> modes() const { return {}; }
+        /** The id of the mode it is in */
+        virtual QString mode() const { return QString(); }
+        /** Ask the agent to change to a mode; modeChanged() follows when it has */
+        virtual void setMode(const QString &id) { Q_UNUSED(id); }
+
     signals:
         /** The session is open. @param agent what the agent calls itself */
         void started(const QString &agent);
@@ -86,6 +100,8 @@ class toAssistantConversation : public QObject
         void permissionAsked(const QJsonValue &request, const QString &title, const QJsonArray &options);
         /** The turn is over. @param stopReason end_turn, max_tokens, refusal, cancelled, error, ... */
         void turnEnded(const QString &stopReason);
+        /** The modes are known, or the agent is in another one (it changes by itself too) */
+        void modeChanged();
         /** The agent wants a login first. @param how the names of the ways it offers */
         void loginNeeded(const QString &how);
         /** Something went wrong */

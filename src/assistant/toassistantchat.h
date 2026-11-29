@@ -122,6 +122,10 @@ class toAssistantChat : public QWidget
         QList<QPointer<QMessageBox> > m_questions;
         QProcess *m_process;
         toAssistantConversation *m_acp;
+        // the agent's mode (ask, accept edits, plan ...), under the input as in Claude Code's own panel; hidden if it has none
+        QToolButton *m_mode;
+        void showMode();
+        void nextMode();
         QByteArray m_pending; // of the agent's output, up to the last whole line
         QString m_errors;     // what it wrote to standard error, for when it ends early
 };

@@ -44,6 +44,8 @@
 #include <QtCore/QTimer>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QTextDocument>
+#include <QtCore/QSettings>
+#include <QtWidgets/QMenu>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QPlainTextEdit>
@@ -249,6 +251,15 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
     m_input->installEventFilter(this);
     connect(m_input, &QPlainTextEdit::textChanged, this, &toAssistantChat::fitInput);
     bottom->addWidget(m_input, 1);
+    m_mode = new QToolButton(this);
+    m_mode->setAutoRaise(true);
+    m_mode->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_mode->setPopupMode(QToolButton::InstantPopup);
+    m_mode->setMenu(new QMenu(m_mode));
+    // the arrow is in the text; the style's own would be a second one
+    m_mode->setStyleSheet("QToolButton::menu-indicator { image: none; }");
+    m_mode->hide();
+    bottom->addWidget(m_mode, 0, Qt::AlignBottom);
     m_send->setAutoRaise(true);
     m_send->setToolButtonStyle(Qt::ToolButtonTextOnly);
     bottom->addWidget(m_send, 0, Qt::AlignBottom);
@@ -321,6 +332,17 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
         m_view->addNote(tr("Connected to %1, with TOra's tools.").arg(agent.isEmpty() ? m_agentName : agent));
         m_send->setEnabled(true);
         m_input->setFocus();
+    });
+    connect(m_acp, &toAssistantConversation::modeChanged, this, &toAssistantChat::showMode);
+    connect(m_acp, &toAssistantConversation::started, this, [this]()
+    {
+        showMode();
+        // the mode chosen the last time with this agent, if it still has it
+        const QString last = QSettings().value("Assistant/Mode/" + m_agentName).toString();
+        if (!last.isEmpty() && last != m_acp->mode())
+            for (const toAssistantConversation::Mode &each : m_acp->modes())
+                if (each.id == last)
+                    m_acp->setMode(last);
     });
     connect(m_acp, &toAssistantConversation::said, m_view, &toAssistantChatView::addAnswer);
     connect(m_acp, &toAssistantConversation::thought, m_view, &toAssistantChatView::addThought);
@@ -464,6 +486,48 @@ void toAssistantChat::clearPermission()
     m_questions.clear();
 }
 
+void toAssistantChat::showMode()
+{
+    const QList<toAssistantConversation::Mode> modes = m_acp->modes();
+    m_mode->setVisible(!modes.isEmpty());
+    m_mode->menu()->clear();
+    QString current;
+    for (const toAssistantConversation::Mode &each : modes)
+    {
+        QAction *action = m_mode->menu()->addAction(each.name);
+        action->setToolTip(each.tip);
+        action->setCheckable(true);
+        action->setChecked(each.id == m_acp->mode());
+        if (each.id == m_acp->mode())
+            current = each.name;
+        const QString id = each.id;
+        connect(action, &QAction::triggered, this, [this, id]()
+        {
+            QSettings().setValue("Assistant/Mode/" + m_agentName, id);
+            m_acp->setMode(id);
+        });
+    }
+    m_mode->menu()->setToolTipsVisible(true);
+    // a mode this list does not have (the agent's own business) is shown by its id
+    m_mode->setText((current.isEmpty() ? m_acp->mode() : current) + QString::fromUtf8(" \xe2\x96\xbe"));
+    m_mode->setToolTip(tr("The mode %1 works in: how much it asks before it acts. Shift+Tab goes to the next one.\n"
+                          "On a connection marked production TOra asks about every change whatever the mode.").arg(m_agentName));
+}
+
+void toAssistantChat::nextMode()
+{
+    const QList<toAssistantConversation::Mode> modes = m_acp->modes();
+    if (modes.isEmpty())
+        return;
+    int at = 0;
+    for (int i = 0; i < modes.size(); ++i)
+        if (modes.at(i).id == m_acp->mode())
+            at = i;
+    const QString id = modes.at((at + 1) % modes.size()).id;
+    QSettings().setValue("Assistant/Mode/" + m_agentName, id);
+    m_acp->setMode(id);
+}
+
 bool toAssistantChat::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == m_input && event->type() == QEvent::KeyPress)
@@ -472,6 +536,12 @@ bool toAssistantChat::eventFilter(QObject *watched, QEvent *event)
         if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) && !(key->modifiers() & Qt::ShiftModifier))
         {
             send();
+            return true;
+        }
+        // Shift+Tab goes to the next mode, as in the agent's terminal
+        if (key->key() == Qt::Key_Backtab && m_mode->isVisible())
+        {
+            nextMode();
             return true;
         }
     }

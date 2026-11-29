@@ -67,6 +67,9 @@ class toAssistantAcp : public toAssistantConversation
         void prompt(const QString &text) override;
         void cancel() override;
         void answerPermission(const QJsonValue &request, const QString &optionId) override;
+        QList<Mode> modes() const override;
+        QString mode() const override;
+        void setMode(const QString &id) override;
 
     private:
         int request(const QString &method, const QJsonObject &params, const QString &what);
@@ -81,4 +84,7 @@ class toAssistantAcp : public toAssistantConversation
         QJsonArray m_servers, m_authMethods;
         QList<QJsonValue> m_permissions; // asked and not yet answered
         bool m_busy = false;
+        // the session's modes, if the agent has any (session/new says them)
+        QList<Mode> m_modes;
+        QString m_mode, m_wantedMode;
 };

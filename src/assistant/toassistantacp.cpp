@@ -107,6 +107,24 @@ void toAssistantAcp::cancel()
     // the turn ends when the agent answers the prompt, with "cancelled"
 }
 
+QList<toAssistantConversation::Mode> toAssistantAcp::modes() const
+{
+    return m_modes;
+}
+
+QString toAssistantAcp::mode() const
+{
+    return m_mode;
+}
+
+void toAssistantAcp::setMode(const QString &id)
+{
+    if (m_session.isEmpty())
+        return;
+    m_wantedMode = id;
+    request("session/set_mode", QJsonObject { { "sessionId", m_session }, { "modeId", id } }, "mode");
+}
+
 void toAssistantAcp::answerPermission(const QJsonValue &asked, const QString &optionId)
 {
     if (!m_permissions.removeOne(asked))
@@ -188,6 +206,26 @@ void toAssistantAcp::receive(const QByteArray &line)
             emit failed(tr("The agent opened no session."));
         else
             emit started(m_agent);
+        // an agent with modes says them with the session
+        const QJsonObject modes = result.value("modes").toObject();
+        m_modes.clear();
+        for (const QJsonValue &value : modes.value("availableModes").toArray())
+        {
+            const QJsonObject each = value.toObject();
+            m_modes << Mode { each.value("id").toString(), each.value("name").toString(each.value("id").toString()), each.value("description").toString() };
+        }
+        m_mode = modes.value("currentModeId").toString();
+        if (!m_modes.isEmpty())
+            emit modeChanged();
+    }
+    else if (what == "mode")
+    {
+        // agreed to; an agent may also say so with an update
+        if (!m_wantedMode.isEmpty() && m_wantedMode != m_mode)
+        {
+            m_mode = m_wantedMode;
+            emit modeChanged();
+        }
     }
     else if (what == "prompt")
     {
@@ -212,5 +250,14 @@ void toAssistantAcp::update(const QJsonObject &update)
     else if (kind == "tool_call" || kind == "tool_call_update")
         emit toolChanged(update.value("toolCallId").toString(), update.value("title").toString(),
                          update.value("kind").toString(), update.value("status").toString());
-    // plans, modes, commands and what may come later are passed over
+    else if (kind == "current_mode_update")
+    {
+        const QString now = update.value("currentModeId").toString();
+        if (!now.isEmpty() && now != m_mode)
+        {
+            m_mode = now;
+            emit modeChanged();
+        }
+    }
+    // plans, commands and what may come later are passed over
 }

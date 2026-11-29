@@ -79,6 +79,30 @@ void toAssistantClaudeStream::start(const QString &, const QJsonArray &)
     emit started("Claude Code");
 }
 
+QList<toAssistantConversation::Mode> toAssistantClaudeStream::modes() const
+{
+    // Claude Code's own modes, by its names for them; checked against 2.1.332.
+    // The two that never ask ("bypassPermissions", "dontAsk") are not offered here.
+    return
+    {
+        { "default", tr("Ask"), tr("Ask before every change: Claude Code's default mode") },
+        { "acceptEdits", tr("Accept edits"), tr("Edits of files in the project folder are not asked about; everything else is") },
+        { "plan", tr("Plan"), tr("Look and plan only: nothing is changed until you agree to the plan") },
+        { "auto", tr("Auto"), tr("Claude Code decides by itself what is safe to do without asking") },
+    };
+}
+
+QString toAssistantClaudeStream::mode() const
+{
+    return m_mode;
+}
+
+void toAssistantClaudeStream::setMode(const QString &id)
+{
+    send(QJsonObject { { "type", "control_request" }, { "request_id", QString("tora-%1").arg(m_nextId++) },
+                       { "request", QJsonObject { { "subtype", "set_permission_mode" }, { "mode", id } } } });
+}
+
 void toAssistantClaudeStream::prompt(const QString &text)
 {
     if (!m_ready || m_busy)
@@ -232,5 +256,26 @@ void toAssistantClaudeStream::receive(const QByteArray &line)
         else
             emit turnEnded(message.value("stop_reason").toString("end_turn"));
     }
-    // "system" and what else there may be is passed over
+    else if (type == "control_response")
+    {
+        // the answer to set_permission_mode says the mode it is in now
+        const QJsonObject response = message.value("response").toObject();
+        const QString now = response.value("response").toObject().value("mode").toString();
+        if (response.value("subtype").toString() == "success" && !now.isEmpty() && now != m_mode)
+        {
+            m_mode = now;
+            emit modeChanged();
+        }
+    }
+    else if (type == "system")
+    {
+        // Claude Code changes its mode by itself too: leaving a plan, for one
+        const QString now = message.value("permissionMode").toString();
+        if (!now.isEmpty() && now != m_mode)
+        {
+            m_mode = now;
+            emit modeChanged();
+        }
+    }
+    // what else there may be is passed over
 }
