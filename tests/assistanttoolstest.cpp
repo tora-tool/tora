@@ -149,7 +149,7 @@ class Fake : public toAssistantContext
             pressed << button;
             return QString();
         }
-        Grid readResults(int maxRows) override
+        Grid readResults(int maxRows, const QString &) override
         {
             Grid shown = grid;
             if (shown.rows.size() > maxRows)

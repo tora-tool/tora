@@ -46,7 +46,7 @@ namespace toAssistantGui
 
     /** The grid of results that shows in a tool: the one that is visible
      * and largest. @param problem why there is none */
-    toAssistantContext::Grid readGrid(QWidget *tool, int maxRows);
+    toAssistantContext::Grid readGrid(QWidget *tool, int maxRows, const QString &name = QString());
 
     /** The drop-downs, sets of tabs and lists of the tool in front that show,
      * each with an id, what may be chosen and what is. Lists give their

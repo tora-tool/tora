@@ -1046,11 +1046,12 @@ QList<toAssistantTool> makeTools()
     add("read_results",
         "The rows that show in the grid of results of the tool in front: the names of the columns and the rows the grid has loaded, as text. "
         "It reads what is on the user's screen and runs nothing.",
-        inputSchema({ { "max_rows", "integer", "How many rows to return at most: 100 if left out, 1000 at most." } }),
+        inputSchema({ { "max_rows", "integer", "How many rows to return at most: 100 if left out, 1000 at most." },
+                      { "grid", "string", "Which grid, where a tool shows several: by its first column, as other_grids names them. The largest if left out." } }),
         true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
-        const toAssistantContext::Grid grid = context.readResults(qBound(1, input.value("max_rows").toInt(100), 1000));
+        const toAssistantContext::Grid grid = context.readResults(qBound(1, input.value("max_rows").toInt(100), 1000), text(input, "grid"));
         if (!grid.ok)
         {
             done(error(grid.problem));
@@ -1069,6 +1070,10 @@ QList<toAssistantTool> makeTools()
                              { "rows_loaded_in_the_grid", grid.loaded } };
         if (grid.more)
             result.insert("more_rows_exist", true);
+        if (!grid.name.isEmpty())
+            result.insert("grid", grid.name);
+        if (!grid.others.isEmpty())
+            result.insert("other_grids", QJsonArray::fromStringList(grid.others));
         done(result);
     });
 

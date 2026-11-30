@@ -29,6 +29,7 @@
 #include <QtWidgets/QToolBar>
 #include <QtWidgets/QTreeView>
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 
@@ -100,27 +101,54 @@ namespace
         }
     };
 
-    // The grid that shows: a table or tree with a model, visible, the largest of them
-    QAbstractItemView *gridOf(QWidget *tool)
+    // A grid is known by its first column that shows (not the row number)
+    QString gridName(const QAbstractItemView *view)
     {
-        QAbstractItemView *best = nullptr;
-        int size = 0;
+        const QAbstractItemModel *model = view->model();
+        const QTableView *table = qobject_cast<const QTableView*>(view);
+        const QTreeView *tree = qobject_cast<const QTreeView*>(view);
+        for (int column = 0; column < model->columnCount(); ++column)
+        {
+            if ((table && table->isColumnHidden(column)) || (tree && tree->isColumnHidden(column)))
+                continue;
+            const QString heading = model->headerData(column, Qt::Horizontal).toString().trimmed();
+            if (!heading.isEmpty() && heading != "#")
+                return heading;
+        }
+        return QString();
+    }
+
+    // The grids that show: tables or trees with a model, visible, the largest first
+    QList<QAbstractItemView*> gridsOf(QWidget *tool)
+    {
+        QList<QAbstractItemView*> grids;
         if (!tool)
-            return nullptr;
+            return grids;
         for (QAbstractItemView *view : tool->findChildren<QAbstractItemView*>())
         {
             if (!view->isVisible() || !view->model() || view->model()->columnCount() == 0)
                 continue;
             if (!qobject_cast<QTableView*>(view) && !qobject_cast<QTreeView*>(view))
                 continue;
-            const int area = view->width() * view->height();
-            if (area > size)
-            {
-                size = area;
-                best = view;
-            }
+            grids << view;
         }
-        return best;
+        std::stable_sort(grids.begin(), grids.end(), [](const QAbstractItemView *a, const QAbstractItemView *b)
+        {
+            return a->width() * a->height() > b->width() * b->height();
+        });
+        return grids;
+    }
+
+    // The grid of that name, or the largest that shows
+    QAbstractItemView *gridOf(QWidget *tool, const QString &name = QString())
+    {
+        const QList<QAbstractItemView*> grids = gridsOf(tool);
+        if (name.isEmpty())
+            return grids.value(0);
+        for (QAbstractItemView *view : grids)
+            if (gridName(view).compare(name.trimmed(), Qt::CaseInsensitive) == 0)
+                return view;
+        return nullptr;
     }
 }
 
@@ -232,15 +260,23 @@ void toAssistantGui::check(QMainWindow *window, QStringList &unnamed, QStringLis
             duplicates << it.key();
 }
 
-toAssistantContext::Grid toAssistantGui::readGrid(QWidget *tool, int maxRows)
+toAssistantContext::Grid toAssistantGui::readGrid(QWidget *tool, int maxRows, const QString &name)
 {
     toAssistantContext::Grid grid;
-    QAbstractItemView *view = gridOf(tool);
+    QAbstractItemView *view = gridOf(tool, name);
+    QStringList names;
+    for (const QAbstractItemView *each : gridsOf(tool))
+        names << gridName(each);
     if (!view)
     {
-        grid.problem = "no grid of results shows in the tool in front; run a query in the worksheet first";
+        grid.problem = name.isEmpty() ? QString("no grid of results shows in the tool in front; run a query in the worksheet first")
+                       : QString("no grid \"%1\" shows in the tool in front; the grids that show: %2").arg(name, names.join(", "));
         return grid;
     }
+    grid.name = gridName(view);
+    for (const QAbstractItemView *each : gridsOf(tool))
+        if (each != view)
+            grid.others << gridName(each);
     const QAbstractItemModel *model = view->model();
     const int columns = model->columnCount();
     // the first column of TOra's result grids is the number of the row

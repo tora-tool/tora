@@ -212,6 +212,9 @@ class toAssistantContext
             /** Rows the grid has loaded; there may be more in the database */
             int loaded = 0;
             bool more = false;
+            /** The name of the grid read, and of the others that show: each by its first column */
+            QString name;
+            QStringList others;
         };
         /** A dialog of TOra that waits for an answer */
         struct Dialog
@@ -258,9 +261,11 @@ class toAssistantContext
             return "TOra's controls cannot be reached here";
         }
 
-        virtual Grid readResults(int maxRows)
+        /** @param name the grid by its first column; the largest that shows if empty */
+        virtual Grid readResults(int maxRows, const QString &name = QString())
         {
             Q_UNUSED(maxRows);
+            Q_UNUSED(name);
             Grid grid;
             grid.problem = "there is no grid of results here";
             return grid;

@@ -580,23 +580,27 @@ toAssistantContext::Situation toAssistantSession::situation() const
         {
         }
     }
-    // the PL/SQL Editor's tabs: read_editor reads the one in front
+    // the PL/SQL Editor's tabs, each of its editors (a package's spec and
+    // body are two): read_editor and write_editor reach the one in front
     for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
     {
         toPLSQL *code = qobject_cast<toPLSQL*>(tool);
         if (!code || &code->connection() != &m_connection || !code->currentEditor())
             continue;
-        toPLSQLEditor *editor = code->currentEditor()->editor();
-        Tab tab;
-        tab.kind = "PL/SQL Editor";
-        tab.title = code->windowTitle();
-        if (!editor->object().isEmpty())
-            tab.title += QString(" (%1 %2.%3)").arg(editor->type(), editor->schema(), editor->object());
-        tab.file = editor->filename();
-        tab.current = tool == toWorkSpaceSingle::Instance().currentTool();
-        tab.modified = editor->isModified();
-        tab.lines = editor->text().isEmpty() ? 0 : editor->lines();
-        now.tabs << tab;
+        for (toPLSQLWidget *each : code->findChildren<toPLSQLWidget*>())
+        {
+            toPLSQLEditor *editor = each->editor();
+            Tab tab;
+            tab.kind = "PL/SQL Editor";
+            tab.title = code->windowTitle();
+            if (!editor->object().isEmpty())
+                tab.title += QString(" (%1 %2.%3)").arg(editor->type(), editor->schema(), editor->object());
+            tab.file = editor->filename();
+            tab.current = tool == toWorkSpaceSingle::Instance().currentTool() && each == code->currentEditor();
+            tab.modified = editor->isModified();
+            tab.lines = editor->text().isEmpty() ? 0 : editor->lines();
+            now.tabs << tab;
+        }
     }
     if (toToolWidget *front = toWorkSpaceSingle::Instance().currentTool())
         now.front = front->windowTitle();
@@ -1235,9 +1239,9 @@ QString toAssistantSession::setControl(const QString &id, const QString &value)
     return problem;
 }
 
-toAssistantContext::Grid toAssistantSession::readResults(int maxRows)
+toAssistantContext::Grid toAssistantSession::readResults(int maxRows, const QString &name)
 {
-    return toAssistantGui::readGrid(toWorkSpaceSingle::Instance().currentTool(), maxRows);
+    return toAssistantGui::readGrid(toWorkSpaceSingle::Instance().currentTool(), maxRows, name);
 }
 
 QString toAssistantSession::exportResults(const QString &format, const QString &path, QString &saved)
