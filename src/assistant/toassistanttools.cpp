@@ -64,9 +64,16 @@ const toAssistantStatement Statements[] =
     },
     {
         "table_comment",
-        "select table_type, comments from sys.all_tab_comments where owner = :1 and table_name = :2",
+        // a global temporary table says so, with what a commit does to its rows
+        "select case when t.temporary = 'Y' then 'GLOBAL TEMPORARY TABLE, ON COMMIT '\n"
+        "            || decode(t.duration, 'SYS$SESSION', 'PRESERVE', 'DELETE') || ' ROWS' else c.table_type end,\n"
+        "       c.comments\n"
+        "  from sys.all_tab_comments c\n"
+        "  left join sys.all_tables t on t.owner = c.owner and t.table_name = c.table_name\n"
+        " where c.owner = :1 and c.table_name = :2",
         "kind comment", false
     },
+
     {
         "constraints",
         "select c.constraint_name, c.constraint_type, c.status,\n"
