@@ -159,7 +159,15 @@ bool toSmokeTest::look(const QString &after)
         if (toMessage *message = qobject_cast<toMessage*>(top))
             if (message->isVisible())
             {
-                step(after + ": a warning", false, message->Message->text());
+                // a dictionary view the user may not read (no SELECT_CATALOG_ROLE)
+                // is the user's rights, not a fault of TOra: not tested, said why
+                const QString text = message->Message->text();
+                static const QRegularExpression dictionary("ORA-00942[^\\n]*\\n?[\\s\\S]*\\b(V_?\\$|DBA_|GV_?\\$)", QRegularExpression::CaseInsensitiveOption);
+                const bool rights = text.contains("ORA-00942") && dictionary.match(text).hasMatch();
+                if (rights)
+                    step(after + ": skipped", true, "the user may not read a dictionary view it needs (ORA-00942)");
+                else
+                    step(after + ": a warning", false, message->Message->text());
                 message->Message->clear();
                 message->hide();
             }
