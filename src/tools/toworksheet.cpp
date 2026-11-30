@@ -1285,12 +1285,21 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
             {
                 try
                 {
-                    ////lockConnection();
+                    // In the worksheet's own session, as a statement run alone is:
+                    // a session borrowed from the pool was rolled back when given
+                    // back, so the changes of a script were undone without a word,
+                    // and ALTER SESSION, package state and temporary tables did not
+                    // carry from one statement of a script to the next
+                    lockConnection();
+                    if (!LockedConnection)
+                        throw tr("The session of this worksheet could not be taken");
                     QString buffer;
                     if (!toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::HistoryErrorBool).toBool())
                     {
-                        toConnectionSubLoan conn(connection(), schema());
-                        toQuery query(conn, statement.sql, toQueryParams());
+                        toQuery query(*LockedConnection, statement.sql, toQueryParams());
+                        // a toQuery runs its statement on the first read: without
+                        // one, a script's INSERT, UPDATE or DELETE never ran at all
+                        query.eof();
                         if (query.rowsProcessed() > 0)
                             buffer = tr("%1 rows processed").arg((int)query.rowsProcessed());
                         else
@@ -1324,6 +1333,8 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
                     }
 
                     slotFirstResult(statement.sql, toConnection::exception(buffer), false);
+                    // whether it left changes to commit, as after a statement run alone
+                    assistantRan();
                 }
                 catch (const QString &exc)
                 {
@@ -1625,10 +1636,17 @@ void toWorksheet::slotToggleStatistic(void)
 // lines instead, and is not touched by this.
 void toWorksheet::slotExecuteAll()
 {
+    // the script runs in the worksheet's session, which a query still
+    // fetching its rows is using
+    if (Result->running())
+    {
+        Utils::toStatusMessage(tr("A query of this worksheet is still running: stop it, or let it finish, before running the script"));
+        return;
+    }
     const QList<toScriptSplit::Statement> statements = toScriptSplit::split(Editor->text());
 
-    int cpos, cline, lastLinePos = 0;
-    Editor->getCursorPosition(&cline, &cpos);
+    // all of them, from the top, as the action says and Toad's F5 does
+    int cline = 0, lastLinePos = 0;
 
     QProgressDialog dialog(tr("Executing all statements"),
                            tr("Cancel"),

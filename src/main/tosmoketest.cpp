@@ -533,6 +533,25 @@ void toSmokeTest::run()
     if (alive && browser && !editTable.isEmpty())
         editTest(browser, editTable);
 
+    // Run Script keeps what its statements changed, for the user to commit:
+    // it ran them on sessions of the pool, which roll back when given back
+    if (alive && sheet && !editTable.isEmpty())
+    {
+        m_doing = "Run Script: a change stays to be committed";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(300);
+        sheet->editor()->setText(QString("update %1 set name = name where id = 1;\nselect count(*) from %1;\n").arg(editTable));
+        QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+        wait(3000);
+        const bool kept = sheet->hasTransaction();
+        if (kept)
+            sheet->rollbackChanges();
+        wait(500);
+        step("Run Script: what it changed waits to be committed, in the worksheet's session", kept && !sheet->hasTransaction(),
+             kept ? QString() : QString("no transaction after the script: its UPDATE was rolled back or ran elsewhere"));
+        sheet->editor()->setModified(false);
+    }
+
     // The agent's statement ends the user's transaction through dynamic SQL,
     // which no check of its text sees: the result says so. On the scratch
     // table: a lock opens the transaction, changing nothing; it is rolled back.
