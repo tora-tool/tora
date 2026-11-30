@@ -1752,6 +1752,8 @@ QList<toAssistantTool> makeTools()
             QList<int> firstLines, keywordLines;
             QJsonArray results;
             bool allValid = true;
+            // the user said no to a compile: the run stops there
+            bool declined = false;
             std::function<void(qsizetype)> step;
         };
         auto state = std::make_shared<State>();
@@ -1764,7 +1766,10 @@ QList<toAssistantTool> makeTools()
             if (at >= state->units.size())
             {
                 QJsonObject result { { "compiled", state->results }, { "all_valid", state->allValid } };
-                result.insert("next", state->allValid ? "All valid. Test it, then tell the user what you built."
+                if (state->declined)
+                    result.insert("declined_by_user", true);
+                result.insert("next", state->declined ? "The user chose not to compile it. Do not compile it again unless they bring it up."
+                              : state->allValid ? "All valid. Test it, then tell the user what you built."
                               : fromEditor ? "Fix the errors in the editor with write_editor (mode replace), then call compile_object again."
                               : "Fix the errors and call compile_object again.");
                 // The steps let go of each other. That destroys this very
@@ -1785,6 +1790,7 @@ QList<toAssistantTool> makeTools()
                 {
                     entry.insert("compiled", false);
                     entry.insert("declined_by_user", true);
+                    state->declined = true;
                     stop = true;
                 }
                 else if (!compiled.ran)
