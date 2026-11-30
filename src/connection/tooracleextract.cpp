@@ -6049,16 +6049,28 @@ QString toOracleExtract::createMetadata( const QString &owner, const QString &na
     {
         case T::DIRECTORY:
         {
-            toQuery inf(conn, SQLDbmsMetadataGetDir, toQueryParams() << typeString << name);
-            if (inf.eof())
-                throw qApp->translate("toOracleExtract", "Couldn't get meta information for %1 %2").arg("DIRECTORY").arg(name);
+            // Directories belong to SYS: DBMS_METADATA gives their DDL only to
+            // users with SELECT_CATALOG_ROLE and answers ORA-31603 to anyone
+            // else, although ALL_DIRECTORIES lists those they may use. Then
+            // the statement is built from ALL_DIRECTORIES.
+            QString ddl;
+            try
+            {
+                toQuery inf(conn, SQLDbmsMetadataGetDir, toQueryParams() << typeString << name);
+                if (!inf.eof())
+                    ddl = inf.readValue().userData().replace(leading_space, "");
+            }
+            catch (QString const &)
+            {
+            }
+            if (ddl.isEmpty())
+                return createDirectory(owner, name) + "\n\n\n";
 
             if (PROMPT)
                 ret = QString("PROMPT CREATE OR REPLACE %1 %2\n\n")
                 .arg("DIRECTORY")
                 .arg(quote(name));
-            toQValue sql = inf.readValue();
-            ret += sql.userData().replace(leading_space, "");
+            ret += ddl;
             ret += "\n\n\n";
         };
         break;

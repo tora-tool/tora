@@ -45,7 +45,9 @@ toBrowserSchemaTableView::toBrowserSchemaTableView(QWidget * parent, const QStri
 {
     ObjectType = type;
     ForceRequery = false;
-    if (!type.isEmpty())
+    // Only kinds the object cache holds; directories and the untyped lists
+    // (synonyms, database links) are read from the database each time
+    if (toCache::cacheEntryType(type) != toCache::OTHER)
         connect(this, &toResultTableView::done, this, &toBrowserSchemaTableView::updateCache);
 }
 
@@ -63,19 +65,9 @@ void toBrowserSchemaTableView::refreshWithParams(const QString & schema, const Q
             !ForceRequery
             /* && toConnection::currentConnection(this).cacheAvailable(false)*/)
     {
-        /* NOTE: that directories are not owned by any individual schema. Therefore they are
-         * always stored under schema "SYS" in Oracle data dictionary. This is why in case
-         * of directories we're not specifying schema name when checking the cache.
-         */
-        QString sch;
-        if (ObjectType == "DIRECTORY")
-            sch = "%";
-        else
-            sch = schema;
-
-        if (toConnection::currentConnection(this).getCache().findEntry(toCache::ObjectRef(sch, ObjectType, ""))) // search for entry of type TORA_SCHEMA_LIST
+        if (toConnection::currentConnection(this).getCache().findEntry(toCache::ObjectRef(schema, ObjectType, ""))) // search for entry of type TORA_SCHEMA_LIST
         {
-            this->queryFromCache(sch, ObjectType);
+            this->queryFromCache(schema, ObjectType);
             return;
         }
     }
@@ -102,11 +94,6 @@ void toBrowserSchemaTableView::updateCache(void)
         if (obj != NULL) // Some objects (like DBLINKs are not held in the toCache => obj == NULL
             rows.append(obj);
     }
-    // NOTE: Oracle directories do not belong to any particular schema.
-    //       Therefore they are saved as belonging to SYS schema.
-    if (ObjectType == "DIRECTORY")
-        Schema = "SYS";
-
     toConnection::currentConnection(this).getCache().upsertSchemaEntries(Schema, ObjectType, rows);
 
     // Update information when list of this type of objects in this schema was updated
