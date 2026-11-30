@@ -1578,6 +1578,9 @@ QList<toAssistantTool> makeTools()
             done(error("this is a query; use run_query"));
         else if (kind == toAssistantTools::Transaction)
             done(error("not run: committing and rolling back are the user's to do, with the Commit and Rollback buttons of TOra"));
+        else if (!toAssistantTools::transactionInBlock(sql).isEmpty())
+            done(error(QString("not run: the block has %1 in it. Committing and rolling back are the user's to do, with the Commit and "
+                               "Rollback buttons of TOra; take it out.").arg(toAssistantTools::transactionInBlock(sql))));
         else
             context.runWithConsent(sql, kind, text(input, "reason"), [done, kind](const toAssistantContext::Outcome &outcome)
         {
@@ -1586,6 +1589,12 @@ QList<toAssistantTool> makeTools()
                                    { "note", "The user chose not to run it. Do not ask again unless they bring it up." } });
             else if (!outcome.ran)
                 done(error(outcome.message.isEmpty() ? QString("the statement failed") : outcome.message));
+            else if (outcome.transactionEnded && kind != toAssistantTools::Definition)
+                // what the statement did, not what was meant: dynamic SQL is not seen before
+                done(QJsonObject { { "ran", true }, { "database_said", outcome.message },
+                                   { "committed", "unknown: the transaction that was open in the user's session before is gone" },
+                                   { "warning", "The user's uncommitted changes were committed or rolled back by this statement, by "
+                                                "something it called or ran as dynamic SQL. Tell the user exactly this." } });
             else
                 done(QJsonObject { { "ran", true }, { "database_said", outcome.message },
                                    { "committed", kind == toAssistantTools::Definition },
@@ -1865,7 +1874,10 @@ QList<toAssistantTool> makeTools()
                 allOk = allOk && statement.ok;
             }
             QJsonObject result { { "ran", true }, { "all_ok", allOk }, { "statements", statements } };
-            if (mayHaveChanged)
+            if (ran.transactionEnded)
+                result.insert("warning", "The transaction that was open in the user's session before is gone: something in the script "
+                                         "committed or rolled back (a call, or dynamic SQL). Tell the user exactly this.");
+            else if (mayHaveChanged)
                 result.insert("note", "Nothing was committed. Tell the user that what the script changed is theirs to commit or roll back.");
             done(result);
         });
@@ -2186,6 +2198,8 @@ QString toAssistantTools::executionRefused(const QString &editorText, QStringLis
         toAssistantContext::Unit unit;
         if (kind == Transaction)
             return QString("\"%1\" - committing and rolling back are the user's to do").arg(start);
+        if (!transactionInBlock(statement).isEmpty())
+            return QString("\"%1 ...\" has %2 in it - committing and rolling back are the user's to do").arg(start, transactionInBlock(statement));
         if (compileTarget(statement, unit))
             return QString("\"%1 ...\" creates code, which goes through compile_object").arg(start);
         static const QRegularExpression alterSession("^\\s*ALTER\\s+SESSION\\b", QRegularExpression::CaseInsensitiveOption);
@@ -2229,6 +2243,15 @@ QStringList toAssistantTools::mayCommit(const QString &sql)
     if (called.hasMatch())
         found << QString("a call of %1").arg(called.captured(1));
     return found;
+}
+
+QString toAssistantTools::transactionInBlock(const QString &sql)
+{
+    if (classify(sql) != Block)
+        return QString();
+    static const QRegularExpression control("\\b(COMMIT|ROLLBACK)\\b");
+    const QRegularExpressionMatch found = control.match(bareSql(sql));
+    return found.hasMatch() ? found.captured(1) : QString();
 }
 
 toAssistantTools::Kind toAssistantTools::classify(const QString &sql)

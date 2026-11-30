@@ -545,6 +545,29 @@ int main(int argc, char **argv)
         for (const char *refused : { "commit", "rollback", "select 1 from dual", "delete from a; delete from b", "" })
             check(call("execute_statement", { { "sql", refused }, { "reason", "x" } }, fake).contains("error"), QString("execute_statement refuses: '%1'").arg(refused));
         check(fake.asked.size() == before, "and the user is not bothered with them");
+
+        // COMMIT and ROLLBACK as code in a block are refused; in a string or a comment they are words
+        for (const char *refused : { "begin commit; end;", "begin\n  rollback;\nend;", "declare x number; begin update emp set sal = 1; commit work; end;" })
+            check(call("execute_statement", { { "sql", refused }, { "reason", "x" } }, fake).value("error").toString().contains("committing and rolling back", Qt::CaseInsensitive),
+                  QString("execute_statement refuses the block: '%1'").arg(refused));
+        check(fake.asked.size() == before, "and those blocks never reach the user or the database");
+        check(toAssistantTools::transactionInBlock("begin dbms_output.put_line('commit'); end;").isEmpty()
+              && toAssistantTools::transactionInBlock("begin null; -- no rollback here\nend;").isEmpty()
+              && toAssistantTools::transactionInBlock("update emp set ename = 'commit'").isEmpty(),
+              "COMMIT in a string, a comment or outside a block is not taken for one");
+        QStringList cut;
+        check(toAssistantTools::executionRefused("begin rollback; end;", cut).contains("committing and rolling back"),
+              "trigger_action does not execute an editor whose block rolls back");
+
+        // a commit that was not seen before (dynamic SQL) is reported as what it was
+        fake.consent = toAssistantContext::Outcome();
+        fake.consent.ran = true;
+        fake.consent.message = "1 row processed";
+        fake.consent.transactionEnded = true;
+        result = call("execute_statement", { { "sql", "begin execute immediate 'com' || 'mit'; end;" }, { "reason", "x" } }, fake);
+        check(result.value("ran").toBool() && result.value("committed").toString().startsWith("unknown") && result.value("warning").toString().contains("committed or rolled back")
+              && !result.contains("note"), "a transaction that ended under the statement is told, not denied");
+        fake.consent = toAssistantContext::Outcome();
     }
 
     // The loop: write, compile, read the errors, fix, compile again

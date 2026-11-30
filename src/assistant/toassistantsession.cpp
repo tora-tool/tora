@@ -469,11 +469,28 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
             statement.chop(1);
     const toSyntaxAnalyzer::statementClassEnum type = kind == toAssistantTools::Change ? toSyntaxAnalyzer::DML
             : kind == toAssistantTools::Block ? toSyntaxAnalyzer::PLSQL : toSyntaxAnalyzer::DDL;
-    sheet->runForAssistant(statement, type, [self, done](bool error, const QString &message)
+    // what the statement does to the transaction is seen, whatever it says it does
+    const QPointer<toWorksheet> shownSheet(sheet);
+    bool before = false;
+    try
+    {
+        before = sheet->hasTransaction();
+    }
+    catch (...)
+    {
+    }
+    sheet->runForAssistant(statement, type, [self, done, shownSheet, before](bool error, const QString &message)
     {
         Outcome ran;
         ran.ran = !error;
         ran.message = message;
+        try
+        {
+            ran.transactionEnded = before && shownSheet && !shownSheet->hasTransaction();
+        }
+        catch (...)
+        {
+        }
         if (self)
             emit self->activity(error ? tr("The statement failed.") : tr("The statement ran; nothing was committed for you."));
         done(ran);
@@ -898,6 +915,13 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
             done(outcome);
             return;
         }
+        if (!toAssistantTools::transactionInBlock(statement).isEmpty())
+        {
+            outcome.refused = QString("not run: a block of the script has %1 in it. Committing and rolling back are the user's to do; "
+                                      "take it out.").arg(toAssistantTools::transactionInBlock(statement));
+            done(outcome);
+            return;
+        }
         ddl = ddl || kind == toAssistantTools::Definition;
         for (const QString &risk : toAssistantTools::mayCommit(statement))
             if (!risks.contains(risk))
@@ -955,6 +979,14 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
     auto result = std::make_shared<Script>();
     auto failed = std::make_shared<bool>(false);
     const QPointer<toWorksheet> shown(sheet);
+    bool before = false;
+    try
+    {
+        before = sheet->hasTransaction();
+    }
+    catch (...)
+    {
+    }
 
     // Output is switched on in that same session, without a limit of size,
     // and read after each statement, so that each has its own lines.
@@ -993,7 +1025,7 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
         output.loan = loan;
         output.sql = OutputSql;
         output.scriptEnd = last;
-        output.done = [this, result, shown, done, last, failed](const Rows &rows)
+        output.done = [this, result, shown, done, last, failed, before](const Rows &rows)
         {
             // of the statement that has just run; none if it was passed over after a failure
             if (!result->statements.isEmpty() && result->statements.last().output.isEmpty() && result->statements.last().outputError.isEmpty())
@@ -1005,6 +1037,13 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
             }
             if (!last)
                 return;
+            try
+            {
+                result->transactionEnded = before && shown && !shown->hasTransaction();
+            }
+            catch (...)
+            {
+            }
             if (shown)
                 shown->assistantRan();
             emit activity(*failed ? tr("The script stopped at a statement that failed; nothing was committed for you.")

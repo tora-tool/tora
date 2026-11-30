@@ -532,6 +532,39 @@ void toSmokeTest::run()
     if (alive && browser && !editTable.isEmpty())
         editTest(browser, editTable);
 
+    // The agent's statement ends the user's transaction through dynamic SQL,
+    // which no check of its text sees: the result says so. On the scratch
+    // table: a lock opens the transaction, changing nothing; it is rolled back.
+    if (alive && sheet && !editTable.isEmpty())
+    {
+        m_doing = "assistant: a transaction ended by dynamic SQL";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(300);
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        const auto run = [&](const QString &sql, int kind)
+        {
+            toAssistantContext::Outcome got;
+            bool answered = false;
+            session->runWithConsent(sql, kind, "smoke test", [&](const toAssistantContext::Outcome &outcome)
+            {
+                got = outcome;
+                answered = true;
+            });
+            for (int waited = 0; !answered && waited < 15000; waited += 100)
+                wait(100);
+            return got;
+        };
+        const toAssistantContext::Outcome locked = run(QString("lock table %1 in row exclusive mode").arg(editTable), toAssistantTools::Change);
+        const bool open = locked.ran && sheet->hasTransaction();
+        const toAssistantContext::Outcome ended = run("begin execute immediate 'roll' || 'back'; end;", toAssistantTools::Block);
+        const bool closed = !sheet->hasTransaction();
+        delete session.data();
+        step("Assistant: a rollback in dynamic SQL is reported, not denied", open && ended.ran && ended.transactionEnded && closed,
+             QString("lock: %1, transaction open %2; block: %3, reported ended %4, open after %5")
+             .arg(locked.ran ? QString("ran") : locked.message).arg(open).arg(ended.ran ? QString("ran") : ended.message)
+             .arg(ended.transactionEnded).arg(!closed));
+    }
+
     // A LONG longer than one piece of the fetch (8 KB): the text of a view.
     // Rows with one were lost without an error when they came first.
     if (alive && m_connection)
@@ -599,7 +632,10 @@ void toSmokeTest::run()
         };
         QString why = toAssistantGui::setControl(browser, "browserObjectType", "Tables");
         wait(1500);
-        const toAssistantContext::Control list = find([](const toAssistantContext::Control &c) { return c.kind == "list" && !c.options.isEmpty(); });
+        const toAssistantContext::Control list = find([](const toAssistantContext::Control &c)
+        {
+            return c.kind == "list" && !c.options.isEmpty() && c.label.startsWith("Table Name", Qt::CaseInsensitive);
+        });
         if (why.isEmpty())
             why = list.id.isEmpty() ? QString("no list of tables shows") : toAssistantGui::setControl(browser, list.id, list.options.value(0));
         wait(1500);
@@ -715,8 +751,11 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
         return;
     }
 
-    // the table in the list: narrowed by the field of the browser, then chosen
+    // the table in the list: on the page of tables (a step before may have
+    // left the browser on another kind), narrowed by the field, then chosen
     toWorkSpaceSingle::Instance().setCurrentTool(browser);
+    toAssistantGui::setControl(browser, "browserObjectType", "Tables");
+    wait(1000);
     if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
         filter->setText(table);
     wait(1500);

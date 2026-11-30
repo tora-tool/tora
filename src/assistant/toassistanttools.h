@@ -356,6 +356,8 @@ class toAssistantContext
             /** Why nothing was run, if so */
             QString refused;
             QList<ScriptStatement> statements;
+            /** The session had a transaction before and none after: something committed or rolled back */
+            bool transactionEnded = false;
         };
         /** Run these statements - each exactly as it is given, none read
          * from anywhere else - in the user's session, one after the other,
@@ -380,6 +382,8 @@ class toAssistantContext
             bool ran = false;
             /** What the database said: the rows changed, or the error */
             QString message;
+            /** The session had a transaction before and none after: something committed or rolled back */
+            bool transactionEnded = false;
         };
 
         /** Run a query the agent wrote, in a transaction that is read only,
@@ -589,6 +593,11 @@ namespace toAssistantTools
      * IMMEDIATE, a database link, a call of a procedure. Empty if nothing
      * of the kind is seen; which is no proof that there is none. */
     QStringList mayCommit(const QString &sql);
+    /** COMMIT or ROLLBACK written as code in a PL/SQL block (not in a
+     * string or comment): such a block is not run for the agent. Empty if
+     * there is none. Dynamic SQL is not seen here; the transaction is
+     * compared before and after instead. */
+    QString transactionInBlock(const QString &sql);
 
     /** A statement of a tool has its values as :1, :2 and so on, each maybe
      * more than once. Oracle's interface here wants every place named apart
