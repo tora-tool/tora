@@ -28,6 +28,8 @@
 
 #include <QtGui/QTextDocument>
 #include <QtWidgets/QLabel>
+#include <QtWidgets/QPlainTextEdit>
+#include <QtWidgets/QTextEdit>
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
@@ -1104,6 +1106,13 @@ toAssistantContext::Dialog toAssistantSession::readDialog()
         found.text = box->text();
         if (!box->informativeText().isEmpty())
             found.text += "\n" + box->informativeText();
+        // as text: a message may be written with tags
+        if (Qt::mightBeRichText(found.text))
+        {
+            QTextDocument plain;
+            plain.setHtml(found.text);
+            found.text = plain.toPlainText();
+        }
     }
     else
     {
@@ -1111,15 +1120,24 @@ toAssistantContext::Dialog toAssistantSession::readDialog()
         QStringList lines;
         for (const QLabel *label : dialog->findChildren<QLabel*>())
             if (label->isVisible() && !label->text().trimmed().isEmpty())
-                lines << label->text();
+            {
+                QString line = label->text();
+                if (Qt::mightBeRichText(line))
+                {
+                    QTextDocument plain;
+                    plain.setHtml(line);
+                    line = plain.toPlainText();
+                }
+                lines << line;
+            }
+        // and the text shown in read-only views, such as the page of About in front
+        for (const QTextEdit *view : dialog->findChildren<QTextEdit*>())
+            if (view->isVisible() && view->isReadOnly() && !view->toPlainText().trimmed().isEmpty())
+                lines << view->toPlainText().trimmed();
+        for (const QPlainTextEdit *view : dialog->findChildren<QPlainTextEdit*>())
+            if (view->isVisible() && view->isReadOnly() && !view->toPlainText().trimmed().isEmpty())
+                lines << view->toPlainText().trimmed();
         found.text = lines.join("\n");
-    }
-    // as text: a message may be written with tags
-    if (Qt::mightBeRichText(found.text))
-    {
-        QTextDocument plain;
-        plain.setHtml(found.text);
-        found.text = plain.toPlainText();
     }
     found.text = found.text.left(4000);
     for (const QAbstractButton *button : answerButtons(dialog))

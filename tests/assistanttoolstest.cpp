@@ -305,8 +305,8 @@ int main(int argc, char **argv)
         check(statement.writes != query, id + " is a query unless it is marked as writing");
         check(!statement.writes || id.startsWith("plan_"), id + ": only the statements around EXPLAIN PLAN write");
         check(!QRegularExpression("\\b(insert|update|delete|merge|drop|alter|create|truncate|grant)\\b",
-                                  QRegularExpression::CaseInsensitiveOption).match(sql).hasMatch(),
-              id + " has no statement that changes data or objects");
+                                  QRegularExpression::CaseInsensitiveOption).match(QString(sql).remove(QRegularExpression("'[^']*'"))).hasMatch(),
+              id + " has no statement that changes data or objects (text in quotes aside)");
     }
 
     // list_objects: names are bound, in upper case, with the current schema and "all" as defaults
@@ -719,7 +719,7 @@ int main(int argc, char **argv)
         check(result.value("done").toBool() && fake.triggeredIds == QStringList { "tools.schema_browser" } && !result.contains("dialog_open"), "trigger_action does it");
         fake.triggerAnswer.dialog = "Preferences";
         result = call("trigger_action", { { "id", "edit.preferences" } }, fake);
-        check(result.value("dialog_open").toString() == "Preferences" && result.value("note").toString().contains("waits for the user"), "a dialog that opened is told, not waited for");
+        check(result.value("dialog_open").toString() == "Preferences" && result.value("note").toString().contains("read_dialog"), "a dialog that opened is told, not waited for, and read_dialog named");
         const qsizetype before = fake.triggeredIds.size();
         for (const char *refused : { "file.commit_connection", "file.rollback_connection", "file.close_connection", "file.new_connection", "file.quit",
                                      "tool.browser.drop_table", "tool.session.kill_session" })

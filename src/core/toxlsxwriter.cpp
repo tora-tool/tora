@@ -28,6 +28,14 @@ bool toXlsxWriter::available()
 #endif
 }
 
+bool toXlsxWriter::isNumber(const QString &text)
+{
+    static const QRegularExpression number("^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$");
+    QString digits = text;
+    digits.remove('-').remove('.');
+    return !digits.isEmpty() && digits.size() <= 15 && number.match(text).hasMatch();
+}
+
 QString toXlsxWriter::write(const QString &file, const toExportSettings &settings, const QAbstractItemModel *model, const QString &sheetName)
 {
 #ifndef TORA_HAVE_XLSXWRITER
@@ -101,9 +109,6 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
         worksheet_freeze_panes(sheet, 1, 0);
         ++line;
     }
-    // a number is written as one when its text is one as it stands: no
-    // leading zero or plus (an account number is a text), at most 15 digits
-    static const QRegularExpression number("^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$");
     for (int row : std::as_const(rows))
     {
         for (int i = 0; i < columns.size(); ++i)
@@ -112,9 +117,7 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
             const QString text = data.toString();
             if (!data.isValid() || text.isEmpty())
                 continue;   // a null, or nothing: an empty cell
-            QString digits = text;
-            digits.remove('-').remove('.');
-            if (digits.size() <= 15 && number.match(text).hasMatch())
+            if (isNumber(text))
                 worksheet_write_number(sheet, line, lxw_col_t(i), text.toDouble(), nullptr);
             else
                 // a cell holds 32,767 characters

@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toxlsxwriter.h"
 #include "core/tolistviewformatterxlsx.h"
 #include "core/tolistviewformatterfactory.h"
 #include "core/tolistviewformatteridentifier.h"
@@ -85,8 +86,11 @@ QString toListViewFormatterXLSX::getFormattedString(toExportSettings &settings, 
     QVector<int> rlist = selectedRows(settings.selected);
     QVector<int> clist = selectedColumns(settings.selected);
 
-    // -1 for XLSX does not support row number
-    int columnCount = settings.columnsExport == toExportSettings::ColumnsSelected ? clist.size()-1 : columns;
+    // the columns written: column 0, the row number, is left out of the rows
+    int columnCount = 0;
+    for (int column = 1; column < columns; column++)
+        if (settings.columnsExport != toExportSettings::ColumnsSelected || clist.contains(column))
+            columnCount++;
     int rowCount    = settings.rowsExport    == toExportSettings::RowsSelected    ? rlist.size()   : rows;
 
     if (settings.columnsHeader)
@@ -98,19 +102,18 @@ QString toListViewFormatterXLSX::getFormattedString(toExportSettings &settings, 
     if (settings.columnsHeader)
     {
         output += ROW_START;
-        for (int column = 0; column < columns; column++)
+        // from column 1, as the rows: a spreadsheet numbers its rows itself
+        for (int column = 1; column < columns; column++)
         {
             if (settings.columnsExport == toExportSettings::ColumnsSelected && !clist.contains(column))
-                continue;
-            if (!settings.rowsHeader && column == 0)
                 continue;
 
             output += ROW_LINE
                     .arg("String")
-                    .arg(model->headerData(
+                    .arg(TO_ESCAPE(model->headerData(
                             column,
                             Qt::Horizontal,
-                            Qt::DisplayRole).toString());
+                            Qt::DisplayRole).toString()));
         }
         output += ROW_END;
     }
@@ -128,15 +131,13 @@ QString toListViewFormatterXLSX::getFormattedString(toExportSettings &settings, 
                 continue;
 
             QVariant data = model->data(model->index(row, column), Qt::EditRole);
-            QVariant type = model->headerData(column, Qt::Horizontal, Qt::UserRole);
 
-            QString value;
             if (data.isNull())
-                value = "{null}";
+                output += ROW_LINE.arg("String").arg("{null}");
+            else if (toXlsxWriter::isNumber(data.toString()))
+                output += ROW_LINE.arg("Number").arg(data.toString());
             else
-                value = TO_ESCAPE(data.toString());
-
-            output += ROW_LINE.arg("String").arg(value);
+                output += ROW_LINE.arg("String").arg(TO_ESCAPE(data.toString()));
         }
         output += ROW_END;
     }

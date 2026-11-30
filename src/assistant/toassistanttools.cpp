@@ -88,6 +88,22 @@ const toAssistantStatement Statements[] =
         "ddl", false
     },
     {
+        "ddl_no_schema",
+        "select dbms_metadata.get_ddl(:1, :2) from dual",
+        "ddl", false
+    },
+    {
+        // DBMS_METADATA gives a directory's DDL only to users with
+        // SELECT_CATALOG_ROLE (directories belong to SYS); ALL_DIRECTORIES
+        // lists every directory the user may use
+        "ddl_directory",
+        "select 'CREATE OR REPLACE DIRECTORY \"' || directory_name || '\" AS '''\n"
+        "       || replace(directory_path, '''', '''''') || ''';'\n"
+        "  from sys.all_directories\n"
+        " where directory_name = :1",
+        "ddl", false
+    },
+    {
         "arguments",
         "select p.procedure_name, nvl(p.overload, '0'), a.position, a.argument_name, a.in_out, a.data_type, a.defaulted\n"
         "  from sys.all_procedures p\n"
@@ -245,6 +261,24 @@ QJsonArray rowsJson(const toAssistantStatement &statement, const Rows &rows)
         array << object;
     }
     return array;
+}
+
+// The statement that gives the DDL of an object, and its binds. DBMS_METADATA
+// refuses any schema for the kinds that belong to none (ORA-31600)
+struct DdlCall
+{
+    QString id;
+    QStringList binds;
+};
+
+DdlCall ddlCall(const QString &type, const QString &name, const QString &schema)
+{
+    static const QStringList withoutSchema { "TABLESPACE", "USER", "ROLE", "PROFILE", "CONTEXT", "ROLLBACK_SEGMENT" };
+    if (type == "DIRECTORY")
+        return { "ddl_directory", { name } };
+    if (withoutSchema.contains(type))
+        return { "ddl_no_schema", { type, name } };
+    return { "ddl", { type, name, schema } };
 }
 
 // A statement to run as one part of a tool's result
@@ -833,7 +867,7 @@ QList<toAssistantTool> makeTools()
     add("trigger_action",
         "Do what the user would by choosing an action of TOra: a menu entry, a toolbar button. Give the id from list_actions. "
         "It does not return what the action produced; look with read_results, read_editor or get_context. If the action opens a dialog, "
-        "you are told that it is open and waits for the user: you cannot fill it in. Refused whatever your mode: commit, rollback, closing a connection "
+        "you are told that it is open: read_dialog shows it, answer_dialog may back out of it, filling it in is the user's. Refused whatever your mode: commit, rollback, closing a connection "
         "or TOra, dropping objects, killing sessions, and what changes how TOra connects. An action marked destructive in list_actions executes "
         "what is in the editor: the text there is held to the rules of execute_statement and run_script first, so DDL and COMMIT in it are refused. "
         "On a Production connection the user is asked first.",
@@ -880,7 +914,7 @@ QList<toAssistantTool> makeTools()
                     done(error(triggered.message));
                 else if (!triggered.dialog.isEmpty())
                     done(QJsonObject { { "done", true }, { "action", what }, { "dialog_open", triggered.dialog },
-                                       { "note", "A dialog has opened and waits for the user. Tell them; you cannot fill it in or close it." } });
+                                       { "note", "A dialog has opened. read_dialog shows what it asks; answer_dialog may back out of it (Cancel, Close), never fill it in or agree. Else tell the user." } });
                 else
                     done(QJsonObject { { "done", true }, { "action", what } });
             });
@@ -1038,8 +1072,9 @@ QList<toAssistantTool> makeTools()
     add("generate_ddl",
         "The DDL of several objects at once, as DBMS_METADATA writes it, one after the other in the order given.",
         inputSchema({ { "objects!", "array", "The objects, each as \"TYPE NAME\" or \"TYPE SCHEMA.NAME\", for example \"TABLE CI_ACCT\" or \"PACKAGE_BODY SCRATCH.CI_PREM_API\". "
-                                              "Types as DBMS_METADATA names them: TABLE, VIEW, INDEX, PACKAGE, PACKAGE_BODY, PROCEDURE, FUNCTION, TRIGGER, SEQUENCE, SYNONYM, TYPE. At most 50." } }),
-        true, { "ddl" },
+                                              "Types as DBMS_METADATA names them: TABLE, VIEW, INDEX, PACKAGE, PACKAGE_BODY, PROCEDURE, FUNCTION, TRIGGER, SEQUENCE, SYNONYM, TYPE; "
+                                              "DIRECTORY, TABLESPACE, USER, ROLE and PROFILE take no schema. At most 50." } }),
+        true, { "ddl", "ddl_no_schema", "ddl_directory" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         QStringList objects;
@@ -1059,8 +1094,7 @@ QList<toAssistantTool> makeTools()
         };
         auto state = std::make_shared<State>();
         state->objects = objects;
-        const toAssistantStatement *statement = toAssistantTools::statement("ddl");
-        state->step = [state, &context, statement, done](qsizetype at)
+        state->step = [state, &context, done](qsizetype at)
         {
             if (at >= state->objects.size())
             {
@@ -1082,9 +1116,13 @@ QList<toAssistantTool> makeTools()
             }
             const QString schema = name.contains('.') ? storedName(name.section('.', 0, 0)) : context.currentSchema();
             const QString plain = storedName(name.contains('.') ? name.section('.', 1) : name);
-            context.run(*statement, QString::fromLatin1(statement->sql), { type, plain, schema }, 1, [state, at, object](const Rows &rows)
+            const DdlCall call = ddlCall(type, plain, schema);
+            const toAssistantStatement *statement = toAssistantTools::statement(call.id);
+            context.run(*statement, QString::fromLatin1(statement->sql), call.binds, 1, [state, at, object](const Rows &rows)
             {
-                if (rows.ok)
+                if (rows.ok && rows.rows.isEmpty())
+                    state->results << QJsonObject { { "object", object }, { "error", "not found among the objects you can see" } };
+                else if (rows.ok)
                     state->results << QJsonObject { { "object", object }, { "ddl", rows.rows.value(0).value(0).trimmed() } };
                 else
                     state->results << QJsonObject { { "object", object }, { "error", explained(rows.error, "the object through DBMS_METADATA") } };
@@ -1163,13 +1201,14 @@ QList<toAssistantTool> makeTools()
     add("get_ddl",
         "The DDL of one object as DBMS_METADATA writes it.",
         inputSchema({ { "schema", "string", SchemaField },
-                      { "type!", "string", "The object type as DBMS_METADATA names it: TABLE, VIEW, INDEX, PACKAGE, PACKAGE_BODY, PROCEDURE, FUNCTION, TRIGGER, SEQUENCE, SYNONYM, TYPE." },
+                      { "type!", "string", "The object type as DBMS_METADATA names it: TABLE, VIEW, INDEX, PACKAGE, PACKAGE_BODY, PROCEDURE, FUNCTION, TRIGGER, SEQUENCE, SYNONYM, TYPE; "
+                                         "DIRECTORY, TABLESPACE, USER, ROLE and PROFILE take no schema." },
                       { "name!", "string", "The name of the object." } }),
-        true, { "ddl" },
+        true, { "ddl", "ddl_no_schema", "ddl_directory" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
-        runSteps(context, { { "ddl", { text(input, "type").toUpper(), storedName(text(input, "name")), schemaOf(input, context) },
-                              1, "ddl", "the object through DBMS_METADATA" } }, done);
+        const DdlCall call = ddlCall(text(input, "type").toUpper(), storedName(text(input, "name")), schemaOf(input, context));
+        runSteps(context, { { call.id, call.binds, 1, "ddl", "the object through DBMS_METADATA" } }, done);
     });
 
     add("describe_routine",
@@ -1187,21 +1226,40 @@ QList<toAssistantTool> makeTools()
             done(error("give a package, a name, or both"));
             return;
         }
+        // Oracle lists no parameters of a unit that does not compile: an empty
+        // list must not read as "takes none"
+        const Done noted = [done](const QJsonObject &result)
+        {
+            if (!result.contains("arguments") || !result.value("arguments").toArray().isEmpty())
+            {
+                done(result);
+                return;
+            }
+            QJsonObject withNote = result;
+            withNote.insert("note", "No parameters are listed. Oracle lists none for a unit that is INVALID; if this one is, "
+                                    "read them from its source (get_source). A routine that takes no parameters is listed with an entry of its own.");
+            done(withNote);
+        };
         const QString schema = schemaOf(input, context);
         const toMetadataIndex *index = indexOf(context, schema);
-        if (index && !index->object(schema, storedName(package.isEmpty() ? name : package)).isEmpty())
+        const QList<toMetadataIndex::Object> objects = index ? index->object(schema, storedName(package.isEmpty() ? name : package))
+                                                             : QList<toMetadataIndex::Object>();
+        if (!objects.isEmpty())
         {
             QJsonObject result = fromIndex(*index);
             result.insert("arguments", routineRows(package.isEmpty() ? index->routines(schema, QString(), storedName(name))
                                                    : index->routines(schema, storedName(package), name.isEmpty() ? QString() : storedName(name))));
-            done(result);
+            for (const toMetadataIndex::Object &object : objects)
+                if (object.status == "INVALID")
+                    result.insert("status", "INVALID");
+            noted(result);
             return;
         }
         if (package.isEmpty())
-            runSteps(context, { { "arguments_alone", { schemaOf(input, context), storedName(name) }, 2000, "arguments", "the data dictionary" } }, done);
+            runSteps(context, { { "arguments_alone", { schemaOf(input, context), storedName(name) }, 2000, "arguments", "the data dictionary" } }, noted);
         else
             runSteps(context, { { "arguments", { schemaOf(input, context), storedName(package), name.isEmpty() ? "%" : storedName(name) },
-                                  2000, "arguments", "the data dictionary" } }, done);
+                                  2000, "arguments", "the data dictionary" } }, noted);
     });
 
     add("get_source",

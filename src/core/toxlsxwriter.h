@@ -24,6 +24,11 @@ namespace toXlsxWriter
     /** Whether this TOra can write workbooks */
     bool available();
 
+    /** Whether a cell's text goes into a spreadsheet as a number: when it is
+     *  one as it stands, without a leading zero or plus (an account number is
+     *  a text), and with at most 15 digits (what a spreadsheet keeps exactly) */
+    bool isNumber(const QString &text);
+
     /** Write the rows and columns the settings ask for. @return empty, or why not */
     QString write(const QString &file, const toExportSettings &settings, const QAbstractItemModel *model, const QString &sheetName = QString());
 }
