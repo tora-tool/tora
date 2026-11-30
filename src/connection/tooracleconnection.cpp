@@ -263,10 +263,10 @@ toConnectionSub* toOracleConnectionImpl::createConnection(void)
     {
         oracleQuery::trotlQuery info(*conn,
                                      "BEGIN\n"
-                                     "  SYS.DBMS_APPLICATION_INFO.SET_CLIENT_INFO('" TOAPPNAME " " TORAVERSION
+                                     "  SYS.DBMS_APPLICATION_INFO.SET_CLIENT_INFO('TOra " TORAVERSION
                                      " (http://tora.sf.net)"
                                      "');\n"
-                                     "  SYS.DBMS_APPLICATION_INFO.SET_MODULE('" TOAPPNAME "','Access Database');\n"
+                                     "  SYS.DBMS_APPLICATION_INFO.SET_MODULE('TOra','Access Database');\n"
                                      "END;");
     }
     catch (::trotl::OciException const& e)

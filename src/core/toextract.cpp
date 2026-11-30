@@ -308,7 +308,7 @@ QString toExtract::generateHeading(const QString &action, const QList<QPair<QStr
     db += Connection.database();
 
     QString str = qApp->translate("toExtract", "-- This DDL was reverse engineered by\n"
-                                  "-- " TOAPPNAME ", Version %1\n"
+                                  "-- TOra, Version %1\n"
                                   "--\n"
                                   "-- at:   %2\n"
                                   "-- from: %3, an %4 %5 database\n"

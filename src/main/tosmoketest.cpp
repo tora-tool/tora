@@ -836,8 +836,20 @@ void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QSt
         toNewConnection dialog(m_window);
         dialog.Username->setText(m_connection->user());
         dialog.Password->setText("password");
-        dialog.Host->setCurrentText(m_connection->host());
-        dialog.Database->setCurrentText(m_connection->database());
+        // a login by connect string (//host:port/service) is shown as the
+        // dialog asks for it: host, port and service apart
+        QString host = m_connection->host(), database = m_connection->database();
+        static const QRegularExpression easy("^/*([^:/]+)(?::(\\d+))?/(.+)$");
+        const QRegularExpressionMatch parts = easy.match(database);
+        if (parts.hasMatch())
+        {
+            host = parts.captured(1);
+            database = parts.captured(3);
+            if (!parts.captured(2).isEmpty())
+                dialog.Port->setValue(parts.captured(2).toInt());
+        }
+        dialog.Host->setCurrentText(host);
+        dialog.Database->setCurrentText(database);
         dialog.show();
         save(&dialog, "new-connection");
         dialog.reject();
@@ -917,6 +929,8 @@ void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QSt
     // each page of the preferences
     {
         toPreferences preferences(m_window);
+        // wide enough for the longest labels of its pages
+        preferences.resize(1100, 820);
         preferences.show();
         for (int row = 0; row < preferences.TabSelection->count(); ++row)
         {

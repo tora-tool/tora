@@ -55,9 +55,8 @@ toAbout::toAbout(QWidget* parent, const char* name, bool modal, unsigned tab)
 
     setupUi(this);
 
-#if !defined(TOBUILDTYPE_RELEASE)
-    setWindowTitle(QString(TOAPPNAME) + " " BUILD_TAG);
-#endif
+    // the form's own title was "About ...", shown as is in every build but Debug
+    setWindowTitle(tr("About TOra %1").arg(QString::fromLatin1(TORAVERSION)));
 
     // About Tab
     {

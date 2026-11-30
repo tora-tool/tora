@@ -123,7 +123,7 @@ toHelp::toHelp(QWidget *parent, QString name, bool modal)
             Help, &QTextBrowser::forward);
 
     std::map<QString, QString> Dsc;
-    Dsc[tr(TOAPPNAME " manual")] = QString("qrc:/help/toc.html");
+    Dsc[tr("TOra manual")] = QString("qrc:/help/toc.html");
     QMap<QString, QVariant> hMap = toConfigurationNewSingle::Instance().option(ToConfiguration::Help::AdditionalHelpMap).toMap();
     QMapIterator<QString, QVariant> i(hMap);
     while (i.hasNext())

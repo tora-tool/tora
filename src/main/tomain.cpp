@@ -217,7 +217,7 @@ void toMain::createActions()
 
     helpContentsAct = new QAction(tr("&Contents..."), this);
 
-    aboutAct = new QAction(tr("&About " TOAPPNAME "..."), this);
+    aboutAct = new QAction(tr("&About TOra..."), this);
 
     aboutQtAct = new QAction(tr("About &Qt..."), this);
 
@@ -765,7 +765,7 @@ void toMain::commandCallback(QAction *action)
         toHelp::displayHelp(QString::fromLatin1("toc.html"));
     else if (action == aboutAct)
     {
-        toAbout about(this, "About " TOAPPNAME, true);
+        toAbout about(this, "About TOra", true);
         about.exec();
     }
     else if (action == aboutQtAct)
