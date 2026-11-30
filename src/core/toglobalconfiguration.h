@@ -66,6 +66,7 @@ namespace ToConfiguration
                 , CacheDiskBool         // #define CONF_CACHE_DISK
                 , AssistantWebBool      // the agent in the assistant dock may use its web tools
                 , AssistantShellBool    // and run shell commands
+                , AssistantProviderBool // Claude Code may use a company's or cloud provider's setup (Bedrock, Vertex, a gateway), billed there
                 , DisplayGridlinesBool  // #define CONF_DISPLAY_GRIDLINES
                 , MultiLineResultsBool  // #define CONF_MULTI_LINE_RESULTS
                 , MessageStatusbarBool  // #define CONF_MESSAGE_STATUSBAR

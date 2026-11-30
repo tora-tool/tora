@@ -76,6 +76,26 @@ int main(int argc, char **argv)
     check(!toAssistantLaunch::loggedIn("{\"loggedIn\":false}", why) && why.contains("nobody is logged in"), "not logged in: " + why);
     check(!toAssistantLaunch::loggedIn("", why), "no answer counts as not logged in");
     check(!toAssistantLaunch::loggedIn("{\"loggedIn\":true,\"authMethod\":\"api_key\"}", why) && why.contains("API"), "an API key is not a login: " + why);
+
+    // The preference for a company's or cloud provider's setup: off, nothing of it gets through; on, all of it, and such a login counts
+    const QByteArray bedrock = "{\"loggedIn\":true,\"authMethod\":\"third_party\",\"apiProvider\":\"bedrock\"}";
+    check(!toAssistantLaunch::loggedIn(bedrock, why), "Bedrock is refused without the preference");
+    check(toAssistantLaunch::loggedIn(bedrock, why, true) && why.isEmpty(), "Bedrock is taken with the preference: " + why);
+    check(!toAssistantLaunch::loggedIn("{\"loggedIn\":false}", why, true), "with the preference, nobody logged in is still nobody");
+    {
+        const toAssistantLaunch company = toAssistantLaunch::claudeCode("/usr/bin/claude", "/tmp/mcp.json", {}, false, false, "/tmp/work", system, true);
+        check(company.environment.contains("CLAUDE_CODE_USE_BEDROCK=1") && company.environment.contains("ANTHROPIC_BASE_URL=https://gateway.example.com"),
+              "with the preference the provider's settings stay: " + company.environment.join(' '));
+        const toAssistantLaunch home = toAssistantLaunch::claudeCode("/usr/bin/claude", "/tmp/mcp.json", {}, false, false, "/tmp/work", system, false);
+        check(!home.environment.join(' ').contains("BEDROCK") && !home.environment.join(' ').contains("ANTHROPIC_BASE_URL"),
+              "without it they are taken out: " + home.environment.join(' '));
+    }
+    QString explanation;
+    check(toAssistantLaunch::billing("{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"subscriptionType\":\"max\"}", &explanation) == "Subscription"
+          && explanation.contains("Max"), "billing: subscription, " + explanation);
+    check(toAssistantLaunch::billing(bedrock, &explanation) == "Bedrock" && explanation.contains("per use"), "billing: Bedrock, " + explanation);
+    check(toAssistantLaunch::billing("{\"loggedIn\":true,\"authMethod\":\"oauth_token\",\"apiProvider\":\"firstParty\"}") == "API", "billing: a token or key");
+    check(toAssistantLaunch::billing("{\"loggedIn\":false}").isEmpty(), "billing: nobody logged in");
     check(toAssistantLaunch::installUrl().startsWith("https://"), "there is a place to read how to install");
 
     // the other agents: each is told where TOra's tools are in its own way
@@ -125,7 +145,7 @@ int main(int argc, char **argv)
         // gemini: a settings file in the folder, the user's own entries kept
         QDir(folder).mkpath(".gemini");
         QFile mine(folder + "/.gemini/settings.json");
-        mine.open(QIODevice::WriteOnly);
+        check(mine.open(QIODevice::WriteOnly), "test file written");
         mine.write("{\"theme\":\"dark\",\"mcpServers\":{\"other\":{\"command\":\"x\"}},\"tools\":{\"exclude\":[\"my_tool\",\"web_fetch\"]}}");
         mine.close();
         check(start("gemini", false, false).problem.isEmpty(), "gemini: the file is written");
@@ -137,7 +157,7 @@ int main(int argc, char **argv)
         start("gemini", true, true);
         settings = QJsonDocument::fromJson(read(".gemini/settings.json")).object();
         check(settings.value("tools").toObject().value("exclude").toArray() == QJsonArray { "my_tool" }, "gemini: with web and shell allowed only the user's own exclusion is left");
-        mine.open(QIODevice::WriteOnly | QIODevice::Truncate);
+        check(mine.open(QIODevice::WriteOnly | QIODevice::Truncate), "test file written");
         mine.write("this is not JSON");
         mine.close();
         check(!start("gemini", false, false).problem.isEmpty() && read(".gemini/settings.json") == "this is not JSON", "gemini: a file that is not understood is left alone, and said");
@@ -148,7 +168,7 @@ int main(int argc, char **argv)
 
         QDir(folder).mkpath(".grok");
         QFile toml(folder + "/.grok/config.toml");
-        toml.open(QIODevice::WriteOnly);
+        check(toml.open(QIODevice::WriteOnly), "test file written");
         toml.write("model = \"grok\"\n");
         toml.close();
         toAssistantLaunch grok = start("grok", false, false);

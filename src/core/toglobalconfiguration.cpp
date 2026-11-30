@@ -136,6 +136,8 @@ QVariant ToConfiguration::Global::defaultValue(int option) const
             return QVariant((bool)false);
         case AssistantShellBool:
             return QVariant((bool)false);
+        case AssistantProviderBool:
+            return QVariant((bool)false);
         case DisplayGridlinesBool:
             return QVariant((bool)true);
         case MultiLineResultsBool:

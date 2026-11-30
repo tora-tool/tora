@@ -71,7 +71,8 @@ QStringList toAssistantLaunch::withoutApiSettings(const QStringList &environment
 
 toAssistantLaunch toAssistantLaunch::claudeCode(const QString &claude, const QString &mcpConfigFile, const QStringList &readingTools,
                                                 bool allowWeb, bool allowShell,
-                                                const QString &workingDirectory, const QStringList &systemEnvironment)
+                                                const QString &workingDirectory, const QStringList &systemEnvironment,
+                                                bool providerSetup)
 {
     toAssistantLaunch launch;
     launch.program = claude;
@@ -88,14 +89,19 @@ toAssistantLaunch toAssistantLaunch::claudeCode(const QString &claude, const QSt
         launch.arguments << "--allowedTools" << allowed.join(',');
     launch.arguments << "--disallowedTools" << disallowedTools(allowWeb, allowShell).join(',');
     launch.workingDirectory = workingDirectory;
-    for (const QString &entry : withoutApiSettings(systemEnvironment))
+    for (const QString &entry : claudeEnvironment(systemEnvironment, providerSetup))
         if (!entry.startsWith("TERM=") && !entry.startsWith("COLORTERM="))
             launch.environment << entry;
     launch.environment << "TERM=xterm-256color" << "COLORTERM=truecolor";
     return launch;
 }
 
-bool toAssistantLaunch::loggedIn(const QByteArray &statusJson, QString &why)
+QStringList toAssistantLaunch::claudeEnvironment(const QStringList &environment, bool providerSetup)
+{
+    return providerSetup ? environment : withoutApiSettings(environment);
+}
+
+bool toAssistantLaunch::loggedIn(const QByteArray &statusJson, QString &why, bool providerSetup)
 {
     const QJsonObject status = QJsonDocument::fromJson(statusJson).object();
     if (status.isEmpty() || !status.value("loggedIn").toBool())
@@ -105,7 +111,7 @@ bool toAssistantLaunch::loggedIn(const QByteArray &statusJson, QString &why)
     }
     // "claude.ai" is a login with an account; anything else is a key or a cloud provider
     const QString method = status.value("authMethod").toString();
-    if (method != "claude.ai")
+    if (method != "claude.ai" && !providerSetup)
     {
         why = QCoreApplication::translate("toAssistantLaunch",
                                           "Claude Code is set up to bill an API (%1), not logged in with an account. TOra does not start it that way.")
@@ -114,6 +120,37 @@ bool toAssistantLaunch::loggedIn(const QByteArray &statusJson, QString &why)
     }
     why.clear();
     return true;
+}
+
+QString toAssistantLaunch::billing(const QByteArray &statusJson, QString *explanation)
+{
+    const auto tr = [](const char *text)
+    {
+        return QCoreApplication::translate("toAssistantLaunch", text);
+    };
+    const QJsonObject status = QJsonDocument::fromJson(statusJson).object();
+    QString name, why;
+    if (!status.value("loggedIn").toBool())
+        ;
+    else if (status.value("authMethod").toString() == "claude.ai")
+    {
+        name = tr("Subscription");
+        const QString plan = status.value("subscriptionType").toString();
+        why = plan.isEmpty() ? tr("Claude Code runs on your claude.ai login: it uses your subscription, not billed per use.")
+              : tr("Claude Code runs on your claude.ai login: it uses your %1 subscription, not billed per use.").arg(plan.left(1).toUpper() + plan.mid(1));
+    }
+    else
+    {
+        const QString provider = status.value("apiProvider").toString();
+        name = provider == "bedrock" ? QStringLiteral("Bedrock") : provider == "vertex" ? QStringLiteral("Vertex")
+               : provider == "foundry" ? QStringLiteral("Foundry") : tr("API");
+        why = name == tr("API")
+              ? tr("Claude Code runs on an API key or a gateway set up on this computer: billed per use to whoever owns it, not to a subscription.")
+              : tr("Claude Code runs through %1 as set up on this computer: billed per use to that cloud account, not to a subscription.").arg(name);
+    }
+    if (explanation)
+        *explanation = why;
+    return name;
 }
 
 QString toAssistantLaunch::installUrl()
@@ -270,10 +307,10 @@ namespace
 toAssistantLaunch toAssistantLaunch::terminal(const toAssistantAgent &agent, const QString &program, const QString &toraProgram,
                                               const QString &socketName, const QString &mcpConfigFile, const QStringList &readingTools,
                                               bool allowWeb, bool allowShell, const QString &workingDirectory,
-                                              const QStringList &systemEnvironment)
+                                              const QStringList &systemEnvironment, bool providerSetup)
 {
     if (agent.id == "claude")
-        return claudeCode(program, mcpConfigFile, readingTools, allowWeb, allowShell, workingDirectory, systemEnvironment);
+        return claudeCode(program, mcpConfigFile, readingTools, allowWeb, allowShell, workingDirectory, systemEnvironment, providerSetup);
 
     toAssistantLaunch launch;
     launch.program = program;
@@ -375,10 +412,10 @@ toAssistantLaunch toAssistantLaunch::chat(const toAssistantAgent &agent, const Q
 
 toAssistantLaunch toAssistantLaunch::claudeChat(const QString &claude, const QString &mcpConfigFile, const QStringList &readingTools,
                                                 bool allowWeb, bool allowShell, const QString &workingDirectory,
-                                                const QStringList &systemEnvironment)
+                                                const QStringList &systemEnvironment, bool providerSetup)
 {
     // the same as for the terminal, and in front of it what makes Claude Code talk in lines of JSON
-    toAssistantLaunch launch = claudeCode(claude, mcpConfigFile, readingTools, allowWeb, allowShell, workingDirectory, systemEnvironment);
+    toAssistantLaunch launch = claudeCode(claude, mcpConfigFile, readingTools, allowWeb, allowShell, workingDirectory, systemEnvironment, providerSetup);
     // "--permission-prompt-tool stdio": what Claude Code would ask the user it asks the program at the other end, here
     launch.arguments = QStringList { "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                                      "--include-partial-messages", "--permission-prompt-tool", "stdio" } + launch.arguments;

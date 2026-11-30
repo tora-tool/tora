@@ -80,6 +80,10 @@ class toAssistantDock : public toDocklet
         toConnection *shownConnection() const;
         /** Change the type of a connection; going down from production is asked first */
         void setType(toConnection &connection, int type);
+        /** The preference: Claude Code may run on a company's or cloud provider's setup */
+        static bool providerSetup();
+        /** Who pays for Claude Code, beside the badge, from "claude auth status --json" */
+        void showBilling(const QByteArray &status);
         void say(const QString &html, const QString &button);
         void writeBriefing();
         void launch(toConnection &connection, const toAssistantAgent &agent, const QString &program);
@@ -97,6 +101,7 @@ class toAssistantDock : public toDocklet
         QPushButton *m_continue;
         // the header: the agent, the type of the connection, a new session, restart
         QToolButton *m_agent, *m_badge, *m_new, *m_restart;
+        QLabel *m_billing;
         // in its menu
         QAction *m_toggle, *m_setup, *m_undo, *m_dark;
         QString m_agentId;

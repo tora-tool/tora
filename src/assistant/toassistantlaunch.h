@@ -73,7 +73,7 @@ struct toAssistantLaunch
     static toAssistantLaunch terminal(const toAssistantAgent &agent, const QString &program, const QString &toraProgram,
                                       const QString &socketName, const QString &mcpConfigFile, const QStringList &readingTools,
                                       bool allowWeb, bool allowShell, const QString &workingDirectory,
-                                      const QStringList &systemEnvironment);
+                                      const QStringList &systemEnvironment, bool providerSetup = false);
     /** How an agent is started for the chat window: it speaks the Agent
      * Client Protocol on its standard input and output. The tools go to it
      * in the protocol (chatServers), not on the command line. */
@@ -86,7 +86,7 @@ struct toAssistantLaunch
      * asks, and the chat window passes the question on. */
     static toAssistantLaunch claudeChat(const QString &claude, const QString &mcpConfigFile, const QStringList &readingTools,
                                         bool allowWeb, bool allowShell, const QString &workingDirectory,
-                                        const QStringList &systemEnvironment);
+                                        const QStringList &systemEnvironment, bool providerSetup = false);
     /** TOra's tools as the protocol's session/new takes them */
     static QJsonArray chatServers(const QString &toraProgram, const QString &socketName);
 
@@ -98,10 +98,15 @@ struct toAssistantLaunch
      * @param readingTools TOra's tools that only read: these need no asking
      * @param allowWeb leave Claude Code's WebFetch and WebSearch on
      * @param allowShell leave its Bash tool on
-     * @param systemEnvironment the environment of TOra, NAME=value */
+     * @param systemEnvironment the environment of TOra, NAME=value
+     * @param providerSetup keep the settings for a company or cloud
+     *        provider (Bedrock, Vertex, a gateway, a key) in the environment:
+     *        the preference "Assistant: let Claude Code use a company or
+     *        cloud provider setup". Without it they are taken out. */
     static toAssistantLaunch claudeCode(const QString &claude, const QString &mcpConfigFile, const QStringList &readingTools,
                                         bool allowWeb, bool allowShell,
-                                        const QString &workingDirectory, const QStringList &systemEnvironment);
+                                        const QString &workingDirectory, const QStringList &systemEnvironment,
+                                        bool providerSetup = false);
 
     /** Claude Code's own tools that are off in the dock. Its tools for
      * files stay on: they work in the project folder the user chose. The
@@ -119,10 +124,20 @@ struct toAssistantLaunch
      * providers */
     static QStringList withoutApiSettings(const QStringList &environment);
 
+    /** The environment Claude Code is started in: withoutApiSettings(),
+     * or all of it with providerSetup */
+    static QStringList claudeEnvironment(const QStringList &environment, bool providerSetup);
+
     /** What "claude auth status --json" printed: is somebody logged in, and
-     * through an account of their own (not an API key)?
+     * through an account of their own (not an API key)? With providerSetup
+     * a login through a company or cloud provider is taken too.
      * @param why for the user, if not */
-    static bool loggedIn(const QByteArray &statusJson, QString &why);
+    static bool loggedIn(const QByteArray &statusJson, QString &why, bool providerSetup = false);
+
+    /** Who pays, from what "claude auth status --json" printed: a short
+     * name for the dock ("Subscription", "Bedrock", "Vertex", "Foundry",
+     * "API") and a sentence for its tooltip; empty if nobody is logged in */
+    static QString billing(const QByteArray &statusJson, QString *explanation = nullptr);
 
     /** Where to read how to install and log in */
     static QString installUrl();

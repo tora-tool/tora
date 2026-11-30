@@ -127,6 +127,10 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     });
     m_badge->setMenu(types);
     top->addWidget(m_badge);
+    // who pays for Claude Code: the subscription, or a company's or cloud provider's account
+    m_billing = new QLabel(header);
+    m_billing->hide();
+    top->addWidget(m_billing);
     top->addStretch(1);
 
     m_new = flat(tr("New chat: end this conversation with the agent and start a fresh one"));
@@ -384,6 +388,32 @@ void toAssistantDock::setType(toConnection &connection, int type)
     permissions.type = type;
     permissions.store(connection);
     showConnection();
+}
+
+bool toAssistantDock::providerSetup()
+{
+    return toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantProviderBool).toBool();
+}
+
+// Subscription or Bedrock (or another provider) beside the badge, from Claude Code's own account of its login
+void toAssistantDock::showBilling(const QByteArray &status)
+{
+    QString explanation;
+    const QString name = toAssistantLaunch::billing(status, &explanation);
+    if (name.isEmpty())
+    {
+        m_billing->hide();
+        return;
+    }
+    const bool subscription = QJsonDocument::fromJson(status).object().value("authMethod").toString() == "claude.ai";
+    if (!subscription && !providerSetup())
+        explanation += ' ' + tr("TOra does not start it that way unless the preference \"Assistant: let Claude Code use a company or cloud provider setup\" is on.");
+    m_billing->setText(name);
+    m_billing->setToolTip(explanation);
+    // muted for a subscription; framed for anything billed per use, so it is not missed
+    m_billing->setStyleSheet(subscription ? QString("QLabel { color: palette(placeholder-text); padding: 0px 4px; }")
+                             : QString("QLabel { border: 1px solid palette(mid); border-radius: 7px; padding: 0px 6px; }"));
+    m_billing->show();
 }
 
 // The connection in the footer, and its type as the badge in the header
@@ -644,6 +674,8 @@ void toAssistantDock::agentChosen()
     if (m_chat)
         m_toggle->setEnabled(toTerminal::available());
     m_setup->setVisible(agent.id == "custom");
+    if (agent.id != "claude")
+        m_billing->hide(); // known for Claude Code alone
     if (!m_session)
         welcome();
 }
@@ -721,7 +753,7 @@ void toAssistantDock::start()
         login.program = program;
         login.arguments << "auth" << "login";
         login.workingDirectory = toAssistantPermissions::projectFolder();
-        login.environment = toAssistantLaunch::withoutApiSettings(QProcess::systemEnvironment());
+        login.environment = toAssistantLaunch::claudeEnvironment(QProcess::systemEnvironment(), providerSetup());
         if (openInSystemTerminal(login))
             say(tr("<p>Log in in the terminal window that has opened. When it says you are logged in, come back and press the button below.</p>"),
                 tr("Start"));
@@ -745,7 +777,7 @@ void toAssistantDock::start()
     QProcess *check = new QProcess(this);
     m_check = check;
     QProcessEnvironment environment;
-    for (const QString &entry : toAssistantLaunch::withoutApiSettings(QProcess::systemEnvironment()))
+    for (const QString &entry : toAssistantLaunch::claudeEnvironment(QProcess::systemEnvironment(), providerSetup()))
         environment.insert(entry.section('=', 0, 0), entry.section('=', 1));
     check->setProcessEnvironment(environment);
     const QPointer<toConnection> to(&connection);
@@ -754,10 +786,12 @@ void toAssistantDock::start()
         if (m_check != check)
             return; // started anew meanwhile
         check->deleteLater();
+        const QByteArray status = check->readAllStandardOutput();
+        showBilling(status);
         QString why;
         if (!to)
             say(tr("<p>The connection was closed.</p>"), again);
-        else if (const QByteArray status = check->readAllStandardOutput(); !toAssistantLaunch::loggedIn(status, why))
+        else if (!toAssistantLaunch::loggedIn(status, why, providerSetup()))
         {
             if (QJsonDocument::fromJson(status).object().value("loggedIn").toBool())
                 // logged in, but with a key that bills an API: not started, and no way around it here
@@ -850,6 +884,7 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
     writeBriefing();
     const bool allowWeb = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantWebBool).toBool();
     const bool allowShell = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantShellBool).toBool();
+    const bool provider = providerSetup();
 
     if (wantsChat())
     {
@@ -859,7 +894,7 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
                 reading << tool.name;
         const bool claude = agent.id == "claude";
         toAssistantLaunch how = claude
-                                      ? toAssistantLaunch::claudeChat(program, configFile, reading, allowWeb, allowShell, directory, QProcess::systemEnvironment())
+                                      ? toAssistantLaunch::claudeChat(program, configFile, reading, allowWeb, allowShell, directory, QProcess::systemEnvironment(), provider)
                                       : toAssistantLaunch::chat(agent, program, allowWeb, allowShell, directory, QProcess::systemEnvironment());
         if (!how.problem.isEmpty())
         {
@@ -940,7 +975,7 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
             m_openTerminal = [=, this]()
             {
                 const toAssistantLaunch inTerminal = toAssistantLaunch::terminal(agent, program, tora, socket, configFile, reading, allowWeb, allowShell,
-                                                                                 directory, QProcess::systemEnvironment());
+                                                                                 directory, QProcess::systemEnvironment(), provider);
                 if (!inTerminal.problem.isEmpty())
                 {
                     m_activity->setText(inTerminal.problem);
@@ -972,7 +1007,7 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
         if (tool.effect == toAssistantTool::Reads)
             reading << tool.name;
     toAssistantLaunch how = toAssistantLaunch::terminal(agent, program, tora, m_session->socketName(), configFile, reading,
-                                                        allowWeb, allowShell, directory, QProcess::systemEnvironment());
+                                                        allowWeb, allowShell, directory, QProcess::systemEnvironment(), provider);
     if (resume && agent.id == "claude")
         how.arguments << "--continue"; // the last conversation in this folder
     if (!how.problem.isEmpty())
