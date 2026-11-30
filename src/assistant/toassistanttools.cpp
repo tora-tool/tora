@@ -34,11 +34,11 @@ namespace
 // One row for each statement: its child cursors (one for each plan or
 // environment it was parsed in) summed up
 #define TOP_SQL(order) \
-    "select sql_id, executions, round(elapsed_time / 1000000, 2), round(cpu_time / 1000000, 2), buffer_gets, disk_reads,\n" \
-    "       rows_processed, parsing_schema_name, children, text\n" \
-    "  from (select sql_id, sum(executions) executions, sum(elapsed_time) elapsed_time, sum(cpu_time) cpu_time,\n" \
-    "               sum(buffer_gets) buffer_gets, sum(disk_reads) disk_reads, sum(rows_processed) rows_processed,\n" \
-    "               max(parsing_schema_name) parsing_schema_name, count(*) children, max(substr(sql_text, 1, 300)) text\n" \
+    "select sql_id, total_executions, round(total_elapsed / 1000000, 2), round(total_cpu / 1000000, 2), total_gets, total_reads,\n" \
+    "       total_rows, parsing_schema, children, text\n" \
+    "  from (select sql_id, sum(executions) total_executions, sum(elapsed_time) total_elapsed, sum(cpu_time) total_cpu,\n" \
+    "               sum(buffer_gets) total_gets, sum(disk_reads) total_reads, sum(rows_processed) total_rows,\n" \
+    "               max(parsing_schema_name) parsing_schema, count(*) children, max(substr(sql_text, 1, 300)) text\n" \
     "          from v$sql group by sql_id order by sum(" order ") desc)\n" \
     " where rownum <= :1"
 
