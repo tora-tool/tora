@@ -63,5 +63,6 @@ class toSmokeTest : public QObject
         // dialogs that belong to a step and are no failure: the offer to build the local index
         int m_expected = 0;
         toConnection *m_connection = nullptr;
+        QString m_seen;  // what a window said, for a step's detail
         int m_failed = 0, m_steps = 0;
 };

@@ -254,14 +254,14 @@ void toResultTableView::query(const QString &sql, toQueryParams const& param)
         emit firstResult(toResult::sql(), str, true);
         emit done();
         slotHandleDone();
-        Utils::toStatusMessage(str);
+        Utils::toStatusMessage(str, false, !ErrorsToOwner);
     }
     catch (const QString &str)
     {
         emit firstResult(toResult::sql(), str, true);
         emit done();
         slotHandleDone();
-        Utils::toStatusMessage(str);
+        Utils::toStatusMessage(str, false, !ErrorsToOwner);
     }
 
     verticalHeader()->setVisible(false);
@@ -319,14 +319,14 @@ void toResultTableView::querySub(QSharedPointer<toConnectionSubLoan> &con, const
         emit firstResult(toResult::sql(), str, true);
         emit done();
         slotHandleDone();
-        Utils::toStatusMessage(str);
+        Utils::toStatusMessage(str, false, !ErrorsToOwner);
     }
     catch (const QString &str)
     {
         emit firstResult(toResult::sql(), str, true);
         emit done();
         slotHandleDone();
-        Utils::toStatusMessage(str);
+        Utils::toStatusMessage(str, false, !ErrorsToOwner);
     }
 
     verticalHeader()->setVisible(false);
@@ -341,6 +341,7 @@ void toResultTableView::querySub(QSharedPointer<toConnectionSubLoan> &con, const
 toResultModel* toResultTableView::allocModel(toEventQuery *query)
 {
     toResultModel *retval = new toResultModel(query, this, ReadableColumns);
+    retval->setReportErrors(!ErrorsToOwner);
     retval->setInitialRows(visibleRows());
     return retval;
 }

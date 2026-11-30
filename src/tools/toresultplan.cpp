@@ -635,7 +635,9 @@ void toResultPlanAbstr::queryError(toEventQuery*, toConnection::exception  const
 #endif
         }
         else
-            Utils::toStatusMessage(str);
+            // the statement it explains failed as a rule, and its worksheet
+            // shows that error: in a window as well it came twice
+            Utils::toStatusMessage(str, false, false);
     }
 	TOCATCH
 	Explaining = false;

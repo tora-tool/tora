@@ -579,7 +579,11 @@ toAssistantContext::Situation toAssistantSession::situation() const
     Situation now;
     now.connection = m_connection.description(true);
     now.user = m_connection.user().toUpper();
-    now.schema = currentSchema();
+    // the schema the user's worksheet runs its statements in: its own
+    // drop-down, which may be another than the user's own
+    now.schema = worksheet() ? worksheet()->schema().toUpper() : currentSchema();
+    if (now.schema.isEmpty())
+        now.schema = currentSchema();
     now.type = permissions.type;
     now.web = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantWebBool).toBool();
     now.shell = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantShellBool).toBool();

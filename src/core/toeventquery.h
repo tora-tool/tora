@@ -279,6 +279,8 @@ class toEventQuery : public QObject
 
         bool Started;
         bool WorkDone;
+        // the statement failed (slotError): stop() has nothing to cancel
+        bool Failed = false;
         bool Requested;
 
         // connection for this query

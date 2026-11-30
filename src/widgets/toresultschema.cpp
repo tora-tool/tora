@@ -117,13 +117,13 @@ void toResultSchema::query(const QString &sql, toQueryParams const& param)
 
 void toResultSchema::updateLastSchema(const QString &schema)
 {
-    if (schema.isEmpty())
-        return;
-    // an entry a tool added to the list ("All", "Any") is that tool's, not a schema
-    if (Additional.contains(schema))
-        return;
-    if (SelectedFound)
-        connection().setDefaultSchema(schema);
+    // What the user chooses here is this tool's schema, and no other's. It
+    // became the connection's, so that every tool opened afterwards started
+    // in it: a schema looked at in the Schema Browser or the Unit Tester was
+    // then the one a new SQL Editor ran its unqualified statements in,
+    // without a word. The connection keeps the schema it was given (the
+    // login's, or the one of the connection dialog).
+    Q_UNUSED(schema);
 }
 
 void toResultSchema::slotUsersFromCache(void)

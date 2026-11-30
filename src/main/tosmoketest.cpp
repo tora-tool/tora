@@ -568,7 +568,7 @@ void toSmokeTest::run()
         // stayed where it was. It goes to the worksheet that holds the work.
         toToolWidget *other = nullptr;
         for (toTool *tool : ToolsRegistrySing::Instance())
-            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).contains("SQL Editor"))
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "SQL Editor")
                 other = tool->createWindow();
         wait(1000);
         QAction *rollback = nullptr;
@@ -722,6 +722,81 @@ void toSmokeTest::run()
                    .arg(big, bigLength).arg(alone.size()).arg(aloneLength.value(0)).arg(firstOfTwo.size()).arg(firstLength.value(0))
                    .arg(afterShort.size()).arg(afterLength.value(1)));
         }
+    }
+
+    // A statement that fails in the SQL Editor: its error shows in the
+    // editor's Logging tab and the status bar, as a console would, not in
+    // a window of warnings (it came twice)
+    if (alive && sheet)
+    {
+        m_doing = "SQL Editor: a statement that fails";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        sheet->editor()->setText("select * from tora_smoke_no_such_table");
+        sheet->editor()->setCursorPosition(0, 5);
+        sheet->editor()->setFocus();
+        wait(500);
+        trigger(sheet, "Execute current statement");
+        wait(3000);
+        bool window = false;
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    window = true;
+                    m_seen = message->Message->text().simplified().left(300);
+                    message->Message->clear();
+                    message->hide();
+                }
+        QString front;
+        for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+            if (tabs->isVisible())
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (tabs->tabText(i).remove('&') == "Logging" && tabs->currentIndex() == i)
+                        front = "Logging";
+        step("SQL Editor: a failed statement shows in its Logging tab, not in a window", !window && front == "Logging",
+             window ? QString("a window of warnings opened: ") + m_seen : front.isEmpty() ? QString("the Logging tab is not in front") : QString());
+        sheet->editor()->setModified(false);
+    }
+
+    // A schema chosen in one tool is that tool's: a SQL Editor opened after
+    // it runs in the user's own (it ran in the other, without a word)
+    if (alive && browser)
+    {
+        m_doing = "schema drop-down of one tool, then a new SQL Editor";
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        QString other;
+        for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 1))
+            if (control.kind == "drop-down" && control.options.contains(m_connection->user().toUpper()))
+                for (const QString &option : control.options)
+                    if (other.isEmpty() && option != m_connection->user().toUpper() && option == "SYSTEM")
+                    {
+                        other = option;
+                        toAssistantGui::setControl(browser, control.id, option);
+                    }
+        wait(1500);
+        toWorksheet *fresh = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "SQL Editor")
+                fresh = qobject_cast<toWorksheet*>(tool->createWindow());
+        // its schema list is read from the database first
+        for (int waited = 0; fresh && fresh->schema().isEmpty() && waited < 10000; waited += 250)
+            wait(250);
+        // what a new tool starts in: the connection's schema, which the choice
+        // in the browser must not have moved; and the new editor's own
+        const QString start = m_connection->defaultSchema().toUpper();
+        const QString in = fresh ? fresh->schema().toUpper() : QString();
+        const QString own = m_connection->user().toUpper();
+        step("A schema chosen in the Schema Browser stays there: a new SQL Editor starts in the user's own",
+             !other.isEmpty() && fresh && (start.isEmpty() || start == own) && (in.isEmpty() || in == own),
+             other.isEmpty() ? QString("SYSTEM was not in the browser's schema list")
+             : QString("connection's schema %1, the new SQL Editor's %2").arg(start, in.isEmpty() ? QString("(its list not read yet)") : in));
+        if (fresh)
+            toWorkSpaceSingle::Instance().closeToolWidget(fresh);
+        // the browser back on the user's own, for the steps after
+        for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 1))
+            if (control.kind == "drop-down" && control.options.contains(m_connection->user().toUpper()))
+                toAssistantGui::setControl(browser, control.id, m_connection->user().toUpper());
+        wait(1500);
     }
 
     // The pictures of the help manual, while the tools are open

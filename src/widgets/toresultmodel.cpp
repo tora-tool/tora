@@ -163,7 +163,7 @@ void toResultModel::queryError(toEventQuery*, const toConnection::exception &err
     {
         emit firstResult(err, true);
         First = !First;
-        Utils::toStatusMessage(err);
+        Utils::toStatusMessage(err, false, ReportErrors);
         cleanup();
     }
 }
@@ -273,7 +273,7 @@ void toResultModel::slotReadData()
             First = !First;
             emit firstResult(str, true);
         }
-        Utils::toStatusMessage(str);
+        Utils::toStatusMessage(str, false, ReportErrors);
         cleanup();
         return;
     }
@@ -284,7 +284,7 @@ void toResultModel::slotReadData()
             First = !First;
             emit firstResult(str, true);
         }
-        Utils::toStatusMessage(str);
+        Utils::toStatusMessage(str, false, ReportErrors);
         cleanup();
         return;
     }

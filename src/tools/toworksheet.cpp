@@ -503,6 +503,9 @@ void toWorksheet::setup(bool autoLoad)
     ResultTab = new toTabWidget(EditSplitter);
 
     Current = Result = new toResultTableView(false, true, ResultTab, "ResultTab");
+    // a failed statement is shown here, in the Logging tab and the status
+    // bar, as a console would: not in a window of warnings (it came twice)
+    Result->setErrorsToOwner(true);
     ResultTab->addTab(Result, tr("&Result"));
     connect(Result, &toResultTableView::done, this, &toWorksheet::slotQueryDone);
     connect(Result,
@@ -1532,6 +1535,17 @@ void toWorksheet::slotFirstResult(const QString &sql,
     if (error && LockedConnection && (*LockedConnection)->isBroken())
         unlockConnection();
 
+    if (error)
+    {
+        // the error, where the statements and their results are listed
+        if (ResultTab && Logging)
+        {
+            slotUnhideResults();
+            ResultTab->setCurrentWidget(Logging);
+        }
+        Utils::toStatusMessage(QString(result).trimmed().section('\n', 0, 0), false, false);
+    }
+
     if (!error)
     {
         if (ResultTab)
@@ -1559,7 +1573,7 @@ void toWorksheet::slotFirstResult(const QString &sql,
         Utils::toStatusMessage(str, false, false);
     }
 
-    addLog(result);
+    addLog(result, sql);
 
     saveDefaults();
 }
@@ -2425,8 +2439,10 @@ bool toWorksheet::checkUnlockConnection()
     return false;
 }
 
-void toWorksheet::addLog(const QString &result)
+void toWorksheet::addLog(const QString &result, const QString &statement)
 {
+    // the statement that ran: a script's are not the last one run alone
+    const QString sql = statement.isEmpty() ? m_lastQuery.sql : statement;
     using namespace ToConfiguration;
     QString dur = duration(Time.elapsed());
     QString now = QLocale::system().toString(QDateTime::currentDateTime(), QLocale::ShortFormat);
@@ -2445,7 +2461,7 @@ void toWorksheet::addLog(const QString &result)
         item = new toResultViewMLine(Logging, LastLogItem);
 
     LastLogItem = item;
-    item->setText(0, m_lastQuery.sql);
+    item->setText(0, sql);
     item->setText(1, result);
     item->setText(2, now);
     item->setText(3, dur);
@@ -2453,7 +2469,7 @@ void toWorksheet::addLog(const QString &result)
         item->setText(4, QString::number(LastID));
 
     toResultViewItem *citem= dynamic_cast<toResultViewItem *>(Logging->currentItem());
-    if (!citem || citem->allText(0) != m_lastQuery.sql)
+    if (!citem || citem->allText(0) != sql)
     {
         bool oldState = Logging->blockSignals(true);
         Logging->setSelected(item, true);

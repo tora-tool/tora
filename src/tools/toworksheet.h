@@ -268,7 +268,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         // Imitate something like "create or replace" syntax for MySQL
         void mySQLBeforeCreate(QString &chk);
 
-        void addLog(const QString &result);
+        void addLog(const QString &result, const QString &statement = QString());
 
         void queryStarted(const toSyntaxAnalyzer::statement &stat);
         void lockConnection();

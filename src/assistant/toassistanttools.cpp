@@ -1604,13 +1604,17 @@ QList<toAssistantTool> makeTools()
             done(error(QString("not run: the block has %1 in it. Committing and rolling back are the user's to do, with the Commit and "
                                "Rollback buttons of TOra; take it out.").arg(toAssistantTools::transactionInBlock(sql))));
         else
-            context.runWithConsent(sql, kind, text(input, "reason"), [done, kind](const toAssistantContext::Outcome &outcome)
+        {
+            static const QRegularExpression noCommit("^\\s*(ALTER\\s+SESSION|SET\\s+ROLE)\\b", QRegularExpression::CaseInsensitiveOption);
+            const bool commits = kind == toAssistantTools::Definition && !noCommit.match(sql).hasMatch();
+            context.runWithConsent(sql, kind, text(input, "reason"), [done, kind, commits](const toAssistantContext::Outcome &outcome)
         {
             if (outcome.declined)
                 done(QJsonObject { { "ran", false }, { "declined_by_user", true },
                                    { "note", "The user chose not to run it. Do not ask again unless they bring it up." } });
             else if (!outcome.ran)
                 done(error(outcome.message.isEmpty() ? QString("the statement failed") : outcome.message));
+            // ALTER SESSION and SET ROLE are no DDL to Oracle: they commit nothing
             else if (outcome.transactionEnded && kind != toAssistantTools::Definition)
                 // what the statement did, not what was meant: dynamic SQL is not seen before
                 done(QJsonObject { { "ran", true }, { "database_said", outcome.message },
@@ -1619,11 +1623,12 @@ QList<toAssistantTool> makeTools()
                                                 "something it called or ran as dynamic SQL. Tell the user exactly this." } });
             else
                 done(QJsonObject { { "ran", true }, { "database_said", outcome.message },
-                                   { "committed", kind == toAssistantTools::Definition },
-                                   { "note", kind == toAssistantTools::Definition
+                                   { "committed", commits },
+                                   { "note", commits
                                      ? "DDL: Oracle committed it, together with anything uncommitted in the user's session."
                                      : "Not committed. Tell the user it is theirs to commit or roll back." } });
         });
+        }
     });
 
     add("open_tab",

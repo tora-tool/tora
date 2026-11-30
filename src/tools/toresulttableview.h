@@ -66,6 +66,15 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
     typedef QTableView super;
 
     public:
+        /** Errors of its queries go to the owner (firstResult), which shows
+         *  them, and to the status bar; not to TOra's window of warnings */
+        void setErrorsToOwner(bool owner)
+        {
+            ErrorsToOwner = owner;
+        }
+    protected:
+        bool ErrorsToOwner = false;
+    public:
 
         typedef toTableViewIterator iterator;
 

@@ -534,6 +534,8 @@ int main(int argc, char **argv)
               && !result.value("committed").toBool() && result.value("note").toString().contains("Not committed"), "a change goes to the user, and is said to be uncommitted");
         result = call("execute_statement", { { "sql", "drop table emp" }, { "reason", "clean up" } }, fake);
         check(result.value("committed").toBool(), "DDL is said to be committed");
+        result = call("execute_statement", { { "sql", "alter session set current_schema = SCOTT" }, { "reason", "x" } }, fake);
+        check(result.value("ran").toBool() && !result.value("committed").toBool(), "ALTER SESSION is not said to commit: it does not");
         fake.consent = toAssistantContext::Outcome();
         fake.consent.declined = true;
         result = call("execute_statement", { { "sql", "delete from emp" }, { "reason", "x" } }, fake);

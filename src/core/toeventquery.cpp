@@ -254,7 +254,9 @@ void toEventQuery::stop(void)
         emit stopRequested();
         bool succeeded = CancelCondition->WaitCondition.wait(&CancelCondition->Mutex, 1000); // possible wait for 1 sec
         CancelCondition->Mutex.unlock();
-        if (!succeeded)
+        // a statement that failed is over: cancelling it threw its error once
+        // more, into TOra's window of warnings, after a second's wait
+        if (!succeeded && !Failed)
         {
             TLOG(7, toDecorator, __HERE__) << "toEventQuery stop bg did not respond" << std::endl;
             if (Connection->ParentConnection.getTraits().hasAsyncBreak())
@@ -309,6 +311,9 @@ void toEventQuery::slotDesc(toQColumnDescriptionList &desc, int columns)
 void toEventQuery::slotError(const toConnection::exception &msg)
 {
     TLOG(7, toDecorator, __HERE__) << "toEventQuery slot error" << std::endl;
+    // the statement is over: stop() (which the receivers call, as a rule)
+    // has nothing to cancel
+    Failed = true;
     emit error(this, msg);
 }
 

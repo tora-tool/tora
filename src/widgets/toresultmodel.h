@@ -57,6 +57,15 @@ class toResultModel : public QAbstractTableModel
         Q_OBJECT;
 
     public:
+        /** False: an error goes to the status bar and to the owner (firstResult),
+         *  which shows it; not to TOra's window of warnings as well */
+        void setReportErrors(bool report)
+        {
+            ReportErrors = report;
+        }
+    protected:
+        bool ReportErrors = true;
+    public:
         struct HeaderDesc
         {
             QString           name;        /* column name */
