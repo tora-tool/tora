@@ -1,67 +1,66 @@
-<html lang="en">
-<head>
-<title>newconnection - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="workspace.html#workspace" title="workspace">
-<link rel="prev" href="window.html#window" title="window">
-<link rel="next" href="whatprivileges.html#whatprivileges" title="whatprivileges">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Connecting to a database - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="newconnection"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="whatprivileges.html#whatprivileges">whatprivileges</a>,
-Previous:&nbsp;<a rel="previous" accesskey="p" href="window.html#window">window</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="workspace.html#workspace">workspace</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="gettingstarted.html">Getting started</a> &nbsp;|&nbsp; Next: <a href="whatprivileges.html">What privileges TOra needs</a></p>
+<h1>Connecting to a database</h1>
+<p>The <b>New connection</b> dialog opens by itself when TOra starts without a connection. Open it at any time with <b>File &gt; New Connection</b> (<b>Ctrl+G</b>) or the <b>New Connection</b> button on the toolbar. You can have several connections open at once; each tool works with the connection it was opened for.</p>
+<h2><a name="dialog"></a>The dialog</h2>
+<p>On the left is the list of <b>Previous connections</b>; on the right, the details of the connection to open.</p>
+<p class="figure"><img src="images/new-connection.png" alt="The New connection dialog, filled in to connect as HR"></p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Field</th><th align="left">What to enter</th></tr>
+<tr><td><b>Connection provider</b></td><td>The kind of database and how to reach it; see <a href="#providers">Providers</a>.</td></tr>
+<tr><td><b>Username</b>, <b>Password</b></td><td>Your database login.</td></tr>
+<tr><td><b>Host</b>, <b>Port</b></td><td>The database server and its listener port, usually 1521 for Oracle.</td></tr>
+<tr><td><b>Schema</b></td><td>Oracle only, optional: a schema to switch to after logging in, so that names without a schema refer to it.</td></tr>
+<tr><td><b>Database</b></td><td>For <b>Oracle (Instant Client)</b> the service name; for <b>Oracle (TNS)</b> an alias from <code>tnsnames.ora</code>.</td></tr>
+<tr><td><b>Options</b></td><td>Settings of the provider; see <a href="#options">Options</a>.</td></tr>
+<tr><td><b>Color Session Identifier</b></td><td>A color that marks the connection, e.g. red for production; see <a href="#colors">Colors</a>.</td></tr>
+</table>
+<p><b>Test</b> opens a connection only to try the details, and says whether it worked or shows the database&#x27;s error. <b>OK</b> saves the connection to the list and opens it; <b>Enter</b> does the same.</p>
+<h2><a name="providers"></a>Providers</h2>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Provider</th><th align="left">Use it to</th></tr>
+<tr><td><b>Oracle (Instant Client)</b></td><td>Connect by host, port and service name, without <code>tnsnames.ora</code>. TOra connects to <code>//host:port/service</code>.</td></tr>
+<tr><td><b>Oracle (TNS)</b></td><td>Connect by an alias of <code>tnsnames.ora</code>. Host and Port are hidden; <b>Database</b> lists the aliases.</td></tr>
+<tr><td><b>PgSQL (QSql)</b>, <b>MySQL (QSql)</b></td><td>Connect to PostgreSQL or MySQL through Qt&#x27;s drivers.</td></tr>
+<tr><td><b>ODBC (QSql)</b></td><td>Connect through an ODBC data source, named in <b>Database</b>.</td></tr>
+</table>
+<p>A provider is listed only if TOra could load what it needs: the Oracle ones only when an Oracle client was found (see <a href="#client">The Oracle client</a>), the others only when Qt&#x27;s driver for them is installed. When you change the provider, the login and server fields are cleared.</p>
+<h2><a name="options"></a>Options</h2>
+<p>For Oracle:</p>
+<ul><li><b>SYS_DBA</b>, <b>SYS_OPER</b>, <b>SYS_ASM</b> log in with that administrative privilege, as <code>AS SYSDBA</code> and so on do in SQL*Plus.</li><li><b>SQL*Net</b> is on by default and should stay on.</li></ul>
+<p>For MySQL: <b>SSL</b>, <b>Compress</b>, <b>Ignore Space</b> and <b>No Schema</b>, the connection flags of the MySQL client.</p>
+<h2><a name="saved"></a>Saved connections</h2>
+<p>Every connection you open is added to the top of <b>Previous connections</b>; <b>Save</b> adds the current details without connecting. An entry with the same provider, user, host, port, database and schema is replaced rather than added twice.</p>
+<ul><li>Click an entry to fill in the fields; double-click it to connect.</li><li>Type in <b>Search</b> to find entries; it matches any column. The Down arrow key moves from Search into the list.</li><li>Click a column header to sort.</li><li>Right-click an entry and choose <b>Delete</b> to remove it.</li></ul>
+<p>Passwords are saved only when <b>Remember passwords</b> is checked (the same setting as <b>Save passwords</b> in Preferences, off at first).</p>
+<table class="note" cellpadding="6" border="1" cellspacing="0" width="100%"><tr><td><b>Saved passwords are not encrypted.</b> TOra stores them only scrambled, in its settings file (<code>~/.config/TOra/TOra3.conf</code> on Linux). Anyone who can read that file can recover them. Don&#x27;t save passwords of databases that matter.</td></tr></table>
+<p><b>Import Connections</b> reads connections saved by TOra 1.3, Oracle SQL Developer 1.5 (without passwords) or SquirrelSQL 2.6. Connections already in the list are skipped.</p>
+<h2><a name="colors"></a>Colors</h2>
+<p><b>Color Session Identifier</b> marks a connection with a color, shown in the list of saved connections, in the connection selector on the toolbar and in the icons on the tabs of the tools that use the connection. The colors are those set under <b>Preferences &gt; Global Settings</b>, <b>Use Colors in Connections</b>; at first they are Production (red), Development (green) and Testing (blue).</p>
+<h2><a name="client"></a>The Oracle client</h2>
+<p>TOra loads one Oracle client when it starts. It takes the first it finds, looking in this order:</p>
+<ol><li>A client that came with TOra, in its own folder.</li><li>The folder set under <b>Preferences &gt; Global Settings</b>, <b>ORACLE_HOME</b>.</li><li>The folder in the <code>ORACLE_HOME</code> environment variable.</li><li>The folders in <code>LD_LIBRARY_PATH</code> (on Windows, <code>PATH</code>).</li><li>The usual places: on Linux <code>~/oracle/instantclient*</code>, <code>/opt/oracle/instantclient*</code>, <code>/opt/instantclient*</code> and <code>/usr/lib/oracle/*/client64/lib</code> (where Oracle&#x27;s packages install it); on Windows <code>C:\instantclient*</code> and <code>C:\oracle\instantclient*</code> (also on drives D and E) and the clients registered by Oracle&#x27;s installer; on macOS <code>~/oracle/instantclient*</code>, <code>~/Downloads/instantclient*</code> and <code>/opt/oracle/instantclient*</code>.</li></ol>
+<p>If TOra finds no client, the Oracle providers are missing from the list. Set <b>ORACLE_HOME</b> in Preferences to the client&#x27;s folder and start TOra again.</p>
+<h2><a name="tnsnames"></a>tnsnames.ora</h2>
+<p>The line at the bottom of the dialog says which <code>tnsnames.ora</code> TOra uses and how it found it, or where it looked when it found none. TOra looks for the folder of <code>tnsnames.ora</code> in this order:</p>
+<ol><li>The folder set under <b>Preferences &gt; Global Settings</b>, <b>TNS_ADMIN</b>.</li><li>The <code>TNS_ADMIN</code> environment variable.</li><li><code>network/admin</code> of the Oracle client in use.</li><li><code>network/admin</code> of Instant Clients in <code>~/oracle</code>, your home folder, <code>/opt/oracle</code> and <code>/opt</code>, the newest first.</li><li><code>~/oracle/network/admin</code>, then <code>~/.oracle</code>.</li></ol>
+<p>TOra then tells the Oracle client to use that folder. With no <code>tnsnames.ora</code> at all, use <b>Oracle (Instant Client)</b> and connect by host, port and service name.</p>
+<h2><a name="after"></a>After connecting</h2>
+<p>TOra opens a <b>SQL Editor</b> for the new connection, and the first time offers to build a <a href="gettingstarted.html#localindex">local index</a> of the schema. The connection selector on the toolbar now shows it: new tools open for the connection chosen there.</p>
+<p>Opening a connection that is already open, with the same user and database, is refused with the message &quot;Duplicit connection&quot;.</p>
 <hr>
-</div>
-
-<h3 class="section">3.2 Connecting to a database</h3>
-
-<p><a name="index-Connecting-to-a-database-5"></a>
-You can connect to a database by selecting the <strong>File|New Connection</strong> menu entry or the toolbar button. For more information about the menu and toolbar see <a href="window.html#window">Elements of the main window</a>.
-
-   <p>After selecting the menu you will be presented with the following dialog.
-
-   <div class="block-image"><img src="images/newconnection.png" alt="images/newconnection.png"></div>
-
-   <p>The filling out of this dialog is pretty straight forward but the options can vary depending on the selected connection provider.
-
-     <dl>
-<dt><strong>Previous</strong><dd>      This list contains the previous connection made, selecting an entry from this list will set all the values to the right to the correct. Doubleclicking will connect straight away (only makes sense if you save passwords). 
-<br><dt><strong>Connections</strong><dd>      Values to connect to this database again. 
-<br><dt><strong>Connection provider</strong><dd>      The type of connection to create. TOra currently supports Teradata, PostgrSQL, Oracle and MySQL. 
-<br><dt><strong>Username</strong><dd>      The username with which to connect to the database
-<br><dt><strong>Password</strong><dd>      The password to use for the connection. You can also configure TOra to remember your last used password (see <a href="preferences.html#preferences">Options</a>)
-<br><dt><strong>Use SQL*Net</strong><dd>      This is perhaps the most difficult setting. This indicates whether to connect locally to the database or use SQL*Net. If you check this box the connection is made through the Oracle listener, otherwise a local connection usually using shared memory or named pipes is made. This is only available for Oracle connections. 
-<br><dt><strong>Hostname</strong><dd>      The host on which the database resides. 
-<br><dt><strong>Database</strong><dd>      What database to connect to. For Oracle, the listbox is filled with the values available in your tnsnames.ora file. 
-<br><dt><strong>Connection Mode</strong><dd>      The type of connection to make. For Oracle, usually <strong>normal</strong> always suffices here. But sometimes during database administration <strong>SYS_DBA</strong> or <strong>SYS_OPER</strong> is needed. If you don't know what these mean you probably shouldn't be using them. 
-<br><dt><strong>Color Session Identifier</strong><dd>      You can flag connections with an identfier. The pre-configured identifiers are <strong>None</strong> with no color, <strong>Testing</strong> in blue, <strong>Development</strong> in green and <strong>Production</strong> in red, but you can change the associated colors and even add some more (see <a href="preferences.html#preferences">Options</a>). 
-<br><dt><strong>Test button</strong><dd>      This button lets you test the configured connection without actually saving it. 
-<br><dt><strong>Save button</strong><dd>      Using this button you can save the connection. Useful if you want to change something like passwords or color identifiers when you normally don't want to connect. 
-<br><dt><strong>Import Connections</strong><dd>      You can import connections from TOra 1.3.x, Oracle SQL Developer 1.5 and SqirrelSQL 2.6.x. The import dialog is pretty straight forward, just select the type you wish to import and press <strong>Run</strong>. 
-</dl>
-
-   <p>Upon establishing a successful connection all the settings of the dialog will be saved and remembered when the next connection is made.
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="gettingstarted.html">Getting started</a> &nbsp;|&nbsp; Next: <a href="whatprivileges.html">What privileges TOra needs</a></p>
+</body></html>

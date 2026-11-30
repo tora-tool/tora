@@ -1,0 +1,29 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Backup Manager - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
+<body>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="rollback.html">Rollback Segments</a> &nbsp;|&nbsp; Next: <a href="script.html">Schema extraction, compare and search</a></p>
+<h1>Backup Manager</h1>
+<p><b>Database &gt; Administer &gt; Backup Manager</b> shows the state of the database&#x27;s backups and logs. It only reads; it does not take backups. It works with Oracle only and needs DBA rights.</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Tab</th><th align="left">Shows</th></tr>
+<tr><td><b>Redo Switches</b></td><td>Log switches per day and hour: how busy the database&#x27;s redo is.</td></tr>
+<tr><td><b>Archived Logs</b></td><td>The archived redo logs.</td></tr>
+<tr><td><b>Last Backup</b></td><td>The latest backup of each data file, and whether the database looks backed up hot or cold.</td></tr>
+<tr><td><b>Backup Progress</b></td><td>Backups running now, and how far they are.</td></tr>
+<tr><td><b>Corrupted Blocks</b></td><td>Corrupt blocks found by backups; the tab&#x27;s title says how many.</td></tr>
+</table>
+<p><b>Update</b> (F5) reads them again.</p>
+<hr>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="rollback.html">Rollback Segments</a> &nbsp;|&nbsp; Next: <a href="script.html">Schema extraction, compare and search</a></p>
+</body></html>

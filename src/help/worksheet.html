@@ -1,181 +1,94 @@
-<html lang="en">
-<head>
-<title>worksheet - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="tools.html#tools" title="tools">
-<link rel="next" href="browser.html#browser" title="browser">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>SQL Editor - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="worksheet"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="browser.html#browser">browser</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="tools.html#tools">tools</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="tools.html">Available tools</a> &nbsp;|&nbsp; Next: <a href="explainplan.html">Explain plan</a></p>
+<h1>SQL Editor</h1>
+<p>The SQL Editor is where you write and run SQL. It opens by itself when you connect; open more with <b>Database &gt; SQL Editor</b> or the <b>SQL Editor</b> button on the toolbar. Each SQL Editor has its own text and works with the connection it was opened for.</p>
+<p>The editor fills the top of the tool. Below it, the result area opens with the first result.</p>
+<p class="figure"><img src="images/sql-editor.png" alt="The SQL Editor with a query and its rows"></p>
+<h2><a name="running"></a>Running statements</h2>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">To</th><th align="left">Keys (as in Toad)</th><th align="left">Keys (TOra)</th></tr>
+<tr><td>Run the statement under the cursor, or the selection</td><td><b>F9</b> or <b>Ctrl+Enter</b></td><td><b>Ctrl+Enter</b></td></tr>
+<tr><td>Run the whole text as a script</td><td><b>F5</b> or <b>F8</b></td><td><b>F8</b></td></tr>
+<tr><td>Show the execution plan</td><td><b>Ctrl+E</b> or <b>F6</b></td><td><b>F6</b></td></tr>
+<tr><td>Describe the object under the cursor</td><td><b>F4</b></td><td><b>F4</b></td></tr>
+<tr><td>Show the SQL ID of the statement</td><td><b>Shift+F4</b></td><td><b>Shift+F4</b></td></tr>
+<tr><td>Run the statement under the cursor, then move to the next (step)</td><td><b>Shift+F9</b></td><td><b>F9</b></td></tr>
+<tr><td>Run the last statement again</td><td><b>Shift+F5</b></td><td><b>F5</b></td></tr>
+</table>
+<p>The keys of Toad are the default; choose the others with <b>Keys</b> in the <a href="#preferences">SQL Editor&#x27;s preferences</a>. They apply to SQL Editors opened after the change. The same actions are on the toolbar, in the <b>Editor</b> menu and in the editor&#x27;s right-click menu. <b>Stop execution</b> stops a running statement.</p>
+<h3><a name="statement"></a>Which text is a statement</h3>
+<p>Running a statement runs the selection if there is one; otherwise the statement the cursor is in. In the editor, statements are separated by <b>blank lines</b>; a query or DML statement also ends at a line ending in a semicolon. A trailing <code>;</code> or <code>/</code> is removed before the statement is sent.</p>
+<p>A selection is taken in whole lines: selecting part of a line runs all of that line.</p>
+<h3><a name="linenumbers"></a>Line numbers of each statement</h3>
+<p>A second margin numbers the lines of each statement from 1, in alternating colors. Those are the line numbers Oracle gives in its error messages, so &quot;line 3&quot; of an error is the line marked 3. Turn it off with <b>Number the lines of each statement in the SQL Editor</b> under <b>Preferences &gt; Editor Settings</b>, Syntax tab.</p>
+<h2><a name="script"></a>Run Script</h2>
+<p><b>Execute all statements</b> (F5 in Toad keys) runs the whole text as a script, from the top, one statement after the other in the SQL Editor&#x27;s own session. Session settings (<code>ALTER SESSION</code>), package state and temporary tables carry from one statement to the next, and changes wait for <b>Commit</b> or <b>Rollback</b> as they do when you run statements one by one. The text is split as SQL*Plus splits it:</p>
+<ul><li>A semicolon ends a SQL statement. Blank lines do not.</li><li>A PL/SQL block (<code>BEGIN</code>, <code>DECLARE</code>, <code>CREATE PROCEDURE</code>, <code>PACKAGE</code>, <code>FUNCTION</code>, <code>TRIGGER</code>, <code>TYPE</code>) ends at a line holding only <code>/</code>.</li><li>Comments and quoted text, also <code>q&#x27;[...]&#x27;</code>, are respected.</li><li><code>EXEC procedure</code> runs as <code>BEGIN procedure; END;</code>.</li></ul>
+<p>SQL*Plus commands such as <code>SET</code>, <code>PROMPT</code>, <code>SPOOL</code>, <code>DEFINE</code>, <code>COLUMN</code>, <code>WHENEVER</code>, <code>@file</code> and <code>CONNECT</code> are recognized and skipped, with the message &quot;Ignoring SQL*Plus command&quot; in the log.</p>
+<p>Each statement of a script shows only a line in the <b>Logging</b> tab (&quot;N rows processed&quot; or &quot;Query executed&quot;), not a grid. A progress window lets you cancel; on an error TOra asks whether to stop. A script does not start while a query of the same SQL Editor is still fetching rows; the status bar says so.</p>
+<h2><a name="results"></a>The result area</h2>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Tab</th><th align="left">Shows</th></tr>
+<tr><td><b>Result</b></td><td>The rows of the last query, in a grid. See <a href="lists.html">Using lists</a>.</td></tr>
+<tr><td><b>Columns</b></td><td>The columns of an object you described, when descriptions don&#x27;t open in their own window.</td></tr>
+<tr><td><b>Execution plan</b></td><td>The plan of the last statement; see <a href="explainplan.html">Explain plan</a>.</td></tr>
+<tr><td><b>Information</b></td><td>Oracle&#x27;s figures for the last statement (from <code>V$SQLAREA</code>) and its long operations.</td></tr>
+<tr><td><b>Statistics</b></td><td>Session statistics of each run, while <b>Gather session statistic of execution</b> is on.</td></tr>
+<tr><td><b>Logging</b></td><td>Every statement run: its SQL, result, time and duration.</td></tr>
+<tr><td><b>Output</b></td><td><code>DBMS_OUTPUT</code> of PL/SQL; see <a href="output.html">SQL Output</a>.</td></tr>
+</table>
+<p>TOra fetches the first 50 rows of a query (<b>Initial rows to fetch in query</b> under Preferences, Database Settings) and more as you scroll down. <b>Read All Items</b> in the Edit menu, or <b>Read All</b> in the grid&#x27;s menu, fetches the rest. While a query runs, the toolbar shows the time it takes; the status bar and the Logging tab show its duration afterwards.</p>
+<h3><a name="log"></a>The log</h3>
+<p>The <b>Logging</b> tab is the history of what you ran. Click an entry to select that statement in the editor, or to insert it if it is no longer there. <b>Previous log entry</b> and <b>Next log entry</b> step through it; <b>Clear execution log</b> empties it.</p>
+<h2><a name="errors"></a>Errors</h2>
+<p>An error shows in the status bar (or a message window, depending on Preferences) and in the Logging tab. TOra moves the cursor to the place of the error in the statement, unless you turned off <b>Move cursor to error</b>.</p>
+<p><b>Ask the assistant about the last error</b> in the Editor menu puts the statement and the error into the <a href="window.html#assistant">AI Assistant</a>&#x27;s chat, ready to send.</p>
+<h2><a name="describe"></a>Describing objects</h2>
+<p><b>F4</b> describes the table, view or other object under the cursor: its columns and their types, in a window of its own (or in the Columns tab, if you turn off <b>Display column descriptions in own toplevel window</b>). A statement starting with <code>DESC</code> or <code>DESCRIBE</code> does the same.</p>
+<h2><a name="completion"></a>Completion</h2>
+<ul><li><b>Ctrl+Space</b> completes the name you are typing: tables, views, columns (also of a table alias), and, failing those, words of the text.</li><li>Typing <code>.</code> after a table or alias lists its columns after a moment.</li><li>Typing <code>(</code> after a procedure or function shows its parameters.</li><li>In a join, completion offers the join condition, from the foreign keys.</li></ul>
+<p>Completion uses what TOra knows of the schema, and the <a href="gettingstarted.html#localindex">local index</a> when there is one. Turn it off with <b>Code completion</b> under Preferences, Editor Settings.</p>
+<h2><a name="transactions"></a>Transactions</h2>
+<p>Changes you make with INSERT, UPDATE or DELETE, one by one or in a script, are not committed until you press <b>Commit</b> (or roll them back with <b>Rollback</b>). The buttons are lit while the SQL Editor&#x27;s session has changes, and the status bar shows <b>Uncommitted changes</b>. Closing a SQL Editor with changes asks whether to commit or roll them back.</p>
+<p>To commit after every statement instead, turn on <b>Autocommit changes</b> under Preferences, Database Settings.</p>
+<p><b>Lock connection to this worksheet</b> keeps the SQL Editor on one database session even without pending changes, so session settings (such as <code>ALTER SESSION</code>) and package state last from one statement to the next.</p>
+<h2><a name="saved"></a>Saved statements</h2>
+<p><b>Save last SQL</b> keeps the last statement you ran. <b>Insert current saved SQL</b> puts a kept statement into the editor and <b>Run current saved SQL</b> runs one; both list the kept statements by their first words. To remove one, choose it in the list with <b>Delete</b>.</p>
+<h2><a name="formatting"></a>Formatting</h2>
+<p><b>Indent</b> in the editor&#x27;s right-click menu (<b>Ctrl+Alt+\\</b>) lays out the statement under the cursor anew: line width, indentation, style and the case of keywords and names as set under Preferences, Editor Settings, Layout tab.</p>
+<h2><a name="preferences"></a>Preferences</h2>
+<p>Under <b>Preferences &gt; SQL Editor</b>:</p>
+<p class="figure"><img src="images/preferences-sql_editor.png" alt="Preferences, SQL Editor"></p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Setting</th><th align="left">At first</th><th align="left">Does</th></tr>
+<tr><td><b>Keys</b></td><td>As in Toad</td><td>The key scheme; see <a href="#running">Running statements</a>.</td></tr>
+<tr><td><b>Auto save</b></td><td>off</td><td>Saves the editor&#x27;s file automatically.</td></tr>
+<tr><td><b>Ask about saving changes</b></td><td>on</td><td>Asks before closing an editor with unsaved text.</td></tr>
+<tr><td><b>Add log entries at end</b></td><td>on</td><td>New log entries go at the end, not the top.</td></tr>
+<tr><td><b>Multiple lines in log</b></td><td>on</td><td>Shows statements in the log on several lines.</td></tr>
+<tr><td><b>Enable statistics</b></td><td>off</td><td>Gathers session statistics for each run.</td></tr>
+<tr><td><b>Display number column</b></td><td>on</td><td>Numbers the rows of the result grid.</td></tr>
+<tr><td><b>Move cursor to error</b></td><td>on</td><td>Moves to the place of an error.</td></tr>
+<tr><td><b>Save previous results</b></td><td>off</td><td>Keeps the result grids of earlier statements.</td></tr>
+<tr><td><b>Execute directly when selecting in log</b></td><td>off</td><td>Runs a statement when you click it in the log.</td></tr>
+<tr><td><b>Display column descriptions in own toplevel window</b></td><td>on</td><td>Where F4 shows a description.</td></tr>
+<tr><td><b>Default file</b></td><td>none</td><td>A file to open in new SQL Editors.</td></tr>
+</table>
+<h2><a name="knownproblems"></a>Known problems in this alpha</h2>
+<ul><li><b>Check syntax of buffer</b> (Ctrl+F9) checks only the statement under the cursor and shows no message.</li></ul>
 <hr>
-</div>
-
-<h3 class="section">4.1 SQL Editor</h3>
-
-<p><a name="index-SQL-Editor-20"></a>
-This tool provides a way to execute arbitrary SQL or PL/SQL code and also investigate how it is executed and it's resource consumption.
-
-   <div class="block-image"><img src="images/worksheet.png" alt="images/worksheet.png"></div>
-
-   <p>The worksheet is split into two panes. The upper one is the editor where you enter the queries you want to run. 
-In the lower you can investigate the result.
-
-   <p><strong>Tip</strong> You can enter multiple queries/statements by separating them with a semicolon.
-
-<h4 class="subheading">Toolbar &amp; menu</h4>
-
-<p>There is a toolbar and a tool menu available for the worksheet. They both contain the following commands.
-
-     <dl>
-<dt><strong>Execute Current Statement</strong><dd>    This executes the statement you current are within or after. When executed the statement executed will be
-    highlighted in the editor. The keyboard shortcut is <strong>F9</strong> and <strong>CTRL-Return</strong>. (With the keys of TOra chosen in the preferences, see below: <strong>CTRL-Return</strong> only.) 
-<br><dt><strong>Step through statements</strong><dd>    By pressing this button you can execute all statements entered (and separated by semicolon). 
-    The keyboard shortcut is <strong>SHIFT+F9</strong> (keys of TOra: <strong>F9</strong>). 
-<br><dt><strong>Execute All Statements</strong><dd>    Execute all the statements in the editor. You get no result from the execution, the statement is simply executed. 
-    You can investigate the success of the commands in the <strong>Logging</strong> pane of the result. The keyboard
-    shortcut is <strong>F5</strong> or <strong>F8</strong> (keys of TOra: <strong>F8</strong>). 
-<br><dt><strong>Execute Newline Separated</strong><dd>    Execute a statement that is separated by two newlines (one empty line) instead of the normal ';' character. 
-    Could be useful for people who are familiar with some other Oracle tools. The keyboard shortcut is <strong>SHIFT+F9</strong>. 
-    Only available in the menu, not in the toolbar. 
-<br><dt><strong>Reexecute last statement</strong><dd>    This will re-execute the last executed statement. The keyboard shortcut is <strong>SHIFT+F5</strong> (keys of TOra: <strong>F5</strong>). 
-<br><dt><strong>Describe under cursor</strong><dd>    Describe the table currently under the cursor. The keyboard shortcut is <strong>F4</strong>. 
-<br><dt><strong>Explain plan of current statement</strong><dd>    Displays explain plan of current statement. The keyboard shortcut is <strong>CTRL+E</strong> or <strong>F6</strong> (keys of TOra: <strong>F6</strong>). Which keys are used, those of Toad or those of TOra, is chosen under <strong>Keys</strong> in the worksheet preferences; it applies to worksheets opened afterwards. 
-<br><dt><strong>Stop execution</strong><dd>    Abort execution of the currently running query. This will not work in Windows where the query will keep running in the background until the first row of the query is returned and consume server resources before it is aborted. When you execute a new statement the current execution will be aborted. 
-<br><dt><strong>Clear execution log</strong><dd>    Erase the contents of the rows under the <strong>Logging</strong> pane of the result. 
-<br><dt><strong>Gather session statistics of execution</strong><dd>    Enable or disable collecting statistics when running the statements. 
-    This will cause TOra to execute at least two extra queries for every statement executed when enabled. 
-    Next to this button in the toolbar is a combo box in which you can choose the refreshtime for the charts
-    in the statistics pane. 
-<br><dt><strong>Previous Log Entry</strong><dd>    Display the result of the previous entry in the log. If result caching is on in the settings the previous
-    result is displayed, if it isn't the statement is reexecuted to generate the result. Keyboard shortcut is
-    <strong>ALT+Up</strong>. 
-    Only available in toolbar, not in menu. 
-<br><dt><strong>Next Log Entry</strong><dd>    Display the result of the next entry in the log. If result caching is on in the settings the next result
-    is displayed, if it isn't the statement is reexecuted to generate the result. Keyboard shortcut is
-    <strong>ALT+Down</strong>. Only available in toolbar, not in menu. 
-<br><dt><strong>Insert current Saved SQL</strong><dd>    Popup menu containing saved SQL. Insert chosen SQL under cursor position. Keyboard shortcut is <strong>CTRL+SHIFT+S</strong>. 
-<br><dt><strong>Run current Saved SQL</strong><dd>    Execute selected saved SQL. For more information see saved SQL. Keyboard shortcut is <strong>F7</strong>. 
-    This is only available in the toolbar. 
-<br><dt><strong>Save last SQL</strong><dd>    Save the most recently executed SQL to the saved SQL list. When pressed will ask for the name to save
-    the SQL under. If ':' is entered in this name it will separate into submenues on the colon. 
-<br><dt><strong>Current duration</strong><dd>      While a query is currently executing you can see how long the query has been running in the right of the toolbar as a slowly ticking up the seconds. This clock will not stop when the first row is returned but run until all rows are read or the query is aborted. Moving the cursor over this label will also display a tooltip containing the SQL currently executing. 
-<br><dt><strong>Change connection</strong><dd>    Change the connection this tool window should operate on.
-
-   </dl>
-
-<h4 class="subheading">Using the worksheet editor</h4>
-
-<p>TOra uses a ; to separate statements in the same way as SQL*Plus. One difference is that TOra doesn't count whitespaces in any way to separate statements. You could write several statements on the same row and it wouldn't be a problem.
-
-   <p>Another difference to SQL*Plus is that TOra parses the SQL you write to determine if you are within a PL/SQL block. 
-If that is the case the entire block will be executed. This feature can be enabled or disabled in the options.
-
-<pre class="example"><pre class="verbatim">     
-     SELECT * FROM dual; SELECT * FROM all_tables;
-     
-     BEGIN
-        DBMS_OUTPUT.PUT_LINE('Hello');
-     END;
-     
-</pre>
-</pre>
-   <p>In the example above there are three statements that TOra will recognize and execute.
-
-   <p>There are a few words that are treated as comments for compatibility with SQL*Plus scripts. They are <strong>&ndash;</strong>, <strong>REM</strong> and <strong>PROMPT</strong>. Comments will disregard whatever is to the right on the line. Also multi line /* ... */ style comments are recognised and ignored.
-
-   <p>You can also use bind variables in the worksheet by using the normal : character. (see <a href="gettingbindparameters.html#gettingbindparameters">gettingbindparameters</a>for more information how this works). One nice feature is that the first line retrieved from the result set is stored in the parameter cache with a bind name the same as the column name in lowercase. The example in the getting bind parameters could have been used directly after executing the line select * from essprc and get the second row in the table by just using the defaults of the bind dialog if essprc contains a column named prcid.
-
-   <p>You can also describe objects returned as in PL/SQL by using either <strong>DESC</strong> or <strong>DESCRIBE</strong> and an object name.
-
-<h4 class="subheading">Exploring the result</h4>
-
-<p>There are six different panes available with information about the executed statements.
-
-   <p><table summary="">
-<tr align="left"><td valign="top" width="10%"><strong>Result</strong> </td><td valign="top" width="90%">
-    This contains the actual result of the query or describe. For some notes about descriptions see this note. 
-<br></td></tr><tr align="left"><td valign="top" width="10%"><strong>Execution plan</strong> </td><td valign="top" width="90%">
-    The execution plan(see <a href="explainplan.html#explainplan">explainplan</a>) of the current statement. 
-<br></td></tr><tr align="left"><td valign="top" width="10%"><strong>Visualize</strong> </td><td valign="top" width="90%">
-    Can be used to visualize the current content of the result. The first column is assumes to contain labels
-    and the rest contain the data.
-
-<div class="block-image"><img src="images/visualize.png" alt="images/visualize.png"></div>
-
-   <p>The toolbar available contains the following controls.
-
-     <dl>
-<dt><strong>Chart type</strong><dd>    What kind of chart to generate. Available types are Bar Chart, Line Chart and Pie Chart. 
-<br><dt><strong>Display Legend</strong><dd>    Display chart legend on the right of the generated chart. 
-<br><dt><strong>Display Grid</strong><dd>    Display a grid in the generated chart. 
-<br><dt><strong>Display Axis Legend</strong><dd>    Display legends of the axises of the generated chart. 
-<br><dt><strong>Title columns</strong><dd>    TODO
-<br><dt><strong>Update chart</strong><dd>    Generate a chart of the current data in the result tab and the current settings.
-
-   </dl>
-   <p><br></td></tr><tr align="left"><td valign="top" width="10%"><strong>Information</strong> </td><td valign="top" width="90%">
-    The information available about the current statement in the SGA. 
-<br></td></tr><tr align="left"><td valign="top" width="10%"><strong>Statistics</strong> </td><td valign="top" width="90%">
-    The statistics collected when this statement was run. You need to enable statistics for this to be enabled. 
-    To update the statistic view simply change to another tab and change back to statistics. 
-    Charts are updated at the interval specified in the toolbar regardless of if you refresh statistics or not. 
-<br></td></tr><tr align="left"><td valign="top" width="10%"><strong>Logging</strong> </td><td valign="top" width="90%">
-    This pane will display the history of the statements you have executed and their result. 
-    It can be sorted up or down depending on options. You can see the statement, it's result and the time (as
-    recorded by the database) when it was executed. You can also see how many seconds until the first row was
-    received. A new statement isn't added to the log until the first row of the query is returned or the
-    statement has executed, whichever comes first.
-
-   <br></td></tr></table>
-
-<h4 class="subheading">Preferences</h4>
-
-<p>There are quite a few preferences available for the SQL editor.
-
-   <div class="block-image"><img src="images/worksheetsetup.png" alt="images/worksheetsetup.png"></div>
-
-     <dl>
-<dt><strong>Auto save</strong><dd>    If checked the worksheet will always save changes to the editor <strong>without asking</strong> when the window is closed. 
-<br><dt><strong>Ask about saving changes</strong><dd>    Ask about saving changes to the worksheet when it is modified. Selecting the <strong>Auto save</strong> have precedence
-    over this option. 
-<br><dt><strong>Add log entries at end</strong><dd>    If checked new entries in the <strong>Logging</strong> pane will be added to the end of list, otherwise they will be added at the top. 
-<br><dt><strong>Multiple lines in log</strong><dd>    If checked the lines in the log will display all the lines of the SQL executed. If not checked only the first line is displayed, although you can still see all of it in the tooltip or editor if you want to. For more information(see <a href="lists.html#lists">Using lists</a>). 
-<br><dt><strong>Parse PL/SQL blocks</strong><dd>    If this is checked TOra will parse the text to determine PL/SQL blocks in the editor and execute them as one statement. If it isn't checked statements are strictly separated by ;. 
-<br><dt><strong>Enable statistics</strong><dd>    Indicates if statistics should be enabled or disabled as default when a new worksheet is opened. 
-<br><dt><strong>Enable timed statistics</strong><dd>    Set this to make TOra always enable timed statistics for the sessions that it is collecting statistics for. Observe that timed statistics will not be disabled after the worksheet is closed. The change is strictly for the current session though. 
-<br><dt><strong>Display number column</strong><dd>    Indicate whether or not to display the number column as the first column of the result or suppress it. 
-<br><dt><strong>Move cursor to error</strong><dd>    Move the cursor to the location of an error in an execute statement. 
-<br><dt><strong>Save previous result</strong><dd>    Save the results of all previous statements. This can consume a lot of memory, but will increase time to navigate history results. You can still clear this cache by erasing the log. 
-<br><dt><strong>Execute directly when selecting in log</strong><dd>    TODO. 
-<br><dt><strong>Default file</strong><dd>      A filename to open automatically when you start a new worksheet. Choose the <strong>Browse</strong> button to select the file in a file dialog.
-
-   </dl>
-
-<h4 class="subheading">Saved SQL</h4>
-
-<p>This is a feature you can use to quickly access SQL you often use. This is a popupmenu accessible in the toolbar of a worksheet. This popup will display all the SQL under "toWorksheet:" in the SQL dictionary(see <a href="sqledit.html#sqledit">SQL Editor</a>). You can create submenues by adding a ":" character in the SQL name. The name of the SQL dictionary is what is used to generate the menu and not the description. You can still use placebinders in saved SQL. By default this list is empty.
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="tools.html">Available tools</a> &nbsp;|&nbsp; Next: <a href="explainplan.html">Explain plan</a></p>
+</body></html>

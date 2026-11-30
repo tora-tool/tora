@@ -1,0 +1,42 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Getting started - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
+<body>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="index.html">Welcome to TOra</a> &nbsp;|&nbsp; Next: <a href="newconnection.html">Connecting to a database</a></p>
+<h1>Getting started</h1>
+<p>This page takes you from the first start of TOra to the result of your first query. The examples use Oracle&#x27;s HR sample schema; any schema you can log in to will do.</p>
+<h2><a name="needs"></a>What TOra needs</h2>
+<p>To work with an Oracle database, TOra needs an Oracle client on the same computer: Oracle Instant Client (Basic or Basic Light) or a full client installation. A copy of TOra made for testers may come with an Instant Client inside; then there is nothing more to install. <a href="newconnection.html#client">Connecting to a database</a> explains where TOra looks for the client.</p>
+<p>PostgreSQL, MySQL and ODBC connections use the database drivers of Qt instead, if they are installed.</p>
+<h2><a name="first"></a>The first start</h2>
+<p>On the first start of each new version TOra shows a short notice: TOra is free software under the GNU General Public License, with no warranty. <b>Help &gt; About</b> has the authors and the full license.</p>
+<p>While TOra starts, the splash screen shows it looking for Oracle clients and loading them. Then, when no connection is open, the <b>New connection</b> dialog opens by itself.</p>
+<h2><a name="connect"></a>Connecting</h2>
+<p>To connect to an Oracle database by its host, port and service name:</p>
+<ol><li>In <b>Connection provider</b>, choose <b>Oracle (Instant Client)</b>.</li><li>Enter your <b>Username</b> and <b>Password</b>.</li><li>Enter the <b>Host</b> of the database server and its <b>Port</b>, usually 1521.</li><li>In <b>Database</b>, enter the service name, for example <code>demopdb</code>.</li><li>Click <b>OK</b>.</li></ol>
+<p>TOra saves the connection in the list on the left, so next time you double-click it instead. Every field and option is described in <a href="newconnection.html">Connecting to a database</a>.</p>
+<h2><a name="query"></a>Your first query</h2>
+<p>When the connection opens, TOra opens a <b>SQL Editor</b> for it. Type a statement, for example</p>
+<pre>select * from employees</pre>
+<p>and press <b>F9</b>. TOra runs the statement the cursor is in and shows its rows in the grid below the editor. <b>F5</b> runs the whole text as a script, and <b>Ctrl+E</b> shows the statement&#x27;s execution plan. These are the keys of Toad, which TOra uses unless you choose its own keys in the preferences of the SQL Editor.</p>
+<h2><a name="localindex"></a>The local index</h2>
+<p>The first time you connect to a schema, TOra asks whether to build a <b>local index</b>: a copy of the schema&#x27;s structure (tables, columns, code; never its data) kept on your computer. It makes completion in the editors faster and lets the AI Assistant look things up without querying the database each time.</p>
+<ul><li><b>Yes</b> builds it now, in the background; the status bar shows the progress.</li><li><b>Not now</b> asks again next time.</li><li><b>Never for this connection</b> does not ask again for this connection.</li></ul>
+<p><b>File &gt; Local Index</b> shows the state of the index for the current connection. There you can build, rebuild or delete it, add other schemas you may read, and tell TOra not to ask again.</p>
+<h2><a name="settings"></a>Where TOra keeps its settings</h2>
+<p>On Linux, TOra&#x27;s preferences and saved connections are in <code>~/.config/TOra/TOra3.conf</code>, and local indexes are in <code>~/.local/share/TOra/TOra3/index</code>. Connections saved by TOra 2.x are taken over the first time TOra 4.0 starts.</p>
+<h2><a name="next"></a>Next steps</h2>
+<ul><li><a href="window.html">The main window</a>: menus, toolbars and panels.</li><li><a href="tools.html">Available tools</a>: what each tool does.</li><li><a href="preferences.html">Preferences</a>: fonts, keys, icons and more.</li></ul>
+<hr>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="index.html">Welcome to TOra</a> &nbsp;|&nbsp; Next: <a href="newconnection.html">Connecting to a database</a></p>
+</body></html>

@@ -1,63 +1,64 @@
-<html lang="en">
-<head>
-<title>preferences - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="workspace.html#workspace" title="workspace">
-<link rel="prev" href="searchreplace.html#searchreplace" title="searchreplace">
-<link rel="next" href="advancedpreferences.html#advancedpreferences" title="advancedpreferences">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Preferences - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="preferences"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="advancedpreferences.html#advancedpreferences">advancedpreferences</a>,
-Previous:&nbsp;<a rel="previous" accesskey="p" href="searchreplace.html#searchreplace">searchreplace</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="workspace.html#workspace">workspace</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="unittest.html">PL/SQL Unit Tester</a> &nbsp;|&nbsp; Next: <a href="fonts.html">Editor settings</a></p>
+<h1>Preferences</h1>
+<p><b>Edit &gt; Preferences</b> sets how TOra looks and works. The list on the left holds the pages: <b>Global Settings</b>, <b>Editor Settings</b>, <b>Database Settings</b>, a page for each database provider (such as <b>Oracle</b>), <b>Tools</b>, and a page for each tool that has settings. <b>Help</b> opens the page about the settings shown; <b>Apply</b> applies them and keeps the window open; <b>Ok</b> applies them and closes it.</p>
+<p>Some settings take effect only at the next start; their labels say so.</p>
+<p class="figure"><img src="images/preferences-global_settings.png" alt="Preferences, Global Settings"></p>
+<h2><a name="global"></a>Global Settings</h2>
+<h3><a name="paths"></a>Paths</h3>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Setting</th><th align="left">What it is</th></tr>
+<tr><td><b>Custom SQL</b></td><td>The file of your changed <a href="sqledit.html">dictionary queries</a>.</td></tr>
+<tr><td><b>Help directory</b></td><td>Where this manual is; leave it as it is.</td></tr>
+<tr><td><b>Cache directory</b></td><td>Where TOra keeps its cache of database objects.</td></tr>
+<tr><td><b>ORACLE_HOME</b></td><td>The Oracle client to use; see <a href="newconnection.html#client">The Oracle client</a>.</td></tr>
+<tr><td><b>TNS_ADMIN</b></td><td>The folder of <code>tnsnames.ora</code>; see <a href="newconnection.html#tnsnames">tnsnames.ora</a>. Programs started from the desktop do not get your shell&#x27;s variables, so set it here if TOra misses your <code>tnsnames.ora</code>.</td></tr>
+<tr><td><b>MySQL Path</b>, <b>PgSQL Path</b></td><td>Where the MySQL and PostgreSQL client programs are.</td></tr>
+<tr><td><b>GraphViz Path</b></td><td>Where Graphviz is, for diagrams.</td></tr>
+</table>
+<h3><a name="options"></a>Options</h3>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Setting</th><th align="left">At first</th><th align="left">Does</th></tr>
+<tr><td><b>Change current connection with active window</b></td><td>on</td><td>The connection selector follows the tool in front.</td></tr>
+<tr><td><b>Save passwords</b></td><td>off</td><td>Saves passwords of connections; see <a href="newconnection.html#saved">Saved connections</a>.</td></tr>
+<tr><td><b>Include DB in caption</b></td><td>on</td><td>Shows the database in the window title.</td></tr>
+<tr><td><b>Use Disk Caching</b></td><td>on</td><td>Keeps the list of database objects on disk between runs.</td></tr>
+<tr><td><b>Display gridlines in results</b></td><td>on</td><td>Lines between the cells of grids.</td></tr>
+<tr><td><b>Multi-line results</b></td><td>off</td><td>Shows line breaks inside cells.</td></tr>
+<tr><td><b>Display alerts in statusbar only</b></td><td>off</td><td>Messages only in the status bar, not in a window.</td></tr>
+<tr><td><b>Use Colors in Connections</b></td><td>on</td><td><a href="newconnection.html#colors">Connection colors</a>; <b>Configure</b> sets them.</td></tr>
+<tr><td><b>Status message</b>, <b>Message history</b></td><td>5 s, 10</td><td>How long a message stays, and how many are kept.</td></tr>
+<tr><td><b>Chart samples</b>, <b>Display samples</b></td><td>100, all</td><td>History of <a href="charts.html">charts</a>.</td></tr>
+<tr><td><b>Size Unit</b></td><td>MB</td><td>The unit of sizes in the tools.</td></tr>
+<tr><td><b>Refresh</b></td><td>None</td><td>The automatic refresh of tools that offer it.</td></tr>
+<tr><td><b>Default list format</b></td><td>Text</td><td>The format of copied grid cells.</td></tr>
+<tr><td><b>Style</b></td><td>your desktop&#x27;s</td><td>The look of TOra&#x27;s windows.</td></tr>
+<tr><td><b>Translation</b></td><td>your language</td><td>TOra&#x27;s language (next start).</td></tr>
+<tr><td><b>Toolbar icons</b></td><td>Medium (24)</td><td>The size of toolbar icons: Small, Medium or Large.</td></tr>
+<tr><td><b>Toolbar buttons</b></td><td>Icons only</td><td>Icons only, or with text beside or under them.</td></tr>
+<tr><td><b>Icon set</b></td><td>Modern</td><td><b>Modern</b> or <b>Classic</b> icons (next start).</td></tr>
+<tr><td><b>Licensed for Oracle Diagnostics Pack</b></td><td>off</td><td>Offers the <a href="simplequery.html#awr">AWR Report</a> and plan history, which need Oracle&#x27;s Diagnostics Pack license (next start).</td></tr>
+<tr><td><b>Assistant: allow web lookups</b></td><td>off</td><td>Lets the <a href="assistant.html">AI Assistant</a> look things up on the web.</td></tr>
+<tr><td><b>Assistant: allow shell commands</b></td><td>off</td><td>Lets it run commands on your computer.</td></tr>
+<tr><td><b>Assistant chat text</b></td><td>Automatic</td><td>The font of the assistant&#x27;s chat window, and its size.</td></tr>
+</table>
+<h2><a name="pages"></a>The other pages</h2>
+<ul><li><a href="fonts.html">Editor settings</a>: fonts, colors, completion, the layout of SQL.</li><li><a href="database.html">Database settings</a>: fetching rows, autocommit, the object cache, and the pages of the Oracle, MySQL and PostgreSQL providers.</li><li><a href="toolsetting.html">Tool settings</a>: which tools are offered.</li><li>The pages of the tools: <a href="worksheet.html#preferences">SQL Editor</a>, <a href="tuning.html#preferences">Server Tuning</a>, <a href="storage.html">Storage Manager</a>, Sessions, <a href="rollback.html#options">Rollback Segments</a>, <a href="trace.html">SGA Trace</a>, <a href="template.html#setup">Project Manager</a> and <a href="additionalhelp.html">Additional Help</a>.</li></ul>
+<h2><a name="file"></a>The settings file</h2>
+<p>TOra keeps its settings in <code>~/.config/TOra/TOra3.conf</code> on Linux. A few settings have no place in the window and can be set in that file while TOra is not running, under <code>[Main]</code>: <code>Encoding</code> (of files you open and save) and <code>LineEnd</code> (<code>Default</code>, <code>Linux</code>, <code>Windows</code> or <code>Mac</code>, the line ends of files you save).</p>
 <hr>
-</div>
-
-<h3 class="section">3.8 Preferences</h3>
-
-<p><a name="index-Preferences-11"></a>
-To access the preferences of TOra you select the <strong>Edit|Preferences</strong> menu item, you will then be presented with the following dialog.
-
-   <div class="block-image"><img src="images/preferences.png" alt="images/preferences.png"></div>
-
-   <p>In windows preferences are stored in the registry, but in Linux it is stored in a file called <samp><span class="file">.torarc</span></samp> in the users home directory. If this file doesn't exist a file called <samp><span class="file">/etc/torarc</span></samp> is used if it exists.
-
-<h4 class="subheading">Selecting page</h4>
-
-<p>To the left is a list containing the available option pages you can display.
-
-<ul class="menu">
-<li><a accesskey="1" href="globalsettings.html#globalsettings">General global settings</a>
-<li><a accesskey="2" href="editor.html#editor">Editor settings</a>
-<li><a accesskey="3" href="database.html#database">Global database settings</a>
-<li><a accesskey="4" href="additionalhelp.html#additionalhelp">Additional manuals in help browser</a>
-<li><a accesskey="5" href="toolsetting.html#toolsetting">Settings regarding enabled tools</a>
-</ul>
-
-   <p>The rest of the settings are tool specific and covered under corresponding tool in the tools section(see <a href="tools.html#tools">Available tools</a>).
-
-   <p>Selecting a page does not discard the changes of another page, and no changes are saved until <strong>OK</strong> is pressed. You can always discard any changes made by pressing the escape key or the <strong>Cancel</strong> button.
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="unittest.html">PL/SQL Unit Tester</a> &nbsp;|&nbsp; Next: <a href="fonts.html">Editor settings</a></p>
+</body></html>

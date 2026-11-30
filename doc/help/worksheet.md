@@ -1,0 +1,196 @@
+# SQL Editor
+
+The SQL Editor is where you write and run SQL. It opens by itself when you
+connect; open more with **Database > SQL Editor** or the **SQL Editor**
+button on the toolbar. Each SQL Editor has its own text and works with the
+connection it was opened for.
+
+The editor fills the top of the tool. Below it, the result area opens with
+the first result.
+
+![The SQL Editor with a query and its rows](images/sql-editor.png)
+
+## Running statements {#running}
+<!-- index: run statement; execute; F9; Ctrl+Enter -->
+
+| To | Keys (as in Toad) | Keys (TOra) |
+|---|---|---|
+| Run the statement under the cursor, or the selection | **F9** or **Ctrl+Enter** | **Ctrl+Enter** |
+| Run the whole text as a script | **F5** or **F8** | **F8** |
+| Show the execution plan | **Ctrl+E** or **F6** | **F6** |
+| Describe the object under the cursor | **F4** | **F4** |
+| Show the SQL ID of the statement | **Shift+F4** | **Shift+F4** |
+| Run the statement under the cursor, then move to the next (step) | **Shift+F9** | **F9** |
+| Run the last statement again | **Shift+F5** | **F5** |
+
+The keys of Toad are the default; choose the others with **Keys** in the
+[SQL Editor's preferences](#preferences). They apply to SQL Editors opened
+after the change. The same actions are on the toolbar, in the **Editor**
+menu and in the editor's right-click menu. **Stop execution** stops a
+running statement.
+
+### Which text is a statement {#statement}
+<!-- index: statement, delimiting; blank lines -->
+
+Running a statement runs the selection if there is one; otherwise the
+statement the cursor is in. In the editor, statements are separated by
+**blank lines**; a query or DML statement also ends at a line ending in a
+semicolon. A trailing `;` or `/` is removed before the statement is sent.
+
+A selection is taken in whole lines: selecting part of a line runs all of
+that line.
+
+### Line numbers of each statement {#linenumbers}
+<!-- index: line numbers; error line -->
+
+A second margin numbers the lines of each statement from 1, in
+alternating colors. Those are the line numbers Oracle gives in its error
+messages, so "line 3" of an error is the line marked 3. Turn it off with
+**Number the lines of each statement in the SQL Editor** under
+**Preferences > Editor Settings**, Syntax tab.
+
+## Run Script {#script}
+<!-- index: Run Script; script; SQL*Plus commands; execute all -->
+
+**Execute all statements** (F5 in Toad keys) runs the whole text as a
+script, from the top, one statement after the other in the SQL Editor's own
+session. Session settings (`ALTER SESSION`), package state and temporary
+tables carry from one statement to the next, and changes wait for
+**Commit** or **Rollback** as they do when you run statements one by one.
+The text is split as SQL*Plus splits it:
+
+- A semicolon ends a SQL statement. Blank lines do not.
+- A PL/SQL block (`BEGIN`, `DECLARE`, `CREATE PROCEDURE`, `PACKAGE`,
+  `FUNCTION`, `TRIGGER`, `TYPE`) ends at a line holding only `/`.
+- Comments and quoted text, also `q'[...]'`, are respected.
+- `EXEC procedure` runs as `BEGIN procedure; END;`.
+
+SQL*Plus commands such as `SET`, `PROMPT`, `SPOOL`, `DEFINE`, `COLUMN`,
+`WHENEVER`, `@file` and `CONNECT` are recognized and skipped, with the
+message "Ignoring SQL*Plus command" in the log.
+
+Each statement of a script shows only a line in the **Logging** tab
+("N rows processed" or "Query executed"), not a grid. A progress window
+lets you cancel; on an error TOra asks whether to stop. A script does not
+start while a query of the same SQL Editor is still fetching rows; the
+status bar says so.
+
+## The result area {#results}
+<!-- index: result grid; Logging tab; Information tab; Statistics tab -->
+
+| Tab | Shows |
+|---|---|
+| **Result** | The rows of the last query, in a grid. See [Using lists](lists.html). |
+| **Columns** | The columns of an object you described, when descriptions don't open in their own window. |
+| **Execution plan** | The plan of the last statement; see [Explain plan](explainplan.html). |
+| **Information** | Oracle's figures for the last statement (from `V$SQLAREA`) and its long operations. |
+| **Statistics** | Session statistics of each run, while **Gather session statistic of execution** is on. |
+| **Logging** | Every statement run: its SQL, result, time and duration. |
+| **Output** | `DBMS_OUTPUT` of PL/SQL; see [SQL Output](output.html). |
+
+TOra fetches the first 50 rows of a query (**Initial rows to fetch in
+query** under Preferences, Database Settings) and more as you scroll down.
+**Read All Items** in the Edit menu, or **Read All** in the grid's menu,
+fetches the rest. While a query runs, the toolbar shows the time it takes;
+the status bar and the Logging tab show its duration afterwards.
+
+### The log {#log}
+<!-- index: history of statements; log -->
+
+The **Logging** tab is the history of what you ran. Click an entry to
+select that statement in the editor, or to insert it if it is no longer
+there. **Previous log entry** and **Next log entry** step through it;
+**Clear execution log** empties it.
+
+## Errors {#errors}
+<!-- index: errors; ORA- errors; Ask the assistant -->
+
+An error shows in the status bar (or a message window, depending on
+Preferences) and in the Logging tab. TOra moves the cursor to the place of
+the error in the statement, unless you turned off **Move cursor to error**.
+
+**Ask the assistant about the last error** in the Editor menu puts the
+statement and the error into the [AI Assistant](window.html#assistant)'s
+chat, ready to send.
+
+## Describing objects {#describe}
+<!-- index: describe; DESC; F4 -->
+
+**F4** describes the table, view or other object under the cursor: its
+columns and their types, in a window of its own (or in the Columns tab, if
+you turn off **Display column descriptions in own toplevel window**). A
+statement starting with `DESC` or `DESCRIBE` does the same.
+
+## Completion {#completion}
+<!-- index: completion; code completion; Ctrl+Space; local index -->
+
+- **Ctrl+Space** completes the name you are typing: tables, views, columns
+  (also of a table alias), and, failing those, words of the text.
+- Typing `.` after a table or alias lists its columns after a moment.
+- Typing `(` after a procedure or function shows its parameters.
+- In a join, completion offers the join condition, from the foreign keys.
+
+Completion uses what TOra knows of the schema, and the
+[local index](gettingstarted.html#localindex) when there is one. Turn it
+off with **Code completion** under Preferences, Editor Settings.
+
+## Transactions {#transactions}
+<!-- index: commit; rollback; transactions; uncommitted changes; autocommit -->
+
+Changes you make with INSERT, UPDATE or DELETE, one by one or in a script,
+are not committed until you
+press **Commit** (or roll them back with **Rollback**). The buttons are
+lit while the SQL Editor's session has changes, and the status bar shows
+**Uncommitted changes**. Closing a SQL Editor with changes asks whether to
+commit or roll them back.
+
+To commit after every statement instead, turn on **Autocommit changes**
+under Preferences, Database Settings.
+
+**Lock connection to this worksheet** keeps the SQL Editor on one database
+session even without pending changes, so session settings (such as
+`ALTER SESSION`) and package state last from one statement to the next.
+
+## Saved statements {#saved}
+<!-- index: saved SQL -->
+
+**Save last SQL** keeps the last statement you ran. **Insert current saved
+SQL** puts a kept statement into the editor and **Run current saved SQL**
+runs one; both list the kept statements by their first words. To remove
+one, choose it in the list with **Delete**.
+
+## Formatting {#formatting}
+<!-- index: format SQL; indent -->
+
+**Indent** in the editor's right-click menu (**Ctrl+Alt+\\**) lays out the
+statement under the cursor anew: line width, indentation, style and the
+case of keywords and names as set under Preferences, Editor Settings,
+Layout tab.
+
+## Preferences {#preferences}
+<!-- index: SQL Editor preferences; keys, Toad -->
+
+Under **Preferences > SQL Editor**:
+
+![Preferences, SQL Editor](images/preferences-sql_editor.png)
+
+| Setting | At first | Does |
+|---|---|---|
+| **Keys** | As in Toad | The key scheme; see [Running statements](#running). |
+| **Auto save** | off | Saves the editor's file automatically. |
+| **Ask about saving changes** | on | Asks before closing an editor with unsaved text. |
+| **Add log entries at end** | on | New log entries go at the end, not the top. |
+| **Multiple lines in log** | on | Shows statements in the log on several lines. |
+| **Enable statistics** | off | Gathers session statistics for each run. |
+| **Display number column** | on | Numbers the rows of the result grid. |
+| **Move cursor to error** | on | Moves to the place of an error. |
+| **Save previous results** | off | Keeps the result grids of earlier statements. |
+| **Execute directly when selecting in log** | off | Runs a statement when you click it in the log. |
+| **Display column descriptions in own toplevel window** | on | Where F4 shows a description. |
+| **Default file** | none | A file to open in new SQL Editors. |
+
+## Known problems in this alpha {#knownproblems}
+<!-- index: known problems -->
+
+- **Check syntax of buffer** (Ctrl+F9) checks only the statement under the
+  cursor and shows no message.

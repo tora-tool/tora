@@ -1,0 +1,29 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>PL/SQL Profiler - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
+<body>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="analyze.html">Statistics Manager</a> &nbsp;|&nbsp; Next: <a href="simplequery.html">AWR Report and ER Schema</a></p>
+<h1>PL/SQL Profiler</h1>
+<p>The PL/SQL Profiler runs PL/SQL under Oracle&#x27;s <code>DBMS_PROFILER</code> and shows how often each line ran and how long it took, to find where code spends its time. Open it with <b>Database &gt; Optimize &gt; PL/SQL Profiler</b>. It works with Oracle only, and you need the right to execute <code>DBMS_PROFILER</code>.</p>
+<h2><a name="tables"></a>The profiler tables</h2>
+<p>The profiler stores its results in tables (<code>PLSQL_PROFILER_RUNS</code>, <code>PLSQL_PROFILER_UNITS</code>, <code>PLSQL_PROFILER_DATA</code> and a sequence). If TOra cannot find them, it asks whether to create them in your schema. If you say no, the profiler cannot be used.</p>
+<h2><a name="running"></a>Profiling</h2>
+<ol><li>On the <b>Script</b> tab, write the PL/SQL to profile, for example a call of the procedure: <code>my_package.my_procedure(42);</code></li><li>Set <b>Repeat run</b> (how many times to run it, 5 at first) and a <b>Comment</b> to recognize the run by.</li><li>Press <b>Execute current profiling</b>.</li></ol>
+<h2><a name="results"></a>Reading the results</h2>
+<p>The <b>Result</b> tab shows a run, chosen in its list (<code>run number (owner): comment [time]</code>):</p>
+<ul><li>the run&#x27;s details: owner, comment, total time;</li><li>the program units it ran, with the time spent in each;</li><li>for the unit you choose, its source lines with how often each ran (<b>Count</b>) and the total, longest and shortest time spent on it.</li></ul>
+<h2><a name="knownproblems"></a>Known problems in this alpha</h2>
+<p>The <b>Total time</b> of the units is shown in nanoseconds, without formatting.</p>
+<hr>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="analyze.html">Statistics Manager</a> &nbsp;|&nbsp; Next: <a href="simplequery.html">AWR Report and ER Schema</a></p>
+</body></html>

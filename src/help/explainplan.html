@@ -1,53 +1,40 @@
-<html lang="en">
-<head>
-<title>explainplan - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="common.html#common" title="common">
-<link rel="prev" href="sgastatement.html#sgastatement" title="sgastatement">
-<link rel="next" href="gettingbindparameters.html#gettingbindparameters" title="gettingbindparameters">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Explain plan - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="explainplan"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="gettingbindparameters.html#gettingbindparameters">gettingbindparameters</a>,
-Previous:&nbsp;<a rel="previous" accesskey="p" href="sgastatement.html#sgastatement">sgastatement</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="common.html#common">common</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="worksheet.html">SQL Editor</a> &nbsp;|&nbsp; Next: <a href="gettingbindparameters.html">Getting bind parameters</a></p>
+<h1>Explain plan</h1>
+<p>The execution plan shows how Oracle means to run a statement: which tables and indexes it reads, in which order, how it joins them, and what it expects each step to cost.</p>
+<p>In the SQL Editor, put the cursor in a statement and press <b>Ctrl+E</b> (<b>F6</b> with TOra&#x27;s keys), or use <b>Explain plan of current statement</b> on the toolbar. The plan shows in the <b>Execution plan</b> tab. Opening that tab also explains the last statement you ran.</p>
+<h2><a name="reading"></a>Reading the plan</h2>
+<p>The plan is a tree, fully expanded: each step&#x27;s children are the steps that feed it, and the innermost steps run first.</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Column</th><th align="left">Shows</th></tr>
+<tr><td><b>Operation</b>, <b>Options</b></td><td>What the step does, e.g. TABLE ACCESS with BY INDEX ROWID.</td></tr>
+<tr><td><b>Object name</b></td><td>The table or index it uses.</td></tr>
+<tr><td><b>Mode</b></td><td>The optimizer mode.</td></tr>
+<tr><td><b>Cost</b>, <b>%CPU</b></td><td>The optimizer&#x27;s estimate of the step&#x27;s cost, and its CPU share.</td></tr>
+<tr><td><b>Rows</b>, <b>Bytes</b></td><td>How many rows and bytes Oracle expects the step to return.</td></tr>
+<tr><td><b>Time</b></td><td>The estimated time, as h:mm:ss.</td></tr>
+<tr><td><b>Access pred.</b>, <b>Filter pred.</b></td><td>The conditions used to find rows, and to filter them.</td></tr>
+<tr><td><b>TEMP Space</b></td><td>Temporary space the step expects to use.</td></tr>
+<tr><td><b>Startpartition</b>, <b>Endpartition</b></td><td>The partitions read, for partitioned tables.</td></tr>
+</table>
+<p>These are estimates: Oracle has not run the statement. To see the plan Oracle actually used for a statement it ran, open it in the <a href="sgastatement.html">SGA Statement</a> view.</p>
+<h2><a name="plantable"></a>The plan table</h2>
+<p>TOra writes the plan into a plan table, <code>PLAN_TABLE</code>, which every Oracle database provides to all users, and removes its rows afterwards. In <b>Preferences</b>, on the page of the Oracle provider (such as <b>Oracle (Instant Client)</b>):</p>
+<ul><li><b>Explain plan table</b> names another table to use.</li><li><b>Keep plans</b> leaves the plans in the table.</li><li><b>shared PLAN_TABLE</b>: the table is shared by all users (the usual case); when it is not set and the table is missing, TOra offers to create it in your schema.</li></ul>
+<p>The plan is explained in a session of its own, which does not follow the SQL Editor&#x27;s current schema: qualify table names with their schema when you explain a statement on another schema&#x27;s tables.</p>
 <hr>
-</div>
-
-<h4 class="subsection">3.10.2 Explain plan</h4>
-
-<p>This element can be either part of an SGA statement or by itself in some cases (See above for a screenshot). For more information about execution paths check the Oracle manual Designing and Tuning for Performance, chapter 5 in the 8i release.
-
-   <p>A few notes here is that the execution plan displayed here is not necessarily the same as when run depending on one of these reasons.
-
-     <ul>
-<li>It is run as a different user which doesn't access the same database objects as the user you are logged in as now. 
-<li>The session running the query can have changed some optimizer parameters compared to your session. 
-</ul>
-
-   <p>What you see in this window is the execution you would get if you ran the statement like the one you are logged in as now and in your session. One example of this problem is if a user executes SQL which accesses his own objects which doesn't have public synonyms, then another person can simply not execute the SQL without modifying it to add owner specifier to the tables which TOra will not do automatically.
-
-   <p>Explain plan requires a table to store the result in. The name of this table can be configured in the options(see <a href="preferences.html#preferences">Options</a>). If the table doesn't exist TOra will ask you if it should try to create it. Without this table you can not display execution plans in TOra.
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="worksheet.html">SQL Editor</a> &nbsp;|&nbsp; Next: <a href="gettingbindparameters.html">Getting bind parameters</a></p>
+</body></html>

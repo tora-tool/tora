@@ -1,45 +1,31 @@
-<html lang="en">
-<head>
-<title>sgastatement - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="common.html#common" title="common">
-<link rel="next" href="explainplan.html#explainplan" title="explainplan">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>SGA Statement - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="sgastatement"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="explainplan.html#explainplan">explainplan</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="common.html#common">common</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="trace.html">SGA Trace</a> &nbsp;|&nbsp; Next: <a href="analyze.html">Statistics Manager</a></p>
+<h1>SGA Statement</h1>
+<p>The SGA Statement pane shows one statement that the database has run, as Oracle holds it in its shared pool. It appears in <a href="trace.html">SGA Trace</a>, <a href="session.html">Sessions</a>, <a href="temporary.html">Temporary Objects</a> and others.</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Tab</th><th align="left">Shows</th></tr>
+<tr><td><b>SQL</b></td><td>The statement&#x27;s text.</td></tr>
+<tr><td><b>Execution plan</b></td><td>The plan Oracle actually used, read from the cursor (<code>V$SQL_PLAN</code>), for the cursor&#x27;s child number.</td></tr>
+<tr><td><b>Execution plan Text</b></td><td>The same plan as text.</td></tr>
+<tr><td><b>Information</b></td><td>Its figures from <code>V$SQLAREA</code>: executions, reads, gets, time.</td></tr>
+<tr><td><b>Plan History</b></td><td>Its plans over time, from AWR (only with the Diagnostics Pack setting).</td></tr>
+<tr><td><b>Tables</b></td><td>The tables it uses.</td></tr>
+<tr><td><b>Binds</b></td><td>The values of its bind variables, as captured by Oracle.</td></tr>
+</table>
+<p>Unlike <a href="explainplan.html">Explain plan</a>, the plan here is the one Oracle really used.</p>
 <hr>
-</div>
-
-<h4 class="subsection">3.10.1 SGA Statement</h4>
-
-<p><a name="index-SGA-Statement-18"></a>
-This element is used to describe an element in the SGA.
-
-   <div class="block-image"><img src="images/sgastatement.png" alt="images/sgastatement.png"></div>
-
-   <p>The SGA statement have three tabs. The first tab called SQL simply display all of the SQL of the statement. The second tab called Execution plan displays the execution plan of the statement. This is described in more detail later. The last tab called Information simply display the information available about the statement in the SGA.
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="trace.html">SGA Trace</a> &nbsp;|&nbsp; Next: <a href="analyze.html">Statistics Manager</a></p>
+</body></html>

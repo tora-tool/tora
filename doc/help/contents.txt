@@ -1,0 +1,58 @@
+# The pages of TOra's manual, in reading order, nested by indentation (two
+# spaces a level). Each line: the page's file name, then its title. Every
+# page has a Markdown file here (doc/help/<name>.md), from which
+# utils/help/md2help.py builds it and takes its title; the title here is
+# only a reminder.
+#
+# The file names are the ones TOra opens when F1 is pressed in a tool or
+# dialog (md2help.py checks them against the code), so they stay as they
+# are even where a title changes.
+
+index.html Welcome to TOra
+gettingstarted.html Getting started
+  newconnection.html Connecting to a database
+  whatprivileges.html What privileges TOra needs
+window.html The main window
+  workspace.html Getting to know your workspace
+  editors.html Using editors
+  lists.html Using lists
+  charts.html Using charts
+  searchreplace.html Search and replace
+  common.html Other common elements
+  memoeditor.html Memo editor
+  help.html Using the help window
+assistant.html AI Assistant
+tools.html Available tools
+  worksheet.html SQL Editor
+    explainplan.html Explain plan
+    gettingbindparameters.html Getting bind parameters
+    output.html SQL Output
+  browser.html Schema Browser
+    datatab.html Editing data
+    objectdescription.html Object description
+  plsqleditor.html PL/SQL Editor
+  security.html Security Manager
+  storage.html Storage Manager
+  rollback.html Rollback Segments
+  backup.html Backup Manager
+  script.html Schema extraction, compare and search
+  invalid.html Invalid Objects
+  temporary.html Temporary Objects
+  session.html Sessions
+  current.html Current Session
+  tuning.html Server Tuning
+  trace.html SGA Trace
+    sgastatement.html SGA Statement
+  analyze.html Statistics Manager
+  toprofiler.html PL/SQL Profiler
+  simplequery.html AWR Report and ER Schema
+  template.html Templates
+  sqledit.html SQL Dictionary Editor
+  unittest.html PL/SQL Unit Tester
+preferences.html Preferences
+  fonts.html Editor settings
+  database.html Database settings
+  toolsetting.html Tool settings
+  additionalhelp.html Additional help settings
+extendingtora.html Extending TOra
+history.html History of TOra

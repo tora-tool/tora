@@ -1,0 +1,97 @@
+# AI Assistant
+
+The **Assistant** panel (**View > Assistant**) runs an AI agent, such as
+Claude Code, beside your work. The agent can read your schema, write SQL
+into your editor, run queries and compile code through tools TOra gives it,
+within limits you set for each connection.
+
+TOra has no API key and asks for none: the agent runs on your computer
+under your own login to it, and what its queries return goes to the
+service the agent uses.
+
+![The Assistant panel before the agent starts](images/assistant-dock.png)
+
+## Starting {#starting}
+<!-- index: Claude Code; agents; assistant, starting -->
+
+1. Choose the agent in the list at the top of the panel. **Claude Code**
+   is the one TOra is tested with; Codex, GitHub Copilot CLI, Gemini CLI,
+   Antigravity CLI and Grok are offered too, and **Another agent** runs a
+   command you set up. Agents not found on your computer are marked
+   "(not installed)".
+2. Press **Start**. With Claude Code you can also **Continue the last
+   chat**.
+
+The agent runs in a terminal inside the panel, or in a chat window: switch
+between them in the **⋯** menu. Where TOra has no terminal of its own, it
+opens the agent in a terminal window of your desktop. **+** starts a new chat; the reload button
+restarts the agent and continues the chat.
+
+## Connection types {#types}
+<!-- index: DEV; TEST; PROD; connection type -->
+
+The badge at the top shows the type of the current connection; click it to
+change it. TOra keeps the type for each user and database.
+
+| Type | What TOra asks you |
+|---|---|
+| **DEV** (development, at first) | Nothing: the agent's own settings decide what it asks. |
+| **TEST** | Once for each object the agent compiles. |
+| **PROD** (production) | Every statement, script, compile and action, before it runs. |
+
+Set your production databases to **PROD** before you start the agent on
+them.
+
+## What the agent can do {#tools}
+<!-- index: assistant tools -->
+
+- **Read**: the connection and your editors, the schema's objects, tables
+  and columns, code, dependencies, statistics, plans, the busiest
+  statements, sessions and locks, the grid on screen, and screenshots of
+  TOra.
+- **Query**: run queries, which it runs in a read-only transaction.
+- **Write**: put text into an editor or a new tab, save an editor to a
+  file, export a grid.
+- **Change**: run a statement or a script, compile an object, and use
+  TOra's menus and dialogs (except commit, rollback, drop, kill and
+  disconnect).
+
+The agent does not commit or roll back: TOra refuses `COMMIT` and
+`ROLLBACK` from it, also inside PL/SQL blocks, and its changes wait for
+you to commit them.
+
+> **DDL commits.** The agent's statements run in the session of your SQL
+> Editor. A DDL statement it runs (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`)
+> commits in Oracle by its nature, and with it **your own uncommitted
+> changes** in that session. TOra tells the agent when that happens.
+> Commit or roll back your work before asking the agent for DDL.
+
+Before compiling an object, TOra saves its source, and **Undo last
+compile** in the **⋯** menu puts it back.
+
+## Sending things to the assistant {#send}
+<!-- index: send to the assistant -->
+
+- In an editor: **Send the selection to the assistant** (right-click).
+- In a grid: **Send to the assistant**.
+- In the SQL Editor: **Ask the assistant about the last error**.
+- In the PL/SQL Editor: **Ask the assistant to fix this** on an error.
+
+The text goes into the chat for you to add to and send; nothing is sent by
+itself.
+
+## What the assistant did {#log}
+<!-- index: activity log; assistant log -->
+
+**What the assistant did** in the **⋯** menu lists every tool the agent
+used in this run of TOra, with its result; **Only what did something**
+hides the reading. TOra also writes a file for each day, in
+`~/.local/share/TOra/TOra3/assistant-history`; the chats are kept there
+too.
+
+## Settings {#settings}
+
+Under **Preferences > Global Settings**: **Assistant: allow web lookups**
+and **Assistant: allow shell commands** (both off at first), and the font
+of the chat. The **⋯** menu also sets the agent's working **Folder**, the
+panel's position and a dark terminal.

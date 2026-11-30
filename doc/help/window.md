@@ -1,0 +1,127 @@
+# The main window
+
+TOra has one main window. The tools you open (SQL Editor, Schema Browser
+and the others) are tabs in its middle; panels such as Directory and the
+AI Assistant sit at its sides; the toolbars are at the top and the status
+bar at the bottom.
+
+![TOra's main window with a SQL Editor in front](images/sql-editor.png)
+
+## Menus {#menus}
+<!-- index: menus -->
+
+The menu bar holds, in order: **File**, **Edit**, a menu of the tool in
+front (for example **Browser** while a Schema Browser is in front),
+**Session**, **Database**, **View**, **Utilities**, **Window** and **Help**.
+
+### File {#file}
+
+| Entry | Does |
+|---|---|
+| **New Connection** (Ctrl+G) | Opens the [New connection](newconnection.html) dialog. |
+| **Close Connection** | Closes the current connection and its tools. |
+| **Local Index** | The [local index](gettingstarted.html#localindex) of the current connection. |
+| **Commit Connection** (Ctrl+Shift+C), **Rollback Connection** | Commits or rolls back the current connection's transaction. |
+| **Current Connection** (Ctrl+Shift+U) | Moves to the connection selector, to choose the connection new tools open for. |
+| **Stop All Queries** (Ctrl+J) | Stops the queries running on the current connection. |
+| **Reread Object Cache** | Reads the list of database objects again, after changes made outside TOra. |
+| **Open File**, **Recent Files**, **Save File**, **Save As** | Open and save files in the editor in front. |
+| **Quit** | Ends TOra. |
+
+### Edit {#edit}
+
+**Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Search & Replace**,
+**Search Next**, **Select All**, **Read All Items** (fetch
+every row of the result in front, not just the first ones), **Edit SQL**
+(the [SQL Dictionary Editor](sqledit.html)) and **Preferences**.
+
+### Session {#session}
+
+The open connections: **New Connection**, **Close Connection**, **End All
+Connections**, **Commit** and **Rollback**, **Go to connection** and
+**Disconnect** (a list of the open connections each), and **Database
+sessions of this connection**.
+
+### Database {#database}
+<!-- index: Database menu; tools, opening -->
+
+The tools: **Schema Browser**, **SQL Editor** and **PL/SQL Editor** at the
+top, then the others grouped by purpose:
+
+| Submenu | Tools |
+|---|---|
+| **Administer** | Security Manager, Storage Manager, Rollback Segments, Backup Manager |
+| **Compare** | DB Extraction/Compare/Search |
+| **Diagnose** | Invalid Objects, Temporary Objects |
+| **Monitor** | Sessions, Current Session, Server Tuning, SGA Trace, AWR Report |
+| **Optimize** | Statistics Manager, PL/SQL Profiler |
+| **Report** | ER Schema |
+
+A tool opens for the connection chosen in the connection selector on the
+toolbar. [Available tools](tools.html) describes each one.
+
+### View, Utilities, Window, Help {#others}
+
+- **View** lists the panels; a check mark shows those that are open. See
+  [Panels](#panels).
+- **Utilities**: Project Manager, SQL Dictionary Editor and PL/SQL Unit
+  Tester.
+- **Window**: **Close** and **Close All** for the tools, and the open tools,
+  the first nine with **Ctrl+1** to **Ctrl+9**.
+- **Help**: **Current Context** (F1) opens the page about the tool in front,
+  **Contents** this manual, then **About** TOra and **About Qt**.
+
+## Toolbars {#toolbars}
+<!-- index: toolbars; connection selector -->
+
+- **Application**: Open, Save, Undo, Redo, Cut, Copy, Paste and Find.
+- **Connections**: New and Close Connection, Commit and Rollback, Stop, and
+  the **connection selector**, the connection new tools open for.
+- **Tools**: a button for each tool, on a row of its own.
+
+Under **Preferences > Global Settings** you choose the size of the toolbar
+icons (Small, Medium or Large) and whether buttons show icons, text or
+both.
+
+## Panels {#panels}
+<!-- index: panels; Directory panel; Outline; Assistant; Connections panel -->
+
+Panels are small windows docked at the sides. Open and close them from the
+**View** menu; a new TOra starts with all of them closed.
+
+| Panel | Shows |
+|---|---|
+| **Assistant** | The [AI Assistant](#assistant), on the right. |
+| **Connections** | The open connections. |
+| **Directory** | A folder's SQL files, to open them in an editor. The folder button chooses the folder; a toggle shows all files instead of only SQL files. |
+| **Outline** | The procedures, functions, cursors, types and exceptions of the code in the editor in front, to jump to them. |
+| **QueryModel** | A diagram of the tables of the statement in the editor and how they are joined. |
+
+Drag a panel by its title to dock it elsewhere or let it float as its own
+window. [Your workspace](workspace.html) says more about arranging tools
+and panels.
+
+## The status bar {#statusbar}
+<!-- index: status bar; uncommitted changes -->
+
+From left to right: the last message (the arrow button at the right lists
+the earlier ones), the memory TOra uses, an orange **Uncommitted changes**
+badge while a connection has changes not yet committed, the progress of a
+local index being built, the editor's position (**Row**, **Col**), and an
+indicator that turns while queries run in the background.
+
+## The AI Assistant {#assistant}
+<!-- index: AI Assistant -->
+
+The **Assistant** panel lets an AI agent, such as Claude Code, work with
+TOra: it can look up tables and code, run queries, write into your editor
+and compile code, within limits set by the connection's type (DEV, TEST or
+PROD). It has its own pages in this manual.
+
+## About TOra {#about}
+<!-- index: About; license; version -->
+
+**Help > About** shows TOra's version, its authors, its license (the GNU
+General Public License), the news of this version and the memory in use.
+
+![The License tab of About TOra](images/about-license.png)

@@ -1,53 +1,29 @@
-<html lang="en">
-<head>
-<title>gettingbindparameters - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="common.html#common" title="common">
-<link rel="prev" href="explainplan.html#explainplan" title="explainplan">
-<link rel="next" href="objectdescription.html#objectdescription" title="objectdescription">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Getting bind parameters - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="gettingbindparameters"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="objectdescription.html#objectdescription">objectdescription</a>,
-Previous:&nbsp;<a rel="previous" accesskey="p" href="explainplan.html#explainplan">explainplan</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="common.html#common">common</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="explainplan.html">Explain plan</a> &nbsp;|&nbsp; Next: <a href="output.html">SQL Output</a></p>
+<h1>Getting bind parameters</h1>
+<p>A statement can hold bind variables, names starting with a colon:</p>
+<pre>select * from employees where department_id = :dept</pre>
+<p>When you run such a statement in the SQL Editor, TOra asks for their values first, in the <b>Define binding variables</b> window.</p>
+<h2><a name="window"></a>The window</h2>
+<p>Each variable has a row, in the order the statement first uses them:</p>
+<ul><li>its name;</li><li>a field for its value, whose list holds the values you gave it before;</li><li><b>NULL</b>, to bind no value;</li><li><b>Edit</b>, to write a long value in the <a href="memoeditor.html">Memo editor</a>.</li></ul>
+<p><b>OK</b> runs the statement with these values; <b>Cancel</b> does not run it. TOra remembers the values per variable name until it ends, so the next statement using <code>:dept</code> offers the value you gave last.</p>
+<h2><a name="types"></a>Types</h2>
+<p>Values are bound as text and converted by Oracle where the statement needs a number or a date, the way Oracle converts a literal in quotes. To give a variable a type, write it after the name in angle brackets, for example <code>:id&lt;int&gt;</code>; TOra knows <code>int</code>, <code>number</code>, <code>float</code>, <code>double</code>, <code>date</code>, <code>char</code>, <code>varchar</code>, <code>clob</code> and <code>blob</code>.</p>
+<p>Bind variables are asked for when you run single statements: queries and INSERT, UPDATE, DELETE and MERGE. They are not asked for in PL/SQL blocks or in a script run with Run Script.</p>
 <hr>
-</div>
-
-<h4 class="subsection">3.10.3 Getting bind parameters</h4>
-
-<p>This dialog is displayed when input parameters are required to run the SQL. For instance the example dialog is the dialog displayed when running the following SQL in the worksheet.
-
-<pre class="example"><pre class="verbatim">     
-     select * from essprc where prcid > :prcid and begrdt > :begrdt;
-     
-</pre>
-</pre>
-   <div class="block-image"><img src="images/getparam.png" alt="images/getparam.png"></div>
-
-   <p>As you can see the field name as specified after the : character is presented as a title. If the same field name is used at several parts of the query you only get to specify it once. You specify the value in the editor line just to the right of the field name label. If you want to specify a NULL value check the <strong>NULL</strong> checkbox to the right of the editor. You can also edit the value in a memo editor(see <a href="memoeditor.html#memoeditor">memoeditor</a>) pressing the <strong>Edit</strong> button to the right on the value.
-
-   <p>The parameter editor will cache it's value so it will remember the last parameters you fed to it when you run the query again.
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="explainplan.html">Explain plan</a> &nbsp;|&nbsp; Next: <a href="output.html">SQL Output</a></p>
+</body></html>

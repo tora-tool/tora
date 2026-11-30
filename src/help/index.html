@@ -1,114 +1,29 @@
-<html lang="en">
-<head>
-<title>TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="#Top">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Welcome to TOra - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<h1 class="settitle">TOra</h1>
-<div class="contents">
-<h2>Table of Contents</h2>
-<ul>
-<li><a name="toc_Top" href="index.html#Top">TOra Manual 2.1.4+</a>
-<li><a name="toc_help" href="help.html#help">1 Using the help browser</a>
-<li><a name="toc_history" href="history.html#history">2 History of TOra</a>
-<li><a name="toc_workspace" href="workspace.html#workspace">3 Getting to know your workspace</a>
-<ul>
-<li><a href="window.html#window">3.1 Elements of the main window</a>
-<li><a href="newconnection.html#newconnection">3.2 Connecting to a database</a>
-<li><a href="whatprivileges.html#whatprivileges">3.3 What privileges do you need to run TOra</a>
-<li><a href="editors.html#editors">3.4 Using editors</a>
-<li><a href="lists.html#lists">3.5 Using lists</a>
-<li><a href="charts.html#charts">3.6 Using charts</a>
-<li><a href="searchreplace.html#searchreplace">3.7 Search &amp; Replace</a>
-<li><a href="preferences.html#preferences">3.8 Preferences</a>
-<ul>
-<li><a href="globalsettings.html#globalsettings">3.8.1 Global Settings</a>
-<li><a href="editor.html#editor">3.8.2 Editor Settings</a>
-<li><a href="database.html#database">3.8.3 Database Settings</a>
-<li><a href="additionalhelp.html#additionalhelp">3.8.4 Additional Help Settings</a>
-<li><a href="toolsetting.html#toolsetting">3.8.5 Tool Settings</a>
-</li></ul>
-<li><a href="advancedpreferences.html#advancedpreferences">3.9 Advanced Preferences</a>
-<li><a href="common.html#common">3.10 Other common elements</a>
-<ul>
-<li><a href="sgastatement.html#sgastatement">3.10.1 SGA Statement</a>
-<li><a href="explainplan.html#explainplan">3.10.2 Explain plan</a>
-<li><a href="gettingbindparameters.html#gettingbindparameters">3.10.3 Getting bind parameters</a>
-<li><a href="objectdescription.html#objectdescription">3.10.4 Object description</a>
-<li><a href="memoeditor.html#memoeditor">3.10.5 Memo editor</a>
-</li></ul>
-</li></ul>
-<li><a name="toc_tools" href="tools.html#tools">4 Available tools</a>
-<ul>
-<li><a href="worksheet.html#worksheet">4.1 SQL Editor</a>
-<li><a href="browser.html#browser">4.2 Schema Browser</a>
-<li><a href="plsqleditor.html#plsqleditor">4.3 PL/SQL Editor</a>
-<li><a href="debugger.html#debugger">4.4 PL/SQL Debugger</a>
-<li><a href="unittest.html#unittest">4.5 PL/SQL Unit Tester</a>
-<li><a href="tuning.html#tuning">4.6 Server Tuning</a>
-<li><a href="security.html#security">4.7 Security Manager</a>
-<li><a href="storage.html#storage">4.8 Storage Manager</a>
-<li><a href="session.html#session">4.9 Session Manager</a>
-<li><a href="rollback.html#rollback">4.10 Rollback Segments</a>
-<li><a href="trace.html#trace">4.11 SGA Trace</a>
-<li><a href="current.html#current">4.12 Current Session</a>
-<li><a href="script.html#script">4.13 Schema extraction, compare and search</a>
-<li><a href="analyze.html#analyze">4.14 Statistics manager</a>
-<li><a href="alert.html#alert">4.15 Alert Tool</a>
-<li><a href="invalid.html#invalid">4.16 Invalid Objects</a>
-<li><a href="output.html#output">4.17 SQL Output</a>
-<li><a href="template.html#template">4.18 Template Help</a>
-<li><a href="sqledit.html#sqledit">4.19 SQL Editor</a>
-</li></ul>
-<li><a name="toc_extendingtora" href="extendingtora.html#extendingtora">5 Extending TOra</a>
-<ul>
-<li><a href="api.html#api">5.1 TOra Tool Tutorial</a>
-<li><a href="externalapi.html#externalapi">5.2 API Reference</a>
-</li></ul>
-<li><a name="toc_Index_002dlist" href="Index_002dlist.html#Index_002dlist">Index-list</a>
-</li></ul>
-</div>
-
-
-
-<div class="node">
-<a name="Top"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="help.html#help">help</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="../index.html#dir">(dir)</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Next: <a href="gettingstarted.html">Getting started</a></p>
+<h1>Welcome to TOra</h1>
+<p>TOra is a toolkit for Oracle developers and DBAs: a SQL Editor to write and run statements, a Schema Browser to look at and change what is in a schema, a PL/SQL Editor, and tools for sessions, security, storage and tuning. It can also reach PostgreSQL and MySQL databases through Qt.</p>
+<p>This manual describes TOra 4.0. Press <b>F1</b> in any tool or dialog to open the page about it.</p>
+<table class="note" cellpadding="6" border="1" cellspacing="0" width="100%"><tr><td><b>TOra 4.0 is an alpha version.</b> It works for daily SQL work, but some features are unfinished. Don&#x27;t use it against production databases yet.</td></tr></table>
+<h2><a name="begin"></a>Where to begin</h2>
+<ul><li>New to TOra: read <a href="gettingstarted.html">Getting started</a>, then <a href="newconnection.html">Connecting to a database</a>.</li><li>To find your way around the window: <a href="window.html">The main window</a>.</li><li>To see every tool: <a href="tools.html">Available tools</a>.</li></ul>
+<h2><a name="new"></a>New in TOra 4.0</h2>
+<p>TOra 4.0 is a modernized TOra: built on Qt 6, with a new SQL parser, and with these changes you see when you use it.</p>
+<ul><li><b>SQL Editor:</b> the keys of Toad (F9, F5, F4, Ctrl+E, Ctrl+Enter) are the default, line numbers count from the start of each statement the way Oracle&#x27;s error messages do, and Run Script splits a script as SQL*Plus does.</li><li><b>Schema Browser:</b> object kinds in a drop-down list, a toolbar to compile code and load it in the PL/SQL Editor, and indexes shown as in Toad.</li><li><b>Data tab:</b> edit table data and Post, Commit or Roll back the changes, in a session of its own; filters can be kept under a name.</li><li><b>Export</b> of result grids to Excel workbooks (.xlsx).</li><li><b>Oracle client:</b> TOra finds an Instant Client in the usual places, or the one that comes with it, and shows which <code>tnsnames.ora</code> it uses.</li><li><b>AI Assistant:</b> a panel where an AI agent can read your schema and help with SQL, within limits you set for each connection.</li><li><b>Local index:</b> a local copy of a schema&#x27;s structure (never its data) for faster completion.</li><li><b>Icons</b> redrawn to be sharp at every size, in two sets to choose from.</li></ul>
+<h2><a name="about"></a>About this manual</h2>
+<p>The manual was rewritten for TOra 4.0. Pages not yet rewritten are those of the earlier manual and may show older screens. The pages are built from Markdown files in the TOra source, <code>doc/help</code>.</p>
 <hr>
-</div>
-
-<h2 class="unnumbered">TOra Manual 2.1.4+</h2>
-
-<p>This manual is for TOra, version 2.1.4+.
-
-<ul class="menu">
-<li><a accesskey="1" href="help.html#help">Using the help browser</a>
-<li><a accesskey="2" href="history.html#history">History of TOra</a>
-<li><a accesskey="3" href="workspace.html#workspace">Getting to know your workspace</a>
-<li><a accesskey="4" href="tools.html#tools">Available tools</a>
-<li><a accesskey="5" href="extendingtora.html#extendingtora">Extending TOra</a>
-<li><a accesskey="6" href="Index_002dlist.html#Index_002dlist">Index-list</a>:  Complete index. 
-</ul>
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Next: <a href="gettingstarted.html">Getting started</a></p>
+</body></html>

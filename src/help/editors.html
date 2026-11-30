@@ -1,99 +1,33 @@
-<html lang="en">
-<head>
-<title>editors - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="workspace.html#workspace" title="workspace">
-<link rel="prev" href="whatprivileges.html#whatprivileges" title="whatprivileges">
-<link rel="next" href="lists.html#lists" title="lists">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Using editors - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="editors"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="lists.html#lists">lists</a>,
-Previous:&nbsp;<a rel="previous" accesskey="p" href="whatprivileges.html#whatprivileges">whatprivileges</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="workspace.html#workspace">workspace</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="workspace.html">Getting to know your workspace</a> &nbsp;|&nbsp; Next: <a href="lists.html">Using lists</a></p>
+<h1>Using editors</h1>
+<p>The SQL Editor, the PL/SQL Editor and other tools share one kind of text editor. This page describes what they have in common.</p>
+<h2><a name="colors"></a>Colors and font</h2>
+<p>The editor colors SQL as you type: keywords, names, text in quotes, numbers, comments and bind variables each in their own color. Under <b>Preferences &gt; Editor Settings</b>, <b>Color scheme</b> offers <b>Follow the desktop</b> (the default: light or dark as your desktop is), <b>Light</b>, <b>Dark</b>, or your own colors.</p>
+<p>The same page sets the code font, extra space between lines, whether matching parentheses are highlighted, and how strongly the line with the cursor is tinted.</p>
+<h2><a name="editing"></a>Editing</h2>
+<ul><li><b>Undo</b>, <b>Redo</b>, <b>Cut</b>, <b>Copy</b> and <b>Paste</b> work as usual, from the Edit menu, the toolbar or the right-click menu.</li><li><b>Ctrl</b>+drag adds another selection; type to change them all at once.</li><li><b>Ctrl+F</b> opens <a href="searchreplace.html">Search and replace</a>.</li></ul>
+<h2><a name="menu"></a>The right-click menu</h2>
+<p>Besides the commands of the tool (running, describing, explaining, saved statements) the editor&#x27;s right-click menu has:</p>
+<ul><li><b>Wrap</b>: wrap long lines at the window&#x27;s edge, or not.</li><li><b>Indent</b>: lay out the statement anew; see <a href="worksheet.html#formatting">Formatting</a>.</li><li><b>Send the selection to the assistant</b> (or <b>Send this text to the assistant</b>): put the text into the AI Assistant&#x27;s chat.</li><li><b>Undo</b>, <b>Redo</b>, <b>Cut</b>, <b>Copy</b>, <b>Paste</b>, <b>Select All</b>.</li></ul>
+<h2><a name="completion"></a>Completion and shortcuts</h2>
+<p><b>Ctrl+Space</b> completes names of tables, columns and code; see <a href="worksheet.html#completion">Completion</a> in the SQL Editor.</p>
+<p>With <b>Editor shortcuts (TAB replacement)</b> turned on under Preferences, Editor Settings, an abbreviation followed by <b>Tab</b> is replaced by what it stands for, for example <code>se</code> by <code>SELECT</code>, <code>fr</code> by <code>FROM</code> and <code>wh</code> by <code>WHERE</code>. It is off at first.</p>
+<h2><a name="files"></a>Files</h2>
+<p><b>File &gt; Open File</b> loads a file into the editor in front, <b>Save File</b> and <b>Save As</b> write it. The <a href="window.html#panels">Directory panel</a> lists the SQL files of a folder: double-click one to open it.</p>
 <hr>
-</div>
-
-<h3 class="section">3.4 Using editors</h3>
-
-<p><a name="index-Using-editors-7"></a>
-Editors can be in two modes. The first is read and write in which case the following key bindings are defined.
-
-   <p><table summary=""><tr align="left"><td valign="top" width="30%"><strong>Left Arrow</strong>  </td><td valign="top" width="70%">Move the cursor one character to the left
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>Right Arrow</strong>  </td><td valign="top" width="70%">Move the cursor one character to the right
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>Up Arrow</strong> </td><td valign="top" width="70%">Move the cursor one line upwards
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>Down Arrow</strong> </td><td valign="top" width="70%">Move the cursor one line downwards
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>Page Up</strong> </td><td valign="top" width="70%">Move the cursor one page upwards
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>Page Down</strong> </td><td valign="top" width="70%">Move the cursor one page downwards
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>&lt;BS&gt;</strong> </td><td valign="top" width="70%">Delete the character to the left of the cursor
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>&lt;HOME&gt;</strong> </td><td valign="top" width="70%">Move the cursor to the beginning of the line
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>End</strong> </td><td valign="top" width="70%">Move the cursor to the end of the line
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>Delete</strong> </td><td valign="top" width="70%">Delete the character to the right of the cursor
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>SHIFT - Left Arrow</strong> </td><td valign="top" width="70%">Mark text one character to the left
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>SHIFT - Right Arrow</strong> </td><td valign="top" width="70%">Mark text one character to the right
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-A</strong> </td><td valign="top" width="70%">Select the entire buffer. 
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-B</strong> </td><td valign="top" width="70%">Move the cursor one character leftwards
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-C</strong> </td><td valign="top" width="70%">Copy the marked text to the clipboard
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-D</strong> </td><td valign="top" width="70%">Delete the character to the right of the cursor
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-E</strong> </td><td valign="top" width="70%">Move the cursor to the end of the line
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-F</strong> </td><td valign="top" width="70%">Pop up the search &amp; replace dialog
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-H</strong> </td><td valign="top" width="70%">Delete the character to the left of the cursor
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-K</strong> </td><td valign="top" width="70%">Delete to end of line
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-N</strong> </td><td valign="top" width="70%">Move the cursor one line downwards
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-P</strong> </td><td valign="top" width="70%">Move the cursor one line upwards
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-V</strong> </td><td valign="top" width="70%">Paste the clipboard text into line edit
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-X</strong> </td><td valign="top" width="70%">Cut the marked text, copy to clipboard
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-Z</strong> </td><td valign="top" width="70%">Undo the last operation
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-Y</strong> </td><td valign="top" width="70%">Redo the last operation
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL - Left</strong> </td><td valign="top" width="70%">Arrow	Move the cursor one word to the left
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL - Right</strong> </td><td valign="top" width="70%">Arrow	Move the cursor one word to the right
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL - Up Arrow</strong> </td><td valign="top" width="70%">Move the cursor one word upwards
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL - Down Arrow</strong> </td><td valign="top" width="70%">Move the cursor one word downwards
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL - Home Arrow</strong> </td><td valign="top" width="70%">Move the cursor to the beginning of the text
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL - End Arrow</strong> </td><td valign="top" width="70%">Move the cursor to the end of the text
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-S</strong> </td><td valign="top" width="70%">Save the editor with the current filename, if no filename is defined a dialog is displayed for the user to select the filename to use. 
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>CTRL-O</strong> </td><td valign="top" width="70%">Read a file into the editor. A dialog will pop up to select the name to open.
-   <br></td></tr></table>
-
-   <p>The second mode is read only in which only the current key binding are available.
-
-   <p><table summary=""><tr align="left"><td valign="top" width="30%"><strong>Left Arrow</strong> </td><td valign="top" width="70%">Scrolls the table to the left
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>Right Arrow</strong> </td><td valign="top" width="70%">Scrolls the table to the right
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>Up Arrow 	Scrolls</strong> </td><td valign="top" width="70%">the table one line downwards
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>Down Arrow</strong> </td><td valign="top" width="70%">Scrolls the table one line upwards
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>Page Up</strong> </td><td valign="top" width="70%">Scrolls the table one page downwards
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>Page Down</strong> </td><td valign="top" width="70%">Scrolls the table one page upwards
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>Control-C</strong> </td><td valign="top" width="70%">Copy the marked text to the clipboard
-<br></td></tr><tr align="left"><td valign="top" width="30%"><strong>Control-S</strong> </td><td valign="top" width="70%">Save the editor with the current filename, if no filename is defined a dialog is displayed for the user to select the filename to use.
-   <br></td></tr></table>
-
-   <p>Editors support drag and drop which means you can drag a selection to another editor and drop any other text source onto an editable editor to insert the dragged text at the dropped location.
-
-   <p>Also as a shortcut pressing the right mouse button will display a context menu containing the entries from the edit menu which pertain to the editors.
-
-<h4 class="subheading">SQL editors</h4>
-
-<p>Editors for SQL have another feature which is code completion. If you place the cursor after a '.' character TOra will this the available columns for the table referenced by the name before the '.' character. This will only work for defined views and tables. You can also look up tablenames using the <strong>CTRL+T</strong> key which will list all tables starting with the same word as you currently have the cursor in. When the completion list is open you can navigate it using <strong>Up</strong>, <strong>Down</strong> keys and selecting an entry using <strong>Return</strong>. You can also remove the list by pressing the <strong>Escape</strong> key. The completion values are saved in the object cache and can not be used until it is read. If you find this annoying you can disable this in the preferences.
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="workspace.html">Getting to know your workspace</a> &nbsp;|&nbsp; Next: <a href="lists.html">Using lists</a></p>
+</body></html>

@@ -1,46 +1,26 @@
-<html lang="en">
-<head>
-<title>extendingtora - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="prev" href="tools.html#tools" title="tools">
-<link rel="next" href="Index_002dlist.html#Index_002dlist" title="Index-list">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Extending TOra - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="extendingtora"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="Index_002dlist.html#Index_002dlist">Index-list</a>,
-Previous:&nbsp;<a rel="previous" accesskey="p" href="tools.html#tools">tools</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="index.html#Top">Top</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="additionalhelp.html">Additional help settings</a> &nbsp;|&nbsp; Next: <a href="history.html">History of TOra</a></p>
+<h1>Extending TOra</h1>
+<p>TOra is built from tools: each one is a class that registers itself, and TOra puts it in the menus, the toolbar and Preferences. This page is for developers who want to add one.</p>
+<h2><a name="tool"></a>A new tool</h2>
+<ol><li>Write a class derived from <code>toTool</code> (<code>src/core/totool.h</code>), constructed as <code>toTool(priority, &quot;Name&quot;)</code>. The priority orders the menus and the pages of Preferences.</li><li>Override <code>menuItem()</code> (the menu text; no menu entry without it), <code>toolWindow(parent, connection)</code>, which returns the tool&#x27;s widget, and <code>closeWindow(connection)</code>. Optionally: <code>canHandle(connection)</code> (by default Oracle only), <code>iconName()</code>, <code>configurationTab()</code> for a page in Preferences, and <code>needsDiagnosticsPack()</code>.</li><li>Declare one instance of the class at file scope, <code>static toFooTool FooTool;</code>: that registers it.</li><li>The tool&#x27;s widget derives from <code>toToolWidget(tool, &quot;page.html&quot;, parent, connection)</code>, where <code>page.html</code> is its page in this manual. Result widgets inside it (<code>toResult</code> and its kin) use its connection.</li><li>Add the <code>.cpp</code>, <code>.h</code> and <code>.ui</code> files to the lists in <code>src/sources.cmake</code>.</li><li>Give it an icon: <code>src/icons/classic/&lt;name&gt;.svg</code>, listed in <code>src/icons.qrc</code>; see <code>src/icons/classic/README.md</code>.</li></ol>
+<p>A Preferences page is a widget that also derives from <code>toSettingTab(&quot;page.html#anchor&quot;)</code>; widgets named after an option are read and saved by themselves.</p>
+<h2><a name="manual"></a>This manual</h2>
+<p>The manual&#x27;s pages are Markdown files in <code>doc/help</code>, listed in <code>doc/help/contents.txt</code>; <code>utils/help/md2help.py</code> makes the HTML pages in <code>src/help</code>. It also checks that every page and section the code opens for F1 exists. A new page is also listed in <code>src/tora.qrc</code>.</p>
+<p>The code&#x27;s documentation can be generated with Doxygen from <code>doc/devel/Doxyfile.in</code>.</p>
 <hr>
-</div>
-
-<h2 class="chapter">5 Extending TOra</h2>
-
-<p><a name="index-Extending-TOra-39"></a>
-
-<ul class="menu">
-<li><a accesskey="1" href="api.html#api">TOra Tool Tutorial</a>
-<li><a accesskey="2" href="externalapi.html#externalapi">API Reference</a>
-</ul>
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="additionalhelp.html">Additional help settings</a> &nbsp;|&nbsp; Next: <a href="history.html">History of TOra</a></p>
+</body></html>

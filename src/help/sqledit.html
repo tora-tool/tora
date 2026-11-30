@@ -1,65 +1,32 @@
-<html lang="en">
-<head>
-<title>sqledit - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="tools.html#tools" title="tools">
-<link rel="prev" href="template.html#template" title="template">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>SQL Dictionary Editor - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="sqledit"></a>
-<p>
-Previous:&nbsp;<a rel="previous" accesskey="p" href="template.html#template">template</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="tools.html#tools">tools</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="template.html">Templates</a> &nbsp;|&nbsp; Next: <a href="unittest.html">PL/SQL Unit Tester</a></p>
+<h1>SQL Dictionary Editor</h1>
+<p>TOra reads the database&#x27;s dictionary with queries it keeps by name, one version for each kind of database and, where they differ, for each version of it. The <b>SQL Dictionary Editor</b> shows those queries and lets you change them: to adapt TOra to a database it does not know, or to work around a query that fails on yours. Most users never need it.</p>
+<p>Open it with <b>Utilities &gt; SQL Dictionary Editor</b> or <b>Edit &gt; Edit SQL</b>. Only one can be open at a time.</p>
+<h2><a name="using"></a>Using it</h2>
+<p>The tree on the left lists the queries by name (<b>Text Name</b>). Choose one to see its <b>Name</b>, the <b>Database</b> it is for (the provider and version), its <b>Description</b>, and its text in the editor below, where you can try it as in a SQL Editor.</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Button</th><th align="left">Does</th></tr>
+<tr><td><b>Load SQL dictionary file</b></td><td>Reads queries from a file.</td></tr>
+<tr><td><b>Save modified SQL to dictionary file</b></td><td>Writes your changed queries to a file.</td></tr>
+<tr><td><b>Save this entry in the dictionary</b></td><td>Keeps your change of the query shown.</td></tr>
+<tr><td><b>Delete this version from the SQL dictionary</b></td><td>Removes your version of it.</td></tr>
+<tr><td><b>Start new SQL definition</b></td><td>Begins a new query.</td></tr>
+</table>
+<p>When you close it, TOra saves your changes in its own file of changed queries, which it reads every time it starts.</p>
 <hr>
-</div>
-
-<h3 class="section">4.19 SQL Editor</h3>
-
-<p><a name="index-SQL-Editor-38"></a>
-When TOra needs to run an SQL statement it will not actually use the SQL needed directly. It will fetch an SQL statement by addressing it with a string. The string is built up by a module name, followed by a colon and a unique name for the SQL (Example: toBrowser:ListIndex which will contain the SQL statement for getting all the indexes for a schema).
-
-   <p>For each SQL name there may be a number of actual SQL strings that are available, each are associated with a version number. When TOra requests an SQL statement by a name it will receive the string with the statement with the highest version number lower than the version of Oracle for the current connection that will be used to run it. Each SQL name also has a description associated with it so you can understand what the SQL is supposed to do.
-
-   <p>TOra has a default SQL name to statement map which can be redefined by the user to either add support for different versions than TOra originally supports, or change the default behavior for TOra in some cases. The changes from the default map is saved in the file defined in the options dialog (see <a href="preferences.html#preferences">Options</a>). If you make changes to improve support for other versions of Oracle please send this file to <a href="mailto:tora-develop@lists.sourceforge.net">tora-develop@lists.sourceforge.net</a> and we will incorporate them in the future releases.
-
-   <p>You start the SQL editor either by selecting <strong>Edit|Edit SQL</strong> or by selecting <strong>Edit SQL</strong> in the result list context editor. You are then presented with the following dialog.
-
-   <div class="block-image"><img src="images/sqledit.png" alt="images/sqledit.png"></div>
-
-   <p>The window is divided into several parts. To the left is a list of SQL statements available divided into modules. When an item is selected in this list you can use the right part of the screen to modify the SQL associated by the selected name.
-
-   <p>The right part of the window is divided into the name and version at the top. The version is also preceded with the name of the provider (Usually <strong>Oracle</strong>) separated by a colon. Each statement name can have several versions of an SQL. You can add a new version by simply entering a new text into the version combobox. You can also select any of the existing versions by selecting them from the list.
-
-   <p>Below the name and version is the description which is independent from the version. Below that is a worksheet (see <a href="worksheet.html#worksheet">SQL Worksheet</a>) which you can use to edit and test the SQL statement that should be associated with the given name and version.
-
-   <p>There is also a toolbar with the current available commands.
-
-     <dl>
-<dt><strong>Open</strong><dd>      Read in a file containing SQL descriptions saved before. 
-<br><dt><strong>Save</strong><dd>      Save the changes made from the default to the SQL statements to a file. This file can be used to send updates and improvements of the internal SQL to incorporate in future versions. 
-<br><dt><strong>Save this entry</strong><dd>      Save the changes made. If changes have been made and you select a new item you will be asked to save or discard the changes if you forget to save entry before. 
-<br><dt><strong>Drop this entry</strong><dd>      Drop the current entry. If the last version of a statement is deleted the entire statement will be deleted. Observe that you can not delete default statements permanently, they will reappear when you restart TOra so you can't really screw up with this. 
-<br><dt><strong>New SQL</strong><dd>      Start new SQL statement definitions. 
-</dl>
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="template.html">Templates</a> &nbsp;|&nbsp; Next: <a href="unittest.html">PL/SQL Unit Tester</a></p>
+</body></html>

@@ -1,0 +1,47 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Editing data - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
+<body>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="browser.html">Schema Browser</a> &nbsp;|&nbsp; Next: <a href="objectdescription.html">Object description</a></p>
+<h1>Editing data</h1>
+<p>The <b>Data</b> tab of a table in the <a href="browser.html">Schema Browser</a> shows its rows and lets you change them, as in Toad: edit, <b>Post</b> the changes to the table, then <b>Commit</b> or <b>Roll back</b>.</p>
+<p class="figure"><img src="images/schema-browser-data.png" alt="The Data tab of EMPLOYEES"></p>
+<h2><a name="editing"></a>Editing rows</h2>
+<ul><li>Click a cell and type to change it.</li><li><b>Add a new record</b> adds an empty row; <b>Duplicate an existing record</b> adds a copy of the row under the cursor.</li><li><b>Delete current record from table</b> deletes the row under the cursor. The <b>Delete</b> key deletes the selected rows too, after asking.</li></ul>
+<p>Edited rows are shown in italics and blue, added rows in bold and green, deleted rows struck through. NULL values are shown dimmed.</p>
+<h2><a name="post"></a>Post, Commit, Rollback</h2>
+<p>Editing happens in three steps:</p>
+<ol><li><b>Post</b> writes your edited rows to the table. Moving the cursor to another row posts the row you left; deleting a row posts at once. Posted rows are written, but only you see them until you commit.</li><li><b>Commit</b> makes the posted rows permanent and visible to others.</li><li><b>Rollback</b> undoes the posted rows instead and reads the table again.</li></ol>
+<p>The Data tab works in a database session of its own, so committing or rolling back here does not touch the transactions of your SQL Editors. While rows are posted but not committed, the status bar shows <b>Uncommitted changes</b>, and closing the table or the Schema Browser asks whether to <b>Commit</b>, <b>Rollback</b> or <b>Cancel</b> (keep it open).</p>
+<p><b>Cancel edit</b> forgets edits not yet posted and reads the rows again.</p>
+<p>A view, or a table TOra cannot find a key for, cannot be changed: TOra keeps your edit, says why it cannot post it, and posts nothing.</p>
+<h2><a name="filter"></a>Sorting and filtering</h2>
+<p><b>Sort and filter</b> opens a window to choose which rows are shown, and in which order.</p>
+<ul><li>On the <b>Filter</b> tab, choose a column, a comparison (<code>=</code>, <code>&lt;&gt;</code>, <code>LIKE</code>, <code>IN</code>, <code>BETWEEN</code>, <code>IS NULL</code> …) and a value, and add the condition with <b>AND</b> or <b>OR</b>; brackets group conditions. The condition is written into a WHERE box, where you can also write or change it by hand.</li><li>On the <b>Sort</b> tab, move columns into the sort order, ascending or descending.</li><li><b>Use for all tables</b> applies the filter to every table, not only this one.</li></ul>
+<p>To keep a filter, type a name in <b>Filter name</b> before <b>OK</b>. The button&#x27;s drop-down lists the filters kept for the table, to apply one, and <b>Remove the filter</b>. <b>Delete</b> in the window removes a kept filter.</p>
+<h2><a name="buttons"></a>Other buttons</h2>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Button</th><th align="left">Does</th></tr>
+<tr><td><b>Single record view</b></td><td>Shows one row as a form, a field per column.</td></tr>
+<tr><td><b>Export the rows to a file</b></td><td>Opens the <a href="lists.html#export">export window</a>.</td></tr>
+<tr><td><b>Stop reading rows</b></td><td>Stops fetching a large table.</td></tr>
+<tr><td>First, previous, next and last row</td><td>Move through the rows.</td></tr>
+<tr><td><b>Refresh data</b></td><td>Reads the rows again.</td></tr>
+<tr><td><b>Σ</b></td><td>Count, sum, average, smallest and largest value of the selected cells.</td></tr>
+<tr><td><b>Read Only</b></td><td>Shows the rows without letting you change them.</td></tr>
+<tr><td><b>Auto Refresh</b></td><td>On: reads the rows as soon as you choose a table. Off: only when you press Refresh, useful for large tables.</td></tr>
+<tr><td><b>Sort by PK</b>, <b>Desc</b></td><td>Sort the rows, unless the filter sorts them. On Oracle they are sorted by ROWID, roughly the order they were stored in.</td></tr>
+</table>
+<hr>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="browser.html">Schema Browser</a> &nbsp;|&nbsp; Next: <a href="objectdescription.html">Object description</a></p>
+</body></html>

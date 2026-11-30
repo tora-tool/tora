@@ -1,66 +1,34 @@
-<html lang="en">
-<head>
-<title>charts - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="workspace.html#workspace" title="workspace">
-<link rel="prev" href="lists.html#lists" title="lists">
-<link rel="next" href="searchreplace.html#searchreplace" title="searchreplace">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Using charts - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="charts"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="searchreplace.html#searchreplace">searchreplace</a>,
-Previous:&nbsp;<a rel="previous" accesskey="p" href="lists.html#lists">lists</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="workspace.html#workspace">workspace</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="lists.html">Using lists</a> &nbsp;|&nbsp; Next: <a href="searchreplace.html">Search and replace</a></p>
+<h1>Using charts</h1>
+<p>Some tools show their figures as charts: <b>Server Tuning</b> (its Overview, Charts and File I/O tabs), <b>Sessions</b> (its Statistics tab) and the SQL Editor&#x27;s <b>Statistics</b> tab.</p>
+<h2><a name="line"></a>Line and bar charts</h2>
+<ul><li>Drag with the left mouse button over a part of the chart to zoom in. Right-click to zoom out again.</li><li>Double-click the chart, or choose <b>Open in new window</b> from its right-click menu, to see it larger in a window of its own.</li><li><b>Clear Chart</b> in the right-click menu drops the values collected so far.</li><li><b>Properties</b> sets up the chart:</li></ul>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Setting</th><th align="left">Does</th></tr>
+<tr><td><b>Number of samples to keep</b></td><td>How much history the chart keeps (at first unlimited).</td></tr>
+<tr><td><b>Maximum number of samples to display</b></td><td>How much of it is shown.</td></tr>
+<tr><td><b>Y-axis Max/Min value</b>, <b>Auto detect</b></td><td>The range of the vertical axis, or let TOra choose it.</td></tr>
+<tr><td><b>Show last value</b></td><td>Writes the latest value of each line.</td></tr>
+<tr><td><b>Show axis legend</b>, <b>Show chart legend</b></td><td>Show the axis labels and the key of the lines.</td></tr>
+<tr><td><b>Divide chart in grids?</b></td><td>Draws grid lines.</td></tr>
+<tr><td><b>Enabled charts</b></td><td>Which lines are drawn.</td></tr>
+</table>
+<h2><a name="pie"></a>Pie charts</h2>
+<p>Hover over a slice to see its value. Double-click, or <b>Open in new window</b>, to see the chart larger.</p>
 <hr>
-</div>
-
-<h3 class="section">3.6 Using charts</h3>
-
-<p><a name="index-Using-charts-9"></a>There are several different chart types in TOra, you can see them in the screenshot below (taken from Server Tuning tool).
-
-   <div class="block-image"><img src="images/charts.png" alt="images/charts.png"></div>
-
-<h4 class="subheading">Piecharts</h4>
-
-<p>This is the most simple chart. If the chart is too small you can open a snapshot of the chart by doubleclicking it. You can also open a context menu by rightclicking it. In the context menu you can choose to print the chart as well and open a snapshot in a new window.
-
-<h4 class="subheading">Linecharts &amp; barcharts</h4>
-
-<p>These two charts work in the same way. The difference is that in a barchart the values are added on top of each other so you can easily see the sum of all values.
-
-   <p>You can zoom a part of a chart by leftclicking it and dragging a selection. If a chart is currently zoomed the word <strong>Zoom</strong> is printed in the upper left corner. You can remove the zooming by right clicking on the chart.
-
-   <p>The snapshot feature, context menu and printing works the same for these charts as for the piechart. In the context menu you have an additional item though that is <strong>Properties</strong>
-
-   <div class="block-image"><img src="images/chartsetup.png" alt="images/chartsetup.png"></div>
-
-     <dl>
-<dt><strong>Y-Axis</strong><dd>      This part is pretty self explanatory and is used to set up the range to display on the Y-axis of the chart. 
-<br><dt><strong>Show last value</strong><dd>      Display the last sample added to the chart under the title of the chart. 
-<br><dt><strong>Show axis legend</strong><dd>      Display text with the range and units of the axises. 
-<br><dt><strong>Show chart legend</strong><dd>      Display the colors used in the chart in a legend to the right. 
-<br><dt><strong>Divide chart in grids</strong><dd>      How many gridlines to divide a chart into. 
-</dl>
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="lists.html">Using lists</a> &nbsp;|&nbsp; Next: <a href="searchreplace.html">Search and replace</a></p>
+</body></html>
