@@ -214,8 +214,28 @@ or later" the question does not arise.
 
 Apache-2.0 is compatible with GPL 3 but, by the FSF's and the Apache
 Software Foundation's reading, not with GPL 2; with "GPL 2 or later" the
-whole is distributed under GPL 3. The grammar's authors are Ivan Březina and
-Andrea Porcelli.
+whole is distributed under GPL 3.
+
+The copyright notices of `PlSqlParser.g4` and `PlSqlLexer.g4` name Alexandre
+Porcelli <alexandre.porcelli@gmail.com> (2009-2011), Ivan Kochurkin
+<kvanttt@gmail.com> (2015-2019) and Mark Adams <madams51703@gmail.com>
+(2017-2018). Ivan Březina says he wrote the original grammar with Alexandre
+Porcelli; the files do not name him.
+
+Mark Williams asked the three on 2026-11-29 whether their grammar may also
+be used under the MIT license in TOra, which would leave no question of
+Apache-2.0 and the GPL at all. Replies:
+
+- Mark Adams <madams51703@gmail.com>, 2026-11-29:
+
+  > Yes, I agree that my contributions to the grammars-v4 PL/SQL grammar
+  > may also be used under the MIT license, for TOra
+
+- Alexandre Porcelli: no reply yet.
+- Ivan Kochurkin: no reply yet.
+
+Until all three agree the grammar stays under Apache-2.0 here, which the
+move to "GPL 2 or later" already made workable.
 
 ## Components without an issue
 
