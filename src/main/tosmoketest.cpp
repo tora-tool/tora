@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "main/tosmoketest.h"
+#include "main/tometadataindexdialog.h"
 #include "widgets/tohelp.h"
 #include "widgets/toabout.h"
 #include "main/topreferences.h"
@@ -44,6 +45,7 @@
 #include <QtCore/QEventLoop>
 #include <QtCore/QPointer>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QSettings>
 #include <QtCore/QTimer>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QMenu>
@@ -814,6 +816,11 @@ void toSmokeTest::run()
         sheet->editor()->setModified(false);
     }
 
+    // The pictures of the help manual, while the tools are open
+    const QString helpFolder = QString::fromLocal8Bit(qgetenv("TORA_HELP_PICTURES"));
+    if (alive && !helpFolder.isEmpty())
+        helpPictures(sheet, browser, helpFolder);
+
     // A schema chosen in one tool is that tool's: a SQL Editor opened after
     // it runs in the user's own (it ran in the other, without a word)
     if (alive && browser)
@@ -855,10 +862,6 @@ void toSmokeTest::run()
         wait(1500);
     }
 
-    // The pictures of the help manual, while the tools are open
-    const QString helpFolder = QString::fromLocal8Bit(qgetenv("TORA_HELP_PICTURES"));
-    if (alive && !helpFolder.isEmpty())
-        helpPictures(sheet, browser, helpFolder);
 
     // The assistant chooses in the browser as a user does: the kind of
     // object, an object of the list, a tab of what it shows
@@ -1050,7 +1053,14 @@ void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QSt
         for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 5))
             if (control.kind == "list" && control.label.startsWith("Table Name", Qt::CaseInsensitive))
                 list = control.id;
-        if (!list.isEmpty() && toAssistantGui::setControl(browser, list, table).isEmpty())
+        // its list may still be read again (an earlier step changed its schema)
+        QString chose = list.isEmpty() ? QString("no list") : toAssistantGui::setControl(browser, list, table);
+        for (int waited = 0; !list.isEmpty() && !chose.isEmpty() && waited < 10000; waited += 500)
+        {
+            wait(500);
+            chose = toAssistantGui::setControl(browser, list, table);
+        }
+        if (!list.isEmpty() && chose.isEmpty())
         {
             wait(1500);
             for (const char *page : { "Columns", "Data" })
@@ -1092,9 +1102,11 @@ void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QSt
 
     // each page of the preferences
     {
+        // at the size it opens at on a screen of a usual size (offscreen the
+        // screen is small, and the dialog keeps within 90% of it)
+        QSettings().remove("toPreferences/geometry");
         toPreferences preferences(m_window);
-        // wide enough for the longest labels of its pages
-        preferences.resize(1100, 820);
+        preferences.resize(preferences.size().expandedTo(QSize(1100, 820)));
         preferences.show();
         for (int row = 0; row < preferences.TabSelection->count(); ++row)
         {
@@ -1104,6 +1116,14 @@ void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QSt
             save(&preferences, "preferences-" + toAssistantGui::slug(item->text()));
         }
         preferences.reject();
+    }
+
+    // the local index, at its own size
+    {
+        toMetadataIndexDialog index(*m_connection, m_window);
+        index.show();
+        save(&index, "local-index");
+        index.reject();
     }
 
     // About, on its license

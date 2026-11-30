@@ -56,6 +56,7 @@ class toPreferences : public QDialog
         std::map<QListWidgetItem *, QWidget *> Tabs;
 
         void addWidget(QListWidgetItem *, QWidget *);
+        void fitToPages();
 
     public:
         toPreferences(QWidget* parent = 0,
@@ -65,6 +66,9 @@ class toPreferences : public QDialog
 
 
         static void displayPreferences(QWidget *parent);
+
+    protected:
+        void done(int result) override;
 
     public slots:
         void saveSetting(void);

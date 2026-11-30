@@ -14,6 +14,7 @@ class toConnection;
 class toMetadataIndexer;
 class QCheckBox;
 class QLabel;
+class QLineEdit;
 class QListWidget;
 class QProgressBar;
 class QPushButton;
@@ -37,7 +38,9 @@ class toMetadataIndexDialog : public QDialog
         void storeSchemas();
 
         toMetadataIndexer &m_indexer;
-        QLabel *m_file, *m_state, *m_step;
+        QLineEdit *m_file;
+        QLabel *m_state, *m_step;
+        void fitSize();
         QListWidget *m_schemas;
         QCheckBox *m_never;
         QProgressBar *m_progress;

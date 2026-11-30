@@ -32,6 +32,9 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include <QtCore/QSettings>
+#include <QtGui/QScreen>
+#include <QtWidgets/QScrollBar>
 #include "main/topreferences.h"
 
 #include "widgets/toglobalsetting.h"
@@ -150,6 +153,37 @@ toPreferences::toPreferences(QWidget* parent, const char* name, bool modal, toWF
         }
     }
     TOCATCH;
+    fitToPages();
+}
+
+// As large as the pages need, the list as wide as its longest entry: at the
+// size of its form the labels of Global Settings were cut ("Change current
+// connectio...") and so were the names in the list ("Database Settin");
+// within the screen; the size the user leaves it at is kept
+void toPreferences::fitToPages()
+{
+    const int listWidth = TabSelection->sizeHintForColumn(0) + 2 * TabSelection->frameWidth()
+                          + TabSelection->verticalScrollBar()->sizeHint().width() + 8;
+    TabSelection->setMinimumWidth(listWidth);
+    QSize need;
+    for (const auto &page : Tabs)
+        if (page.second)
+            need = need.expandedTo(page.second->sizeHint());
+    // the pages report less than their own layout needs while hidden: at
+    // least the size at which Global Settings shows all of its labels
+    QSize wanted = QSize(listWidth + need.width() + 48, need.height() + 96).expandedTo(QSize(1100, 820));
+    if (const QScreen *screen = this->screen())
+        wanted = wanted.boundedTo(screen->availableGeometry().size() * 0.9);
+    resize(wanted.expandedTo(size()));
+    const QByteArray kept = QSettings().value("toPreferences/geometry").toByteArray();
+    if (!kept.isEmpty())
+        restoreGeometry(kept);
+}
+
+void toPreferences::done(int result)
+{
+    QSettings().setValue("toPreferences/geometry", saveGeometry());
+    QDialog::done(result);
 }
 
 void toPreferences::help(void)

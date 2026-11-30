@@ -20,6 +20,8 @@
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QInputDialog>
 #include <QtWidgets/QLabel>
+#include <QtGui/QScreen>
+#include <QtWidgets/QLineEdit>
 #include <QtWidgets/QListWidget>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QProgressBar>
@@ -41,9 +43,11 @@ toMetadataIndexDialog::toMetadataIndexDialog(toConnection &connection, QWidget *
 
     QFormLayout *form = new QFormLayout;
     form->addRow(tr("Connection:"), new QLabel(connection.description(false), this));
-    m_file = new QLabel(this);
-    m_file->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_file->setWordWrap(true);
+    // a path is one word to a label, which cannot wrap it and cut it off: a
+    // field shows it whole, scrolls, and copies it as it is
+    m_file = new QLineEdit(this);
+    m_file->setReadOnly(true);
+    m_file->setFrame(false);
     form->addRow(tr("File:"), m_file);
     m_state = new QLabel(this);
     m_state->setWordWrap(true);
@@ -100,7 +104,22 @@ toMetadataIndexDialog::toMetadataIndexDialog(toConnection &connection, QWidget *
     m_schemas->addItems(m_indexer.extraSchemas());
     m_never->setChecked(m_indexer.neverAsk());
     update();
-    resize(560, 460);
+    fitSize();
+}
+
+// As wide as the path needs, as high as the wrapped text needs, within the
+// screen: at a fixed 560 by 460 the path was cut and the state clipped
+void toMetadataIndexDialog::fitSize()
+{
+    int width = qMax(620, m_file->fontMetrics().horizontalAdvance(m_file->text()) + 200);
+    QSize screen(1600, 1000);
+    if (const QScreen *at = this->screen())
+        screen = at->availableGeometry().size() * 0.9;
+    width = qMin(width, screen.width());
+    int height = layout()->hasHeightForWidth() ? layout()->totalHeightForWidth(width) : sizeHint().height();
+    height = qMin(qMax(height, 420), screen.height());
+    if (width > this->width() || height > this->height())
+        resize(qMax(width, this->width()), qMax(height, this->height()));
 }
 
 void toMetadataIndexDialog::update()
@@ -110,6 +129,8 @@ void toMetadataIndexDialog::update()
     const bool there = index && !index->schemas().isEmpty();
 
     m_file->setText(known ? QDir::toNativeSeparators(m_indexer.file()) : tr("not known yet: the database has not answered"));
+    m_file->setCursorPosition(0);
+    m_file->setToolTip(m_file->text());
     QString state;
     if (busy)
         state = tr("Being read from the database...");
@@ -129,6 +150,9 @@ void toMetadataIndexDialog::update()
     if (!busy && !result.isEmpty())
         state += "\n" + result;
     m_state->setText(state);
+    // the state grows as the index is built: the dialog with it
+    if (isVisible())
+        fitSize();
 
     m_progress->setVisible(busy);
     m_step->setVisible(busy);
