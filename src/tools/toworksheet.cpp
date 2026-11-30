@@ -281,7 +281,8 @@ void toWorksheet::createActions()
         refreshAct->setShortcut(Qt::SHIFT | Qt::Key_F5);
     else
         refreshAct->setShortcut(QKeySequence::Refresh); // F5
-    connect(refreshAct, &QAction::triggered, this, &toWorksheet::slotRefreshSetup);
+    // once, as it says: it asked for a refresh rate and then ran every N seconds
+    connect(refreshAct, &QAction::triggered, this, &toWorksheet::slotReexecute);
 
     describeAct = new QAction(toIcons::icon("describe"),
                               tr("Describe under cursor"),
@@ -1593,10 +1594,19 @@ void toWorksheet::slotExplainPlan()
     query(stat, OnlyPlan);
 }
 
+// Step through statements: the one at the cursor, and then the cursor goes
+// to the next, so that the step after runs that one (it ran the same again)
 void toWorksheet::slotExecuteStep()
 {
     toSyntaxAnalyzer::statement stat = Editor->currentStatement();
     query(stat, Normal);
+    for (int line = stat.lineTo + 1; line < Editor->lines(); ++line)
+        if (!Editor->text(line).trimmed().isEmpty())
+        {
+            Editor->setCursorPosition(line, 0);
+            Editor->ensureLineVisible(line);
+            break;
+        }
 }
 
 void toWorksheet::slotToggleStatistic(void)
@@ -1605,8 +1615,8 @@ void toWorksheet::slotToggleStatistic(void)
 }
 
 
-// Run Script: every statement of the editor from the line of the cursor on,
-// one after the other. The script is cut by the rules of SQL*Plus
+// Run Script: every statement of the editor, from the top, one after the
+// other, in the worksheet's own session. The script is cut by the rules of SQL*Plus
 // (toScriptSplit): a package body with blank lines in it is one statement,
 // ended by its "/". Executing the statement at the cursor goes by blank
 // lines instead, and is not touched by this.
@@ -2242,6 +2252,16 @@ toToolWidget* toWorksheet::fileWorksheet(const QString &file)
     worksheet->slotSetCaption();
 
     return worksheet;
+}
+
+void toWorksheet::slotReexecute(void)
+{
+    if (m_lastQuery.sql.isEmpty())
+    {
+        Utils::toStatusMessage(tr("No statement has been executed in this worksheet yet"));
+        return;
+    }
+    query(m_lastQuery, Normal, DontSelectQueryEnum);
 }
 
 void toWorksheet::slotRefreshSetup(void)

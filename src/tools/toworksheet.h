@@ -197,6 +197,8 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void slotParse();
         void slotExecuteAll();
         void slotExecuteStep();
+        /** Re-execute Last Statement: once */
+        void slotReexecute();
         void slotDescribe();
         void slotDescribeNew();
         void slotEraseLogButton();
