@@ -772,9 +772,9 @@ void toSmokeTest::run()
         const QString big = otherSession("select view_name from (select view_name from user_views where text_length > 8192 "
                                          "order by text_length) where rownum = 1");
         const QString bigLength = otherSession(QString("select text_length from user_views where view_name = '%1'").arg(big));
-        const QString small = otherSession("select view_name from (select view_name from user_views where text_length < 1000 "
+        const QString shortView = otherSession("select view_name from (select view_name from user_views where text_length < 1000 "
                                            "order by text_length desc) where rownum = 1");
-        if (big == "(none)" || small == "(none)")
+        if (big == "(none)" || shortView == "(none)")
             step("LONG over 8 KB: a view's text whole", true, "no view of this user has text over 8 KB and one under 1 KB: not tested");
         else
         {
@@ -782,16 +782,16 @@ void toSmokeTest::run()
             QList<int> aloneLength, firstLength, afterLength;
             QString why = rows(QString("select view_name, text from user_views where view_name = '%1'").arg(big), alone, aloneLength);
             if (why.isEmpty())
-                why = rows(QString("select view_name, text from user_views where view_name in ('%1', '%2') order by text_length desc").arg(big, small),
+                why = rows(QString("select view_name, text from user_views where view_name in ('%1', '%2') order by text_length desc").arg(big, shortView),
                            firstOfTwo, firstLength);
             if (why.isEmpty())
-                why = rows(QString("select view_name, text from user_views where view_name in ('%1', '%2') order by text_length").arg(big, small),
+                why = rows(QString("select view_name, text from user_views where view_name in ('%1', '%2') order by text_length").arg(big, shortView),
                            afterShort, afterLength);
             const int expected = bigLength.toInt();
             step("LONG over 8 KB: a view's text whole, alone, first of two and after a short one",
                  why.isEmpty() && alone == QStringList { big } && aloneLength.value(0) == expected
-                 && firstOfTwo == QStringList({ big, small }) && firstLength.value(0) == expected
-                 && afterShort == QStringList({ small, big }) && afterLength.value(1) == expected,
+                 && firstOfTwo == QStringList({ big, shortView }) && firstLength.value(0) == expected
+                 && afterShort == QStringList({ shortView, big }) && afterLength.value(1) == expected,
                  !why.isEmpty() ? why
                  : QString("%1 (%2 characters): alone %3 rows %4; first of two %5 rows %6; after a short one %7 rows %8")
                    .arg(big, bigLength).arg(alone.size()).arg(aloneLength.value(0)).arg(firstOfTwo.size()).arg(firstLength.value(0))

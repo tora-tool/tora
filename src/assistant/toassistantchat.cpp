@@ -258,7 +258,7 @@ namespace
                 const QColor highlight = colors.color(QPalette::Highlight);
                 const QString mine = QColor((highlight.red() + 5 * ground.red()) / 6, (highlight.green() + 5 * ground.green()) / 6,
                                             (highlight.blue() + 5 * ground.blue()) / 6).name();
-                const QString small = QString::number(size * 0.9, 'f', 1), code = QString::number(size * 0.93, 'f', 1);
+                const QString smallSize = QString::number(size * 0.9, 'f', 1), code = QString::number(size * 0.93, 'f', 1);
                 m_browser->document()->setDefaultStyleSheet(
                     QString("p, li { line-height: 138%; }"
                             " p { margin-top: 0px; margin-bottom: 9px; }"
@@ -286,15 +286,15 @@ namespace
                             html += markdown(entry.text);
                             break;
                         case Thought:
-                            html += QString("<p style=\"color:%1; font-size:%3pt\"><i>%2</i></p>").arg(dim, entry.text.toHtmlEscaped().replace('\n', "<br>"), small);
+                            html += QString("<p style=\"color:%1; font-size:%3pt\"><i>%2</i></p>").arg(dim, entry.text.toHtmlEscaped().replace('\n', "<br>"), smallSize);
                             break;
                         case Tool:
                             html += QString("<p style=\"color:%1; font-size:%4pt; margin-bottom:4px\">&#9881; %2%3</p>")
                                     .arg(dim, entry.text.toHtmlEscaped(),
-                                         entry.status.isEmpty() || entry.status == "completed" ? QString() : " - " + entry.status.toHtmlEscaped(), small);
+                                         entry.status.isEmpty() || entry.status == "completed" ? QString() : " - " + entry.status.toHtmlEscaped(), smallSize);
                             break;
                         case Note:
-                            html += QString("<p style=\"color:%1; font-size:%3pt\">%2</p>").arg(dim, entry.text.toHtmlEscaped(), small);
+                            html += QString("<p style=\"color:%1; font-size:%3pt\">%2</p>").arg(dim, entry.text.toHtmlEscaped(), smallSize);
                             break;
                     }
                 }

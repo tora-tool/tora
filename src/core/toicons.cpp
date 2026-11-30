@@ -54,9 +54,9 @@ namespace
                     if (file.open(QIODevice::ReadOnly))
                     {
                         m_svg = file.readAll();
-                        QFile small(QString::fromLatin1(":/icons-modern/16/%1.svg").arg(name));
-                        if (small.open(QIODevice::ReadOnly))
-                            m_smallSvg = small.readAll();
+                        QFile smallFile(QString::fromLatin1(":/icons-modern/16/%1.svg").arg(name));
+                        if (smallFile.open(QIODevice::ReadOnly))
+                            m_smallSvg = smallFile.readAll();
                         return;
                     }
                     // an icon the modern set does not have is the classic one

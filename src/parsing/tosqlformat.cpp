@@ -870,14 +870,14 @@ class Builder
 
             // the elements between the commas
             std::vector<DocPtr> elements;
-            bool small = true;
+            bool allShort = true;
             size_t begin = 0;
             for (size_t i = 0; i <= parts.size(); ++i)
             {
                 if (i < parts.size() && !parts[i].is(","))
                     continue;
                 DocPtr element = plain(parts, begin, i);
-                small = small && i - begin == 1 && parts[begin].first == parts[begin].last;
+                allShort = allShort && i - begin == 1 && parts[begin].first == parts[begin].last;
                 if (i < parts.size())
                     element = concat({ element, parts[i].doc });
                 elements.push_back(element);
@@ -890,7 +890,7 @@ class Builder
                     list.push_back(leaf(Doc::Line));
                 list.push_back(elements[i]);
             }
-            if (small && elements.size() > 4)
+            if (allShort && elements.size() > 4)
                 return fill(std::move(list), false);
             return group(concat(std::move(list)));
         }
