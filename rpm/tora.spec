@@ -28,7 +28,6 @@ BuildRequires:  gcc-c++
 BuildRequires:  cmake >= 3.25
 BuildRequires:  ninja-build
 BuildRequires:  qt6-qtbase-devel
-BuildRequires:  qt6-qtsvg-devel
 BuildRequires:  qt6-qttools-devel
 BuildRequires:  qscintilla-qt6-devel
 BuildRequires:  qtermwidget-devel
