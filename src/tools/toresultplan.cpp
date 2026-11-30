@@ -493,6 +493,15 @@ void toResultPlanAbstr::queryDone(toEventQuery*)
 {
 	// explain query finished resize view columns
 	planTreeView->expandAll();
+	// the plan's root is a row that holds the plan and says nothing: shown
+	// as a blank first line with an arrow above SELECT STATEMENT. The view
+	// starts below it.
+	if (model && model->rowCount() == 1)
+	{
+		const QModelIndex root = model->index(0, 0);
+		if (model->hasChildren(root) && model->data(root, Qt::DisplayRole).toString().trimmed().isEmpty())
+			planTreeView->setRootIndex(root);
+	}
 	for (int col = 0; col < model->columnCount(); col++)
 		planTreeView->resizeColumnToContents(col);
 
@@ -608,6 +617,9 @@ void toResultPlanAbstr::explainDone(toEventQuery*q)
 
 void toResultPlanAbstr::queryError(toEventQuery*, toConnection::exception  const &str)
 {
+    // the plan shown was of another statement: not left standing as this one's
+    planTreeView->setModel(nullptr);
+    planTreeText->clear();
 	try
     {
         if (str.contains(QString::fromLatin1("ORA-02404")))

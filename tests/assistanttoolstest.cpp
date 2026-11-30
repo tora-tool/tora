@@ -793,6 +793,9 @@ int main(int argc, char **argv)
               && !actionExecutes(action("tool.sql_editor.describe", "Tool in front (SQL Editor)", "Describe under cursor"))
               && !actionExecutes(action("tools.schema_browser", "Tools", "Schema Browser")) && !actionExecutes(action("edit.search_replace", "Edit", "Search Replace")),
               "which actions execute the editor's text");
+        check(!toAssistantTools::actionRefused(action("editor.run_current_saved_sql.delete_from_emp", "Editor > Run current saved SQL", "delete from emp;")).isEmpty()
+              && toAssistantTools::actionRefused(action("editor.insert_current_saved_sql.delete_from_emp", "Editor > Insert current saved SQL", "delete from emp;")).isEmpty(),
+              "an entry of Run current saved SQL is not for the agent (it runs unchecked); Insert saved is");
         for (const char *text : { "Take tablespace offline", "Set tablespace to read only", "Allow read write access to tablespace",
                                   "Set tablespace default to no logging", "Modify tablespace", "Modify file", "Create new tablespace",
                                   "Add datafile to tablespace", "Move datafile" })

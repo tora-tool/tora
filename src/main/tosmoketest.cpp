@@ -330,6 +330,7 @@ void toSmokeTest::run()
         {
             const bool explained = trigger(sheet, "Explain plan of current statement") || trigger(sheet, "Explain plan");
             wait(3000);
+            picture("sql-editor-plan");
             alive = look("explain plan");
             const toAssistantContext::Grid plan = toAssistantGui::readGrid(sheet, 20);
             QString text;

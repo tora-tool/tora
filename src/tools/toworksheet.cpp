@@ -1644,7 +1644,11 @@ void toWorksheet::slotExecute()
 
 void toWorksheet::slotExplainPlan()
 {
-    if (Editor->hasSelectedText())
+    // a selection of one statement is that statement; a selection of several
+    // (all of them, after Run Script) cannot be explained at once - EXPLAIN
+    // failed, and the plan of an earlier statement stayed - so the
+    // statement at the cursor is, as Toad does
+    if (Editor->hasSelectedText() && toScriptSplit::split(Editor->selectedText()).size() == 1)
     {
         querySelection(OnlyPlan);
         return ;

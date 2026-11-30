@@ -2196,6 +2196,11 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
         { "\\b(save|apply)[_ ]changes\\b",
           "saving changes writes them to the database at once and commits them - rows of a table, or grants, users and storage in the "
           "administration tools. That is the user's to do; write the statement and use execute_statement, where they decide" },
+        // an entry of Run current saved SQL runs the statement saved with it,
+        // as it is: not the editor's text, so none of the checks of the editor
+        { "run_current_saved_sql\\.",
+          "it runs a saved statement as it is, without the checks of execute_statement and run_script; read it (the entry's "
+          "text) and use run_query or execute_statement" },
         { "browsercompilecode",
           "compiling from the Schema Browser is not done for you; use compile_object, which keeps the previous source and reports the errors" },
         // the storage of the whole database: what the Storage Manager's buttons do at once
