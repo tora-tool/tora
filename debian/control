@@ -1,20 +1,38 @@
 Source: tora
 Section: misc
 Priority: optional
-Maintainer: Ivan Brezina <ivan@thinkpad>
-#Maintainer: Debian KDE Extras Team <pkg-kde-extras@lists.alioth.debian.org>
-#Uploaders: Michael Meskes <meskes@debian.org>
-Build-Depends: debhelper (>= 5), cdbs, cmake, qt5-qmake, qtbase5-dev, qttools5-dev, qttools5-dev-tools, libqt5scintilla2-dev
-Standards-Version: 3.9.1
-Homepage: http://www.torasql.com
-Vcs-Git: git://git.debian.org/pkg-kde/kde-extras/tora.git
-Vcs-Browser: http://git.debian.org/?p=pkg-kde/kde-extras/tora.git
+Maintainer: Mark <166924096+mark97753@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               cmake (>= 3.25),
+               ninja-build,
+               default-jre-headless,
+               qt6-base-dev (>= 6.6),
+               qt6-tools-dev,
+               qt6-tools-dev-tools,
+               qt6-l10n-tools,
+               libqscintilla2-qt6-dev,
+               libqtermwidget-dev,
+# libqtermwidget-dev links libutf8proc.so in its CMake files without depending on it
+               libutf8proc-dev,
+               pkgconf,
+               libxlsxwriter-dev,
+# xlsxwriter.pc requires zlib and minizip, which libxlsxwriter-dev does not depend on
+               zlib1g-dev,
+               libminizip-dev,
+Standards-Version: 4.7.2
+Homepage: https://github.com/tora-tool/tora
+Rules-Requires-Root: no
 
 Package: tora
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}
-Description: A graphical toolkit for database developers and administrators
- Tora features a schema browser, SQL worksheet, PL/SQL editor & debugger,
- storage manager, rollback segment monitor, instance manager, and SQL output
- viewer. Via qt5 it can access PostgreSQL and MySQL directly. Any other
- database systems can be accessed via ODBC.
+Depends: ${shlibs:Depends}, ${misc:Depends}, ${oracle:Depends}, qt6-svg-plugins
+Recommends: libqt6sql6-psql, libqt6sql6-mysql
+Suggests: libqt6sql6-odbc
+Description: graphical toolkit for database developers and administrators
+ TOra features a schema browser, SQL worksheet, PL/SQL editor and debugger,
+ storage manager, session and instance tools, and SQL output viewer.
+ Through Qt it can access PostgreSQL and MySQL directly.
+ .
+ The Oracle connection provider needs an Oracle client of release 23ai or
+ later (Instant Client or a full client), which is not part of Debian. TOra
+ finds it through ORACLE_HOME or LD_LIBRARY_PATH and loads it at run time.
