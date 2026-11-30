@@ -246,6 +246,11 @@ QString toMetadataIndexer::file() const
     return m_file;
 }
 
+QString toMetadataIndexer::database() const
+{
+    return m_database;
+}
+
 QString toMetadataIndexer::ownSchema() const
 {
     return m_connection.user().toUpper();
@@ -366,6 +371,7 @@ void toMetadataIndexer::identify(std::function<void()> then)
         const QStringList row = rows.value(0);
         if (row.value(0).isEmpty())
             return; // not even its name: there will be no index for it
+        m_database = row.value(0);
         m_file = toMetadataIndex::fileName(row.value(0), row.value(1).isEmpty() ? row.value(2) : row.value(1), ownSchema());
         then();
     };

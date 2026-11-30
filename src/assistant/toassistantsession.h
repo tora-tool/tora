@@ -10,6 +10,7 @@
 
 #include <QtCore/QDateTime>
 #include <QtCore/QHash>
+#include <QtCore/QJsonObject>
 #include "assistant/toassistantmcp.h"
 
 #include <QtCore/QObject>
@@ -64,6 +65,17 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         toAssistantSession(toConnection &connection, QObject *parent);
         ~toAssistantSession();
 
+        /** The connection the tools work on now */
+        toConnection &connection() const
+        {
+            return *m_connection;
+        }
+        /** Go over to another connection: that of the tab the user has
+         * brought to the front. What is under way finishes where it began;
+         * the switch is made after it. The agent is told at its next call:
+         * that call is refused until it has read get_context. */
+        void follow(toConnection &connection);
+
         /** Start the MCP server. False if that failed; error() says why. */
         bool listen();
         QString socketName() const;
@@ -110,6 +122,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         const toMetadataIndex *index() const override;
 
         // toAssistantToolWatcher
+        QJsonObject intercept(const QString &name) override;
         void toolCalled(const QString &name, const QJsonObject &input) override;
         void toolAnswered(const QString &name, const QJsonObject &result, bool failed) override;
 
@@ -122,6 +135,10 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
     signals:
         /** For a line in the dock: what the agent has TOra do */
         void activity(const QString &text);
+        /** The tools work on another connection now */
+        void connectionChanged(const QString &description, int type);
+        /** The connection the tools work on is closing */
+        void connectionClosing();
 
     private:
         struct Job
@@ -140,15 +157,25 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         toWorksheet *worksheet() const;
         class toPLSQLEditor *plsqlEditor() const;
 
-        toConnection &m_connection;
+        void connectTo(toConnection &connection);
+        void switchNow();
+        bool busy() const;
+
+        toConnection *m_connection;
+        // the connection to go over to once what runs now is done
+        QPointer<toConnection> m_following;
+        QMetaObject::Connection m_closingWatch;
+        // set at a switch, cleared when the agent has read get_context: what it is told
+        QJsonObject m_changed;
         toAssistantMcpServer m_server;
         QSharedPointer<toConnectionSubLoan> m_loan;
         QList<Job> m_jobs;
         bool m_running = false;
         // objects the user has agreed to have compiled, on a test connection: once for the session
         QStringList m_agreed;
-        // the last compile: what it replaced, to put back
+        // the last compile: what it replaced, to put back, and where
         Unit m_lastUnit;
+        QPointer<toConnection> m_lastUnitConnection;
         // the connection is going: nothing more is run
         bool m_closing = false;
         // the last statement of a script run in the worksheet's session

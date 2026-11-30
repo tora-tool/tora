@@ -31,6 +31,7 @@
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QTextEdit>
 #include <QtCore/QDateTime>
+#include <algorithm>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
@@ -45,6 +46,7 @@
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QPushButton>
 
+#include <algorithm>
 #include <memory>
 
 namespace
@@ -70,13 +72,19 @@ namespace
 
 toAssistantSession::toAssistantSession(toConnection &connection, QObject *parent)
     : QObject(parent)
-    , m_connection(connection)
+    , m_connection(&connection)
     , m_server(*this, this)
 {
-    // Sessions borrowed from the connection go back to it while it is still
-    // there: the queries running (each holds one) and the session kept for
-    // the tools. What waits is answered as failed.
-    connect(&connection, &toConnection::closing, this, [this]()
+    connectTo(connection);
+}
+
+// Sessions borrowed from the connection go back to it while it is still
+// there: the queries running (each holds one) and the session kept for the
+// tools. What waits is answered as failed.
+void toAssistantSession::connectTo(toConnection &connection)
+{
+    disconnect(m_closingWatch);
+    m_closingWatch = connect(&connection, &toConnection::closing, this, [this]()
     {
         m_closing = true;
         const QList<Job> waiting = m_jobs;
@@ -94,7 +102,98 @@ toAssistantSession::toAssistantSession(toConnection &connection, QObject *parent
         gone.error = "the connection was closed";
         for (const Job &job : waiting)
             job.done(gone);
+        emit connectionClosing();
     });
+}
+
+bool toAssistantSession::busy() const
+{
+    return m_running || !m_jobs.isEmpty() || m_stopScriptAt;
+}
+
+void toAssistantSession::follow(toConnection &connection)
+{
+    if (m_closing)
+        return;
+    if (&connection == m_connection)
+    {
+        m_following.clear();
+        return;
+    }
+    m_following = &connection;
+    if (!busy())
+        switchNow();
+}
+
+// Over to the connection followed. The agent learns of it at its next call,
+// which is refused: a plan made on one database is not to go on unannounced
+// on another, of another type perhaps.
+void toAssistantSession::switchNow()
+{
+    if (!m_following || m_following.data() == m_connection || m_closing)
+    {
+        m_following.clear();
+        return;
+    }
+    toConnection *before = m_connection;
+    bool uncommitted = false;
+    for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+        if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool); sheet && &sheet->connection() == before)
+            try
+            {
+                uncommitted = uncommitted || sheet->hasTransaction();
+            }
+            catch (...)
+            {
+            }
+    const QString previous = before->description(true);
+    m_connection = m_following.data();
+    m_following.clear();
+    m_loan.reset();
+    connectTo(*m_connection);
+    const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
+    static const char *const types[] = { "Development", "Test", "Production" };
+    // what was told before and not read yet stays: its "from" is where the agent last was
+    if (m_changed.isEmpty())
+        m_changed.insert("from", previous);
+    else if (m_changed.value("from").toString() == m_connection->description(true))
+    {
+        // back where the agent was before it heard of the change: nothing changed for it
+        m_changed = QJsonObject();
+        emit connectionChanged(m_connection->description(false), permissions.type);
+        return;
+    }
+    m_changed.insert("to", m_connection->description(true));
+    m_changed.insert("connection_type", QString::fromLatin1(types[permissions.type]));
+    if (uncommitted)
+        m_changed.insert("uncommitted_on_previous", true);
+    emit connectionChanged(m_connection->description(false), permissions.type);
+}
+
+QJsonObject toAssistantSession::intercept(const QString &name)
+{
+    if (m_changed.isEmpty())
+        return QJsonObject();
+    QJsonObject changed = m_changed;
+    if (name == "get_context")
+    {
+        // it reads where it is now: told
+        m_changed = QJsonObject();
+        return QJsonObject();
+    }
+    QJsonObject answer
+    {
+        { "error", QString("The user went over to another connection: TOra's tools work on %1 now, no longer on %2. "
+                           "This call was not run.").arg(changed.value("to").toString(), changed.value("from").toString()) },
+        { "connection_changed", changed },
+        { "next", QString("Call get_context to see the new connection, its type and its tabs, before anything else. "
+                          "If you were in the middle of something on %1 (a change not yet committed, a compile and fix), "
+                          "do not carry it over: tell the user, and ask before going on here.").arg(changed.value("from").toString()) },
+    };
+    if (changed.value("uncommitted_on_previous").toBool())
+        answer.insert("note", QString("The worksheet on %1 has uncommitted changes. They stay there, for the user to commit or roll back.")
+                      .arg(changed.value("from").toString()));
+    return answer;
 }
 
 toAssistantSession::~toAssistantSession()
@@ -139,6 +238,9 @@ void toAssistantSession::next()
     if (m_jobs.isEmpty())
     {
         m_running = false;
+        // the user went to another connection while this ran: now that it is over
+        if (m_following && !busy())
+            QMetaObject::invokeMethod(this, &toAssistantSession::switchNow, Qt::QueuedConnection);
         return;
     }
     m_running = true;
@@ -163,7 +265,7 @@ void toAssistantSession::next()
     try
     {
         if (!job.loan && !m_loan)
-            m_loan = QSharedPointer<toConnectionSubLoan>(new toConnectionSubLoan(m_connection));
+            m_loan = QSharedPointer<toConnectionSubLoan>(new toConnectionSubLoan(*m_connection));
         QSharedPointer<toConnectionSubLoan> loan = job.loan ? job.loan : m_loan;
         toQueryParams params;
         for (const QString &value : job.values)
@@ -251,12 +353,12 @@ QString toAssistantSession::currentSchema() const
     // session and in a worksheet's unless its user changed it there. Not
     // toConnection::defaultSchema(): that is the schema last chosen in the
     // drop-down of some tool (the browser, ER Schema), which may be any.
-    return m_connection.user().toUpper();
+    return m_connection->user().toUpper();
 }
 
 QString toAssistantSession::connectionLabel() const
 {
-    return m_connection.description(true);
+    return m_connection->description(true);
 }
 
 // The worksheet the user is in, if it is one of this connection: what
@@ -264,7 +366,7 @@ QString toAssistantSession::connectionLabel() const
 toWorksheet *toAssistantSession::worksheet() const
 {
     toWorksheet *sheet = qobject_cast<toWorksheet*>(toWorkSpaceSingle::Instance().currentTool());
-    return sheet && &sheet->connection() == &m_connection ? sheet : nullptr;
+    return sheet && &sheet->connection() == m_connection ? sheet : nullptr;
 }
 
 // The editor of the PL/SQL Editor, if that tool is in front on this
@@ -273,7 +375,7 @@ toWorksheet *toAssistantSession::worksheet() const
 toPLSQLEditor *toAssistantSession::plsqlEditor() const
 {
     toPLSQL *tool = qobject_cast<toPLSQL*>(toWorkSpaceSingle::Instance().currentTool());
-    if (!tool || &tool->connection() != &m_connection || !tool->currentEditor())
+    if (!tool || &tool->connection() != m_connection || !tool->currentEditor())
         return nullptr;
     return tool->currentEditor()->editor();
 }
@@ -406,7 +508,7 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
     // The ceiling of the connection's type: on production TOra asks, whatever
     // the agent's own mode; elsewhere asking is the agent's business. What
     // it saw goes into the outcome, so that the result says it.
-    const toAssistantPermissions permissions = toAssistantPermissions::of(m_connection);
+    const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
     outcome.connectionType = permissions.type;
     if (permissions.production())
     {
@@ -435,8 +537,8 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
         // This dialog is the one gate: an agent may be set to run its tools
         // without asking. There is no way to switch it off, on any connection.
         QMessageBox box(production ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to run a statement"),
-                        production ? tr("The assistant wants to run this on %1, which you have marked as PRODUCTION:").arg(m_connection.description(false))
-                        : tr("The assistant wants to run this on %1:").arg(m_connection.description(false)),
+                        production ? tr("The assistant wants to run this on %1, which you have marked as PRODUCTION:").arg(m_connection->description(false))
+                        : tr("The assistant wants to run this on %1:").arg(m_connection->description(false)),
                         QMessageBox::NoButton, sheet->window());
         box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
         box.setInformativeText(QString("<pre>%1</pre><p>%4</p><p><b>%2</b></p>%3")
@@ -498,7 +600,7 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
         // to know, as after compile_object, or it lists what is gone
         if (!error && kind == toAssistantTools::Definition && self)
         {
-            toMetadataIndexer &indexer = toMetadataIndexer::of(self->m_connection);
+            toMetadataIndexer &indexer = toMetadataIndexer::of(*self->m_connection);
             if (indexer.index() && !indexer.busy())
                 indexer.refresh();
         }
@@ -532,7 +634,7 @@ bool toAssistantSession::hasTransaction() const
 
 const toMetadataIndex *toAssistantSession::index() const
 {
-    const toMetadataIndexer *indexer = m_connection.findChild<toMetadataIndexer*>(QString(), Qt::FindDirectChildrenOnly);
+    const toMetadataIndexer *indexer = m_connection->findChild<toMetadataIndexer*>(QString(), Qt::FindDirectChildrenOnly);
     return indexer ? indexer->index() : nullptr;
 }
 
@@ -546,11 +648,48 @@ namespace
     }
 }
 
+namespace
+{
+    // The database itself, whoever connects to it and by which name: what
+    // the user said of one login holds for every other. Empty until the
+    // connection's index has found out which database it is.
+    QString databaseOf(const toConnection &connection)
+    {
+        const toMetadataIndexer *indexer = connection.findChild<toMetadataIndexer*>(QString(), Qt::FindDirectChildrenOnly);
+        if (!indexer)
+            return QString();
+        QString id = indexer->database();
+        id.replace('/', '_').replace('\\', '_');
+        return id;
+    }
+    QString environmentKey(const toConnection &connection)
+    {
+        const QString id = databaseOf(connection);
+        return id.isEmpty() ? QString() : "Assistant/Database/" + id + "/type";
+    }
+}
+
+// The type is said once and kept: for the login and for the database.
+// Where the two differ (a second login, another name for the same host),
+// the stricter holds, so that a database marked as production is never
+// taken for less because it was reached another way.
 toAssistantPermissions toAssistantPermissions::of(const toConnection &connection)
 {
-    const QSettings settings;
+    QSettings settings;
     toAssistantPermissions permissions;
-    permissions.type = qBound(0, settings.value(permissionsKey(connection, "type"), int(toAssistantContext::Development)).toInt(), 2);
+    int type = settings.value(permissionsKey(connection, "type"), int(toAssistantContext::Development)).toInt();
+    const QString environment = environmentKey(connection);
+    if (!environment.isEmpty())
+    {
+        // which database the login is to: a later change of the database's type reaches it
+        settings.setValue(permissionsKey(connection, "database"), databaseOf(connection));
+        const int said = settings.value(environment, int(toAssistantContext::Development)).toInt();
+        // said of the login before the database was known: now it is, for every login
+        if (type > said)
+            settings.setValue(environment, type);
+        type = std::max(type, said);
+    }
+    permissions.type = qBound(0, type, 2);
     return permissions;
 }
 
@@ -558,6 +697,18 @@ void toAssistantPermissions::store(const toConnection &connection) const
 {
     QSettings settings;
     settings.setValue(permissionsKey(connection, "type"), type);
+    const QString environment = environmentKey(connection);
+    if (environment.isEmpty())
+        return;
+    settings.setValue(environment, type);
+    // every login known to be to this database says the same now: else the
+    // stricter type of another login would come back at the next look
+    const QString database = databaseOf(connection);
+    settings.beginGroup("Assistant");
+    for (const QString &login : settings.childGroups())
+        if (login != "Database" && settings.value(login + "/database").toString() == database)
+            settings.setValue(login + "/type", type);
+    settings.endGroup();
 }
 
 QString toAssistantPermissions::projectFolder()
@@ -591,10 +742,10 @@ namespace
 
 toAssistantContext::Situation toAssistantSession::situation() const
 {
-    const toAssistantPermissions permissions = toAssistantPermissions::of(m_connection);
+    const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
     Situation now;
-    now.connection = m_connection.description(true);
-    now.user = m_connection.user().toUpper();
+    now.connection = m_connection->description(true);
+    now.user = m_connection->user().toUpper();
     // the schema the user's worksheet runs its statements in: its own
     // drop-down, which may be another than the user's own
     now.schema = worksheet() ? worksheet()->schema().toUpper() : currentSchema();
@@ -605,7 +756,7 @@ toAssistantContext::Situation toAssistantSession::situation() const
     now.shell = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantShellBool).toBool();
     now.projectFolder = toAssistantPermissions::projectFolder();
     const toWorksheet *front = worksheet();
-    for (toWorksheet *sheet : worksheetsOf(m_connection))
+    for (toWorksheet *sheet : worksheetsOf(*m_connection))
     {
         Tab tab;
         tab.kind = "SQL Editor";
@@ -629,7 +780,7 @@ toAssistantContext::Situation toAssistantSession::situation() const
     for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
     {
         toPLSQL *code = qobject_cast<toPLSQL*>(tool);
-        if (!code || &code->connection() != &m_connection || !code->currentEditor())
+        if (!code || &code->connection() != m_connection || !code->currentEditor())
             continue;
         for (toPLSQLWidget *each : code->findChildren<toPLSQLWidget*>())
         {
@@ -660,9 +811,9 @@ bool toAssistantSession::openTab(const QString &text)
         {
             if (tool->name() != "SQL Editor")
                 continue;
-            // a new tool is made for the connection that is current in the main window
-            if (&toConnectionRegistrySing::Instance().currentConnection() != &m_connection)
-                return false;
+            // a new tool is made for the connection that is current in the main window: the assistant's
+            if (&toConnectionRegistrySing::Instance().currentConnection() != m_connection)
+                toConnectionRegistrySing::Instance().changeConnection(*m_connection);
             toWorksheet *sheet = qobject_cast<toWorksheet*>(tool->createWindow());
             if (!sheet)
                 return false;
@@ -757,24 +908,26 @@ namespace
 
 void toAssistantSession::compile(const QString &sql, const Unit &unit, std::function<void(const Compiled &)> done)
 {
-    const toAssistantPermissions permissions = toAssistantPermissions::of(m_connection);
+    const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
     Unit target = unit;
     if (target.owner.isEmpty())
         target.owner = currentSchema();
     const QString what = target.type + " " + target.owner + "." + target.name;
+    // agreed once on a test connection: for that connection, not another the user goes to
+    const QString agreed = m_connection->description(true) + " " + what;
 
     Compiled refused;
     // The ceiling of the connection's type: development is never asked
     // about, test once for each object, production every time.
     bool ask = permissions.type != Development;
-    if (permissions.type == Test && m_agreed.contains(what))
+    if (permissions.type == Test && m_agreed.contains(agreed))
         ask = false;
     if (ask)
     {
         QWidget *parent = worksheet() ? worksheet()->window() : nullptr;
         QMessageBox box(permissions.production() ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to compile"),
-                        permissions.production() ? tr("The assistant wants to compile %1 on %2, which you have marked as PRODUCTION.").arg(what, m_connection.description(false))
-                        : tr("The assistant wants to compile %1 on %2.").arg(what, m_connection.description(false)),
+                        permissions.production() ? tr("The assistant wants to compile %1 on %2, which you have marked as PRODUCTION.").arg(what, m_connection->description(false))
+                        : tr("The assistant wants to compile %1 on %2.").arg(what, m_connection->description(false)),
                         QMessageBox::NoButton, parent);
         box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
         box.setInformativeText(tr("It replaces the object if there is one; Oracle commits that at once, in a session of the assistant's own, "
@@ -797,7 +950,7 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
             return;
         }
         if (permissions.type == Test)
-            m_agreed << what;
+            m_agreed << agreed;
     }
 
     QString statement = sql.trimmed();
@@ -815,6 +968,7 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         // no such object yet, or not to be read: then there is nothing to put back
         const QString source = rows.ok ? rows.rows.value(0).value(0) : QString();
         m_lastUnit = target;
+        m_lastUnitConnection = m_connection;
         m_lastPrevious.clear();
         if (source.trimmed().isEmpty())
             return;
@@ -860,7 +1014,7 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         if (result->ran)
         {
             // what was compiled is in the database now: the index is to know, so that the next lookup finds it there
-            toMetadataIndexer &indexer = toMetadataIndexer::of(m_connection);
+            toMetadataIndexer &indexer = toMetadataIndexer::of(*m_connection);
             if (indexer.index() && !indexer.busy())
                 indexer.refresh();
         }
@@ -877,7 +1031,8 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
 
 bool toAssistantSession::canUndoCompile() const
 {
-    return !m_lastPrevious.isEmpty();
+    // undone where it was compiled: not on another database the user went to since
+    return !m_lastPrevious.isEmpty() && m_lastUnitConnection.data() == m_connection;
 }
 
 void toAssistantSession::undoLastCompile(std::function<void(const QString &)> done)
@@ -886,6 +1041,13 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
     if (m_lastUnit.name.isEmpty())
     {
         done(tr("The assistant has compiled nothing in this session."));
+        return;
+    }
+    if (m_lastUnitConnection.data() != m_connection)
+    {
+        done(m_lastUnitConnection
+             ? tr("%1 was compiled on %2. Bring a tab of that connection to the front to undo it.").arg(what, m_lastUnitConnection->description(false))
+             : tr("%1 was compiled on a connection that is closed now.").arg(what));
         return;
     }
     QFile file(m_lastPrevious);
@@ -973,12 +1135,12 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
                 risks << risk;
     }
 
-    if (toAssistantPermissions::of(m_connection).production())
+    if (toAssistantPermissions::of(*m_connection).production())
     {
         const bool production = true;
         QMessageBox box(production ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to run a script"),
-                        production ? tr("The assistant wants to run a script of %n statement(s) on %1, which you have marked as PRODUCTION.", nullptr, int(statements.size())).arg(m_connection.description(false))
-                        : tr("The assistant wants to run a script of %n statement(s) on %1.", nullptr, int(statements.size())).arg(m_connection.description(false)),
+                        production ? tr("The assistant wants to run a script of %n statement(s) on %1, which you have marked as PRODUCTION.", nullptr, int(statements.size())).arg(m_connection->description(false))
+                        : tr("The assistant wants to run a script of %n statement(s) on %1.", nullptr, int(statements.size())).arg(m_connection->description(false)),
                         QMessageBox::NoButton, sheet->window());
         box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
         QString what = tr("It runs in the session of your worksheet, one statement after the other, and stops at the first that fails. "
@@ -1160,12 +1322,12 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
     }
     // The ceiling of the connection's type: an action can change the database -
     // executing what is in the editor is one - so on production the user is asked.
-    const bool production = toAssistantPermissions::of(m_connection).production();
+    const bool production = toAssistantPermissions::of(*m_connection).production();
     if (production || ask)
     {
         QMessageBox box(production ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to use TOra"),
-                        production ? tr("The assistant wants to choose this for you, on %1, which you have marked as PRODUCTION:").arg(m_connection.description(false))
-                        : tr("The assistant wants to choose this for you, on %1. It works on many objects at once:").arg(m_connection.description(false)),
+                        production ? tr("The assistant wants to choose this for you, on %1, which you have marked as PRODUCTION:").arg(m_connection->description(false))
+                        : tr("The assistant wants to choose this for you, on %1. It works on many objects at once:").arg(m_connection->description(false)),
                         QMessageBox::NoButton, mainWindow());
         box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
         box.setInformativeText("<b>" + what.toHtmlEscaped() + "</b>"
@@ -1192,8 +1354,13 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
     // is triggered from the event loop, and a moment later it is seen whether
     // a dialog stands open.
     const QPointer<QAction> guarded(action);
-    QTimer::singleShot(0, this, [guarded]()
+    const QPointer<toConnection> on(m_connection);
+    QTimer::singleShot(0, this, [guarded, on]()
     {
+        // a tool it opens is made for the main window's connection: the
+        // assistant's, not one the user picked there for something else
+        if (on && !toConnectionRegistrySing::Instance().isEmpty() && &toConnectionRegistrySing::Instance().currentConnection() != on.data())
+            toConnectionRegistrySing::Instance().changeConnection(*on);
         if (guarded && guarded->isEnabled())
             guarded->trigger();
     });
@@ -1394,7 +1561,7 @@ QString toAssistantSession::screenshot(const QString &what, const QString &path,
 
 toAssistantContext::IndexStatus toAssistantSession::indexStatus() const
 {
-    toMetadataIndexer &indexer = toMetadataIndexer::of(m_connection);
+    toMetadataIndexer &indexer = toMetadataIndexer::of(*m_connection);
     IndexStatus status;
     status.ownSchema = indexer.ownSchema();
     status.extraSchemas = indexer.extraSchemas();
@@ -1412,7 +1579,7 @@ toAssistantContext::IndexStatus toAssistantSession::indexStatus() const
 
 void toAssistantSession::refreshIndex(bool full, std::function<void(const QString &, bool)> done)
 {
-    toMetadataIndexer &indexer = toMetadataIndexer::of(m_connection);
+    toMetadataIndexer &indexer = toMetadataIndexer::of(*m_connection);
     if (indexer.busy())
     {
         done("the index is being read just now; ask index_status in a moment", false);
@@ -1441,7 +1608,7 @@ void toAssistantSession::refreshIndex(bool full, std::function<void(const QStrin
 
 void toAssistantSession::addIndexSchema(const QString &schema, std::function<void(const QString &, bool)> done)
 {
-    toMetadataIndexer &indexer = toMetadataIndexer::of(m_connection);
+    toMetadataIndexer &indexer = toMetadataIndexer::of(*m_connection);
     if (!indexer.identified())
     {
         done("TOra has not yet found out which database this is; try again in a moment", false);
@@ -1452,7 +1619,7 @@ void toAssistantSession::addIndexSchema(const QString &schema, std::function<voi
     // a refresh reads the schemas that are new to the list
     refreshIndex(false, [done, schema, this](const QString &result, bool ok)
     {
-        const toMetadataIndex *index = toMetadataIndexer::of(m_connection).index();
+        const toMetadataIndex *index = toMetadataIndexer::of(*m_connection).index();
         if (ok && index && index->covers(schema) && index->objects(schema, QStringList(), QString(), 1).isEmpty())
             done(result + " " + QString("Nothing of %1 is in it: the schema has no objects, or none the connected user may see.").arg(schema), true);
         else
@@ -1466,7 +1633,7 @@ void toAssistantSession::toolCalled(const QString &name, const QJsonObject &inpu
     toAssistantLog &log = toAssistantLog::instance();
     if (log.folder().isEmpty())
         log.setFolder(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/assistant-history");
-    m_logged[name] << log.begin(m_connection.description(false), name, input);
+    m_logged[name] << log.begin(m_connection->description(false), name, input);
     emit activity(tr("Tool: %1 ...").arg(name));
 }
 

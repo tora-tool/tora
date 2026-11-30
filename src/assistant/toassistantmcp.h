@@ -20,6 +20,11 @@ class toAssistantToolWatcher
 {
     public:
         virtual ~toAssistantToolWatcher() {}
+        /** Before a tool runs: an answer to give instead of running it, or an empty one to run it */
+        virtual QJsonObject intercept(const QString &)
+        {
+            return QJsonObject();
+        }
         virtual void toolCalled(const QString &name, const QJsonObject &input) = 0;
         virtual void toolAnswered(const QString &name, const QJsonObject &result, bool failed) = 0;
 };

@@ -630,7 +630,15 @@ void toSmokeTest::run()
         wait(300);
         toAssistantPermissions production;
         production.type = toAssistantContext::Production;
-        const toAssistantPermissions before = toAssistantPermissions::of(*m_connection);
+        // what the user has said of their connections, put back as it was afterwards, exactly
+        QHash<QString, QVariant> said;
+        {
+            QSettings settings;
+            settings.beginGroup("Assistant");
+            for (const QString &key : settings.allKeys())
+                if (key.endsWith("/type") || key.endsWith("/database"))
+                    said.insert(key, settings.value(key));
+        }
         production.store(*m_connection);
         QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
         m_seen.clear();
@@ -641,7 +649,15 @@ void toSmokeTest::run()
         for (int waited = 0; !answered && waited < 10000; waited += 100)
             wait(100);
         const QString shown = m_seen;
-        before.store(*m_connection);
+        {
+            QSettings settings;
+            settings.beginGroup("Assistant");
+            for (const QString &key : settings.allKeys())
+                if ((key.endsWith("/type") || key.endsWith("/database")) && !said.contains(key))
+                    settings.remove(key);
+            for (auto each = said.cbegin(); each != said.cend(); ++each)
+                settings.setValue(each.key(), each.value());
+        }
         delete session.data();
         if (sheet->hasTransaction())
             sheet->rollbackChanges();

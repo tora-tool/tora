@@ -8,6 +8,10 @@
 
 #include "core/toglobalevent.h"
 #include "docklets/toassistantdock.h"
+#include "widgets/toworkspace.h"
+#include "widgets/totoolwidget.h"
+#include <QtWidgets/QMessageBox>
+#include <QtWidgets/QPushButton>
 #include "assistant/toassistantlogview.h"
 #include "assistant/toassistantchatstore.h"
 
@@ -118,13 +122,8 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     for (int type = 0; type < 3; ++type)
         connect(types->addAction(tr(typeNames[type])), &QAction::triggered, this, [this, type]()
     {
-        if (toConnectionRegistrySing::Instance().isEmpty())
-            return;
-        toConnection &connection = toConnectionRegistrySing::Instance().currentConnection();
-        toAssistantPermissions permissions = toAssistantPermissions::of(connection);
-        permissions.type = type;
-        permissions.store(connection);
-        showConnection();
+        if (toConnection *connection = shownConnection())
+            setType(*connection, type);
     });
     m_badge->setMenu(types);
     top->addWidget(m_badge);
@@ -317,8 +316,10 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
         resumeShown();
         start();
     });
-    // the badge and the label follow the connection that is current
-    connect(&toConnectionRegistrySing::Instance(), qOverload<int>(&toConnectionRegistry::activeConnectionChanged), this, &toAssistantDock::showConnection);
+    // the session, the badge and the label follow the tab in front, and
+    // the main window's connection when no tab is open
+    connect(&toWorkSpaceSingle::Instance(), &toWorkSpace::activeToolChaged, this, &toAssistantDock::followFront);
+    connect(&toConnectionRegistrySing::Instance(), qOverload<int>(&toConnectionRegistry::activeConnectionChanged), this, &toAssistantDock::followFront);
     connect(&toConnectionRegistrySing::Instance(), &QAbstractItemModel::rowsRemoved, this, &toAssistantDock::showConnection);
 
     m_chatForm = QSettings().value("Assistant/Mode", toTerminal::available() ? 0 : 1).toInt() == 1;
@@ -326,16 +327,76 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     showConnection();
 }
 
+toConnection *toAssistantDock::frontConnection()
+{
+    if (toConnectionRegistrySing::Instance().isEmpty())
+        return nullptr;
+    if (toToolWidget *tool = toWorkSpaceSingle::Instance().currentTool())
+        try
+        {
+            return &tool->connection();
+        }
+        catch (...)
+        {
+        }
+    return &toConnectionRegistrySing::Instance().currentConnection();
+}
+
+toConnection *toAssistantDock::shownConnection() const
+{
+    if (m_session)
+        return &m_session->connection();
+    return frontConnection();
+}
+
+void toAssistantDock::followFront()
+{
+    if (m_session)
+        if (toConnection *front = frontConnection())
+            m_session->follow(*front);
+    showConnection();
+}
+
+void toAssistantDock::setType(toConnection &connection, int type)
+{
+    toAssistantPermissions permissions = toAssistantPermissions::of(connection);
+    if (type == permissions.type)
+        return;
+    // a production database stays one: a stray click is not to take TOra's gate away
+    if (permissions.production())
+    {
+        QMessageBox box(QMessageBox::Warning, tr("Connection type"),
+                        tr("%1 is marked as PRODUCTION. Mark it as %2?")
+                        .arg(connection.description(false), type == toAssistantContext::Test ? tr("test") : tr("development")),
+                        QMessageBox::NoButton, this);
+        box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
+        box.setInformativeText(type == toAssistantContext::Test
+                               ? tr("TOra will no longer show you every change the assistant makes there; it asks once for each object compiled.")
+                               : tr("TOra will no longer ask you anything before the assistant changes something there."));
+        QPushButton *lower = box.addButton(tr("Change it"), QMessageBox::AcceptRole);
+        QPushButton *keep = box.addButton(tr("Keep it production"), QMessageBox::RejectRole);
+        box.setDefaultButton(keep);
+        box.setEscapeButton(keep);
+        box.exec();
+        if (box.clickedButton() != lower)
+            return;
+    }
+    permissions.type = type;
+    permissions.store(connection);
+    showConnection();
+}
+
 // The connection in the footer, and its type as the badge in the header
 void toAssistantDock::showConnection()
 {
-    if (toConnectionRegistrySing::Instance().isEmpty())
+    toConnection *shown = shownConnection();
+    if (!shown)
     {
         m_badge->hide();
         m_connectionLabel->clear();
         return;
     }
-    toConnection &connection = toConnectionRegistrySing::Instance().currentConnection();
+    toConnection &connection = *shown;
     static const char *const names[] = { "DEV", "TEST", "PROD" };
     // green, amber, red: dark enough for white letters
     static const char *const colors[] = { "#2e7d32", "#b26a00", "#c62828" };
@@ -343,9 +404,10 @@ void toAssistantDock::showConnection()
     m_badge->setText(QString::fromLatin1(names[type]));
     m_badge->setStyleSheet(QString("QToolButton { background-color: %1; color: white; font-weight: bold; border: none; border-radius: 7px;"
                                    " padding: 0px 7px; } QToolButton::menu-indicator { image: none; }").arg(QLatin1String(colors[type])));
-    m_badge->setToolTip(type == toAssistantContext::Development ? tr("A development connection: TOra itself asks you nothing before the assistant changes something. Click to change.")
-                        : type == toAssistantContext::Test ? tr("A test connection: TOra asks you once for each object the assistant compiles. Click to change.")
-                        : tr("A production connection: TOra shows you every change before it runs. Click to change."));
+    m_badge->setToolTip((type == toAssistantContext::Development ? tr("%1 is a development connection: TOra itself asks you nothing before the assistant changes something. Click to change.")
+                         : type == toAssistantContext::Test ? tr("%1 is a test connection: TOra asks you once for each object the assistant compiles. Click to change.")
+                         : tr("%1 is a production connection: TOra shows you every change before it runs. Click to change."))
+                        .arg(connection.description(false)));
     m_badge->show();
     m_connectionLabel->setText(connection.description(false));
 }
@@ -422,10 +484,11 @@ QString toAssistantDock::name() const
 // Read anew by every tool call, so a change holds at once.
 void toAssistantDock::editPermissions()
 {
-    if (toConnectionRegistrySing::Instance().isEmpty())
+    toConnection *shown = shownConnection();
+    if (!shown)
         return;
-    toConnection &connection = toConnectionRegistrySing::Instance().currentConnection();
-    toAssistantPermissions permissions = toAssistantPermissions::of(connection);
+    toConnection &connection = *shown;
+    const toAssistantPermissions permissions = toAssistantPermissions::of(connection);
 
     QDialog dialog(this);
     dialog.setProperty("assistantGate", true);   // the user's to answer, never the agent's
@@ -449,8 +512,7 @@ void toAssistantDock::editPermissions()
     layout->addWidget(buttons);
     if (dialog.exec() != QDialog::Accepted)
         return;
-    permissions.type = type->currentIndex();
-    permissions.store(connection);
+    setType(connection, type->currentIndex());
 }
 
 // The folder the agent works in: its own file tools are kept to it.
@@ -639,7 +701,7 @@ void toAssistantDock::start()
         say(tr("<p>Connect to a database first: the tools work on the current connection.</p>"), again);
         return;
     }
-    toConnection &connection = toConnectionRegistrySing::Instance().currentConnection();
+    toConnection &connection = *frontConnection();
     const QString program = agent.program();
     if (program.isEmpty())
     {
@@ -739,7 +801,7 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
     const QString again = startText();
     m_session = new toAssistantSession(connection, this);
     // gone with its connection, before it
-    connect(&connection, &toConnection::closing, m_session, [this]()
+    connect(m_session, &toAssistantSession::connectionClosing, this, [this]()
     {
         stop(true);
         say(tr("<p>The connection was closed, and the agent with it.</p>"), startText());
@@ -751,6 +813,17 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
         say(tr("<p>TOra could not offer its tools: %1</p>").arg(why.toHtmlEscaped()), again);
         return;
     }
+    // the user brought a tab of another connection to the front: said where it shows
+    connect(m_session, &toAssistantSession::connectionChanged, this, [this](const QString &description, int type)
+    {
+        static const char *const names[] = { QT_TR_NOOP("development"), QT_TR_NOOP("test"), QT_TR_NOOP("PRODUCTION") };
+        const QString line = tr("Now on %1, %2.").arg(description, tr(names[qBound(0, type, 2)]));
+        if (m_chat)
+            m_chat->note(line);
+        m_activity->setText(line);
+        m_undo->setVisible(m_session && m_session->canUndoCompile());
+        showConnection();
+    });
     connect(m_session, &toAssistantSession::activity, this, [this](const QString &text)
     {
         m_activity->setText(text);
@@ -839,7 +912,7 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
             int type = toAssistantContext::Development;
             if (!toConnectionRegistrySing::Instance().isEmpty())
             {
-                toConnection &current = toConnectionRegistrySing::Instance().currentConnection();
+                toConnection &current = m_session ? m_session->connection() : *frontConnection();
                 connection = current.description(false);
                 type = toAssistantPermissions::of(current).type;
             }

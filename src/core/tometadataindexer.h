@@ -54,6 +54,10 @@ class TORA_EXPORT toMetadataIndexer : public QObject
 
         /** The file the index is or would be in */
         QString file() const;
+        /** Which database this is, whoever is connected and however: its
+         * DBID (of the container, in a PDB), or "name-" and its name where
+         * that cannot be asked for. Empty until identified. */
+        QString database() const;
         /** The schema of the user connected as */
         QString ownSchema() const;
         /** The schemas indexed besides that; kept in the settings for the database and user */
@@ -105,6 +109,7 @@ class TORA_EXPORT toMetadataIndexer : public QObject
 
         toConnection &m_connection;
         QString m_file;
+        QString m_database;
         std::unique_ptr<toMetadataIndex> m_index; // read through, in the thread of the program
         QThread *m_thread = nullptr;
         Writer *m_writer = nullptr;               // written through, in m_thread

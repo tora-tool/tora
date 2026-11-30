@@ -61,7 +61,12 @@ class Watcher : public toAssistantToolWatcher
     public:
         void toolCalled(const QString &name, const QJsonObject &) override { log << "call " + name; }
         void toolAnswered(const QString &name, const QJsonObject &, bool failed) override { log << (failed ? "failed " : "answer ") + name; }
+        QJsonObject intercept(const QString &name) override
+        {
+            return refuse && name != "get_context" ? QJsonObject { { "error", "connection changed" } } : QJsonObject();
+        }
         QStringList log;
+        bool refuse = false;
 };
 
 QJsonObject request(int id, const char *method, const QJsonObject &params = QJsonObject())
@@ -135,6 +140,16 @@ int main(int argc, char **argv)
           && QJsonDocument::fromJson(content.value("text").toString().toUtf8()).object().value("objects").toArray().size() == 1,
           "a call runs the tool and returns its result as text: " + QString::fromUtf8(QJsonDocument(answer).toJson(QJsonDocument::Compact)).left(300));
     check(watcher.log == (QStringList { "call list_objects", "answer list_objects" }), "the watcher is told: " + watcher.log.join(", "));
+
+    // the watcher may answer instead of the tool: after a switch of connection
+    watcher.refuse = true;
+    watcher.log.clear();
+    database.ran.clear();
+    answer = ask(mcp, request(50, "tools/call", { { "name", "list_objects" }, { "arguments", QJsonObject { { "name_like", "E%" } } } }));
+    check(answer.value("result").toObject().value("isError").toBool() && database.ran.isEmpty() && watcher.log.isEmpty()
+          && answer.value("result").toObject().value("content").toArray().at(0).toObject().value("text").toString().contains("connection changed"),
+          "an intercepted call is answered with the watcher's answer and not run: " + QString::fromUtf8(QJsonDocument(answer).toJson(QJsonDocument::Compact)).left(300));
+    watcher.refuse = false;
 
     answer = ask(mcp, request(6, "tools/call", { { "name", "read_editor" }, { "arguments", QJsonObject() } }));
     check(answer.value("result").toObject().value("isError").toBool(), "a tool that could not do its work answers with isError");

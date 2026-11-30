@@ -98,7 +98,20 @@ void toAssistantMcp::handle(const QJsonObject &message, std::function<void(const
             return;
         }
         if (m_watcher)
+        {
+            const QJsonObject instead = m_watcher->intercept(name);
+            if (!instead.isEmpty())
+            {
+                reply(response(id, QJsonObject
+                {
+                    { "content", QJsonArray { QJsonObject { { "type", "text" },
+                        { "text", QString::fromUtf8(QJsonDocument(instead).toJson(QJsonDocument::Compact)) } } } },
+                    { "isError", true },
+                }));
+                return;
+            }
             m_watcher->toolCalled(name, input);
+        }
         toAssistantToolWatcher *watcher = m_watcher;
         tool->run(input, m_context, [id, name, reply, watcher](const QJsonObject &result)
         {

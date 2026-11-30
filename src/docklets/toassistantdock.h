@@ -67,11 +67,19 @@ class toAssistantDock : public toDocklet
         void chooseFolder();
         void agentChosen();
         void showConnection();
+        /** The tab in front changed, or the main window's connection: the session goes along */
+        void followFront();
         void toggleForm();
         void closeTerminalTab();
         void setupCustom();
 
     private:
+        /** The connection of the tab in front, else the main window's; null with none open */
+        static toConnection *frontConnection();
+        /** The one the badge is about: the session's, else the one in front */
+        toConnection *shownConnection() const;
+        /** Change the type of a connection; going down from production is asked first */
+        void setType(toConnection &connection, int type);
         void say(const QString &html, const QString &button);
         void writeBriefing();
         void launch(toConnection &connection, const toAssistantAgent &agent, const QString &program);
