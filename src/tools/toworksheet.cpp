@@ -470,6 +470,12 @@ void toWorksheet::setup(bool autoLoad)
             this,
             &toWorksheet::slotRemoveSaved);
 
+    // the menus open on a click: a menu's button on a toolbar opens it only
+    // when held down, so a click on Insert saved and Recall did nothing
+    for (QMenu *menu : { static_cast<QMenu*>(InsertSavedMenu), static_cast<QMenu*>(SavedMenu) })
+        if (QToolButton *button = qobject_cast<QToolButton*>(workToolbar->widgetForAction(menu->menuAction())))
+            button->setPopupMode(QToolButton::InstantPopup);
+
     workToolbar->addAction(saveLastAct);
 
     workToolbar->addWidget(Started = new QLabel(workToolbar));
@@ -1211,16 +1217,43 @@ void toWorksheet::runForAssistant(const QString &sql, toSyntaxAnalyzer::statemen
     }
 }
 
+namespace
+{
+    // What kind of statement a statement of a script is, for query(): by
+    // its first word, and a PL/SQL block apart from code that creates a unit
+    void classifyStatement(toSyntaxAnalyzer::statement &stat, const toScriptSplit::Statement &each)
+    {
+        stat.sql = each.sql;
+        const QString bare = toScriptSplit::bare(each.sql);
+        stat.firstWord = bare.section(' ', 0, 0);
+        static const QRegularExpression code("^CREATE (?:OR REPLACE )?(?:(?:NON)?EDITIONABLE )?(?:PACKAGE|PROCEDURE|FUNCTION|TRIGGER|TYPE|LIBRARY)\\b");
+        if (each.sqlplus)
+            stat.statementType = toSyntaxAnalyzer::SQLPLUS;
+        else if (stat.firstWord == "SELECT" || stat.firstWord == "WITH")
+            stat.statementType = toSyntaxAnalyzer::SELECT;
+        else if (stat.firstWord == "INSERT" || stat.firstWord == "UPDATE" || stat.firstWord == "DELETE" || stat.firstWord == "MERGE")
+            stat.statementType = toSyntaxAnalyzer::DML;
+        else if (each.block && !code.match(bare).hasMatch())
+            stat.statementType = toSyntaxAnalyzer::PLSQL;
+        else if (stat.firstWord == "CREATE" || stat.firstWord == "ALTER" || stat.firstWord == "DROP" || stat.firstWord == "TRUNCATE"
+                 || stat.firstWord == "RENAME" || stat.firstWord == "GRANT" || stat.firstWord == "REVOKE" || stat.firstWord == "COMMENT")
+            stat.statementType = toSyntaxAnalyzer::DDL;
+        else
+            stat.statementType = toSyntaxAnalyzer::OTHER;
+    }
+}
+
+// A statement given as text (Recall, the saved SQL): its first statement,
+// cut by SQL*Plus's rules from the text itself. Not through the editor's
+// analyzer: that reads statements back out of the editor by line number,
+// so it ran whatever stood on those lines of the editor.
 void toWorksheet::query(QString const& text, execTypeEnum execType)
 {
-    toSyntaxAnalyzer *analyzer = Editor->analyzer();
-    toSyntaxAnalyzer::statementList stats = analyzer->getStatements(text);
-
-    if (stats.isEmpty())
+    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(text);
+    if (statements.isEmpty())
         return;
-
-    toSyntaxAnalyzer::statement stat(stats.first());
-    analyzer->sanitizeStatement(stat);
+    toSyntaxAnalyzer::statement stat;
+    classifyStatement(stat, statements.first());
     query(stat, execType, DontSelectQueryEnum);
 }
 
@@ -1681,22 +1714,7 @@ void toWorksheet::slotExecuteAll()
         stat.sql = each.sql;
         stat.posFrom = Editor->SendScintilla(QsciScintilla::SCI_POSITIONFROMLINE, lineFrom);
         stat.posTo = Editor->SendScintilla(QsciScintilla::SCI_GETLINEENDPOSITION, lineTo);
-        const QString bare = toScriptSplit::bare(each.sql);
-        stat.firstWord = bare.section(' ', 0, 0);
-        static const QRegularExpression code("^CREATE (?:OR REPLACE )?(?:(?:NON)?EDITIONABLE )?(?:PACKAGE|PROCEDURE|FUNCTION|TRIGGER|TYPE|LIBRARY)\\b");
-        if (each.sqlplus)
-            stat.statementType = toSyntaxAnalyzer::SQLPLUS;
-        else if (stat.firstWord == "SELECT" || stat.firstWord == "WITH")
-            stat.statementType = toSyntaxAnalyzer::SELECT;
-        else if (stat.firstWord == "INSERT" || stat.firstWord == "UPDATE" || stat.firstWord == "DELETE" || stat.firstWord == "MERGE")
-            stat.statementType = toSyntaxAnalyzer::DML;
-        else if (each.block && !code.match(bare).hasMatch())
-            stat.statementType = toSyntaxAnalyzer::PLSQL;
-        else if (stat.firstWord == "CREATE" || stat.firstWord == "ALTER" || stat.firstWord == "DROP" || stat.firstWord == "TRUNCATE"
-                 || stat.firstWord == "RENAME" || stat.firstWord == "GRANT" || stat.firstWord == "REVOKE" || stat.firstWord == "COMMENT")
-            stat.statementType = toSyntaxAnalyzer::DDL;
-        else
-            stat.statementType = toSyntaxAnalyzer::OTHER;
+        classifyStatement(stat, each);
 
         try
         {
@@ -2042,6 +2060,9 @@ void toWorksheet::slotShowSaved()
         SavedMenu->insertAction(last, a);
         last = a;
     }
+    // an empty menu does not open: it says so
+    if (statements.isEmpty())
+        SavedMenu->addAction(tr("(nothing saved: Save last SQL keeps the statement last run)"))->setEnabled(false);
 }
 
 void toWorksheet::slotShowInsertSaved()
@@ -2060,6 +2081,9 @@ void toWorksheet::slotShowInsertSaved()
         InsertSavedMenu->insertAction(last, a);
         last = a;
     }
+    // an empty menu does not open: it says so
+    if (statements.isEmpty())
+        InsertSavedMenu->addAction(tr("(nothing saved: Save last SQL keeps the statement last run)"))->setEnabled(false);
 }
 
 

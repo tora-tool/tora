@@ -46,6 +46,8 @@
 #include <QtCore/QRegularExpression>
 #include <QtCore/QTimer>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QMenu>
+#include <QtWidgets/QToolButton>
 #include <QtCore/QDir>
 #include <QtWidgets/QListWidget>
 #include <QtWidgets/QDockWidget>
@@ -722,6 +724,60 @@ void toSmokeTest::run()
                    .arg(big, bigLength).arg(alone.size()).arg(aloneLength.value(0)).arg(firstOfTwo.size()).arg(firstLength.value(0))
                    .arg(afterShort.size()).arg(afterLength.value(1)));
         }
+    }
+
+    // Save last SQL, then Insert saved and Recall: their buttons open their
+    // menus on a click (they did nothing), and Recall runs the saved
+    // statement itself, not what stands in the editor
+    if (alive && sheet)
+    {
+        m_doing = "SQL Editor: saved SQL";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        sheet->editor()->setText("select 'tora recall test' saved from dual");
+        sheet->editor()->setCursorPosition(0, 5);
+        sheet->editor()->setFocus();
+        wait(500);
+        trigger(sheet, "Execute current statement");
+        waitForRows(sheet, 20, nullptr);
+        trigger(sheet, "Save last SQL");
+        wait(300);
+        QStringList why;
+        QMenu *recall = nullptr;
+        for (QToolButton *button : sheet->findChildren<QToolButton*>())
+        {
+            QAction *action = button->defaultAction();
+            if (!action || !action->menu())
+                continue;
+            const QString text = action->text();
+            if (text != "Run current saved SQL" && text != "Insert current saved SQL")
+                continue;
+            if (button->popupMode() != QToolButton::InstantPopup)
+                why << text + ": opens only when held";
+            emit action->menu()->aboutToShow();
+            bool listed = false;
+            for (QAction *entry : action->menu()->actions())
+                listed = listed || entry->data().toString().contains("tora recall test");
+            if (!listed)
+                why << text + ": the saved statement is not listed";
+            if (text == "Run current saved SQL")
+                recall = action->menu();
+        }
+        // something else in the editor: Recall runs the saved statement
+        sheet->editor()->setText("select 'not this one' other from dual");
+        QStringList row;
+        if (recall)
+            for (QAction *entry : recall->actions())
+                if (entry->data().toString().contains("tora recall test"))
+                {
+                    emit recall->triggered(entry);
+                    break;
+                }
+        if (!recall)
+            why << "no Recall button";
+        else if (!waitForRows(sheet, 20, &row) || !row.join(" ").contains("tora recall test"))
+            why << "Recall gave: " + row.join(" | ");
+        step("SQL Editor: Insert saved and Recall open on a click and Recall runs the saved statement", why.isEmpty(), why.join("; "));
+        sheet->editor()->setModified(false);
     }
 
     // A statement that fails in the SQL Editor: its error shows in the
