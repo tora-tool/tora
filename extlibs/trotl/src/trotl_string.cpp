@@ -127,7 +127,10 @@ BindParLong::BindParLong(unsigned int pos, SqlStatement &stmt, DescribeColumn* c
 	alenp[0] = 8192;       // Fetch buffer size 8KB
 
 	dty = SQLT_LNG;
-	value_sz = 8192; //0x80000000; // 2GB
+	// The most the value may be, not the size of a piece: given 8 KB here,
+	// OCI cut longer values at 8 KB (rc 1406) instead of handing them over
+	// in pieces. fetch_hook keeps up to g_OCIPL_MAX_LONG of them.
+	value_sz = 0x7FFFFFFF; // 2 GB, the most a LONG holds
 	_type_name = typeid(tstring).name();
 	mode = OCI_DYNAMIC_FETCH;
 

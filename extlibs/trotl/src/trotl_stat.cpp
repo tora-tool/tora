@@ -603,6 +603,9 @@ void SqlStatement::fetch(ub4 rows/*=-1*/)
 		_state &= ~EXECUTED;
 		//no break here
 	case OCI_SUCCESS:
+	// rows came, with a warning (a value cut, a NULL in an aggregate): they
+	// are fetched all the same; taken as not fetched, they were skipped
+	case OCI_SUCCESS_WITH_INFO:
 		_state |= FETCHED;
 		break;
 		// case OCI_NEED_DATA:

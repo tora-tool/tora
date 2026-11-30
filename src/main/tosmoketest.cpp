@@ -532,6 +532,59 @@ void toSmokeTest::run()
     if (alive && browser && !editTable.isEmpty())
         editTest(browser, editTable);
 
+    // A LONG longer than one piece of the fetch (8 KB): the text of a view.
+    // Rows with one were lost without an error when they came first.
+    if (alive && m_connection)
+    {
+        const auto rows = [&](const QString &sql, QStringList &names, QList<int> &lengths)
+        {
+            try
+            {
+                toConnectionSubLoan session(*m_connection);
+                toQuery query(session, sql, toQueryParams());
+                while (!query.eof())
+                {
+                    names << (QString) query.readValue();
+                    toQValue text = query.readValue();
+                    lengths << (text.isComplexType() ? text.userData() : (QString) text).size();
+                }
+                return QString();
+            }
+            catch (const QString &problem)
+            {
+                return problem;
+            }
+        };
+        const QString big = otherSession("select view_name from (select view_name from user_views where text_length > 8192 "
+                                         "order by text_length) where rownum = 1");
+        const QString bigLength = otherSession(QString("select text_length from user_views where view_name = '%1'").arg(big));
+        const QString small = otherSession("select view_name from (select view_name from user_views where text_length < 1000 "
+                                           "order by text_length desc) where rownum = 1");
+        if (big == "(none)" || small == "(none)")
+            step("LONG over 8 KB: a view's text whole", true, "no view of this user has text over 8 KB and one under 1 KB: not tested");
+        else
+        {
+            QStringList alone, firstOfTwo, afterShort;
+            QList<int> aloneLength, firstLength, afterLength;
+            QString why = rows(QString("select view_name, text from user_views where view_name = '%1'").arg(big), alone, aloneLength);
+            if (why.isEmpty())
+                why = rows(QString("select view_name, text from user_views where view_name in ('%1', '%2') order by text_length desc").arg(big, small),
+                           firstOfTwo, firstLength);
+            if (why.isEmpty())
+                why = rows(QString("select view_name, text from user_views where view_name in ('%1', '%2') order by text_length").arg(big, small),
+                           afterShort, afterLength);
+            const int expected = bigLength.toInt();
+            step("LONG over 8 KB: a view's text whole, alone, first of two and after a short one",
+                 why.isEmpty() && alone == QStringList { big } && aloneLength.value(0) == expected
+                 && firstOfTwo == QStringList({ big, small }) && firstLength.value(0) == expected
+                 && afterShort == QStringList({ small, big }) && afterLength.value(1) == expected,
+                 !why.isEmpty() ? why
+                 : QString("%1 (%2 characters): alone %3 rows %4; first of two %5 rows %6; after a short one %7 rows %8")
+                   .arg(big, bigLength).arg(alone.size()).arg(aloneLength.value(0)).arg(firstOfTwo.size()).arg(firstLength.value(0))
+                   .arg(afterShort.size()).arg(afterLength.value(1)));
+        }
+    }
+
     // The assistant chooses in the browser as a user does: the kind of
     // object, an object of the list, a tab of what it shows
     if (alive && browser)
