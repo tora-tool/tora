@@ -41,6 +41,7 @@
 
 #include <QLabel>
 #include <QtCore/QPointer>
+#include <QtWidgets/QComboBox>
 #include <QtCore/QMap>
 
 // Complete types for the signatures moc generates code for
@@ -76,6 +77,16 @@ class QProgressBar;
  *
  * NOTE: the abstract class toMainWindow defines an interface have to implement.
  */
+
+/** The main toolbar's schema box: a drop-down the mouse wheel does not turn */
+class toMainSchemaBox : public QComboBox
+{
+    public:
+        using QComboBox::QComboBox;
+    protected:
+        void wheelEvent(QWheelEvent *event) override;
+};
+
 class toMain : public toMainWindow
 {
         Q_OBJECT;
@@ -287,6 +298,11 @@ class toMain : public toMainWindow
          * Handles available connections list in toolbar.
          */
         QComboBox *ConnectionSelection;
+        // the schema of the tab in front (bindSchema), and what it follows
+        class toMainSchemaBox *SchemaSelection = nullptr;
+        QPointer<class toResultSchema> m_boundSchema;
+        QList<QMetaObject::Connection> m_schemaFollow;
+        void bindSchema(toToolWidget *tool);
         /**
          * The ID of the tool providing the SQL editor.
          */

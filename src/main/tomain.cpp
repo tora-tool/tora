@@ -32,6 +32,9 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "widgets/toresultschema.h"
+#include <QtGui/QWheelEvent>
+#include <QtWidgets/QLabel>
 #include "main/tomain.h"
 #include "core/toicons.h"
 #include "core/tosingletonimpl.h"
@@ -72,6 +75,12 @@
 #include "main/tometadataindexdialog.h"
 #include "core/tometadataindexer.h"
 #include <QProgressBar>
+
+// a scroll of the mouse wheel over it changed a schema without a click
+void toMainSchemaBox::wheelEvent(QWheelEvent *event)
+{
+    event->ignore();
+}
 
 toMain::toMain()
     : toMainWindow()
@@ -375,6 +384,31 @@ void toMain::createToolbars()
     ConnectionSelection->setModel(&toConnectionRegistrySing::Instance());
     connect(ConnectionSelection, &QComboBox::currentIndexChanged, &toConnectionRegistrySing::Instance(), &toConnectionRegistry::slotViewIndexChanged);
     connect(&toConnectionRegistrySing::Instance(), qOverload<int>(&toConnectionRegistry::activeConnectionChanged), ConnectionSelection, &QComboBox::setCurrentIndex);
+
+    // The schema of the tab in front, always in sight (a tool's own drop-down
+    // may be hidden at the end of its toolbar): it shows that tab's schema
+    // and changes that tab's alone. A choice in one tool moving all others
+    // ran a SQL Editor's statements in another schema without a word.
+    connectionToolbar->addWidget(new QLabel(" " + tr("Schema") + " ", connectionToolbar));
+    SchemaSelection = new toMainSchemaBox(connectionToolbar);
+    SchemaSelection->setObjectName("mainSchemaBox");
+    SchemaSelection->setMinimumWidth(160);
+    SchemaSelection->setFocusPolicy(Qt::NoFocus);
+    SchemaSelection->setToolTip(tr("Schema of the tab in front; changing it changes that tab's alone"));
+    connectionToolbar->addWidget(SchemaSelection);
+    connect(SchemaSelection, &QComboBox::textActivated, this, [this](const QString &text)
+    {
+        if (!m_boundSchema)
+            return;
+        const int at = m_boundSchema->findText(text);
+        if (at < 0)
+            return;
+        // as a choice of the user in the tab's own: tools listen to either signal
+        m_boundSchema->setCurrentIndex(at);
+        emit m_boundSchema->activated(at);
+        emit m_boundSchema->textActivated(text);
+    });
+    bindSchema(nullptr);
     connect(&toConnectionRegistrySing::Instance(), qOverload<QModelIndex>(&toConnectionRegistry::activeConnectionChanged), this, &toMain::connectionSelectionChanged);
 
     addToolBarBreak();
@@ -1120,6 +1154,49 @@ void toMain::slotActiveToolChaged(toToolWidget *tool)
     // TODO: implement non-blocking version of hasTransaction
     //setNeedCommit(tool, tool ? tool->hasTransaction() : false);
     lastToolWidget = tool;
+    bindSchema(tool);
+}
+
+// The main toolbar's schema box mirrors the schema drop-down of the tab in
+// front: its entries and its choice, kept up as that one changes
+void toMain::bindSchema(toToolWidget *tool)
+{
+    for (const QMetaObject::Connection &each : std::as_const(m_schemaFollow))
+        disconnect(each);
+    m_schemaFollow.clear();
+    m_boundSchema = nullptr;
+    if (tool)
+        for (toResultSchema *each : tool->findChildren<toResultSchema*>())
+            if (!m_boundSchema)
+                m_boundSchema = each;
+    const auto copy = [this]()
+    {
+        const bool blocked = SchemaSelection->blockSignals(true);
+        SchemaSelection->clear();
+        if (m_boundSchema)
+        {
+            for (int i = 0; i < m_boundSchema->count(); ++i)
+                SchemaSelection->addItem(m_boundSchema->itemText(i));
+            SchemaSelection->setCurrentText(m_boundSchema->currentText());
+        }
+        else
+            SchemaSelection->addItem(tr("(no schema)"));
+        SchemaSelection->setEnabled(m_boundSchema != nullptr);
+        SchemaSelection->blockSignals(blocked);
+    };
+    copy();
+    if (!m_boundSchema)
+        return;
+    m_schemaFollow << connect(m_boundSchema, &QComboBox::currentTextChanged, this, [this](const QString &text)
+    {
+        const bool blocked = SchemaSelection->blockSignals(true);
+        SchemaSelection->setCurrentText(text);
+        SchemaSelection->blockSignals(blocked);
+    });
+    // the list is read from the database after the tool opens
+    m_schemaFollow << connect(m_boundSchema->model(), &QAbstractItemModel::rowsInserted, this, copy);
+    m_schemaFollow << connect(m_boundSchema->model(), &QAbstractItemModel::modelReset, this, copy);
+    m_schemaFollow << connect(m_boundSchema, &QObject::destroyed, this, [this]() { bindSchema(nullptr); });
 }
 
 void toMain::newVersionAvalable()

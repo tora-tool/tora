@@ -845,6 +845,25 @@ void toSmokeTest::run()
         // its schema list is read from the database first
         for (int waited = 0; fresh && fresh->schema().isEmpty() && waited < 10000; waited += 250)
             wait(250);
+        // the main toolbar's schema box shows the schema of the tab in front,
+        // and a choice there changes that tab alone
+        QStringList box;
+        QComboBox *mainBox = nullptr;
+        mainBox = m_window->findChild<QComboBox*>("mainSchemaBox");
+        if (mainBox && fresh)
+        {
+            toWorkSpaceSingle::Instance().setCurrentTool(browser);
+            wait(500);
+            box << "browser " + mainBox->currentText();
+            toWorkSpaceSingle::Instance().setCurrentTool(fresh);
+            for (int waited = 0; mainBox->currentText().isEmpty() && waited < 5000; waited += 250)
+                wait(250);
+            box << "editor " + mainBox->currentText();
+        }
+        const bool follows = mainBox && fresh && box.value(0) == "browser " + other && box.value(1) == "editor " + m_connection->user().toUpper();
+        step("The main toolbar's schema box shows the schema of the tab in front", follows,
+             !mainBox ? QString("no schema box in the main toolbar") : box.join("; "));
+
         // what a new tool starts in: the connection's schema, which the choice
         // in the browser must not have moved; and the new editor's own
         const QString start = m_connection->defaultSchema().toUpper();
