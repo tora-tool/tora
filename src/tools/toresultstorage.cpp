@@ -695,7 +695,10 @@ void toResultStorage::updateList(void)
             }
 
             // To fill Used/Free/Autoextend column
-            double total = tablespace->text(COL_FREE_PERCENT).toDouble();
+            // the shares are of the size the tablespace may grow to: it read the
+            // Free (%) column, added after this was written (USERS, 7 MB with
+            // 0.94 free, showed 46.6 / 7.2 / 46.2%)
+            double total = tablespace->text(COL_AUTOEXT).toDouble();
             double user = tablespace->text(COL_SIZE).toDouble();
             double free = tablespace->text(COL_FREE_UNIT).toDouble();
             if (total < user )
