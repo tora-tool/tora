@@ -194,6 +194,12 @@ QList<toAssistantGui::Found> toAssistantGui::actions(QMainWindow *window, QWidge
             const QWidget *owner = nullptr;
             for (QObject *parent = action->parent(); parent && !owner; parent = parent->parent())
                 owner = qobject_cast<QWidget*>(parent);
+            // a menu's own action (a toolbar button that opens it: Insert
+            // saved) belongs where the menu sits, not to the menu, which
+            // shows only while open
+            if (const QMenu *menu = qobject_cast<const QMenu*>(owner))
+                if (menu->menuAction() == action)
+                    owner = menu->parentWidget();
             if (owner && owner != tool && !owner->isVisible())
                 continue;
             const QAbstractItemView *grid = qobject_cast<const QAbstractItemView*>(owner);

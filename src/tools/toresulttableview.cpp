@@ -153,6 +153,14 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
     sendAct      = new QAction(tr("Send to the assistan&t"), this);
     sendAct->setToolTip(tr("Put the selected cells, or the row of the cursor, with their headings into the field of the assistant's chat"));
     readAllAct   = new QAction(tr("&Read All"), this);
+    // Each action does its work however it is triggered: from the menu on the
+    // right mouse button, a key, or the assistant. It went only through that
+    // menu's triggered, and the menu exists only while it is open, so
+    // triggered otherwise (Read All for the assistant) it did nothing.
+    for (QAction *action : { displayAct, refreshAct, leftAct, centerAct, rightAct, copyAct, copyFormatAct, selectAllAct,
+                             exportAct, singleAct, findAct, calculateAct, sizeContentsAct, sizeHeadersAct, resetColumnsAct,
+                             rowCountAct, sendAct, readAllAct })
+        connect(action, &QAction::triggered, this, [this, action]() { slotMenuCallback(action); });
 
     setSelectionBehavior(QAbstractItemView::SelectItems);
     setSelectionMode(QAbstractItemView::ContiguousSelection);
@@ -605,11 +613,7 @@ void toResultTableView::contextMenuEvent(QContextMenuEvent *e)
 
     popup->addAction(calculateAct);
 
-    // the entries of the menus under it are told by it as well
-    connect(popup,
-            &QMenu::triggered,
-            this,
-            &toResultTableView::slotMenuCallback);
+    // the actions are connected to slotMenuCallback themselves (constructor)
 
     // Display and "run" the menu
     e->accept();

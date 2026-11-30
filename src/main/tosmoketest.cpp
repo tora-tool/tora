@@ -784,6 +784,13 @@ void toSmokeTest::run()
             if (text == "Run current saved SQL")
                 recall = action->menu();
         }
+        // both are among the actions the assistant is shown
+        QStringList listed;
+        for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+            listed << found.described.text;
+        for (const char *name : { "Insert current saved SQL", "Run current saved SQL" })
+            if (!listed.contains(QString::fromLatin1(name)))
+                why << QString::fromLatin1(name) + ": not among the assistant's actions";
         // something else in the editor: Recall runs the saved statement
         sheet->editor()->setText("select 'not this one' other from dual");
         QStringList row;
@@ -799,6 +806,36 @@ void toSmokeTest::run()
         else if (!waitForRows(sheet, 20, &row) || !row.join(" ").contains("tora recall test"))
             why << "Recall gave: " + row.join(" | ");
         step("SQL Editor: Insert saved and Recall open on a click and Recall runs the saved statement", why.isEmpty(), why.join("; "));
+        sheet->editor()->setModified(false);
+    }
+
+    // Read All of the grid, triggered as the assistant does (not from the
+    // menu on the right mouse button): it did nothing
+    if (alive && sheet)
+    {
+        m_doing = "SQL Editor: Read All";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        sheet->editor()->setText("select object_name from all_objects");
+        sheet->editor()->setCursorPosition(0, 5);
+        sheet->editor()->setFocus();
+        wait(300);
+        trigger(sheet, "Execute current statement");
+        waitForRows(sheet, 30, nullptr);
+        const int first = toAssistantGui::readGrid(sheet, 1).loaded;
+        QAction *readAll = nullptr;
+        for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+            if (found.described.text == "Read All")
+                readAll = found.action;
+        if (readAll)
+            readAll->trigger();
+        int after = first;
+        for (int waited = 0; after <= first && waited < 20000; waited += 500)
+        {
+            wait(500);
+            after = toAssistantGui::readGrid(sheet, 1).loaded;
+        }
+        step("SQL Editor: Read All, triggered as the assistant does, reads every row", readAll && after > first,
+             !readAll ? QString("no Read All among the actions") : QString("%1 rows loaded, then %2").arg(first).arg(after));
         sheet->editor()->setModified(false);
     }
 
