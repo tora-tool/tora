@@ -778,6 +778,14 @@ int main(int argc, char **argv)
               && !actionExecutes(action("tool.sql_editor.describe", "Tool in front (SQL Editor)", "Describe under cursor"))
               && !actionExecutes(action("tools.schema_browser", "Tools", "Schema Browser")) && !actionExecutes(action("edit.search_replace", "Edit", "Search Replace")),
               "which actions execute the editor's text");
+        for (const char *text : { "Take tablespace offline", "Set tablespace to read only", "Allow read write access to tablespace",
+                                  "Set tablespace default to no logging", "Modify tablespace", "Modify file", "Create new tablespace",
+                                  "Add datafile to tablespace", "Move datafile" })
+            check(!toAssistantTools::actionRefused(action("tool.storage.x", "Tool in front (Storage Manager)", text)).isEmpty(),
+                  QString("the Storage Manager's \"%1\" is not for the agent").arg(text));
+        check(toAssistantTools::actionRefused(action("tool.storage.update", "Tool in front (Storage Manager)", "Update")).isEmpty()
+              && toAssistantTools::actionRefused(action("tool.storage.t", "Tool in front (Storage Manager)", "Show tablespaces or just datafiles.")).isEmpty(),
+              "and what only shows the storage is");
         {
             toAssistantContext::GuiAction load = action("browserLoadCode", "Tool in front (Schema Browser)", "Load in PL/SQL Editor");
             load.tooltip = "Open the code chosen in the PL/SQL Editor, to change and compile it there (also by a double click)";

@@ -2148,6 +2148,11 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
           "administration tools. That is the user's to do; write the statement and use execute_statement, where they decide" },
         { "browsercompilecode",
           "compiling from the Schema Browser is not done for you; use compile_object, which keeps the previous source and reports the errors" },
+        // the storage of the whole database: what the Storage Manager's buttons do at once
+        { "take tablespace (online|offline)|set tablespace|allow read write access|modify tablespace|modify file"
+          "|create new tablespace|add datafile|move datafile",
+          "it changes the storage of the whole database at once (Oracle commits it); if the user wants it, write the statement "
+          "and use execute_statement, where the connection type decides" },
         { "\\bkill\\b|\\bshutdown\\b|\\bshut down\\b|\\bstartup\\b|restart (the )?database", "ending sessions and stopping or starting the database is the user's to do" },
     };
     for (const Rule &rule : rules)
