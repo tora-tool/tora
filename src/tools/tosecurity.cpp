@@ -467,8 +467,13 @@ void toSecurityUser::update()
     {
         toConnectionSubLoan conn(Connection);
         toQuery profiles(conn, SQLProfiles, toQueryParams());
+        // filled anew each time, as the tablespaces are: it was filled once more on every update
+        const QString chosen = Profile->currentText();
+        Profile->clear();
         while (!profiles.eof())
             Profile->addItem((QString)profiles.readValue());
+        if (!chosen.isEmpty())
+            Profile->setCurrentText(chosen);
 
         QString buf;
         toQuery tablespaces(conn, SQLTablespace, toQueryParams() << QString::fromLatin1("PERMANENT"));

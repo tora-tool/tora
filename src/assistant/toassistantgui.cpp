@@ -376,12 +376,15 @@ QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const Q
 
 namespace
 {
-    // The column a list is known by: its first that shows (not the row number)
+    // The column a list is known by: its first that shows with "name" in
+    // its heading (a list of the Statistics Manager starts with the type of
+    // each object), else its first that shows (not the row number)
     int keyColumn(const QAbstractItemView *view)
     {
         const QAbstractItemModel *model = view->model();
         const QTableView *table = qobject_cast<const QTableView*>(view);
         const QTreeView *tree = qobject_cast<const QTreeView*>(view);
+        int first = -1;
         for (int column = 0; column < model->columnCount(); ++column)
         {
             if ((table && table->isColumnHidden(column)) || (tree && tree->isColumnHidden(column)))
@@ -389,9 +392,12 @@ namespace
             const QString heading = model->headerData(column, Qt::Horizontal).toString().trimmed();
             if (column == 0 && model->columnCount() > 1 && (heading == "#" || heading.isEmpty()))
                 continue;
-            return column;
+            if (heading.contains("name", Qt::CaseInsensitive))
+                return column;
+            if (first < 0)
+                first = column;
         }
-        return 0;
+        return qMax(0, first);
     }
 
     QString cell(const QAbstractItemModel *model, int row, int column, const QModelIndex &parent = QModelIndex())
@@ -399,11 +405,13 @@ namespace
         return model->data(model->index(row, column, parent), Qt::DisplayRole).toString().trimmed();
     }
 
-    // The row of a list whose key says this, among its rows and (in a tree) those under them
-    QModelIndex rowSaying(const QAbstractItemModel *model, int column, const QString &value, const QModelIndex &parent, int depth)
+    // The row of a list whose key says this, among its rows and (in a tree)
+    // those under them: a branch that is read when it is opened is read
+    QModelIndex rowSaying(QAbstractItemModel *model, int column, const QString &value, const QModelIndex &parent, int depth)
     {
         for (int row = 0; row < model->rowCount(parent); ++row)
-            if (cell(model, row, column, parent).compare(value, Qt::CaseInsensitive) == 0)
+            if (cell(model, row, column, parent).compare(value, Qt::CaseInsensitive) == 0
+                || (column != 0 && cell(model, row, 0, parent).compare(value, Qt::CaseInsensitive) == 0))
                 return model->index(row, column, parent);
         if (depth < 3)
             for (int row = 0; row < model->rowCount(parent); ++row)
@@ -411,6 +419,8 @@ namespace
                 const QModelIndex under = model->index(row, 0, parent);
                 if (model->hasChildren(under))
                 {
+                    if (model->canFetchMore(under))
+                        model->fetchMore(under);
                     const QModelIndex found = rowSaying(model, column, value, under, depth + 1);
                     if (found.isValid())
                         return found;
@@ -568,6 +578,10 @@ QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QStri
         }
         if (!found.isValid())
             return QString("the list \"%1\" has no row \"%2\" in its column %3").arg(id, wanted, control.label);
+        // the branches above it open, as the user would open them
+        if (QTreeView *tree = qobject_cast<QTreeView*>(view))
+            for (QModelIndex up = found.parent(); up.isValid() && up != root; up = up.parent())
+                tree->expand(up);
         // as a click of the user: the tools show the object on "clicked"
         view->setCurrentIndex(found);
         view->scrollTo(found);
