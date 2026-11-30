@@ -1504,43 +1504,49 @@ void toSecurity::saveChanges()
 
 void toSecurity::drop()
 {
-    if (UserID.length() > 5)
+    if (UserID.length() <= 5)
+        return;
+    const bool user = General->user();
+    const QString name = UserID.right(UserID.length() - 5);
+    const QString kind = user ? tr("user") : tr("role");
+    QString str = QString("DROP %1 \"%2\"").arg(user ? QString("USER") : QString("ROLE"), name);
+
+    // Asked before anything runs, naming what goes; No is the answer of Enter
+    if (QMessageBox::warning(this, tr("Drop %1").arg(kind),
+                             tr("Drop the %1 %2? This cannot be undone.").arg(kind, name),
+                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        return;
+    try
     {
-        QString str = QString::fromLatin1("DROP ");
-        if (General->user())
-            str += QString::fromLatin1("USER");
-        else
-            str += QString::fromLatin1("ROLE");
-        str += QString::fromLatin1(" \"");
-        str += UserID.right(UserID.length() - 5);
-        str += QString::fromLatin1("\"");
-        try
+        toConnectionSubLoan conn(connection());
+        conn.execute(str);
+        refresh();
+        changeUser(false);
+        return;
+    }
+    catch (const QString &problem)
+    {
+        // CASCADE only for the error that asks for it, and only after saying
+        // what it destroys; any other error is shown as it is
+        if (!user || !problem.contains("ORA-01922"))
         {
-            toConnectionSubLoan conn(connection());
-            conn.execute(str);
-            refresh();
-            changeUser(false);
-        }
-        catch (...)
-        {
-            switch (Utils::toAskUser(this, QMessageBox::Warning, tr("Are you sure?"), tr("The user still owns objects, add the cascade option?"), QStringList() << tr("Yes") << tr("No")))
-            {
-                case 0:
-                    str += QString::fromLatin1(" CASCADE");
-                    try
-                    {
-                        toConnectionSubLoan conn(connection());
-                        conn.execute(str);
-                        refresh();
-                        changeUser(false);
-                    }
-                    TOCATCH
-                    return ;
-                case 1:
-                    break;
-            }
+            Utils::toStatusMessage(problem);
+            return;
         }
     }
+    if (QMessageBox::warning(this, tr("Drop user %1 with everything it owns").arg(name),
+                             tr("%1 still owns objects. DROP USER ... CASCADE drops the user together with all its tables, data and code. "
+                                "Drop all of it?").arg(name),
+                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        return;
+    try
+    {
+        toConnectionSubLoan conn(connection());
+        conn.execute(str + " CASCADE");
+        refresh();
+        changeUser(false);
+    }
+    TOCATCH
 }
 
 void toSecurity::addUser(void)

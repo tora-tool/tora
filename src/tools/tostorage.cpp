@@ -502,7 +502,8 @@ toStorageDialog::toStorageDialog(const QString &tablespace, QWidget *parent, boo
             Default = NULL;
             Datafile = NULL;
             Drop = new toDropTablespace(DialogTab);
-            DialogTab->addTab(Datafile, tr("Drop Tablespace"));
+            // its options: the tab was given Datafile, which is null here, so they never showed
+            DialogTab->addTab(Drop, tr("Drop Tablespace"));
             setWindowTitle(tr("Drop Tablespace"));
             connect(Drop, &toDropTablespace::validContent, this, &toStorageDialog::validContent);
             emit validContent(true);
@@ -1257,21 +1258,29 @@ void toStorage::selectionChanged(void)
     }
 }
 
+// What the dialog says is taken after the user has filled it in and said
+// OK: taken before, the statements were those of its defaults (and "Add
+// datafile" asked for an empty list, so it never ran at all)
+void toStorage::runDialog(toStorageDialog &dialog)
+{
+    if (!dialog.exec())
+        return;
+    const std::list<QString> lst = dialog.sql();
+    if (lst.empty())
+        return;
+    toConnectionSubLoan conn(connection());
+    for (const QString &statement : lst)
+        conn.execute(statement);
+    refresh();
+}
+
 void toStorage::newDatafile(void)
 {
     try
     {
         toStorageDialog newFile(Storage->currentTablespace(), this);
 
-        std::list<QString> lst = newFile.sql();
-        if (newFile.exec() && lst.empty())
-        {
-            toConnectionSubLoan conn(connection());
-            for (std::list<QString>::iterator i = lst.begin(); i != lst.end(); i++)
-                conn.execute(*i);
-
-            refresh();
-        }
+        runDialog(newFile);
     }
     TOCATCH
 }
@@ -1282,15 +1291,7 @@ void toStorage::newTablespace(void)
     {
         toStorageDialog newSpace(QString(), this);
 
-        std::list<QString> lst = newSpace.sql();
-        if (newSpace.exec() && !lst.empty())
-        {
-            toConnectionSubLoan conn(connection());
-            for (std::list<QString>::iterator i = lst.begin(); i != lst.end(); i++)
-                conn.execute(*i);
-
-            refresh();
-        }
+        runDialog(newSpace);
     }
     TOCATCH
 }
@@ -1299,17 +1300,22 @@ void toStorage::dropTablespace(void)
 {
     try
     {
-        toStorageDialog dropSpace(Storage->currentTablespace(), this, true);
-
-        std::list<QString> lst = dropSpace.sql();
-        if (dropSpace.exec() && !lst.empty())
-        {
-            toConnectionSubLoan conn(connection());
-            for (std::list<QString>::iterator i = lst.begin(); i != lst.end(); i++)
-                conn.execute(*i);
-
-            refresh();
-        }
+        const QString tablespace = Storage->currentTablespace();
+        toStorageDialog dropSpace(tablespace, this, true);
+        if (!dropSpace.exec())
+            return;
+        const std::list<QString> lst = dropSpace.sql();
+        if (lst.empty())
+            return;
+        // the statement itself, named, before it runs: it cannot be undone
+        if (QMessageBox::warning(this, tr("Drop tablespace %1").arg(tablespace),
+                                 tr("Run this? It cannot be undone.\n\n%1").arg(lst.front()),
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+            return;
+        toConnectionSubLoan conn(connection());
+        for (const QString &statement : lst)
+            conn.execute(statement);
+        refresh();
     }
     TOCATCH
 }
@@ -1320,15 +1326,7 @@ void toStorage::modifyTablespace(void)
     {
         toStorageDialog modifySpace(connection(), Storage->currentTablespace(), this);
 
-        std::list<QString> lst = modifySpace.sql();
-        if (modifySpace.exec() && !lst.empty())
-        {
-            toConnectionSubLoan conn(connection());
-            for (std::list<QString>::iterator i = lst.begin(); i != lst.end(); i++)
-                conn.execute(*i);
-
-            refresh();
-        }
+        runDialog(modifySpace);
     }
     TOCATCH
 }
@@ -1340,15 +1338,7 @@ void toStorage::modifyDatafile(void)
         toStorageDialog modifySpace(connection(), Storage->currentTablespace(),
                                     Storage->currentFilename(), this);
 
-        std::list<QString> lst = modifySpace.sql();
-        if (modifySpace.exec() && !lst.empty())
-        {
-            toConnectionSubLoan conn(connection());
-            for (std::list<QString>::iterator i = lst.begin(); i != lst.end(); i++)
-                conn.execute(*i);
-
-            refresh();
-        }
+        runDialog(modifySpace);
     }
     TOCATCH
 }

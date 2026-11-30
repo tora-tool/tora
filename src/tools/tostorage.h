@@ -270,6 +270,10 @@ class toStorage : public toToolWidget
 
     public:
         toStorage(QWidget *parent, toConnection &connection);
+    private:
+        /** Show the dialog; on OK run what it says then */
+        void runDialog(class toStorageDialog &dialog);
+    public:
 
     public slots:
         void refresh(void);

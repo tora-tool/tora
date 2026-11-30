@@ -37,7 +37,7 @@
      </rect>
     </property>
     <property name="text" >
-     <string>even if there is some forerign key referencing them</string>
+     <string>even if there is some foreign key referencing them</string>
     </property>
    </widget>
    <widget class="QCheckBox" name="dataFileCheck" >
