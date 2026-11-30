@@ -1311,8 +1311,16 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
     {
         case OnlyPlan:
             {
+                // to the plan's tab without what a change of tab does there:
+                // it explained the statement last executed, and the plan was
+                // busy with that one when this statement's explain came
                 if (ResultTab->currentIndex() != ResultTab->indexOf(Plan))
+                {
+                    const bool blocked = ResultTab->blockSignals(true);
                     ResultTab->setCurrentIndex(ResultTab->indexOf(Plan));
+                    ResultTab->blockSignals(blocked);
+                    CurrentTab = Plan;
+                }
                 Plan->query(statement.sql, toQueryParams() << statement.sql);
                 slotUnhideResults();
             }

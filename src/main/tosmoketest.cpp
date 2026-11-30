@@ -338,6 +338,25 @@ void toSmokeTest::run()
                 text += line.join(" ") + " / ";
             step("SQL Editor: explain plan", explained && text.contains("SELECT STATEMENT", Qt::CaseInsensitive),
                  !explained ? QString("the action was not found or is disabled") : text.isEmpty() ? QString("the plan is empty") : text);
+
+            // a statement never run is explained, not the one last executed
+            // (the plan of that one came, or nothing)
+            sheet->editor()->setText("select table_name from user_tables where table_name like 'X%'");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            trigger(sheet, "Explain plan of current statement") || trigger(sheet, "Explain plan");
+            wait(3000);
+            QString other, front;
+            for (const QStringList &line : toAssistantGui::readGrid(sheet, 40, "Operation").rows)
+                other += line.join(" ") + " / ";
+            for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+                if (tabs->isVisible() && tabs->count() > 3)
+                    front = tabs->tabText(tabs->currentIndex()).remove('&');
+            step("SQL Editor: explain plan of a statement not run, not of the last one",
+                 other.contains("SELECT STATEMENT", Qt::CaseInsensitive) && !other.contains("FAST DUAL", Qt::CaseInsensitive),
+                 (other.isEmpty() ? QString("the plan is empty") : other.left(200)) + " (in front: " + front + ")");
+            sheet->editor()->setModified(false);
         }
     }
     else if (alive)

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toresultplan.h"
+#include "widgets/totoolwidget.h"
 #include "core/tosingletonimpl.h"
 
 #include "core/utils.h"
@@ -566,7 +567,9 @@ void toResultPlanAbstr::queryPlanTable(toQueryParams const& params)
 	if (conn.providerIs("Oracle"))
 	{
 		{
-			QSharedPointer<toConnectionSubLoan> c(new toConnectionSubLoan(conn));
+			// in the schema of the tool it is in: an unqualified name is
+			// explained as the worksheet would run it, not in the login's
+			QSharedPointer<toConnectionSubLoan> c(new toConnectionSubLoan(conn, toToolWidget::currentSchema(this)));
 			this->LockedConnection = c;
 		}
 
