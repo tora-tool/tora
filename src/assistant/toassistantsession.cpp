@@ -73,6 +73,28 @@ toAssistantSession::toAssistantSession(toConnection &connection, QObject *parent
     , m_connection(connection)
     , m_server(*this, this)
 {
+    // Sessions borrowed from the connection go back to it while it is still
+    // there: the queries running (each holds one) and the session kept for
+    // the tools. What waits is answered as failed.
+    connect(&connection, &toConnection::closing, this, [this]()
+    {
+        m_closing = true;
+        const QList<Job> waiting = m_jobs;
+        m_jobs.clear();
+        m_stopScriptAt.reset();
+        for (toEventQuery *query : findChildren<toEventQuery*>())
+        {
+            disconnect(query, nullptr, this, nullptr);
+            delete query;
+        }
+        m_loan.reset();
+        m_running = false;
+        Rows gone;
+        gone.ok = false;
+        gone.error = "the connection was closed";
+        for (const Job &job : waiting)
+            job.done(gone);
+    });
 }
 
 toAssistantSession::~toAssistantSession()
@@ -108,6 +130,12 @@ void toAssistantSession::run(const toAssistantStatement &, const QString &statem
 
 void toAssistantSession::next()
 {
+    if (m_closing)
+    {
+        m_jobs.clear();
+        m_running = false;
+        return;
+    }
     if (m_jobs.isEmpty())
     {
         m_running = false;

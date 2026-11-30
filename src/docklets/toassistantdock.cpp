@@ -505,7 +505,7 @@ void toAssistantDock::say(const QString &html, const QString &button)
     showRunning(false);
 }
 
-void toAssistantDock::stop()
+void toAssistantDock::stop(bool now)
 {
     if (m_terminal)
     {
@@ -526,7 +526,11 @@ void toAssistantDock::stop()
         m_tabs = nullptr;
     }
     m_openTerminal = nullptr;
-    if (m_session)
+    // the session holds sessions borrowed from the connection: given back
+    // at once when the connection is closing, it must still be there
+    if (m_session && now)
+        delete m_session.data();
+    else if (m_session)
         m_session->deleteLater();
     m_session.clear();
     m_files.reset();
@@ -731,10 +735,10 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
     m_resume = false;
     const QString again = startText();
     m_session = new toAssistantSession(connection, this);
-    // gone with its connection
-    connect(&connection, &QObject::destroyed, m_session, [this]()
+    // gone with its connection, before it
+    connect(&connection, &toConnection::closing, m_session, [this]()
     {
-        stop();
+        stop(true);
         say(tr("<p>The connection was closed, and the agent with it.</p>"), startText());
     });
     if (!m_session->listen())

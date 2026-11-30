@@ -61,7 +61,8 @@ class toAssistantDock : public toDocklet
 
     private slots:
         void start();
-        void stop();
+        /** @param now delete the session at once, not later: its connection is closing */
+        void stop(bool now = false);
         void editPermissions();
         void chooseFolder();
         void agentChosen();

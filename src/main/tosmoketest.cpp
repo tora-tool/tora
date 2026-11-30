@@ -9,6 +9,8 @@
 #include "main/tosmoketest.h"
 
 #include "assistant/toassistantgui.h"
+#include "assistant/toassistantsession.h"
+#include "assistant/toassistanttools.h"
 #include "result/toresulttabledata.h"
 #include "tools/toresulttableviewedit.h"
 #include "widgets/toresultmodeledit.h"
@@ -32,8 +34,10 @@
 #include "tools/toworksheet.h"
 #include "widgets/toworkspace.h"
 
+#include <Qsci/qsciscintilla.h>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QEventLoop>
+#include <QtCore/QPointer>
 #include <QtCore/QTimer>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QDialog>
@@ -535,6 +539,41 @@ void toSmokeTest::run()
         const bool closed = toWorkSpaceSingle::Instance().closeToolWidget(browser);
         browser = nullptr;
         step("Schema Browser: close it", closed, closed ? QString() : QString("it would not close"));
+    }
+
+    // The connection closed while the assistant holds a session of it, as
+    // when TOra is closed with the assistant running: that session goes back
+    // before the connection is gone, which once took the program down
+    if (alive && m_connection)
+    {
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        bool answered = false, told = false;
+        QString said;
+        const toAssistantStatement *any = toAssistantTools::statement("ddl_no_schema");
+        session->run(*any, "select user from dual", {}, 1, [&](const toAssistantContext::Rows &rows)
+        {
+            answered = true;
+            said = rows.ok ? rows.rows.value(0).value(0) : rows.error;
+        });
+        for (int waited = 0; !answered && waited < 15000; waited += 100)
+            wait(100);
+        // and one that waits when the connection goes: it is told so
+        session->run(*any, "select user from dual", {}, 1, [&](const toAssistantContext::Rows &) { told = true; });
+        session->run(*any, "select user from dual", {}, 1, [&](const toAssistantContext::Rows &) { told = true; });
+        // what the test typed into its editors is not to be kept
+        for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+            for (QsciScintilla *editor : tool->findChildren<QsciScintilla*>())
+                editor->setModified(false);
+        const bool closed = m_connection->closeWidgets();
+        if (closed)
+        {
+            toConnectionRegistrySing::Instance().removeConnection(m_connection);
+            m_connection = nullptr;
+        }
+        wait(200);
+        delete session.data();
+        step("Assistant: the connection closes while the assistant holds a session of it", answered && closed && told,
+             QString("the assistant's query said %1%2").arg(said, closed ? QString() : QString("; the connection's tools would not close")));
     }
 
     printf("%d of %d steps failed\n", m_failed, m_steps);

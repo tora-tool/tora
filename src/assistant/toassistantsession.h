@@ -147,6 +147,8 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QStringList m_agreed;
         // the last compile: what it replaced, to put back
         Unit m_lastUnit;
+        // the connection is going: nothing more is run
+        bool m_closing = false;
         // the last statement of a script run in the worksheet's session
         QString m_lastScriptStatement;
         QDateTime m_lastScriptAt;

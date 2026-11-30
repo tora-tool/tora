@@ -83,6 +83,12 @@ class toConnection : public QObject
         friend class toCache;
         friend class toCacheWorker;
         friend class toResultModel;
+    signals:
+        /** The connection is about to go, and everything of it still works:
+         *  sessions borrowed from it are to be given back now, at once.
+         *  (QObject::destroyed comes too late for that: the connection is
+         *  gone by then.) */
+        void closing();
     public:
         /** Create a new connection.
          * @param provider Which database provider to use for this connection.

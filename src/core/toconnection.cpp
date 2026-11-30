@@ -171,6 +171,7 @@ void toConnection::cancelAll(void)
 
 toConnection::~toConnection()
 {
+    emit closing();
     Utils::toBusy busy;
     Abort = true;
 
