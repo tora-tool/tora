@@ -2490,7 +2490,9 @@ void toWorksheet::addLog(const QString &result, const QString &statement)
 
     LastLogItem = item;
     item->setText(0, sql);
-    item->setText(1, result);
+    // the error's own words: it starts with a line break, and the list shows
+    // the first line, so a failed statement read "..."
+    item->setText(1, result.trimmed());
     item->setText(2, now);
     item->setText(3, dur);
     if (toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::HistoryErrorBool).toBool())
