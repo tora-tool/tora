@@ -32,6 +32,8 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include <QtCore/QRegularExpression>
+#include "assistant/toassistanttools.h"
 #include "tools/toplsqleditor.h"
 #include "tools/toplsqltext.h"
 #include "core/utils.h"
@@ -183,111 +185,76 @@ bool toPLSQLEditor::compile(CompilationType t)
     if (str.isEmpty())
         return true;
 
-#if TORA3_PARSING
-    bool body = false;
-    toSQLParse::stringTokenizer tokens(str);
-
-    QString token = tokens.getToken();
-    if (token.toUpper() == "CREATE")
+    // What the text creates, by the statement parser: CREATE [OR REPLACE]
+    // PACKAGE [BODY] | PROCEDURE | FUNCTION | TYPE [BODY] | TRIGGER [schema.]name
+    toAssistantContext::Unit unit;
+    int keywordLine = 0;
+    if (!toAssistantTools::compileTarget(str, unit, &keywordLine) || unit.type == "VIEW")
     {
-        token = tokens.getToken();
-        if (token.toUpper() == "OR")
-        {
-            token = tokens.getToken();
-            if (token.toUpper() == "REPLACE")
-                token = tokens.getToken();
-        }
-    }
-
-    QString type = token.toUpper();
-    if (type != QString::fromLatin1("PROCEDURE") &&
-            type != QString::fromLatin1("TYPE") &&
-            type != QString::fromLatin1("FUNCTION") &&
-            type != QString::fromLatin1("PACKAGE"))
-    {
-        Utils::toStatusMessage(tr("Invalid start of code"));
+        Utils::toStatusMessage(tr("Invalid start of code: CREATE [OR REPLACE] PACKAGE, PROCEDURE, FUNCTION, TYPE or TRIGGER"));
         return false;
     }
 
-    token = tokens.getToken();
-    if (token.toUpper() == "BODY")
-    {
-        body = true;
-        token = tokens.getToken();
-    }
-    QString object = token;
-    QString schema = Schema;
+    // As one statement, without the slash of SQL*Plus behind it, and "or
+    // replaced": the object exists as a rule
+    QString sql = str;
+    int last = sql.length() - 1;
+    while (last > 0 && (sql.at(last).isSpace() || sql.at(last) == '/'))
+        last--;
+    sql.truncate(last + 1);
+    static const QRegularExpression create("^((?:\\s|--[^\\n]*\\n|/\\*.*?\\*/)*)CREATE\\s+(?!OR\\s+REPLACE\\b)",
+                                           QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+    sql.replace(create, "\\1CREATE OR REPLACE ");
 
-    int offset = tokens.offset();
-    token = tokens.getToken();
-    if (token == ".")
-    {
-        schema = object;
-        object = tokens.getToken();
-        offset = tokens.offset();
-    }
-
-    QString sql = QString::fromLatin1("CREATE OR REPLACE ");
-    sql.append(type);
-    if (body)
-        sql.append(QString::fromLatin1(" BODY "));
-    else
-        sql.append(QString::fromLatin1(" "));
-    sql.append(schema);
-    sql.append(QString::fromLatin1("."));
-    sql.append(object);
-    //sql.append(QString::fromLatin1(" ")); // TS 2012-01-19 There is an initial space at the start of str.mid(offset)
-    sql.append(str.mid(offset));
-
-    // Remove empty space and the slash at the end of statement.
-    // Note: slash is valid in oracle sqlplus only
-    int i = sql.length() - 1;
-    while ((i > 0) &&
-            ((sql.at(i) == ' ') ||
-             (sql.at(i) == '\r') ||
-             (sql.at(i) == '\n') ||
-             (sql.at(i) == '\t') ||
-             (sql.at(i) == '/')))
-        i--;
-    sql.truncate(i + 1);
-
+    const QString owner = unit.owner.isEmpty() ? Schema : unit.owner;
     compilation_error = "";
     try
     {
-        Schema = schema.toUpper();
-        Type = type.toUpper();
-        if (body)
-            Type += QString::fromLatin1(" BODY");
-        toConnectionSubLoan conn(toConnection::currentConnection(this));
+        // in the editor's schema where the text names none; a session of
+        // its own: Oracle commits DDL, and nothing of the user's is in it
+        toConnectionSubLoan conn(toConnection::currentConnection(this), owner);
         toQuery q(conn, sql, toQueryParams());
+        q.eof();    // a toQuery runs its statement on the first read
         setModified(false);
     }
     catch (const QString &exc)
     {
-        // save compilation execution error to be added to error list later by readErrors()
-        compilation_error = exc;
-//         toStatusMessage(exc);
-        ret = false;
-    }
-
-    try
-    {
-        if (t == toPLSQLEditor::Warning)
+        // ORA-24344: created, with compilation errors - those are read below
+        if (exc.contains("ORA-24344"))
+            setModified(false);
+        else
         {
-            QString alter("ALTER %1 \"%2\".\"%3\" COMPILE ");
-            if (body)
-                alter += "BODY ";
-            alter += "PLSQL_WARNINGS='ENABLE:ALL'";
-            toConnectionSubLoan conn(toConnection::currentConnection(this));
-            toQuery w(conn, alter.arg(type).arg(schema).arg(object.toUpper()), toQueryParams());
+            // save compilation execution error to be added to error list later by readErrors()
+            compilation_error = exc;
+            ret = false;
         }
     }
-    catch (const QString &exc)
+    Schema = owner.toUpper();
+    Object = unit.name;
+    Type = unit.type;
+    // Oracle counts the lines of its errors from the line of the keyword
+    ErrorLineOffset = keywordLine;
+
+    if (ret && t == toPLSQLEditor::Warning)
     {
-//         toStatusMessage(exc);
-        ret = false;
+        try
+        {
+            const bool body = Type.endsWith(" BODY");
+            QString alter = QString("ALTER %1 \"%2\".\"%3\" COMPILE %4PLSQL_WARNINGS='ENABLE:ALL'")
+                            .arg(body ? Type.left(Type.length() - 5) : Type, Schema, Object, body ? QString("BODY ") : QString());
+            toConnectionSubLoan conn(toConnection::currentConnection(this));
+            toQuery w(conn, alter, toQueryParams());
+            w.eof();
+        }
+        catch (const QString &exc)
+        {
+            if (!exc.contains("ORA-24344"))
+            {
+                compilation_error = exc;
+                ret = false;
+            }
+        }
     }
-#endif
     readErrors(toConnection::currentConnection(this));
     emit contentChanged();
     parent_widget->resizeResults();
@@ -375,6 +342,7 @@ bool toPLSQLEditor::readErrors(toConnection &conn)
         {
             errType = (QString)errors.readValue(); // "ERROR"/"WARNING" etc.
             line = errors.readValue().toInt();
+            line += ErrorLineOffset;
             if (errType == PLSQL_ERROR)
             {
                 Errors.insert(line, (QString)errors.readValue());

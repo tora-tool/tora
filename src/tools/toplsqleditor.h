@@ -130,6 +130,8 @@ protected:
     // Error raised when CALLING compilation (as opposed to errors found during compilation)
     // Example: ORA-02303: cannot drop or replace a type with type or table dependents
     QString compilation_error;
+    // the line of the editor that Oracle's line 1 of the errors is, less one
+    int ErrorLineOffset = 0;
 };
 
 /*! \brief A main widget for PL/SQL Editor.

@@ -59,37 +59,34 @@ bool toDebugText::hasErrors()
         return (true);
 }
 
+// The errors are kept by Oracle's line, counted from 1 (the marker goes on
+// line - 1); the cursor counts from 0. A line 0 error belongs to no line.
 void toDebugText::nextError(void)
 {
     int curline, curcol;
-    getCursorPosition (&curline, &curcol);
-    for (QMultiMap<int, QString>::iterator i = Errors.begin(); i != Errors.end(); i++)
-    {
-        if (i.key() > curline)
+    getCursorPosition(&curline, &curcol);
+    for (QMultiMap<int, QString>::const_iterator i = Errors.cbegin(); i != Errors.cend(); i++)
+        if (i.key() > 0 && i.key() - 1 > curline)
         {
-            setCursorPosition(i.key(), 0);
-            break;
+            setCursorPosition(i.key() - 1, 0);
+            ensureLineVisible(i.key() - 1);
+            return;
         }
-    }
 }
 
 void toDebugText::previousError(void)
 {
     int curline, curcol;
-    getCursorPosition (&curline, &curcol);
-    curcol = -1;
-    for (QMultiMap<int, QString>::iterator i = Errors.begin(); i != Errors.end(); i++)
+    getCursorPosition(&curline, &curcol);
+    int found = -1;
+    for (QMultiMap<int, QString>::const_iterator i = Errors.cbegin(); i != Errors.cend(); i++)
+        if (i.key() > 0 && i.key() - 1 < curline)
+            found = i.key() - 1;
+    if (found >= 0)
     {
-        if (i.key() >= curline)
-        {
-            if (curcol < 0)
-                curcol = i.key();
-            break;
-        }
-        curcol = i.key();
+        setCursorPosition(found, 0);
+        ensureLineVisible(found);
     }
-    if (curcol >= 0)
-        setCursorPosition(curcol, 0);
 }
 
 /* Sets errors/static observations markers in margins and on text

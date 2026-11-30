@@ -492,14 +492,14 @@ toPLSQL::~toPLSQL()
 
 void toPLSQL::prevError(void)
 {
-    //TODO
-    //currentEditor()->editor()->previousError();
+    if (currentEditor())
+        currentEditor()->editor()->previousError();
 }
 
 void toPLSQL::nextError(void)
 {
-    //TODO
-    //currentEditor()->editor()->nextError();
+    if (currentEditor())
+        currentEditor()->editor()->nextError();
 }
 
 void toPLSQL::newSheet(void)
