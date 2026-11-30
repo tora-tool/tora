@@ -941,7 +941,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     // Narrows the lists while typing, as the field over Toad's object list does.
     QuickFilter = new QLineEdit(toolbar);
     QuickFilter->setObjectName("browserQuickFilter");
-    QuickFilter->setPlaceholderText(tr("Filter names: prem  ci_sa*  *_k"));
+    QuickFilter->setPlaceholderText(tr("Filter names: emp*  *_hist"));
     QuickFilter->setToolTip(tr("Show only the objects whose name fits.\n"
                                "A word is looked for anywhere in the name; with * or ? it has to fit the whole name.\n"
                                "Several words, separated by blanks or commas: any of them.\n"

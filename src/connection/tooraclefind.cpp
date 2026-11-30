@@ -99,16 +99,14 @@ class toOracleInstantFinder : public  toConnectionProviderFinder
 
 QStringList toOracleInstantFinder::m_paths = QStringList()
 #if defined(Q_OS_LINUX)
-        << QString::fromLatin1("/usr/lib/oracle/11.2/client64/lib")
-        << QString::fromLatin1("/usr/lib/oracle/11.2/client/lib")
-        << QString::fromLatin1("/usr/lib/oracle/11.1/client64/lib")
-        << QString::fromLatin1("/usr/lib/oracle/11.1/client/lib")
-        << QString::fromLatin1("/usr/lib/oracle/10.2.0.5/client64/lib")
-        << QString::fromLatin1("/usr/lib/oracle/10.2.0.5/client/lib")
-        << QString::fromLatin1("/usr/lib/oracle/10.2.0.4/client64/lib")
-        << QString::fromLatin1("/usr/lib/oracle/10.2.0.4/client/lib")
-        << QString::fromLatin1("/usr/lib/oracle/10.2.0.3/client64/lib")
-        << QString::fromLatin1("/usr/lib/oracle/10.2.0.3/client/lib")
+        // the user's own (beside the others in a folder "oracle", as on the
+        // Mac), Oracle's documented place, the Instant Client RPMs (one
+        // folder for each version: the newest first), and older places
+        << QDir::homePath() + QString::fromLatin1("/oracle/instantclient*")
+        << QDir::homePath() + QString::fromLatin1("/instantclient*")
+        << QString::fromLatin1("/opt/oracle/instantclient*")
+        << QString::fromLatin1("/usr/lib/oracle/*/client64/lib")
+        << QString::fromLatin1("/usr/lib/oracle/*/client/lib")
         << QString::fromLatin1("/opt/instantclient*")
         << QString::fromLatin1("/usr/lib")
 #elif defined(Q_OS_WIN32)
@@ -298,25 +296,32 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
          */
         if ( p.contains("*"))
         {
-            /** chdir into parent dir */
-            QFileInfo i(p);
-            QDir dParentPath(i.dir());
-            if ( !dParentPath.exists())
-                continue;
-
-            // of several versions side by side the newest first
-            QStringList sSubdirPaths = dParentPath.entryList(QStringList() << i.fileName(), QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed);
-            for (const QString &s : std::as_const(sSubdirPaths))
+            // a wildcard in any part of the path (/usr/lib/oracle/*/client64/lib):
+            // each part in turn, of several versions side by side the newest first
+            QStringList found { p.startsWith('/') ? QString("/") : QString() };
+            for (const QString &part : p.split('/', Qt::SkipEmptyParts))
             {
-                QDir dSubDirPath(dParentPath);
-                dSubDirPath.cd(s);
-                dSubDirPath.setFilter(QDir::Files);
-                if ( !dSubDirPath.exists() && !dSubDirPath.isReadable())
-                    continue;
-                TLOG(5, toNoDecorator, __HERE__) << "searching: " << dSubDirPath.absolutePath()  << std::endl;
-                possibleOracleHomes.insert(dSubDirPath.absolutePath());
+                QStringList next;
+                for (const QString &base : std::as_const(found))
+                {
+                    const QString dir = base.isEmpty() ? QString(".") : base;
+                    if (!part.contains('*'))
+                    {
+                        const QString path = QDir(dir).filePath(part);
+                        if (QFileInfo(path).isDir())
+                            next << path;
+                        continue;
+                    }
+                    for (const QString &name : QDir(dir).entryList({ part }, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed))
+                        next << QDir(dir).filePath(name);
+                }
+                found = next;
             }
-
+            for (const QString &dir : std::as_const(found))
+            {
+                TLOG(5, toNoDecorator, __HERE__) << "searching: " << QDir(dir).absolutePath() << std::endl;
+                possibleOracleHomes.insert(QDir(dir).absolutePath());
+            }
         }
         else     // dir path not contains wildcard
         {

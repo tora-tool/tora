@@ -185,7 +185,7 @@
        </widget>
       </item>
       <item row="5" column="1">
-       <widget class="QCheckBox" name="SkiptStorExTablespaceBool">
+       <widget class="QCheckBox" name="SkipStorageExceptTablespaceBool">
         <property name="text">
          <string>     Skip storage except tablespace</string>
         </property>

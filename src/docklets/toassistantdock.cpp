@@ -26,6 +26,7 @@
 #include "main/topreferences.h"
 #include "widgets/toterminal.h"
 
+#include <QtCore/QFileInfo>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
@@ -547,8 +548,10 @@ QString toAssistantDock::startText() const
         return wantsChat() ? tr("Start the agent in a chat window") : tr("Start the agent");
     if (wantsChat())
         return tr("Start %1 in a chat window").arg(agent.name);
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS)
     return toTerminal::available() ? tr("Start %1").arg(agent.name) : tr("Open %1 in a Terminal window").arg(agent.name);
+#elif defined(Q_OS_LINUX)
+    return toTerminal::available() ? tr("Start %1").arg(agent.name) : tr("Open %1 in a terminal window").arg(agent.name);
 #else
     return toTerminal::available() ? tr("Start %1").arg(agent.name) : tr("Open %1 in Windows Terminal").arg(agent.name);
 #endif
@@ -941,7 +944,8 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
 }
 
 // Start a program in a terminal window of the system: Terminal on macOS,
-// Windows Terminal on Windows. For builds without a terminal of TOra's own.
+// Windows Terminal on Windows, the user's terminal on Linux. For builds
+// without a terminal of TOra's own.
 bool toAssistantDock::openInSystemTerminal(const toAssistantLaunch &how)
 {
 #ifdef Q_OS_MACOS
@@ -970,6 +974,32 @@ bool toAssistantDock::openInSystemTerminal(const toAssistantLaunch &how)
     file.close();
     file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     return written && QProcess::startDetached("/usr/bin/open", { "-a", "Terminal", scriptFile });
+#elif defined(Q_OS_LINUX)
+    // a build without TOra's own terminal: the user's terminal program, the
+    // one $TERMINAL names, else the first of the usual ones there is
+    QStringList candidates;
+    if (!qEnvironmentVariable("TERMINAL").isEmpty())
+        candidates << qEnvironmentVariable("TERMINAL");
+    candidates << "x-terminal-emulator" << "konsole" << "gnome-terminal" << "xfce4-terminal" << "xterm";
+    for (const QString &candidate : std::as_const(candidates))
+    {
+        const QString program = QStandardPaths::findExecutable(candidate);
+        if (program.isEmpty())
+            continue;
+        QProcess window;
+        QProcessEnvironment environment;
+        for (const QString &entry : how.environment)
+            environment.insert(entry.section('=', 0, 0), entry.section('=', 1));
+        window.setProcessEnvironment(environment);
+        window.setWorkingDirectory(how.workingDirectory);
+        window.setProgram(program);
+        // gnome-terminal takes what follows "--"; the others take -e and the program
+        const QString separator = QFileInfo(program).fileName() == "gnome-terminal" ? QString("--") : QString("-e");
+        window.setArguments(QStringList { separator, how.program } + how.arguments);
+        if (window.startDetached())
+            return true;
+    }
+    return false;
 #else
     QProcess window;
     QProcessEnvironment environment;

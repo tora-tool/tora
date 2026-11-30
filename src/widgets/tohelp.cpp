@@ -333,6 +333,8 @@ void toHelp::connectDialog(QDialog *dialog)
 {
     QAction *a = new QAction(dialog);
     a->setShortcut(Utils::toKeySequence(tr("F1", "Dialog|Help")));
+    // an action's shortcut works only in a widget the action is added to
+    dialog->addAction(a);
     connect(a,
             &QAction::triggered,
             &HelpTool,

@@ -85,15 +85,20 @@ void toOracleSetting::saveSetting()
 
 #pragma message WARN("TODO/FIXME: apply new NLS_DATE_FORMAT/NLS_TIMESTAMP_FORMAT here")
 
+    // the limit typed was never kept: only "unlimited" was, and it could not be undone
+    bool typed = false;
+    const int limit = MaxLongInt->text().toInt(&typed);
     if (UnlimitedBool->isChecked())
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Oracle::MaxLong, -1);
+    else if (typed && limit > 0)
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Oracle::MaxLong, limit);
 }
 
 void toOracleSetting::dbmsMetadataClicked(bool)
 {
     IncludeStorageBool->setDisabled(UseDbmsMetadataBool->isChecked());
     SkipOrgMonBool->setDisabled(UseDbmsMetadataBool->isChecked());
-    SkiptStorExTablespaceBool->setDisabled(UseDbmsMetadataBool->isChecked());
+    SkipStorageExceptTablespaceBool->setDisabled(UseDbmsMetadataBool->isChecked());
     //IncludeParallelBool->setDisabled(UseDbmsMetadataBool->isChecked()); // moved into ToConfiguration::Database
     IncludePartitionBool->setDisabled(UseDbmsMetadataBool->isChecked());
     // IncludeCodeBool->setDisabled(UseDbmsMetadataBool->isChecked()); // moved into ToConfiguration::Database

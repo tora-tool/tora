@@ -57,13 +57,19 @@ toSearchReplace::toSearchReplace(QWidget *parent)
     Replace->setIcon(toIcons::icon("replacenext"));
     ReplaceAll->setIcon(toIcons::icon("replaceall"));
 
+    // shortcuts work in the widgets their actions are added to
     QAction *action = new QAction(this);
     action->setShortcut(QKeySequence::HelpContents);
+    action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    addAction(action);
     connect(action, &QAction::triggered, this, &toSearchReplace::displayHelp);
 
-    action = new QAction(Replace);
+    // Ctrl+Shift+R replaces, anywhere in the bar
+    action = new QAction(this);
     action->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_R);
-    Replace->addAction(action);
+    action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    addAction(action);
+    connect(action, &QAction::triggered, this, &toSearchReplace::act_replace);
 
     connect(SearchNext, &QAbstractButton::clicked, this, &toSearchReplace::act_searchNext);
     connect(SearchPrevious, &QAbstractButton::clicked, this, &toSearchReplace::act_searchPrevious);
