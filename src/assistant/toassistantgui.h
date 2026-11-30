@@ -48,6 +48,12 @@ namespace toAssistantGui
      * and largest. @param problem why there is none */
     toAssistantContext::Grid readGrid(QWidget *tool, int maxRows);
 
+    /** The drop-downs, sets of tabs and lists of the tool in front that show,
+     * each with an id, what may be chosen and what is. Lists give their
+     * first maxRows rows. */
+    QList<toAssistantContext::Control> controls(QWidget *tool, int maxRows);
+    /** Choose in one of them as the user would. @return why not, or empty */
+    QString setControl(QWidget *tool, const QString &id, const QString &value);
     /** Write that grid to a file. @param format "csv" or "excel" @return why not, or empty */
     QString exportGrid(QWidget *tool, const QString &format, const QString &file);
 }

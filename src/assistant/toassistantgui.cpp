@@ -19,6 +19,9 @@
 #include <QtCore/QSet>
 #include <QtGui/QAction>
 #include <QtWidgets/QAbstractItemView>
+#include <QtWidgets/QComboBox>
+#include <QtWidgets/QHeaderView>
+#include <QtWidgets/QTabWidget>
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QMenuBar>
@@ -331,4 +334,200 @@ QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const Q
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(text.toUtf8()) < 0)
         return "the file could not be written: " + out.errorString();
     return QString();
+}
+
+// ---- The controls that choose what a tool shows
+
+namespace
+{
+    // The column a list is known by: its first that shows (not the row number)
+    int keyColumn(const QAbstractItemView *view)
+    {
+        const QAbstractItemModel *model = view->model();
+        const QTableView *table = qobject_cast<const QTableView*>(view);
+        const QTreeView *tree = qobject_cast<const QTreeView*>(view);
+        for (int column = 0; column < model->columnCount(); ++column)
+        {
+            if ((table && table->isColumnHidden(column)) || (tree && tree->isColumnHidden(column)))
+                continue;
+            const QString heading = model->headerData(column, Qt::Horizontal).toString().trimmed();
+            if (column == 0 && model->columnCount() > 1 && (heading == "#" || heading.isEmpty()))
+                continue;
+            return column;
+        }
+        return 0;
+    }
+
+    QString cell(const QAbstractItemModel *model, int row, int column, const QModelIndex &parent = QModelIndex())
+    {
+        return model->data(model->index(row, column, parent), Qt::DisplayRole).toString().trimmed();
+    }
+
+    // The row of a list whose key says this, among its rows and (in a tree) those under them
+    QModelIndex rowSaying(const QAbstractItemModel *model, int column, const QString &value, const QModelIndex &parent, int depth)
+    {
+        for (int row = 0; row < model->rowCount(parent); ++row)
+            if (cell(model, row, column, parent).compare(value, Qt::CaseInsensitive) == 0)
+                return model->index(row, column, parent);
+        if (depth < 3)
+            for (int row = 0; row < model->rowCount(parent); ++row)
+            {
+                const QModelIndex under = model->index(row, 0, parent);
+                if (model->hasChildren(under))
+                {
+                    const QModelIndex found = rowSaying(model, column, value, under, depth + 1);
+                    if (found.isValid())
+                        return found;
+                }
+            }
+        return QModelIndex();
+    }
+
+    struct ControlFound
+    {
+        toAssistantContext::Control described;
+        QWidget *widget = nullptr;
+    };
+
+    QList<ControlFound> findControls(QWidget *tool, int maxRows)
+    {
+        QList<ControlFound> found;
+        if (!tool)
+            return found;
+        QSet<QString> ids;
+        // its own name where it has one that is its own; else from what it is
+        const auto idOf = [&ids](QWidget *widget, const QString &kind, const QString &label)
+        {
+            QString base = widget->objectName();
+            if (base.isEmpty() || base.startsWith("qt_") || ids.contains(base))
+                base = toAssistantGui::slug(kind) + "." + toAssistantGui::slug(label.isEmpty() ? kind : label.left(40));
+            QString id = base;
+            for (int n = 2; ids.contains(id); ++n)
+                id = QString("%1_%2").arg(base).arg(n);
+            ids.insert(id);
+            return id;
+        };
+        for (QWidget *widget : tool->findChildren<QWidget*>())
+        {
+            if (!widget->isVisible())
+                continue;
+            ControlFound each;
+            each.widget = widget;
+            each.described.enabled = widget->isEnabled();
+            if (QComboBox *box = qobject_cast<QComboBox*>(widget))
+            {
+                if (box->count() == 0)
+                    continue;
+                each.described.kind = "drop-down";
+                each.described.label = plain(box->toolTip());
+                for (int i = 0; i < box->count(); ++i)
+                    each.described.options << plain(box->itemText(i));
+                each.described.current = plain(box->currentText());
+            }
+            else if (QTabWidget *tabs = qobject_cast<QTabWidget*>(widget))
+            {
+                if (tabs->count() < 2)
+                    continue;
+                each.described.kind = "tabs";
+                each.described.label = plain(tabs->toolTip());
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (tabs->isTabVisible(i))
+                        each.described.options << plain(tabs->tabText(i));
+                each.described.current = plain(tabs->tabText(tabs->currentIndex()));
+            }
+            else if (QAbstractItemView *view = qobject_cast<QAbstractItemView*>(widget))
+            {
+                if (qobject_cast<QHeaderView*>(view) || !view->model() || view->model()->columnCount() == 0
+                    || view->model()->rowCount() == 0)
+                    continue;
+                const QAbstractItemModel *model = view->model();
+                const int column = keyColumn(view);
+                each.described.kind = "list";
+                each.described.label = model->headerData(column, Qt::Horizontal).toString().trimmed();
+                const int rows = model->rowCount();
+                for (int row = 0; row < rows && row < maxRows; ++row)
+                    each.described.options << cell(model, row, column);
+                each.described.more = rows > maxRows || model->canFetchMore(QModelIndex());
+                if (view->currentIndex().isValid())
+                    each.described.current = cell(model, view->currentIndex().row(), column, view->currentIndex().parent());
+            }
+            else
+                continue;
+            each.described.id = idOf(widget, each.described.kind,
+                                     each.described.label.isEmpty() && !each.described.options.isEmpty() ? each.described.options.first()
+                                                                                                        : each.described.label);
+            found << each;
+        }
+        return found;
+    }
+}
+
+QList<toAssistantContext::Control> toAssistantGui::controls(QWidget *tool, int maxRows)
+{
+    QList<toAssistantContext::Control> result;
+    for (const ControlFound &each : findControls(tool, maxRows))
+        result << each.described;
+    return result;
+}
+
+QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QString &value)
+{
+    if (!tool)
+        return "no tool is open in TOra";
+    QWidget *widget = nullptr;
+    toAssistantContext::Control control;
+    for (const ControlFound &each : findControls(tool, 50))
+        if (each.described.id == id)
+        {
+            widget = each.widget;
+            control = each.described;
+        }
+    if (!widget)
+        return QString("there is no control \"%1\" in the tool in front now; they change with the tool and what it shows: call list_controls").arg(id);
+    if (!control.enabled)
+        return QString("\"%1\" is disabled now").arg(id);
+    const QString wanted = value.trimmed();
+
+    if (QComboBox *box = qobject_cast<QComboBox*>(widget))
+    {
+        for (int i = 0; i < box->count(); ++i)
+            if (plain(box->itemText(i)).compare(wanted, Qt::CaseInsensitive) == 0)
+            {
+                // as a choice of the user: the tools listen to "activated"
+                box->setCurrentIndex(i);
+                emit box->activated(i);
+                return QString();
+            }
+        return QString("\"%1\" has no entry \"%2\"; it has: %3").arg(id, wanted, control.options.join(", "));
+    }
+    if (QTabWidget *tabs = qobject_cast<QTabWidget*>(widget))
+    {
+        for (int i = 0; i < tabs->count(); ++i)
+            if (tabs->isTabVisible(i) && plain(tabs->tabText(i)).compare(wanted, Qt::CaseInsensitive) == 0)
+            {
+                tabs->setCurrentIndex(i);
+                return QString();
+            }
+        return QString("\"%1\" has no tab \"%2\"; it has: %3").arg(id, wanted, control.options.join(", "));
+    }
+    if (QAbstractItemView *view = qobject_cast<QAbstractItemView*>(widget))
+    {
+        QAbstractItemModel *model = view->model();
+        const int column = keyColumn(view);
+        QModelIndex found = rowSaying(model, column, wanted, QModelIndex(), 0);
+        // a list read as it is scrolled: the rows not read yet
+        for (int fetched = 0; !found.isValid() && model->canFetchMore(QModelIndex()) && fetched < 50; ++fetched)
+        {
+            model->fetchMore(QModelIndex());
+            found = rowSaying(model, column, wanted, QModelIndex(), 0);
+        }
+        if (!found.isValid())
+            return QString("the list \"%1\" has no row \"%2\" in its column %3").arg(id, wanted, control.label);
+        // as a click of the user: the tools show the object on "clicked"
+        view->setCurrentIndex(found);
+        view->scrollTo(found);
+        emit view->clicked(found);
+        return QString();
+    }
+    return QString("\"%1\" cannot be set").arg(id);
 }

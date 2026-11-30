@@ -1218,6 +1218,22 @@ QString toAssistantSession::pressDialogButton(const QString &wanted)
     return "the dialog has no such button";
 }
 
+QList<toAssistantContext::Control> toAssistantSession::controls(int maxRows)
+{
+    return toAssistantGui::controls(toWorkSpaceSingle::Instance().currentTool(), maxRows);
+}
+
+QString toAssistantSession::setControl(const QString &id, const QString &value)
+{
+    // a dialog waits for an answer: what is behind it is not to be changed
+    if (QWidget *dialog = QApplication::activeModalWidget())
+        return QString("not done: the dialog \"%1\" is open and waits for an answer; read_dialog shows it").arg(dialog->windowTitle());
+    const QString problem = toAssistantGui::setControl(toWorkSpaceSingle::Instance().currentTool(), id, value);
+    if (problem.isEmpty())
+        emit activity(tr("Chose \"%1\" in %2.").arg(value, id));
+    return problem;
+}
+
 toAssistantContext::Grid toAssistantSession::readResults(int maxRows)
 {
     return toAssistantGui::readGrid(toWorkSpaceSingle::Instance().currentTool(), maxRows);

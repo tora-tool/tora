@@ -501,6 +501,10 @@ QList<toAssistantTool> makeTools()
         { "trigger_action", "WHEN: you found the action for what the user wants with list_actions. Prefer the tool made for the job where there is one "
                             "(run_query, compile_object, export_results ...): it gives you the result back, which an action does not. "
                             "NEXT: read_results or read_editor to see what it did; if a dialog opened, read_dialog." },
+        { "list_controls", "WHEN: you need to see something in a tool that is not on the page it shows - another kind of object in the Schema "
+                           "Browser, an object of its list, another tab. NEXT: set_control, then read_results or screenshot." },
+        { "set_control", "WHEN: list_controls named the drop-down, tab or row that shows what you need. "
+                         "NEXT: read_results, screenshot or list_controls to see what it shows now." },
         { "read_dialog", "WHEN: a dialog of TOra is open - trigger_action said dialog_open, or refused because one waits. "
                          "NEXT: tell the user what it asks; if it is only in the way and yours_to_answer names a button, answer_dialog." },
         { "answer_dialog", "WHEN: an open dialog is in the way and read_dialog named a button that backs out of it. "
@@ -930,6 +934,51 @@ QList<toAssistantTool> makeTools()
             return;
         }
         done(error(QString("there is no action \"%1\" now; the actions change with the tool in front: call list_actions").arg(id)));
+    });
+
+    add("list_controls",
+        "The controls of the tool in front that choose what it shows: its drop-downs (in the Schema Browser the kind of object: "
+        "Tables, Views, Code ...), its sets of tabs, and its lists (the objects of that kind), each with an id, what may be chosen "
+        "and what is chosen now. A list gives its first rows by the column it is known by.",
+        inputSchema({ { "max_rows", "integer", "How many rows of each list, 20 if left out, at most 200." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        QJsonArray controls;
+        for (const toAssistantContext::Control &control : context.controls(qBound(1, input.value("max_rows").toInt(20), 200)))
+        {
+            QJsonObject entry { { "id", control.id }, { "kind", control.kind }, { "current", control.current },
+                                { control.kind == "list" ? "rows" : "options", QJsonArray::fromStringList(control.options) } };
+            if (!control.label.isEmpty())
+                entry.insert(control.kind == "list" ? "column" : "label", control.label);
+            if (!control.enabled)
+                entry.insert("enabled", false);
+            if (control.more)
+                entry.insert("more_rows", true);
+            controls << entry;
+        }
+        QJsonObject result { { "controls", controls } };
+        if (controls.isEmpty())
+            result.insert("note", "the tool in front shows no drop-down, tabs or list; open one with trigger_action");
+        done(result);
+    });
+
+    add("set_control",
+        "Choose in a control of the tool in front as the user would: an entry of a drop-down, a tab, or a row of a list (by what its "
+        "column says, also a row not shown by list_controls). It changes what TOra shows, nothing in the database.",
+        inputSchema({ { "id!", "string", "The control, from list_controls." },
+                      { "value!", "string", "The entry, tab or row to choose, as list_controls gives it." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        const QString id = text(input, "id"), value = text(input, "value");
+        const QString problem = context.setControl(id, value);
+        if (!problem.isEmpty())
+        {
+            done(error(problem));
+            return;
+        }
+        done(QJsonObject { { "done", true }, { "chose", value }, { "in", id } });
     });
 
     add("read_dialog",

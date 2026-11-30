@@ -74,6 +74,8 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
                  int maxRows, std::function<void(const Rows &)> done) override;
         QString currentSchema() const override;
         QString lastStatement() const override;
+        QList<Control> controls(int maxRows) override;
+        QString setControl(const QString &id, const QString &value) override;
         QString editorStatement() const override;
         QString editorText() const override;
         QString editorSelection() const override;

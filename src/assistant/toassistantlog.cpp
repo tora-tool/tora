@@ -35,7 +35,7 @@ bool toAssistantLog::acts(const QString &tool)
     static const QSet<QString> acting
     {
         "execute_statement", "run_script", "compile_object", "trigger_action", "answer_dialog", "write_editor",
-        "save_editor_to_file", "export_results", "screenshot", "open_tab", "refresh_index", "add_schema_to_index",
+        "save_editor_to_file", "export_results", "screenshot", "set_control", "open_tab", "refresh_index", "add_schema_to_index",
     };
     return acting.contains(tool);
 }

@@ -232,6 +232,31 @@ class toAssistantContext
             Q_UNUSED(button);
             return "TOra's dialogs cannot be reached here";
         }
+        /** A control of the tool in front that chooses what it shows: a
+         *  drop-down, a set of tabs, a list of objects */
+        struct Control
+        {
+            QString id;
+            QString kind;      // "drop-down", "tabs" or "list"
+            QString label;     // what it is: its tooltip, the column of a list
+            QStringList options; // what may be chosen: the entries, the tabs, the first rows of a list
+            QString current;   // what is chosen now
+            bool enabled = true;
+            bool more = false; // a list holds more rows than are given
+        };
+        virtual QList<Control> controls(int maxRows)
+        {
+            Q_UNUSED(maxRows);
+            return QList<Control>();
+        }
+        /** Choose in a control as the user would: an entry of a drop-down, a
+         *  tab, a row of a list. Empty if done, else why not. */
+        virtual QString setControl(const QString &id, const QString &value)
+        {
+            Q_UNUSED(id);
+            Q_UNUSED(value);
+            return "TOra's controls cannot be reached here";
+        }
 
         virtual Grid readResults(int maxRows)
         {

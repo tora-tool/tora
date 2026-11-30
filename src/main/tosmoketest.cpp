@@ -36,6 +36,7 @@
 
 #include <Qsci/qsciscintilla.h>
 #include <QtCore/QElapsedTimer>
+#include <functional>
 #include <QtCore/QEventLoop>
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
@@ -530,6 +531,35 @@ void toSmokeTest::run()
     const QString editTable = QString::fromLocal8Bit(qgetenv("TORA_SMOKE_EDIT_TABLE")).toUpper();
     if (alive && browser && !editTable.isEmpty())
         editTest(browser, editTable);
+
+    // The assistant chooses in the browser as a user does: the kind of
+    // object, an object of the list, a tab of what it shows
+    if (alive && browser)
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        const auto find = [&](const std::function<bool(const toAssistantContext::Control &)> &which)
+        {
+            for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 20))
+                if (which(control))
+                    return control;
+            return toAssistantContext::Control();
+        };
+        QString why = toAssistantGui::setControl(browser, "browserObjectType", "Tables");
+        wait(1500);
+        const toAssistantContext::Control list = find([](const toAssistantContext::Control &c) { return c.kind == "list" && !c.options.isEmpty(); });
+        if (why.isEmpty())
+            why = list.id.isEmpty() ? QString("no list of tables shows") : toAssistantGui::setControl(browser, list.id, list.options.value(0));
+        wait(1500);
+        const toAssistantContext::Control tabs = find([](const toAssistantContext::Control &c) { return c.kind == "tabs" && c.options.contains("DDL"); });
+        if (why.isEmpty())
+            why = tabs.id.isEmpty() ? QString("no tabs with DDL show") : toAssistantGui::setControl(browser, tabs.id, "DDL");
+        wait(300);
+        const QString chosen = find([&](const toAssistantContext::Control &c) { return c.id == list.id; }).current;
+        const QString tab = find([&](const toAssistantContext::Control &c) { return c.id == tabs.id; }).current;
+        step("Assistant: chooses Tables, a table and its DDL tab in the Schema Browser",
+             why.isEmpty() && chosen == list.options.value(0) && tab == "DDL",
+             why.isEmpty() ? QString("list %1, row %2, tab %3").arg(list.id, chosen, tab) : why);
+    }
 
     // Closed as a user closes it: its grids go in the middle of the widgets
     // around them, which once took the program down (the Data tab heard from
