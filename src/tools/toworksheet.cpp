@@ -1293,8 +1293,10 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
                     lockConnection();
                     if (!LockedConnection)
                         throw tr("The session of this worksheet could not be taken");
+                    // "Save previous results" keeps the grids of single statements;
+                    // a script's statements are run the same either way (its
+                    // other branch was never ported and threw "TODO")
                     QString buffer;
-                    if (!toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::HistoryErrorBool).toBool())
                     {
                         toQuery query(*LockedConnection, statement.sql, toQueryParams());
                         // a toQuery runs its statement on the first read: without
@@ -1304,32 +1306,6 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
                             buffer = tr("%1 rows processed").arg((int)query.rowsProcessed());
                         else
                             buffer = tr("Query executed");
-                    }
-                    else
-                    {
-                        throw QString("TODO: rewrite unreadable code: %1").arg(__QHERE__);
-                        // This code has relation to WorksheetSetup UI: checkbox Save Previous Results
-                        // This should open a new Result tab for each query exec.
-#ifdef TORA3_SOMETHING_UGLY
-                        toResultView *statement = new toResultView(Current->parentWidget());
-
-                        try
-                        {
-                            statement->statement((QString) m_lastQuery, param);
-                            if (statement->statement() && statement->statement()->rowsProcessed() > 0)
-                                buffer = tr("%1 rows processed").arg((int)statement->statement()->rowsProcessed());
-                            else
-                                buffer = tr("Query executed");
-                            Current->hide();
-                            Current = statement;
-                            Current->show();
-                        }
-                        catch (...)
-                        {
-                            delete statement;
-                            throw;
-                        }
-#endif
                     }
 
                     slotFirstResult(statement.sql, toConnection::exception(buffer), false);
