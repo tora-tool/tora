@@ -10,9 +10,9 @@ name: build
 
 # The free minutes are few, and Windows and macOS minutes count double and
 # tenfold. A push builds and tests on Linux only. Windows and macOS are built
-# for a tag, for a pull request to modernize, and when the workflow is started
-# by hand; from day to day those platforms are checked on the project's own
-# machines.
+# for a tag and for a pull request to modernize. Started by hand, the workflow
+# builds the platforms chosen (Windows alone by default). From day to day
+# those platforms are checked on the project's own machines.
 on:
   push:
     branches: [modernize, 'ci-*']
@@ -20,9 +20,16 @@ on:
   pull_request:
     branches: [modernize]
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: Platforms to build
+        type: choice
+        default: windows
+        options: [windows, macos, linux, all]
 
+# a run started by hand does not cancel the push's run, nor the other way round
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
@@ -33,6 +40,7 @@ env:
 jobs:
   linux:
     name: Fedora 45
+    if: github.event_name != 'workflow_dispatch' || inputs.platforms == 'linux' || inputs.platforms == 'all'
     runs-on: ubuntu-24.04
     container: registry.fedoraproject.org/fedora:45
     steps:
@@ -70,7 +78,8 @@ jobs:
 
   windows:
     name: Windows, MSVC 2022
-    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
+    if: (github.event_name == 'workflow_dispatch' && (inputs.platforms == 'windows' || inputs.platforms == 'all'))
+      || (github.event_name != 'workflow_dispatch' && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')))
     runs-on: windows-2022
     env:
       QT_VERSION: 6.8.3
@@ -235,7 +244,8 @@ jobs:
 
   macos:
     name: macOS, Apple silicon
-    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
+    if: (github.event_name == 'workflow_dispatch' && (inputs.platforms == 'macos' || inputs.platforms == 'all'))
+      || (github.event_name != 'workflow_dispatch' && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')))
     runs-on: macos-15
     env:
       QTERMWIDGET_VERSION: 2.4.0
