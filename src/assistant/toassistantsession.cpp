@@ -455,8 +455,15 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
         }
     }
 
-    // into the editor, so that what ran is there to see, then run as the user would
-    proposeSql(sql, reason);
+    // into the editor, so that what ran is there to see, then run as the user
+    // would; not into the source of a PL/SQL unit, which compile_object would
+    // then compile with the statement in it: the activity log has it
+    toAssistantContext::Unit inEditor;
+    if (toAssistantTools::compileTarget(sheet->editor()->text().trimmed(), inEditor))
+        emit activity(tr("Running: %1 (not written into the editor, which holds %2 %3)")
+                      .arg(sql.simplified().left(200), inEditor.type, inEditor.name));
+    else
+        proposeSql(sql, reason);
     emit activity(tr("Statement running in your worksheet ..."));
     const QPointer<toAssistantSession> self(this);
     // what kind of statement it is, in the worksheet's terms; and without the
@@ -671,7 +678,22 @@ bool toAssistantSession::writeEditor(const QString &text, WriteMode mode)
     else if (mode == ReplaceSelection && editor->hasSelectedText())
         editor->replaceSelectedText(text);
     else
-        editor->insert(text);
+    {
+        // at the cursor, which goes behind it, as typing does; on a line of
+        // its own where the cursor stands at the end of a line with code
+        int line = 0, index = 0;
+        editor->getCursorPosition(&line, &index);
+        const QString before = editor->text(line).left(index);
+        const bool atEnd = editor->text(line).mid(index).trimmed().isEmpty();
+        QString placed = text;
+        if (atEnd && !before.trimmed().isEmpty() && !placed.startsWith('\n'))
+            placed.prepend('\n');
+        const int position = editor->positionFromLineIndex(line, index);
+        editor->insert(placed);
+        int endLine = 0, endIndex = 0;
+        editor->lineIndexFromPosition(position + placed.toUtf8().size(), &endLine, &endIndex);
+        editor->setCursorPosition(endLine, endIndex);
+    }
     emit activity(tr("Code was written into the editor; nothing was run."));
     return true;
 }
@@ -682,7 +704,8 @@ QString toAssistantSession::saveEditor(const QString &path, QString &saved)
     if (!sheet)
         return "there is no SQL editor of this connection in front in TOra";
     const QDir project(toAssistantPermissions::projectFolder());
-    if (path.isEmpty() || QDir::isAbsolutePath(path))
+    // "~" is no home folder here: it would be a folder of that name in the project
+    if (path.isEmpty() || QDir::isAbsolutePath(path) || path.startsWith('~'))
         return "give a path relative to the project folder " + project.absolutePath();
     const QString target = QDir::cleanPath(project.absoluteFilePath(path));
     if (!target.startsWith(project.absolutePath() + "/"))
@@ -1016,7 +1039,9 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
             ran.processed = rows.columns.isEmpty() ? rows.processed : -1;
             ran.message = !rows.ok ? rows.error
                           : !rows.columns.isEmpty() ? QString("%1 row(s)%2").arg(rows.rows.size()).arg(rows.truncated ? " shown, more not" : "")
-                          : rows.processed > 0 ? QString("%1 row(s) processed").arg(rows.processed) : QString("done");
+                          // DML says how many rows, none too; the rest is "done"
+                          : rows.processed > 0 || toAssistantTools::classify(statement) == toAssistantTools::Change
+                          ? QString("%1 row(s) processed").arg(qMax<qint64>(0, rows.processed)) : QString("done");
             result->statements << ran;
             if (!rows.ok)
                 *failed = true;
@@ -1286,7 +1311,8 @@ toAssistantContext::Grid toAssistantSession::readResults(int maxRows, const QStr
 QString toAssistantSession::exportResults(const QString &format, const QString &path, QString &saved)
 {
     const QDir project(toAssistantPermissions::projectFolder());
-    if (path.isEmpty() || QDir::isAbsolutePath(path))
+    // "~" is no home folder here: it would be a folder of that name in the project
+    if (path.isEmpty() || QDir::isAbsolutePath(path) || path.startsWith('~'))
         return "give a path relative to the project folder " + project.absolutePath();
     const QString target = QDir::cleanPath(project.absoluteFilePath(path));
     if (!target.startsWith(project.absolutePath() + "/"))
@@ -1304,7 +1330,8 @@ QString toAssistantSession::exportResults(const QString &format, const QString &
 QString toAssistantSession::screenshot(const QString &what, const QString &path, QString &saved, int &width, int &height)
 {
     const QDir project(toAssistantPermissions::projectFolder());
-    if (path.isEmpty() || QDir::isAbsolutePath(path))
+    // "~" is no home folder here: it would be a folder of that name in the project
+    if (path.isEmpty() || QDir::isAbsolutePath(path) || path.startsWith('~'))
         return "give a path relative to the project folder " + project.absolutePath();
     const QString target = QDir::cleanPath(project.absoluteFilePath(path));
     if (!target.startsWith(project.absolutePath() + "/"))

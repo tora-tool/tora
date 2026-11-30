@@ -1291,9 +1291,24 @@ QList<toAssistantTool> makeTools()
         }
         // Oracle lists no parameters of a unit that does not compile: an empty
         // list must not read as "takes none"
-        const Done noted = [done](const QJsonObject &result)
+        const Done noted = [done](const QJsonObject &given)
         {
-            if (!result.contains("arguments") || !result.value("arguments").toArray().isEmpty())
+            // what a function returns is position 0 without a name: said so
+            QJsonObject result = given;
+            QJsonArray arguments = result.value("arguments").toArray();
+            for (qsizetype i = 0; i < arguments.size(); ++i)
+            {
+                QJsonObject argument = arguments[i].toObject();
+                if (argument.value("position").toString() == "0" && argument.value("argument").toString().isEmpty())
+                {
+                    argument.insert("argument", "(return value)");
+                    argument.insert("mode", "RETURN");
+                    arguments[i] = argument;
+                }
+            }
+            if (result.contains("arguments"))
+                result.insert("arguments", arguments);
+            if (!result.contains("arguments") || !arguments.isEmpty())
             {
                 done(result);
                 return;
@@ -1640,7 +1655,15 @@ QList<toAssistantTool> makeTools()
         else if (mode == "insert")
             written = context.writeEditor(sql, toAssistantContext::InsertAtCursor);
         else if (mode == "replace_selection")
+        {
+            // nothing selected is no place to put it: said, not inserted at the cursor
+            if (context.editorSelection().isEmpty())
+            {
+                done(error("nothing is selected in the editor; use insert, append or replace"));
+                return;
+            }
             written = context.writeEditor(sql, toAssistantContext::ReplaceSelection);
+        }
         else
         {
             done(error("mode is append, replace, insert or replace_selection"));

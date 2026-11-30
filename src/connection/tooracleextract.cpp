@@ -6184,13 +6184,14 @@ QString toOracleExtract::createMetadata( const QString &owner, const QString &na
             if (inf.eof())
                 throw qApp->translate("toOracleExtract", "Couldn't get meta information for %1 %2.%3").arg(typeString).arg(owner).arg(name);
 
-            if (PROMPT)
-                ret = QString("PROMPT CREATE OR REPLACE %1 %2.%3\n\n").
-                arg(typeString).
-                arg(quote(owner)).
-                arg(quote(name));
             toQValue sql = inf.readValue();
-            ret += sql.userData().replace(leading_space, "");
+            const QString ddl = sql.userData().replace(leading_space, "");
+            // as the statement says it: a table or sequence is not created "or replaced"
+            if (PROMPT)
+                ret = QString("PROMPT %1 %2 %3.%4\n\n")
+                      .arg(ddl.startsWith("CREATE OR REPLACE", Qt::CaseInsensitive) ? QString("CREATE OR REPLACE") : QString("CREATE"))
+                      .arg(typeString, quote(owner), quote(name));
+            ret += ddl;
             ret += "\n\n\n";
         }
     }
