@@ -43,7 +43,6 @@ override_dh_auto_configure:
 
 override_dh_auto_install:
 	dh_auto_install
-	install -D -m 644 src/icons/tora.png debian/tora/usr/share/icons/hicolor/32x32/apps/tora.png
 ifneq ($(TORA_INSTANTCLIENT),)
 	# Oracle's files as they are, without the Java ones, which TOra does not use
 	mkdir -p $(TORALIB)/instantclient

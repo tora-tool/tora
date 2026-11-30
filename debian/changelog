@@ -1,3 +1,11 @@
+tora (4.0.0~alpha.2-1) unstable; urgency=medium
+
+  * TOra 4.0.0-alpha.2: the Qt 6 build, first public alpha packages. Oracle
+    Instant Client 23 or later is the user's to install; it is not in the
+    package.
+
+ -- Mark <166924096+mark97753@users.noreply.github.com>  Mon, 30 Nov 2026 07:30:00 -0800
+
 tora (4.0.0~alpha.1-1) UNRELEASED; urgency=medium
 
   * Qt 6 build of the modernize branch: debhelper-compat 13, CMake with
