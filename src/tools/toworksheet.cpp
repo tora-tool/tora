@@ -977,7 +977,14 @@ bool toWorksheet::hasTransaction() const
 
 void toWorksheet::commitChanges()
 {
-    Q_ASSERT_X(LockedConnection, qPrintable(__QHERE__), "No connection for commit");
+    // a worksheet that has run nothing has no session of its own: nothing to
+    // commit (asked for anyway, it took TOra down)
+    if (!LockedConnection)
+    {
+        Utils::toStatusMessage(tr("This worksheet has nothing to commit"), false, false);
+        setNeedCommit(false);
+        return;
+    }
     (*LockedConnection)->commit();
     if (!lockConnectionActClicked)
         unlockConnection();
@@ -987,7 +994,12 @@ void toWorksheet::commitChanges()
 
 void toWorksheet::rollbackChanges()
 {
-    Q_ASSERT_X(LockedConnection, qPrintable(__QHERE__), "No connection for rollback");
+    if (!LockedConnection)
+    {
+        Utils::toStatusMessage(tr("This worksheet has nothing to roll back"), false, false);
+        setNeedCommit(false);
+        return;
+    }
     (*LockedConnection)->rollback();
     if (!lockConnectionActClicked)
         unlockConnection();

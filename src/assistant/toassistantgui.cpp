@@ -445,8 +445,12 @@ namespace
         const auto idOf = [&ids](QWidget *widget, const QString &kind, const QString &label)
         {
             QString base = widget->objectName();
+            // a note in parentheses at the end ("TABLE name (cached)") comes and
+            // goes with the state of the list: it is no part of the id
+            QString named = label;
+            named.remove(QRegularExpression("\\s*\\([^)]*\\)\\s*$"));
             if (base.isEmpty() || base.startsWith("qt_") || ids.contains(base))
-                base = toAssistantGui::slug(kind) + "." + toAssistantGui::slug(label.isEmpty() ? kind : label.left(40));
+                base = toAssistantGui::slug(kind) + "." + toAssistantGui::slug(named.isEmpty() ? kind : named.left(40));
             QString id = base;
             for (int n = 2; ids.contains(id); ++n)
                 id = QString("%1_%2").arg(base).arg(n);

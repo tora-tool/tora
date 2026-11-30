@@ -559,12 +559,37 @@ void toSmokeTest::run()
         QMetaObject::invokeMethod(sheet, "slotExecuteAll");
         wait(3000);
         const bool kept = sheet->hasTransaction();
-        if (kept)
-            sheet->rollbackChanges();
-        wait(500);
-        step("Run Script: what it changed waits to be committed, in the worksheet's session", kept && !sheet->hasTransaction(),
+        step("Run Script: what it changed waits to be committed, in the worksheet's session", kept,
              kept ? QString() : QString("no transaction after the script: its UPDATE was rolled back or ran elsewhere"));
         sheet->editor()->setModified(false);
+
+        // The main window's Rollback with another, empty SQL Editor in front:
+        // it took TOra down (that worksheet had no session), and the work
+        // stayed where it was. It goes to the worksheet that holds the work.
+        toToolWidget *other = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).contains("SQL Editor"))
+                other = tool->createWindow();
+        wait(1000);
+        QAction *rollback = nullptr;
+        for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, toWorkSpaceSingle::Instance().currentTool()))
+            if (found.described.text == "Rollback Connection")
+                rollback = found.action;
+        if (rollback)
+        {
+            rollback->setEnabled(true);
+            rollback->trigger();
+        }
+        wait(1000);
+        const bool rolledBack = !sheet->hasTransaction();
+        if (!rolledBack)
+            sheet->rollbackChanges();
+        if (other)
+            toWorkSpaceSingle::Instance().closeToolWidget(other);
+        step("Rollback of the main window with another worksheet in front: no crash, the work rolled back",
+             other && rollback && rolledBack,
+             !other ? QString("no second SQL Editor") : !rollback ? QString("no Rollback in the toolbar") : rolledBack ? QString() : QString("the work stayed"));
+        wait(500);
     }
 
     // The agent's statement ends the user's transaction through dynamic SQL,

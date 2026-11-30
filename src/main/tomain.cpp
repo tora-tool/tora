@@ -704,34 +704,8 @@ void toMain::commandCallback(QAction *action)
         else
             this->editOpenFile(QString());
     }
-    if (action == fileMenu.commitAct)
-    {
-        try
-        {
-            toWorksheet *w = dynamic_cast<toWorksheet*>(lastToolWidget);
-            toBrowser *b = dynamic_cast<toBrowser*>(lastToolWidget);
-            Q_ASSERT_X(w || b, qPrintable(__QHERE__), "Commit on wrong tool");
-            if (w)
-                w->commitChanges();
-            else if (b)
-                b->commitChanges();
-        }
-        TOCATCH;
-    }
-    else if (action == fileMenu.rollbackAct)
-    {
-        try
-        {
-            toWorksheet *w = dynamic_cast<toWorksheet*>(lastToolWidget);
-            toBrowser *b = dynamic_cast<toBrowser*>(lastToolWidget);
-            Q_ASSERT_X(w || b, qPrintable(__QHERE__), "Rollback on wrong tool");
-            if (w)
-                w->rollbackChanges();
-            else if (b)
-                b->rollbackChanges();
-        }
-        TOCATCH;
-    }
+    if (action == fileMenu.commitAct || action == fileMenu.rollbackAct)
+        endTransactions(action == fileMenu.commitAct);
     else if (action == fileMenu.stopAct)
     {
         try
@@ -846,6 +820,63 @@ void toMain::showLocalIndex()
         return;
     toMetadataIndexDialog dialog(toConnectionRegistrySing::Instance().currentConnection(), this);
     dialog.exec();
+}
+
+// Commit or Rollback of the main window: of the tool that holds the
+// uncommitted work. It went to the tool in front, which need not be that
+// one (a worksheet that had run nothing took TOra down); the work stayed.
+void toMain::endTransactions(bool commit)
+{
+    QList<toToolWidget*> holding;
+    toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
+    for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+    {
+        if (!qobject_cast<toWorksheet*>(tool) && !qobject_cast<toBrowser*>(tool))
+            continue;
+        if (front && &tool->connection() != &front->connection())
+            continue;
+        try
+        {
+            if (tool->hasTransaction())
+                holding << tool;
+        }
+        catch (...)
+        {
+        }
+    }
+    const QString verb = commit ? tr("commit") : tr("roll back");
+    if (holding.isEmpty())
+    {
+        Utils::toStatusMessage(commit ? tr("Nothing to commit") : tr("Nothing to roll back"), false, false);
+        setNeedCommit(front, false);
+        return;
+    }
+    // the tool in front if it holds work, else the one that does; several are named and asked about
+    if (holding.contains(front))
+        holding = { front };
+    else if (holding.size() > 1)
+    {
+        QStringList names;
+        for (const toToolWidget *tool : std::as_const(holding))
+            names << tool->windowTitle();
+        if (QMessageBox::question(this, commit ? tr("Commit") : tr("Rollback"),
+                                  tr("These hold uncommitted work:\n\n%1\n\n%2 all of it?").arg(names.join("\n"), commit ? tr("Commit") : tr("Roll back")),
+                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+            return;
+    }
+    for (toToolWidget *tool : std::as_const(holding))
+    {
+        try
+        {
+            if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool))
+                commit ? sheet->commitChanges() : sheet->rollbackChanges();
+            else if (toBrowser *browser = qobject_cast<toBrowser*>(tool))
+                commit ? browser->commitChanges() : browser->rollbackChanges();
+            if (tool != front)
+                Utils::toStatusMessage(tr("Did %1 in %2").arg(verb, tool->windowTitle()), false, false);
+        }
+        TOCATCH;
+    }
 }
 
 void toMain::setNeedCommit(toToolWidget *tool, bool needCommit)

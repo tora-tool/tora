@@ -208,6 +208,8 @@ class toMain : public toMainWindow
         /** Set if a connection needs to be committed. Also updates visual feedback in interface.
          */
         void setNeedCommit(toToolWidget *tool, bool needCommit = true);
+        /** Commit or roll back the work of the tool that holds it */
+        void endTransactions(bool commit);
 
         /**
          * Set coordinates in the statusbar.

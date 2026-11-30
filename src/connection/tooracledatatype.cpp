@@ -256,7 +256,7 @@ QString toOracleBlob::editData() const throw()
 
 QString toOracleBlob::userData() const throw()
 {
-    return QString("Datape: Oracle BLOB\nSize: %1B\n").arg(data.length());
+    return QString("Datatype: Oracle BLOB\nSize: %1B\n").arg(data.length());
 }
 
 QByteArray toOracleBlob::read(unsigned offset) const
