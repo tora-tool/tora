@@ -632,6 +632,19 @@ int main(int argc, char **argv)
         fake.compiledUnits.clear();
         check(call("compile_object", { { "sql", "create or replace view v as select 1 x from dual\n/\ndrop table emp" } }, fake).contains("error")
               && fake.compiledUnits.isEmpty(), "a text with something that is no unit is refused whole");
+        // a view Oracle refuses outright: where, in the errors' shape
+        {
+            toAssistantContext::Compiled refused;
+            refused.message = "ORA-00904: \"NOPE\": invalid identifier\nerror at SQL position 133 [2.15]:";
+            fake.compileAnswers.clear();
+            fake.compileAnswers << refused;
+            const QJsonObject view = call("compile_object", { { "sql", "create or replace view v as\nselect nope from dual" } }, fake);
+            const QJsonObject first = view.value("compiled").toArray().at(0).toObject().value("errors").toArray().at(0).toObject();
+            check(first.value("line").toInt() == 2 && first.value("position").toInt() == 15
+                  && first.value("text").toString().startsWith("ORA-00904"), "a view refused gives its error as line, position and text");
+            fake.compiledUnits.clear();
+            fake.compiledSql.clear();
+        }
         // the user says no to the spec: the body is not tried
         toAssistantContext::Compiled no;
         no.declined = true;

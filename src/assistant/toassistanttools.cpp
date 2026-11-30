@@ -1768,6 +1768,21 @@ QList<toAssistantTool> makeTools()
                 {
                     entry.insert("compiled", false);
                     entry.insert("error", compiled.message);
+                    // a statement Oracle refused outright (a view with an error)
+                    // says where, as "[line.column]": given as the errors of a
+                    // unit are, so that the same fixing works
+                    static const QRegularExpression place("\\[(\\d+)\\.(\\d+)\\]");
+                    static const QRegularExpression ora("ORA-\\d+:[^\\n]*");
+                    const QRegularExpressionMatch where = place.match(compiled.message);
+                    if (where.hasMatch())
+                    {
+                        const int line = where.captured(1).toInt();
+                        QJsonObject each { { "line", line }, { "position", where.captured(2).toInt() },
+                                           { "text", ora.match(compiled.message).captured(0).trimmed() } };
+                        if (fromEditor)
+                            each.insert("editor_line", state->firstLines[at] + line - 1);
+                        entry.insert("errors", QJsonArray { each });
+                    }
                     stop = true;
                 }
                 else
