@@ -38,6 +38,7 @@
 #include "core/toconnection.h"
 #include <QtCore/QSettings>
 #include <QtGui/QHideEvent>
+#include <QtGui/QCloseEvent>
 #include <QMessageBox>
 #include <QtCore/QList>
 
@@ -63,10 +64,30 @@ void toDescribe::hideEvent(QHideEvent * event)
     event->accept();
 }
 
+void toDescribe::closeEvent(QCloseEvent *event)
+{
+    if (widget && !widget->mayClose())
+    {
+        event->ignore();
+        return;
+    }
+    QDialog::closeEvent(event);
+}
+
+void toDescribe::reject()
+{
+    if (widget && !widget->mayClose())
+        return;
+    QDialog::reject();
+}
+
 void toDescribe::changeParams(const toCache::ObjectRef &obj)
 {
     if (widget)
     {
+        // rows posted in its Data tab are asked about before it goes
+        if (!widget->mayClose())
+            return;
         delete widget;
         widget = NULL;
     }

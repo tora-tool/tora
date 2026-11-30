@@ -57,6 +57,10 @@ class toDescribe : public QDialog, public Ui::toDescribe
     protected:
         //! Save the prefs
         void hideEvent(QHideEvent * event);
+        /** Its Data tab may hold rows posted and not committed: asked about,
+         * as the Schema Browser does, before the dialog goes */
+        void closeEvent(QCloseEvent *event) override;
+        void reject() override;
 };
 
 #endif

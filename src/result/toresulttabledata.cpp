@@ -202,7 +202,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     discardAct = toolbar->addAction(
                      toIcons::icon("canceledit"),
                      tr("Cancel edit: put back what is edited and not posted yet"));
-    connect(discardAct, &QAction::triggered, Edit, &toResultTableViewEdit::revertChanges);
+    connect(discardAct, &QAction::triggered, this, &toResultTableData::cancelEdit);
     discardAct->setDisabled(true);
 
     commitAct = toolbar->addAction(
@@ -497,6 +497,16 @@ void toResultTableData::commitPosted()
         reload();
     }
     TOCATCH
+}
+
+void toResultTableData::cancelEdit()
+{
+    // the unposted changes go, and the grid shows the rows as they are again
+    // (in the tab's session: what was posted stays): clearing the list of
+    // changes alone left the edited values on screen, matching nothing
+    Edit->revertChanges();
+    reload();
+    Utils::toStatusMessage(tr("What was edited and not posted is put back"), false, false);
 }
 
 void toResultTableData::rollbackPosted()
@@ -892,11 +902,11 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
     static const QString CONJUNCTION = QString(" AND %1 = %2");
     static const QString ASSIGNMENT = QString("%1 = %2");
 
+    // thrown: post() goes back to its savepoint and keeps the change; a 0
+    // here let it clear the change and say it was posted
     if (Model->getPriKeys().empty())
-    {
-        Utils::toStatusMessage(tr("This table has no known primary keys"));
-        return 0;
-    }
+        throw tr("This table has no key to find its rows by (a view, or a table TOra does not know): nothing was posted, "
+                 "the change is still there. Change it with an UPDATE in the SQL Editor.");
 
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     QString sqlValuePlaceHolders, sqlCondPlaceHolders;
@@ -955,12 +965,9 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
                                            Qt::DisplayRole).toString());
 
         toQValue const &val = change.row[i].editData();
+        // thrown, not 0: post() keeps the row and goes back to its savepoint
         if (val.isComplexType()) // If it's a complex type then it's not NULL
-        {
-            Utils::toStatusMessage(tr("This table contains complex/user defined columns "
-                                      "and can not be edited"));
-            return 0;
-        }
+            throw tr("This table contains complex/user defined columns and can not be edited: nothing was posted");
 
         if (col > 0)
             sqlValuePlaceHolders += (",");
@@ -973,13 +980,13 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
                 continue;
             }
 
-            Utils::toStatusMessage(QString("Unsupported datatype(%1)").arg(Headers[i].datatype));
-            return 0;
+            throw tr("Unsupported datatype (%1): nothing was posted").arg(Headers[i].datatype);
         }
 
-        // Everything else --> varchar
+        // Everything else --> varchar. The header of this column is i, as
+        // its name above; an empty CLOB is an empty one, a typed text is kept
         {
-            if (Headers[col].datatype.toUpper().contains("LOB"))
+            if (Headers[i].datatype.toUpper().contains("LOB") && val.editData().isEmpty())
             {
                 sqlValuePlaceHolders += ("empty_clob()");
                 continue;
@@ -1004,11 +1011,11 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, toResultMode
 {
     static const QString DELETESTAT = QString::fromLatin1("DELETE FROM %1.%2 WHERE 1=1 %3");
     static const QString CONJUNCTION = QString::fromLatin1(" AND %1 = %2");
+    // thrown: post() goes back to its savepoint and keeps the change; a 0
+    // here let it clear the change and say it was posted
     if (Model->getPriKeys().empty())
-    {
-        Utils::toStatusMessage(tr("This table has no known primary keys"));
-        return 0;
-    }
+        throw tr("This table has no key to find its rows by (a view, or a table TOra does not know): nothing was posted, "
+                 "the change is still there. Change it with an UPDATE in the SQL Editor.");
 
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     QString sqlValuePlaceHolders;

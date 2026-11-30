@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include <QtWidgets/QMessageBox>
 #include "tools/toresulttableviewedit.h"
 
 #include "widgets/toresultmodeledit.h"
@@ -168,7 +169,18 @@ void toResultTableViewEdit::keyPressEvent(QKeyEvent * event)
     // Not while the Data tab is switched to Read Only.
     if (event->matches(QKeySequence::Delete) && editTriggers() != QAbstractItemView::NoEditTriggers)
     {
-        deleteRecord();
+        // a key is pressed by mistake more easily than a button: asked, as Toad does
+        QSet<int> rows;
+        for (const QModelIndex &index : selectionModel()->selectedIndexes())
+            rows.insert(index.row());
+        if (rows.isEmpty() && selectionModel()->currentIndex().isValid())
+            rows.insert(selectionModel()->currentIndex().row());
+        if (rows.isEmpty())
+            return;
+        if (QMessageBox::question(this, tr("Delete rows"),
+                                  tr("Delete %n row(s)? They go when you post, and for good when you commit.", nullptr, int(rows.size())),
+                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
+            deleteRecord();
         return;
     }
     toResultTableView::keyPressEvent(event);
