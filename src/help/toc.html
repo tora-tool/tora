@@ -1,87 +1,825 @@
-<HTML>
-    <HEAD>
-    <TITLE>Contents</TITLE>
-</HEAD>
-
-<BODY>
-
-<IMG ALIGN="center" SRC="images/largelogo.png"/>
-
-<H1>Help contents</H1>
-
-<P><A HREF="help.html">Using the help browser</A></P>
-<P><A HREF="history.html">History of TOra</A></P>
-<P><A HREF="workspace.html">Getting to know your workspace</A></P>
-
-<DL>
-    <DD><A HREF="window.html">Elements of the main window</A></DD>
-    <DD><A HREF="newconnection.html">Connecting to a database</A></DD>
-    <DD><A HREF="whatprivileges.html">Privileges for the TOra user</A></DD>
-    <DD><A HREF="editors.html">Using editors</A></DD>
-    <DD><A HREF="lists.html">Using lists</A></DD>
-    <DD><A HREF="charts.html">Using charts</A></DD>
-    <DD><A HREF="searchreplace.html">Search &amp; replace</A></DD>
-    <DD><A HREF="preferences.html">Options</A>
-        <DL>
-        <DD><A HREF="globalsettings.html">Global Settings</A></DD>
-        <DD><A HREF="editor.html">Editor Settings</A></DD>
-        <DD><A HREF="database.html">Database Settings</A></DD>
-        <DD><A HREF="additionalhelp.html">Additional Help</A></DD>
-        <DD><A HREF="toolsetting.html">Tool Settings</A></DD>
-        </DL>
-    </DD>
-
-    <DD><A HREF="advancedpreferences.html">Advanced Options</A></DD>
-
-    <DD><A HREF="common.html">Other common elements</A>
-        <DL>
-        <DD><A HREF="sgastatement.html">SGA Statement</A></DD>
-        <DD><A HREF="explainplan.html">Explain Plan</A></DD>
-        <DD><A HREF="gettingbindparameters.html">Getting bind parameters</A></DD>
-        <DD><A HREF="objectdescription.html">Object description</A></DD>
-        <DD><A HREF="memoeditor.html">Memo editor</A></DD>
-        </DL>
-    </DD>
-
-</DL>
-
-
-<A HREF="tools.html">Tools</A>
-<DL>
-    <DD><A HREF="worksheet.html">SQL Worksheet</A></DD>
-    <DD><A HREF="browser.html">Schema Browser</A></DD>
-    <DD><A HREF="plsqleditor.html">PL/SQL Editor</A></DD>
-    <DD><A HREF="debugger.html">PL/SQL Debugger</A></DD>
-    <DD><A HREF="unittest.html">PL/SQL Unit Tester</A></DD>
-    <DD><A HREF="tuning.html">Server Tuning</A></DD>
-    <DD><A HREF="security.html">Security Manager</A></DD>
-    <DD><A HREF="storage.html">Storage Manager</A></DD>
-
-<HR/>
-
-    <DD><A HREF="session.html">Sessions</A></DD>
-    <DD><A HREF="rollback.html">Rollback Segments</A></DD>
-    <DD><A HREF="trace.html">SGA Trace</A></DD>
-    <DD><A HREF="current.html">Current Session</A></DD>
-
-<HR/>
-    <DD><A HREF="script.html">DB Extraction/Compare/Search</A></DD>
-    <DD><A HREF="analyze.html">Statistics Manager</A></DD>
-    <DD><A HREF="alert.html">Alert Tool</A></DD>
-    <DD><A HREF="invalid.html">Invalid Objects</A></DD>
-    <DD><A HREF="output.html">SQL Output Viewer</A></DD>
-<HR/>
-    <DD><A HREF="template.html">Template Help</A></DD>
-<HR/>
-    <DD><A HREF="sqledit.html">SQL Editor</A></DD>
-</DL>
-
-<HR/>
-<A HREF="extendingtora.html">Extending TOra</A>
-<DL>
-    <DD><A HREF="api.html">Tutorial</A></DD>
-    <DD><A HREF="externalapi.html">API Reference</A></DD>
-</DL>
-
-</BODY>
-</HTML>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
+<body>
+<h1>TOra manual</h1>
+<dd><a href="index.html">Welcome to TOra</a>
+<dl>
+<dd><a href="index.html#begin">Where to begin</a>
+</dd>
+<dd><a href="index.html#new">New in TOra 4.0</a>
+</dd>
+<dd><a href="index.html#about">About this manual</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="gettingstarted.html">Getting started</a>
+<dl>
+<dd><a href="gettingstarted.html#needs">What TOra needs</a>
+</dd>
+<dd><a href="gettingstarted.html#first">The first start</a>
+</dd>
+<dd><a href="gettingstarted.html#connect">Connecting</a>
+</dd>
+<dd><a href="gettingstarted.html#query">Your first query</a>
+</dd>
+<dd><a href="gettingstarted.html#localindex">The local index</a>
+</dd>
+<dd><a href="gettingstarted.html#settings">Where TOra keeps its settings</a>
+</dd>
+<dd><a href="gettingstarted.html#next">Next steps</a>
+</dd>
+<dd><a href="newconnection.html">Connecting to a database</a>
+<dl>
+<dd><a href="newconnection.html#dialog">The dialog</a>
+</dd>
+<dd><a href="newconnection.html#providers">Providers</a>
+</dd>
+<dd><a href="newconnection.html#options">Options</a>
+</dd>
+<dd><a href="newconnection.html#saved">Saved connections</a>
+</dd>
+<dd><a href="newconnection.html#colors">Colors</a>
+</dd>
+<dd><a href="newconnection.html#client">The Oracle client</a>
+</dd>
+<dd><a href="newconnection.html#tnsnames">tnsnames.ora</a>
+</dd>
+<dd><a href="newconnection.html#after">After connecting</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="whatprivileges.html">What privileges TOra needs</a>
+<dl>
+<dd><a href="whatprivileges.html#short">The short answer</a>
+</dd>
+<dd><a href="whatprivileges.html#bytool">By tool</a>
+</dd>
+<dd><a href="whatprivileges.html#licensed">Licensed features</a>
+</dd>
+<dd><a href="whatprivileges.html#tables">Tables TOra may offer to create</a>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd>
+<dd><a href="window.html">The main window</a>
+<dl>
+<dd><a href="window.html#menus">Menus</a>
+<dl>
+<dd><a href="window.html#file">File</a>
+</dd>
+<dd><a href="window.html#edit">Edit</a>
+</dd>
+<dd><a href="window.html#session">Session</a>
+</dd>
+<dd><a href="window.html#database">Database</a>
+</dd>
+<dd><a href="window.html#others">View, Utilities, Window, Help</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="window.html#toolbars">Toolbars</a>
+</dd>
+<dd><a href="window.html#panels">Panels</a>
+</dd>
+<dd><a href="window.html#statusbar">The status bar</a>
+</dd>
+<dd><a href="window.html#assistant">The AI Assistant</a>
+</dd>
+<dd><a href="window.html#about">About TOra</a>
+</dd>
+<dd><a href="workspace.html">Getting to know your workspace</a>
+<dl>
+<dd><a href="workspace.html#tabs">Tools are tabs</a>
+</dd>
+<dd><a href="workspace.html#panels">Panels and dockbars</a>
+</dd>
+<dd><a href="workspace.html#layout">The layout is remembered</a>
+</dd>
+<dd><a href="workspace.html#common">The pages about common elements</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="editors.html">Using editors</a>
+<dl>
+<dd><a href="editors.html#colors">Colors and font</a>
+</dd>
+<dd><a href="editors.html#editing">Editing</a>
+</dd>
+<dd><a href="editors.html#menu">The right-click menu</a>
+</dd>
+<dd><a href="editors.html#completion">Completion and shortcuts</a>
+</dd>
+<dd><a href="editors.html#files">Files</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="lists.html">Using lists</a>
+<dl>
+<dd><a href="lists.html#rows">Reading rows</a>
+</dd>
+<dd><a href="lists.html#menu">The right-click menu</a>
+</dd>
+<dd><a href="lists.html#copy">Copying</a>
+</dd>
+<dd><a href="lists.html#export">Exporting</a>
+</dd>
+<dd><a href="lists.html#knownproblems">Known problems in this alpha</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="charts.html">Using charts</a>
+<dl>
+<dd><a href="charts.html#line">Line and bar charts</a>
+</dd>
+<dd><a href="charts.html#pie">Pie charts</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="searchreplace.html">Search and replace</a>
+<dl>
+<dd><a href="searchreplace.html#search">Searching</a>
+</dd>
+<dd><a href="searchreplace.html#replace">Replacing</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="common.html">Other common elements</a>
+<dl>
+<dd><a href="common.html#param">Bind variables</a>
+</dd>
+<dd><a href="common.html#memo">Long values</a>
+</dd>
+<dd><a href="common.html#search">Searching</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="memoeditor.html">Memo editor</a>
+<dl>
+<dd><a href="memoeditor.html#toolbar">Its toolbar</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="help.html">Using the help window</a>
+<dl>
+<dd><a href="help.html#window">The window</a>
+</dd>
+<dd><a href="help.html#search">Searching</a>
+</dd>
+<dd><a href="help.html#othermanuals">Other manuals</a>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd>
+<dd><a href="assistant.html">AI Assistant</a>
+<dl>
+<dd><a href="assistant.html#starting">Starting</a>
+</dd>
+<dd><a href="assistant.html#types">Connection types</a>
+</dd>
+<dd><a href="assistant.html#tools">What the agent can do</a>
+</dd>
+<dd><a href="assistant.html#send">Sending things to the assistant</a>
+</dd>
+<dd><a href="assistant.html#log">What the assistant did</a>
+</dd>
+<dd><a href="assistant.html#settings">Settings</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="tools.html">Available tools</a>
+<dl>
+<dd><a href="tools.html#database">Database</a>
+</dd>
+<dd><a href="tools.html#administer">Database &gt; Administer</a>
+</dd>
+<dd><a href="tools.html#compare">Database &gt; Compare, Diagnose</a>
+</dd>
+<dd><a href="tools.html#monitor">Database &gt; Monitor</a>
+</dd>
+<dd><a href="tools.html#optimize">Database &gt; Optimize, Report</a>
+</dd>
+<dd><a href="tools.html#utilities">Utilities</a>
+</dd>
+<dd><a href="worksheet.html">SQL Editor</a>
+<dl>
+<dd><a href="worksheet.html#running">Running statements</a>
+<dl>
+<dd><a href="worksheet.html#statement">Which text is a statement</a>
+</dd>
+<dd><a href="worksheet.html#linenumbers">Line numbers of each statement</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="worksheet.html#script">Run Script</a>
+</dd>
+<dd><a href="worksheet.html#results">The result area</a>
+<dl>
+<dd><a href="worksheet.html#log">The log</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="worksheet.html#errors">Errors</a>
+</dd>
+<dd><a href="worksheet.html#describe">Describing objects</a>
+</dd>
+<dd><a href="worksheet.html#completion">Completion</a>
+</dd>
+<dd><a href="worksheet.html#transactions">Transactions</a>
+</dd>
+<dd><a href="worksheet.html#saved">Saved statements</a>
+</dd>
+<dd><a href="worksheet.html#formatting">Formatting</a>
+</dd>
+<dd><a href="worksheet.html#preferences">Preferences</a>
+</dd>
+<dd><a href="worksheet.html#knownproblems">Known problems in this alpha</a>
+</dd>
+<dd><a href="explainplan.html">Explain plan</a>
+<dl>
+<dd><a href="explainplan.html#reading">Reading the plan</a>
+</dd>
+<dd><a href="explainplan.html#plantable">The plan table</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="gettingbindparameters.html">Getting bind parameters</a>
+<dl>
+<dd><a href="gettingbindparameters.html#window">The window</a>
+</dd>
+<dd><a href="gettingbindparameters.html#types">Types</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="output.html">SQL Output</a>
+<dl>
+<dd><a href="output.html#enable">Showing output</a>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd>
+<dd><a href="browser.html">Schema Browser</a>
+<dl>
+<dd><a href="browser.html#listing">Choosing what to list</a>
+</dd>
+<dd><a href="browser.html#filter">Filtering the list</a>
+</dd>
+<dd><a href="browser.html#tables">Tables</a>
+</dd>
+<dd><a href="browser.html#code">Code</a>
+</dd>
+<dd><a href="browser.html#others">Other objects</a>
+</dd>
+<dd><a href="browser.html#limits">What the Schema Browser does not do</a>
+</dd>
+<dd><a href="datatab.html">Editing data</a>
+<dl>
+<dd><a href="datatab.html#editing">Editing rows</a>
+</dd>
+<dd><a href="datatab.html#post">Post, Commit, Rollback</a>
+</dd>
+<dd><a href="datatab.html#filter">Sorting and filtering</a>
+</dd>
+<dd><a href="datatab.html#buttons">Other buttons</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="objectdescription.html">Object description</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="plsqleditor.html">PL/SQL Editor</a>
+<dl>
+<dd><a href="plsqleditor.html#layout">Layout</a>
+</dd>
+<dd><a href="plsqleditor.html#toolbar">The toolbar</a>
+</dd>
+<dd><a href="plsqleditor.html#assistant">The assistant</a>
+</dd>
+<dd><a href="plsqleditor.html#files">Saving to a file</a>
+</dd>
+<dd><a href="plsqleditor.html#knownproblems">Known problems in this alpha</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="security.html">Security Manager</a>
+<dl>
+<dd><a href="security.html#tabs">The tabs</a>
+</dd>
+<dd><a href="security.html#changes">Making changes</a>
+</dd>
+<dd><a href="security.html#drop">Dropping users and roles</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="storage.html">Storage Manager</a>
+<dl>
+<dd><a href="storage.html#view">What it shows</a>
+</dd>
+<dd><a href="storage.html#changes">Changing storage</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="rollback.html">Rollback Segments</a>
+<dl>
+<dd><a href="rollback.html#options">Options</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="backup.html">Backup Manager</a>
+</dd>
+<dd><a href="script.html">Schema extraction, compare and search</a>
+<dl>
+<dd><a href="script.html#choosing">Choosing what to extract or compare</a>
+</dd>
+<dd><a href="script.html#options">Options</a>
+</dd>
+<dd><a href="script.html#output">Output</a>
+</dd>
+<dd><a href="script.html#knownproblems">Known problems in this alpha</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="invalid.html">Invalid Objects</a>
+<dl>
+<dd><a href="invalid.html#using">Using it</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="temporary.html">Temporary Objects</a>
+</dd>
+<dd><a href="session.html">Sessions</a>
+<dl>
+<dd><a href="session.html#list">The session list</a>
+</dd>
+<dd><a href="session.html#details">The selected session</a>
+</dd>
+<dd><a href="session.html#knownproblems">Known problems in this alpha</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="current.html">Current Session</a>
+<dl>
+<dd><a href="current.html#parameters">Changing parameters</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="tuning.html">Server Tuning</a>
+<dl>
+<dd><a href="tuning.html#tabs">The tabs</a>
+</dd>
+<dd><a href="tuning.html#preferences">Preferences</a>
+</dd>
+<dd><a href="tuning.html#knownproblems">Known problems in this alpha</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="trace.html">SGA Trace</a>
+<dl>
+<dd><a href="trace.html#using">Using it</a>
+</dd>
+<dd><a href="sgastatement.html">SGA Statement</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="analyze.html">Statistics Manager</a>
+<dl>
+<dd><a href="analyze.html#analyze">Analyzing</a>
+</dd>
+<dd><a href="analyze.html#others">Other tabs</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="toprofiler.html">PL/SQL Profiler</a>
+<dl>
+<dd><a href="toprofiler.html#tables">The profiler tables</a>
+</dd>
+<dd><a href="toprofiler.html#running">Profiling</a>
+</dd>
+<dd><a href="toprofiler.html#results">Reading the results</a>
+</dd>
+<dd><a href="toprofiler.html#knownproblems">Known problems in this alpha</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="simplequery.html">AWR Report and ER Schema</a>
+<dl>
+<dd><a href="simplequery.html#awr">AWR Report</a>
+</dd>
+<dd><a href="simplequery.html#er">ER Schema</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="template.html">Templates</a>
+<dl>
+<dd><a href="template.html#tree">The template tree</a>
+</dd>
+<dd><a href="template.html#setup">Your own templates</a>
+</dd>
+<dd><a href="template.html#editor">The template editor</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="sqledit.html">SQL Dictionary Editor</a>
+<dl>
+<dd><a href="sqledit.html#using">Using it</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="unittest.html">PL/SQL Unit Tester</a>
+<dl>
+<dd><a href="unittest.html#using">Using it</a>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd>
+<dd><a href="preferences.html">Preferences</a>
+<dl>
+<dd><a href="preferences.html#global">Global Settings</a>
+<dl>
+<dd><a href="preferences.html#paths">Paths</a>
+</dd>
+<dd><a href="preferences.html#options">Options</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="preferences.html#pages">The other pages</a>
+</dd>
+<dd><a href="preferences.html#file">The settings file</a>
+</dd>
+<dd><a href="fonts.html">Editor settings</a>
+<dl>
+<dd><a href="fonts.html#options">Options</a>
+</dd>
+<dd><a href="fonts.html#syntax">Syntax</a>
+</dd>
+<dd><a href="fonts.html#layout">Layout</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="database.html">Database settings</a>
+<dl>
+<dd><a href="database.html#all">All databases</a>
+</dd>
+<dd><a href="database.html#oracle">Oracle</a>
+</dd>
+<dd><a href="database.html#qsql">MySQL</a>
+</dd>
+<dd><a href="database.html#QPSQL">PostgreSQL</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="toolsetting.html">Tool settings</a>
+</dd>
+<dd><a href="additionalhelp.html">Additional help settings</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="extendingtora.html">Extending TOra</a>
+<dl>
+<dd><a href="extendingtora.html#tool">A new tool</a>
+</dd>
+<dd><a href="extendingtora.html#manual">This manual</a>
+</dd>
+</dl>
+</dd>
+<dd><a href="history.html">History of TOra</a>
+</dd>
+<dd><a name="index"></a><a href="toc.html#index">Index</a><dl>
+<dd><a href="plsqleditor.html#files">.pls files</a></dd>
+<dd><a href="editors.html#completion">abbreviations</a></dd>
+<dd><a href="window.html#about">About</a></dd>
+<dd><a href="session.html#list">active sessions</a></dd>
+<dd><a href="assistant.html#log">activity log</a></dd>
+<dd><a href="sgastatement.html">actual plan</a></dd>
+<dd><a href="storage.html#changes">add datafile</a></dd>
+<dd><a href="additionalhelp.html">add manual</a></dd>
+<dd><a href="datatab.html#editing">add row</a></dd>
+<dd><a href="help.html#othermanuals">additional manuals</a></dd>
+<dd><a href="assistant.html#starting">agents</a></dd>
+<dd><a href="window.html#assistant">AI Assistant</a></dd>
+<dd><a href="current.html#parameters">ALTER SESSION</a></dd>
+<dd><a href="current.html#parameters">ALTER SYSTEM</a></dd>
+<dd><a href="analyze.html#analyze">analyze</a></dd>
+<dd><a href="backup.html">archived logs</a></dd>
+<dd><a href="worksheet.html#errors">Ask the assistant</a></dd>
+<dd><a href="plsqleditor.html#assistant">Ask the assistant to fix this</a></dd>
+<dd><a href="window.html#panels">Assistant</a></dd>
+<dd><a href="assistant.html#log">assistant log</a></dd>
+<dd><a href="assistant.html#tools">assistant tools</a></dd>
+<dd><a href="assistant.html#starting">assistant, starting</a></dd>
+<dd><a href="history.html">authors</a></dd>
+<dd><a href="database.html#all">autocommit</a></dd>
+<dd><a href="worksheet.html#transactions">autocommit</a></dd>
+<dd><a href="simplequery.html#awr">Automatic Workload Repository</a></dd>
+<dd><a href="simplequery.html#awr">AWR</a></dd>
+<dd><a href="whatprivileges.html#licensed">AWR</a></dd>
+<dd><a href="help.html#window">back and forward</a></dd>
+<dd><a href="backup.html">backup</a></dd>
+<dd><a href="sgastatement.html">bind values</a></dd>
+<dd><a href="gettingbindparameters.html#types">bind variable types</a></dd>
+<dd><a href="common.html#param">bind variables</a></dd>
+<dd><a href="gettingbindparameters.html#window">bind variables</a></dd>
+<dd><a href="worksheet.html#statement">blank lines</a></dd>
+<dd><a href="tuning.html#tabs">blocking locks</a></dd>
+<dd><a href="unittest.html#using">call block</a></dd>
+<dd><a href="security.html#drop">CASCADE</a></dd>
+<dd><a href="memoeditor.html#toolbar">cell editor</a></dd>
+<dd><a href="charts.html#line">charts</a></dd>
+<dd><a href="assistant.html#starting">Claude Code</a></dd>
+<dd><a href="fonts.html#options">code completion</a></dd>
+<dd><a href="worksheet.html#completion">code completion</a></dd>
+<dd><a href="editors.html#colors">color scheme</a></dd>
+<dd><a href="fonts.html#syntax">color scheme</a></dd>
+<dd><a href="browser.html#tables">columns</a></dd>
+<dd><a href="datatab.html#post">Commit</a></dd>
+<dd><a href="worksheet.html#transactions">commit</a></dd>
+<dd><a href="script.html#choosing">compare schemas</a></dd>
+<dd><a href="browser.html#code">compile</a></dd>
+<dd><a href="editors.html#completion">completion</a></dd>
+<dd><a href="gettingstarted.html#localindex">completion</a></dd>
+<dd><a href="worksheet.html#completion">completion</a></dd>
+<dd><a href="gettingstarted.html#connect">connecting</a></dd>
+<dd><a href="newconnection.html#colors">connection colors</a></dd>
+<dd><a href="window.html#toolbars">connection selector</a></dd>
+<dd><a href="assistant.html#types">connection type</a></dd>
+<dd><a href="window.html#panels">Connections panel</a></dd>
+<dd><a href="browser.html#tables">constraints</a></dd>
+<dd><a href="help.html#window">Contents tab</a></dd>
+<dd><a href="editors.html#menu">context menu, editor</a></dd>
+<dd><a href="lists.html#copy">copy</a></dd>
+<dd><a href="lists.html#menu">copy</a></dd>
+<dd><a href="backup.html">corrupted blocks</a></dd>
+<dd><a href="explainplan.html#reading">cost</a></dd>
+<dd><a href="lists.html#rows">Count Rows</a></dd>
+<dd><a href="security.html#changes">create user</a></dd>
+<dd><a href="lists.html#export">CSV</a></dd>
+<dd><a href="lists.html#copy">Ctrl+C</a></dd>
+<dd><a href="worksheet.html#running">Ctrl+Enter</a></dd>
+<dd><a href="worksheet.html#completion">Ctrl+Space</a></dd>
+<dd><a href="current.html">current session</a></dd>
+<dd><a href="session.html#details">current statement</a></dd>
+<dd><a href="editors.html#colors">dark scheme</a></dd>
+<dd><a href="fonts.html#syntax">dark theme</a></dd>
+<dd><a href="storage.html#view">data files</a></dd>
+<dd><a href="datatab.html#editing">Data tab</a></dd>
+<dd><a href="window.html#database">Database menu</a></dd>
+<dd><a href="current.html">database version</a></dd>
+<dd><a href="database.html#oracle">date format</a></dd>
+<dd><a href="database.html#oracle">DBMS_METADATA</a></dd>
+<dd><a href="script.html#options">DBMS_METADATA</a></dd>
+<dd><a href="output.html#enable">DBMS_OUTPUT</a></dd>
+<dd><a href="toprofiler.html#tables">DBMS_PROFILER</a></dd>
+<dd><a href="browser.html#tables">DDL</a></dd>
+<dd><a href="toolsetting.html">default tool</a></dd>
+<dd><a href="gettingbindparameters.html#window">Define binding variables</a></dd>
+<dd><a href="datatab.html#editing">delete row</a></dd>
+<dd><a href="worksheet.html#describe">DESC</a></dd>
+<dd><a href="objectdescription.html">describe</a></dd>
+<dd><a href="worksheet.html#describe">describe</a></dd>
+<dd><a href="objectdescription.html">Describe window</a></dd>
+<dd><a href="assistant.html#types">DEV</a></dd>
+<dd><a href="extendingtora.html#tool">developing TOra</a></dd>
+<dd><a href="simplequery.html#awr">Diagnostics Pack</a></dd>
+<dd><a href="whatprivileges.html#licensed">Diagnostics Pack</a></dd>
+<dd><a href="window.html#panels">Directory panel</a></dd>
+<dd><a href="session.html#knownproblems">disconnect session</a></dd>
+<dd><a href="workspace.html#panels">dockbars</a></dd>
+<dd><a href="security.html#changes">drop user</a></dd>
+<dd><a href="security.html#drop">drop user</a></dd>
+<dd><a href="datatab.html#editing">edit table data</a></dd>
+<dd><a href="editors.html#editing">editing</a></dd>
+<dd><a href="fonts.html#options">editor shortcuts</a></dd>
+<dd><a href="toolsetting.html">enabled tools</a></dd>
+<dd><a href="simplequery.html#er">entity relationship</a></dd>
+<dd><a href="simplequery.html#er">ER diagram</a></dd>
+<dd><a href="worksheet.html#linenumbers">error line</a></dd>
+<dd><a href="worksheet.html#errors">errors</a></dd>
+<dd><a href="lists.html#export">Excel</a></dd>
+<dd><a href="worksheet.html#running">execute</a></dd>
+<dd><a href="worksheet.html#script">execute all</a></dd>
+<dd><a href="explainplan.html#reading">execution plan</a></dd>
+<dd><a href="lists.html#export">export</a></dd>
+<dd><a href="storage.html#view">extents</a></dd>
+<dd><a href="script.html#choosing">extract DDL</a></dd>
+<dd><a href="script.html#options">extraction options</a></dd>
+<dd><a href="objectdescription.html">F4</a></dd>
+<dd><a href="worksheet.html#describe">F4</a></dd>
+<dd><a href="worksheet.html#running">F9</a></dd>
+<dd><a href="lists.html#rows">fetch rows</a></dd>
+<dd><a href="browser.html#filter">filter, object list</a></dd>
+<dd><a href="searchreplace.html#search">find</a></dd>
+<dd><a href="lists.html#menu">find data</a></dd>
+<dd><a href="gettingstarted.html#query">first query</a></dd>
+<dd><a href="gettingstarted.html#first">first start</a></dd>
+<dd><a href="editors.html#colors">font</a></dd>
+<dd><a href="fonts.html#options">fonts</a></dd>
+<dd><a href="simplequery.html#er">foreign keys diagram</a></dd>
+<dd><a href="worksheet.html#formatting">format SQL</a></dd>
+<dd><a href="fonts.html#layout">formatting settings</a></dd>
+<dd><a href="storage.html#view">free space</a></dd>
+<dd><a href="preferences.html#global">Global Settings</a></dd>
+<dd><a href="browser.html#tables">grants</a></dd>
+<dd><a href="security.html#tabs">grants</a></dd>
+<dd><a href="lists.html#menu">grid menu</a></dd>
+<dd><a href="extendingtora.html#manual">help pages</a></dd>
+<dd><a href="help.html#search">help search</a></dd>
+<dd><a href="help.html#window">help window</a></dd>
+<dd><a href="history.html">history</a></dd>
+<dd><a href="worksheet.html#log">history of statements</a></dd>
+<dd><a href="tuning.html#tabs">hit ratios</a></dd>
+<dd><a href="lists.html#export">HTML</a></dd>
+<dd><a href="preferences.html#global">icon set</a></dd>
+<dd><a href="newconnection.html#saved">import connections</a></dd>
+<dd><a href="worksheet.html#formatting">indent</a></dd>
+<dd><a href="browser.html#tables">indexes</a></dd>
+<dd><a href="worksheet.html#results">Information tab</a></dd>
+<dd><a href="gettingstarted.html#needs">installing</a></dd>
+<dd><a href="gettingstarted.html#needs">Instant Client</a></dd>
+<dd><a href="newconnection.html#client">Instant Client</a></dd>
+<dd><a href="invalid.html#using">invalid objects</a></dd>
+<dd><a href="worksheet.html#preferences">keys, Toad</a></dd>
+<dd><a href="fonts.html#layout">keyword case</a></dd>
+<dd><a href="session.html#knownproblems">kill session</a></dd>
+<dd><a href="plsqleditor.html#knownproblems">known problems</a></dd>
+<dd><a href="worksheet.html#knownproblems">known problems</a></dd>
+<dd><a href="newconnection.html#client">LD_LIBRARY_PATH</a></dd>
+<dd><a href="window.html#about">license</a></dd>
+<dd><a href="gettingstarted.html#first">license notice</a></dd>
+<dd><a href="worksheet.html#linenumbers">line numbers</a></dd>
+<dd><a href="fonts.html#syntax">line spacing</a></dd>
+<dd><a href="browser.html#code">Load in PL/SQL Editor</a></dd>
+<dd><a href="database.html#oracle">LOB length</a></dd>
+<dd><a href="gettingstarted.html#localindex">local index</a></dd>
+<dd><a href="worksheet.html#completion">local index</a></dd>
+<dd><a href="session.html#details">locks</a></dd>
+<dd><a href="worksheet.html#log">log</a></dd>
+<dd><a href="backup.html">log switches</a></dd>
+<dd><a href="template.html#tree">Log4PL/SQL</a></dd>
+<dd><a href="worksheet.html#results">Logging tab</a></dd>
+<dd><a href="session.html#details">long operations</a></dd>
+<dd><a href="memoeditor.html#toolbar">long values</a></dd>
+<dd><a href="extendingtora.html#manual">manual, writing</a></dd>
+<dd><a href="memoeditor.html#toolbar">Memo Editor</a></dd>
+<dd><a href="window.html#menus">menus</a></dd>
+<dd><a href="editors.html#editing">multiple selections</a></dd>
+<dd><a href="newconnection.html#providers">MySQL</a></dd>
+<dd><a href="datatab.html#filter">named filters</a></dd>
+<dd><a href="newconnection.html#dialog">New connection dialog</a></dd>
+<dd><a href="index.html#new">new in 4.0</a></dd>
+<dd><a href="extendingtora.html#tool">new tool</a></dd>
+<dd><a href="database.html#all">NULL display</a></dd>
+<dd><a href="database.html#all">object cache</a></dd>
+<dd><a href="browser.html#listing">object kinds</a></dd>
+<dd><a href="newconnection.html#providers">ODBC</a></dd>
+<dd><a href="session.html#details">open cursors</a></dd>
+<dd><a href="editors.html#files">open file</a></dd>
+<dd><a href="template.html#tree">optimizer hints</a></dd>
+<dd><a href="analyze.html#analyze">optimizer statistics</a></dd>
+<dd><a href="worksheet.html#errors">ORA- errors</a></dd>
+<dd><a href="newconnection.html#providers">Oracle (Instant Client)</a></dd>
+<dd><a href="newconnection.html#providers">Oracle (TNS)</a></dd>
+<dd><a href="gettingstarted.html#needs">Oracle client</a></dd>
+<dd><a href="newconnection.html#client">Oracle client</a></dd>
+<dd><a href="help.html#othermanuals">Oracle documentation</a></dd>
+<dd><a href="additionalhelp.html">Oracle manuals</a></dd>
+<dd><a href="newconnection.html#client">ORACLE_HOME</a></dd>
+<dd><a href="preferences.html#global">ORACLE_HOME</a></dd>
+<dd><a href="window.html#panels">Outline</a></dd>
+<dd><a href="output.html#enable">output</a></dd>
+<dd><a href="browser.html#code">packages</a></dd>
+<dd><a href="plsqleditor.html#layout">packages, editing</a></dd>
+<dd><a href="window.html#panels">panels</a></dd>
+<dd><a href="workspace.html#panels">panels, arranging</a></dd>
+<dd><a href="current.html">parameters</a></dd>
+<dd><a href="current.html#parameters">parameters, changing</a></dd>
+<dd><a href="newconnection.html#saved">passwords, saving</a></dd>
+<dd><a href="plsqleditor.html#layout">PL/SQL Editor</a></dd>
+<dd><a href="explainplan.html#reading">plan columns</a></dd>
+<dd><a href="sgastatement.html">plan from cursor</a></dd>
+<dd><a href="database.html#oracle">plan table</a></dd>
+<dd><a href="explainplan.html#plantable">plan table</a></dd>
+<dd><a href="explainplan.html#plantable">PLAN_TABLE</a></dd>
+<dd><a href="whatprivileges.html#tables">PLAN_TABLE</a></dd>
+<dd><a href="toprofiler.html#tables">PLSQL_PROFILER tables</a></dd>
+<dd><a href="datatab.html#post">Post</a></dd>
+<dd><a href="newconnection.html#providers">PostgreSQL</a></dd>
+<dd><a href="whatprivileges.html#short">privileges</a></dd>
+<dd><a href="current.html">privileges, my</a></dd>
+<dd><a href="browser.html#code">procedures</a></dd>
+<dd><a href="assistant.html#types">PROD</a></dd>
+<dd><a href="newconnection.html#colors">production, marking</a></dd>
+<dd><a href="toprofiler.html#running">profile a procedure</a></dd>
+<dd><a href="whatprivileges.html#tables">profiler tables</a></dd>
+<dd><a href="security.html#tabs">profiles</a></dd>
+<dd><a href="toprofiler.html#running">profiling</a></dd>
+<dd><a href="newconnection.html#providers">provider</a></dd>
+<dd><a href="output.html#enable">PUT_LINE</a></dd>
+<dd><a href="browser.html#filter">quick filter</a></dd>
+<dd><a href="security.html#tabs">quotas</a></dd>
+<dd><a href="lists.html#rows">Read All</a></dd>
+<dd><a href="storage.html#changes">read only</a></dd>
+<dd><a href="invalid.html#using">recompile</a></dd>
+<dd><a href="searchreplace.html#search">regular expressions</a></dd>
+<dd><a href="searchreplace.html#replace">replace</a></dd>
+<dd><a href="worksheet.html#results">result grid</a></dd>
+<dd><a href="security.html#tabs">roles</a></dd>
+<dd><a href="datatab.html#post">Rollback</a></dd>
+<dd><a href="worksheet.html#transactions">rollback</a></dd>
+<dd><a href="rollback.html">rollback segments</a></dd>
+<dd><a href="database.html#all">rows to fetch</a></dd>
+<dd><a href="worksheet.html#script">Run Script</a></dd>
+<dd><a href="worksheet.html#running">run statement</a></dd>
+<dd><a href="gettingstarted.html#query">running a statement</a></dd>
+<dd><a href="editors.html#files">save file</a></dd>
+<dd><a href="plsqleditor.html#files">save package to file</a></dd>
+<dd><a href="newconnection.html#saved">saved connections</a></dd>
+<dd><a href="worksheet.html#saved">saved SQL</a></dd>
+<dd><a href="script.html#choosing">schema script</a></dd>
+<dd><a href="browser.html#listing">schema, choosing</a></dd>
+<dd><a href="worksheet.html#script">script</a></dd>
+<dd><a href="searchreplace.html#search">search</a></dd>
+<dd><a href="help.html#search">search, help</a></dd>
+<dd><a href="whatprivileges.html#short">SELECT ANY DICTIONARY</a></dd>
+<dd><a href="whatprivileges.html#short">SELECT_CATALOG_ROLE</a></dd>
+<dd><a href="assistant.html#send">send to the assistant</a></dd>
+<dd><a href="editors.html#menu">send to the assistant</a></dd>
+<dd><a href="lists.html#menu">send to the assistant</a></dd>
+<dd><a href="tuning.html#tabs">server tuning</a></dd>
+<dd><a href="gettingstarted.html#connect">service name</a></dd>
+<dd><a href="session.html#list">sessions</a></dd>
+<dd><a href="gettingstarted.html#settings">settings file</a></dd>
+<dd><a href="preferences.html#file">settings file</a></dd>
+<dd><a href="trace.html#using">SGA</a></dd>
+<dd><a href="sgastatement.html">SGA Statement</a></dd>
+<dd><a href="trace.html#using">shared pool</a></dd>
+<dd><a href="datatab.html#filter">sort and filter</a></dd>
+<dd><a href="temporary.html">sorts</a></dd>
+<dd><a href="template.html#tree">SQL Dictionary</a></dd>
+<dd><a href="sqledit.html#using">SQL dictionary</a></dd>
+<dd><a href="worksheet.html#preferences">SQL Editor preferences</a></dd>
+<dd><a href="lists.html#export">SQL INSERT statements</a></dd>
+<dd><a href="fonts.html#layout">SQL layout</a></dd>
+<dd><a href="worksheet.html#script">SQL*Plus commands</a></dd>
+<dd><a href="worksheet.html#statement">statement, delimiting</a></dd>
+<dd><a href="analyze.html#analyze">statistics</a></dd>
+<dd><a href="worksheet.html#results">Statistics tab</a></dd>
+<dd><a href="window.html#statusbar">status bar</a></dd>
+<dd><a href="plsqleditor.html#layout">stored code</a></dd>
+<dd><a href="editors.html#colors">syntax colors</a></dd>
+<dd><a href="fonts.html#syntax">syntax colors</a></dd>
+<dd><a href="editors.html#completion">TAB replacement</a></dd>
+<dd><a href="fonts.html#options">tab width</a></dd>
+<dd><a href="browser.html#tables">table tabs</a></dd>
+<dd><a href="storage.html#changes">tablespace online</a></dd>
+<dd><a href="storage.html#view">tablespaces</a></dd>
+<dd><a href="workspace.html#tabs">tabs</a></dd>
+<dd><a href="temporary.html">TEMP tablespace</a></dd>
+<dd><a href="template.html#setup">template files</a></dd>
+<dd><a href="template.html#tree">templates</a></dd>
+<dd><a href="temporary.html">temporary space</a></dd>
+<dd><a href="assistant.html#types">TEST</a></dd>
+<dd><a href="unittest.html#using">test a procedure</a></dd>
+<dd><a href="newconnection.html#tnsnames">TNS_ADMIN</a></dd>
+<dd><a href="preferences.html#global">TNS_ADMIN</a></dd>
+<dd><a href="newconnection.html#tnsnames">tnsnames.ora</a></dd>
+<dd><a href="preferences.html#global">toolbar icons</a></dd>
+<dd><a href="window.html#toolbars">toolbars</a></dd>
+<dd><a href="workspace.html#tabs">tools, arranging</a></dd>
+<dd><a href="window.html#database">tools, opening</a></dd>
+<dd><a href="trace.html#using">top SQL</a></dd>
+<dd><a href="sqledit.html#using">TOra&#x27;s queries</a></dd>
+<dd><a href="gettingstarted.html#settings">TOra3.conf</a></dd>
+<dd><a href="preferences.html#file">TOra3.conf</a></dd>
+<dd><a href="extendingtora.html#tool">toTool</a></dd>
+<dd><a href="worksheet.html#transactions">transactions</a></dd>
+<dd><a href="window.html#statusbar">uncommitted changes</a></dd>
+<dd><a href="worksheet.html#transactions">uncommitted changes</a></dd>
+<dd><a href="datatab.html#post">uncommitted rows</a></dd>
+<dd><a href="rollback.html">undo</a></dd>
+<dd><a href="unittest.html#using">unit test</a></dd>
+<dd><a href="security.html#tabs">users</a></dd>
+<dd><a href="session.html#list">V$SESSION</a></dd>
+<dd><a href="trace.html#using">V$SQLAREA</a></dd>
+<dd><a href="window.html#about">version</a></dd>
+<dd><a href="tuning.html#tabs">wait events</a></dd>
+<dd><a href="index.html#new">what&#x27;s new</a></dd>
+<dd><a href="datatab.html#filter">WHERE clause</a></dd>
+<dd><a href="lists.html#export">xlsx</a></dd>
+<dd><a href="charts.html#line">zoom</a></dd>
+</dl></dd>
+</body></html>

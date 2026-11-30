@@ -1,45 +1,43 @@
-<html lang="en">
-<head>
-<title>whatprivileges - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="workspace.html#workspace" title="workspace">
-<link rel="prev" href="newconnection.html#newconnection" title="newconnection">
-<link rel="next" href="editors.html#editors" title="editors">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>What privileges TOra needs - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="whatprivileges"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="editors.html#editors">editors</a>,
-Previous:&nbsp;<a rel="previous" accesskey="p" href="newconnection.html#newconnection">newconnection</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="workspace.html#workspace">workspace</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="newconnection.html">Connecting to a database</a> &nbsp;|&nbsp; Next: <a href="window.html">The main window</a></p>
+<h1>What privileges TOra needs</h1>
+<p>Any user who may log in can use the SQL Editor, the PL/SQL Editor and the Schema Browser on what that user owns or may see: TOra reads the database&#x27;s dictionary through the <code>ALL_</code> views, which show each user what is theirs or granted to them.</p>
+<p>The administrative tools read more of the dictionary. Without the privileges below a tool still opens, but shows the database&#x27;s error (such as ORA-00942, table or view does not exist) where it cannot read.</p>
+<h2><a name="short"></a>The short answer</h2>
+<p>For read-only use of every tool, grant the user the role <code>SELECT_CATALOG_ROLE</code>, or the privilege <code>SELECT ANY DICTIONARY</code>:</p>
+<pre>grant select_catalog_role to scott;</pre>
+<p>Changing things with a tool (creating users, resizing a tablespace, killing a session) takes the matching system privilege, as it would in SQL*Plus.</p>
+<h2><a name="bytool"></a>By tool</h2>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Tool</th><th align="left">Reads</th></tr>
+<tr><td>SQL Editor, PL/SQL Editor, Schema Browser</td><td><code>ALL_</code> views: what the user owns or may see.</td></tr>
+<tr><td>Security Manager</td><td><code>DBA_USERS</code>, <code>DBA_ROLES</code>, <code>DBA_PROFILES</code>, <code>DBA_SYS_PRIVS</code>, <code>DBA_ROLE_PRIVS</code>, <code>DBA_TS_QUOTAS</code></td></tr>
+<tr><td>Storage Manager</td><td><code>DBA_TABLESPACES</code>, <code>DBA_DATA_FILES</code>, <code>DBA_TEMP_FILES</code>, <code>DBA_FREE_SPACE</code>, <code>DBA_EXTENTS</code></td></tr>
+<tr><td>Rollback Segments</td><td><code>DBA_ROLLBACK_SEGS</code></td></tr>
+<tr><td>Backup Manager</td><td><code>V$BACKUP_DATAFILE</code>, <code>V$LOG_HISTORY</code>, <code>DBA_EXTENTS</code></td></tr>
+<tr><td>Sessions, Current Session, Server Tuning, SGA Trace, Temporary Objects</td><td><code>V$</code> views such as <code>V$SESSION</code>, <code>V$SQL</code>, <code>V$SQL_PLAN</code></td></tr>
+<tr><td>AWR Report</td><td><code>DBA_HIST_</code> views and the <code>DBMS_WORKLOAD_REPOSITORY</code> package</td></tr>
+<tr><td>Schema extraction of users and tablespaces</td><td>also <code>SYS.USER$</code>, <code>SYS.LINK$</code>, <code>SYS.COL$</code></td></tr>
+<tr><td>DDL of directories</td><td><code>SELECT_CATALOG_ROLE</code>, for <code>DBMS_METADATA</code></td></tr>
+</table>
+<h2><a name="licensed"></a>Licensed features</h2>
+<p>The AWR Report and the plan history use Oracle&#x27;s Diagnostics Pack, which is licensed separately from the database. TOra shows them only when <b>Licensed for Oracle Diagnostics Pack</b> is checked in Preferences.</p>
+<h2><a name="tables"></a>Tables TOra may offer to create</h2>
+<ul><li><b>Explain plan</b> needs a <code>PLAN_TABLE</code>. Oracle provides a shared one; if TOra gets ORA-02404 it offers to create one in your schema.</li><li>The <b>PL/SQL Profiler</b> offers to create its tables in your schema the first time it opens.</li></ul>
+<p>When it connects, TOra also sets a few session settings with <code>ALTER SESSION</code> and names itself with <code>DBMS_APPLICATION_INFO</code>; every user may do both.</p>
 <hr>
-</div>
-
-<h3 class="section">3.3 What privileges do you need to run TOra</h3>
-
-<p><a name="index-What-privileges-do-you-need-to-run-TOra-6"></a>
-TOra should be able to run as any user, although off course you can never do anything in TOra that aren't allowed from that Oracle account. You will be able to use pretty much any tool in TOra for read only purposes if you are granted the <strong>SELECT_CATALOG_ROLE</strong>, also some parts of TOra will have limited functionality if you do not have the <strong>ALTER SESSION</strong> privilege.
-
-   <p>Also you need to be able to create the plan table if that is not done for you. The plan table (see see <a href="database.html#database">Database Settings</a> for how to select plan table name) must also be available with <strong>INSERT</strong> and <strong>SELECT</strong> access. TOra will function without the plan table but off course you will not be able to display any execution plans.
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="newconnection.html">Connecting to a database</a> &nbsp;|&nbsp; Next: <a href="window.html">The main window</a></p>
+</body></html>

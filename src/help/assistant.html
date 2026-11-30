@@ -1,0 +1,46 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>AI Assistant - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
+<body>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="help.html">Using the help window</a> &nbsp;|&nbsp; Next: <a href="tools.html">Available tools</a></p>
+<h1>AI Assistant</h1>
+<p>The <b>Assistant</b> panel (<b>View &gt; Assistant</b>) runs an AI agent, such as Claude Code, beside your work. The agent can read your schema, write SQL into your editor, run queries and compile code through tools TOra gives it, within limits you set for each connection.</p>
+<p>TOra has no API key and asks for none: the agent runs on your computer under your own login to it, and what its queries return goes to the service the agent uses.</p>
+<p class="figure"><img src="images/assistant-dock.png" alt="The Assistant panel before the agent starts"></p>
+<h2><a name="starting"></a>Starting</h2>
+<ol><li>Choose the agent in the list at the top of the panel. <b>Claude Code</b> is the one TOra is tested with; Codex, GitHub Copilot CLI, Gemini CLI, Antigravity CLI and Grok are offered too, and <b>Another agent</b> runs a command you set up. Agents not found on your computer are marked &quot;(not installed)&quot;.</li><li>Press <b>Start</b>. With Claude Code you can also <b>Continue the last chat</b>.</li></ol>
+<p>The agent runs in a terminal inside the panel, or in a chat window: switch between them in the <b>⋯</b> menu. Where TOra has no terminal of its own, it opens the agent in a terminal window of your desktop. <b>+</b> starts a new chat; the reload button restarts the agent and continues the chat.</p>
+<h2><a name="types"></a>Connection types</h2>
+<p>The badge at the top shows the type of the current connection; click it to change it. TOra keeps the type for each user and database.</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Type</th><th align="left">What TOra asks you</th></tr>
+<tr><td><b>DEV</b> (development, at first)</td><td>Nothing: the agent&#x27;s own settings decide what it asks.</td></tr>
+<tr><td><b>TEST</b></td><td>Once for each object the agent compiles.</td></tr>
+<tr><td><b>PROD</b> (production)</td><td>Every statement, script, compile and action, before it runs.</td></tr>
+</table>
+<p>Set your production databases to <b>PROD</b> before you start the agent on them.</p>
+<h2><a name="tools"></a>What the agent can do</h2>
+<ul><li><b>Read</b>: the connection and your editors, the schema&#x27;s objects, tables and columns, code, dependencies, statistics, plans, the busiest statements, sessions and locks, the grid on screen, and screenshots of TOra.</li><li><b>Query</b>: run queries, which it runs in a read-only transaction.</li><li><b>Write</b>: put text into an editor or a new tab, save an editor to a file, export a grid.</li><li><b>Change</b>: run a statement or a script, compile an object, and use TOra&#x27;s menus and dialogs (except commit, rollback, drop, kill and disconnect).</li></ul>
+<p>The agent does not commit or roll back: TOra refuses <code>COMMIT</code> and <code>ROLLBACK</code> from it, also inside PL/SQL blocks, and its changes wait for you to commit them.</p>
+<table class="note" cellpadding="6" border="1" cellspacing="0" width="100%"><tr><td><b>DDL commits.</b> The agent&#x27;s statements run in the session of your SQL Editor. A DDL statement it runs (<code>CREATE</code>, <code>ALTER</code>, <code>DROP</code>, <code>TRUNCATE</code>) commits in Oracle by its nature, and with it <b>your own uncommitted changes</b> in that session. TOra tells the agent when that happens. Commit or roll back your work before asking the agent for DDL.</td></tr></table>
+<p>Before compiling an object, TOra saves its source, and <b>Undo last compile</b> in the <b>⋯</b> menu puts it back.</p>
+<h2><a name="send"></a>Sending things to the assistant</h2>
+<ul><li>In an editor: <b>Send the selection to the assistant</b> (right-click).</li><li>In a grid: <b>Send to the assistant</b>.</li><li>In the SQL Editor: <b>Ask the assistant about the last error</b>.</li><li>In the PL/SQL Editor: <b>Ask the assistant to fix this</b> on an error.</li></ul>
+<p>The text goes into the chat for you to add to and send; nothing is sent by itself.</p>
+<h2><a name="log"></a>What the assistant did</h2>
+<p><b>What the assistant did</b> in the <b>⋯</b> menu lists every tool the agent used in this run of TOra, with its result; <b>Only what did something</b> hides the reading. TOra also writes a file for each day, in <code>~/.local/share/TOra/TOra3/assistant-history</code>; the chats are kept there too.</p>
+<h2><a name="settings"></a>Settings</h2>
+<p>Under <b>Preferences &gt; Global Settings</b>: <b>Assistant: allow web lookups</b> and <b>Assistant: allow shell commands</b> (both off at first), and the font of the chat. The <b>⋯</b> menu also sets the agent&#x27;s working <b>Folder</b>, the panel&#x27;s position and a dark terminal.</p>
+<hr>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="help.html">Using the help window</a> &nbsp;|&nbsp; Next: <a href="tools.html">Available tools</a></p>
+</body></html>

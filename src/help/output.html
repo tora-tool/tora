@@ -1,56 +1,28 @@
-<html lang="en">
-<head>
-<title>output - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="tools.html#tools" title="tools">
-<link rel="prev" href="invalid.html#invalid" title="invalid">
-<link rel="next" href="template.html#template" title="template">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>SQL Output - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="output"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="template.html#template">template</a>,
-Previous:&nbsp;<a rel="previous" accesskey="p" href="invalid.html#invalid">invalid</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="tools.html#tools">tools</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="gettingbindparameters.html">Getting bind parameters</a> &nbsp;|&nbsp; Next: <a href="browser.html">Schema Browser</a></p>
+<h1>SQL Output</h1>
+<p>PL/SQL writes text with <code>DBMS_OUTPUT.PUT_LINE</code>. The SQL Editor shows it in its <b>Output</b> tab.</p>
+<h2><a name="enable"></a>Showing output</h2>
+<ol><li>Press <b>Enable output</b> on the SQL Editor&#x27;s toolbar. TOra keeps the editor on one database session and switches <code>DBMS_OUTPUT</code> on for it.</li><li>Run your PL/SQL. The SQL Editor switches to the <b>Output</b> tab.</li><li>The output appears when TOra next reads it: every 10 seconds, or at once with <b>Poll for output now</b>.</li></ol>
+<p>The Output tab&#x27;s own toolbar has <b>Poll for output now</b>, <b>Clear output</b> (Ctrl+Backspace) and a <b>Refresh</b> list to read output more or less often, or never by itself.</p>
+<pre>begin
+  for e in (select last_name from employees where department_id = 60) loop
+    dbms_output.put_line(e.last_name);
+  end loop;
+end;</pre>
 <hr>
-</div>
-
-<h3 class="section">4.17 SQL Output</h3>
-
-<p><a name="index-SQL-Output-36"></a>
-This tool displays the output from the DBMS_OUTPUT package (For more information see the Oracle PL/SQL Supplied Packages manual).
-
-   <div class="block-image"><img src="images/output.png" alt="images/output.png"></div>
-
-   <p>Use this if you are running PL/SQL from the worksheet(see <a href="worksheet.html#worksheet">SQL Worksheet</a>) and want to check the output. It is also used in the debugger (see <a href="debugger.html#debugger">PL/SQL Debugger</a>) but as a pane in the debugger information.
-
-   <p>The toolbar contain the following controls.
-
-     <dl>
-<dt><strong>Update</strong><dd>Poll for more output immediately. 
-<br><dt><strong>Clear output</strong><dd>Clear the currently collected output. 
-<br><dt><strong>Refresh</strong><dd>The time-out to update automatically. The default value of this is configurable though the options. 
-<br><dt><strong>Type of output</strong><dd>You can choose if TOra should fetch output from standard oracle output or from Log4plsql module. 
-</dl>
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="gettingbindparameters.html">Getting bind parameters</a> &nbsp;|&nbsp; Next: <a href="browser.html">Schema Browser</a></p>
+</body></html>

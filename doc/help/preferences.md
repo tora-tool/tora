@@ -1,0 +1,75 @@
+# Preferences
+
+**Edit > Preferences** sets how TOra looks and works. The list on the left
+holds the pages: **Global Settings**, **Editor Settings**, **Database
+Settings**, a page for each database provider (such as **Oracle**),
+**Tools**, and a page for each tool that has settings. **Help** opens the
+page about the settings shown; **Apply** applies them and keeps the window
+open; **Ok** applies them and closes it.
+
+Some settings take effect only at the next start; their labels say so.
+
+![Preferences, Global Settings](images/preferences-global_settings.png)
+
+## Global Settings {#global}
+<!-- index: Global Settings; ORACLE_HOME; TNS_ADMIN; icon set; toolbar icons -->
+
+### Paths {#paths}
+
+| Setting | What it is |
+|---|---|
+| **Custom SQL** | The file of your changed [dictionary queries](sqledit.html). |
+| **Help directory** | Where this manual is; leave it as it is. |
+| **Cache directory** | Where TOra keeps its cache of database objects. |
+| **ORACLE_HOME** | The Oracle client to use; see [The Oracle client](newconnection.html#client). |
+| **TNS_ADMIN** | The folder of `tnsnames.ora`; see [tnsnames.ora](newconnection.html#tnsnames). Programs started from the desktop do not get your shell's variables, so set it here if TOra misses your `tnsnames.ora`. |
+| **MySQL Path**, **PgSQL Path** | Where the MySQL and PostgreSQL client programs are. |
+| **GraphViz Path** | Where Graphviz is, for diagrams. |
+
+### Options {#options}
+
+| Setting | At first | Does |
+|---|---|---|
+| **Change current connection with active window** | on | The connection selector follows the tool in front. |
+| **Save passwords** | off | Saves passwords of connections; see [Saved connections](newconnection.html#saved). |
+| **Include DB in caption** | on | Shows the database in the window title. |
+| **Use Disk Caching** | on | Keeps the list of database objects on disk between runs. |
+| **Display gridlines in results** | on | Lines between the cells of grids. |
+| **Multi-line results** | off | Shows line breaks inside cells. |
+| **Display alerts in statusbar only** | off | Messages only in the status bar, not in a window. |
+| **Use Colors in Connections** | on | [Connection colors](newconnection.html#colors); **Configure** sets them. |
+| **Status message**, **Message history** | 5 s, 10 | How long a message stays, and how many are kept. |
+| **Chart samples**, **Display samples** | 100, all | History of [charts](charts.html). |
+| **Size Unit** | MB | The unit of sizes in the tools. |
+| **Refresh** | None | The automatic refresh of tools that offer it. |
+| **Default list format** | Text | The format of copied grid cells. |
+| **Style** | your desktop's | The look of TOra's windows. |
+| **Translation** | your language | TOra's language (next start). |
+| **Toolbar icons** | Medium (24) | The size of toolbar icons: Small, Medium or Large. |
+| **Toolbar buttons** | Icons only | Icons only, or with text beside or under them. |
+| **Icon set** | Modern | **Modern** or **Classic** icons (next start). |
+| **Licensed for Oracle Diagnostics Pack** | off | Offers the [AWR Report](simplequery.html#awr) and plan history, which need Oracle's Diagnostics Pack license (next start). |
+| **Assistant: allow web lookups** | off | Lets the [AI Assistant](assistant.html) look things up on the web. |
+| **Assistant: allow shell commands** | off | Lets it run commands on your computer. |
+| **Assistant chat text** | Automatic | The font of the assistant's chat window, and its size. |
+
+## The other pages {#pages}
+
+- [Editor settings](fonts.html): fonts, colors, completion, the layout of SQL.
+- [Database settings](database.html): fetching rows, autocommit, the
+  object cache, and the pages of the Oracle, MySQL and PostgreSQL providers.
+- [Tool settings](toolsetting.html): which tools are offered.
+- The pages of the tools: [SQL Editor](worksheet.html#preferences),
+  [Server Tuning](tuning.html#preferences), [Storage Manager](storage.html),
+  Sessions, [Rollback Segments](rollback.html#options),
+  [SGA Trace](trace.html), [Project Manager](template.html#setup) and
+  [Additional Help](additionalhelp.html).
+
+## The settings file {#file}
+<!-- index: settings file; TOra3.conf -->
+
+TOra keeps its settings in `~/.config/TOra/TOra3.conf` on Linux. A few
+settings have no place in the window and can be set in that file while
+TOra is not running, under `[Main]`: `Encoding` (of files you open and
+save) and `LineEnd` (`Default`, `Linux`, `Windows` or `Mac`, the line ends
+of files you save).

@@ -1,44 +1,24 @@
-<html lang="en">
-<head>
-<title>objectdescription - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="common.html#common" title="common">
-<link rel="prev" href="gettingbindparameters.html#gettingbindparameters" title="gettingbindparameters">
-<link rel="next" href="memoeditor.html#memoeditor" title="memoeditor">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Object description - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="objectdescription"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="memoeditor.html#memoeditor">memoeditor</a>,
-Previous:&nbsp;<a rel="previous" accesskey="p" href="gettingbindparameters.html#gettingbindparameters">gettingbindparameters</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="common.html#common">common</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="datatab.html">Editing data</a> &nbsp;|&nbsp; Next: <a href="plsqleditor.html">PL/SQL Editor</a></p>
+<h1>Object description</h1>
+<p>In the SQL Editor and the PL/SQL Editor, put the cursor on the name of a table, view or other object and press <b>F4</b> (<b>Describe under cursor</b>). TOra opens a <b>Describe</b> window with the same tabs the <a href="browser.html">Schema Browser</a> shows for that object: for a table its Columns, DDL, Indexes, Constraints, Data and the rest.</p>
+<p>The window remembers its size. In the SQL Editor you can have descriptions shown in its <b>Columns</b> tab instead: turn off <b>Display column descriptions in own toplevel window</b> in the <a href="worksheet.html#preferences">SQL Editor&#x27;s preferences</a>.</p>
+<p>If TOra does not know the kind of object, it describes it as a table; an object it cannot show gives the message &quot;cannot be described&quot;.</p>
+<p>Hovering over the table name in the Columns tab shows what TOra knows of the table.</p>
+<p>The Describe window&#x27;s <b>Data</b> tab can edit rows as in the <a href="datatab.html">Schema Browser</a>; closing the window with rows posted but not committed asks whether to commit or roll them back.</p>
 <hr>
-</div>
-
-<h4 class="subsection">3.10.4 Object description</h4>
-
-<div class="block-image"><img src="images/describe.png" alt="images/describe.png"></div>
-
-   <p>This is a list that describes the columns of a table or view. There is nothing much special about this view except that you can check the collected analyze statistics for the column by placing the cursor over it and reading the tooltip that will be displayed. If no tooltip is displayed there is no analyzed statistics available. Also notable is that this list is read completely from the object cache if it available. This will mean that if you are modifying the object you are modifying you need to reread the object cache before you can see the changes.
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="datatab.html">Editing data</a> &nbsp;|&nbsp; Next: <a href="plsqleditor.html">PL/SQL Editor</a></p>
+</body></html>

@@ -1,69 +1,30 @@
-<html lang="en">
-<head>
-<title>storage - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="tools.html#tools" title="tools">
-<link rel="prev" href="security.html#security" title="security">
-<link rel="next" href="session.html#session" title="session">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Storage Manager - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="storage"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="session.html#session">session</a>,
-Previous:&nbsp;<a rel="previous" accesskey="p" href="security.html#security">security</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="tools.html#tools">tools</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="security.html">Security Manager</a> &nbsp;|&nbsp; Next: <a href="rollback.html">Rollback Segments</a></p>
+<h1>Storage Manager</h1>
+<p><b>Database &gt; Administer &gt; Storage Manager</b> shows the tablespaces and data files of the database, how full they are, and what is stored where. It works with Oracle only and needs DBA rights.</p>
+<h2><a name="view"></a>What it shows</h2>
+<p>The tree lists the tablespaces, with their data files under them, and how much space each has and uses. <b>Show extent view</b> adds, below, the objects of the chosen tablespace or file and a map of their extents. <b>Show tablespaces or just datafiles</b> switches between the two lists. <b>Update</b> (F5) reads it all again.</p>
+<h2><a name="changes"></a>Changing storage</h2>
+<p>These buttons run <code>ALTER TABLESPACE</code> <b>at once, without asking</b>:</p>
+<ul><li><b>Take tablespace online</b>; <b>Set tablespace default to logging</b> or <b>no logging</b>; <b>Allow read write access</b> or <b>Set tablespace to read only</b>; <b>Coalesce tablespace</b>.</li></ul>
+<p><b>Take tablespace offline</b> asks how (<b>Normal</b> or <b>Temporary</b>). <b>Move datafile</b> asks for the new file name and renames the file.</p>
+<p>The buttons are enabled according to the tablespace&#x27;s state.</p>
+<p><b>Create new tablespace</b>, <b>Modify tablespace</b>, <b>Add datafile to tablespace</b> and <b>Modify file</b> open a window with the details to fill in, with a button to see the SQL before you press <b>Ok</b>.</p>
+<p><b>Drop tablespace</b> offers to drop it even if it holds objects, to delete its data files too, and to drop foreign keys of other tables that point into it. Before it runs, TOra shows the statement and asks once more.</p>
+<p>The settings of the Storage Manager under Preferences are labeled wrongly in this version.</p>
 <hr>
-</div>
-
-<h3 class="section">4.8 Storage Manager</h3>
-
-<p><a name="index-Storage-Manager-27"></a>
-This tool provides an easy interface to administrate tablespaces and datafiles.
-
-   <div class="block-image"><img src="images/storage.png" alt="images/storage.png"></div>
-
-   <p>As you can see in the screenshot above the tool is a list of all the tablespaces available in the database. The tablespaces can be expanded to display the datafiles they consist of. There is also one option available to this tool, whether to collect information about how coalesced the tablespaces are, the coalesced fetching can be very slow on fragmented databases and if TOra seems to lock itself when you try to start this tool try resetting that option to not show coalesced info. Using the toolbar you can perform these commands.
-
-     <dl>
-<dt><strong>Refresh</strong><dd>Update the view. 
-<br><dt><strong>Show extent view</strong><dd>TODO. 
-<br><dt><strong>Show tablespaces or just datafiles</strong><dd>TODO. 
-<br><dt><strong>Take tablespace online</strong><dd>Take the selected tablespace online. 
-<br><dt><strong>Take tablespace offline</strong><dd>Take the selected tablespace off-line. 
-<br><dt><strong>Set tablespace default to logging</strong><dd>Enable logging for the selected tablespace. 
-<br><dt><strong>Set tablespace default to no logging</strong><dd>Disable logging for the selected tablespace. 
-<br><dt><strong>Allow read write access to tablespace</strong><dd>Enable read and write access to the selected tablespace. 
-<br><dt><strong>Set tablespace read only</strong><dd>Only allow read only access to the selected tablespace. 
-<br><dt><strong>Modify tablespace</strong><dd>Modify the selected tablespace settings. If you don't understand the settings in this dialog please refer to the Oracle Server Concepts manual. 
-<br><dt><strong>Drop tablespace</strong><dd>TODO. 
-<br><dt><strong>Modify file</strong><dd>Modify the current datafiles settings. If you don't understand the settings in this dialog please refer to the Oracle Server Concepts manual. 
-<br><dt><strong>Create new tablespace</strong><dd>Create a new tablespace. If you don't understand the settings in this dialog please refer to the Oracle Server Concepts manual. 
-<br><dt><strong>Add datafile to tablespace</strong><dd>Create a new datafile for the currently selected tablespace. If you don't understand the settings in this dialog please refer to the Oracle Server Concepts manual. 
-<br><dt><strong>Coalesce tablespace</strong><dd>Coalesced free data in the current tablespace. 
-<br><dt><strong>Move datafile</strong><dd>Move a datafile to another location. 
-<br><dt><strong>Change connection</strong><dd>Change the connection to administrate storage for. 
-</dl>
-
-   <p>When you select a tablespace or datafile the lower part of this tool displays the objects (to the left) and extents (to the right) in that tablespace or file. A used extent is displayed as green in the extent view if the object it belongs to is not selected in the list to the right. Selecting an item in the list to the right will paint it's extents red in the right extent view. Unallocated space is colored whie. Some information about the number of files and extents are displayed at the top of the extents display. Several datafiles are separated by one line of black in the extent view if a tablespace containing several files are viewed.
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="security.html">Security Manager</a> &nbsp;|&nbsp; Next: <a href="rollback.html">Rollback Segments</a></p>
+</body></html>

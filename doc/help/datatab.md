@@ -1,0 +1,74 @@
+# Editing data
+
+The **Data** tab of a table in the [Schema Browser](browser.html) shows its
+rows and lets you change them, as in Toad: edit, **Post** the changes to
+the table, then **Commit** or **Roll back**.
+
+![The Data tab of EMPLOYEES](images/schema-browser-data.png)
+
+## Editing rows {#editing}
+<!-- index: Data tab; edit table data; add row; delete row -->
+
+- Click a cell and type to change it.
+- **Add a new record** adds an empty row; **Duplicate an existing record**
+  adds a copy of the row under the cursor.
+- **Delete current record from table** deletes the row under the cursor.
+  The **Delete** key deletes the selected rows too, after asking.
+
+Edited rows are shown in italics and blue, added rows in bold and green,
+deleted rows struck through. NULL values are shown dimmed.
+
+## Post, Commit, Rollback {#post}
+<!-- index: Post; Commit; Rollback; uncommitted rows -->
+
+Editing happens in three steps:
+
+1. **Post** writes your edited rows to the table. Moving the cursor to
+   another row posts the row you left; deleting a row posts at once.
+   Posted rows are written, but only you see them until you commit.
+2. **Commit** makes the posted rows permanent and visible to others.
+3. **Rollback** undoes the posted rows instead and reads the table again.
+
+The Data tab works in a database session of its own, so committing or
+rolling back here does not touch the transactions of your SQL Editors.
+While rows are posted but not committed, the status bar shows
+**Uncommitted changes**, and closing the table or the Schema Browser asks
+whether to **Commit**, **Rollback** or **Cancel** (keep it open).
+
+**Cancel edit** forgets edits not yet posted and reads the rows again.
+
+A view, or a table TOra cannot find a key for, cannot be changed: TOra
+keeps your edit, says why it cannot post it, and posts nothing.
+
+## Sorting and filtering {#filter}
+<!-- index: sort and filter; named filters; WHERE clause -->
+
+**Sort and filter** opens a window to choose which rows are shown, and in
+which order.
+
+- On the **Filter** tab, choose a column, a comparison (`=`, `<>`, `LIKE`,
+  `IN`, `BETWEEN`, `IS NULL` …) and a value, and add the condition with
+  **AND** or **OR**; brackets group conditions. The condition is written
+  into a WHERE box, where you can also write or change it by hand.
+- On the **Sort** tab, move columns into the sort order, ascending or
+  descending.
+- **Use for all tables** applies the filter to every table, not only this
+  one.
+
+To keep a filter, type a name in **Filter name** before **OK**. The
+button's drop-down lists the filters kept for the table, to apply one, and
+**Remove the filter**. **Delete** in the window removes a kept filter.
+
+## Other buttons {#buttons}
+
+| Button | Does |
+|---|---|
+| **Single record view** | Shows one row as a form, a field per column. |
+| **Export the rows to a file** | Opens the [export window](lists.html#export). |
+| **Stop reading rows** | Stops fetching a large table. |
+| First, previous, next and last row | Move through the rows. |
+| **Refresh data** | Reads the rows again. |
+| **Σ** | Count, sum, average, smallest and largest value of the selected cells. |
+| **Read Only** | Shows the rows without letting you change them. |
+| **Auto Refresh** | On: reads the rows as soon as you choose a table. Off: only when you press Refresh, useful for large tables. |
+| **Sort by PK**, **Desc** | Sort the rows, unless the filter sorts them. On Oracle they are sorted by ROWID, roughly the order they were stored in. |

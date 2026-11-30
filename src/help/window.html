@@ -1,213 +1,75 @@
-<html lang="en">
-<head>
-<title>window - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="workspace.html#workspace" title="workspace">
-<link rel="next" href="newconnection.html#newconnection" title="newconnection">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>The main window - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="window"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="newconnection.html#newconnection">newconnection</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="workspace.html#workspace">workspace</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="whatprivileges.html">What privileges TOra needs</a> &nbsp;|&nbsp; Next: <a href="workspace.html">Getting to know your workspace</a></p>
+<h1>The main window</h1>
+<p>TOra has one main window. The tools you open (SQL Editor, Schema Browser and the others) are tabs in its middle; panels such as Directory and the AI Assistant sit at its sides; the toolbars are at the top and the status bar at the bottom.</p>
+<p class="figure"><img src="images/sql-editor.png" alt="TOra&#x27;s main window with a SQL Editor in front"></p>
+<h2><a name="menus"></a>Menus</h2>
+<p>The menu bar holds, in order: <b>File</b>, <b>Edit</b>, a menu of the tool in front (for example <b>Browser</b> while a Schema Browser is in front), <b>Session</b>, <b>Database</b>, <b>View</b>, <b>Utilities</b>, <b>Window</b> and <b>Help</b>.</p>
+<h3><a name="file"></a>File</h3>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Entry</th><th align="left">Does</th></tr>
+<tr><td><b>New Connection</b> (Ctrl+G)</td><td>Opens the <a href="newconnection.html">New connection</a> dialog.</td></tr>
+<tr><td><b>Close Connection</b></td><td>Closes the current connection and its tools.</td></tr>
+<tr><td><b>Local Index</b></td><td>The <a href="gettingstarted.html#localindex">local index</a> of the current connection.</td></tr>
+<tr><td><b>Commit Connection</b> (Ctrl+Shift+C), <b>Rollback Connection</b></td><td>Commits or rolls back the current connection&#x27;s transaction.</td></tr>
+<tr><td><b>Current Connection</b> (Ctrl+Shift+U)</td><td>Moves to the connection selector, to choose the connection new tools open for.</td></tr>
+<tr><td><b>Stop All Queries</b> (Ctrl+J)</td><td>Stops the queries running on the current connection.</td></tr>
+<tr><td><b>Reread Object Cache</b></td><td>Reads the list of database objects again, after changes made outside TOra.</td></tr>
+<tr><td><b>Open File</b>, <b>Recent Files</b>, <b>Save File</b>, <b>Save As</b></td><td>Open and save files in the editor in front.</td></tr>
+<tr><td><b>Quit</b></td><td>Ends TOra.</td></tr>
+</table>
+<h3><a name="edit"></a>Edit</h3>
+<p><b>Undo</b>, <b>Redo</b>, <b>Cut</b>, <b>Copy</b>, <b>Paste</b>, <b>Search &amp; Replace</b>, <b>Search Next</b>, <b>Select All</b>, <b>Read All Items</b> (fetch every row of the result in front, not just the first ones), <b>Edit SQL</b> (the <a href="sqledit.html">SQL Dictionary Editor</a>) and <b>Preferences</b>.</p>
+<h3><a name="session"></a>Session</h3>
+<p>The open connections: <b>New Connection</b>, <b>Close Connection</b>, <b>End All Connections</b>, <b>Commit</b> and <b>Rollback</b>, <b>Go to connection</b> and <b>Disconnect</b> (a list of the open connections each), and <b>Database sessions of this connection</b>.</p>
+<h3><a name="database"></a>Database</h3>
+<p>The tools: <b>Schema Browser</b>, <b>SQL Editor</b> and <b>PL/SQL Editor</b> at the top, then the others grouped by purpose:</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Submenu</th><th align="left">Tools</th></tr>
+<tr><td><b>Administer</b></td><td>Security Manager, Storage Manager, Rollback Segments, Backup Manager</td></tr>
+<tr><td><b>Compare</b></td><td>DB Extraction/Compare/Search</td></tr>
+<tr><td><b>Diagnose</b></td><td>Invalid Objects, Temporary Objects</td></tr>
+<tr><td><b>Monitor</b></td><td>Sessions, Current Session, Server Tuning, SGA Trace, AWR Report</td></tr>
+<tr><td><b>Optimize</b></td><td>Statistics Manager, PL/SQL Profiler</td></tr>
+<tr><td><b>Report</b></td><td>ER Schema</td></tr>
+</table>
+<p>A tool opens for the connection chosen in the connection selector on the toolbar. <a href="tools.html">Available tools</a> describes each one.</p>
+<h3><a name="others"></a>View, Utilities, Window, Help</h3>
+<ul><li><b>View</b> lists the panels; a check mark shows those that are open. See <a href="#panels">Panels</a>.</li><li><b>Utilities</b>: Project Manager, SQL Dictionary Editor and PL/SQL Unit Tester.</li><li><b>Window</b>: <b>Close</b> and <b>Close All</b> for the tools, and the open tools, the first nine with <b>Ctrl+1</b> to <b>Ctrl+9</b>.</li><li><b>Help</b>: <b>Current Context</b> (F1) opens the page about the tool in front, <b>Contents</b> this manual, then <b>About</b> TOra and <b>About Qt</b>.</li></ul>
+<h2><a name="toolbars"></a>Toolbars</h2>
+<ul><li><b>Application</b>: Open, Save, Undo, Redo, Cut, Copy, Paste and Find.</li><li><b>Connections</b>: New and Close Connection, Commit and Rollback, Stop, and the <b>connection selector</b>, the connection new tools open for.</li><li><b>Tools</b>: a button for each tool, on a row of its own.</li></ul>
+<p>Under <b>Preferences &gt; Global Settings</b> you choose the size of the toolbar icons (Small, Medium or Large) and whether buttons show icons, text or both.</p>
+<h2><a name="panels"></a>Panels</h2>
+<p>Panels are small windows docked at the sides. Open and close them from the <b>View</b> menu; a new TOra starts with all of them closed.</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Panel</th><th align="left">Shows</th></tr>
+<tr><td><b>Assistant</b></td><td>The <a href="#assistant">AI Assistant</a>, on the right.</td></tr>
+<tr><td><b>Connections</b></td><td>The open connections.</td></tr>
+<tr><td><b>Directory</b></td><td>A folder&#x27;s SQL files, to open them in an editor. The folder button chooses the folder; a toggle shows all files instead of only SQL files.</td></tr>
+<tr><td><b>Outline</b></td><td>The procedures, functions, cursors, types and exceptions of the code in the editor in front, to jump to them.</td></tr>
+<tr><td><b>QueryModel</b></td><td>A diagram of the tables of the statement in the editor and how they are joined.</td></tr>
+</table>
+<p>Drag a panel by its title to dock it elsewhere or let it float as its own window. <a href="workspace.html">Your workspace</a> says more about arranging tools and panels.</p>
+<h2><a name="statusbar"></a>The status bar</h2>
+<p>From left to right: the last message (the arrow button at the right lists the earlier ones), the memory TOra uses, an orange <b>Uncommitted changes</b> badge while a connection has changes not yet committed, the progress of a local index being built, the editor&#x27;s position (<b>Row</b>, <b>Col</b>), and an indicator that turns while queries run in the background.</p>
+<h2><a name="assistant"></a>The AI Assistant</h2>
+<p>The <b>Assistant</b> panel lets an AI agent, such as Claude Code, work with TOra: it can look up tables and code, run queries, write into your editor and compile code, within limits set by the connection&#x27;s type (DEV, TEST or PROD). It has its own pages in this manual.</p>
+<h2><a name="about"></a>About TOra</h2>
+<p><b>Help &gt; About</b> shows TOra&#x27;s version, its authors, its license (the GNU General Public License), the news of this version and the memory in use.</p>
+<p class="figure"><img src="images/about-license.png" alt="The License tab of About TOra"></p>
 <hr>
-</div>
-
-<h3 class="section">3.1 Elements of the main window</h3>
-
-<p><a name="index-Elements-of-the-main-window-4"></a>
-The main window in TOra has the following elements as shown below. It is assumed that you know how to handle a normal windows interface therefore no explanation about how to press buttons and select menus will be presented. If you are administrating Oracle you probably know how to handle a mouse.
-
-   <div class="block-image"><img src="images/workspace.png" alt="images/workspace.png"></div>
-
-<h4 class="subheading">Menubar</h4>
-
-<p>If you've ever used a windows program you will recognize most of the menus hopefully.
-
-<h5 class="subsubheading">File menu</h5>
-
-<div class="block-image"><img src="images/filemenu.png" alt="images/filemenu.png"></div>
-
-     <dl>
-<dt><strong>New connection</strong><dd>      This will pop up the new connection dialog (see <a href="newconnection.html#newconnection">Connecting to a database</a>) which is used to open new connections to the database. 
-<br><dt><strong>Close connection</strong><dd>      Will close the current connection to Oracle. If uncommitted data exists it will also ask if you want to commit or rollback the changes. Observe that any tools associated with this connection will also be closed when closing a connection. 
-<br><dt><strong>Commit connection</strong><dd>      Commit the changes currently made to the database. 
-<br><dt><strong>Rollback connection</strong><dd>      Rollback any changes made in the current connection. 
-<br><dt><strong>Current connection</strong><dd>      Set focus to change the current connection. 
-<br><dt><strong>Stop All Queries</strong><dd>      Stops all queries running in current session. 
-<br><dt><strong>Reread object cache</strong><dd>      Clear the object cache. 
-<!-- (@pxref{object_cache, Object cache}) -->
-and read it again from the database. 
-<br><dt><strong>Open File</strong><dd>      This command will open a dialog asking you for a filename to load into the editor that currently holds the focus. 
-<br><dt><strong>Recent Files</strong><dd>      This item will have subitems of recently opened files which you can load into the editor that currently holds the focus. 
-<br><dt><strong>Save File</strong><dd>      This command will open a dialog asking you for a filename to save the contents of the editor that currently holds the focus. If the editor already has a filename this will be used and no dialog displayed. 
-<br><dt><strong>Save As</strong><dd>      This command will open a dialog asking you for a filename to save the contents of the editor that currently holds the focus. 
-<br><dt><strong>Open Session</strong><dd>      Open previously saved session. 
-<br><dt><strong>Save Session</strong><dd>      Save parameters of current session. 
-<br><dt><strong>Restore Last Session</strong><dd>      Open last saved session. 
-<br><dt><strong>Close Session</strong><dd>      Close current session. 
-<br><dt><strong>Print</strong><dd>      Will print the contents of the list or editor that currently holds the focus. 
-<br><dt><strong>Quit</strong><dd>      Close all connections and exit TOra. 
-</dl>
-
-<h5 class="subsubheading">Edit menu</h5>
-
-<div class="block-image"><img src="images/editmenu.png" alt="images/editmenu.png"></div>
-
-     <dl>
-<dt><strong>Undo</strong><dd>      Undo the latest change in the editor that currently holds the focus. 
-<br><dt><strong>Redo</strong><dd>      Redo a previous undo of the latest change in the editor that currently holds the focus. 
-<br><dt><strong>Copy</strong><dd>      Copy the current selection in the editor that currently holds the focus. 
-<br><dt><strong>Cut</strong><dd>      Cut the current selection in the editor that currently holds the focus. 
-<br><dt><strong>Paste</strong><dd>      Paste the contents of the clipboard into the editor that currently holds the focus. 
-<br><dt><strong>Search &amp; Replace</strong><dd>      Display the search &amp; replace dialog (see <a href="searchreplace.html#searchreplace">Search &amp; Replace</a>). 
-<br><dt><strong>Search Next</strong><dd>      Make another search with the current search settings. 
-<br><dt><strong>Select All</strong><dd>      Select all rows in the current editor. 
-<br><dt><strong>Read All Items</strong><dd>      Read all items available for a list. Normally TOra doesn't read all available rows for a query, just enough to fill the screen. Scrolling down will read more. Selecting this will read all available rows from the query, this could take a very long time and consume a lot of memory if selected for a large query result. 
-<br><dt><strong>Preferences</strong><dd>      Displays the preferences dialog (see <a href="preferences.html#preferences">Options</a>) where all aspects of TOra are configured. 
-<br><dt><strong>Incremental Search</strong><dd>      . 
-<br><dt><strong>Auto Indent</strong><dd>      . 
-<br><dt><strong>Modify Case</strong><dd>      Change selected text to uppercase or lowercase. 
-<br><dt><strong>Bookmarks</strong><dd>      Manage bookmarks. 
-<br><dt><strong>Indent Block</strong><dd>      Indent selected block. 
-<br><dt><strong>De-indent Block</strong><dd>      Deindent selected block. 
-<br><dt><strong>Quote Selection</strong><dd>      Quote selection. This also handles quotes inside text being quoted. 
-<br><dt><strong>UnQuote Selection</strong><dd>      Unquote selection. 
-<br><dt><strong>Comment or Uncomment</strong><dd>      Comments/uncomments selected text. 
-<br><dt><strong>Goto Line</strong><dd>      Goes to specific line number. 
-<br><dt><strong>Complete</strong><dd>      Pop-up a list of possible completions. For tables and views this would give a list of columns after entering table/view name and a dot. If there is no dot a list of common statements is given. For example if you press ctrl+space after entering "sel" you will get options of "select" and "selection". 
-<br><dt><strong>Edit SQL</strong><dd>      This may not be available because it is actually a tool plugin. Can be used to customize SQL used by TOra to determine the state of a database(see <a href="sqledit.html#sqledit">SQL Editor</a>). 
-<br><dt><strong>Chart Manager</strong><dd>      .
-
-   </dl>
-
-<h5 class="subsubheading">Tools menu</h5>
-
-<div class="block-image"><img src="images/toolsmenu.png" alt="images/toolsmenu.png"></div>
-
-   <p>The entries of this menu start up new tools for the current connection (See connection management for more information about current connections). The contents of the menu may vary depending on which plugins are loaded.
-
-   <p><strong>Tool specific menu</strong>
-
-   <p>There may be a tool specific menu entered between the Tools and Windows menus (In the screenshot at the top of current page it is called Browser). These are described in connection to the tools that display them.
-
-<h5 class="subsubheading">Windows menu</h5>
-
-<div class="block-image"><img src="images/windowsmenu.png" alt="images/windowsmenu.png"></div>
-
-     <dl>
-<dt><strong>Close</strong><dd>      Close the current tool window. 
-<br><dt><strong>Close All</strong><dd>      Close all open windows. This will not close any database connections, only windows. 
-<br><dt><strong>Cascade</strong><dd>      Cascade the open windows over the workspace. 
-<br><dt><strong>Tile</strong><dd>      Tile the open windows over the workspace. 
-<br><dt><strong>Open windows</strong><dd>      Here windows will line up in a list in the same order as you open them.
-
-   </dl>
-
-<h5 class="subsubheading">Help menu</h5>
-
-<div class="block-image"><img src="images/helpmenu.png" alt="images/helpmenu.png"></div>
-
-     <dl>
-<dt><strong>Current Context</strong><dd>      This will display a help page on the context you are currently in. If no specific context is found the table of contents is shown. 
-<br><dt><strong>Content</strong><dd>      Open the help window displaying the contents of the TOra help. 
-<br><dt><strong>About TOra</strong><dd>      Display information about TOra copyrigh. 
-<br><dt><strong>License</strong><dd>      Display the license under which TOra is distributed. 
-<br><dt><strong>About Qt</strong><dd>      Display information about Qt. 
-</dl>
-
-<h4 class="subheading">Application toolbar</h4>
-
-<p>Using the toolbar you can perform the most common editing operations, handle your connections and open tool windows.
-
-   <div class="block-image"><img src="images/toolbar.png" alt="images/toolbar.png"></div>
-
-<h4 class="subheading">Editor buttons</h4>
-
-     <dl>
-<dt><strong>Load</strong><dd>      This command will open a dialog asking you for a filename to load into the editor that currently holds the focus. 
-<br><dt><strong>Save</strong><dd>      This command will open a dialog asking you for a filename to save the contents of the editor that currently holds the focus. If the editor already has a filename this will be used and no dialog displayed. 
-<br><dt><strong>Print</strong><dd>      Will print the contents of the list or editor that currently holds the focus
-<br><dt><strong>Undo</strong><dd>      Undo the latest change in the editor that currently holds the focus. 
-<br><dt><strong>Redo</strong><dd>      Redo a previous undo of the latest change in the editor that currently holds the focus. 
-<br><dt><strong>Copy</strong><dd>      Copy the current selection the in editor that currently holds the focus. 
-<br><dt><strong>Cut</strong><dd>      Cut the current selection the in editor that currently holds the focus. 
-<br><dt><strong>Paste</strong><dd>      Paste the contents of the clipboard into the editor that currently holds the focus. 
-</dl>
-
-<h4 class="subheading">Tools</h4>
-
-<p>The buttons in this section can vary depending on which plugins were loaded at startup, they are described in the tools section (see <a href="tools.html#tools">Available tools</a>) of the help. What is notable here is that when a button is pressed it is started for the currently selected connection available at the end of the application toolbar.
-
-<h4 class="subheading">Connection management</h4>
-
-<p>All the buttons in this section have one thing in common. Except for the new connection they all operate on the currently selected connection. The currently open connections are available in a drop down list at the right of the toolbar. The selected item in this list is the connection that new tools will be working on and also any commit, rollback or close connection command.
-
-   <p>The numbers behind the actual connection is the version of the Oracle server that this connection is made to.
-
-     <dl>
-<dt><strong>New connection</strong><dd>      This will pop up the new connection (see <a href="newconnection.html#newconnection">Connecting to a database</a>) dialog which is used to open new connections to oracle. 
-<br><dt><strong>Close connection</strong><dd>      Will close the current connection to Oracle. If uncommitted data exists it will also ask if you want to commit or rollback the changes. Observe that any tools associated with this connection will also be closed when closing a connection. 
-<br><dt><strong>Commit connection</strong><dd>      Commit the changes currently made to the database. 
-<br><dt><strong>Rollback connection</strong><dd>      Rollback any changes made in the current connection. 
-</dl>
-
-<h4 class="subheading">Other items in the workspace</h4>
-
-<p>There are a few other items on the workspace that are worth taking notice of.
-
-<h5 class="subsubheading">Statusbar</h5>
-
-<p>This will display any messages that TOra need to inform the user of. TOra generally takes the path of not bothering the user with pop ups when something goes wrong, but simply display it in the statusbar. Or at least that was my intention. Due to the fact that many people had problems understanding this the default behaviour of TOra is now to pop up a dialog displaying the error. However this dialog contains a checkbox to revert back to the old productive manner. So if something isn't working, make sure you check the statusbar if something went wrong.
-
-   <p>There is an up button available to the right of the toolbar which when pressed can display a history of the contents of the status bar. This is also useful since the statusbar usually clears after certain amount of time but the information is always available here. Both the time until a message disappears and the amount of backlog to keep is configurable from the option dialog (see <a href="preferences.html#preferences">Options</a>). If you select an item in the popup menu the contents of the entry will be opened in a memo editor (see <a href="memoeditor.html#memoeditor">memoeditor</a>) where you can read them more easily and also copy the text more easily.
-
-   <p>Next to the left is the coordinates of the editor that currently has the focus.
-
-   <p>Fursthest to the right is swirling logo which will move whenever TOra is doing something in the background to indicate that the database is still busy performing some kind of operation in the background. The speed of the animation will reflect the number of background tasks that are currently running.
-
-<h5 class="subsubheading">Tool windows</h5>
-
-<p>These are the tools that actually let you interact with Oracle. For more information check out the tools section (see <a href="tools.html#tools">Available tools</a>) of the help. One thing to note about tool windows is that if the caption ends with a &lt; digit &gt; this is the digit that you can use together with the control modifier to select this window.
-
-<h5 class="subsubheading">Workspace</h5>
-
-<p>The part of the main window that contain the tool windows.
-
-<h5 class="subsubheading">Editors</h5>
-
-<p>For more information about key bindings etc. see <a href="editors.html#editors">Using editors</a>.
-
-<h5 class="subsubheading">Result List</h5>
-
-<p>These mean every kind of list displayed in TOra. For information about how to interact with these, see <a href="lists.html#lists">Using lists</a>.
-
-<h5 class="subsubheading">Charts</h5>
-
-<p>Used to visualize data, usually some kind of database statistics. There are no charts in the example window above, see <a href="charts.html#charts">Using charts</a>.
-
-<h5 class="subsubheading">Object Cache</h5>
-
-<p>When TOra opens a new connection to a database the database connected to is queried for all its objects and the synonyms available. This data is then used in most places when lists of objects are displayed. The thing to understand is that this data is cached so that any objects modified during the connection will not be visible unless you clear the cache and reread it from the database. As long as the object cache is read you can see the <strong>background activity</strong> swirling in the right part of the status bar.
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="whatprivileges.html">What privileges TOra needs</a> &nbsp;|&nbsp; Next: <a href="workspace.html">Getting to know your workspace</a></p>
+</body></html>

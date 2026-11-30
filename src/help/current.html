@@ -1,49 +1,33 @@
-<html lang="en">
-<head>
-<title>current - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="up" href="tools.html#tools" title="tools">
-<link rel="prev" href="trace.html#trace" title="trace">
-<link rel="next" href="script.html#script" title="script">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Current Session - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="current"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="script.html#script">script</a>,
-Previous:&nbsp;<a rel="previous" accesskey="p" href="trace.html#trace">trace</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="tools.html#tools">tools</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="session.html">Sessions</a> &nbsp;|&nbsp; Next: <a href="tuning.html">Server Tuning</a></p>
+<h1>Current Session</h1>
+<p><b>Database &gt; Monitor &gt; Current Session</b> shows your own session. It works with Oracle only; <b>Update</b> reads everything again.</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Tab</th><th align="left">Shows</th></tr>
+<tr><td><b>Privileges</b></td><td>Your system privileges, object privileges and roles, with the roles&#x27; own privileges.</td></tr>
+<tr><td><b>Version</b></td><td>The database&#x27;s version (<code>V$VERSION</code>).</td></tr>
+<tr><td><b>Parameters</b></td><td>The database&#x27;s parameters; see below.</td></tr>
+<tr><td><b>Statistics</b></td><td>Your session&#x27;s statistics.</td></tr>
+<tr><td><b>Resource Limits</b></td><td>The database&#x27;s resource limits and how much of each is used.</td></tr>
+</table>
+<h2><a name="parameters"></a>Changing parameters</h2>
+<p>On the <b>Parameters</b> tab you can edit values and then:</p>
+<ul><li><b>Apply changes to session</b>: <code>ALTER SESSION SET</code> for your session only.</li><li><b>Apply changes to system</b>: <code>ALTER SYSTEM SET</code> for the whole database.</li><li><b>Drop current changes</b>: forget your edits.</li><li><b>Generate configuration file</b>: write the parameters as an <code>init.ora</code>.</li></ul>
+<p><b>Apply changes to system</b> shows the <code>ALTER SYSTEM</code> statements and asks before running them: they change the database for everyone, and need the <code>ALTER SYSTEM</code> privilege.</p>
+<p>The hidden parameters (those starting with <code>_</code>) are shown only to SYS.</p>
 <hr>
-</div>
-
-<h3 class="section">4.12 Current Session</h3>
-
-<p><a name="index-Current-Session-31"></a>
-This tool provides information about the current session.
-
-   <div class="block-image"><img src="images/current.png" alt="images/current.png"></div>
-
-   <p>The interface for this tool is very simple. There are four tabs in the window. The first one present the <strong>privileges</strong> currently granted to the your session. 
-Roles can be expanded to display what privileges are available through those groups. The second one present the <strong>version</strong> of the different components in the connection. 
-The <strong>parameters</strong> tab displays the parameters of the current session (for more information of parameter editors see <a href="tuning.html#tuning">tuning</a>). The fourth and last tab display the <strong>statistics</strong> of the session. The statistics is shown in two columns, the first one contain the actual value, the second show the change in the value since the last update. To update press the <strong>refresh</strong> button in the toolbar. You can also change the connection for the tool using the change connection button to the right on the toolbar.
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="session.html">Sessions</a> &nbsp;|&nbsp; Next: <a href="tuning.html">Server Tuning</a></p>
+</body></html>

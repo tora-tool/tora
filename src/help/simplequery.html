@@ -1,0 +1,27 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>AWR Report and ER Schema - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
+<body>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="toprofiler.html">PL/SQL Profiler</a> &nbsp;|&nbsp; Next: <a href="template.html">Templates</a></p>
+<h1>AWR Report and ER Schema</h1>
+<p>Two tools that each show one report about the database.</p>
+<h2><a name="awr"></a>AWR Report</h2>
+<p><b>Database &gt; Monitor &gt; AWR Report</b> produces Oracle&#x27;s Automatic Workload Repository report for a period: the database&#x27;s load, top statements and waits between two snapshots.</p>
+<p>AWR is part of Oracle&#x27;s <b>Diagnostics Pack</b>, which is licensed separately. TOra offers the tool only when <b>Licensed for Oracle Diagnostics Pack</b> is checked under <b>Preferences &gt; Global Settings</b> (it takes effect at the next start).</p>
+<ol><li>Choose the instance (<b>Inst</b>).</li><li>Choose the start date and first snapshot, and the end date and last snapshot.</li><li>Press <b>Generate report</b>. The report opens in a tab of its own; each report you generate adds a tab.</li></ol>
+<h2><a name="er"></a>ER Schema</h2>
+<p><b>Database &gt; Report &gt; ER Schema</b> draws the tables of the connection&#x27;s schema as a diagram, with an arrow for each foreign key. Press <b>Start reversing</b> to draw it. It needs Graphviz, set under <b>Preferences &gt; Global Settings</b>, <b>GraphViz Path</b>.</p>
+<p>The diagram covers the schema you logged in to; choosing another schema is not possible yet.</p>
+<hr>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="toprofiler.html">PL/SQL Profiler</a> &nbsp;|&nbsp; Next: <a href="template.html">Templates</a></p>
+</body></html>

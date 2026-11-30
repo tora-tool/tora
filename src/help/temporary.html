@@ -1,0 +1,21 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Temporary Objects - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
+<body>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="invalid.html">Invalid Objects</a> &nbsp;|&nbsp; Next: <a href="session.html">Sessions</a></p>
+<h1>Temporary Objects</h1>
+<p><b>Database &gt; Diagnose &gt; Temporary Objects</b> shows who is using temporary space, and for what: sorts, hash joins, temporary tables (<code>V$TEMPSEG_USAGE</code>). It works with Oracle only.</p>
+<p>Each row is a temporary segment: the session and user, the tablespace, the kind of segment, the statement and the size (in the unit set under Preferences, Global Settings, <b>Size Unit</b>). Choose one to see its statement in the <a href="sgastatement.html">SGA Statement</a> pane below. <b>Refresh list</b> reads the list again.</p>
+<hr>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="invalid.html">Invalid Objects</a> &nbsp;|&nbsp; Next: <a href="session.html">Sessions</a></p>
+</body></html>

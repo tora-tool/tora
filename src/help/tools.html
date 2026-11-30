@@ -1,64 +1,66 @@
-<html lang="en">
-<head>
-<title>tools - TOra</title>
-<meta http-equiv="Content-Type" content="text/html">
-<meta name="description" content="TOra">
-<meta name="generator" content="makeinfo 4.13">
-<link title="Top" rel="start" href="index.html#Top">
-<link rel="prev" href="workspace.html#workspace" title="workspace">
-<link rel="next" href="extendingtora.html#extendingtora" title="extendingtora">
-<link href="http://www.gnu.org/software/texinfo/" rel="generator-home" title="Texinfo Homepage">
-<!--
-This manual is for TOra, version 2.1.4+.-->
-<meta http-equiv="Content-Style-Type" content="text/css">
-<style type="text/css"><!--
-  pre.display { font-family:inherit }
-  pre.format  { font-family:inherit }
-  pre.smalldisplay { font-family:inherit; font-size:smaller }
-  pre.smallformat  { font-family:inherit; font-size:smaller }
-  pre.smallexample { font-size:smaller }
-  pre.smalllisp    { font-size:smaller }
-  span.sc    { font-variant:small-caps }
-  span.roman { font-family:serif; font-weight:normal; } 
-  span.sansserif { font-family:sans-serif; font-weight:normal; } 
---></style>
-</head>
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Available tools - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<div class="node">
-<a name="tools"></a>
-<p>
-Next:&nbsp;<a rel="next" accesskey="n" href="extendingtora.html#extendingtora">extendingtora</a>,
-Previous:&nbsp;<a rel="previous" accesskey="p" href="workspace.html#workspace">workspace</a>,
-Up:&nbsp;<a rel="up" accesskey="u" href="index.html#Top">Top</a>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="assistant.html">AI Assistant</a> &nbsp;|&nbsp; Next: <a href="worksheet.html">SQL Editor</a></p>
+<h1>Available tools</h1>
+<p>TOra&#x27;s tools are in the <b>Database</b> and <b>Utilities</b> menus, and each has a button on the <b>Tools</b> toolbar. A tool opens for the connection chosen in the connection selector; most work with Oracle only.</p>
+<p>Under <b>Preferences &gt; Tools</b> you choose which tools are offered at all, and which one opens when you connect (the SQL Editor at first).</p>
+<h2><a name="database"></a>Database</h2>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Tool</th><th align="left">For</th></tr>
+<tr><td><a href="browser.html">Schema Browser</a></td><td>Looking at a schema&#x27;s objects and editing table data.</td></tr>
+<tr><td><a href="worksheet.html">SQL Editor</a></td><td>Writing and running SQL.</td></tr>
+<tr><td><a href="plsqleditor.html">PL/SQL Editor</a></td><td>Stored code: packages, procedures, functions.</td></tr>
+</table>
+<h2><a name="administer"></a>Database &gt; Administer</h2>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Tool</th><th align="left">For</th></tr>
+<tr><td><a href="security.html">Security Manager</a></td><td>Users, roles, privileges and quotas.</td></tr>
+<tr><td><a href="storage.html">Storage Manager</a></td><td>Tablespaces and data files.</td></tr>
+<tr><td><a href="rollback.html">Rollback Segments</a></td><td>Rollback segments (not available in this alpha).</td></tr>
+<tr><td><a href="backup.html">Backup Manager</a></td><td>Log switches, archived logs and backups.</td></tr>
+</table>
+<h2><a name="compare"></a>Database &gt; Compare, Diagnose</h2>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Tool</th><th align="left">For</th></tr>
+<tr><td><a href="script.html">DB Extraction/Compare/Search</a></td><td>Writing a schema&#x27;s DDL; comparing schemas.</td></tr>
+<tr><td><a href="invalid.html">Invalid Objects</a></td><td>Finding and recompiling invalid objects.</td></tr>
+<tr><td><a href="temporary.html">Temporary Objects</a></td><td>Who uses temporary space, and for what.</td></tr>
+</table>
+<h2><a name="monitor"></a>Database &gt; Monitor</h2>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Tool</th><th align="left">For</th></tr>
+<tr><td><a href="session.html">Sessions</a></td><td>The database&#x27;s sessions, what they run and wait for.</td></tr>
+<tr><td><a href="current.html">Current Session</a></td><td>Your own session: privileges, version, parameters.</td></tr>
+<tr><td><a href="tuning.html">Server Tuning</a></td><td>The database&#x27;s load, waits and ratios, with charts.</td></tr>
+<tr><td><a href="trace.html">SGA Trace</a></td><td>The statements in the shared pool, and the costliest ones.</td></tr>
+<tr><td><a href="simplequery.html#awr">AWR Report</a></td><td>Oracle&#x27;s AWR reports (with the Diagnostics Pack setting).</td></tr>
+</table>
+<h2><a name="optimize"></a>Database &gt; Optimize, Report</h2>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Tool</th><th align="left">For</th></tr>
+<tr><td><a href="analyze.html">Statistics Manager</a></td><td>Gathering optimizer statistics.</td></tr>
+<tr><td><a href="toprofiler.html">PL/SQL Profiler</a></td><td>Where PL/SQL code spends its time.</td></tr>
+<tr><td><a href="simplequery.html#er">ER Schema</a></td><td>A diagram of a schema&#x27;s tables and their foreign keys.</td></tr>
+</table>
+<h2><a name="utilities"></a>Utilities</h2>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Tool</th><th align="left">For</th></tr>
+<tr><td><a href="template.html">Project Manager</a></td><td>The Template panels: hints, functions, your own texts.</td></tr>
+<tr><td><a href="sqledit.html">SQL Dictionary Editor</a></td><td>The queries TOra uses to read the database.</td></tr>
+<tr><td><a href="unittest.html">PL/SQL Unit Tester</a></td><td>Writing a block to try a procedure or function.</td></tr>
+</table>
 <hr>
-</div>
-
-<h2 class="chapter">4 Available tools</h2>
-
-<p><a name="index-Available-tools-19"></a>
-These are the available tools in a standard TOra installation. Individual installations may vary.
-
-<ul class="menu">
-<li><a accesskey="1" href="worksheet.html#worksheet">SQL Worksheet</a>
-<li><a accesskey="2" href="browser.html#browser">Schema Browser</a>
-<li><a accesskey="3" href="plsqleditor.html#plsqleditor">PL/SQL Editor</a>
-<li><a accesskey="4" href="debugger.html#debugger">PL/SQL Debugger</a>
-<li><a accesskey="5" href="unittest.html#unittest">PL/SQL Unit Tester</a>
-<li><a accesskey="6" href="tuning.html#tuning">Server Tuning</a>
-<li><a accesskey="7" href="security.html#security">Security Manager</a>
-<li><a accesskey="8" href="storage.html#storage">Storage Manager</a>
-<li><a accesskey="9" href="session.html#session">Sessions</a>
-<li><a href="rollback.html#rollback">Rollback Segments</a>
-<li><a href="trace.html#trace">SGA Trace</a>
-<li><a href="current.html#current">Current Session</a>
-<li><a href="script.html#script">DB Extraction/Compare/Search</a>
-<li><a href="analyze.html#analyze">Statistics Manager</a>
-<li><a href="alert.html#alert">Alert Tool</a>
-<li><a href="invalid.html#invalid">Invalid Objects</a>
-<li><a href="output.html#output">SQL Output Viewer</a>
-<li><a href="template.html#template">Template Help</a>
-<li><a href="sqledit.html#sqledit">SQL Editor</a>
-</ul>
-
-   </body></html>
-
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="assistant.html">AI Assistant</a> &nbsp;|&nbsp; Next: <a href="worksheet.html">SQL Editor</a></p>
+</body></html>
