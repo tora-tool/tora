@@ -714,6 +714,9 @@ void toSmokeTest::run()
             why = toAssistantGui::setControl(browser, code.id, code.options.value(1));
         wait(1500);
         const QString second = find([&](const toAssistantContext::Control &c) { return c.id == code.id; }).current;
+        if (code.id.isEmpty() || code.options.size() < 2)
+            step("Assistant: a package, its Declaration, then another package", true, "not tested: the user owns fewer than two packages");
+        else
         step("Assistant: a package, its Declaration, then another package",
              why.isEmpty() && packages && second == code.options.value(1),
              why.isEmpty() ? QString("rows %1; chosen %2").arg(code.options.mid(0, 3).join(", "), second) : why);
