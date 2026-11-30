@@ -575,11 +575,10 @@ void toSmokeTest::run()
         for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, toWorkSpaceSingle::Instance().currentTool()))
             if (found.described.text == "Rollback Connection")
                 rollback = found.action;
+        // lit with the other worksheet in front: it was greyed there
+        const bool lit = rollback && rollback->isEnabled();
         if (rollback)
-        {
-            rollback->setEnabled(true);
             rollback->trigger();
-        }
         wait(1000);
         const bool rolledBack = !sheet->hasTransaction();
         if (!rolledBack)
@@ -587,8 +586,9 @@ void toSmokeTest::run()
         if (other)
             toWorkSpaceSingle::Instance().closeToolWidget(other);
         step("Rollback of the main window with another worksheet in front: no crash, the work rolled back",
-             other && rollback && rolledBack,
-             !other ? QString("no second SQL Editor") : !rollback ? QString("no Rollback in the toolbar") : rolledBack ? QString() : QString("the work stayed"));
+             other && rollback && lit && rolledBack,
+             !other ? QString("no second SQL Editor") : !rollback ? QString("no Rollback in the toolbar")
+             : !lit ? QString("Rollback was greyed with the other worksheet in front") : rolledBack ? QString() : QString("the work stayed"));
         wait(500);
     }
 

@@ -829,20 +829,14 @@ void toMain::endTransactions(bool commit)
 {
     QList<toToolWidget*> holding;
     toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
-    for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+    // the tools that said they hold work (setNeedCommit), as the buttons show
+    for (const QPointer<toToolWidget> &tool : std::as_const(m_pending))
     {
-        if (!qobject_cast<toWorksheet*>(tool) && !qobject_cast<toBrowser*>(tool))
+        if (!tool || (!qobject_cast<toWorksheet*>(tool) && !qobject_cast<toBrowser*>(tool)))
             continue;
         if (front && &tool->connection() != &front->connection())
             continue;
-        try
-        {
-            if (tool->hasTransaction())
-                holding << tool;
-        }
-        catch (...)
-        {
-        }
+        holding << tool;
     }
     const QString verb = commit ? tr("commit") : tr("roll back");
     if (holding.isEmpty())
@@ -881,7 +875,19 @@ void toMain::endTransactions(bool commit)
 
 void toMain::setNeedCommit(toToolWidget *tool, bool needCommit)
 {
-    if (tool == NULL)
+    // each tool says whether it holds uncommitted work; the buttons are for
+    // the connection: lit while any of its tools holds some, whichever is in
+    // front (Commit and Rollback go to that tool, see endTransactions)
+    m_pending.removeAll(QPointer<toToolWidget>());
+    if (tool)
+    {
+        m_pending.removeAll(QPointer<toToolWidget>(tool));
+        if (needCommit)
+            m_pending << tool;
+    }
+    toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
+    toToolWidget *about = front ? front : tool;
+    if (about == NULL)
     {
         fileMenu.commitAct->setDisabled(true);
         fileMenu.rollbackAct->setDisabled(true);
@@ -891,20 +897,28 @@ void toMain::setNeedCommit(toToolWidget *tool, bool needCommit)
         return;
     }
 
-    toConnection const& conn = tool->connection();
-    int pos = ConnectionSelection->currentIndex();
+    toConnection const& conn = about->connection();
+    QStringList holding;
+    for (const QPointer<toToolWidget> &each : std::as_const(m_pending))
+        if (each && &each->connection() == &conn)
+            holding << each->windowTitle();
+    const bool pending = !holding.isEmpty();
 
-#pragma message WARN("Set need commit on connection here")
+    int pos = ConnectionSelection->currentIndex();
     QString dsc = conn.description();
-    if (needCommit)
+    if (pending)
         dsc += QString::fromLatin1(" *");
     ConnectionSelection->setCurrentIndex(pos);
     ConnectionSelection->setItemText(pos, dsc);
 
-    fileMenu.commitAct->setEnabled(needCommit);
-    fileMenu.rollbackAct->setEnabled(needCommit);
-    PendingLabel->setVisible(needCommit);
-    Utils::toHighlightAction(fileMenu.commitAct, needCommit);
+    fileMenu.commitAct->setEnabled(pending);
+    fileMenu.rollbackAct->setEnabled(pending);
+    const QString where = pending ? tr("Uncommitted work in: %1").arg(holding.join(", ")) : QString();
+    fileMenu.commitAct->setToolTip(pending ? tr("Commit transaction") + "\n" + where : tr("Commit transaction"));
+    fileMenu.rollbackAct->setToolTip(pending ? tr("Rollback transaction") + "\n" + where : tr("Rollback transaction"));
+    PendingLabel->setVisible(pending);
+    PendingLabel->setToolTip(where);
+    Utils::toHighlightAction(fileMenu.commitAct, pending);
 }
 
 bool toMain::delCurrentConnection(void)

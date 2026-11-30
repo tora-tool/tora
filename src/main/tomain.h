@@ -321,6 +321,8 @@ class toMain : public toMainWindow
         QLabel *ColumnLabel, *RowLabel, *MemoryLabel;
         // Shown while the session of the current tool has a transaction open
         QLabel *PendingLabel;
+        // the tools that said they hold uncommitted work
+        QList<QPointer<toToolWidget>> m_pending;
         // shown while the local index of a connection is read
         QProgressBar *IndexProgress;
 

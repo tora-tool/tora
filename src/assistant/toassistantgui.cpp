@@ -551,9 +551,11 @@ QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QStri
         for (int i = 0; i < box->count(); ++i)
             if (plain(box->itemText(i)).compare(wanted, Qt::CaseInsensitive) == 0)
             {
-                // as a choice of the user: the tools listen to "activated"
+                // as a choice of the user: a click says both, and tools listen
+                // to one or the other (the Unit Tester to textActivated)
                 box->setCurrentIndex(i);
                 emit box->activated(i);
+                emit box->textActivated(box->itemText(i));
                 return QString();
             }
         return QString("\"%1\" has no entry \"%2\"; it has: %3").arg(id, wanted, control.options.join(", "));
