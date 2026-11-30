@@ -1345,6 +1345,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
                     lockConnectionAct->setDisabled(true);
                 }
                 this->m_lastQuery = statement;
+                m_lastQueryAt = QDateTime::currentDateTime();
 
                 // unhide the results pane if there's something to show
                 if (m_lastQuery.statementType == toSyntaxAnalyzer::SELECT)

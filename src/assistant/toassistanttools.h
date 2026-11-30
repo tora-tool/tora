@@ -313,6 +313,12 @@ class toAssistantContext
             QString message;
             /** What it wrote with DBMS_OUTPUT, or why that could not be read */
             QString output, outputError;
+            /** A query: its columns and its first rows */
+            QStringList columns;
+            QList<QStringList> rows;
+            bool rowsCut = false;
+            /** The rows a statement that is no query changed; -1 if not known */
+            qint64 processed = -1;
         };
         struct Script
         {
@@ -389,6 +395,12 @@ class toAssistantContext
 
         /** The schema that names without one are looked up in */
         virtual QString currentSchema() const = 0;
+        /** The text of the last statement run in the worksheet's session, by
+         *  the user, run_script or execute_statement, as it was sent */
+        virtual QString lastStatement() const
+        {
+            return QString();
+        }
 
         /** The statement at the cursor of the active editor, or its selection */
         virtual QString editorStatement() const = 0;

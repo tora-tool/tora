@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <QtCore/QDateTime>
 #include <QtCore/QHash>
 #include "assistant/toassistantmcp.h"
 
@@ -72,6 +73,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         void run(const toAssistantStatement &statement, const QString &statementText, const QStringList &binds,
                  int maxRows, std::function<void(const Rows &)> done) override;
         QString currentSchema() const override;
+        QString lastStatement() const override;
         QString editorStatement() const override;
         QString editorText() const override;
         QString editorSelection() const override;
@@ -145,6 +147,9 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QStringList m_agreed;
         // the last compile: what it replaced, to put back
         Unit m_lastUnit;
+        // the last statement of a script run in the worksheet's session
+        QString m_lastScriptStatement;
+        QDateTime m_lastScriptAt;
         QString m_lastPrevious;
         // set while a script runs: true once a statement of it has failed
         std::shared_ptr<bool> m_stopScriptAt;

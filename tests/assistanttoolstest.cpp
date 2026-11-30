@@ -54,6 +54,7 @@ class Fake : public toAssistantContext
         }
         QString currentSchema() const override { return "SCOTT"; }
         QString editorStatement() const override { return editor; }
+        QString lastStatement() const override { return last; }
         bool proposeSql(const QString &sql, const QString &note) override
         {
             proposed = note + "|" + sql;
@@ -217,7 +218,7 @@ class Fake : public toAssistantContext
         QMap<QString, Rows> answers;
         QStringList ran, texts;
         QList<QStringList> bound;
-        QString editor, proposed;
+        QString editor, proposed, last;
         bool sampleRows = false, transaction = false, haveEditor = true;
         QString whole, selected;
         const toMetadataIndex *theIndex = nullptr;
@@ -366,14 +367,24 @@ int main(int argc, char **argv)
     }
     {
         Fake fake;
-        fake.answer("cursor_plan_last", { { "User has no SELECT privilege on V$SESSION" } });
+        check(call("actual_plan", {}, fake).value("error").toString().contains("no statement has run"),
+              "actual_plan without a statement run and without a sql_id says so");
+        fake.last = "select * from dual";
+        fake.answer("cursor_plan", { { "User has no SELECT privilege on V$SESSION" } });
         check(call("actual_plan", {}, fake).value("error").toString().startsWith("not permitted to read"),
               "actual_plan reads DISPLAY_CURSOR's own message as not permitted");
+        // the SQL ID Oracle gives this text, as V$SQL shows it
+        check(fake.bound.last() == QStringList({ "a5ks9fhw2v9s1", "a5ks9fhw2v9s1" }),
+              "actual_plan without a sql_id hashes the worksheet's last statement as Oracle does");
         Fake withId;
         withId.answer("cursor_plan", { { "SQL_ID abc" }, { "Plan hash value: 1" } });
         const QJsonObject plan = call("actual_plan", { { "sql_id", "abc" } }, withId);
-        check(withId.bound.value(0) == QStringList({ "abc" }) && plan.value("plan").toString() == "SQL_ID abc\nPlan hash value: 1",
+        check(withId.bound.value(0) == QStringList({ "abc", "abc" }) && plan.value("plan").toString() == "SQL_ID abc\nPlan hash value: 1"
+              && plan.value("sql_id").toString() == "abc",
               "actual_plan binds the SQL ID and joins the lines");
+        withId.answer("cursor_plan_child", { { "SQL_ID abc, child number 2" } });
+        call("actual_plan", { { "sql_id", "abc" }, { "child_number", 2 } }, withId);
+        check(withId.ran.last() == "cursor_plan_child" && withId.bound.last() == QStringList({ "abc", "2" }), "actual_plan of a child cursor chosen");
     }
     // explain_plan: the editor's statement, never the model's; its rows are rolled back
     {
@@ -744,6 +755,13 @@ int main(int argc, char **argv)
               && !actionExecutes(action("tool.sql_editor.describe", "Tool in front (SQL Editor)", "Describe under cursor"))
               && !actionExecutes(action("tools.schema_browser", "Tools", "Schema Browser")) && !actionExecutes(action("edit.search_replace", "Edit", "Search Replace")),
               "which actions execute the editor's text");
+        {
+            toAssistantContext::GuiAction load = action("browserLoadCode", "Tool in front (Schema Browser)", "Load in PL/SQL Editor");
+            load.tooltip = "Open the code chosen in the PL/SQL Editor, to change and compile it there (also by a double click)";
+            check(!actionExecutes(load) && toAssistantTools::actionRefused(load).isEmpty()
+                  && !toAssistantTools::actionRefused(action("browserCompileCode", "Tool in front (Schema Browser)", "Compile")).isEmpty(),
+                  "what a tooltip says the user may do next does not count; the browser's Compile points to compile_object");
+        }
         check(!actionExecutes(action("tool.sql_editor.clear_execution_log", "Tool in front (SQL Editor)", "Clear execution log"))
               && !actionExecutes(action("tool.sql_editor.gather", "Tool in front (SQL Editor)", "Gather session statistic of execution"))
               && !actionExecutes(action("tool.browser.refresh", "Tool in front (Schema Browser)", "Refresh"))

@@ -1089,9 +1089,10 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     m_objectsMap[viewSplitter] = viewView;
     m_browsersMap[viewSplitter] = viewBrowserWidget;
 
+    // with the page of views: what belongs to a kind of object is the page's
     dropViewAct = new QAction(toIcons::icon("trash"),
                               tr("Drop view"),
-                              this);
+                              viewSplitter);
 #ifdef TORA_EXPERIMENTAL
     //connect(dropViewAct, SIGNAL(triggered()), this, SLOT(dropView(void)));
 #endif
@@ -1194,12 +1195,13 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     codeLayout->setContentsMargins(0, 0, 0, 0);
     QToolBar *codeToolbar = Utils::toAllocBar(codeWidget, tr("Code"));
     codeLayout->addWidget(codeToolbar);
-    compileCodeAct = new QAction(toIcons::icon("compile"), tr("Compile"), this);
+    // with the page of code, so that they are of that page alone (as the assistant lists them too)
+    compileCodeAct = new QAction(toIcons::icon("compile"), tr("Compile"), codeWidget);
     compileCodeAct->setObjectName("browserCompileCode");
     compileCodeAct->setToolTip(tr("Compile the package, procedure, function or type chosen (a package's spec or body alone when one of them is chosen)"));
     connect(compileCodeAct, &QAction::triggered, this, &toBrowser::compileCode);
     codeToolbar->addAction(compileCodeAct);
-    loadCodeAct = new QAction(toIcons::icon("tosqledit"), tr("Load in PL/SQL Editor"), this);
+    loadCodeAct = new QAction(toIcons::icon("tosqledit"), tr("Load in PL/SQL Editor"), codeWidget);
     loadCodeAct->setObjectName("browserLoadCode");
     loadCodeAct->setToolTip(tr("Open the code chosen in the PL/SQL Editor, to change and compile it there (also by a double click)"));
     connect(loadCodeAct, &QAction::triggered, this, &toBrowser::loadCode);

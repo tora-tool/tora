@@ -250,6 +250,17 @@ toPLSQLEditor *toAssistantSession::plsqlEditor() const
     return tool->currentEditor()->editor();
 }
 
+QString toAssistantSession::lastStatement() const
+{
+    // the later of what the worksheet ran into its grid and what a script ran there
+    QDateTime sheetAt;
+    const toWorksheet *sheet = worksheet();
+    const QString sheetLast = sheet ? sheet->lastStatement(&sheetAt) : QString();
+    if (sheetLast.isEmpty() || (!m_lastScriptStatement.isEmpty() && m_lastScriptAt > sheetAt))
+        return m_lastScriptStatement;
+    return sheetLast;
+}
+
 QString toAssistantSession::editorStatement() const
 {
     toWorksheet *sheet = worksheet();
@@ -823,6 +834,10 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
 
 // ---- scripts
 
+// the rows of a query in a script that are given back: enough to see the
+// outcome of a test, not a way around run_query's limits
+static const int ScriptRows = 50;
+
 void toAssistantSession::runScript(const QStringList &statements, const QString &reason, std::function<void(const Script &)> done)
 {
     Script outcome;
@@ -923,12 +938,21 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
         Job each;
         each.loan = loan;
         each.sql = statement;
-        each.done = [result, failed, statement](const Rows &rows)
+        each.maxRows = ScriptRows;
+        each.done = [this, result, failed, statement](const Rows &rows)
         {
+            m_lastScriptStatement = statement;
+            m_lastScriptAt = QDateTime::currentDateTime();
             ScriptStatement ran;
             ran.sql = statement;
             ran.ok = rows.ok;
-            ran.message = !rows.ok ? rows.error : rows.processed > 0 ? QString("%1 row(s) processed").arg(rows.processed) : QString("done");
+            ran.columns = rows.columns;
+            ran.rows = rows.rows;
+            ran.rowsCut = rows.truncated;
+            ran.processed = rows.columns.isEmpty() ? rows.processed : -1;
+            ran.message = !rows.ok ? rows.error
+                          : !rows.columns.isEmpty() ? QString("%1 row(s)%2").arg(rows.rows.size()).arg(rows.truncated ? " shown, more not" : "")
+                          : rows.processed > 0 ? QString("%1 row(s) processed").arg(rows.processed) : QString("done");
             result->statements << ran;
             if (!rows.ok)
                 *failed = true;

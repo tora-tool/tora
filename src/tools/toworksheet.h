@@ -42,6 +42,7 @@
 #include "widgets/totoolwidget.h"
 #include "ui_toworksheetsetupui.h"
 
+#include <QtCore/QDateTime>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QTimer>
 #include <QtCore/QString>
@@ -140,6 +141,13 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         QSharedPointer<toConnectionSubLoan> assistantLoan();
         /** Something was run in that session: show whether it left changes to commit */
         void assistantRan();
+        /** The last statement executed into the grid, and when; empty if none */
+        QString lastStatement(QDateTime *when = nullptr) const
+        {
+            if (when)
+                *when = m_lastQueryAt;
+            return m_lastQuery.sql;
+        }
 
         bool canHandle(const toConnection &) override;
 
@@ -271,6 +279,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         toResultPlanExplain *Plan;
         QWidget           *CurrentTab;
         toSyntaxAnalyzer::statement m_lastQuery; // query is saved in order to reexecute it periodically ("refresh")
+        QDateTime m_lastQueryAt;
         toResultItem      *Resources;
         toResultStats     *Statistics;
 #ifdef TORA_EXPERIMENTAL

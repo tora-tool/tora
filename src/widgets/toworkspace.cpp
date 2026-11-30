@@ -99,7 +99,9 @@ void toWorkSpace::addToolWidget(toToolWidget *toolWidget)
     // associate the tab with some useful QVariant data
     QVariant data = QVariant::fromValue(static_cast<QWidget*>(toolWidget));
     m_tabBar->setTabData(i.TabBarIndex, data);
-    if (m_lastWidget == NULL) // 0th tab was added (slotCurrentIndexChanged did nothing)
+    // the tab bar made the first tab current as it was inserted, before it
+    // had its widget (slotCurrentIndexChanged did nothing then)
+    if (m_tabBar->currentIndex() == i.TabBarIndex)
     {
         m_lastWidget = toolWidget;
         m_stackedWidget->setCurrentWidget(m_lastWidget);
@@ -281,6 +283,9 @@ bool toWorkSpace::closeToolWidget(toToolWidget* tool)
     m_tabBar->setCurrentIndex(idx); // show tab before showing Save dialog
     if (tool->close())
     {
+        // before the tab goes: removing it makes the next tab current, and
+        // that one is the last widget then (as in slotTabCloseRequested)
+        m_lastWidget = NULL;
         m_stackedWidget->removeWidget(tool);
         m_tabBar->removeTab(idx);
 
@@ -291,7 +296,6 @@ bool toWorkSpace::closeToolWidget(toToolWidget* tool)
 #if defined(TORA_EXPERIMENTAL)
         m_label->setText(QString("*%1").arg(idx));
 #endif
-        m_lastWidget = NULL;
 
         toGlobalEventSingle::Instance().toolWidgetRemoved(tool);
 

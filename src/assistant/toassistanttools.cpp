@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "assistant/toassistanttools.h"
+#include "core/tosqlid.h"
 
 #include "core/tometadataindex.h"
 #include "core/toscriptsplit.h"
@@ -29,6 +30,17 @@ namespace
     " when data_type = 'NUMBER' and data_precision is not null" \
     "   then '(' || data_precision || case when data_scale > 0 then ',' || data_scale end || ')'" \
     " end"
+
+// One row for each statement: its child cursors (one for each plan or
+// environment it was parsed in) summed up
+#define TOP_SQL(order) \
+    "select sql_id, executions, round(elapsed_time / 1000000, 2), round(cpu_time / 1000000, 2), buffer_gets, disk_reads,\n" \
+    "       rows_processed, parsing_schema_name, children, text\n" \
+    "  from (select sql_id, sum(executions) executions, sum(elapsed_time) elapsed_time, sum(cpu_time) cpu_time,\n" \
+    "               sum(buffer_gets) buffer_gets, sum(disk_reads) disk_reads, sum(rows_processed) rows_processed,\n" \
+    "               max(parsing_schema_name) parsing_schema_name, count(*) children, max(substr(sql_text, 1, 300)) text\n" \
+    "          from v$sql group by sql_id order by sum(" order ") desc)\n" \
+    " where rownum <= :1"
 
 const toAssistantStatement Statements[] =
 {
@@ -180,35 +192,32 @@ const toAssistantStatement Statements[] =
     { "plan_rollback_to_savepoint", "rollback to savepoint tora_assistant_plan", "", true },
     { "plan_rollback", "rollback", "", true },
     {
+        // of the child cursor last used: each child has a plan of its own
         "cursor_plan",
-        "select plan_table_output from table(dbms_xplan.display_cursor(:1, null, 'ALLSTATS LAST'))",
+        "select plan_table_output from table(dbms_xplan.display_cursor(:1,\n"
+        "         (select max(child_number) keep (dense_rank last order by last_active_time) from v$sql where sql_id = :2),\n"
+        "         'ALLSTATS LAST'))",
         "line", false
     },
     {
-        "cursor_plan_last",
-        "select plan_table_output from table(dbms_xplan.display_cursor(null, null, 'ALLSTATS LAST'))",
+        "cursor_plan_child",
+        "select plan_table_output from table(dbms_xplan.display_cursor(:1, :2, 'ALLSTATS LAST'))",
         "line", false
     },
     {
         "top_sql_elapsed",
-        "select sql_id, executions, round(elapsed_time / 1000000, 2), round(cpu_time / 1000000, 2), buffer_gets, disk_reads,\n"
-        "       rows_processed, parsing_schema_name, substr(sql_text, 1, 300)\n"
-        "  from (select * from v$sql order by elapsed_time desc) where rownum <= :1",
-        "sql_id executions elapsed_seconds cpu_seconds buffer_gets disk_reads rows schema text", false
+        TOP_SQL("elapsed_time"),
+        "sql_id executions elapsed_seconds cpu_seconds buffer_gets disk_reads rows schema child_cursors text", false
     },
     {
         "top_sql_executions",
-        "select sql_id, executions, round(elapsed_time / 1000000, 2), round(cpu_time / 1000000, 2), buffer_gets, disk_reads,\n"
-        "       rows_processed, parsing_schema_name, substr(sql_text, 1, 300)\n"
-        "  from (select * from v$sql order by executions desc) where rownum <= :1",
-        "sql_id executions elapsed_seconds cpu_seconds buffer_gets disk_reads rows schema text", false
+        TOP_SQL("executions"),
+        "sql_id executions elapsed_seconds cpu_seconds buffer_gets disk_reads rows schema child_cursors text", false
     },
     {
         "top_sql_buffer_gets",
-        "select sql_id, executions, round(elapsed_time / 1000000, 2), round(cpu_time / 1000000, 2), buffer_gets, disk_reads,\n"
-        "       rows_processed, parsing_schema_name, substr(sql_text, 1, 300)\n"
-        "  from (select * from v$sql order by buffer_gets desc) where rownum <= :1",
-        "sql_id executions elapsed_seconds cpu_seconds buffer_gets disk_reads rows schema text", false
+        TOP_SQL("buffer_gets"),
+        "sql_id executions elapsed_seconds cpu_seconds buffer_gets disk_reads rows schema child_cursors text", false
     },
     {
         "sessions",
@@ -1370,15 +1379,36 @@ QList<toAssistantTool> makeTools()
 
     add("actual_plan",
         "The plan a statement really ran with, from DBMS_XPLAN.DISPLAY_CURSOR, with the rows each step returned where the "
-        "database has them. Give a SQL ID (see top_sql), or none for the last statement run in the worksheet's session.",
-        inputSchema({ { "sql_id", "string", "The SQL ID of the statement. The session's last statement if left out." } }),
-        true, { "cursor_plan", "cursor_plan_last" },
+        "database has them. Give a SQL ID (see top_sql), or none for the last statement run in the worksheet - by the user, run_script "
+        "or execute_statement. The plan of the child cursor used last, unless child_number says which.",
+        inputSchema({ { "sql_id", "string", "The SQL ID of the statement. The worksheet's last statement if left out." },
+                      { "child_number", "integer", "The child cursor, as top_sql counts them (child_cursors). The one used last if left out." } }),
+        true, { "cursor_plan", "cursor_plan_child" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
-        const QString sqlId = text(input, "sql_id");
-        const toAssistantStatement *statement = toAssistantTools::statement(sqlId.isEmpty() ? "cursor_plan_last" : "cursor_plan");
-        context.run(*statement, QString::fromLatin1(statement->sql), sqlId.isEmpty() ? QStringList() : QStringList { sqlId }, 500,
-                    [done](const Rows &plan)
+        QString sqlId = text(input, "sql_id");
+        QJsonObject about;
+        if (sqlId.isEmpty())
+        {
+            // its SQL ID is a hash of its text: V$SESSION's PREV_SQL_ID is
+            // TOra's own last query of the session, not the user's
+            const QString last = context.lastStatement();
+            if (last.isEmpty())
+            {
+                done(error("no statement has run in the worksheet yet; give the sql_id (top_sql lists them)"));
+                return;
+            }
+            sqlId = toSqlId(last);
+            about.insert("statement", last.simplified().left(120));
+        }
+        about.insert("sql_id", sqlId);
+        const bool child = input.contains("child_number");
+        if (child)
+            about.insert("child_number", input.value("child_number").toInt());
+        const toAssistantStatement *statement = toAssistantTools::statement(child ? "cursor_plan_child" : "cursor_plan");
+        context.run(*statement, QString::fromLatin1(statement->sql),
+                    { sqlId, child ? QString::number(input.value("child_number").toInt()) : sqlId }, 500,
+                    [done, about](const Rows &plan)
         {
             QStringList lines;
             for (const QStringList &row : plan.rows)
@@ -1388,7 +1418,13 @@ QList<toAssistantTool> makeTools()
             if (!plan.ok || shown.contains("no SELECT privilege", Qt::CaseInsensitive))
                 done(error(explained(plan.ok ? shown : plan.error, "V$SQL_PLAN, V$SESSION and V$SQL_PLAN_STATISTICS_ALL")));
             else
-                done(QJsonObject { { "plan", shown } });
+            {
+                QJsonObject result = about;
+                result.insert("plan", shown);
+                if (shown.contains("could not be found", Qt::CaseInsensitive))
+                    result.insert("note", "The database no longer holds this cursor (or never did): run the statement again, or take the sql_id from top_sql.");
+                done(result);
+            }
         });
     });
 
@@ -1749,11 +1785,24 @@ QList<toAssistantTool> makeTools()
                 return;
             }
             QJsonArray statements;
-            bool allOk = true;
+            bool allOk = true, mayHaveChanged = false;
             for (const toAssistantContext::ScriptStatement &statement : ran.statements)
             {
                 QJsonObject entry { { "statement", statement.sql.simplified().left(120) }, { "ok", statement.ok },
                                     { "database_said", statement.message } };
+                if (!statement.columns.isEmpty())
+                {
+                    QJsonArray rows;
+                    for (const QStringList &row : statement.rows)
+                        rows << QJsonArray::fromStringList(row);
+                    entry.insert("columns", QJsonArray::fromStringList(statement.columns));
+                    entry.insert("rows", rows);
+                    if (statement.rowsCut)
+                        entry.insert("rows_cut", true);
+                }
+                // a query changes nothing, nor DML that touched no row; a block may do anything
+                else if (statement.ok && !(toAssistantTools::classify(statement.sql) == toAssistantTools::Change && statement.processed == 0))
+                    mayHaveChanged = true;
                 if (!statement.outputError.isEmpty())
                     entry.insert("dbms_output_error", statement.outputError);
                 else if (!statement.output.isEmpty())
@@ -1761,8 +1810,10 @@ QList<toAssistantTool> makeTools()
                 statements << entry;
                 allOk = allOk && statement.ok;
             }
-            done(QJsonObject { { "ran", true }, { "all_ok", allOk }, { "statements", statements },
-                               { "note", "Nothing was committed. Tell the user that what the script changed is theirs to commit or roll back." } });
+            QJsonObject result { { "ran", true }, { "all_ok", allOk }, { "statements", statements } };
+            if (mayHaveChanged)
+                result.insert("note", "Nothing was committed. Tell the user that what the script changed is theirs to commit or roll back.");
+            done(result);
         });
     });
 
@@ -2029,6 +2080,8 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
         { "\\b(save|apply)[_ ]changes\\b",
           "saving changes writes them to the database at once and commits them - rows of a table, or grants, users and storage in the "
           "administration tools. That is the user's to do; write the statement and use execute_statement, where they decide" },
+        { "browsercompilecode",
+          "compiling from the Schema Browser is not done for you; use compile_object, which keeps the previous source and reports the errors" },
         { "\\bkill\\b|\\bshutdown\\b|\\bshut down\\b|\\bstartup\\b|restart (the )?database", "ending sessions and stopping or starting the database is the user's to do" },
     };
     for (const Rule &rule : rules)
@@ -2049,8 +2102,11 @@ bool toAssistantTools::actionExecutes(const toAssistantContext::GuiAction &actio
     // by what it says and is called, as actionRefused goes. "Explain plan"
     // alone runs nothing; a plan that executes the statement says so.
     // The same answer wherever the action is listed: by what it says, not by
-    // the path it is found under.
-    const QString what = (action.text + " | " + action.tooltip + " | " + action.id).toLower();
+    // the path it is found under. Of the tooltip only what it says first:
+    // what follows tells what the user may do next ("Open the code in the
+    // PL/SQL Editor, to change and compile it there" runs nothing).
+    const QString said = action.tooltip.section(QRegularExpression("[,;(]"), 0, 0);
+    const QString what = (action.text + " | " + said + " | " + action.id).toLower();
     // what speaks of executing without doing it: the log of what was
     // executed, the switch that gathers statistics while executing
     static const QRegularExpression about("\\blog\\b|\\bstatistics?\\b|\\bhistory\\b");

@@ -74,6 +74,7 @@ set(TORA_HEADERS
   core/tooracletns.h
   core/totunnel.h
   core/toxlsxwriter.h
+  core/tosqlid.h
   core/tonamefilter.h
   core/tometadataindexer.h
   core/tometadataindexrows.h

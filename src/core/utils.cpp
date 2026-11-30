@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/utils.h"
+#include "core/tosqlid.h"
 #include "core/todatabaseconfig.h"
 #include <QtGui/QAction>
 #include <QtWidgets/QToolButton>
@@ -280,36 +281,7 @@ namespace Utils
      */
     QString toSQLToSql_Id(const QString &sql)
     {
-    	// based on
-    	// http://www.slaviks-blog.com/2010/03/30/oracle-sql_id-and-hash-value/
-    	// Note: 11gR2 also has dbms_sqltune_util0.sqltext_to_sqlid - but who cares
-    	QByteArray ba = sql.toLocal8Bit();
-    	ba.replace("\r", 1, "", 0); // Convert CR/LF => LF
-    	ba.append('\0');
-    	QByteArray baHash = QCryptographicHash::hash(ba, QCryptographicHash::Md5);
-
-    	QString sql_id;
-    	//consider only last/most significant 64 bits of regular 128bit MD5 hash
-    	quint32 *msb = (quint32*)(&(baHash.constData()[8]));
-    	quint32 *lsb = (quint32*)(&(baHash.constData()[12])); // these bits are the traditional 32 bit hash value
-    	quint64 value = (quint64)(*msb) * 4294967296ULL + (quint64)(*lsb);
-    	static const char* base32 = "0123456789abcdfghjkmnpqrstuvwxyz";
-    	if (value == 0)
-    	{
-    		sql_id = "0";
-    	}
-    	else
-    	{
-    		while (value )
-    		{
-    			sql_id = base32[value % 32] + sql_id;
-    			value /= 32;
-    		}
-    		sql_id = sql_id.rightJustified(13, '0');
-    	}
-    	quint32 *hash_value = (quint32*)(&(baHash.constData()[12]));
-    	//return QString("%1:%2").arg(*hash_value).arg(sql_id);
-    	return sql_id;
+        return toSqlId(sql);
     }
 
     int toAskUser(QWidget *parent, QMessageBox::Icon icon, const QString &title, const QString &text,

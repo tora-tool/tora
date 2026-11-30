@@ -165,9 +165,20 @@ QList<toAssistantGui::Found> toAssistantGui::actions(QMainWindow *window, QWidge
                 owner = qobject_cast<QWidget*>(parent);
             if (owner && owner != tool && !owner->isVisible())
                 continue;
-            const bool grid = owner && qobject_cast<const QAbstractItemView*>(owner);
-            walk.add(action, "tool." + slug(title), grid ? QString("Tool in front (%1), menu of the grid that shows").arg(name)
-                                                         : QString("Tool in front (%1)").arg(name));
+            const QAbstractItemView *grid = qobject_cast<const QAbstractItemView*>(owner);
+            // a tool may show several grids: each is known by its first column
+            QString heading;
+            if (grid && grid->model() && grid->model()->columnCount() > 0)
+                for (int column = 0; column < grid->model()->columnCount() && heading.isEmpty(); ++column)
+                {
+                    const QString text = grid->model()->headerData(column, Qt::Horizontal).toString().trimmed();
+                    if (!text.isEmpty() && text != "#")
+                        heading = text;
+                }
+            walk.add(action, "tool." + slug(title),
+                     !grid ? QString("Tool in front (%1)").arg(name)
+                     : heading.isEmpty() ? QString("Tool in front (%1), menu of the grid that shows").arg(name)
+                     : QString("Tool in front (%1), menu of the grid \"%2...\"").arg(name, heading));
         }
     }
     return walk.found;
@@ -233,8 +244,16 @@ toAssistantContext::Grid toAssistantGui::readGrid(QWidget *tool, int maxRows)
     int first = 0;
     if (columns > 1 && (model->headerData(0, Qt::Horizontal).toString() == "#" || model->headerData(0, Qt::Horizontal).toString().isEmpty()))
         first = 1;
+    // the columns the grid shows: some lists keep helpers out of sight
+    const QTableView *table = qobject_cast<const QTableView*>(view);
+    const QTreeView *tree = qobject_cast<const QTreeView*>(view);
+    QList<int> shown;
     for (int column = first; column < columns; ++column)
-        grid.columns << model->headerData(column, Qt::Horizontal).toString();
+        if (!(table && table->isColumnHidden(column)) && !(tree && tree->isColumnHidden(column)))
+        {
+            shown << column;
+            grid.columns << model->headerData(column, Qt::Horizontal).toString().trimmed();
+        }
     const int rows = model->rowCount();
     // A tree (a plan, a list by kind) is read with what is under each row,
     // the first cell set in by its depth. A cell is what it shows; a model
@@ -252,12 +271,12 @@ toAssistantContext::Grid toAssistantGui::readGrid(QWidget *tool, int maxRows)
                 return;
             }
             QStringList values;
-            for (int column = first; column < columns; ++column)
+            for (int column : std::as_const(shown))
             {
                 const QModelIndex index = model->index(row, column, parent);
                 const QVariant toEdit = model->data(index, Qt::EditRole);
                 QString value = toEdit.isValid() && toEdit.toString().isEmpty() ? QString() : model->data(index, Qt::DisplayRole).toString();
-                if (column == first && depth > 0)
+                if (column == shown.value(0) && depth > 0)
                     value.prepend(QString(depth * 2, ' '));
                 values << value;
             }
