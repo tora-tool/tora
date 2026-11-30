@@ -1191,7 +1191,8 @@ toAssistantContext::Dialog toAssistantSession::readDialog()
                 lines << view->toPlainText().trimmed();
         found.text = lines.join("\n");
     }
-    found.text = found.text.left(4000);
+    // a picture in rich text is the object replacement character as text
+    found.text = found.text.remove(QChar(QChar::ObjectReplacementCharacter)).trimmed().left(4000);
     for (const QAbstractButton *button : answerButtons(dialog))
         found.buttons << buttonText(button);
     return found;

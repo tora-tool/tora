@@ -559,6 +559,28 @@ void toSmokeTest::run()
         step("Assistant: chooses Tables, a table and its DDL tab in the Schema Browser",
              why.isEmpty() && chosen == list.options.value(0) && tab == "DDL",
              why.isEmpty() ? QString("list %1, row %2, tab %3").arg(list.id, chosen, tab) : why);
+
+        // As the testing assistant went when TOra fell over: Packages, a
+        // package, its Declaration, then another package. The list gives the
+        // packages (the branch the tree shows), not the kinds of code.
+        why = toAssistantGui::setControl(browser, "browserObjectType", "Packages");
+        wait(1500);
+        const toAssistantContext::Control code = find([](const toAssistantContext::Control &c) { return c.kind == "list" && c.options.size() >= 2; });
+        const bool packages = !code.options.isEmpty() && !code.options.contains("Procedure");
+        if (why.isEmpty())
+            why = code.id.isEmpty() ? QString("no list of packages shows") : toAssistantGui::setControl(browser, code.id, code.options.value(0));
+        wait(1500);
+        const toAssistantContext::Control parts = find([](const toAssistantContext::Control &c) { return c.kind == "tabs" && c.options.contains("Declaration"); });
+        if (why.isEmpty())
+            why = parts.id.isEmpty() ? QString("no Declaration tab shows") : toAssistantGui::setControl(browser, parts.id, "Declaration");
+        wait(500);
+        if (why.isEmpty())
+            why = toAssistantGui::setControl(browser, code.id, code.options.value(1));
+        wait(1500);
+        const QString second = find([&](const toAssistantContext::Control &c) { return c.id == code.id; }).current;
+        step("Assistant: a package, its Declaration, then another package",
+             why.isEmpty() && packages && second == code.options.value(1),
+             why.isEmpty() ? QString("rows %1; chosen %2").arg(code.options.mid(0, 3).join(", "), second) : why);
     }
 
     // Closed as a user closes it: its grids go in the middle of the widgets

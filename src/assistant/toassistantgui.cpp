@@ -437,17 +437,25 @@ namespace
             }
             else if (QAbstractItemView *view = qobject_cast<QAbstractItemView*>(widget))
             {
-                if (qobject_cast<QHeaderView*>(view) || !view->model() || view->model()->columnCount() == 0
-                    || view->model()->rowCount() == 0)
+                // what the list shows starts at its root: a tree may show one branch of its model
+                const QModelIndex root = view->rootIndex();
+                if (qobject_cast<QHeaderView*>(view) || !view->model() || view->model()->columnCount(root) == 0
+                    || view->model()->rowCount(root) == 0)
                     continue;
                 const QAbstractItemModel *model = view->model();
                 const int column = keyColumn(view);
                 each.described.kind = "list";
                 each.described.label = model->headerData(column, Qt::Horizontal).toString().trimmed();
-                const int rows = model->rowCount();
+                const int rows = model->rowCount(root);
                 for (int row = 0; row < rows && row < maxRows; ++row)
-                    each.described.options << cell(model, row, column);
-                each.described.more = rows > maxRows || model->canFetchMore(QModelIndex());
+                    each.described.options << cell(model, row, column, root);
+                each.described.more = rows > maxRows || model->canFetchMore(root);
+                // a model behind a view that shows it otherwise (as text) says nothing here
+                bool said = false;
+                for (const QString &option : std::as_const(each.described.options))
+                    said = said || !option.isEmpty();
+                if (!said)
+                    continue;
                 if (view->currentIndex().isValid())
                     each.described.current = cell(model, view->currentIndex().row(), column, view->currentIndex().parent());
             }
@@ -514,12 +522,13 @@ QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QStri
     {
         QAbstractItemModel *model = view->model();
         const int column = keyColumn(view);
-        QModelIndex found = rowSaying(model, column, wanted, QModelIndex(), 0);
+        const QModelIndex root = view->rootIndex();
+        QModelIndex found = rowSaying(model, column, wanted, root, 0);
         // a list read as it is scrolled: the rows not read yet
-        for (int fetched = 0; !found.isValid() && model->canFetchMore(QModelIndex()) && fetched < 50; ++fetched)
+        for (int fetched = 0; !found.isValid() && model->canFetchMore(root) && fetched < 50; ++fetched)
         {
-            model->fetchMore(QModelIndex());
-            found = rowSaying(model, column, wanted, QModelIndex(), 0);
+            model->fetchMore(root);
+            found = rowSaying(model, column, wanted, root, 0);
         }
         if (!found.isValid())
             return QString("the list \"%1\" has no row \"%2\" in its column %3").arg(id, wanted, control.label);

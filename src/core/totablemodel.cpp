@@ -71,20 +71,14 @@ int toTableModelPriv::rowCount(QModelIndex const& parent) const
  */
 QVariant toTableModelPriv::data(QModelIndex const& index, int role) const
 {
-    if (!index.isValid())
-    {
-	throw QString("Invalid index row: %1").arg(index.row());
+    // A view may ask for a cell the model no longer has, or does not have
+    // yet: while it is being filled a row can be shorter than the headers.
+    // Nothing; a view takes that as an empty cell. (An exception thrown here
+    // would cross Qt's code, which does not catch it.)
+    if (!index.isValid() || index.row() < 0 || index.row() >= Rows.size()
+        || index.column() < 0 || index.column() >= Rows.at(index.row()).size())
         return QVariant();
-    }
 
-    if (index.row() >= Rows.size()) //
-    {
-	throw QString("Invalid index row: %1").arg(index.row());
-        return QVariant();
-    }
-
-    int r = index.row();
-    int c = index.column();
     toQValue const &data = Rows.at(index.row()).at(index.column());
 
     switch (role)
@@ -143,9 +137,6 @@ QVariant toTableModelPriv::data(QModelIndex const& index, int role) const
         default:
             return QVariant();
     }
-
-    throw QString("Invalid index row: %1").arg(index.row());
-    return QVariant();
 }
 
 bool toTableModelPriv::setData( QModelIndex const& index,
@@ -286,7 +277,7 @@ Qt::ItemFlags toTableModelPriv::flags(QModelIndex const& index) const
     if (index.column() == 0)
         return fl;              // row number column
 
-    if (!index.isValid() || index.row() >= Rows.size())
+    if (!index.isValid() || index.row() >= Rows.size() || index.column() >= Rows.at(index.row()).size())
     {
 // TODO
 //        if(Editable)

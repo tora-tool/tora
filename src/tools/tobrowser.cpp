@@ -34,6 +34,7 @@
 
 #include "result/toresulttabledata.h"
 #include "tools/tobrowser.h"
+#include "core/tocodemodel.h"
 #include "core/toicons.h"
 #include "core/tonamefilter.h"
 #include <QtCore/QRegularExpression>
@@ -1778,7 +1779,18 @@ void toBrowser::changeItem(const QModelIndex &)
     else if (browser->objectType() == "BODY")
         m_browsersMap[ix]->setCurrentIndex(toBrowserCodeWidget::BodyTab);
     else if (browser->objectType() == "PACKAGE")
-        m_browsersMap[ix]->setCurrentIndex(toBrowserCodeWidget::BodyTab);
+    {
+        // the body where the package has one; a package of a spec alone shows that
+        bool body = false;
+        const QModelIndex chosen = browser->currentIndex();
+        for (int row = 0; row < browser->model()->rowCount(chosen); ++row)
+        {
+            // as objectType() reads the items: the view shows the code model itself
+            const toCodeModelItem *part = static_cast<const toCodeModelItem*>(browser->model()->index(row, 0, chosen).internalPointer());
+            body = body || (part && part->type() == "BODY");
+        }
+        m_browsersMap[ix]->setCurrentIndex(body ? toBrowserCodeWidget::BodyTab : toBrowserCodeWidget::SpecTab);
+    }
     else if (browser->objectType() == "PACKAGE BODY")
         m_browsersMap[ix]->setCurrentIndex(toBrowserCodeWidget::BodyTab);
     else if (browser->objectType() == "TYPE")
