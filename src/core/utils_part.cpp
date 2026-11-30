@@ -40,6 +40,8 @@
 #include <QtCore/QDir>
 #include <QtCore/QString>
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDebug>
+#include <QtGui/QGuiApplication>
 #include <QtCore/QStringConverter>
 #include <QFileDialog>
 #include "core/toeditorconfiguration.h"
@@ -338,7 +340,16 @@ namespace Utils
         // display error message in standard dialog.
         if (toMainWindow::lookup())
             toGlobalEventSingle::Instance().showMessage(str, save, log);
-        else if (!str.isEmpty())
+        else if (str.isEmpty())
+            return;
+        // nobody can answer a box when TOra runs without a screen (the tests,
+        // the smoke test): there the message goes to the error output
+        else if (QGuiApplication::platformName() == QLatin1String("offscreen")
+                 || QGuiApplication::platformName() == QLatin1String("minimal")
+                 || QCoreApplication::arguments().contains(QLatin1String("--check-actions"))
+                 || QCoreApplication::arguments().contains(QLatin1String("--smoke-test")))
+            qWarning().noquote() << "TOra:" << str;
+        else
             QMessageBox::warning(toQMainWindow(), qApp->translate("toStatusMessage", "TOra Message"), str );
     }
 
