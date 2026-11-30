@@ -297,6 +297,25 @@ oracleQuery::trotlQuery::trotlQuery(::trotl::OciConnection &conn,
         execute_internal(::trotl::g_OCIPL_BULK_ROWS, OCI_DEFAULT);
 };
 
+// A NUMBER as text, exactly as Oracle has it: format TM, a point for the
+// decimals whatever the territory, and a 0 before a point that starts it
+QString oracleQuery::trotlQuery::numberText(const OCINumber *vnu)
+{
+    text buffer[128];
+    ub4 length = sizeof(buffer);
+    static const char format[] = "TM";
+    static const char nls[] = "NLS_NUMERIC_CHARACTERS='.,'";
+    const sword res = OCINumberToText(_errh, vnu, (const oratext*)format, sizeof(format) - 1,
+                                      (const oratext*)nls, sizeof(nls) - 1, &length, buffer);
+    oci_check_error(__HERE__, _errh, res);
+    QString number = QString::fromLatin1((const char*)buffer, int(length)).trimmed();
+    if (number.startsWith('.'))
+        number.prepend('0');
+    else if (number.startsWith("-."))
+        number.insert(1, '0');
+    return number;
+}
+
 void oracleQuery::trotlQuery::readValue(toQValue &value)
 {
     pre_read_value();
@@ -336,34 +355,14 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                             //TLOG(4, toDecorator, __HERE__) << "Just read: '" << i << '\'' << std::endl;
                         }
                         else
-                        {
-                            double d;
-                            sword res = OCINumberToReal(_errh,
-                                                        vnu,
-                                                        sizeof(double),
-                                                        &d);
-                            oci_check_error(__HERE__, _errh, res);
-                            value = toQValue(d);
-                            //TLOG(4, toDecorator, __HERE__) << "Just read: '" << d << '\'' << std::endl;
-                        }
+                            // a fraction as Oracle writes it: a double keeps
+                            // some 16 digits and shows 1/3 as 0.33333333333333326
+                            value = toQValue(numberText(vnu));
                     }
                     catch (const ::trotl::OciException &e)
                     {
-                        text str_buf[65];
-                        ub4 str_len = sizeof(str_buf) / sizeof(*str_buf);
-                        //const char fmt[]="99999999999999999999999999999999999999D00000000000000000000";
-                        const char fmt[] = "TM";
-                        sword res = OCINumberToText(_errh,
-                                                    vnu,
-                                                    (const oratext*)fmt,
-                                                    sizeof(fmt) - 1,
-                                                    0, // CONST OraText *nls_params,
-                                                    0, // ub4 nls_p_length,
-                                                    (ub4*)&str_len,
-                                                    str_buf );
-                        oci_check_error(__HERE__, _env._errh, res);
-                        str_buf[str_len + 1] = '\0';
-                        value = toQValue(QString::fromUtf8((const char*)str_buf));
+                        // an integer too large for 64 bits
+                        value = toQValue(numberText(vnu));
                     }
                 }
                 break;

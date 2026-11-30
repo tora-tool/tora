@@ -69,6 +69,30 @@ protected:
 	BindParVarchar(const BindParVarchar &other);
 };
 
+/* A column fetched as text that Oracle converts: timestamps (by the
+ * session's NLS formats, so with their fractions and time zone),
+ * BINARY_FLOAT and BINARY_DOUBLE, and the types of Oracle 23 (BOOLEAN,
+ * JSON, VECTOR). The width of the text depends on the type.
+ **/
+struct TROTL_EXPORT BindParText: public BindPar
+{
+	BindParText(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct);
+
+	virtual ~BindParText()
+	{}
+
+	virtual tstring get_string(unsigned int row) const
+	{
+		return is_null(row) ? "NULL" : tstring(((char*)valuep)+(row * value_sz));
+	}
+
+	/* the bytes the text of a value of this type takes at most */
+	static ub4 width(ub2 dataType);
+
+protected:
+	BindParText(const BindParText &other);
+};
+
 /* wrapper for Oracle CHAR(X) datatype.
  **/
 struct TROTL_EXPORT BindParChar: public BindPar

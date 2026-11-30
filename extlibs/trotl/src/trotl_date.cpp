@@ -48,9 +48,8 @@ RegisterInFactory<BindParDate, BindParFactTwoParmSing> regBindDate("date");
 RegisterInFactory<BindParDate, DefineParFactTwoParmSing> regDefineDAT(SQLT_DAT);
 RegisterInFactory<BindParDate, DefineParFactTwoParmSing> regDefineODT(SQLT_ODT);
 RegisterInFactory<BindParDate, DefineParFactTwoParmSing> regDefineDATE(SQLT_DATE);
-RegisterInFactory<BindParDate, DefineParFactTwoParmSing> regDefineTimeStamp(SQLT_TIMESTAMP);
-RegisterInFactory<BindParDate, DefineParFactTwoParmSing> regDefineTimeStampTZ(SQLT_TIMESTAMP_TZ);
-RegisterInFactory<BindParDate, DefineParFactTwoParmSing> regDefineTimeStampLTZ(SQLT_TIMESTAMP_LTZ);
+// timestamps are fetched as text (BindParText): as an OCIDate they lost
+// their fractions of a second and their time zone
 
 BindParDate::BindParDate(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct) : BindPar(pos, stmt, ct)
 {

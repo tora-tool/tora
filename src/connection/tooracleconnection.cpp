@@ -234,6 +234,10 @@ toConnectionSub* toOracleConnectionImpl::createConnection(void)
         alterSessionSQL += toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::ConfTimestampFormat).toString();
         alterSessionSQL += QString::fromLatin1("'");
         oracleQuery::trotlQuery timestmp(*conn, qPrintable(alterSessionSQL));
+        // a timestamp with a time zone: the same, and its offset, so that it is the instant it was
+        const QString withZone = QString::fromLatin1("ALTER SESSION SET NLS_TIMESTAMP_TZ_FORMAT = '%1 TZH:TZM'")
+                                 .arg(toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::ConfTimestampFormat).toString());
+        oracleQuery::trotlQuery timestmpTz(*conn, qPrintable(withZone));
     }
     catch (::trotl::OciException const& e)
     {

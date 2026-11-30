@@ -54,6 +54,40 @@ RegisterInFactory<BindParLong,    DefineParFactTwoParmSing> regDefineLong(SQLT_L
 
 RegisterInFactory<BindParVarchar, DefineParFactTwoParmSing> regDefineRid(SQLT_RDD);
 
+// Fetched as text that Oracle converts (the numbers of the types are those of ocidfn.h)
+RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineTimestamp(SQLT_TIMESTAMP);
+RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineTimestampTz(SQLT_TIMESTAMP_TZ);
+RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineTimestampLtz(SQLT_TIMESTAMP_LTZ);
+RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineBinaryFloat(100);   // SQLT_IBFLOAT
+RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineBinaryDouble(101);  // SQLT_IBDOUBLE
+RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineJson(119);          // SQLT_JSON, Oracle 21
+RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineVector(127);        // SQLT_VEC, Oracle 23
+RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineBoolean(252);       // SQLT_BOL, Oracle 23
+
+ub4 BindParText::width(ub2 dataType)
+{
+	switch (dataType)
+	{
+	case 119: // JSON and VECTOR: as much as a VARCHAR2 holds; more is cut
+	case 127:
+		return 32767;
+	case 252: // TRUE or FALSE
+		return 8;
+	default:  // a timestamp with its zone; a binary number
+		return 100;
+	}
+}
+
+BindParText::BindParText(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct) : BindPar(pos, stmt, ct)
+{
+	value_sz = width(ct->_data_type) + 1;
+	valuep = (void**) calloc(_cnt, value_sz);
+	alenp = (ub2*) calloc(_cnt, sizeof(ub4));
+
+	dty = SQLT_STR;
+	_type_name = typeid(tstring).name();
+}
+
 BindParVarchar::BindParVarchar(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct) : BindPar(pos, stmt, ct)
 {
 	/* amount of bytes =  (string length +1 )*4 * (array length) */

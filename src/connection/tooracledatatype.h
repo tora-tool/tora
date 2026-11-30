@@ -72,7 +72,7 @@ class toOracleClob: public toQValue::complexType
         {
             if (!_toolTipData.isNull())
                 return _toolTipData;
-            _toolTipData = QString("Datape: Oracle [N]CLOB\n" "Size: %1B\n").arg(getLength());
+            _toolTipData = QString("Datatype: Oracle [N]CLOB\n" "Size: %1B\n").arg(getLength());
             return _toolTipData;
         }
 
@@ -139,7 +139,7 @@ class toOracleBlob: public toQValue::complexType
         {
             if (!_toolTipData.isNull())
                 return _toolTipData;
-            _toolTipData = QString("Datape: Oracle BLOB\nSize: %1B\n").arg(data.length());
+            _toolTipData = QString("Datatype: Oracle BLOB\nSize: %1B\n").arg(data.length());
             return _toolTipData;
         }
 

@@ -62,6 +62,8 @@ class oracleQuery : public queryImpl
                 trotlQuery(::trotl::OciConnection &conn, const ::trotl::tstring &stmt, ub4 lang = OCI_NTV_SYNTAX, int bulk_rows =::trotl::g_OCIPL_BULK_ROWS);
 
                 void readValue(toQValue &value);
+            private:
+                QString numberText(const OCINumber *vnu);
         };
         trotlQuery * Query;
 

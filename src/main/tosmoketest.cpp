@@ -39,6 +39,7 @@
 #include <functional>
 #include <QtCore/QEventLoop>
 #include <QtCore/QPointer>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QTimer>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QDialog>
@@ -563,6 +564,52 @@ void toSmokeTest::run()
              QString("lock: %1, transaction open %2; block: %3, reported ended %4, open after %5")
              .arg(locked.ran ? QString("ran") : locked.message).arg(open).arg(ended.ran ? QString("ran") : ended.message)
              .arg(ended.transactionEnded).arg(!closed));
+    }
+
+    // Values as Oracle holds them: numbers with their digits, timestamps
+    // with fractions and zone, and the types of Oracle 23
+    if (alive && m_connection)
+    {
+        const auto value = [&](const QString &expression)
+        {
+            try
+            {
+                toConnectionSubLoan session(*m_connection);
+                toQuery query(session, "select " + expression + " from dual", toQueryParams());
+                const toQValue got = query.readValue();
+                return got.isComplexType() ? got.userData() : (QString) got;
+            }
+            catch (const QString &problem)
+            {
+                return "error: " + problem.left(80);
+            }
+        };
+        struct Expected { const char *expression; const char *pattern; };
+        static const Expected checks[] =
+        {
+            { "1/3", "^0\\.3333333333333333333333333333333333333333$" },
+            { "123456789012.123456789", "^123456789012\\.123456789$" },
+            { "-0.5", "^-0\\.5$" },
+            { "12345678901234567890123", "^12345678901234567890123$" },
+            { "to_timestamp_tz('2026-11-30 10:16:15.123456 +02:00', 'YYYY-MM-DD HH24:MI:SS.FF TZH:TZM')",
+              "^2026-11-30 10:16:15\\.123456\\d* \\+02:00$" },
+            { "to_timestamp('2026-11-30 10:16:15.5', 'YYYY-MM-DD HH24:MI:SS.FF')", "^2026-11-30 10:16:15\\.50*$" },
+            { "to_binary_float(1.5)", "^1\\.5" },
+            { "to_binary_double(0.25)", "^2\\.5E-0*1$|^0\\.25$" },
+            { "true", "^(TRUE|true|1)$" },
+            { "json_object('a' value 1 returning json)", "^\\{\\s*\"a\"\\s*:\\s*1\\s*\\}$" },
+            { "to_vector('[1,2,3]')", "^\\[\\s*1(\\.0+)?(E\\+0+)?\\s*,\\s*2" },
+        };
+        QStringList wrong, read;
+        for (const Expected &check : checks)
+        {
+            const QString got = value(QString::fromLatin1(check.expression));
+            read << got.left(50);
+            if (!QRegularExpression(QString::fromLatin1(check.pattern), QRegularExpression::CaseInsensitiveOption).match(got).hasMatch())
+                wrong << QString("%1 gave \"%2\"").arg(QString::fromLatin1(check.expression).left(40), got.left(60));
+        }
+        step("Values as Oracle has them: NUMBER digits, timestamps, BINARY_*, BOOLEAN, JSON, VECTOR", wrong.isEmpty(),
+             wrong.isEmpty() ? read.join(" | ") : wrong.join("; "));
     }
 
     // A LONG longer than one piece of the fetch (8 KB): the text of a view.
