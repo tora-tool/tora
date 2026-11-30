@@ -50,6 +50,9 @@ class toSmokeTest : public QObject
          * leaves the table as it found it. Not run without that variable. */
         void editTest(class toBrowser *browser, const QString &table);
         QString otherSession(const QString &sql);
+        /** TORA_HELP_PICTURES=<folder>: the pictures of the help manual, of
+         * TORA_HELP_TABLE (EMPLOYEES if not given) */
+        void helpPictures(class toWorksheet *sheet, class toBrowser *browser, const QString &folder);
 
         void watch();
 

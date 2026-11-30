@@ -7,6 +7,10 @@
 // executable aside from Oracle client libraries.
 
 #include "main/tosmoketest.h"
+#include "widgets/tohelp.h"
+#include "widgets/toabout.h"
+#include "main/topreferences.h"
+#include "main/tonewconnection.h"
 
 #include "assistant/toassistantgui.h"
 #include "assistant/toassistantsession.h"
@@ -42,6 +46,9 @@
 #include <QtCore/QRegularExpression>
 #include <QtCore/QTimer>
 #include <QtWidgets/QApplication>
+#include <QtCore/QDir>
+#include <QtWidgets/QListWidget>
+#include <QtWidgets/QDockWidget>
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QComboBox>
@@ -684,6 +691,11 @@ void toSmokeTest::run()
         }
     }
 
+    // The pictures of the help manual, while the tools are open
+    const QString helpFolder = QString::fromLocal8Bit(qgetenv("TORA_HELP_PICTURES"));
+    if (alive && !helpFolder.isEmpty())
+        helpPictures(sheet, browser, helpFolder);
+
     // The assistant chooses in the browser as a user does: the kind of
     // object, an object of the list, a tab of what it shows
     if (alive && browser)
@@ -790,6 +802,146 @@ void toSmokeTest::run()
     fflush(stdout);
     // without the questions of a program that is closed with work open
     leave(m_failed ? 1 : 0);
+}
+
+void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QString &folder)
+{
+    m_doing = "pictures for the help";
+    QDir().mkpath(folder);
+    QStringList saved, missed;
+    const auto save = [&](QWidget *widget, const QString &name)
+    {
+        if (!widget)
+        {
+            missed << name;
+            return;
+        }
+        wait(400);
+        if (widget->grab().save(folder + "/" + name + ".png"))
+            saved << name;
+        else
+            missed << name;
+    };
+    const QString table = qEnvironmentVariable("TORA_HELP_TABLE", "EMPLOYEES").toUpper();
+    // one size for every picture of the main window, without the panels
+    // that steps before opened (the template panel of Project Manager)
+    m_window->showNormal();
+    m_window->resize(1200, 800);
+    for (QDockWidget *dock : m_window->findChildren<QDockWidget*>())
+        dock->hide();
+    wait(500);
+
+    // the connection dialog, filled in as for this connection; the password is masked
+    {
+        toNewConnection dialog(m_window);
+        dialog.Username->setText(m_connection->user());
+        dialog.Password->setText("password");
+        dialog.Host->setCurrentText(m_connection->host());
+        dialog.Database->setCurrentText(m_connection->database());
+        dialog.show();
+        save(&dialog, "new-connection");
+        dialog.reject();
+    }
+
+    // the SQL Editor with a query and its rows
+    if (sheet)
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        sheet->editor()->setText(QString("select * from %1").arg(table.toLower()));
+        sheet->editor()->setCursorPosition(0, 5);
+        sheet->editor()->setFocus();
+        wait(1000);
+        // as the user runs it, and its rows waited for
+        trigger(sheet, "Execute current statement");
+        waitForRows(sheet, 20, nullptr);
+        // its rows: an earlier step left the plan in front
+        for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->tabText(i).remove('&') == "Result")
+                    tabs->setCurrentIndex(i);
+        wait(500);
+        save(m_window, "sql-editor");
+        sheet->editor()->setModified(false);
+    }
+
+    // the Schema Browser on the table: its columns, then its data
+    if (browser)
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        toAssistantGui::setControl(browser, "browserObjectType", "Tables");
+        wait(1500);
+        QString list;
+        for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 5))
+            if (control.kind == "list" && control.label.startsWith("Table Name", Qt::CaseInsensitive))
+                list = control.id;
+        if (!list.isEmpty() && toAssistantGui::setControl(browser, list, table).isEmpty())
+        {
+            wait(1500);
+            for (const char *page : { "Columns", "Data" })
+                for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 1))
+                    if (control.kind == "tabs" && control.options.contains(QString::fromLatin1(page)))
+                    {
+                        toAssistantGui::setControl(browser, control.id, QString::fromLatin1(page));
+                        wait(4000);   // its rows, not "Please wait"
+                        save(m_window, QString("schema-browser-%1").arg(QString::fromLatin1(page).toLower()));
+                        break;
+                    }
+        }
+        else
+            missed << "schema-browser (no table " + table + ")";
+    }
+
+    // the assistant's dock
+    for (QDockWidget *dock : m_window->findChildren<QDockWidget*>())
+        if (dock->windowTitle().contains("Assistant", Qt::CaseInsensitive))
+        {
+            dock->show();
+            wait(500);
+            save(m_window, "assistant-dock");
+            dock->hide();
+        }
+
+    // the help window on its contents
+    toHelp::displayHelp(QString::fromLatin1("toc.html"));
+    wait(800);
+    QWidget *help = nullptr;
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (qobject_cast<toHelp*>(top) && top->isVisible())
+            help = top;
+    if (help)
+        help->resize(1000, 700);
+    save(help, "help-contents");
+    if (help)
+        help->close();
+
+    // each page of the preferences
+    {
+        toPreferences preferences(m_window);
+        preferences.show();
+        for (int row = 0; row < preferences.TabSelection->count(); ++row)
+        {
+            QListWidgetItem *item = preferences.TabSelection->item(row);
+            preferences.TabSelection->setCurrentItem(item);
+            preferences.selectTab(item);
+            save(&preferences, "preferences-" + toAssistantGui::slug(item->text()));
+        }
+        preferences.reject();
+    }
+
+    // About, on its license
+    {
+        toAbout about(m_window, "About", false);
+        about.show();
+        if (QTabWidget *tabs = about.findChild<QTabWidget*>("aboutTabs"))
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->tabText(i).remove('&') == "License")
+                    tabs->setCurrentIndex(i);
+        save(&about, "about-license");
+        about.close();
+    }
+
+    step("Pictures for the help in " + folder, missed.isEmpty(), QString("%1 saved%2").arg(saved.size())
+         .arg(missed.isEmpty() ? QString() : "; missing: " + missed.join(", ")));
 }
 
 // What a session of its own sees: the first value of the first row, "(none)" for no row
