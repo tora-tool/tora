@@ -78,6 +78,12 @@
 #include <QSplitter>
 #include <QToolBar>
 #include <QMessageBox>
+#include <QComboBox>
+#include <QMenu>
+#include <QSettings>
+#include <QTabBar>
+#include <QWidgetAction>
+#include <algorithm>
 #include <QButtonGroup>
 
 #ifdef TOEXTENDED_MYSQL
@@ -893,6 +899,19 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     QToolBar *toolbar = Utils::toAllocBar(this, tr("DB Browser"));
     layout()->addWidget(toolbar);
 
+    // The kind of object listed: a drop-down at the start of the toolbar, or
+    // the tabs of old, as the user likes (from the menu of either)
+    ObjectType = new QComboBox(toolbar);
+    ObjectType->setObjectName("browserObjectType");
+    ObjectType->setToolTip(tr("The kind of object listed. Right click to show the kinds as tabs instead."));
+    ObjectType->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    ObjectType->setMaxVisibleItems(40);
+    ObjectType->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(ObjectType, &QComboBox::activated, this, &toBrowser::chooseObjectType);
+    connect(ObjectType, &QWidget::customContextMenuRequested, this, [this](const QPoint &at) { objectTypesMenu(at, ObjectType); });
+    toolbar->addWidget(ObjectType);
+    toolbar->addSeparator();
+
     refreshAct = new QAction(toIcons::icon("refresh"),
                              tr("Update from DB"),
                              this);
@@ -1349,7 +1368,11 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     connect(this, qOverload<>(&toBrowser::connectionChange),
             this, &toBrowser::changeConnection);
     connect(m_mainTab, &QTabWidget::currentChanged,
-            this, [this](int index) { mainTab_currentChanged(index); });
+            this, [this](int index) { mainTab_currentChanged(index); showObjectType(); });
+    m_mainTab->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_mainTab->tabBar(), &QWidget::customContextMenuRequested, this,
+            [this](const QPoint &at) { objectTypesMenu(at, m_mainTab->tabBar()); });
+    setObjectTypesAsTabs(QSettings().value("SchemaBrowser/ObjectTypesAsTabs", false).toBool());
 
     emit filterChanged(Filter);
 }
@@ -1563,6 +1586,7 @@ void toBrowser::changeConnection(void)
         toToolWidget::setCaption(tr("Schema Browser"));
 
         m_mainTab->setCurrentIndex(0);
+        buildObjectTypes();
 
         m_mainTab->blockSignals(false);
     }
@@ -1573,6 +1597,106 @@ void toBrowser::changeConnection(void)
     }
 
     refresh();
+}
+
+void toBrowser::buildObjectTypes()
+{
+    // A page each, by the label of its tab; the code page of Oracle once for
+    // each kind of code, as Toad lists them
+    ObjectTypes.clear();
+    for (int i = 0; i < m_mainTab->count(); ++i)
+    {
+        QWidget *page = m_mainTab->widget(i);
+        if (page == codeSplitter && connection().providerIs("Oracle"))
+        {
+            ObjectTypes << ObjectTypeEntry { tr("Packages"), page, "PACKAGE" }
+                        << ObjectTypeEntry { tr("Procedures"), page, "PROCEDURE" }
+                        << ObjectTypeEntry { tr("Functions"), page, "FUNCTION" }
+                        << ObjectTypeEntry { tr("Types"), page, "TYPE" };
+            continue;
+        }
+        QString label = m_mainTab->tabText(i);
+        label.remove('&');
+        if (label == "DBLinks")
+            label = tr("DB Links");
+        ObjectTypes << ObjectTypeEntry { label, page, QString() };
+    }
+    std::sort(ObjectTypes.begin(), ObjectTypes.end(), [](const ObjectTypeEntry &a, const ObjectTypeEntry &b)
+    {
+        return QString::localeAwareCompare(a.label, b.label) < 0;
+    });
+    const QSignalBlocker quiet(ObjectType);
+    ObjectType->clear();
+    for (const ObjectTypeEntry &entry : std::as_const(ObjectTypes))
+        ObjectType->addItem(entry.label);
+    // the page shown first is Tables: the drop-down says so, and code shows
+    // as the drop-down says when it is chosen
+    showObjectType();
+}
+
+void toBrowser::chooseObjectType(int index)
+{
+    if (index < 0 || index >= ObjectTypes.size())
+        return;
+    const ObjectTypeEntry &entry = ObjectTypes.at(index);
+    if (entry.page == codeSplitter)
+        codeView->showCategory(entry.code);
+    if (m_mainTab->currentWidget() != entry.page)
+        m_mainTab->setCurrentWidget(entry.page);
+    else
+        changeItem(); // another kind of code on the same page: nothing is chosen in it now
+}
+
+void toBrowser::showObjectType()
+{
+    // The drop-down follows the page shown, however it came to be shown: on
+    // the code page the kind shown stays, unless the page was reached
+    // otherwise (by a tab): then all the code shows, under its headings
+    QWidget *page = m_mainTab->currentWidget();
+    const int now = ObjectType->currentIndex();
+    if (now >= 0 && now < ObjectTypes.size() && ObjectTypes.at(now).page == page)
+        return;
+    for (int i = 0; i < ObjectTypes.size(); ++i)
+        if (ObjectTypes.at(i).page == page)
+        {
+            const QSignalBlocker quiet(ObjectType);
+            ObjectType->setCurrentIndex(i);
+            if (page == codeSplitter)
+                codeView->showCategory(TypesAsTabs ? QString() : ObjectTypes.at(i).code);
+            return;
+        }
+}
+
+void toBrowser::setObjectTypesAsTabs(bool tabs)
+{
+    TypesAsTabs = tabs;
+    QSettings().setValue("SchemaBrowser/ObjectTypesAsTabs", tabs);
+    m_mainTab->tabBar()->setVisible(tabs);
+    ObjectType->setVisible(tabs ? false : true);
+    // one QAction holds the drop-down in the toolbar; hiding the widget alone leaves its room
+    for (QAction *action : ObjectType->parentWidget()->actions())
+        if (QWidgetAction *holder = qobject_cast<QWidgetAction*>(action))
+            if (holder->defaultWidget() == ObjectType)
+                holder->setVisible(!tabs);
+    // as tabs, the code page shows all its kinds; as a drop-down, the one chosen
+    if (tabs)
+        codeView->showCategory(QString());
+    else
+    {
+        const int now = ObjectType->currentIndex();
+        if (now >= 0 && now < ObjectTypes.size() && ObjectTypes.at(now).page == codeSplitter)
+            codeView->showCategory(ObjectTypes.at(now).code);
+    }
+}
+
+void toBrowser::objectTypesMenu(const QPoint &where, QWidget *of)
+{
+    QMenu menu(this);
+    QAction *asTabs = menu.addAction(tr("Show the kinds of object as tabs"));
+    asTabs->setCheckable(true);
+    asTabs->setChecked(TypesAsTabs);
+    if (menu.exec(of->mapToGlobal(where)) == asTabs)
+        setObjectTypesAsTabs(asTabs->isChecked());
 }
 
 int toBrowser::addTab(QSplitter * page, const QString & label, bool enable)

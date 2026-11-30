@@ -428,6 +428,8 @@ void toCodeModel::refresh(toConnection &conn, const QString &owner)
     // branches are not included for MySQL connections.
     beginResetModel();
     delete rootItem;
+    // the headings went with the root; those this database has are made anew
+    packageItem = procItem = funcItem = macroItem = typeItem = NULL;
     rootItem = new toCodeModelItem(0, "Code");
     if (!conn.providerIs("QMYSQL") && !conn.providerIs("Teradata"))
         packageItem = new toCodeModelItem(rootItem, tr("Package"));
@@ -497,6 +499,16 @@ void toCodeModel::addChildContent(const QModelIndex & index)
         emit layoutChanged();
         return;
     } // end of packages
+}
+
+QModelIndex toCodeModel::categoryIndex(const QString &type) const
+{
+    toCodeModelItem *item = type == "PACKAGE" ? packageItem
+                            : type == "PROCEDURE" ? procItem
+                            : type == "FUNCTION" ? funcItem
+                            : type == "MACRO" ? macroItem
+                            : type == "TYPE" ? typeItem : NULL;
+    return item ? createIndex(item->row(), 0, item) : QModelIndex();
 }
 
 void toCodeModel::cleanup()

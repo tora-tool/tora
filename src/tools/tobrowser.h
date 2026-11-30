@@ -170,6 +170,23 @@ class toBrowser : public toToolWidget
          */
         int addTab(QSplitter * page, const QString & label, bool enable);
 
+        /** The kinds of object, in a drop-down as Toad has them, or as tabs;
+         *  the choice of the user, from the menu of either */
+        void buildObjectTypes();
+        void chooseObjectType(int index);
+        void showObjectType();
+        void setObjectTypesAsTabs(bool tabs);
+        void objectTypesMenu(const QPoint &where, QWidget *of);
+        struct ObjectTypeEntry
+        {
+            QString label;
+            QWidget *page;
+            QString code; // the kind of code shown on the code page, empty for all
+        };
+        QList<ObjectTypeEntry> ObjectTypes;
+        QComboBox *ObjectType;
+        bool TypesAsTabs = false;
+
         bool canHandle(const toConnection &conn) override;
 
         void commitChanges();

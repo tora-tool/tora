@@ -127,6 +127,10 @@ class toCodeModel : public QAbstractItemModel
          */
         void refresh(toConnection &conn, const QString &owner);
 
+        /** The heading of a kind of code: "PACKAGE", "PROCEDURE", "FUNCTION",
+         *  "MACRO" or "TYPE"; invalid if the database has no such heading */
+        QModelIndex categoryIndex(const QString &type) const;
+
     public slots:
         void addChildContent(const QModelIndex & index);
 

@@ -129,6 +129,21 @@ toBrowserSchemaCodeBrowser::toBrowserSchemaCodeBrowser(QWidget * parent)
             m_model, &toCodeModel::addChildContent);
     connect(m_model, &toCodeModel::dataReady, this, &QTreeView::expandAll);
     connect(m_model, &toCodeModel::dataReady, this, &toBrowserSchemaCodeBrowser::applyNameFilter);
+    // the headings are made anew with the list: the one shown is found again
+    connect(m_model, &QAbstractItemModel::modelReset, this, &toBrowserSchemaCodeBrowser::applyCategory);
+}
+
+void toBrowserSchemaCodeBrowser::showCategory(const QString &type)
+{
+    if (m_category == type)
+        return;
+    m_category = type;
+    applyCategory();
+}
+
+void toBrowserSchemaCodeBrowser::applyCategory()
+{
+    setRootIndex(m_category.isEmpty() ? QModelIndex() : m_model->categoryIndex(m_category));
 }
 
 void toBrowserSchemaCodeBrowser::setNameFilter(const QRegularExpression &pattern)

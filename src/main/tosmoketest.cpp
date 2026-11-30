@@ -126,6 +126,15 @@ void toSmokeTest::watch()
         dialog->close();
 }
 
+// The main window as it is, into the folder TORA_SMOKE_PICTURES names, if it names one:
+// screens with live data for the one who cannot see them otherwise
+void toSmokeTest::picture(const QString &name)
+{
+    const QString folder = QString::fromLocal8Bit(qgetenv("TORA_SMOKE_PICTURES"));
+    if (!folder.isEmpty() && m_window)
+        m_window->grab().save(folder + "/" + name + ".png");
+}
+
 bool toSmokeTest::look(const QString &after)
 {
     m_doing = after;
@@ -341,6 +350,7 @@ void toSmokeTest::run()
         }
         step("Schema Browser: the list of tables", listed, why);
         alive = look("the list of tables");
+        picture("schema-browser-tables");
         if (alive && listed)
         {
             // the list is the first visible table view with rows; choose its first row
@@ -457,9 +467,18 @@ void toSmokeTest::run()
             step("Schema Browser: Load in PL/SQL Editor", false, "no Code tab, list or button");
         else
         {
-            for (int i = 0; i < tabs->count(); ++i)
-                if (tabs->widget(i)->isAncestorOf(list))
-                    tabs->setCurrentIndex(i);
+            // as the user does: "Packages" in the drop-down of object kinds, or the code tab
+            QComboBox *kinds = browser->findChild<QComboBox*>("browserObjectType");
+            const int packages = kinds ? kinds->findText("Packages") : -1;
+            if (kinds && kinds->isVisible() && packages >= 0)
+            {
+                kinds->setCurrentIndex(packages);
+                emit kinds->activated(packages);
+            }
+            else
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (tabs->widget(i)->isAncestorOf(list))
+                        tabs->setCurrentIndex(i);
             QModelIndex found;
             for (int tries = 0; tries < 40 && !found.isValid(); ++tries)
             {
@@ -475,6 +494,8 @@ void toSmokeTest::run()
             if (found.isValid())
             {
                 list->setCurrentIndex(found);
+                wait(2000);
+                picture("schema-browser-packages");
                 load->trigger();
                 wait(3000);
                 for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())

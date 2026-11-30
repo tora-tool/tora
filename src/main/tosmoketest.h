@@ -40,6 +40,7 @@ class toSmokeTest : public QObject
         void wait(int milliseconds);
         /** What stands in the way after a step: a dialog is noted and closed, a warning noted. False if TOra threw. */
         bool look(const QString &after);
+        void picture(const QString &name);
         bool trigger(toToolWidget *tool, const QString &text);
         bool waitForRows(toToolWidget *tool, int seconds, QStringList *firstRow = nullptr);
         /** Editing rows on the Data tab, on the table TORA_SMOKE_EDIT_TABLE

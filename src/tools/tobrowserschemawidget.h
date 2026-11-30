@@ -134,8 +134,15 @@ class toBrowserSchemaCodeBrowser : public QTreeView,
          * object (a package's parts) stay. */
         void setNameFilter(const QRegularExpression &pattern);
 
+        /** Show the code of one kind only, as a list without its heading:
+         *  "PACKAGE", "PROCEDURE", "FUNCTION", "TYPE"; empty for all of them
+         *  under their headings */
+        void showCategory(const QString &type);
+
     private:
         void applyNameFilter();
+        void applyCategory();
+        QString m_category;
 
         toCodeModel *m_model;
         toViewFilter *m_filter;
