@@ -1791,6 +1791,7 @@ QList<toAssistantTool> makeTools()
                     entry.insert("compiled", false);
                     entry.insert("declined_by_user", true);
                     state->declined = true;
+                    entry.insert("user_was_asked", true);
                     stop = true;
                 }
                 else if (!compiled.ran)
@@ -1836,6 +1837,7 @@ QList<toAssistantTool> makeTools()
                         entry.insert("database_said", compiled.message);
                     if (!compiled.previousSavedAs.isEmpty())
                         entry.insert("previous_source_saved", true);
+                    entry.insert("user_was_asked", compiled.askedUser);
                     if (failed)
                         state->allValid = false;
                 }

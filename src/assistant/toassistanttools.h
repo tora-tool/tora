@@ -320,6 +320,8 @@ class toAssistantContext
             QList<CompileError> errors;
             /** The source the object had before was kept in this file; empty if it is new */
             QString previousSavedAs;
+            /** The user was asked first (and agreed: a "no" is declined) */
+            bool askedUser = false;
         };
         /** Run a CREATE OR REPLACE of a PL/SQL unit, view, trigger or type
          * and report its errors. Whether TOra asks the user first depends on

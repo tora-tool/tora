@@ -492,8 +492,16 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
     }
     const int seenType = outcome.connectionType;
     const bool asked = outcome.askedUser;
-    sheet->runForAssistant(statement, type, [self, done, shownSheet, before, seenType, asked](bool error, const QString &message)
+    sheet->runForAssistant(statement, type, [self, done, shownSheet, before, seenType, asked, kind](bool error, const QString &message)
     {
+        // a CREATE, ALTER or DROP changed the dictionary: the local index is
+        // to know, as after compile_object, or it lists what is gone
+        if (!error && kind == toAssistantTools::Definition && self)
+        {
+            toMetadataIndexer &indexer = toMetadataIndexer::of(self->m_connection);
+            if (indexer.index() && !indexer.busy())
+                indexer.refresh();
+        }
         Outcome ran;
         ran.connectionType = seenType;
         ran.askedUser = asked;
@@ -783,6 +791,7 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         if (box.clickedButton() != yes)
         {
             refused.declined = true;
+            refused.askedUser = true;
             emit activity(tr("You declined to compile %1.").arg(what));
             done(refused);
             return;
@@ -796,6 +805,7 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         while (statement.endsWith(';'))
             statement.chop(1);
     auto result = std::make_shared<Compiled>();
+    result->askedUser = ask;
     const QStringList ids { target.owner, target.name, target.type };
 
     Job previous, create, errors, status;
