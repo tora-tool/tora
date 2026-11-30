@@ -230,7 +230,11 @@ Apache-2.0 and the GPL at all. Replies:
   > Yes, I agree that my contributions to the grammars-v4 PL/SQL grammar
   > may also be used under the MIT license, for TOra
 
-- Alexandre Porcelli: no reply yet.
+- Alexandre Porcelli <alexandre.porcelli@gmail.com>, 2026-11-30, in reply
+  to the request "Permission to use the grammars-v4 PL/SQL grammar under
+  MIT in TOra" (Mark Adams and Ivan Kochurkin copied):
+
+  > It's ok from my side.
 - Ivan Kochurkin: no reply yet.
 
 Until all three agree the grammar stays under Apache-2.0 here, which the
