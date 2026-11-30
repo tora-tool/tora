@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include <QtWidgets/QMessageBox>
 #include "tools/toresultparam.h"
 #include "core/toicons.h"
 
@@ -338,34 +339,39 @@ void toResultParam::applySystem(void)
     try
     {
         saveChange();
-        toConnectionSubLoan conn(connection());
+        // the statements first: they change the instance for every session,
+        // so the user sees them and says yes before any runs
+        QList<QPair<QString, QString>> statements; // parameter, statement
         for (toTreeWidgetItem *item = Params->firstChild(); item; item = item->nextSibling())
-        {
-            if (item->text(2) == tr("Changed"))
+            if (item->text(2) == tr("Changed") && item->text(8) != QString::fromLatin1("FALSE"))
             {
-                try
-                {
-                    if (item->text(8) != QString::fromLatin1("FALSE"))
-                    {
-                        QString str = QString::fromLatin1("ALTER SYSTEM SET ");
-                        str += item->text(0);
-                        str += QString::fromLatin1(" = ");
-                        if (item->text(5) == QString::fromLatin1("2"))
-                        {
-                            str += QString::fromLatin1("'");
-                            str += item->text(1);
-                            str += QString::fromLatin1("'");
-                        }
-                        else
-                            str += item->text(1);
-                        conn.execute(str);
-                        std::map<QString, QString>::iterator i = NewValues.find(item->text(0));
-                        if (i != NewValues.end())
-                            NewValues.erase(i);
-                    }
-                }
-                TOCATCH
+                QString str = QString::fromLatin1("ALTER SYSTEM SET ") + item->text(0) + QString::fromLatin1(" = ");
+                if (item->text(5) == QString::fromLatin1("2"))
+                    str += QString::fromLatin1("'") + item->text(1) + QString::fromLatin1("'");
+                else
+                    str += item->text(1);
+                statements << qMakePair(item->text(0), str);
             }
+        if (statements.isEmpty())
+            return;
+        QStringList shown;
+        for (const auto &each : std::as_const(statements))
+            shown << each.second;
+        if (QMessageBox::warning(this, tr("Apply changes to system"),
+                                 tr("This changes the instance, for every session:\n\n%1\n\nRun it?").arg(shown.join("\n")),
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+            return;
+        toConnectionSubLoan conn(connection());
+        for (const auto &each : std::as_const(statements))
+        {
+            try
+            {
+                conn.execute(each.second);
+                std::map<QString, QString>::iterator i = NewValues.find(each.first);
+                if (i != NewValues.end())
+                    NewValues.erase(i);
+            }
+            TOCATCH
         }
     }
     TOCATCH
