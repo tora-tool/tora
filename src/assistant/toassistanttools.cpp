@@ -1607,8 +1607,19 @@ QList<toAssistantTool> makeTools()
         {
             static const QRegularExpression noCommit("^\\s*(ALTER\\s+SESSION|SET\\s+ROLE)\\b", QRegularExpression::CaseInsensitiveOption);
             const bool commits = kind == toAssistantTools::Definition && !noCommit.match(sql).hasMatch();
-            context.runWithConsent(sql, kind, text(input, "reason"), [done, kind, commits](const toAssistantContext::Outcome &outcome)
+            context.runWithConsent(sql, kind, text(input, "reason"), [done, kind, commits](const toAssistantContext::Outcome &given)
         {
+            // what the gate saw, in every answer that ran or was declined
+            static const char *const types[] = { "Development", "Test", "Production" };
+            const toAssistantContext::Outcome &outcome = given;
+            const auto stamped = [&given](QJsonObject result)
+            {
+                result.insert("connection_type_then", QString::fromLatin1(types[qBound(0, given.connectionType, 2)]));
+                result.insert("user_was_asked", given.askedUser);
+                return result;
+            };
+            const Done done2 = done;
+            const Done done = [done2, stamped](const QJsonObject &result) { done2(stamped(result)); };
             if (outcome.declined)
                 done(QJsonObject { { "ran", false }, { "declined_by_user", true },
                                    { "note", "The user chose not to run it. Do not ask again unless they bring it up." } });

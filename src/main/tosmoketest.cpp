@@ -48,6 +48,7 @@
 #include <QtCore/QSettings>
 #include <QtCore/QTimer>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QAbstractButton>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QToolButton>
 #include <QtCore/QDir>
@@ -135,6 +136,9 @@ void toSmokeTest::watch()
     // a tool that needs tables of its own asks before it makes them; the test says no
     else if (says.contains("tables doesn't exist", Qt::CaseInsensitive) || says.contains("table doesn't exist", Qt::CaseInsensitive))
         step(m_doing + ": asks to create its tables (answered no)", true, says);
+    // the assistant's gate, which the step that wants it judges: seen, said no to
+    else if (m_doing == "assistant: the Production gate" && dialog->property("assistantGate").toBool())
+        m_seen = dialog->windowTitle();
     else
         step(m_doing + ": a dialog opened", false, says);
     if (QDialog *asked = qobject_cast<QDialog*>(dialog))
@@ -614,6 +618,37 @@ void toSmokeTest::run()
              !other ? QString("no second SQL Editor") : !rollback ? QString("no Rollback in the toolbar")
              : !lit ? QString("Rollback was greyed with the other worksheet in front") : rolledBack ? QString() : QString("the work stayed"));
         wait(500);
+    }
+
+    // On a connection marked Production the assistant's statement is shown
+    // to the user first, who decides (the testing assistant saw an INSERT
+    // run without it)
+    if (alive && sheet && !editTable.isEmpty())
+    {
+        m_doing = "assistant: the Production gate";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(300);
+        toAssistantPermissions production;
+        production.type = toAssistantContext::Production;
+        const toAssistantPermissions before = toAssistantPermissions::of(*m_connection);
+        production.store(*m_connection);
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        m_seen.clear();
+        toAssistantContext::Outcome got;
+        bool answered = false;
+        session->runWithConsent(QString("lock table %1 in row exclusive mode").arg(editTable), toAssistantTools::Change, "smoke test",
+                                [&](const toAssistantContext::Outcome &outcome) { got = outcome; answered = true; });
+        for (int waited = 0; !answered && waited < 10000; waited += 100)
+            wait(100);
+        const QString shown = m_seen;
+        before.store(*m_connection);
+        delete session.data();
+        if (sheet->hasTransaction())
+            sheet->rollbackChanges();
+        step("Assistant on a Production connection: the statement is shown to the user first, and a no is a no",
+             !shown.isEmpty() && got.declined && !got.ran,
+             shown.isEmpty() ? QString("no dialog came; the statement %1").arg(got.ran ? "ran" : "did not run")
+             : QString("dialog \"%1\"; %2").arg(shown, got.declined ? QString("declined") : QString("not declined")));
     }
 
     // The agent's statement ends the user's transaction through dynamic SQL,

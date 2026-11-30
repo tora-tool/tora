@@ -404,9 +404,13 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
     }
 
     // The ceiling of the connection's type: on production TOra asks, whatever
-    // the agent's own mode; elsewhere asking is the agent's business.
-    if (toAssistantPermissions::of(m_connection).production())
+    // the agent's own mode; elsewhere asking is the agent's business. What
+    // it saw goes into the outcome, so that the result says it.
+    const toAssistantPermissions permissions = toAssistantPermissions::of(m_connection);
+    outcome.connectionType = permissions.type;
+    if (permissions.production())
     {
+        outcome.askedUser = true;
         QString what;
         switch (kind)
         {
@@ -486,9 +490,13 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
     catch (...)
     {
     }
-    sheet->runForAssistant(statement, type, [self, done, shownSheet, before](bool error, const QString &message)
+    const int seenType = outcome.connectionType;
+    const bool asked = outcome.askedUser;
+    sheet->runForAssistant(statement, type, [self, done, shownSheet, before, seenType, asked](bool error, const QString &message)
     {
         Outcome ran;
+        ran.connectionType = seenType;
+        ran.askedUser = asked;
         ran.ran = !error;
         ran.message = message;
         try

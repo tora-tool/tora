@@ -384,6 +384,9 @@ class toAssistantContext
             QString message;
             /** The session had a transaction before and none after: something committed or rolled back */
             bool transactionEnded = false;
+            /** What the gate saw: the connection's type then, and whether the user was asked */
+            int connectionType = Development;
+            bool askedUser = false;
         };
 
         /** Run a query the agent wrote, in a transaction that is read only,
