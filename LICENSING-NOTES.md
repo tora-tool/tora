@@ -176,11 +176,10 @@ A file is cleared when every holder named in it has agreed.
   2.14.1, license tag `GPL-3.0-only`.
 - Riverbank Computing publishes QScintilla under GPL 3 or a commercial
   license.
-- `extlibs/qscintilla2` holds an older copy that this build does not use. Its
-  `LICENSE` file is the GPL 3 text. It also contains Riverbank's "GPL
-  Exception version 1.1", which grants extra rights under listed open source
-  licenses; whether that exception covers GPL-2.0-only programs, and whether
-  it still applies to current QScintilla releases, has not been checked.
+- An older copy that the build did not use, `extlibs/qscintilla2`, was
+  removed on 2026-11-30 with the other unused trees (`extlibs/stack`,
+  `extlibs/extras`, and all of `obsolete/` but `obsolete/debug`). The build
+  uses the system's QScintilla.
 
 GPL 3 and GPL 2 only are not compatible with each other; GPL 3 and "GPL 2 or
 later" are, the whole being distributed under GPL 3.
