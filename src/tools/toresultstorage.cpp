@@ -659,7 +659,9 @@ void toResultStorage::query(const QString &sql, toQueryParams const& param)
                                        , toSQL::string(ShowCoalesced ? SQLShowCoalesced : SQLNoShowCoalesced, connection())
                                        , args
                                        , toEventQuery::READ_ALL);
-        auto c1 = connect(Files, &toEventQuery::dataAvailable, this, &toResultStorage::receiveTablespaceData);
+        // the tablespaces' data: it was connected from Files, null here, so
+        // the rows of the tablespaces were never read and the tool stayed empty
+        connect(Tablespaces, &toEventQuery::dataAvailable, this, &toResultStorage::receiveTablespaceData);
         connect(Tablespaces, &toEventQuery::done, this, &toResultStorage::slotDoneTablespaces);
         Tablespaces->start();
 
@@ -668,7 +670,7 @@ void toResultStorage::query(const QString &sql, toQueryParams const& param)
                                  , toSQL::string(SQLDatafile, connection())
                                  , args
                                  , toEventQuery::READ_ALL);
-        auto c2 = connect(Files, &toEventQuery::dataAvailable, this, &toResultStorage::receiveFilesData);
+        connect(Files, &toEventQuery::dataAvailable, this, &toResultStorage::receiveFilesData);
         connect(Files, &toEventQuery::done, this, &toResultStorage::slotDoneFiles);
         Files->start();
     }

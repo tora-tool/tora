@@ -836,6 +836,39 @@ void toSmokeTest::run()
         sheet->editor()->setModified(false);
     }
 
+    // The Storage Manager lists the tablespaces (it was empty: their query's
+    // rows were connected from the other query, null at the time)
+    if (alive)
+    {
+        toToolWidget *storage = nullptr;
+        for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
+            if (QString(w->metaObject()->className()) == "toStorage")
+                storage = w;
+        const QString readable = otherSession("select count(*) from sys.dba_tablespaces");
+        if (!storage)
+            step("Storage Manager: the tablespaces are listed", true, "not tested: the tool did not open");
+        else if (readable.startsWith("error"))
+            step("Storage Manager: the tablespaces are listed", true, "not tested: the user may not read DBA_TABLESPACES");
+        else
+        {
+            toWorkSpaceSingle::Instance().setCurrentTool(storage);
+            QMetaObject::invokeMethod(storage, "refresh");
+            // each tablespace with its files under it: rows of both kinds
+            toAssistantContext::Grid grid;
+            for (int waited = 0; grid.rows.isEmpty() && waited < 10000; waited += 500)
+            {
+                wait(500);
+                grid = toAssistantGui::readGrid(storage, 200);
+            }
+            bool system = false;
+            for (const QStringList &row : grid.rows)
+                system = system || row.value(0).trimmed() == "SYSTEM";
+            step("Storage Manager: the tablespaces are listed", system && grid.rows.size() >= readable.toInt(),
+                 QString("%1 rows (tablespaces and their files) for %2 tablespaces%3").arg(grid.rows.size()).arg(readable)
+                 .arg(system ? QString() : QString(", SYSTEM not among them")));
+        }
+    }
+
     // The pictures of the help manual, while the tools are open
     const QString helpFolder = QString::fromLocal8Bit(qgetenv("TORA_HELP_PICTURES"));
     if (alive && !helpFolder.isEmpty())
