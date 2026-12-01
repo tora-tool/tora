@@ -235,10 +235,18 @@ Apache-2.0 and the GPL at all. Replies:
   MIT in TOra" (Mark Adams and Ivan Kochurkin copied):
 
   > It's ok from my side.
-- Ivan Kochurkin: no reply yet.
+- Ivan Kochurkin <kvanttt@gmail.com>, 2026-12-01, in the same thread:
 
-Until all three agree the grammar stays under Apache-2.0 here, which the
-move to "GPL 2 or later" already made workable.
+  > It's ok from my side, but I was working on the grammar (porting it
+  > from ANTLR 3 to ANTLR 4) while I was working for an employer. The
+  > original author is Alex Porcelli.
+
+  His port was done in an employment, so the copyright in it may be his
+  employer's of that time, which his agreement alone does not cover.
+
+So the grammar stays under Apache-2.0 here, as it came: workable since the
+move to "GPL 2 or later" (the whole is distributed under GPL 3). The MIT
+question is not pursued further.
 
 ## Components without an issue
 
