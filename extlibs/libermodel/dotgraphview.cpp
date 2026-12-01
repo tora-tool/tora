@@ -171,9 +171,7 @@ DotGraphView::DotGraphView(QActionGroup* actions, QWidget* parent) :
   setDragMode(NoDrag);
   setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing | QPainter::SmoothPixmapTransform);
 
-  connect(this, &DotGraphView::removeEdge, m_graph, &DotGraph::removeEdge);
-  connect(this, &DotGraphView::removeNodeNamed, m_graph, &DotGraph::removeNodeNamed);
-  connect(this, &DotGraphView::removeElement, m_graph, &DotGraph::removeElement);
+  // m_graph does not exist yet: its signals are connected where a graph is loaded
 #ifdef GV_LIB
   connect(&m_loadThread, SIGNAL(finished()), this, SLOT(slotAGraphReadFinished()));
   connect(&m_layoutThread, SIGNAL(finished()), this, SLOT(slotAGraphLayoutFinished()));

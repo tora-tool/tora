@@ -94,7 +94,13 @@ bool toSQL::updateSQL(char const *_name,
     sqlMap::iterator i = Definitions->find(_name);
     if (i == Definitions->end())
     {
-        if (description.isEmpty())
+        // The statements built into TOra are static objects in many source
+        // files, and C++ does not fix the order in which those files start:
+        // another provider's version can come before the one that describes
+        // the statement (it does with link-time optimization). It is kept;
+        // the description is filled in when it comes. A version read from a
+        // user's file still needs a statement that exists.
+        if (description.isEmpty() && modified)
         {
             fprintf(stderr, "ERROR:Tried add new version to unknown SQL (%s)\n", _name);
             return false;
@@ -111,7 +117,9 @@ bool toSQL::updateSQL(char const *_name,
         return true;
     }
 
-    if (!description.isEmpty())
+    if (!description.isEmpty() && (*i).second.Description.isEmpty())
+        (*i).second.Description = description; // a version came first
+    else if (!description.isEmpty())
     {
     	if ((*i).second.Description != description)
     	{
