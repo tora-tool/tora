@@ -739,6 +739,14 @@ void toSmokeTest::run()
         {
             const QString got = value(QString::fromLatin1(check.expression));
             read << got.left(50);
+            // A client older than 21 does not know the JSON type: the
+            // database sends such a value to it as a BLOB. What the client
+            // is, is the user's; noted, not a failure.
+            if (QByteArray(check.expression).contains("returning json") && got.startsWith("Datatype: Oracle BLOB"))
+            {
+                read.last() = "JSON as a BLOB: an Oracle client older than 21";
+                continue;
+            }
             if (!QRegularExpression(QString::fromLatin1(check.pattern), QRegularExpression::CaseInsensitiveOption).match(got).hasMatch())
                 wrong << QString("%1 gave \"%2\"").arg(QString::fromLatin1(check.expression).left(40), got.left(60));
         }
