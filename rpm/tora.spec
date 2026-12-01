@@ -15,7 +15,10 @@
 
 Name:           tora
 Version:        %{tora_version}~%{tora_suffix}
-Release:        1%{?dist}
+# tora_build: a build between releases, such as 20261201.2200.g3648730c
+# (--define "tora_build ..."): the date first, so that each is newer and dnf
+# installs it over the one before
+Release:        1%{?tora_build:.%{tora_build}}%{?dist}
 Summary:        Toolkit for Oracle: SQL editor, schema browser and DBA tools
 # TOra's own code GPL-2.0-or-later (with the Oracle linking exception);
 # KGraphViewer's files in libermodel GPL-2.0-only; trotl BSD-3-Clause; the
