@@ -494,7 +494,18 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
         TLOG(5, toNoDecorator, __HERE__) << strerror(retval) << std::endl;
 
     TLOG(5, toNoDecorator, __HERE__) << "Loading: " TROTL_LIB  << std::endl;
-    Utils::toLibrary::LHandle hmoduleTrotl = Utils::toLibrary::loadLibrary(QFileInfo(TROTL_LIB));
+    Utils::toLibrary::LHandle hmoduleTrotl;
+    try
+    {
+        hmoduleTrotl = Utils::toLibrary::loadLibrary(QFileInfo(TROTL_LIB));
+    }
+    catch (const QString &why)
+    {
+        // which client it was, for the user: the loader's message names only a file
+        QDir::setCurrent(toraHome.absolutePath());
+        throw QCoreApplication::translate("toOracleInstantFinder", "The Oracle client %1 could not be loaded: %2")
+              .arg(libPath.absoluteFilePath(), why);
+    }
     if ( hmoduleTrotl)
         TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
 
