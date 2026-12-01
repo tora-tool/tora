@@ -2,11 +2,11 @@
 # not packaged: give their place when building, for example
 #   rpmbuild -ba rpm/tora.spec --define "oracle_home /opt/oracle/instantclient_23_26"
 # (an Instant Client with its SDK, or a database home). The program loads
-# the Oracle client at run time and needs Oracle Instant Client 23 or later
-# installed (Basic or Basic Light): it is not part of the package.
+# the Oracle client at run time and works with the one installed, 19c or
+# later (Instant Client or a full client): it is not part of the package.
 
 %global tora_version 4.0.0
-%global tora_suffix  alpha.2
+%global tora_suffix  alpha.3
 %{!?oracle_home: %global oracle_home %{getenv:ORACLE_HOME}}
 
 # the Oracle client's libraries are the user's: not something a Fedora
@@ -49,9 +49,9 @@ and a formatter, a schema browser with Toad's layout, a PL/SQL editor,
 DBA tools (sessions, storage, security, tuning) and an assistant that works
 with the user's own AI agent.
 
-It needs Oracle Instant Client 23 or later, which is not part of this
-package: download Basic or Basic Light from Oracle and unpack it under
-/opt/oracle or ~/oracle.
+It needs an Oracle client, 19c or later, which is not part of this
+package: a full client (ORACLE_HOME), Oracle's Instant Client rpm, or
+Instant Client Basic or Basic Light unpacked under /opt/oracle or ~/oracle.
 
 %prep
 %autosetup -n tora-%{tora_version}-%{tora_suffix}
@@ -78,5 +78,12 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %{_datadir}/icons/hicolor/32x32/apps/tora.png
 
 %changelog
+* Tue Dec 01 2026 Mark Williams - 4.0.0~alpha.3-1
+- Works with the Oracle client that is installed, 19c and later, a full
+  client or an Instant Client, not only version 23
+- No error messages about unknown SQL at start (link-time optimization)
+- Assistant: a preference lets Claude Code run on a company's setup
+  (Bedrock, a gateway); "Company" beside the badge says so
+
 * Mon Nov 30 2026 Mark Williams - 4.0.0~alpha.2-1
 - The Qt 6 build of TOra 4.0, first alpha packages

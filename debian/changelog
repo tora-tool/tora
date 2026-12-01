@@ -1,3 +1,14 @@
+tora (4.0.0~alpha.3-1) unstable; urgency=medium
+
+  * TOra 4.0.0-alpha.3. Works with the Oracle client that is installed, 19c
+    and later, a full client or an Instant Client, not only version 23; it
+    is still not in the package.
+  * No error messages about unknown SQL at start.
+  * Assistant: a preference lets Claude Code run on a company's setup
+    (Bedrock, a gateway); "Company" beside the badge says so.
+
+ -- Mark <166924096+mark97753@users.noreply.github.com>  Tue, 01 Dec 2026 14:30:00 -0800
+
 tora (4.0.0~alpha.2-1) unstable; urgency=medium
 
   * TOra 4.0.0-alpha.2: the Qt 6 build, first public alpha packages. Oracle
