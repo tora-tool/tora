@@ -93,7 +93,7 @@ int main(int argc, char **argv)
     QString explanation;
     check(toAssistantLaunch::billing("{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"subscriptionType\":\"max\"}", &explanation) == "Subscription"
           && explanation.contains("Max"), "billing: subscription, " + explanation);
-    check(toAssistantLaunch::billing(bedrock, &explanation) == "Bedrock" && explanation.contains("per use"), "billing: Bedrock, " + explanation);
+    check(toAssistantLaunch::billing(bedrock, &explanation) == "Bedrock" && explanation.contains("cloud account"), "billing: Bedrock, " + explanation);
     check(toAssistantLaunch::billing("{\"loggedIn\":true,\"authMethod\":\"oauth_token\",\"apiProvider\":\"firstParty\"}") == "API", "billing: a token or key");
     check(toAssistantLaunch::billing("{\"loggedIn\":false}").isEmpty(), "billing: nobody logged in");
     check(toAssistantLaunch::installUrl().startsWith("https://"), "there is a place to read how to install");

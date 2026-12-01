@@ -145,8 +145,8 @@ QString toAssistantLaunch::billing(const QByteArray &statusJson, QString *explan
         name = provider == "bedrock" ? QStringLiteral("Bedrock") : provider == "vertex" ? QStringLiteral("Vertex")
                : provider == "foundry" ? QStringLiteral("Foundry") : tr("API");
         why = name == tr("API")
-              ? tr("Claude Code runs on an API key or a gateway set up on this computer: billed per use to whoever owns it, not to a subscription.")
-              : tr("Claude Code runs through %1 as set up on this computer: billed per use to that cloud account, not to a subscription.").arg(name);
+              ? tr("Claude Code runs through a company gateway or a key set up on this computer: billed to that account, not to a Claude subscription.")
+              : tr("Claude Code runs through %1 as set up on this computer: billed to that cloud account, not to a Claude subscription.").arg(name);
     }
     if (explanation)
         *explanation = why;

@@ -395,7 +395,7 @@ bool toAssistantDock::providerSetup()
     return toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantProviderBool).toBool();
 }
 
-// Subscription or Bedrock (or another provider) beside the badge, from Claude Code's own account of its login
+// "Company" beside the badge when Claude Code runs on a company's setup, from its own account of its login
 void toAssistantDock::showBilling(const QByteArray &status)
 {
     QString explanation;
@@ -405,14 +405,19 @@ void toAssistantDock::showBilling(const QByteArray &status)
         m_billing->hide();
         return;
     }
-    const bool subscription = QJsonDocument::fromJson(status).object().value("authMethod").toString() == "claude.ai";
-    if (!subscription && !providerSetup())
+    // A subscription is the usual case: nothing shown. Otherwise it runs on
+    // a company's setup (the preference allows nothing else): said in a
+    // word, and how in the tooltip (Bedrock, a gateway, a key)
+    if (QJsonDocument::fromJson(status).object().value("authMethod").toString() == "claude.ai")
+    {
+        m_billing->hide();
+        return;
+    }
+    if (!providerSetup())
         explanation += ' ' + tr("TOra does not start it that way unless the preference \"Assistant: let Claude Code use a company or cloud provider setup\" is on.");
-    m_billing->setText(name);
+    m_billing->setText(tr("Company"));
     m_billing->setToolTip(explanation);
-    // muted for a subscription; framed for anything billed per use, so it is not missed
-    m_billing->setStyleSheet(subscription ? QString("QLabel { color: palette(placeholder-text); padding: 0px 4px; }")
-                             : QString("QLabel { border: 1px solid palette(mid); border-radius: 7px; padding: 0px 6px; }"));
+    m_billing->setStyleSheet("QLabel { color: palette(placeholder-text); padding: 0px 4px; }");
     m_billing->show();
 }
 
