@@ -114,7 +114,7 @@ bool toAssistantLaunch::loggedIn(const QByteArray &statusJson, QString &why, boo
     if (method != "claude.ai" && !providerSetup)
     {
         why = QCoreApplication::translate("toAssistantLaunch",
-                                          "Claude Code is set up to bill an API (%1), not logged in with an account. TOra does not start it that way.")
+                                          "Claude Code is set up to bill an API (%1), not logged in with an account.")
               .arg(method.isEmpty() ? status.value("apiProvider").toString() : method);
         return false;
     }

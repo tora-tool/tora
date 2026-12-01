@@ -794,9 +794,12 @@ void toAssistantDock::start()
         else if (!toAssistantLaunch::loggedIn(status, why, providerSetup()))
         {
             if (QJsonDocument::fromJson(status).object().value("loggedIn").toBool())
-                // logged in, but with a key that bills an API: not started, and no way around it here
-                say(tr("<p><b>%1</b></p><p>Log in with your own account instead (<code>claude auth login</code>). How to: %2</p>"
-                       "<p>Then come back and try again.</p>").arg(why.toHtmlEscaped(), link), tr("Try again"));
+                // logged in, but through a key, a gateway or a cloud provider, which the preference allows
+                say(tr("<p><b>%1</b></p><p>If that is your company's setup (Amazon Bedrock, a gateway, single sign-on), turn on "
+                       "Preferences, Global, \"Assistant: let Claude Code use a company or cloud provider setup\", "
+                       "then try again. It is billed per use to whoever owns that account.</p>"
+                       "<p>Otherwise log in with your own account (<code>claude auth login</code>). How to: %2</p>")
+                    .arg(why.toHtmlEscaped(), link), tr("Try again"));
             else if (!toTerminal::available())
             {
                 // No terminal in this build: the login is done in a window
