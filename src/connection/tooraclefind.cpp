@@ -697,23 +697,12 @@ void toOracleFinder::loadLib(ConnectionProvirerParams const &params)
     else
         TLOG(5, toNoDecorator, __HERE__) << "Failed" << std::endl;
 #else
-    QFileInfo libPath(params.value("LIBPATH").toString());
-    TLOG(5, toNoDecorator, __HERE__) << "Loading:" << libPath.absoluteFilePath() << std::endl;
-    Utils::toLibrary::LHandle hmoduleOCI = Utils::toLibrary::loadLibrary(libPath);
-    if ( hmoduleOCI)
-        TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
-
-    TLOG(5, toNoDecorator, __HERE__) << "Loading: " TROTL_LIB  << std::endl;
-    Utils::toLibrary::LHandle hmoduleTrotl = Utils::toLibrary::loadLibrary(QFileInfo(Utils::toProvidersDir(), TROTL_LIB));
-    if ( hmoduleTrotl)
-        TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
-
-    TLOG(5, toNoDecorator, __HERE__) << "Loading: " PROVIDER_LIB << std::endl;
-    Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(Utils::toProvidersDir(), PROVIDER_LIB));
-    if ( hmodulePOracle)
-        TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
-    else
-        TLOG(5, toNoDecorator, __HERE__) << "Failed" << std::endl;
+    // As an Instant Client: the same libraries, loaded the same way (on
+    // Linux through the folder of links that holds "libclntsh.so", which
+    // trotl asks for; see toOracleInstantFinder::loadLib). ORACLE_HOME stays
+    // the home's, set by setEnv. Loading libclntsh.so.19.1 by its path and
+    // then trotl directly left trotl without the client it names.
+    toOracleInstantFinder::loadLib(params);
 #endif
 }
 
