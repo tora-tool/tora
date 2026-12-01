@@ -463,14 +463,30 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
     if ( !QDir::setCurrent(providerPath))
         throw QString("Could change cwd: %1").arg(toraHome.absolutePath());
 
-    TLOG(5, toNoDecorator, __HERE__) << "Re-creating symlink:" << libPath.absolutePath() << std::endl;
-    retval = unlink("instantclient");
-    if (retval)
-        TLOG(5, toNoDecorator, __HERE__) << strerror(retval) << std::endl;
-
-    retval = symlink(libPath.absolutePath().toStdString().c_str(), "instantclient");
-    if (retval)
-        TLOG(5, toNoDecorator, __HERE__) << strerror(retval) << std::endl;
+    // "instantclient" is a folder of TOra's: a link to each file of the
+    // client found, and "libclntsh.so" to the very library chosen. trotl
+    // names the client by that name and looks for it here (see
+    // extlibs/trotl/CMakeLists.txt), and not every client's folder has it:
+    // some have only libclntsh.so.19.1. The client's other files are beside
+    // it, where it looks for them (Instant Client: libociei.so and the like).
+    TLOG(5, toNoDecorator, __HERE__) << "Linking the client:" << libPath.absoluteFilePath() << std::endl;
+    {
+        const QDir here(QDir::currentPath());
+        const QString linksPath = here.absoluteFilePath("instantclient");
+        if (QFileInfo(linksPath).isSymLink())
+            QFile::remove(linksPath); // a link to the client's folder, as before 4.0
+        here.mkpath("instantclient");
+        const QDir links(linksPath);
+        for (const QFileInfo &old : links.entryInfoList(QDir::AllEntries | QDir::System | QDir::Hidden | QDir::NoDotAndDotDot))
+            if (old.isSymLink())
+                QFile::remove(old.absoluteFilePath());
+        const QDir client(libPath.absolutePath());
+        for (const QString &name : client.entryList(QDir::AllEntries | QDir::System | QDir::Hidden | QDir::NoDotAndDotDot))
+            QFile::link(client.absoluteFilePath(name), links.absoluteFilePath(name));
+        QFile::remove(links.absoluteFilePath("libclntsh.so"));
+        if (!QFile::link(libPath.absoluteFilePath(), links.absoluteFilePath("libclntsh.so")))
+            TLOG(5, toNoDecorator, __HERE__) << "could not link " << libPath.absoluteFilePath() << std::endl;
+    }
 
     retval = unlink(TROTL_LIB);
     retval = symlink(Utils::toProvidersDir().filePath(TROTL_LIB).toStdString().c_str(), TROTL_LIB);
