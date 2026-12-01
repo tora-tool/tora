@@ -11,7 +11,7 @@
 # Defines the imported target OCI::OCI.
 set(_oci_roots ${OCI_ROOT} $ENV{OCI_ROOT} $ENV{ORACLE_HOME})
 find_path(OCI_INCLUDE_DIR NAMES oci.h
-  HINTS ${_oci_roots} PATH_SUFFIXES rdbms/public sdk/include include
+  HINTS ${_oci_roots} PATH_SUFFIXES rdbms/public sdk/include include oci/include
   PATHS /usr/include/oracle PATH_SUFFIXES client64 client)
 # Windows: the import library oci.lib of the SDK
 find_library(OCI_LIBRARY NAMES clntsh oci

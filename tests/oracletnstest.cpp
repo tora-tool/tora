@@ -34,7 +34,7 @@ void names(const QString &folder)
 {
     QDir().mkpath(folder);
     QFile file(folder + "/tnsnames.ora");
-    file.open(QIODevice::WriteOnly);
+    check(file.open(QIODevice::WriteOnly), "tnsnames.ora written");
     file.write("X = (DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=h)(PORT=1521))(CONNECT_DATA=(SERVICE_NAME=x)))\n");
 }
 }
