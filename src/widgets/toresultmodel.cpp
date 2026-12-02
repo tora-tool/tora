@@ -38,6 +38,7 @@
 #include "core/tologger.h"
 #include "core/toconfiguration.h"
 #include "core/toqvalue.h"
+#include "core/torowsmessage.h"
 #include "core/toeventquery.h"
 #include "core/toconnectiontraits.h"
 #include "core/todatabaseconfig.h"
@@ -245,16 +246,8 @@ void toResultModel::slotReadData()
                 // need to reset view(s) since we have to poll for data
                 beginResetModel();
                 endResetModel();
-                if (Query && Query->rowsProcessed() > 0)
-                {
-                    emit firstResult(QString::number(Query->rowsProcessed()) +
-                                     (Query->rowsProcessed() == 1 ?
-                                      tr(" row processed") :
-                                      tr(" rows processed")),
-                                     false);
-                }
-                else
-                    emit firstResult(tr("Statement executed"), false);
+                const QString rows = Query ? toRowsMessage(Query->sql(), Query->rowsProcessed()) : QString();
+                emit firstResult(rows.isEmpty() ? tr("Statement executed") : rows, false);
             }
         }
 
@@ -749,10 +742,7 @@ void toResultModel::receiveData(toEventQuery*)
 void toResultModel::slotFetchLast(toEventQuery*q, unsigned long rows)
 {
 	if (Query && q == Query && Query->rowsProcessed() > 0)
-	{
-		QString message = QString::number(Query->rowsProcessed()) + (Query->rowsProcessed() == 1 ? tr(" row processed") : tr(" rows processed"));
-		emit lastResult(message, false);
-	}
+		emit lastResult(toRowsMessage(Query->sql(), Query->rowsProcessed()), false);
 	receiveData(q);
 }
 

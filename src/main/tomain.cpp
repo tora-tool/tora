@@ -287,6 +287,28 @@ void toMain::createMenus()
         // An entry shows or hides its panel: the check mark says which it is now.
         connect(viewMenu, &QMenu::aboutToShow, this, [this]()
         {
+            // After the panels, what the tool in front offers (the SQL
+            // Editor's results pane); the entries of the last tool go first
+            for (QAction *action : viewMenu->actions())
+                if (action->property("toolView").toBool())
+                {
+                    viewMenu->removeAction(action);
+                    if (action->isSeparator())
+                        delete action;
+                }
+            if (toToolWidget *tool = Workspace.currentTool())
+            {
+                const QList<QAction*> own = tool->viewActions();
+                if (!own.isEmpty())
+                {
+                    viewMenu->addSeparator()->setProperty("toolView", true);
+                    for (QAction *action : own)
+                    {
+                        action->setProperty("toolView", true);
+                        viewMenu->addAction(action);
+                    }
+                }
+            }
             for (QAction *action : viewMenu->actions())
             {
                 toDocklet *let = toDocklet::docklet(action->text());

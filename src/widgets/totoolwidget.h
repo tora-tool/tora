@@ -40,10 +40,13 @@
 
 #include "core/tosingleton.h"
 
+#include <QtCore/QList>
 #include <QtCore/QMap>
 #include <QtCore/QObject>
 #include <QtCore/QString>
 #include <QWidget>
+
+class QAction;
 
 class toTool;
 class toConnection;
@@ -114,6 +117,15 @@ class toToolWidget : public QWidget
         /** Change connection of tool.
          */
         void setConnection(toConnection &conn);
+
+        /** Entries this tool puts at the end of the View menu while it is in
+         * front, such as the SQL Editor's results pane. Their checked state
+         * is to be current when this returns.
+         */
+        virtual QList<QAction*> viewActions()
+        {
+            return QList<QAction*>();
+        }
 
         virtual bool hasTransaction() const
         {

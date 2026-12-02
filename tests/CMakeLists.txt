@@ -223,6 +223,13 @@ target_link_libraries(scriptsplittest PRIVATE Qt6::Core)
 set_target_properties(scriptsplittest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME scriptsplit COMMAND scriptsplittest)
 
+# The words for what a statement did ("1320 rows deleted."), as Toad says it
+add_executable(rowsmessagetest rowsmessagetest.cpp ${PROJECT_SOURCE_DIR}/src/core/torowsmessage.cpp)
+target_include_directories(rowsmessagetest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(rowsmessagetest PRIVATE Qt6::Core)
+set_target_properties(rowsmessagetest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME rowsmessage COMMAND rowsmessagetest)
+
 # TOra's actions, by which the assistant knows what a user can do: the
 # program itself is started, without a window on a screen and with a
 # settings folder of its own, lists the actions of its menus and toolbars

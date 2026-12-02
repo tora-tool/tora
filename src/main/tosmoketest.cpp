@@ -33,6 +33,7 @@
 #include "tools/tobrowsercodewidget.h"
 #include "tools/tobrowserschemawidget.h"
 #include <QtWidgets/QTabWidget>
+#include <QtWidgets/QTreeWidget>
 #include "editor/tosqltext.h"
 #include "tools/toresulttableindexes.h"
 #include "tools/toresulttableview.h"
@@ -61,6 +62,7 @@
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QTabWidget>
+#include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QTableView>
 
 #include <cstdio>
@@ -899,7 +901,7 @@ void toSmokeTest::run()
     }
 
     // A statement that fails in the SQL Editor: its error shows in the
-    // editor's Logging tab and the status bar, as a console would, not in
+    // editor's Messages tab and the status bar, as a console would, not in
     // a window of warnings (it came twice)
     if (alive && sheet)
     {
@@ -925,10 +927,42 @@ void toSmokeTest::run()
         for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
             if (tabs->isVisible())
                 for (int i = 0; i < tabs->count(); ++i)
-                    if (tabs->tabText(i).remove('&') == "Logging" && tabs->currentIndex() == i)
-                        front = "Logging";
-        step("SQL Editor: a failed statement shows in its Logging tab, not in a window", !window && front == "Logging",
-             window ? QString("a window of warnings opened: ") + m_seen : front.isEmpty() ? QString("the Logging tab is not in front") : QString());
+                    if (tabs->tabText(i).remove('&') == "Messages" && tabs->currentIndex() == i)
+                        front = "Messages";
+        step("SQL Editor: a failed statement shows in its Messages tab, not in a window", !window && front == "Messages",
+             window ? QString("a window of warnings opened: ") + m_seen : front.isEmpty() ? QString("the Messages tab is not in front") : QString());
+        sheet->editor()->setModified(false);
+    }
+
+    // A DELETE run alone says what it did in the Messages tab, in front,
+    // as Toad does ("0 rows deleted."): it said nothing on screen but a
+    // passing line in the status bar, the pane under the editor closed
+    if (alive && sheet && !editTable.isEmpty())
+    {
+        m_doing = "SQL Editor: a DELETE says what it did";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        sheet->editor()->setText(QString("delete from %1 where 1 = 0").arg(editTable));
+        sheet->editor()->setCursorPosition(0, 3);
+        sheet->editor()->setFocus();
+        wait(500);
+        trigger(sheet, "Execute current statement");
+        wait(3000);
+        QString said;
+        bool front = false;
+        for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->tabText(i).remove('&') == "Messages")
+                {
+                    front = tabs->isVisible() && tabs->currentIndex() == i;
+                    if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                        for (int j = 0; j < list->topLevelItemCount(); ++j)
+                            if (list->topLevelItem(j)->text(0).startsWith("delete from"))
+                                said = list->topLevelItem(j)->text(1);
+                }
+        step("SQL Editor: a DELETE says \"0 rows deleted.\" in the Messages tab, in front", front && said == "0 rows deleted.",
+             !front ? QString("the Messages tab is not in front") : QString("it says: ") + said);
+        if (sheet->hasTransaction())
+            sheet->rollbackChanges();
         sheet->editor()->setModified(false);
     }
 

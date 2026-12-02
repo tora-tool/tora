@@ -36,6 +36,7 @@
 
 #include "core/utils.h"
 #include "core/toeventquery.h"
+#include "core/torowsmessage.h"
 #include "core/toconfiguration.h"
 #include "core/todatabaseconfig.h"
 
@@ -146,10 +147,12 @@ void toResultLong::receiveData(toEventQuery*)
             if (First)
             {
                 QString tmp = sql().simplified().mid(0, 10).toLower();
+                const QString rows = toRowsMessage(sql(), Query->rowsProcessed());
                 if (tmp.startsWith(QString::fromLatin1("update")) ||
                         tmp.startsWith(QString::fromLatin1("delete")) ||
-                        tmp.startsWith(QString::fromLatin1("insert")))
-                    buffer = tr("%1 rows processed").arg(Query->rowsProcessed());
+                        tmp.startsWith(QString::fromLatin1("insert")) ||
+                        tmp.startsWith(QString::fromLatin1("merge")))
+                    buffer = rows;
                 else if (tmp.startsWith(QString::fromLatin1("select")))
                     buffer = tr("Query executed");
                 else

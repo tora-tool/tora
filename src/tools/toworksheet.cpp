@@ -34,6 +34,7 @@
 
 #include "tools/toworksheet.h"
 #include "core/toscriptsplit.h"
+#include "core/torowsmessage.h"
 #include "core/toicons.h"
 #include <QtWidgets/QToolButton>
 #include <QtCore/QRegularExpression>
@@ -354,6 +355,14 @@ void toWorksheet::createActions()
                            this);
     connect(eraseAct, &QAction::triggered, this, &toWorksheet::slotEraseLogButton);
 
+    // The pane under the editor: shown from the start, as Toad has it, and
+    // hidden or shown again from the View menu
+    resultsPaneAct = new QAction(tr("Results Pane"), this);
+    resultsPaneAct->setObjectName("worksheetResultsPane");
+    resultsPaneAct->setCheckable(true);
+    resultsPaneAct->setToolTip(tr("Show or hide the pane under the editor: messages, results, plan, output"));
+    connect(resultsPaneAct, &QAction::triggered, this, &toWorksheet::slotResultsPane);
+
     statisticAct = new QAction(toIcons::icon("clock"),
                                tr("Gather session statistic of execution"),
                                this);
@@ -610,8 +619,9 @@ void toWorksheet::setup(bool autoLoad)
     ResultTab->addTab(StatTab, tr("&Statistics"));
     ResultTab->setTabEnabled(ResultTab->indexOf(StatTab), false);
 
+    // Toad's name: every statement run, with what it did or the error
     Logging = new toListView(ResultTab);
-    ResultTab->addTab(Logging, tr("&Logging"));
+    ResultTab->addTab(Logging, tr("&Messages"));
     Logging->addColumn(tr("SQL"));
     Logging->addColumn(tr("Result"));
     Logging->addColumn(tr("Timestamp"));
@@ -655,23 +665,20 @@ void toWorksheet::setup(bool autoLoad)
 
     ///setFocusProxy(Editor);
 
-    // don't show results yet
-
-    QList<int> list;
-    list.append(1);
-    list.append(0);
-    EditSplitter->setSizes(list);
-
+    // The results pane is shown from the start, as Toad shows it: a
+    // statement that returns no rows says what it did there. The sizes are
+    // the last ones used (the editor three fifths when there are none).
     QSettings s;
     int v;
     s.beginGroup("toWorksheet");
-    v = s.value("EditSplitterSizes0", 10).toInt();
-    if (v == 0) v = 10;
+    v = s.value("EditSplitterSizes0", 30).toInt();
+    if (v == 0) v = 30;
     EditSplitterSizes << v;
-    v = s.value("EditSplitterSizes1", 10).toInt();
-    if (v == 0) v = 10;
+    v = s.value("EditSplitterSizes1", 20).toInt();
+    if (v == 0) v = 20;
     EditSplitterSizes << v;
     s.endGroup();
+    EditSplitter->setSizes(EditSplitterSizes);
 
     slotSetCaption();
 }
@@ -908,8 +915,10 @@ void toWorksheet::closeEvent(QCloseEvent *event)
 {
     QSettings s;
     s.beginGroup("toWorksheet");
-    s.setValue("EditSplitterSizes0", EditSplitter->sizes()[0]);
-    s.setValue("EditSplitterSizes1", EditSplitter->sizes()[1]);
+    // a hidden pane keeps the size it had, for the next editor to show it at
+    const QList<int> sizes = EditSplitter->sizes()[1] > 0 ? EditSplitter->sizes() : EditSplitterSizes;
+    s.setValue("EditSplitterSizes0", sizes[0]);
+    s.setValue("EditSplitterSizes1", sizes[1]);
     s.endGroup();
 
     if (slotClose())
@@ -1359,13 +1368,13 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
                         // a toQuery runs its statement on the first read: without
                         // one, a script's INSERT, UPDATE or DELETE never ran at all
                         query.eof();
-                        if (query.rowsProcessed() > 0)
-                            buffer = tr("%1 rows processed").arg((int)query.rowsProcessed());
-                        else
-                            buffer = tr("Query executed");
+                        buffer = toRowsMessage(statement.sql, query.rowsProcessed());
+                        if (buffer.isEmpty())
+                            buffer = tr("Statement executed");
                     }
 
                     slotFirstResult(statement.sql, toConnection::exception(buffer), false);
+                    showMessages();
                     // whether it left changes to commit, as after a statement run alone
                     assistantRan();
                 }
@@ -1592,6 +1601,12 @@ void toWorksheet::slotFirstResult(const QString &sql,
         if (ResultTab)
             slotChangeResult(ResultTab->indexOf(CurrentTab));
 
+        // A statement without rows to show says what it did, in front;
+        // a block run with output on shows the output instead
+        if (m_lastQuery.statementType != toSyntaxAnalyzer::SELECT
+                && !(m_lastQuery.statementType == toSyntaxAnalyzer::PLSQL && outputAct->isChecked()))
+            showMessages();
+
         try
         {
             // TODO: DDL commit/rollback on non-Oracle DBs
@@ -1637,6 +1652,33 @@ void toWorksheet::slotUnhideResults()
     // move splitter if currently hidden
     if (EditSplitter->sizes()[1] == 0)
         EditSplitter->setSizes(EditSplitterSizes);
+}
+
+void toWorksheet::showMessages()
+{
+    if (!ResultTab || !Logging)
+        return;
+    slotUnhideResults();
+    ResultTab->setCurrentWidget(Logging);
+}
+
+void toWorksheet::slotResultsPane(bool show)
+{
+    const QList<int> sizes = EditSplitter->sizes();
+    if (show)
+        slotUnhideResults();
+    else if (sizes[1] > 0)
+    {
+        // kept, to come back at the same size
+        EditSplitterSizes = sizes;
+        EditSplitter->setSizes({ sizes[0] + sizes[1], 0 });
+    }
+}
+
+QList<QAction*> toWorksheet::viewActions()
+{
+    resultsPaneAct->setChecked(EditSplitter->sizes()[1] > 0);
+    return { resultsPaneAct };
 }
 
 void toWorksheet::slotExecute()

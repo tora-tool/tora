@@ -127,6 +127,8 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
 
         bool hasTransaction() const override;
 
+        QList<QAction*> viewActions() override;
+
         toWorksheetText *editor(void);
 
         /** Run one statement as if the user had, with its result shown
@@ -240,6 +242,10 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
 
         void slotUnhideResults(const QString &, const toConnection::exception &, bool);
         void slotUnhideResults(void);
+        // the Messages tab in front, where a statement that returns no rows
+        // says what it did ("1320 rows deleted."), as Toad does
+        void showMessages(void);
+        void slotResultsPane(bool show);
 
     private:
 
@@ -324,7 +330,8 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         QAction *parseAct, *lockConnectionAct, *outputAct, *executeAct, *executeStepAct,
                 *executeAllAct,
                 *refreshAct, *describeAct, *describeActNew, *explainAct, *stopAct, *eraseAct,
-                *statisticAct, *previousAct, *nextAct, *saveLastAct, *askErrorAct;
+                *statisticAct, *previousAct, *nextAct, *saveLastAct, *askErrorAct,
+                *resultsPaneAct;
         // the statement that failed last, and what the database said
         QString m_failedSql, m_failedWith;
 
