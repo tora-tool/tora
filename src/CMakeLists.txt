@@ -37,6 +37,14 @@ else()
   target_compile_definitions(tora PRIVATE TO_NO_ORACLE)
 endif()
 
+# Every form connection must be checked by the compiler: the build fails if
+# uic wrote one as a SIGNAL()/SLOT() string (see the script)
+add_custom_command(TARGET tora POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -DAUTOGEN_DIR=${CMAKE_CURRENT_BINARY_DIR}/tora_autogen
+    -P ${PROJECT_SOURCE_DIR}/cmake/checkformconnections.cmake
+  COMMENT "Checking that no form connection is a string"
+  VERBATIM)
+
 # Forms live in several directories and are included by bare file name.
 file(GLOB _form_dirs LIST_DIRECTORIES true CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*")
 set_target_properties(tora PROPERTIES
