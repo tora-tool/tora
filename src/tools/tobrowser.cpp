@@ -499,6 +499,11 @@ class toBrowserFilterSetup
         {
             toHelp::connectDialog(this);
 
+            // In C++, not in the form: uic does not know toResultView's
+            // slots and wrote this one as a string connection (as Ivan
+            // Brezina moved the form connections on the qt6 branch)
+            connect(IncludeAll, &QRadioButton::toggled, Tablespaces, &QWidget::setDisabled);
+
             // qbuttongroup is not a widget. awesome. guess they'll fix
             // that in qt5.
             ButtonsGroup = new QButtonGroup(ButtonsBox);

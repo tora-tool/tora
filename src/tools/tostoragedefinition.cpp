@@ -44,6 +44,10 @@ toStorageDefinition::toStorageDefinition(QWidget* parent, const char* name, toWF
     : QWidget(parent)
 {
     setupUi(this);
+    // In C++, not in the form: uic does not know toFilesize's slots and
+    // wrote this one as a string connection (as Ivan Brezina moved the form
+    // connections on the qt6 branch)
+    connect(OptimalNull, &QCheckBox::toggled, OptimalSize, &QWidget::setDisabled);
 
     InitialSize->setTitle(tr("&Initial size"));
     InitialSize->setValue(50);
