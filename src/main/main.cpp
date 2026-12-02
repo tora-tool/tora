@@ -103,6 +103,12 @@ int main(int argc, char **argv)
      */
     QApplication app(argc, argv);
 
+    // On Wayland the desktop finds the window's icon and name through this:
+    // without it Qt names the window after the organization's domain
+    // (net.sourceforge.tora.tora), which no desktop file matches, and the
+    // dock or task bar shows a generic icon. Must match tora.desktop.
+    QGuiApplication::setDesktopFileName(QStringLiteral("tora"));
+
     // The smoke test keeps its settings to itself, wherever the platform
     // keeps the user's (on macOS not under the home folder): a folder of
     // its own for this run, as files.
