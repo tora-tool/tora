@@ -5,8 +5,8 @@ connect; open more with **Database > SQL Editor** or the **SQL Editor**
 button on the toolbar. Each SQL Editor has its own text and works with the
 connection it was opened for.
 
-The editor fills the top of the tool. Below it, the result area opens with
-the first result.
+The editor fills the top of the tool; the result area is below it, at the
+size you last gave it. **View > Results Pane** hides it and shows it again.
 
 ![The SQL Editor with a query and its rows](images/sql-editor.png)
 
@@ -69,14 +69,14 @@ SQL*Plus commands such as `SET`, `PROMPT`, `SPOOL`, `DEFINE`, `COLUMN`,
 `WHENEVER`, `@file` and `CONNECT` are recognized and skipped, with the
 message "Ignoring SQL*Plus command" in the log.
 
-Each statement of a script shows only a line in the **Logging** tab
-("N rows processed" or "Query executed"), not a grid. A progress window
+Each statement of a script shows only a line in the **Messages** tab
+(such as "3 rows inserted."), not a grid. A progress window
 lets you cancel; on an error TOra asks whether to stop. A script does not
 start while a query of the same SQL Editor is still fetching rows; the
 status bar says so.
 
 ## The result area {#results}
-<!-- index: result grid; Logging tab; Information tab; Statistics tab -->
+<!-- index: result grid; Messages tab; Logging tab; Information tab; Statistics tab; Results Pane -->
 
 | Tab | Shows |
 |---|---|
@@ -85,29 +85,36 @@ status bar says so.
 | **Execution plan** | The plan of the last statement; see [Explain plan](explainplan.html). |
 | **Information** | Oracle's figures for the last statement (from `V$SQLAREA`) and its long operations. |
 | **Statistics** | Session statistics of each run, while **Gather session statistic of execution** is on. |
-| **Logging** | Every statement run: its SQL, result, time and duration. |
+| **Messages** | Every statement run: its SQL, what it did or its error, time and duration. |
 | **Output** | `DBMS_OUTPUT` of PL/SQL; see [SQL Output](output.html). |
 
 TOra fetches the first 50 rows of a query (**Initial rows to fetch in
 query** under Preferences, Database Settings) and more as you scroll down.
 **Read All Items** in the Edit menu, or **Read All** in the grid's menu,
 fetches the rest. While a query runs, the toolbar shows the time it takes;
-the status bar and the Logging tab show its duration afterwards.
+the status bar and the Messages tab show its duration afterwards.
+
+A query brings the Result tab to the front. A statement that returns no
+rows brings the **Messages** tab to the front, which says what it did in
+the words of SQL*Plus, such as "1320 rows deleted.", "1 row updated." or
+"PL/SQL procedure successfully completed." A PL/SQL block run with output
+on keeps the **Output** tab in front instead.
 
 ### The log {#log}
 <!-- index: history of statements; log -->
 
-The **Logging** tab is the history of what you ran. Click an entry to
-select that statement in the editor, or to insert it if it is no longer
-there. **Previous log entry** and **Next log entry** step through it;
+The **Messages** tab (called Logging in earlier versions of TOra) is the
+history of what you ran. Click an entry to select that statement in the
+editor, or to insert it if it is no longer there. **Previous log entry** and **Next log entry** step through it;
 **Clear execution log** empties it.
 
 ## Errors {#errors}
 <!-- index: errors; ORA- errors; Ask the assistant -->
 
-An error shows in the status bar (or a message window, depending on
-Preferences) and in the Logging tab. TOra moves the cursor to the place of
-the error in the statement, unless you turned off **Move cursor to error**.
+An error shows in the **Messages** tab, which comes to the front, and in
+the status bar; no window opens for it. TOra moves the cursor to the place
+of the error in the statement, unless you turned off **Move cursor to
+error**.
 
 **Ask the assistant about the last error** in the Editor menu puts the
 statement and the error into the [AI Assistant](window.html#assistant)'s

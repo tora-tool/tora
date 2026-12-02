@@ -15,7 +15,7 @@ code, pre { font-family: monospace; }
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="tools.html">Available tools</a> &nbsp;|&nbsp; Next: <a href="explainplan.html">Explain plan</a></p>
 <h1>SQL Editor</h1>
 <p>The SQL Editor is where you write and run SQL. It opens by itself when you connect; open more with <b>Database &gt; SQL Editor</b> or the <b>SQL Editor</b> button on the toolbar. Each SQL Editor has its own text and works with the connection it was opened for.</p>
-<p>The editor fills the top of the tool. Below it, the result area opens with the first result.</p>
+<p>The editor fills the top of the tool; the result area is below it, at the size you last gave it. <b>View &gt; Results Pane</b> hides it and shows it again.</p>
 <p class="figure"><img src="images/sql-editor.png" alt="The SQL Editor with a query and its rows"></p>
 <h2><a name="running"></a>Running statements</h2>
 <table cellpadding="4" cellspacing="0" border="1">
@@ -38,7 +38,7 @@ code, pre { font-family: monospace; }
 <p><b>Execute all statements</b> (F5 in Toad keys) runs the whole text as a script, from the top, one statement after the other in the SQL Editor&#x27;s own session. Session settings (<code>ALTER SESSION</code>), package state and temporary tables carry from one statement to the next, and changes wait for <b>Commit</b> or <b>Rollback</b> as they do when you run statements one by one. The text is split as SQL*Plus splits it:</p>
 <ul><li>A semicolon ends a SQL statement. Blank lines do not.</li><li>A PL/SQL block (<code>BEGIN</code>, <code>DECLARE</code>, <code>CREATE PROCEDURE</code>, <code>PACKAGE</code>, <code>FUNCTION</code>, <code>TRIGGER</code>, <code>TYPE</code>) ends at a line holding only <code>/</code>.</li><li>Comments and quoted text, also <code>q&#x27;[...]&#x27;</code>, are respected.</li><li><code>EXEC procedure</code> runs as <code>BEGIN procedure; END;</code>.</li></ul>
 <p>SQL*Plus commands such as <code>SET</code>, <code>PROMPT</code>, <code>SPOOL</code>, <code>DEFINE</code>, <code>COLUMN</code>, <code>WHENEVER</code>, <code>@file</code> and <code>CONNECT</code> are recognized and skipped, with the message &quot;Ignoring SQL*Plus command&quot; in the log.</p>
-<p>Each statement of a script shows only a line in the <b>Logging</b> tab (&quot;N rows processed&quot; or &quot;Query executed&quot;), not a grid. A progress window lets you cancel; on an error TOra asks whether to stop. A script does not start while a query of the same SQL Editor is still fetching rows; the status bar says so.</p>
+<p>Each statement of a script shows only a line in the <b>Messages</b> tab (such as &quot;3 rows inserted.&quot;), not a grid. A progress window lets you cancel; on an error TOra asks whether to stop. A script does not start while a query of the same SQL Editor is still fetching rows; the status bar says so.</p>
 <h2><a name="results"></a>The result area</h2>
 <table cellpadding="4" cellspacing="0" border="1">
 <tr><th align="left">Tab</th><th align="left">Shows</th></tr>
@@ -47,14 +47,15 @@ code, pre { font-family: monospace; }
 <tr><td><b>Execution plan</b></td><td>The plan of the last statement; see <a href="explainplan.html">Explain plan</a>.</td></tr>
 <tr><td><b>Information</b></td><td>Oracle&#x27;s figures for the last statement (from <code>V$SQLAREA</code>) and its long operations.</td></tr>
 <tr><td><b>Statistics</b></td><td>Session statistics of each run, while <b>Gather session statistic of execution</b> is on.</td></tr>
-<tr><td><b>Logging</b></td><td>Every statement run: its SQL, result, time and duration.</td></tr>
+<tr><td><b>Messages</b></td><td>Every statement run: its SQL, what it did or its error, time and duration.</td></tr>
 <tr><td><b>Output</b></td><td><code>DBMS_OUTPUT</code> of PL/SQL; see <a href="output.html">SQL Output</a>.</td></tr>
 </table>
-<p>TOra fetches the first 50 rows of a query (<b>Initial rows to fetch in query</b> under Preferences, Database Settings) and more as you scroll down. <b>Read All Items</b> in the Edit menu, or <b>Read All</b> in the grid&#x27;s menu, fetches the rest. While a query runs, the toolbar shows the time it takes; the status bar and the Logging tab show its duration afterwards.</p>
+<p>TOra fetches the first 50 rows of a query (<b>Initial rows to fetch in query</b> under Preferences, Database Settings) and more as you scroll down. <b>Read All Items</b> in the Edit menu, or <b>Read All</b> in the grid&#x27;s menu, fetches the rest. While a query runs, the toolbar shows the time it takes; the status bar and the Messages tab show its duration afterwards.</p>
+<p>A query brings the Result tab to the front. A statement that returns no rows brings the <b>Messages</b> tab to the front, which says what it did in the words of SQL*Plus, such as &quot;1320 rows deleted.&quot;, &quot;1 row updated.&quot; or &quot;PL/SQL procedure successfully completed.&quot; A PL/SQL block run with output on keeps the <b>Output</b> tab in front instead.</p>
 <h3><a name="log"></a>The log</h3>
-<p>The <b>Logging</b> tab is the history of what you ran. Click an entry to select that statement in the editor, or to insert it if it is no longer there. <b>Previous log entry</b> and <b>Next log entry</b> step through it; <b>Clear execution log</b> empties it.</p>
+<p>The <b>Messages</b> tab (called Logging in earlier versions of TOra) is the history of what you ran. Click an entry to select that statement in the editor, or to insert it if it is no longer there. <b>Previous log entry</b> and <b>Next log entry</b> step through it; <b>Clear execution log</b> empties it.</p>
 <h2><a name="errors"></a>Errors</h2>
-<p>An error shows in the status bar (or a message window, depending on Preferences) and in the Logging tab. TOra moves the cursor to the place of the error in the statement, unless you turned off <b>Move cursor to error</b>.</p>
+<p>An error shows in the <b>Messages</b> tab, which comes to the front, and in the status bar; no window opens for it. TOra moves the cursor to the place of the error in the statement, unless you turned off <b>Move cursor to error</b>.</p>
 <p><b>Ask the assistant about the last error</b> in the Editor menu puts the statement and the error into the <a href="window.html#assistant">AI Assistant</a>&#x27;s chat, ready to send.</p>
 <h2><a name="describe"></a>Describing objects</h2>
 <p><b>F4</b> describes the table, view or other object under the cursor: its columns and their types, in a window of its own (or in the Columns tab, if you turn off <b>Display column descriptions in own toplevel window</b>). A statement starting with <code>DESC</code> or <code>DESCRIBE</code> does the same.</p>
