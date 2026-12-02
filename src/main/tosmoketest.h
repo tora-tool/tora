@@ -22,8 +22,7 @@ class toToolWidget;
  * there, a warning, an exception. It reads only.
  *
  * The login comes from the environment and is never printed:
- * TORA_SMOKE_USER, TORA_SMOKE_PASS, TORA_SMOKE_DSN (host:port/service),
- * each falling back to OUAF_ORA_USER, OUAF_ORA_PASS, OUAF_ORA_DSN.
+ * TORA_SMOKE_USER, TORA_SMOKE_PASS, TORA_SMOKE_DSN (host:port/service).
  * One line is printed for each step; the program ends with 1 if one failed.
  */
 class toSmokeTest : public QObject

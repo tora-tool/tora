@@ -14,8 +14,7 @@
 #   utils/smoke-test.sh [path to tora]
 #
 # The login is taken from the environment and never printed:
-# TORA_SMOKE_USER, TORA_SMOKE_PASS, TORA_SMOKE_DSN (host:port/service), each
-# falling back to OUAF_ORA_USER, OUAF_ORA_PASS, OUAF_ORA_DSN.
+# TORA_SMOKE_USER, TORA_SMOKE_PASS, TORA_SMOKE_DSN (host:port/service).
 set -eu
 tora=${1:-build/bin/tora}
 profile=$(mktemp -d)

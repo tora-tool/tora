@@ -70,10 +70,9 @@
 
 namespace
 {
-    QString fromEnvironment(const char *own, const char *shared)
+    QString fromEnvironment(const char *name)
     {
-        const QByteArray value = qgetenv(own);
-        return QString::fromLocal8Bit(value.isEmpty() ? qgetenv(shared) : value);
+        return QString::fromLocal8Bit(qgetenv(name));
     }
 }
 
@@ -220,12 +219,12 @@ bool toSmokeTest::waitForRows(toToolWidget *tool, int seconds, QStringList *firs
 
 void toSmokeTest::run()
 {
-    const QString user = fromEnvironment("TORA_SMOKE_USER", "OUAF_ORA_USER");
-    const QString password = fromEnvironment("TORA_SMOKE_PASS", "OUAF_ORA_PASS");
-    QString dsn = fromEnvironment("TORA_SMOKE_DSN", "OUAF_ORA_DSN");
+    const QString user = fromEnvironment("TORA_SMOKE_USER");
+    const QString password = fromEnvironment("TORA_SMOKE_PASS");
+    QString dsn = fromEnvironment("TORA_SMOKE_DSN");
     if (user.isEmpty() || password.isEmpty() || dsn.isEmpty())
     {
-        printf("FAIL  no login: set TORA_SMOKE_USER, TORA_SMOKE_PASS and TORA_SMOKE_DSN (host:port/service), or the OUAF_ORA_ ones\n");
+        printf("FAIL  no login: set TORA_SMOKE_USER, TORA_SMOKE_PASS and TORA_SMOKE_DSN (host:port/service)\n");
         leave(2);
     }
     if (!dsn.startsWith("//"))
