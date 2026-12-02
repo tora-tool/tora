@@ -202,6 +202,11 @@ jobs:
           Copy-Item -Recurse build\lib package\tora\
           # QScintilla is named too: it needs Qt libraries that tora.exe does not name
           windeployqt --release --no-translations --no-compiler-runtime package\tora\bin\tora.exe package\tora\bin\qscintilla2_qt6.dll
+          # Microsoft's C++ runtime beside tora.exe, so that no administrator
+          # has to install the Visual C++ Redistributable (see utils/windows/build.ps1)
+          $crt = Get-ChildItem -Directory "$env:VCToolsRedistDir\x64" -Filter 'Microsoft.VC*.CRT' | Select-Object -First 1
+          if (-not $crt) { throw "no C++ runtime under $env:VCToolsRedistDir\x64" }
+          Copy-Item "$($crt.FullName)\*.dll" package\tora\bin\
           Copy-Item README.md, TESTING.md, LICENSING-NOTES.md, COPYING, COPYING.GPL3 package\tora\
 
       # Start what was packaged with nothing but Windows itself on the PATH, so

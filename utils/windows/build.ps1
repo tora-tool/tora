@@ -115,6 +115,16 @@ Copy-Item -Recurse "$Build\lib" "$package\tora\"
 Get-ChildItem -Recurse "$package\tora\lib" -Include *.pdb, *.ilk, *.exp, *.lib | Remove-Item -Force
 # QScintilla is named too: it needs Qt libraries that tora.exe does not name
 Run 'windeployqt' { windeployqt --release --no-translations --no-compiler-runtime "$package\tora\bin\tora.exe" "$package\tora\bin\qscintilla2_qt6.dll" }
+# Microsoft's C++ runtime beside tora.exe ("app-local", which Microsoft's
+# redistribution terms allow), so that TOra starts on a computer without the
+# Visual C++ Redistributable, whose installer needs administrator rights
+$crt = Get-ChildItem -Directory "$env:VCToolsRedistDir\x64" -Filter 'Microsoft.VC*.CRT' | Select-Object -First 1
+if (-not $crt) { throw "no C++ runtime under $env:VCToolsRedistDir\x64" }
+Copy-Item "$($crt.FullName)\*.dll" "$package\tora\bin\"
+foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')
+{
+    if (-not (Test-Path "$package\tora\bin\$dll")) { throw "the package lacks $dll" }
+}
 Copy-Item "$Source\README.md", "$Source\TESTING.md", "$Source\LICENSING-NOTES.md", "$Source\COPYING", "$Source\COPYING.GPL3" "$package\tora\"
 if (Get-ChildItem -Recurse $package -Include oci.dll, oraociei*.dll, orannzsbb*.dll, oraons.dll)
 {
@@ -122,7 +132,8 @@ if (Get-ChildItem -Recurse $package -Include oci.dll, oraociei*.dll, orannzsbb*.
 }
 
 # Started with nothing but Windows itself on the PATH, so that a library
-# missing from the package is noticed here
+# missing from the package is noticed here (not the C++ runtime: this
+# computer has it in System32 from Visual Studio, hence the check above)
 $saved = $env:PATH
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
 $env:QT_PLUGIN_PATH = ''
