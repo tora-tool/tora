@@ -352,10 +352,16 @@ void toSmokeTest::run()
             sheet->editor()->setFocus();
             wait(300);
             trigger(sheet, "Explain plan of current statement") || trigger(sheet, "Explain plan");
-            wait(3000);
+            // a plan of a dictionary view can take more than a few seconds
+            // on a cold database
             QString other, front;
-            for (const QStringList &line : toAssistantGui::readGrid(sheet, 40, "Operation").rows)
-                other += line.join(" ") + " / ";
+            for (int waited = 0; waited < 20000 && !other.contains("SELECT STATEMENT", Qt::CaseInsensitive); waited += 1000)
+            {
+                wait(1000);
+                other.clear();
+                for (const QStringList &line : toAssistantGui::readGrid(sheet, 40, "Operation").rows)
+                    other += line.join(" ") + " / ";
+            }
             for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
                 if (tabs->isVisible() && tabs->count() > 3)
                     front = tabs->tabText(tabs->currentIndex()).remove('&');
