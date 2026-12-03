@@ -65,6 +65,9 @@ public:
     void setFilename(const QString &f);
 
     void setSqlColumn(unsigned column) { m_model_column = column; };
+    // The column whose heading starts with this text, when there is one
+    // (MySQL's SHOW CREATE gives the name first, the statement after)
+    void setSqlColumnHeading(const QString &start) { m_model_heading = start; };
 
     void setModel(QAbstractItemModel *model);
 
@@ -95,6 +98,8 @@ private:
     QAbstractItemModel *m_model;
     QSet<int> m_lines;
     unsigned m_model_column;
+    QString m_model_heading;
+    int column() const;
 };
 
 template<typename _T>

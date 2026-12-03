@@ -109,7 +109,7 @@ void toSqlTextView::modelReset()
     m_view->clear();
     for(int row = 0; row < m_model->rowCount(); row++)
     {
-        QModelIndex index = m_model->index(row, m_model_column);
+        QModelIndex index = m_model->index(row, column());
         m_view->append(m_model->data(index).toString());
         // new line
         switch (m_view->eolMode())
@@ -128,6 +128,15 @@ void toSqlTextView::modelReset()
     }
 }
 
+int toSqlTextView::column() const
+{
+    if (!m_model_heading.isEmpty())
+        for (int i = 0; i < m_model->columnCount(); i++)
+            if (m_model->headerData(i, Qt::Horizontal).toString().startsWith(m_model_heading, Qt::CaseInsensitive))
+                return i;
+    return int(m_model_column);
+}
+
 void toSqlTextView::rowsInserted(const QModelIndex &parent, int first, int last)
 {
     if (!m_lines.contains(first))
@@ -135,7 +144,7 @@ void toSqlTextView::rowsInserted(const QModelIndex &parent, int first, int last)
         for(int row = first; row <= last; row++)
         {
             m_lines.insert(row);
-            QModelIndex index = m_model->index(row, m_model_column);
+            QModelIndex index = m_model->index(row, column());
             m_view->append(m_model->data(index).toString());
         }
     }

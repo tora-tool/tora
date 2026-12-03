@@ -712,9 +712,10 @@ static toSQL SQLListTablesMysql3("toBrowser:ListTables",
                                  "0300",
                                  "QMYSQL");
 static toSQL SQLListTablesMysql("toBrowser:ListTables",
-                                "SELECT TABLE_NAME TABLES\n"
+                                "SELECT TABLE_NAME AS `Table Name`\n"
                                 "    FROM information_schema.tables\n"
-                                "    WHERE table_schema = :f1",
+                                "    WHERE table_schema = :f1\n"
+                                "    ORDER BY TABLE_NAME",
                                 "",
                                 "0500",
                                 "QMYSQL");

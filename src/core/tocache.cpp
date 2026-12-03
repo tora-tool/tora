@@ -252,13 +252,14 @@ QStringList toCache::completeEntry(QString const& schema, QString const& object)
 QList<toCache::CacheEntry const*> toCache::getEntriesInSchema(QString const& schema, CacheEntryType type) const
 {
     QReadLocker lock(&cacheLock);
-    QString schemaU = schema.toUpper();
+    // The name as stored: MySQL keeps the case of database names, and
+    // Oracle's come from the dictionary already in theirs
     QList<toCache::CacheEntry const*> retval;
 
     QList<ObjectRef> objs = entryMap.keys(); // TODO there must be a better way of searching QMap (do not copy keys)
     for (ObjectRef const &o : std::as_const(objs))
     {
-        if ((entryMap.value(o)->type == type || type == toCache::ANY) && o.first == schemaU)
+        if ((entryMap.value(o)->type == type || type == toCache::ANY) && o.first == schema)
             retval.append(entryMap.value(o));
     }
     return retval;

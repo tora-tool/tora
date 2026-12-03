@@ -46,6 +46,7 @@ class toResultCode;
 class toResultGrants;
 class toResultDrawing;
 class toResultTableData;
+class toResultSql;
 
 /*! \brief Table browser for toBrowser tool.
 See toBrowserBaseWidget for more info.
@@ -69,6 +70,7 @@ class toBrowserTableWidget : public toBrowserBaseWidget
         toResultTableView *partitionsView;
         toResultExtent *extentsView;
         toResultCode *extractView;
+        toResultSql *createView; // MySQL: SHOW CREATE TABLE
 
     public:
         toBrowserTableWidget(QWidget * parent);

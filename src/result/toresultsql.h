@@ -44,6 +44,9 @@ namespace ResultSqlText
         typedef Views::toSqlTextView View;
         static const int  ContextMenuPolicy = Qt::DefaultContextMenu;
         static const toEventQuery::FETCH_MODE FetchMode = toEventQuery::READ_ALL;
+        // text, not a grid: no "#" heading, which put the headings one
+        // column off the values
+        static const int  ShowRowNumber = NoRowNumber;
     };
 
     class SqlTextMVC

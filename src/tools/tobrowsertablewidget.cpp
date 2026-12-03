@@ -44,6 +44,7 @@
 #include "core/toconnectionsubloan.h"
 
 #include "result/toresulttabledata.h"
+#include "result/toresultsql.h"
 
 #include "dotgraphview.h"
 #include "dotgraph.h"
@@ -57,6 +58,13 @@
 
 
 toRegisterInFactory<toBrowserTableWidget, toBrowserWidgetFactory> regToBrowserTableWidget(toCache::TABLE);
+
+// MySQL writes the DDL of a table itself
+static toSQL SQLTableCreateMySQL("toBrowserTableWidget:CreateTable",
+                                 "SHOW CREATE TABLE :f1<backquote>.:f2<backquote>",
+                                 "DDL of a table as the server writes it",
+                                 "0500",
+                                 "QMYSQL");
 
 static toSQL SQLTableIndex("toBrowserTableWidget:TableIndex",
                            "SELECT IND.index_name AS \"Index Name\",\n"
@@ -479,6 +487,12 @@ toBrowserTableWidget::toBrowserTableWidget(QWidget * parent)
     extractView = new toResultCode(this);
     extractView->setObjectName("extractView");
 
+    createView = new toResultSql(this);
+    createView->setObjectName("createResult");
+    createView->view()->setObjectName("createView");
+    createView->view()->setSqlColumnHeading("Create");
+    createView->setSQL(SQLTableCreateMySQL);
+
     changeConnection();
 }
 
@@ -499,6 +513,10 @@ void toBrowserTableWidget::changeConnection()
         addTab(extractView, "DD&L");
     else
         extractView->hide();
+    if (c.providerIs("QMYSQL"))
+        addTab(createView->view(), "DD&L");
+    else
+        createView->view()->hide();
     // Oracle: the indexes with all that is known of the one chosen, as Toad shows them
     if (c.providerIs("Oracle"))
     {

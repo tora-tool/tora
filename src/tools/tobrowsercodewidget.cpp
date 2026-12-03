@@ -122,16 +122,8 @@ toBrowserCodeWidget::toBrowserCodeWidget(QWidget * parent)
     bodyResultSQL->view()->setObjectName("bodyView");
     bodyResultSQL->setSQL(SQLSQLBody);
 
-    toConnection & c = toConnection::currentConnection(this);
-
-#pragma message WARN("TODO/FIXME: toResultSQL::setWhichResultField(3)")
-#if 0
-    if (c.providerIs("QMYSQL"))
-        // For MySQL we need value from third column. As it is not a query which is fetching
-        // routine creation script - particular field cannot be specified (or I do not know
-        // how to do it). Therefore we need this workaround.
-        bodyResultSQL->setWhichResultField(3);
-#endif
+    // MySQL's SHOW CREATE gives the name and modes first, the code in "Create Procedure"
+    bodyResultSQL->view()->setSqlColumnHeading("Create");
 
     grantsView = new toResultGrants(this);
     grantsView->setObjectName("grantsView");

@@ -183,6 +183,11 @@ public:
         return new toTuningSetup(this, parent);
     }
     void closeWindow(toConnection &connection) override {};
+    // its queries read Oracle's V$ views
+    bool canHandle(const toConnection &conn) override
+    {
+        return conn.providerIs("Oracle");
+    }
 private:
     static ToConfiguration::Tuning s_tuningConf;
 };
