@@ -18,8 +18,9 @@
  * holds "/" alone, with its semicolons and its blank lines. Any other
  * statement ends at its semicolon, which is left off, or at such a line.
  * What is in quotes or in a comment ends nothing. A command of SQL*Plus
- * (SET SERVEROUTPUT ON, PROMPT ...) is its line; EXEC name(...) is the
- * block that calls name.
+ * (SET SERVEROUTPUT ON, PROMPT ...), also after comments, is its line, or
+ * its lines when one ends in " -"; EXEC name(...) is the block that calls
+ * name. DOC opens text for the reader, to a line that holds "#" alone.
  *
  * Used where a whole script is run: the worksheet's Run Script, and the
  * assistant's run_script. Executing the one statement at the cursor goes

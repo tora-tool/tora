@@ -51,6 +51,9 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
     QString current;
     // the lines, from 1, of the first character of the statement that is no blank, and of the line being read
     int firstLine = 0, lineNumber = 0;
+    // the statement being read holds code, not only comments: a command of
+    // SQL*Plus counts as one only before that
+    bool hasCode = false;
     const auto close = [&](bool keepSemicolons, int lastLine)
     {
         Statement statement;
@@ -60,6 +63,7 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
         statement.block = keepSemicolons;
         current.clear();
         firstLine = 0;
+        hasCode = false;
         if (!keepSemicolons)
             while (statement.sql.endsWith(';'))
                 statement.sql.chop(1);
@@ -67,27 +71,68 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
         if (!bare(statement.sql).isEmpty())
             statements << statement;
     };
-    // Commands of SQL*Plus end with their line. SET is one unless it is the SQL statement of that name.
+    // Commands of SQL*Plus end with their line, or go on to the next one
+    // when it ends in a hyphen (not one of a row of them, as in "prompt -----"). SET is one unless it is the SQL statement of
+    // that name. REM is a comment to the end of its line: it goes on nowhere.
     static const QRegularExpression command(
         "^\\s*(?:@|(?:REM|REMARK|PROMPT|COLUMN|COL|SPOOL|STORE|DEFINE|UNDEFINE|WHENEVER|SHOW|ACCEPT|VARIABLE|VAR|PRINT|EXIT|QUIT|"
-        "TTITLE|BTITLE|BREAK|CLEAR|PAUSE|HOST|START|CONNECT|DISCONNECT|ASSIGN)\\b|SET\\s+(?!TRANSACTION\\b|ROLE\\b|CONSTRAINTS?\\b))",
+        "TTITLE|BTITLE|REPHEADER|REPFOOTER|COMPUTE|BREAK|CLEAR|PAUSE|HOST|START|CONNECT|DISCONNECT|ASSIGN)\\b|SET\\s+(?!TRANSACTION\\b|ROLE\\b|CONSTRAINTS?\\b))",
         QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression exec("^\\s*EXEC(?:UTE)?\\s+(?!IMMEDIATE\\b)(.+?);?\\s*$", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression remark("^\\s*REM(?:ARK)?\\b", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression exec("^\\s*EXEC(?:UTE)?\\s+(?!IMMEDIATE\\b)(.+?);?\\s*$",
+                                         QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+    // DOC[UMENT] opens text for the reader, to a line that holds "#" alone
+    static const QRegularExpression document("^\\s*DOC(?:UMENT)?\\s*$", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression continued("(?<!-)-\\s*$");
     enum { Code, LineComment, BlockComment, Text, Name, QuotedText } state = Code;
     QChar quoteEnd;
-    for (const QString &line : script.split('\n'))
+    const QStringList lines = script.split('\n');
+    for (qsizetype at = 0; at < lines.size(); ++at)
     {
+        const QString &line = lines[at];
         ++lineNumber;
         if (state == LineComment)
             state = Code;
-        // at the beginning of a statement: a line that is a command of SQL*Plus
-        if (state == Code && current.trimmed().isEmpty())
+        // at the beginning of a statement, after comments if any: a command of SQL*Plus
+        if (state == Code && !hasCode)
         {
-            const QRegularExpressionMatch called = exec.match(line);
-            if (called.hasMatch() || command.match(line).hasMatch())
+            if (document.match(line).hasMatch())
             {
                 Statement statement;
-                statement.firstLine = statement.lastLine = lineNumber;
+                statement.firstLine = lineNumber;
+                QStringList text { line.trimmed() };
+                while (at + 1 < lines.size())
+                {
+                    text << lines[++at];
+                    ++lineNumber;
+                    if (lines[at].trimmed() == "#")
+                        break;
+                }
+                statement.lastLine = lineNumber;
+                statement.sql = text.join('\n');
+                statement.sqlplus = true;
+                statements << statement;
+                current.clear();
+                firstLine = 0;
+                continue;
+            }
+            if (exec.match(line).hasMatch() || command.match(line).hasMatch())
+            {
+                Statement statement;
+                statement.firstLine = lineNumber;
+                // the lines of the command: " -" at the end goes on to the next
+                QString whole = line;
+                if (!remark.match(line).hasMatch())
+                    while (continued.match(whole).hasMatch() && at + 1 < lines.size())
+                    {
+                        QString kept = whole.left(continued.match(whole).capturedStart());
+                        while (!kept.isEmpty() && kept.back().isSpace())
+                            kept.chop(1);
+                        whole = kept + ' ' + lines[++at].trimmed();
+                        ++lineNumber;
+                    }
+                statement.lastLine = lineNumber;
+                const QRegularExpressionMatch called = exec.match(whole);
                 if (called.hasMatch())
                 {
                     statement.sql = "BEGIN " + called.captured(1).trimmed() + "; END;";
@@ -95,7 +140,7 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
                 }
                 else
                 {
-                    statement.sql = line.trimmed();
+                    statement.sql = whole.trimmed();
                     statement.sqlplus = true;
                 }
                 statements << statement;
@@ -119,6 +164,8 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
             switch (state)
             {
                 case Code:
+                    if (!c.isSpace() && !(c == '-' && next == '-') && !(c == '/' && next == '*'))
+                        hasCode = true;
                     if (c == '-' && next == '-')
                         state = LineComment;
                     else if (c == '/' && next == '*')

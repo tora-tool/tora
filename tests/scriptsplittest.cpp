@@ -116,6 +116,41 @@ int main(int argc, char **argv)
     check(split("").isEmpty() && split("\n\n-- nothing\n/\n").isEmpty(), "nothing to run");
     check(bare("select 'a' /* b */ from dual -- c") == "SELECT '' FROM DUAL", "bare: " + bare("select 'a' /* b */ from dual -- c"));
 
+    // A comment, then a command of SQL*Plus, then a block: the command is
+    // its line and the block stays whole (the command was taken for the
+    // block's first line, and the block was cut at its first semicolon)
+    cut = split("-- load the data\nset serveroutput on\nbegin\n  dbms_output.put_line(1);\n  dbms_output.put_line(2);\nend;\n/\n");
+    check(shape(cut) == "2-2p 3-6b" && cut[0].sql == "set serveroutput on" && cut[1].sql.startsWith("begin") && cut[1].sql.endsWith("end;")
+          && cut[1].sql.contains("put_line(2)"), "a comment, SET SERVEROUTPUT ON and a block: " + shape(cut));
+    cut = split("/* header */\nREM about this\n-- more\nprompt starting\nselect 1 from dual;\n");
+    check(shape(cut) == "2-2p 4-4p 5-5" && cut[2].sql == "select 1 from dual", "REM and PROMPT after comments: " + shape(cut));
+    // a comment inside a statement does not let a line of it pass for a command
+    cut = split("select a\n-- the columns\n, b\nfrom t;\n");
+    check(shape(cut) == "1-4", "a comment inside a statement: " + shape(cut));
+
+    // the report commands
+    cut = split("repheader center 'Report'\nrepfooter off\ncompute sum of sal on deptno\nselect sal from emp;\n");
+    check(shape(cut) == "1-1p 2-2p 3-3p 4-4", "REPHEADER, REPFOOTER and COMPUTE are lines of SQL*Plus: " + shape(cut));
+
+    // DOC to a line with # alone: text for the reader, lines of ##### inside
+    cut = split("DOC\n#########\n  Read this; it is not SQL.\n#########\n#\nselect 1 from dual;\n");
+    check(shape(cut) == "1-5p 6-6" && cut[0].sql.endsWith("#") && cut[1].sql == "select 1 from dual", "a DOC block: " + shape(cut));
+
+    // " -" at the end of a command's line goes on to the next line
+    cut = split("ttitle left 'Sales' -\n       center 'by month' -\n       right 'page'\nselect 1 from dual;\n");
+    check(shape(cut) == "1-3p 4-4" && cut[0].sql == "ttitle left 'Sales' center 'by month' right 'page'",
+          "a command over three lines: " + shape(cut) + " " + (cut.isEmpty() ? QString() : cut[0].sql));
+    cut = split("execute cdbview.create_cdbview(false,'SYS',-\n    'CDB_X')\nselect 1 from dual;\n");
+    check(shape(cut) == "1-2b 3-3" && cut[0].sql == "BEGIN cdbview.create_cdbview(false,'SYS', 'CDB_X'); END;",
+          "a hyphen right after a comma goes on too: " + shape(cut) + " " + (cut.isEmpty() ? QString() : cut[0].sql));
+    cut = split("exec dbms_stats.gather_schema_stats( -\n  ownname => 'SCOTT')\nselect 1 from dual;\n");
+    check(shape(cut) == "1-2b 3-3" && cut[0].sql == "BEGIN dbms_stats.gather_schema_stats( ownname => 'SCOTT'); END;",
+          "EXEC over two lines: " + shape(cut) + " " + (cut.isEmpty() ? QString() : cut[0].sql));
+    // ...but not a hyphen that ends a word, nor REM, nor SQL, where "-" is minus
+    cut = split("prompt -----\nrem a remark -\nselect 1 -\n1 from dual;\n");
+    check(shape(cut) == "1-1p 2-2p 3-4" && cut[2].sql == "select 1 -\n1 from dual",
+          "PROMPT -----, a REM and SQL with a minus at the end of a line: " + shape(cut));
+
     if (failures)
         std::cout << failures << " check(s) failed\n";
     else
