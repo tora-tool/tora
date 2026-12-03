@@ -33,6 +33,8 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "connection/toqmysqlconnection.h"
+#include <QtCore/QSet>
+#include <QtCore/QRegularExpression>
 #include "connection/toqsqlconnection.h"
 #include "connection/toqmysqlquery.h"
 #include "core/tosql.h"
@@ -87,7 +89,12 @@ toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
     QString host = parentConnection().host();
     int pos = host.indexOf(QString(":"));
     if (pos < 0)
+    {
         db.setHostName(host);
+        // the Port field of the New Connection dialog
+        if (parentConnection().connectionOptions().port > 0)
+            db.setPort(parentConnection().connectionOptions().port);
+    }
     else
     {
         db.setHostName(host.mid(0, pos));
@@ -117,8 +124,73 @@ toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
         throw t;
     }
 
+    // MySQL commits each statement by itself unless told otherwise; TOra's
+    // Commit, Rollback, Data tab and scripts expect changes to wait
+    QSqlQuery manual(db);
+    if (!manual.exec(QString::fromLatin1("SET autocommit = 0")))
+    {
+        QString t = toQMySqlConnectionSub::ErrorString(manual.lastError());
+        db.close();
+        QSqlDatabase::removeDatabase(dbName);
+        throw t;
+    }
+
     toQMySqlConnectionSub *ret = new toQMySqlConnectionSub(parentConnection(), db, dbName);
     return ret;
+}
+
+void toQMySqlConnectionSub::commit()
+{
+    LockingPtr<QSqlDatabase> ptr(Connection, Lock);
+    QSqlQuery query(*ptr);
+    const bool done = query.exec(QString::fromLatin1("COMMIT"));
+    Changed = false;
+    if (!done)
+    {
+        ptr.unlock();
+        throw ErrorString(query.lastError(), QString::fromLatin1("COMMIT"));
+    }
+}
+
+void toQMySqlConnectionSub::rollback()
+{
+    LockingPtr<QSqlDatabase> ptr(Connection, Lock);
+    QSqlQuery query(*ptr);
+    const bool done = query.exec(QString::fromLatin1("ROLLBACK"));
+    Changed = false;
+    if (!done)
+    {
+        ptr.unlock();
+        throw ErrorString(query.lastError(), QString::fromLatin1("ROLLBACK"));
+    }
+}
+
+void toQMySqlConnectionSub::noteStatement(const QString &sql)
+{
+    // the first word, after comments
+    static const QRegularExpression first(QString::fromLatin1("^(?:\\s+|--[^\\n]*\\n?|#[^\\n]*\\n?|/\\*.*?\\*/)*([A-Za-z]+)"),
+                                          QRegularExpression::DotMatchesEverythingOption);
+    const QString word = first.match(sql).captured(1).toUpper();
+    // statements that change data, or open a transaction
+    static const QSet<QString> changing = {
+        "INSERT", "UPDATE", "DELETE", "REPLACE", "LOAD", "CALL", "START", "BEGIN", "XA", "LOCK", "HANDLER", "DO"
+    };
+    // statements that end the transaction, DDL included: MySQL commits before and after it
+    static const QSet<QString> ending = {
+        "COMMIT", "ROLLBACK", "CREATE", "ALTER", "DROP", "TRUNCATE", "RENAME", "GRANT", "REVOKE", "UNLOCK", "ANALYZE",
+        "OPTIMIZE", "REPAIR", "INSTALL", "UNINSTALL"
+    };
+    if (changing.contains(word))
+        Changed = true;
+    else if (word == "WITH")
+    {
+        // a WITH before an UPDATE or DELETE changes data, before a SELECT not
+        static const QRegularExpression dml(QString::fromLatin1("\\b(UPDATE|DELETE)\\b"), QRegularExpression::CaseInsensitiveOption);
+        if (dml.match(sql).hasMatch())
+            Changed = true;
+    }
+    else if (ending.contains(word))
+        Changed = false;
 }
 
 void toQMySqlConnectionImpl::closeConnection(toConnectionSub *)

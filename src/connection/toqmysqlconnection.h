@@ -109,5 +109,18 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
             throw QString("Not implemented yet: toQMySqlConnectionSub::describe");
         }
 
+        /** TOra's sessions run with autocommit off, as on Oracle: what a
+         *  statement changes waits for Commit or Rollback */
+        void commit() override;
+        void rollback() override;
+        bool hasTransaction() override
+        {
+            return Changed;
+        }
+
+        /** Notes what a statement about to run does to the transaction */
+        void noteStatement(const QString &sql);
+
     private:
+        bool Changed = false;  // changes wait to be committed
 };

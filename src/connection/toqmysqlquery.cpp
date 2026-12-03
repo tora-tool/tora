@@ -43,6 +43,8 @@
 #include "parsing/tsqllexer.h"
 
 #include <QtSql/QSqlQuery>
+#include <QtCore/QStringDecoder>
+#include <QtCore/QDateTime>
 #include <QtSql/QSqlField>
 #include <QtSql/QSqlError>
 
@@ -62,8 +64,11 @@ using namespace ToConfiguration;
 
 QSqlQuery* mysqlQuery::createQuery(const QString &sql)
 {
+    Connection->noteStatement(sql);
     QSqlQuery *ret = new QSqlQuery(Connection->Connection);
     ret->setForwardOnly(true);
+    // DECIMAL as written, not rounded through a double
+    ret->setNumericalPrecisionPolicy(QSql::HighPrecision);
     bool executed;
     if (!query()->params().empty())
     {
@@ -173,6 +178,45 @@ toQValue mysqlQuery::readValue(void)
         }
     }
 
+    // Dates and times as MySQL writes them, without a zone: the driver reads
+    // DATETIME as a time in UTC, and to the millisecond only
+    switch (retval.metaType().id())
+    {
+        case QMetaType::QDateTime:
+        {
+            const QDateTime when = retval.toDateTime();
+            retval = when.toString(when.time().msec() ? QString::fromLatin1("yyyy-MM-dd HH:mm:ss.zzz") : QString::fromLatin1("yyyy-MM-dd HH:mm:ss"));
+            break;
+        }
+        case QMetaType::QDate:
+            retval = retval.toDate().toString(QString::fromLatin1("yyyy-MM-dd"));
+            break;
+        case QMetaType::QTime:
+            retval = retval.toTime().toString(QString::fromLatin1("HH:mm:ss"));
+            break;
+        default:
+            break;
+    }
+
+    // The driver gives text that MySQL marks as binary - names from
+    // information_schema, JSON - as bytes. What reads as UTF-8 text without
+    // control characters is text; anything else stays bytes, shown in hex.
+    if (retval.metaType().id() == QMetaType::QByteArray)
+    {
+        const QByteArray bytes = retval.toByteArray();
+        QStringDecoder utf8(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
+        const QString text = utf8(bytes);
+        bool readable = !utf8.hasError();
+        for (const QChar c : text)
+            if (c.unicode() < 0x20 && c != QLatin1Char('\n') && c != QLatin1Char('\r') && c != QLatin1Char('\t'))
+            {
+                readable = false;
+                break;
+            }
+        if (readable)
+            retval = text;
+    }
+
     return toQValue::fromVariant(retval);
 }
 
@@ -244,98 +288,48 @@ toQColumnDescriptionList mysqlQuery::describe(QSqlRecord record)
         toCache::ColumnDescription desc;
         desc.AlignRight = false;
         desc.Name = record.fieldName(i);
-        int size = 1;
-        QSqlField info = record.field(desc.Name);
-        switch (info.typeID())
+        const QSqlField info = record.field(i);
+        // Qt 6 no longer says which MySQL type a column has, only what it
+        // reads it as; with the length and the digits after the point that
+        // names the kind of column well enough to show
+        const int length = int(info.length()), scale = int(info.precision());
+        QString type;
+        switch (info.metaType().id())
         {
-            case FIELD_TYPE_DECIMAL:
-                desc.Datatype = QString::fromLatin1("DECIMAL");
+            case QMetaType::Int:
+            case QMetaType::UInt:
+            case QMetaType::LongLong:
+            case QMetaType::ULongLong:
+            case QMetaType::Short:
+            case QMetaType::UShort:
+                type = QString::fromLatin1("INTEGER");
+                desc.AlignRight = true;
                 break;
-            case FIELD_TYPE_TINY:
-                desc.Datatype = QString::fromLatin1("TINY");
+            case QMetaType::Double:
+            case QMetaType::Float:
+                type = QString::fromLatin1(scale > 0 && scale < 31 ? "DECIMAL" : "DOUBLE");
+                desc.AlignRight = true;
                 break;
-            case FIELD_TYPE_SHORT:
-                desc.Datatype = QString::fromLatin1("SHORT");
+            case QMetaType::QDate:
+                type = QString::fromLatin1("DATE");
                 break;
-            case FIELD_TYPE_LONG:
-                desc.Datatype = QString::fromLatin1("LONG");
+            case QMetaType::QTime:
+                type = QString::fromLatin1("TIME");
                 break;
-            case FIELD_TYPE_FLOAT:
-                desc.Datatype = QString::fromLatin1("FLOAT");
+            case QMetaType::QDateTime:
+                type = QString::fromLatin1("DATETIME");
                 break;
-            case FIELD_TYPE_DOUBLE:
-                desc.Datatype = QString::fromLatin1("DOUBLE");
-                break;
-            case FIELD_TYPE_NULL:
-                desc.Datatype = QString::fromLatin1("NULL");
-                break;
-            case FIELD_TYPE_TIMESTAMP:
-                desc.Datatype = QString::fromLatin1("TIMESTAMP");
-                break;
-            case FIELD_TYPE_LONGLONG:
-                desc.Datatype = QString::fromLatin1("LONGLONG");
-                break;
-            case FIELD_TYPE_INT24:
-                desc.Datatype = QString::fromLatin1("INT23");
-                break;
-            case FIELD_TYPE_DATE:
-                desc.Datatype = QString::fromLatin1("DATE");
-                break;
-            case FIELD_TYPE_TIME:
-                desc.Datatype = QString::fromLatin1("TIME");
-                break;
-            case FIELD_TYPE_DATETIME:
-                desc.Datatype = QString::fromLatin1("DATETIME");
-                break;
-            case FIELD_TYPE_YEAR:
-                desc.Datatype = QString::fromLatin1("YEAR");
-                break;
-            case FIELD_TYPE_NEWDATE:
-                desc.Datatype = QString::fromLatin1("NEWDATE");
-                break;
-            case FIELD_TYPE_ENUM:
-                desc.Datatype = QString::fromLatin1("ENUM");
-                break;
-            case FIELD_TYPE_SET:
-                desc.Datatype = QString::fromLatin1("SET");
-                break;
-            case FIELD_TYPE_TINY_BLOB:
-                desc.Datatype = QString::fromLatin1("TINY_BLOB");
-                break;
-            case FIELD_TYPE_MEDIUM_BLOB:
-                desc.Datatype = QString::fromLatin1("MEDIUM_BLOB");
-                break;
-            case FIELD_TYPE_LONG_BLOB:
-                desc.Datatype = QString::fromLatin1("LONG_BLOB");
-                break;
-            case FIELD_TYPE_BLOB:
-                desc.Datatype = QString::fromLatin1("BLOB");
-                break;
-            case FIELD_TYPE_VAR_STRING:
-                desc.Datatype = QString::fromLatin1("VAR_STRING");
-                break;
-            case FIELD_TYPE_STRING:
-                desc.Datatype = QString::fromLatin1("STRING");
+            case QMetaType::QByteArray:
+                type = QString::fromLatin1(length < 0 || length > 65535 ? "BLOB" : "BINARY");
                 break;
             default:
-                desc.Datatype = QString::fromLatin1("UNKNOWN");
+                type = QString::fromLatin1(scale > 0 ? "DECIMAL" : "VARCHAR");
+                desc.AlignRight = scale > 0;
                 break;
         }
-
-        if (info.length() > size)
-        {
-            desc.Datatype += QString::fromLatin1(" (");
-            if (info.length() % size == 0)
-                desc.Datatype += QString::number(info.length() / size);
-            else
-                desc.Datatype += QString::number(info.length());
-            if (info.precision() > 0)
-            {
-                desc.Datatype += QString::fromLatin1(",");
-                desc.Datatype += QString::number(info.precision());
-            }
-            desc.Datatype += QString::fromLatin1(")");
-        }
+        if (length > 0 && type != QLatin1String("DATE") && type != QLatin1String("DATETIME") && type != QLatin1String("TIME"))
+            type += scale > 0 && scale < 31 ? QString::fromLatin1("(%1,%2)").arg(length).arg(scale) : QString::fromLatin1("(%1)").arg(length);
+        desc.Datatype = type;
         desc.Null = !info.requiredStatus();
         ColumnDescriptions.append(desc);
     }

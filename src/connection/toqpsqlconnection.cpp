@@ -125,7 +125,12 @@ toConnectionSub *toQPSqlConnectionImpl::createConnection(void)
     QString host = parentConnection().host();
     int pos = host.indexOf(QString(":"));
     if (pos < 0)
+    {
         db.setHostName(host);
+        // the Port field of the New Connection dialog
+        if (parentConnection().connectionOptions().port > 0)
+            db.setPort(parentConnection().connectionOptions().port);
+    }
     else
     {
         db.setHostName(host.mid(0, pos));
