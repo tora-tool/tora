@@ -189,14 +189,30 @@ void toResultTableViewEdit::keyPressEvent(QKeyEvent * event)
 void toResultTableViewEdit::addRecord(void)
 {
     Q_ASSERT_X(editModel(), qPrintable(__QHERE__), "addRecord into NULL Model");
-    editModel()->addRow(selectionModel()->currentIndex(), false);
+    moveToNew(editModel()->addRow(selectionModel()->currentIndex(), false));
 }
 
 
 void toResultTableViewEdit::duplicateRecord(void)
 {
     Q_ASSERT_X(editModel(), qPrintable(__QHERE__), "duplicateRecord into NULL Model");
-    editModel()->addRow(selectionModel()->currentIndex(), true);
+    moveToNew(editModel()->addRow(selectionModel()->currentIndex(), true));
+}
+
+// The cursor goes into the new row, as Toad does: typing fills it. It stayed
+// on the row above, and the click into the new row left that row, which
+// posted the new row before anything was typed into it.
+void toResultTableViewEdit::moveToNew(int row)
+{
+    if (row < 0 || !editModel())
+        return;
+    // the column of the cursor, else the first shown (the key columns are hidden)
+    int column = selectionModel()->currentIndex().column();
+    if (column < 1 || isColumnHidden(column))
+        for (column = 1; column < editModel()->columnCount() - 1 && isColumnHidden(column); ++column)
+            ;
+    setCurrentIndex(editModel()->index(row, column));
+    scrollTo(currentIndex());
 }
 
 

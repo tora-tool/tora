@@ -119,6 +119,9 @@ class toResultTableViewEdit : public toResultTableView
         void handleNewRows(const QModelIndex &parent, int start, int end);
 
     protected:
+        /** Puts the cursor into the row just added */
+        void moveToNew(int row);
+
         /**
          * Reimplemented to handle delete key
          */

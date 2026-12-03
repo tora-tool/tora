@@ -115,6 +115,9 @@ class toResultModelEdit : public toResultModel
          */
         bool changed(void);
 
+        /** True if the row (of this model) was edited or added and not posted */
+        bool rowChanged(int row) const;
+
         /**
          * Sets the role data for the item at index to value. Returns true
          * if successful; otherwise returns false.

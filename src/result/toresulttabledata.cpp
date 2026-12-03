@@ -437,7 +437,10 @@ void toResultTableData::setModel(toResultModel *model)
 // keeps its edits.
 void toResultTableData::rowLeft(const QModelIndex &current, const QModelIndex &previous)
 {
-    if (Posting || !Model || !previous.isValid() || current.row() == previous.row() || !Model->changed())
+    // only a row that was edited or added: moving into a row just added
+    // left a row with nothing to post, and posted the new row empty
+    if (Posting || !Model || !previous.isValid() || current.row() == previous.row() || !Model->changed()
+        || !Model->rowChanged(previous.row()))
         return;
     Posting = true;
     const bool posted = commitChanges();
@@ -952,12 +955,18 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
 
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     const toResultModel::HeaderList & Headers = Model->headers();
+    // MySQL: a cell nobody typed in is left out, for the column's default or
+    // AUTO_INCREMENT to give its value; an empty text there is an error for a
+    // number and not NULL for a text. (Oracle: an empty text is NULL.)
+    const bool mysql = conn.ParentConnection.providerIs("QMYSQL");
 
     QString sqlColumns, sqlValuePlaceHolders;
 
-    for (int i = 1 + Model->PriKeys.size(), col = 0; i < change.row.size(); i++, col++)
+    for (int i = 1 + Model->PriKeys.size(), col = 0; i < change.row.size(); i++)
     {
-        if (col > 0)
+        if (mysql && change.row[i].isNull())
+            continue;
+        if (col++ > 0)
             sqlColumns += ", ";
         sqlColumns += connTraits.quote(Model->headerData(
                                            i,
@@ -969,9 +978,16 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         if (val.isComplexType()) // If it's a complex type then it's not NULL
             throw tr("This table contains complex/user defined columns and can not be edited: nothing was posted");
 
-        if (col > 0)
+        if (col > 1)
             sqlValuePlaceHolders += (",");
 
+        // bytes (a row duplicated with its BLOB) as a hexadecimal literal,
+        // X'00FF'. The cell itself: val above is its text.
+        if (mysql && change.row[i].isBinary())
+        {
+            sqlValuePlaceHolders += QString::fromLatin1("X'%1'").arg(QString::fromLatin1(change.row[i].toByteArray().toHex()));
+            continue;
+        }
         if (val.isBinary())
         {
             if (Headers[i].datatype.toUpper().contains("LOB"))
@@ -986,7 +1002,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         // Everything else --> varchar. The header of this column is i, as
         // its name above; an empty CLOB is an empty one, a typed text is kept
         {
-            if (Headers[i].datatype.toUpper().contains("LOB") && val.editData().isEmpty())
+            if (!mysql && Headers[i].datatype.toUpper().contains("LOB") && val.editData().isEmpty())
             {
                 sqlValuePlaceHolders += ("empty_clob()");
                 continue;

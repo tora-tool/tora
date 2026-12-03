@@ -381,6 +381,14 @@ void toResultModelEdit::recordChange(const QModelIndex &index,
 }
 
 
+bool toResultModelEdit::rowChanged(int row) const
+{
+    if (row < 0 || row >= Rows.size() || Rows.at(row).isEmpty())
+        return false;
+    const toRowStatus status = Rows.at(row).at(0).getRowDesc().status;
+    return status == ADDED || status == MODIFIED;
+}
+
 void toResultModelEdit::recordAdd(const toQueryAbstr::Row &row)
 {
     struct ChangeSet change;
