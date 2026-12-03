@@ -6,7 +6,7 @@ create or replace package acct_api authid current_user as
   c_max constant pls_integer := 100;
   e_missing exception; pragma exception_init(e_missing, -20001);
 
-  procedure close_account(p_acct_id in ci_acct.acct_id%type, p_reason in varchar2 default null, p_force in boolean default false);
+  procedure close_account(p_acct_id in accounts.account_id%type, p_reason in varchar2 default null, p_force in boolean default false);
   function balance(p_acct_id in number) return number deterministic;
 end acct_api;
 /
@@ -16,11 +16,11 @@ create or replace package body acct_api as
   function balance(p_acct_id in number) return number deterministic is
     v_bal number;
   begin
-    select sum(ft.cur_amt) into v_bal from ci_ft ft join ci_sa sa on sa.sa_id = ft.sa_id where sa.acct_id = p_acct_id and ft.freeze_sw = 'Y';
+    select sum(ft.amount) into v_bal from transactions ft join agreements sa on sa.agreement_id = ft.agreement_id where sa.account_id = p_acct_id and ft.frozen = 'Y';
     return nvl(v_bal, 0);
   end balance;
 
-  procedure close_account(p_acct_id in ci_acct.acct_id%type, p_reason in varchar2 default null, p_force in boolean default false) is
+  procedure close_account(p_acct_id in accounts.account_id%type, p_reason in varchar2 default null, p_force in boolean default false) is
     type t_rec is record (id number, name varchar2(30));
     r t_rec;
   begin
@@ -35,7 +35,7 @@ begin
   g_calls := 0;
 end acct_api;
 /
-create or replace trigger acct_biu before insert or update of bal on ci_acct for each row when (new.bal < 0)
+create or replace trigger acct_biu before insert or update of bal on accounts for each row when (new.bal < 0)
 declare v number;
 begin
   if inserting then :new.created := sysdate; end if;

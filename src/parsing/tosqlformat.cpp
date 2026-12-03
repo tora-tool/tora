@@ -473,17 +473,26 @@ class Builder
         {
             // The rules whose opening parenthesis follows a name without a
             // space: calls, the arguments of built-in functions, the
-            // precision of a type, the methods of an object type. All others get
-            // one: "emp (empno)".
+            // precision of a type. All others get one: "emp (empno)".
             static const char *const callLike[] = {
                 "function", "argument", "element_part", "datatype", "precision", "type_spec", "outer_join", "cursor_loop",
-                "open_statement", "constant", "collection_expression", "xml", "json", "cast", "pragma",
-                "decl_in_type", "constructor_declaration"
+                "open_statement", "constant", "collection_expression", "xml", "json", "cast", "pragma"
             };
             for (size_t i = 0; i < ruleNames.size(); ++i)
                 for (const char *part : callLike)
                     if (ruleNames[i].find(part) != std::string::npos)
                         m_callRules.insert(i);
+            // The declarations of procedures, functions and methods: their
+            // parameter list is the one parenthesis directly in the rule
+            static const char *const declarations[] = {
+                "create_procedure_body", "create_function_body", "procedure_body", "function_body", "procedure_spec",
+                "function_spec", "proc_decl_in_type", "func_decl_in_type", "constructor_declaration", "constructor_spec",
+                "type_procedure_spec", "type_function_spec"
+            };
+            for (size_t i = 0; i < ruleNames.size(); ++i)
+                for (const char *name : declarations)
+                    if (ruleNames[i] == name)
+                        m_declarationRules.insert(i);
             // The rules whose list in parentheses is long by nature and goes
             // on lines of its own in both styles: the partitions of a table
             for (size_t i = 0; i < ruleNames.size(); ++i)
@@ -699,6 +708,11 @@ class Builder
                 return true;
             if (r == "(")
             {
+                // A parameter list after the name of a procedure or function
+                // being declared: Toad writes "PROCEDURE p (a NUMBER)", the
+                // modern style as a call, "PROCEDURE p(a NUMBER)"
+                if (m_declarationRules.contains(info(right).rule))
+                    return m_options.style != toSqlFormatOptions::Toad;
                 if (!m_callRules.contains(info(right).rule) || isOperator(l))
                     return false;
                 return !(info(left).keyword && spaced.contains(l.toUpper()));
@@ -1847,6 +1861,7 @@ class Builder
         const std::vector<antlr4::Token*> m_tokens;
         const toSqlFormatOptions m_options;
         QSet<size_t> m_callRules;
+        QSet<size_t> m_declarationRules;
         QSet<size_t> m_blockRules;
         std::vector<TokenInfo> m_info;
 };

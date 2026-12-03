@@ -8,26 +8,27 @@ CREATE OR REPLACE PACKAGE acct_api AUTHID CURRENT_USER AS
     e_missing EXCEPTION;
     PRAGMA EXCEPTION_INIT(e_missing, -20001);
 
-    PROCEDURE close_account (p_acct_id IN ci_acct.acct_id%TYPE,
+    PROCEDURE close_account (p_acct_id IN accounts.account_id%TYPE,
                              p_reason IN VARCHAR2 DEFAULT NULL,
                              p_force IN BOOLEAN DEFAULT FALSE);
-    FUNCTION balance(p_acct_id IN NUMBER) RETURN NUMBER DETERMINISTIC;
+    FUNCTION balance (p_acct_id IN NUMBER) RETURN NUMBER DETERMINISTIC;
 END acct_api;
 /
 CREATE OR REPLACE PACKAGE BODY acct_api AS
     g_calls PLS_INTEGER := 0;
 
-    FUNCTION balance(p_acct_id IN NUMBER) RETURN NUMBER DETERMINISTIC IS
+    FUNCTION balance (p_acct_id IN NUMBER) RETURN NUMBER DETERMINISTIC IS
         v_bal NUMBER;
     BEGIN
-        SELECT SUM(ft.cur_amt)
+        SELECT SUM(ft.amount)
           INTO v_bal
-          FROM ci_ft ft JOIN ci_sa sa ON sa.sa_id = ft.sa_id
-         WHERE sa.acct_id = p_acct_id AND ft.freeze_sw = 'Y';
+          FROM transactions ft
+               JOIN agreements sa ON sa.agreement_id = ft.agreement_id
+         WHERE sa.account_id = p_acct_id AND ft.frozen = 'Y';
         RETURN NVL(v_bal, 0);
     END balance;
 
-    PROCEDURE close_account (p_acct_id IN ci_acct.acct_id%TYPE,
+    PROCEDURE close_account (p_acct_id IN accounts.account_id%TYPE,
                              p_reason IN VARCHAR2 DEFAULT NULL,
                              p_force IN BOOLEAN DEFAULT FALSE) IS
         TYPE t_rec IS RECORD (id NUMBER, name VARCHAR2(30));
@@ -55,7 +56,7 @@ BEGIN
     g_calls := 0;
 END acct_api;
 /
-CREATE OR REPLACE TRIGGER acct_biu BEFORE INSERT OR UPDATE OF bal ON ci_acct
+CREATE OR REPLACE TRIGGER acct_biu BEFORE INSERT OR UPDATE OF bal ON accounts
     FOR EACH ROW WHEN (new.bal < 0)
 DECLARE
     v NUMBER;
@@ -75,8 +76,8 @@ CREATE OR REPLACE PACKAGE acct_api AUTHID CURRENT_USER AS
     e_missing EXCEPTION;
     PRAGMA EXCEPTION_INIT(e_missing, -20001);
 
-    PROCEDURE close_account (
-        p_acct_id IN ci_acct.acct_id%TYPE,
+    PROCEDURE close_account(
+        p_acct_id IN accounts.account_id%TYPE,
         p_reason IN VARCHAR2 DEFAULT NULL,
         p_force IN BOOLEAN DEFAULT FALSE
     );
@@ -89,15 +90,17 @@ CREATE OR REPLACE PACKAGE BODY acct_api AS
     FUNCTION balance(p_acct_id IN NUMBER) RETURN NUMBER DETERMINISTIC IS
         v_bal NUMBER;
     BEGIN
-        SELECT SUM(ft.cur_amt)
+        SELECT SUM(ft.amount)
         INTO v_bal
-        FROM ci_ft ft JOIN ci_sa sa ON sa.sa_id = ft.sa_id
-        WHERE sa.acct_id = p_acct_id AND ft.freeze_sw = 'Y';
+        FROM
+            transactions ft
+            JOIN agreements sa ON sa.agreement_id = ft.agreement_id
+        WHERE sa.account_id = p_acct_id AND ft.frozen = 'Y';
         RETURN NVL(v_bal, 0);
     END balance;
 
-    PROCEDURE close_account (
-        p_acct_id IN ci_acct.acct_id%TYPE,
+    PROCEDURE close_account(
+        p_acct_id IN accounts.account_id%TYPE,
         p_reason IN VARCHAR2 DEFAULT NULL,
         p_force IN BOOLEAN DEFAULT FALSE
     ) IS
@@ -127,7 +130,7 @@ BEGIN
     g_calls := 0;
 END acct_api;
 /
-CREATE OR REPLACE TRIGGER acct_biu BEFORE INSERT OR UPDATE OF bal ON ci_acct
+CREATE OR REPLACE TRIGGER acct_biu BEFORE INSERT OR UPDATE OF bal ON accounts
     FOR EACH ROW WHEN (new.bal < 0)
 DECLARE
     v NUMBER;

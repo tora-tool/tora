@@ -2,7 +2,10 @@
 -- width 78
 DECLARE
     CURSOR c_acct (p_min NUMBER) IS
-        SELECT acct_id, bal FROM ci_acct WHERE bal > p_min ORDER BY acct_id;
+          SELECT account_id, bal
+            FROM accounts
+           WHERE bal > p_min
+        ORDER BY account_id;
     v_count PLS_INTEGER := 0;
     v_name VARCHAR2(100);
     e_too_many EXCEPTION;
@@ -15,7 +18,7 @@ DECLARE
     FUNCTION cnt RETURN NUMBER IS
         n NUMBER;
     BEGIN
-        SELECT COUNT(*) INTO n FROM ci_acct;
+        SELECT COUNT(*) INTO n FROM accounts;
         RETURN n;
     EXCEPTION
         WHEN no_data_found THEN
@@ -25,7 +28,7 @@ BEGIN
     FOR r IN c_acct(100) LOOP
         v_count := v_count + 1;
         IF r.bal > 1000 AND v_count < 10 THEN
-            show('big ' || r.acct_id, 2);
+            show('big ' || r.account_id, 2);
         ELSIF r.bal > 500 THEN
             show('medium');
         ELSE
@@ -45,7 +48,10 @@ BEGIN
         ELSE
             show('many');
     END CASE;
-    UPDATE ci_acct SET bal = 0 WHERE acct_id = :id RETURNING bal INTO v_count;
+    UPDATE accounts
+       SET bal = 0
+     WHERE account_id = :id
+    RETURNING bal INTO v_count;
     FORALL i IN 1..10 INSERT INTO t VALUES (i);
     EXECUTE IMMEDIATE 'truncate table t';
     BEGIN
@@ -71,20 +77,23 @@ END;
 -- width 78
 DECLARE
     CURSOR c_acct (p_min NUMBER) IS
-        SELECT acct_id, bal FROM ci_acct WHERE bal > p_min ORDER BY acct_id;
+        SELECT account_id, bal
+        FROM accounts
+        WHERE bal > p_min
+        ORDER BY account_id;
     v_count PLS_INTEGER := 0;
     v_name VARCHAR2(100);
     e_too_many EXCEPTION;
 
     -- a local procedure
-    PROCEDURE show (p_text IN VARCHAR2, p_level IN NUMBER DEFAULT 1) IS
+    PROCEDURE show(p_text IN VARCHAR2, p_level IN NUMBER DEFAULT 1) IS
     BEGIN
         dbms_output.put_line(lpad(' ', p_level) || p_text);
     END show;
     FUNCTION cnt RETURN NUMBER IS
         n NUMBER;
     BEGIN
-        SELECT COUNT(*) INTO n FROM ci_acct;
+        SELECT COUNT(*) INTO n FROM accounts;
         RETURN n;
     EXCEPTION
         WHEN no_data_found THEN
@@ -94,7 +103,7 @@ BEGIN
     FOR r IN c_acct(100) LOOP
         v_count := v_count + 1;
         IF r.bal > 1000 AND v_count < 10 THEN
-            show('big ' || r.acct_id, 2);
+            show('big ' || r.account_id, 2);
         ELSIF r.bal > 500 THEN
             show('medium');
         ELSE
@@ -114,7 +123,10 @@ BEGIN
         ELSE
             show('many');
     END CASE;
-    UPDATE ci_acct SET bal = 0 WHERE acct_id = :id RETURNING bal INTO v_count;
+    UPDATE accounts
+    SET bal = 0
+    WHERE account_id = :id
+    RETURNING bal INTO v_count;
     FORALL i IN 1..10 INSERT INTO t VALUES (i);
     EXECUTE IMMEDIATE 'truncate table t';
     BEGIN

@@ -1,0 +1,100 @@
+==== Toad ====
+-- Declarations of procedures, functions and methods: Toad puts a space before
+-- the parameter list, the modern style does not; calls never have one
+CREATE OR REPLACE PROCEDURE p (a NUMBER) IS
+BEGIN
+    q(1);
+END;
+/
+CREATE OR REPLACE FUNCTION f (a NUMBER) RETURN NUMBER IS
+BEGIN
+    RETURN g(a);
+END;
+/
+CREATE OR REPLACE PACKAGE k AS
+    PROCEDURE q (a NUMBER);
+    FUNCTION f (x NUMBER) RETURN NUMBER;
+END;
+/
+CREATE OR REPLACE PACKAGE BODY k AS
+    PROCEDURE q (a NUMBER) IS
+    BEGIN
+        NULL;
+    END;
+    FUNCTION f (x NUMBER) RETURN NUMBER IS
+    BEGIN
+        RETURN x;
+    END;
+END;
+/
+CREATE OR REPLACE TYPE t AS OBJECT (a NUMBER,
+                                    MEMBER PROCEDURE m (x NUMBER),
+                                    MEMBER FUNCTION n (x NUMBER) RETURN NUMBER,
+                                    CONSTRUCTOR FUNCTION t (a NUMBER) RETURN SELF AS RESULT);
+/
+CREATE OR REPLACE TYPE BODY t AS
+    MEMBER PROCEDURE m (x NUMBER) IS
+    BEGIN
+        NULL;
+    END;
+    MEMBER FUNCTION n (x NUMBER) RETURN NUMBER IS
+    BEGIN
+        RETURN x;
+    END;
+    CONSTRUCTOR FUNCTION t (a NUMBER) RETURN SELF AS RESULT IS
+    BEGIN
+        RETURN;
+    END;
+END;
+/
+==== Modern ====
+-- Declarations of procedures, functions and methods: Toad puts a space before
+-- the parameter list, the modern style does not; calls never have one
+CREATE OR REPLACE PROCEDURE p(a NUMBER) IS
+BEGIN
+    q(1);
+END;
+/
+CREATE OR REPLACE FUNCTION f(a NUMBER) RETURN NUMBER IS
+BEGIN
+    RETURN g(a);
+END;
+/
+CREATE OR REPLACE PACKAGE k AS
+    PROCEDURE q(a NUMBER);
+    FUNCTION f(x NUMBER) RETURN NUMBER;
+END;
+/
+CREATE OR REPLACE PACKAGE BODY k AS
+    PROCEDURE q(a NUMBER) IS
+    BEGIN
+        NULL;
+    END;
+    FUNCTION f(x NUMBER) RETURN NUMBER IS
+    BEGIN
+        RETURN x;
+    END;
+END;
+/
+CREATE OR REPLACE TYPE t AS OBJECT (
+    a NUMBER,
+    MEMBER PROCEDURE m(x NUMBER),
+    MEMBER FUNCTION n(x NUMBER) RETURN NUMBER,
+    CONSTRUCTOR FUNCTION t(a NUMBER) RETURN SELF AS RESULT
+);
+/
+CREATE OR REPLACE TYPE BODY t AS
+    MEMBER PROCEDURE m(x NUMBER) IS
+    BEGIN
+        NULL;
+    END;
+    MEMBER FUNCTION n(x NUMBER) RETURN NUMBER IS
+    BEGIN
+        RETURN x;
+    END;
+    CONSTRUCTOR FUNCTION t(a NUMBER) RETURN SELF AS RESULT IS
+    BEGIN
+        RETURN;
+    END;
+END;
+/
