@@ -236,6 +236,56 @@ jobs:
           }
           exit 1
 
+      # The two installers (see utils/windows/msi.ps1), for a tag or a run
+      # started by hand. WiX 6 is pinned: WiX 7 needs its EULA accepted.
+      - name: WiX Toolset
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 6.0.2
+          wix extension add -g WixToolset.UI.wixext/6.0.2
+
+      - name: Installers
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: utils\windows\msi.ps1 -Package package\tora -Output installers
+
+      - name: Keep the installers
+        id: installers
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v4
+        with:
+          name: tora-windows-x64-installers
+          path: installers\*.msi
+          retention-days: 7
+
+      # SIGNING HOOK. The installers are not signed yet. To sign them with
+      # SignPath (free for open source projects), set the repository variables
+      # SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG and
+      # SIGNPATH_SIGNING_POLICY_SLUG and the secret SIGNPATH_API_TOKEN; the
+      # artifact configuration on SignPath's side should sign tora.exe and
+      # TOra's own DLLs inside each .msi, then the .msi itself. The signed
+      # installers come back as the artifact tora-windows-x64-installers-signed.
+      - name: Sign the installers (SignPath)
+        if: (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.installers.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: installers-signed
+
+      - name: Keep the signed installers
+        if: (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: tora-windows-x64-installers-signed
+          path: installers-signed
+          retention-days: 7
+
       # For testers: a zip file with the program and the Qt libraries, kept
       # for 14 days. The Oracle client is not in it; TESTING.md, which is,
       # says how to add one. The repository is private, so only its

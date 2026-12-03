@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-License-Identifier: GPL-2.0-or-later
+  Copyright (C) 2026 Mark Williams
+
+  As a special exception, you have permission to link this program with the
+  Oracle Client libraries and distribute executables, as long as you follow
+  the requirements of the GNU GPL in regard to all of the software in the
+  executable aside from Oracle client libraries.
+
+  The Windows installer, for the WiX Toolset 6 (built by utils/windows/msi.ps1,
+  which says what the variables are). Ported from Ivan Brezina's WiX 3 scripts
+  of TOra 3 (msi/tora-qt5.wxs and msi/MyWixUI_Advanced.wxs, removed in
+  4799997b), which offered the same two ways to install:
+
+    Scope=perMachine        for all users, into Program Files; needs an
+                            administrator
+    Scope=perUserOrMachine  for the current user only, into
+                            %LOCALAPPDATA%\Programs\TOra; needs no
+                            administrator and asks for no elevation
+
+  The second is a "dual-purpose" package, which WiX makes per-user by default
+  (ALLUSERS=2, MSIINSTALLPERUSER=1): Windows then puts ProgramFiles64Folder in
+  the user's %LOCALAPPDATA%\Programs, and the package is marked as needing no
+  elevation.
+
+  Both keep the upgrade code of TOra 3's installers, so that each replaces an
+  earlier TOra installed the same way (Windows upgrades within one scope only:
+  a per-user and a per-machine TOra can be installed side by side).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="$(var.ProductName)"
+           Manufacturer="TOra"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="BAAA2F25-E626-4CC5-BC37-86477A2409AC"
+           Scope="$(var.Scope)"
+           Language="1033"
+           InstallerVersion="500"
+           Compressed="yes">
+    <SummaryInformation Description="TOra, a database client for Oracle and MySQL" />
+
+    <!-- Builds of one version (4.0.0.x: Windows compares three numbers)
+         replace each other; an older version over a newer one is refused -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of TOra is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Installed apps (Programs and Features) -->
+    <Icon Id="tora.ico" SourceFile="$(var.SourceDir)\src\icons\tora.ico" />
+    <Property Id="ARPPRODUCTICON" Value="tora.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/tora-tool/tora" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/tora-tool/tora/issues" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="TOra" />
+    </StandardDirectory>
+
+    <!-- Everything the package step put together: the program, Qt, the C++
+         runtime, the providers, the license files -->
+    <ComponentGroup Id="Program" Directory="INSTALLFOLDER">
+      <Files Include="$(var.PackageDir)\**" />
+    </ComponentGroup>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut">
+        <Shortcut Id="StartMenuShortcut"
+                  Name="TOra"
+                  Description="Database client for Oracle and MySQL"
+                  Target="[INSTALLFOLDER]bin\tora.exe"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <!-- A shortcut needs a key path in the user's registry (ICE57,
+             ICE38), as in TOra 3's installer -->
+        <RegistryValue Root="HKCU" Key="Software\TOra\TOra" Name="StartMenuShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="TOra">
+      <ComponentGroupRef Id="Program" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+
+    <!-- License, folder, install: the folder can be changed -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.SourceDir)\utils\windows\banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.SourceDir)\utils\windows\dialog.bmp" />
+  </Package>
+</Wix>

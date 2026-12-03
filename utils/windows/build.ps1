@@ -7,7 +7,8 @@
 # executable aside from Oracle client libraries.
 
 # Builds TOra on a Windows computer of our own, the way the Windows job of
-# .github/workflows/build.yml does, and packs it as a zip for testers:
+# .github/workflows/build.yml does, and packs it as a zip for testers and,
+# with the WiX Toolset, as the two installers (see msi.ps1):
 #
 #   powershell -ExecutionPolicy Bypass -File utils\windows\build.ps1 -OciRoot C:\path\to\oracle\client
 #
@@ -150,3 +151,17 @@ $zip = "$Output\TOra-windows-x64-$describe.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path "$package\tora" -DestinationPath $zip
 Write-Output "== $zip"
+
+# The installers, when the WiX Toolset is at hand (in -Tools: dotnet\ from
+# dotnet-install.ps1, wix\ from "dotnet tool install wix --version 6.0.2
+# --tool-path wix", and "wix extension add -g WixToolset.UI.wixext/6.0.2")
+$wix = "$Tools\wix\wix.exe"
+if (Test-Path $wix)
+{
+    if (Test-Path "$Tools\dotnet") { $env:DOTNET_ROOT = "$Tools\dotnet" }
+    Run 'Installers' { & "$PSScriptRoot\msi.ps1" -Package "$package\tora" -Output $Output -Wix $wix }
+}
+else
+{
+    Write-Output "== no installers: no $wix"
+}

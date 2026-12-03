@@ -44,6 +44,13 @@ Report bugs through [GitHub issues](https://github.com/tora-tool/tora/issues).
 TOra needs an Oracle client of release 19c or later: Instant Client
 (Basic or Basic Light) or a full client. It is not part of TOra.
 
+On Windows there are two installers. `TOra-<version>-windows-x64.msi`
+installs for all users into Program Files and needs an administrator;
+`TOra-<version>-windows-x64-user.msi` installs for you alone into
+`%LOCALAPPDATA%\Programs\TOra` and needs no administrator. A newer
+installer replaces an older TOra installed the same way. The installers
+are not signed yet, so Windows SmartScreen may warn before the first start.
+
 ### Licensing
 
 TOra is free software, licensed under the GNU General Public License
@@ -91,7 +98,9 @@ places, or in the folder set under Preferences.
 
 Visual Studio 2022, Qt 6 and an Oracle client are needed.
 [`utils/windows/build.ps1`](utils/windows/build.ps1) builds and packages
-TOra; the comment at its top lists what to install first. The Windows job
+TOra, and with the WiX Toolset 6 also the installers
+([`utils/windows/msi.ps1`](utils/windows/msi.ps1)); the comment at its
+top lists what to install first. The Windows job
 in [`.github/workflows/build.yml`](.github/workflows/build.yml) shows the
 same steps. [TESTING.md](TESTING.md) explains how to run a build and
 connect it to Oracle.
