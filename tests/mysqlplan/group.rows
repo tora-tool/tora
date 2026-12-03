@@ -1,0 +1,9 @@
+QUERY BLOCK [#1]
+  cost: 0.55
+  GROUP BY
+    TABLE [index, using index] employees (department_id)
+      cost: 0.55
+      io cost: 0.25
+      bytes: 1K
+      rows: 3
+      access: department_id

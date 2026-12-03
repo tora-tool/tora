@@ -1,0 +1,17 @@
+QUERY BLOCK [#1]
+  cost: 1.90
+  ORDER BY [filesort]
+    cost: 1.00
+    NESTED LOOP
+      TABLE [ALL] e
+        cost: 0.55
+        io cost: 0.45
+        bytes: 344
+        rows: 1
+        filter: ((`tora_test`.`e`.`salary` > 1000.00) and (`tora_test`.`e`.`department_id` is not null))
+      TABLE [eq_ref] d (PRIMARY)
+        cost: 0.35
+        io cost: 0.25
+        bytes: 288
+        rows: 1
+        access: department_id = tora_test.e.department_id

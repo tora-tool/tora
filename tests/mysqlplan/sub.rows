@@ -1,0 +1,14 @@
+QUERY BLOCK [#1]
+  cost: 1.60
+  NESTED LOOP
+    TABLE [ALL] d
+      cost: 0.55
+      io cost: 0.25
+      bytes: 864
+      rows: 3
+    TABLE [ref, using index, first match: d] e (department_id)
+      cost: 1.05
+      io cost: 0.75
+      bytes: 1K
+      rows: 3
+      access: department_id = tora_test.d.department_id

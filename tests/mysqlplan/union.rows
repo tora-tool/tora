@@ -1,0 +1,17 @@
+QUERY BLOCK
+  UNION [temporary table] <union1,2>
+    QUERY BLOCK [#1]
+      cost: 0.55
+      TABLE [index, using index] employees (emp_name_ix)
+        cost: 0.55
+        io cost: 0.25
+        bytes: 1K
+        rows: 3
+        access: last_name, first_name
+    QUERY BLOCK [#2]
+      cost: 0.55
+      TABLE [ALL] departments
+        cost: 0.55
+        io cost: 0.25
+        bytes: 864
+        rows: 3

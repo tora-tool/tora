@@ -1,0 +1,4 @@
+QUERY BLOCK [#1]
+  UPDATE TABLE [range] employees (department_id)
+    access: department_id = const
+    filter: (`tora_test`.`employees`.`department_id` = 10)

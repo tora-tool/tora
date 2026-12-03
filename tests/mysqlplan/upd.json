@@ -1,0 +1,24 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "table": {
+      "update": true,
+      "table_name": "employees",
+      "access_type": "range",
+      "possible_keys": [
+        "department_id"
+      ],
+      "key": "department_id",
+      "used_key_parts": [
+        "department_id"
+      ],
+      "key_length": "5",
+      "ref": [
+        "const"
+      ],
+      "rows_examined_per_scan": 1,
+      "filtered": "100.00",
+      "attached_condition": "(`tora_test`.`employees`.`department_id` = 10)"
+    }
+  }
+}

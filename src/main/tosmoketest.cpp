@@ -371,7 +371,42 @@ void toSmokeTest::run()
              : rows ? row.join(" | ") : QString("no row came (%1)").arg(seen.problem.isEmpty() ? QString("the grid has %1 rows").arg(seen.rows.size()) : seen.problem));
         alive = look("execute a query");
         if (alive && m_mysql)
-            step("SQL Editor: explain plan", true, "not yet for MySQL");
+        {
+            // EXPLAIN FORMAT=JSON read into the plan tree: the query above
+            // has no table; a table's row says how it is read
+            const QString table = qEnvironmentVariable("TORA_TEST_EDIT_TABLE");
+            QStringList explained;
+            for (const QString &sql : { QString("select now(), current_user()"),
+                                        table.isEmpty() ? QString() : QString("select * from %1 where id = 2").arg(table) })
+            {
+                if (sql.isEmpty())
+                    continue;
+                sheet->editor()->setText(sql);
+                sheet->editor()->setCursorPosition(0, 5);
+                sheet->editor()->setFocus();
+                wait(300);
+                if (!trigger(sheet, "Explain plan of current statement") && !trigger(sheet, "Explain plan"))
+                    break;
+                QString text;
+                const QString want = sql.contains(" where ") ? QString("TABLE") : QString("QUERY BLOCK");
+                for (int waited = 0; waited < 10000 && !text.contains(want); waited += 500)
+                {
+                    wait(500);
+                    text.clear();
+                    for (const QStringList &line : toAssistantGui::readGrid(sheet, 20, "Operation").rows)
+                        text += line.join(" ").simplified() + " / ";
+                }
+                alive = look("explain plan");
+                explained << text;
+                if (!alive)
+                    break;
+            }
+            picture("sql-editor-plan");
+            const bool ok = explained.size() == (table.isEmpty() ? 1 : 2) && explained.first().contains("QUERY BLOCK")
+                            && (table.isEmpty() || (explained.last().contains("TABLE") && explained.last().contains("PRIMARY")));
+            step("SQL Editor: explain plan", ok, explained.isEmpty() ? QString("the action was not found or is disabled") : explained.join(" || ").left(300));
+            sheet->editor()->setModified(false);
+        }
         if (alive && !m_mysql)
         {
             const bool explained = trigger(sheet, "Explain plan of current statement") || trigger(sheet, "Explain plan");

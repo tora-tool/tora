@@ -42,6 +42,7 @@
 #include "widgets/toresultcombo.h"
 #include "widgets/toworkingwidget.h"
 #include "core/toconfiguration.h"
+#include "core/tomysqlplan.h"
 #include <QtCore/QRandomGenerator>
 #include <QtCore/QTimer>
 #include <QStackedLayout>
@@ -257,7 +258,9 @@ toResultPlanModel::toResultPlanModel(toEventQuery *query, QObject *parent)
 	, Query(query)
 	, HeadersRead(false)
 {
-	Query->setParent(this); // this will satisfy QObject's disposal
+	// none for a plan given as rows (MySQL's, see addRow)
+	if (Query)
+		Query->setParent(this); // this will satisfy QObject's disposal
 
 	Headers
 	<< HeaderDesc{"Operation", Qt::Alignment()}
@@ -281,8 +284,11 @@ toResultPlanModel::toResultPlanModel(toEventQuery *query, QObject *parent)
 	for (int i = sqlidData.size(); i < Headers.size(); i++) sqlidData << "";
 	rootItem->appendChild(sqlidItem = new toPlanTreeItem("sqlid", sqlidData, rootItem));
 
-    connect(Query, &toEventQuery::dataAvailable, this, &toResultPlanModel::receiveData);
-    connect(Query, &toEventQuery::done, this, &toResultPlanModel::slotQueryDone);
+    if (Query)
+    {
+        connect(Query, &toEventQuery::dataAvailable, this, &toResultPlanModel::receiveData);
+        connect(Query, &toEventQuery::done, this, &toResultPlanModel::slotQueryDone);
+    }
 }
 
 toResultPlanModel::~toResultPlanModel()
@@ -521,7 +527,10 @@ void toResultPlanAbstr::queryDone(toEventQuery*)
 	}
 	if (Explaining)
 	{
-		if (toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::KeepPlansBool).toBool())
+		if (!LockedConnection)
+			;
+		else if (toConnection::currentConnection(this).providerIs("Oracle")
+		        && toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::KeepPlansBool).toBool())
 			(*LockedConnection)->commit();
 		else
 			(*LockedConnection)->rollback();
@@ -556,7 +565,6 @@ void toResultPlanAbstr::childComboChanged(int NewIndex)
 void toResultPlanAbstr::queryPlanTable(toQueryParams const& params)
 {
 	toConnection &conn = toConnection::currentConnection(this);
-#ifndef TO_NO_ORACLE
 	if (Explaining)
 	{
 	    // avoid double run of explanation query
@@ -564,6 +572,22 @@ void toResultPlanAbstr::queryPlanTable(toQueryParams const& params)
 	    return;
 	}
 
+	// MySQL: EXPLAIN FORMAT=JSON gives the whole plan as one value, read
+	// by explainDone; nothing is written to a table
+	if (conn.providerIs("QMYSQL"))
+	{
+		LockedConnection = QSharedPointer<toConnectionSubLoan>(new toConnectionSubLoan(conn, toToolWidget::currentSchema(this)));
+		mysqlPlan.clear();
+		explainQuery = new toEventQuery(this, LockedConnection, QString::fromLatin1("EXPLAIN FORMAT=JSON ") + params.first(),
+		                                toQueryParams(), toEventQuery::READ_ALL);
+		connect(explainQuery.data(), &toEventQuery::dataAvailable, this, &toResultPlanAbstr::explainData);
+		connect(explainQuery.data(), &toEventQuery::done, this, &toResultPlanAbstr::explainDone);
+		connect(explainQuery.data(), &toEventQuery::error, this, &toResultPlanAbstr::queryError);
+		Explaining = true;
+		explainQuery->start();
+		return;
+	}
+#ifndef TO_NO_ORACLE
 	if (conn.providerIs("Oracle"))
 	{
 		{
@@ -594,11 +618,34 @@ void toResultPlanAbstr::queryPlanTable(toQueryParams const& params)
 void toResultPlanAbstr::explainDone(toEventQuery*q)
 {
     Q_ASSERT_X(explainQuery == q, qPrintable(__QHERE__), "Double explain detected");
+    explainData(q);
     disconnect(explainQuery, 0, this, 0);
     explainQuery->stop();
     explainQuery = NULL;
-#ifndef TO_NO_ORACLE
     toConnection &conn = toConnection::currentConnection(this);
+    if (conn.providerIs("QMYSQL"))
+    {
+        QString error;
+        const QList<QStringList> rows = toMySqlPlan::rows(mysqlPlan.toUtf8(), &error);
+        mysqlPlan.clear();
+        model = new toResultPlanModel(nullptr, this);
+        planTreeView->setModel(model);
+        try
+        {
+            for (const QStringList &row : rows)
+                model->addRow(row);
+        }
+        catch (const QString &str)
+        {
+            error = str;
+        }
+        if (rows.isEmpty() && !error.isEmpty())
+            Utils::toStatusMessage(tr("The plan MySQL gave could not be read: %1").arg(error));
+        emit model->layoutChanged();
+        queryDone(nullptr);
+        return;
+    }
+#ifndef TO_NO_ORACLE
     if (conn.providerIs("Oracle"))
     {
     	toEventQuery *Query = new toEventQuery(this
@@ -616,6 +663,15 @@ void toResultPlanAbstr::explainDone(toEventQuery*q)
     	Query->start();
     }
 #endif
+}
+
+// MySQL's plan: one row, one column of JSON
+void toResultPlanAbstr::explainData(toEventQuery *q)
+{
+    if (q != explainQuery)
+        return;
+    while (q->hasMore())
+        mysqlPlan += (QString)q->readValue();
 }
 
 void toResultPlanAbstr::queryError(toEventQuery*, toConnection::exception  const &str)
@@ -655,6 +711,8 @@ void toResultPlanAbstr::queryError(toEventQuery*, toConnection::exception  const
             Utils::toStatusMessage(str, false, false);
     }
 	TOCATCH
+	// the session goes back to the pool (rolled back there if it holds anything)
+	LockedConnection.clear();
 	Explaining = false;
 }
 
@@ -677,6 +735,88 @@ bool toResultPlanAbstr::canHandle(const toConnection &conn)
         conn.providerIs("QPSQL");
 }
 
+// One row of the plan in the columns of toResultPlan:ViewPlan (id, parent id,
+// operation, options, object, optimizer, cost, io cost, bytes, cardinality,
+// partition start and stop, temp space, time, access and filter
+// predicates), each after its parent. Throws a QString when the parent was
+// not among the rows before.
+void toResultPlanModel::addRow(const QStringList &itemData)
+{
+    QList<QVariant> columnData;
+    toPlanTreeItem *itemNew;
+    const auto at = [&itemData](int i) { return i < itemData.size() ? itemData.at(i) : QString(); };
+
+    QString id              = at(0);
+    QString parentid        = at(1);
+    QString operation       = at(2);
+    QString options         = at(3);
+    QString object          = at(4);
+    QString optimizer       = at(5);
+    QString cost            = at(6);
+    QString iocost          = at(7);
+    QString bytes           = at(8);
+    QString cardinality     = at(9);
+    QString startpartition  = at(10);
+    QString endpartition    = at(11);
+    QString tempspace       = at(12);
+    QString time            = at(13);
+    QString accesspred      = at(14);
+    QString filterpred      = at(15);
+
+    QString cpupct;
+    if (!cost.isEmpty() && !iocost.isEmpty())
+    {
+        double pct = 100;
+        if (cost.toDouble() > 0)
+        {
+            pct = 100 - (iocost.toDouble() / cost.toDouble() * 100);
+        }
+        cpupct.setNum(pct, 'f', 2);
+    }
+
+    if (!time.isEmpty())
+    {
+        double seconds = time.toDouble();
+        int hours = (int) (seconds / 3600);
+        int mins = (int) (( seconds - hours * 3600) / 60);
+        int secs = (int) seconds - (hours * 3600 + mins * 60);
+        time = QString::asprintf("%d:%02d:%02d", hours, mins, secs);
+    }
+
+    columnData
+        << operation
+        << options
+        << object
+        << optimizer
+        << cost
+        << cpupct
+        << bytes
+        << cardinality
+        << time
+        << accesspred
+        << filterpred
+        << tempspace
+        << startpartition
+        << endpartition
+        ;
+
+    if (stack.empty()) // Root item
+    {
+        sqlidItem->appendChild(itemNew = new toPlanTreeItem(id, columnData, sqlidItem));
+    } else { // Child item, pop stack until child's parent is found (assuming "connect by" was used)
+        while (!stack.empty() && stack.last()->id() != parentid)
+        {
+            stack.pop_back();
+        }
+        if (stack.empty())
+            throw QString::fromLatin1("toResultPlan:ViewVSQLPlan returned rows in wrong order");
+
+        stack.last()->appendChild(itemNew = new toPlanTreeItem(id, columnData, stack.last()));
+    }
+    // set new stack top
+    stack.append(itemNew);
+}
+
 void toResultPlanModel::receiveData(toEventQuery*Query)
 {
     if (this->Query != Query)
@@ -686,82 +826,10 @@ void toResultPlanModel::receiveData(toEventQuery*Query)
     {
         while (Query->hasMore())
         {
-        	QList<QVariant> columnData, itemData;
-        	toPlanTreeItem *itemNew;
-
-        	for (unsigned i=0; i < Query->columnCount(); i++)
-        		itemData << (QString)Query->readValue();
-
-            QString id              = itemData[0].toString();
-            QString parentid        = itemData[1].toString();
-            QString operation       = itemData[2].toString();
-            QString options         = itemData[3].toString();
-            QString object          = itemData[4].toString();
-            QString optimizer       = itemData[5].toString();
-            QString cost            = itemData[6].toString();
-            QString iocost          = itemData[7].toString();
-            QString bytes           = itemData[8].toString();
-            QString cardinality     = itemData[9].toString();
-            QString startpartition  = itemData[10].toString();
-            QString endpartition    = itemData[11].toString();
-            QString tempspace       = itemData[12].toString();
-            QString time            = itemData[13].toString();
-            QString accesspred      = itemData[14].toString();
-            QString filterpred      = itemData[15].toString();
-
-            QString cpupct;
-            if (!cost.isEmpty())
-            {
-                double pct = 100;
-                if (cost.toDouble() > 0)
-                {
-                    pct = 100 - (iocost.toDouble() / cost.toDouble() * 100);
-                }
-                cpupct.setNum(pct, 'f', 2);
-            }
-
-            if (!time.isEmpty())
-            {
-                double seconds = time.toDouble();
-                int hours = (int) (seconds / 3600);
-                int mins = (int) (( seconds - hours * 3600) / 60);
-                int secs = (int) seconds - (hours * 3600 + mins * 60);
-                time = QString::asprintf("%d:%02d:%02d", hours, mins, secs);
-            }
-
-            columnData
-			<< operation
-			<< options
-			<< object
-			<< optimizer
-			<< cost
-			<< cpupct
-			<< bytes
-			<< cardinality
-			<< time
-			<< accesspred
-			<< filterpred
-			<< tempspace
-			<< startpartition
-			<< endpartition
-				;
-
-            if (stack.empty()) // Root item
-            {
-            	sqlidItem->appendChild(itemNew = new toPlanTreeItem(id, columnData, sqlidItem));
-            } else { // Child item, pop stack until child's parent is found (assuming "connect by" was used)
-            	while (!stack.empty() && stack.last()->id() != parentid)
-            	{
-            		stack.pop_back();
-            	}
-            	if (stack.empty())
-            		throw QString::fromLatin1("toResultPlan:ViewVSQLPlan returned rows in wrong order");
-
-            	stack.last()->appendChild(itemNew = new toPlanTreeItem(id, columnData, stack.last()));
-            }
-            // set new stack top
-            stack.append(itemNew);
-
+            QStringList itemData;
+            for (unsigned i = 0; i < Query->columnCount(); i++)
+                itemData << (QString)Query->readValue();
+            addRow(itemData);
         }
     }
     catch (const QString &str)

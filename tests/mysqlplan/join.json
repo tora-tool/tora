@@ -1,0 +1,71 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost_info": {
+      "query_cost": "1.90"
+    },
+    "ordering_operation": {
+      "using_filesort": true,
+      "cost_info": {
+        "sort_cost": "1.00"
+      },
+      "nested_loop": [
+        {
+          "table": {
+            "table_name": "e",
+            "access_type": "ALL",
+            "possible_keys": [
+              "department_id"
+            ],
+            "rows_examined_per_scan": 3,
+            "rows_produced_per_join": 1,
+            "filtered": "33.33",
+            "cost_info": {
+              "read_cost": "0.45",
+              "eval_cost": "0.10",
+              "prefix_cost": "0.55",
+              "data_read_per_join": "344"
+            },
+            "used_columns": [
+              "employee_id",
+              "last_name",
+              "salary",
+              "department_id"
+            ],
+            "attached_condition": "((`tora_test`.`e`.`salary` > 1000.00) and (`tora_test`.`e`.`department_id` is not null))"
+          }
+        },
+        {
+          "table": {
+            "table_name": "d",
+            "access_type": "eq_ref",
+            "possible_keys": [
+              "PRIMARY"
+            ],
+            "key": "PRIMARY",
+            "used_key_parts": [
+              "department_id"
+            ],
+            "key_length": "4",
+            "ref": [
+              "tora_test.e.department_id"
+            ],
+            "rows_examined_per_scan": 1,
+            "rows_produced_per_join": 1,
+            "filtered": "100.00",
+            "cost_info": {
+              "read_cost": "0.25",
+              "eval_cost": "0.10",
+              "prefix_cost": "0.90",
+              "data_read_per_join": "288"
+            },
+            "used_columns": [
+              "department_id",
+              "department_name"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

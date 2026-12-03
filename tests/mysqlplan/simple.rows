@@ -1,0 +1,8 @@
+QUERY BLOCK [#1]
+  cost: 1.00
+  TABLE [const] employees (PRIMARY)
+    cost: 0.10
+    io cost: 0.00
+    bytes: 344
+    rows: 1
+    access: employee_id = const

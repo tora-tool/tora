@@ -218,6 +218,26 @@ foreach(_case IN LISTS _cases)
       -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
 endforeach()
 
+# MySQL plans: every <name>.json under mysqlplan is what EXPLAIN FORMAT=JSON
+# gave on MySQL 8.4; the rows the plan tree shows are compared with
+# <name>.rows next to it.
+add_executable(mysqlplandump mysqlplandump.cpp ${PROJECT_SOURCE_DIR}/src/core/tomysqlplan.cpp)
+target_include_directories(mysqlplandump PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(mysqlplandump PRIVATE Qt6::Core)
+set_target_properties(mysqlplandump PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+file(GLOB _plans CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/mysqlplan/*.json)
+foreach(_plan IN LISTS _plans)
+  get_filename_component(_name ${_plan} NAME_WE)
+  string(REGEX REPLACE "\\.json$" ".rows" _expected ${_plan})
+  add_test(NAME mysqlplan.${_name}
+    COMMAND ${CMAKE_COMMAND}
+      -DDUMP=$<TARGET_FILE:mysqlplandump>
+      -DINPUT=${_plan}
+      -DEXPECTED=${_expected}
+      -DACTUAL=${CMAKE_CURRENT_BINARY_DIR}/mysqlplan.${_name}.rows
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
+endforeach()
+
 # A script cut into statements by the rules of SQL*Plus, as Run Script does
 # it: a package body with blank lines, a script that mixes SQL, a block and
 # a CREATE ended by "/".

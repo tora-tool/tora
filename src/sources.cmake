@@ -321,6 +321,7 @@ set(TORA_SOURCES
   core/toxlsxwriter.cpp
   core/tonamefilter.cpp
   core/tometadataindexer.cpp
+  core/tomysqlplan.cpp
   core/tometadataindexrows.cpp
   core/tochangeconnection.cpp
   core/tocodemodel.cpp

@@ -1,0 +1,9 @@
+QUERY BLOCK [#1]
+  cost: 3.55
+  WINDOW <unnamed window>
+    cost: 3.00
+    TABLE [ALL] employees
+      cost: 0.55
+      io cost: 0.25
+      bytes: 1K
+      rows: 3

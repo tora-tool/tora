@@ -1,0 +1,71 @@
+{
+  "query_block": {
+    "union_result": {
+      "using_temporary_table": true,
+      "select_id": 3,
+      "table_name": "<union1,2>",
+      "access_type": "ALL",
+      "query_specifications": [
+        {
+          "dependent": false,
+          "cacheable": true,
+          "query_block": {
+            "select_id": 1,
+            "cost_info": {
+              "query_cost": "0.55"
+            },
+            "table": {
+              "table_name": "employees",
+              "access_type": "index",
+              "key": "emp_name_ix",
+              "used_key_parts": [
+                "last_name",
+                "first_name"
+              ],
+              "key_length": "185",
+              "rows_examined_per_scan": 3,
+              "rows_produced_per_join": 3,
+              "filtered": "100.00",
+              "using_index": true,
+              "cost_info": {
+                "read_cost": "0.25",
+                "eval_cost": "0.30",
+                "prefix_cost": "0.55",
+                "data_read_per_join": "1K"
+              },
+              "used_columns": [
+                "last_name"
+              ]
+            }
+          }
+        },
+        {
+          "dependent": false,
+          "cacheable": true,
+          "query_block": {
+            "select_id": 2,
+            "cost_info": {
+              "query_cost": "0.55"
+            },
+            "table": {
+              "table_name": "departments",
+              "access_type": "ALL",
+              "rows_examined_per_scan": 3,
+              "rows_produced_per_join": 3,
+              "filtered": "100.00",
+              "cost_info": {
+                "read_cost": "0.25",
+                "eval_cost": "0.30",
+                "prefix_cost": "0.55",
+                "data_read_per_join": "864"
+              },
+              "used_columns": [
+                "department_name"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

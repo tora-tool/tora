@@ -136,6 +136,8 @@ public:
 	virtual int columnCount(const QModelIndex &parent = QModelIndex()) const override;
 
 	QModelIndex rootIndex() const;
+	/** One row of the plan, in the columns of toResultPlan:ViewPlan, after its parent */
+	void addRow(const QStringList &row);
 
 signals:
 	/**
@@ -181,6 +183,7 @@ public:
 	private slots:
 	void queryDone(toEventQuery*);
 	void explainDone(toEventQuery*);
+	void explainData(toEventQuery*);
 	void queryError(toEventQuery*, toConnection::exception  const &);
 
 	void childComboReady();
@@ -199,6 +202,7 @@ public:
 	bool DisplayChildCombo, Explaining;
 	QString planId;
 	QPointer<toEventQuery> explainQuery;
+	QString mysqlPlan;  // MySQL's plan as JSON, read as it comes
 };
 
 class toResultPlanCursor : public toResultPlanAbstr

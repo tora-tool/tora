@@ -1,0 +1,65 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost_info": {
+      "query_cost": "2.84"
+    },
+    "table": {
+      "table_name": "x",
+      "access_type": "ALL",
+      "rows_examined_per_scan": 3,
+      "rows_produced_per_join": 3,
+      "filtered": "100.00",
+      "cost_info": {
+        "read_cost": "2.54",
+        "eval_cost": "0.30",
+        "prefix_cost": "2.84",
+        "data_read_per_join": "72"
+      },
+      "used_columns": [
+        "department_id",
+        "n"
+      ],
+      "materialized_from_subquery": {
+        "using_temporary_table": true,
+        "dependent": false,
+        "cacheable": true,
+        "query_block": {
+          "select_id": 2,
+          "cost_info": {
+            "query_cost": "0.55"
+          },
+          "grouping_operation": {
+            "using_filesort": false,
+            "table": {
+              "table_name": "employees",
+              "access_type": "index",
+              "possible_keys": [
+                "department_id"
+              ],
+              "key": "department_id",
+              "used_key_parts": [
+                "department_id"
+              ],
+              "key_length": "5",
+              "rows_examined_per_scan": 3,
+              "rows_produced_per_join": 3,
+              "filtered": "100.00",
+              "using_index": true,
+              "cost_info": {
+                "read_cost": "0.25",
+                "eval_cost": "0.30",
+                "prefix_cost": "0.55",
+                "data_read_per_join": "1K"
+              },
+              "used_columns": [
+                "employee_id",
+                "department_id"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}
