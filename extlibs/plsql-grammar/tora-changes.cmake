@@ -110,3 +110,54 @@ tora_change([==[argument
     : (identifier '=' '>')? expression
     | expression '=' '>' expression
     ;]==])
+
+# IF [NOT] EXISTS (23ai) goes before the name. Some rules have it after the
+# name, where Oracle does not take it; that place is left as it is.
+tora_change([==[DROP TABLE tableview_name (IF EXISTS)?]==] [==[DROP TABLE (IF EXISTS)? tableview_name (IF EXISTS)?]==])
+tora_change([==[DROP VIEW tableview_name (IF EXISTS)?]==] [==[DROP VIEW (IF EXISTS)? tableview_name (IF EXISTS)?]==])
+tora_change([==[DROP INDEX index_name (IF EXISTS)?]==] [==[DROP INDEX (IF EXISTS)? index_name (IF EXISTS)?]==])
+tora_change([==[DROP USER user_object_name (IF EXISTS)?]==] [==[DROP USER (IF EXISTS)? user_object_name (IF EXISTS)?]==])
+tora_change([==[    : DROP SEQUENCE sequence_name
+]==] [==[    : DROP SEQUENCE (IF EXISTS)? sequence_name
+]==])
+tora_change([==[DROP PUBLIC? SYNONYM (schema_name '.')?]==] [==[DROP PUBLIC? SYNONYM (IF EXISTS)? (schema_name '.')?]==])
+tora_change([==[DROP TYPE BODY? type_name]==] [==[DROP TYPE BODY? (IF EXISTS)? type_name]==])
+tora_change([==[DROP PACKAGE BODY? (schema_object_name '.')? package_name]==]
+            [==[DROP PACKAGE BODY? (IF EXISTS)? (schema_object_name '.')? package_name]==])
+tora_change([==[    : DROP PROCEDURE procedure_name
+]==] [==[    : DROP PROCEDURE (IF EXISTS)? procedure_name
+]==])
+tora_change([==[    : DROP FUNCTION function_name
+]==] [==[    : DROP FUNCTION (IF EXISTS)? function_name
+]==])
+tora_change([==[    : DROP TRIGGER trigger_name
+]==] [==[    : DROP TRIGGER (IF EXISTS)? trigger_name
+]==])
+tora_change([==[DROP MATERIALIZED VIEW tableview_name (PRESERVE TABLE)?]==]
+            [==[DROP MATERIALIZED VIEW (IF EXISTS)? tableview_name (PRESERVE TABLE)?]==])
+tora_change([==[)? TABLE (schema_name '.')? table_name (IF NOT EXISTS)?]==]
+            [==[)? TABLE (IF NOT EXISTS)? (schema_name '.')? table_name (IF NOT EXISTS)?]==])
+tora_change([==[VIEW (schema_name '.')? v = id_expression (
+        IF NOT EXISTS
+    )?]==] [==[VIEW (IF NOT EXISTS)? (schema_name '.')? v = id_expression (
+        IF NOT EXISTS
+    )?]==])
+tora_change([==[INDEX index_name (IF NOT EXISTS)? ON]==] [==[INDEX (IF NOT EXISTS)? index_name (IF NOT EXISTS)? ON]==])
+tora_change([==[CREATE USER user_object_name (IF NOT EXISTS)?]==] [==[CREATE USER (IF NOT EXISTS)? user_object_name (IF NOT EXISTS)?]==])
+tora_change([==[PUBLIC SYNONYM synonym_name FOR]==] [==[PUBLIC SYNONYM (IF NOT EXISTS)? synonym_name FOR]==])
+tora_change([==[(OR REPLACE)? SYNONYM (schema_name PERIOD)? synonym_name FOR]==]
+            [==[(OR REPLACE)? SYNONYM (IF NOT EXISTS)? (schema_name PERIOD)? synonym_name FOR]==])
+tora_change([==[PACKAGE (schema_object_name '.')? package_name invoker_rights_clause?]==]
+            [==[PACKAGE (IF NOT EXISTS)? (schema_object_name '.')? package_name invoker_rights_clause?]==])
+tora_change([==[PACKAGE BODY (schema_object_name '.')? package_name (]==]
+            [==[PACKAGE BODY (IF NOT EXISTS)? (schema_object_name '.')? package_name (]==])
+tora_change([==[(EDITIONABLE | NONEDITIONABLE)? PROCEDURE procedure_name (]==]
+            [==[(EDITIONABLE | NONEDITIONABLE)? PROCEDURE (IF NOT EXISTS)? procedure_name (]==])
+tora_change([==[(EDITIONABLE | NONEDITIONABLE)? FUNCTION function_name (]==]
+            [==[(EDITIONABLE | NONEDITIONABLE)? FUNCTION (IF NOT EXISTS)? function_name (]==])
+tora_change([==[(EDITIONABLE | NONEDITIONABLE)? TRIGGER trigger_name (]==]
+            [==[(EDITIONABLE | NONEDITIONABLE)? TRIGGER (IF NOT EXISTS)? trigger_name (]==])
+tora_change([==[(EDITIONABLE | NONEDITIONABLE)? TYPE type_definition]==]
+            [==[(EDITIONABLE | NONEDITIONABLE)? TYPE (IF NOT EXISTS)? type_definition]==])
+tora_change([==[(EDITIONABLE | NONEDITIONABLE)? TYPE type_body]==]
+            [==[(EDITIONABLE | NONEDITIONABLE)? TYPE (IF NOT EXISTS)? type_body]==])

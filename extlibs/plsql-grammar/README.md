@@ -93,6 +93,10 @@ its copy after change 1. The comment above each change says what it adds:
   parameter; `DETERMINISTIC`, `PARALLEL_ENABLE`, `PIPELINED`,
   `RESULT_CACHE` on object type functions.
 - Qualified expressions whose keys are not names: `tab('a' => true)`.
+- `IF EXISTS` / `IF NOT EXISTS` (23ai) before the name in `DROP` and
+  `CREATE` of tables, views, indexes, users, sequences, synonyms, types,
+  packages, procedures, functions, triggers and materialized views. Where
+  the grammar has it after the name, that place is kept as it is.
 
 **Why.** Statements of these kinds were not parsed, so they were not laid
 out, outlined or split correctly. Only syntax that users write is added;
@@ -100,7 +104,8 @@ Oracle-internal syntax found in `rdbms/admin` is left out.
 
 **Checked.** The tests pass, `tests/format/grammar_changes.sql` has one
 statement of each kind. Of 88,444 statements cut from `rdbms/admin` with
-TOra's script splitter, the grammar refused 3,962 before and 3,528 after.
+TOra's script splitter, the grammar refused 3,962 before and 3,520 after.
+`tests/format/if_exists.sql` covers IF [NOT] EXISTS.
 
 **On an update of the grammar.** The build stops with "this text is not in
 PlSqlParser.g4 exactly once" and shows the text when upstream has changed a
