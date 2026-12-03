@@ -1232,6 +1232,111 @@ void toSmokeTest::run()
         }
     }
 
+    // Sessions on MySQL: the list from performance_schema, and the tabs of
+    // a session: the one that listed them has its statement in its history
+    if (alive && m_mysql)
+    {
+        toToolWidget *sessions = nullptr;
+        for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
+            if (QString(w->metaObject()->className()) == "toSession")
+                sessions = w;
+        if (!sessions)
+            step("Sessions: the list, and the tabs of a session", false, "the tool did not open");
+        else
+        {
+            toWorkSpaceSingle::Instance().setCurrentTool(sessions);
+            QMetaObject::invokeMethod(sessions, "slotRefresh");
+            const bool listed = waitForRows(sessions, 20, nullptr);
+            // the list, and the row of the session that read it
+            QAbstractItemView *list = nullptr;
+            int sidColumn = -1, statementColumn = -1;
+            for (QAbstractItemView *view : sessions->findChildren<QAbstractItemView*>())
+            {
+                QAbstractItemModel *model = view->model();
+                if (!model)
+                    continue;
+                for (int c = 0; c < model->columnCount(); ++c)
+                {
+                    const QString heading = model->headerData(c, Qt::Horizontal).toString();
+                    if (heading == "SID")
+                        sidColumn = c;
+                    if (heading == "Statement")
+                        statementColumn = c;
+                }
+                if (sidColumn >= 0 && statementColumn >= 0)
+                {
+                    list = view;
+                    break;
+                }
+                sidColumn = statementColumn = -1;
+            }
+            QString sid;
+            if (list)
+                for (int r = 0; r < list->model()->rowCount(); ++r)
+                    if (list->model()->index(r, statementColumn).data().toString().startsWith("SELECT p.id \"SID\""))
+                    {
+                        sid = list->model()->index(r, sidColumn).data().toString();
+                        list->setCurrentIndex(list->model()->index(r, sidColumn));
+                        break;
+                    }
+            // each tab: its rows, read when it comes to the front
+            QStringList problems, seen;
+            QTabWidget *tabs = nullptr;
+            for (QTabWidget *t : sessions->findChildren<QTabWidget*>())
+                for (int i = 0; i < t->count(); ++i)
+                    if (t->tabText(i).remove('&') == "Current Statement")
+                        tabs = t;
+            // without SELECT on performance_schema there is no History, and a tab says why
+            bool history = false, privileges = false;
+            for (int i = 0; tabs && i < tabs->count(); ++i)
+            {
+                history = history || tabs->tabText(i).remove('&') == "History";
+                privileges = privileges || tabs->tabText(i).remove('&') == "Privileges";
+            }
+            bool historyHasIt = !history;
+            if (tabs && !sid.isEmpty())
+                for (int i = 0; i < tabs->count(); ++i)
+                {
+                    const QString name = tabs->tabText(i).remove('&');
+                    tabs->setCurrentIndex(i);
+                    int rows = 0;
+                    for (int waited = 0; waited < 3000; waited += 250)
+                    {
+                        wait(250);
+                        if (QApplication::activeModalWidget())
+                        {
+                            problems << name + ": a dialog came up";
+                            QApplication::activeModalWidget()->close();
+                            break;
+                        }
+                        QAbstractItemView *view = qobject_cast<QAbstractItemView*>(tabs->widget(i));
+                        rows = view && view->model() ? view->model()->rowCount() : 0;
+                        // any column: a grid may number its rows in the first
+                        if (name == "History" && view && view->model())
+                            for (int r = 0; r < rows; ++r)
+                                for (int c = 0; c < view->model()->columnCount(); ++c)
+                                    historyHasIt = historyHasIt
+                                                   || view->model()->index(r, c).data().toString().startsWith("SELECT p.id \"SID\"");
+                        if (rows > 0 && (name != "History" || historyHasIt))
+                            break;
+                    }
+                    seen << QString("%1 %2").arg(name).arg(rows);
+                    if ((name == "Statistics" || name == "Connect Info") && rows == 0)
+                        problems << name + ": no rows";
+                }
+            step("Sessions: the list, and the tabs of a session",
+                 listed && !sid.isEmpty() && tabs && historyHasIt && (history || privileges) && problems.isEmpty(),
+                 !listed ? QString("no sessions listed")
+                 : sid.isEmpty() ? QString("the session that read the list is not in it")
+                 : !tabs ? QString("no Current Statement tab")
+                 : !history && !privileges ? QString("neither a History tab nor one that says why it is missing")
+                 : !historyHasIt ? QString("the History of session %1 lacks the statement that listed the sessions").arg(sid)
+                 : !problems.isEmpty() ? problems.join("; ")
+                 : QString("session %1%2; rows: %3").arg(sid, history ? QString() : QString(", the login may not read performance_schema"),
+                                                         seen.join(", ")));
+        }
+    }
+
     // The pictures of the help manual, while the tools are open
     const QString helpFolder = QString::fromLocal8Bit(qgetenv("TORA_HELP_PICTURES"));
     if (alive && !helpFolder.isEmpty())

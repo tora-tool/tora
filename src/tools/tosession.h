@@ -57,6 +57,8 @@ class toMain;
 class toResultBar;
 class toResultSchema;
 class toResultItem;
+class toResultSql;
+class toResultPlanConnection;
 class toResultLock;
 class toResultLockNew;
 class toResultStats;
@@ -199,6 +201,17 @@ class toSession : public toToolWidget
         QAction *disableTimedAct;
         QAction *disconnectAct;
 
+        // MySQL: the session's statement and plan, its locks, what it ran
+        QAction *killQueryAct = nullptr;
+        bool MySqlTransactions = false; // the login may read information_schema.innodb_trx
+        toResultSql *MySqlStatement = nullptr;
+        toResultPlanConnection *MySqlPlan = nullptr;
+        toResultTableView *LockWaits = nullptr;
+        toResultTableView *MetadataLocks = nullptr;
+        toResultTableView *History = nullptr;
+        toResultTableView *MySqlStatus = nullptr;
+        toResultTableView *ConnectAttributes = nullptr;
+
         QString Session;
         QString Serial;
 
@@ -229,6 +242,7 @@ class toSession : public toToolWidget
             enableStatistics(false);
         }
         void slotCancelBackend(void);
+        void killMySql(bool wholeSession);
         void slotDisconnectSession(void);
         void slotWindowActivated(toToolWidget*) override;
         void slotDone(void);

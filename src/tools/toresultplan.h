@@ -177,6 +177,7 @@ public:
 	void queryCursorPlan(toQueryParams const& params);
 	void queryPlanTable(toQueryParams const& params);
 	void queryXPlan(toQueryParams const& params);
+	void queryMySqlPlan(const QString &what, const QString &schema);
 
 	virtual bool canHandle(const toConnection &) override;
 
@@ -199,10 +200,12 @@ public:
 	QString sql_id, child_id, plan_hash;
 	// used for sequence explain plan for, select * from plan_table
 	QSharedPointer<toConnectionSubLoan> LockedConnection;
-	bool DisplayChildCombo, Explaining;
+	bool DisplayChildCombo;
 	QString planId;
 	QPointer<toEventQuery> explainQuery;
 	QString mysqlPlan;  // MySQL's plan as JSON, read as it comes
+protected:
+	bool Explaining;
 };
 
 class toResultPlanCursor : public toResultPlanAbstr
@@ -225,6 +228,16 @@ public:
 	{
 		queryPlanTable(params);
 	}
+};
+
+// MySQL: the plan of the statement a session runs, EXPLAIN FOR CONNECTION;
+// the session's id is the first parameter
+class toResultPlanConnection : public toResultPlanAbstr
+{
+	Q_OBJECT
+public:
+	explicit toResultPlanConnection(QWidget *parent = 0) : toResultPlanAbstr(parent) {};
+	void query(const QString &sql, toQueryParams const& params) override;
 };
 
 class toResultPlanSaved : public toResultPlanAbstr

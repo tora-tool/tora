@@ -576,15 +576,7 @@ void toResultPlanAbstr::queryPlanTable(toQueryParams const& params)
 	// by explainDone; nothing is written to a table
 	if (conn.providerIs("QMYSQL"))
 	{
-		LockedConnection = QSharedPointer<toConnectionSubLoan>(new toConnectionSubLoan(conn, toToolWidget::currentSchema(this)));
-		mysqlPlan.clear();
-		explainQuery = new toEventQuery(this, LockedConnection, QString::fromLatin1("EXPLAIN FORMAT=JSON ") + params.first(),
-		                                toQueryParams(), toEventQuery::READ_ALL);
-		connect(explainQuery.data(), &toEventQuery::dataAvailable, this, &toResultPlanAbstr::explainData);
-		connect(explainQuery.data(), &toEventQuery::done, this, &toResultPlanAbstr::explainDone);
-		connect(explainQuery.data(), &toEventQuery::error, this, &toResultPlanAbstr::queryError);
-		Explaining = true;
-		explainQuery->start();
+		queryMySqlPlan(params.first(), toToolWidget::currentSchema(this));
 		return;
 	}
 #ifndef TO_NO_ORACLE
@@ -615,6 +607,32 @@ void toResultPlanAbstr::queryPlanTable(toQueryParams const& params)
 #endif
 }
 
+// MySQL: EXPLAIN FORMAT=JSON <what>, a statement or FOR CONNECTION <id>
+void toResultPlanAbstr::queryMySqlPlan(const QString &what, const QString &schema)
+{
+	toConnection &conn = toConnection::currentConnection(this);
+	LockedConnection = QSharedPointer<toConnectionSubLoan>(schema.isEmpty() ? new toConnectionSubLoan(conn)
+	                                                                         : new toConnectionSubLoan(conn, schema));
+	mysqlPlan.clear();
+	explainQuery = new toEventQuery(this, LockedConnection, QString::fromLatin1("EXPLAIN FORMAT=JSON ") + what,
+	                                toQueryParams(), toEventQuery::READ_ALL);
+	connect(explainQuery.data(), &toEventQuery::dataAvailable, this, &toResultPlanAbstr::explainData);
+	connect(explainQuery.data(), &toEventQuery::done, this, &toResultPlanAbstr::explainDone);
+	connect(explainQuery.data(), &toEventQuery::error, this, &toResultPlanAbstr::queryError);
+	Explaining = true;
+	explainQuery->start();
+}
+
+// The statement another session runs, by its id: nothing while it runs none
+void toResultPlanConnection::query(const QString &, toQueryParams const& params)
+{
+	bool number = false;
+	const qulonglong id = params.isEmpty() ? 0 : QString(params.first()).toULongLong(&number);
+	if (!number || Explaining)
+		return;
+	queryMySqlPlan(QString::fromLatin1("FOR CONNECTION %1").arg(id), QString());
+}
+
 void toResultPlanAbstr::explainDone(toEventQuery*q)
 {
     Q_ASSERT_X(explainQuery == q, qPrintable(__QHERE__), "Double explain detected");
@@ -626,7 +644,9 @@ void toResultPlanAbstr::explainDone(toEventQuery*q)
     if (conn.providerIs("QMYSQL"))
     {
         QString error;
-        const QList<QStringList> rows = toMySqlPlan::rows(mysqlPlan.toUtf8(), &error);
+        // a session that runs no statement has no plan, and it is no error
+        const bool none = mysqlPlan.trimmed().isEmpty();
+        const QList<QStringList> rows = none ? QList<QStringList>() : toMySqlPlan::rows(mysqlPlan.toUtf8(), &error);
         mysqlPlan.clear();
         model = new toResultPlanModel(nullptr, this);
         planTreeView->setModel(model);

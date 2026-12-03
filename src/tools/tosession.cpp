@@ -46,6 +46,8 @@
 #include "tools/tosgatrace.h"
 #include "tools/towaitevents.h"
 #include "core/toeventquery.h"
+#include "core/toquery.h"
+#include "core/toconnectionsubloan.h"
 #include "core/toglobalevent.h"
 #include "core/totool.h"
 
@@ -62,6 +64,9 @@
 #include "tools/toresultbar.h"
 #include "tools/toresultstats.h"
 #include "tools/toresulttableview.h"
+#include "tools/toresultplan.h"
+#include "result/toresultsql.h"
+#include <QMessageBox>
 
 #include "result/toresultlock.h"
 
@@ -434,10 +439,145 @@ static toSQL SQLSessionsPg(
     "",
     "QPSQL");
 
+// MySQL 8.0.22 or later: performance_schema.processlist. A session sees
+// the others only with the PROCESS privilege. "SID" is the id KILL takes.
 static toSQL SQLSessionsMySQL(
     "toSession:ListSession",
-    "show processlist",
+    "SELECT p.id \"SID\",\n"
+    "       p.user \"User\",\n"
+    "       p.host \"Host\",\n"
+    "       p.db \"Database\",\n"
+    "       p.command \"Command\",\n"
+    "       p.time \"Seconds\",\n"
+    "       p.state \"State\",\n"
+    "       t.trx_state \"Transaction\",\n"
+    "       t.trx_started \"Since\",\n"
+    "       t.trx_rows_modified \"Rows changed\",\n"
+    "       LEFT(REPLACE(REPLACE(p.info, '\\n', ' '), '\\r', ' '), 200) \"Statement\"\n"
+    "  FROM performance_schema.processlist p\n"
+    "  LEFT JOIN information_schema.innodb_trx t ON t.trx_mysql_thread_id = p.id\n"
+    " WHERE 1 = 1\n"
+    "%1 ORDER BY p.id",
     "",
+    "",
+    "QMYSQL");
+
+// The same without the transactions, which need the PROCESS privilege
+static toSQL SQLSessionsMySQLPlain(
+    "toSession:MySQLListSessionPlain",
+    "SELECT p.id \"SID\",\n"
+    "       p.user \"User\",\n"
+    "       p.host \"Host\",\n"
+    "       p.db \"Database\",\n"
+    "       p.command \"Command\",\n"
+    "       p.time \"Seconds\",\n"
+    "       p.state \"State\",\n"
+    "       LEFT(REPLACE(REPLACE(p.info, '\\n', ' '), '\\r', ' '), 200) \"Statement\"\n"
+    "  FROM performance_schema.processlist p\n"
+    " WHERE 1 = 1\n"
+    "%1 ORDER BY p.id",
+    "The sessions of MySQL, for a login without the PROCESS privilege",
+    "",
+    "QMYSQL");
+
+static toSQL SQLStatementMySQL(
+    "toSession:MySQLStatement",
+    "SELECT info FROM performance_schema.processlist WHERE id = :f1<char[101]>",
+    "The whole statement a MySQL session runs",
+    "",
+    "QMYSQL");
+
+static toSQL SQLTransactionMySQL(
+    "toSession:MySQLTransaction",
+    "SELECT * FROM information_schema.innodb_trx WHERE trx_mysql_thread_id = :f1<char[101]>",
+    "The transaction of a MySQL session",
+    "",
+    "QMYSQL");
+
+static toSQL SQLLockedObjectMySQL(
+    "toSession:LockedObject",
+    "SELECT dl.object_schema \"Schema\",\n"
+    "       dl.object_name \"Table\",\n"
+    "       dl.index_name \"Index\",\n"
+    "       dl.lock_type \"Type\",\n"
+    "       dl.lock_mode \"Mode\",\n"
+    "       dl.lock_status \"Status\",\n"
+    "       dl.lock_data \"Row\"\n"
+    "  FROM performance_schema.data_locks dl\n"
+    "  JOIN performance_schema.threads th ON th.thread_id = dl.thread_id\n"
+    " WHERE th.processlist_id = :f1<char[101]>",
+    "",
+    "",
+    "QMYSQL");
+
+static toSQL SQLLockWaitsMySQL(
+    "toSession:MySQLLockWaits",
+    "SELECT w.wait_age \"Waiting for\",\n"
+    "       w.locked_table \"Table\",\n"
+    "       w.locked_index \"Index\",\n"
+    "       w.locked_type \"Lock\",\n"
+    "       w.waiting_pid \"Waiting session\",\n"
+    "       w.waiting_query \"Waiting statement\",\n"
+    "       w.blocking_pid \"Blocking session\",\n"
+    "       w.blocking_query \"Blocking statement\"\n"
+    "  FROM sys.innodb_lock_waits w\n"
+    " WHERE w.waiting_pid = :f1<char[101]> OR w.blocking_pid = :f1<char[101]>",
+    "Row lock waits a MySQL session is in, waiting or blocking",
+    "",
+    "QMYSQL");
+
+static toSQL SQLMetadataLocksMySQL(
+    "toSession:MySQLMetadataLocks",
+    "SELECT ml.object_type \"Type\",\n"
+    "       ml.object_schema \"Schema\",\n"
+    "       ml.object_name \"Object\",\n"
+    "       ml.lock_type \"Mode\",\n"
+    "       ml.lock_duration \"Duration\",\n"
+    "       ml.lock_status \"Status\"\n"
+    "  FROM performance_schema.metadata_locks ml\n"
+    "  JOIN performance_schema.threads th ON th.thread_id = ml.owner_thread_id\n"
+    " WHERE th.processlist_id = :f1<char[101]>",
+    "Metadata locks of a MySQL session, held or waited for",
+    "",
+    "QMYSQL");
+
+static toSQL SQLHistoryMySQL(
+    "toSession:MySQLHistory",
+    "SELECT h.sql_text \"Statement\",\n"
+    "       ROUND(h.timer_wait / 1e12, 3) \"Seconds\",\n"
+    "       h.rows_sent \"Rows sent\",\n"
+    "       h.rows_examined \"Rows examined\",\n"
+    "       h.rows_affected \"Rows changed\",\n"
+    "       h.errors \"Errors\",\n"
+    "       h.message_text \"Message\"\n"
+    "  FROM performance_schema.events_statements_history h\n"
+    "  JOIN performance_schema.threads th ON th.thread_id = h.thread_id\n"
+    " WHERE th.processlist_id = :f1<char[101]>\n"
+    " ORDER BY h.event_id DESC",
+    "The last statements of a MySQL session, the newest first",
+    "",
+    "QMYSQL");
+
+static toSQL SQLStatusMySQL(
+    "toSession:MySQLStatus",
+    "SELECT s.variable_name \"Name\",\n"
+    "       s.variable_value \"Value\"\n"
+    "  FROM performance_schema.status_by_thread s\n"
+    "  JOIN performance_schema.threads th ON th.thread_id = s.thread_id\n"
+    " WHERE th.processlist_id = :f1<char[101]>\n"
+    " ORDER BY s.variable_name",
+    "Status counters of a MySQL session",
+    "",
+    "QMYSQL");
+
+static toSQL SQLConnectInfoMySQL(
+    "toSession:MySQLConnectInfo",
+    "SELECT a.attr_name \"Name\",\n"
+    "       a.attr_value \"Value\"\n"
+    "  FROM performance_schema.session_connect_attrs a\n"
+    " WHERE a.processlist_id = :f1<char[101]>\n"
+    " ORDER BY a.ordinal_position",
+    "What the client of a MySQL session told the server about itself",
     "",
     "QMYSQL");
 
@@ -473,7 +613,11 @@ toSession::toSession(QWidget *main, toConnection &connection)
 
     connect(this, qOverload<>(&toSession::connectionChange), this, &toSession::slotRefresh);
 
-    if (connection.providerIs("Oracle"))
+    Select = nullptr;
+    Transaction = nullptr;
+    CurrentStatement = nullptr;
+    const bool mysql = connection.providerIs("QMYSQL");
+    if (connection.providerIs("Oracle") || mysql)
     {
         toolbar->addSeparator();
 
@@ -488,7 +632,21 @@ toSession::toSession(QWidget *main, toConnection &connection)
         toolbar->addWidget(Select);
 
         connect(Select, &QComboBox::activated, this, &toSession::slotRefresh);
+    }
+    if (mysql)
+    {
+        enableTimedAct  = NULL;
+        disableTimedAct = NULL;
 
+        toolbar->addSeparator();
+        killQueryAct = toolbar->addAction(toIcons::icon("stop"), tr("Stop the statement of the selected sessions"));
+        connect(killQueryAct, &QAction::triggered, this, [this]{ killMySql(false); });
+        disconnectAct = toolbar->addAction(toIcons::icon("kill"), tr("Disconnect the selected sessions"));
+        connect(disconnectAct, &QAction::triggered, this, [this]{ killMySql(true); });
+        toolbar->addSeparator();
+    }
+    else if (connection.providerIs("Oracle"))
+    {
         toolbar->addSeparator();
 
         enableTimedAct = toolbar->addAction(toIcons::icon("clock"), tr("Enable timed statistics"));
@@ -564,10 +722,103 @@ toSession::toSession(QWidget *main, toConnection &connection)
 
     ResultTab = new QTabWidget(splitter);
 
-    CurrentStatement = new toSGAStatement(ResultTab);
-    ResultTab->addTab(CurrentStatement, tr("Current Statement"));
+    if (!mysql)
+    {
+        CurrentStatement = new toSGAStatement(ResultTab);
+        ResultTab->addTab(CurrentStatement, tr("Current Statement"));
+    }
 
-    if (connection.providerIs("Oracle"))
+    if (mysql)
+    {
+        LongOps           = NULL;
+        StatisticSplitter = NULL;
+        SessionStatistics = NULL;
+#ifdef TORA_EXPERIMENTAL
+        WaitBar           = NULL;
+        IOBar             = NULL;
+#endif
+        Waits             = NULL;
+        ConnectInfo       = NULL;
+        PendingLocks      = NULL;
+        AccessedObjects   = NULL;
+        PreviousStatement = NULL;
+        OpenSplitter      = NULL;
+        OpenCursors       = NULL;
+        OpenStatement     = NULL;
+
+        // What the login may read decides the tabs: without the PROCESS
+        // privilege it sees its own sessions alone and no transactions, and
+        // the rest needs SELECT on performance_schema (and sys). A row is
+        // read: with none asked for, MySQL does not look at the privilege
+        const auto readable = [&connection](const char *table)
+        {
+            try
+            {
+                toConnectionSubLoan conn(connection);
+                toQuery probe(conn, QString::fromLatin1("SELECT 1 FROM %1 LIMIT 1").arg(table), toQueryParams());
+                probe.eof();
+                return true;
+            }
+            catch (...)
+            {
+                return false;
+            }
+        };
+        MySqlTransactions = readable("information_schema.innodb_trx");
+        const bool performance = readable("performance_schema.threads") && readable("performance_schema.data_locks");
+        const bool lockWaits = readable("sys.innodb_lock_waits");
+
+        MySqlStatement = new toResultSql(ResultTab);
+        MySqlStatement->setSQL(SQLStatementMySQL);
+        ResultTab->addTab(MySqlStatement->view(), tr("Current Statement"));
+
+        MySqlPlan = new toResultPlanConnection(ResultTab);
+        ResultTab->addTab(MySqlPlan, tr("Plan"));
+
+        if (MySqlTransactions)
+        {
+            Transaction = new toResultItem(2, true, ResultTab, "SessionTXN");
+            Transaction->setSQL(SQLTransactionMySQL);
+            ResultTab->addTab(Transaction, tr("Transaction"));
+        }
+
+        const auto table = [this](const toSQL &sql, const QString &title)
+        {
+            toResultTableView *view = new toResultTableView(false, false, ResultTab);
+            view->setSQL(sql);
+            ResultTab->addTab(view, title);
+            return view;
+        };
+        LockedObjects = nullptr;
+        if (performance)
+        {
+            LockedObjects = table(SQLLockedObjectMySQL, tr("Locked Rows"));
+            if (lockWaits)
+                LockWaits = table(SQLLockWaitsMySQL, tr("Lock Waits"));
+            MetadataLocks = table(SQLMetadataLocksMySQL, tr("Metadata Locks"));
+            History = table(SQLHistoryMySQL, tr("History"));
+            MySqlStatus = table(SQLStatusMySQL, tr("Statistics"));
+            ConnectAttributes = table(SQLConnectInfoMySQL, tr("Connect Info"));
+        }
+        QStringList missing;
+        if (!MySqlTransactions)
+            missing << tr("Other users' sessions and the transactions need the PROCESS privilege.");
+        if (!performance)
+            missing << tr("Locks, the statements a session ran, its statistics and connect information "
+                          "need SELECT on performance_schema.");
+        else if (!lockWaits)
+            missing << tr("Lock waits need SELECT on the sys schema.");
+        if (!missing.isEmpty())
+        {
+            QLabel *note = new QLabel(tr("Your login may not read all of this:") + "<ul><li>" + missing.join("</li><li>") + "</li></ul>",
+                                      ResultTab);
+            note->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+            note->setWordWrap(true);
+            note->setMargin(8);
+            ResultTab->addTab(note, tr("Privileges"));
+        }
+    }
+    else if (connection.providerIs("Oracle"))
     {
         PreviousStatement = new toSGAStatement(ResultTab);
         ResultTab->addTab(PreviousStatement, tr("Previous Statement"));
@@ -653,7 +904,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
     connect(Sessions->view()->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex &cur, const QModelIndex &old) { slotChangeItem(cur, old); });
     connect(ResultTab, &QTabWidget::currentChanged, this, &toSession::slotChangeTab);
 
-    CurrentTab = CurrentStatement;
+    CurrentTab = mysql ? MySqlStatement->view() : static_cast<QWidget*>(CurrentStatement);
 
     ToolMenu = NULL;
     slotRefresh();
@@ -781,6 +1032,8 @@ void toSession::slotWindowActivated(toToolWidget* widget)
             if (enableTimedAct || disableTimedAct)
                 ToolMenu->addSeparator();
 
+            if (killQueryAct)
+                ToolMenu->addAction(killQueryAct);
             if (disconnectAct)
             {
                 ToolMenu->addAction(disconnectAct);
@@ -813,6 +1066,8 @@ void toSession::slotRefresh(void)
         else
             Session = Serial = QString();
         QString sql = toSQL::string(SQLSessions, connection());
+        if (connection().providerIs("QMYSQL") && !MySqlTransactions)
+            sql = toSQL::string(SQLSessionsMySQLPlain, connection());
 
         if (connection().providerIs("Oracle"))
         {
@@ -836,6 +1091,33 @@ void toSession::slotRefresh(void)
             }
             sql = sql.arg(extra);
         }
+        else if (connection().providerIs("QMYSQL"))
+        {
+            QString extra;
+            switch (Select->currentIndex())
+            {
+                case 0: // only active users: what runs a statement now
+                    extra = "   AND p.command NOT IN ('Sleep', 'Daemon')\n";
+                    break;
+                case 1:
+                    break;
+                case 2: // no background: the server's own threads
+                    extra = "   AND p.command <> 'Daemon'\n";
+                    break;
+                case 3:
+                    extra = "   AND p.user NOT IN ('system user', 'event_scheduler')\n";
+                    break;
+                default:
+                {
+                    // a database: its name as a string, quotes and backslashes escaped
+                    QString name = Select->currentText();
+                    name.replace("\\", "\\\\").replace("'", "''");
+                    extra = "   AND p.db = '" + name + "'\n";
+                    break;
+                }
+            }
+            sql = sql.arg(extra);
+        }
 
         Sessions->setSQL(sql);
         Sessions->refreshWithParams(toQueryParams());
@@ -855,6 +1137,8 @@ void toSession::slotDone(void)
     int idxSer = Sessions->headers().indexOf("Serial#");
     int idxType = Sessions->headers().indexOf("Type");
     int idxStat = Sessions->headers().indexOf("Status");
+    const int idxCommand = connection().providerIs("QMYSQL") ? Sessions->headers().indexOf("Command") : -1;
+    const int idxUser = Sessions->headers().indexOf("User");
 
     QModelIndex parent = QModelIndex();
     for(int r = 0; r < Sessions->rowCount(parent); ++r)
@@ -878,7 +1162,17 @@ void toSession::slotDone(void)
         }
 
         total++;
-        if (user != "USER")
+        if (idxCommand >= 0)
+        {
+            // MySQL: the server's own threads, and sessions that run something
+            const QString command = Sessions->data(index.siblingAtColumn(idxCommand)).toString();
+            const QString login = Sessions->data(index.siblingAtColumn(idxUser)).toString();
+            if (command == "Daemon" || login == "system user" || login == "event_scheduler")
+                system++;
+            else if (command != "Sleep")
+                active++;
+        }
+        else if (user != "USER")
             system++;
         else if (act == "ACTIVE")
             active++;
@@ -1008,13 +1302,29 @@ void toSession::slotChangeTab(int index)
         {
             AccessedObjects->refreshWithParams(toQueryParams() << connectionId);
         }
-        else if (CurrentTab == LockedObjects)
+        else if (CurrentTab && CurrentTab == LockedObjects)
         {
             LockedObjects->refreshWithParams(toQueryParams() << connectionId);
         }
-        else if (CurrentTab == Transaction)
+        else if (MySqlStatement && CurrentTab == MySqlStatement->view())
         {
-            Transaction->refreshWithParams(toQueryParams() << connectionId << serial);
+            MySqlStatement->refreshWithParams(toQueryParams() << connectionId);
+        }
+        else if (MySqlPlan && CurrentTab == MySqlPlan)
+        {
+            MySqlPlan->refreshWithParams(toQueryParams() << connectionId);
+        }
+        else if (CurrentTab && (CurrentTab == LockWaits || CurrentTab == MetadataLocks || CurrentTab == History
+                                || CurrentTab == MySqlStatus || CurrentTab == ConnectAttributes))
+        {
+            static_cast<toResultTableView*>(CurrentTab)->refreshWithParams(toQueryParams() << connectionId);
+        }
+        else if (CurrentTab && CurrentTab == Transaction)
+        {
+            if (connection().providerIs("QMYSQL"))
+                Transaction->refreshWithParams(toQueryParams() << connectionId);
+            else
+                Transaction->refreshWithParams(toQueryParams() << connectionId << serial);
         }
     }
 }
@@ -1025,6 +1335,40 @@ void toSession::slotChangeCursor()
     QModelIndex cursor_item = OpenCursors->selectedIndex(2);
     if (sql_id_item.isValid() && cursor_item.isValid())
         OpenStatement->changeAddress(toQueryParams() << sql_id_item.data().toString() << cursor_item.data().toString());
+}
+
+// MySQL: KILL QUERY stops what a session runs, KILL ends the session
+void toSession::killMySql(bool wholeSession)
+{
+    const int column = Sessions->headers().indexOf("SID");
+    if (column < 0)
+        return;
+    QStringList ids;
+    for (const QModelIndex &row : Sessions->view()->selectionModel()->selectedRows(column))
+    {
+        bool number = false;
+        const qulonglong id = Sessions->data(row).toString().toULongLong(&number);
+        if (number)
+            ids << QString::number(id);
+    }
+    if (ids.isEmpty())
+        return;
+    const QString question = wholeSession
+                             ? tr("Disconnect the session(s) %1? What they have not committed is rolled back.")
+                             : tr("Stop the statement of the session(s) %1?");
+    if (QMessageBox::question(this, wholeSession ? tr("Disconnect sessions") : tr("Stop statements"), question.arg(ids.join(", ")),
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        return;
+    for (const QString &id : std::as_const(ids))
+    {
+        try
+        {
+            toConnectionSubLoan conn(connection());
+            conn.execute(QString::fromLatin1(wholeSession ? "KILL CONNECTION %1" : "KILL QUERY %1").arg(id));
+        }
+        TOCATCH;
+    }
+    slotRefresh();
 }
 
 void toSession::slotCancelBackend()
