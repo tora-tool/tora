@@ -7,8 +7,8 @@ used by TOra's statement parser (`src/parsing/tsqlparseoracle.cpp`).
 - Commit: 5ed230f528feb62b45e17880d9fb0af8ca2ef7c9 (2026-11-20)
 - License: Apache License, Version 2.0, see the headers of the grammar files
 
-The files are unmodified copies; the one change TOra makes is applied at
-build time and described below.
+The files are unmodified copies. TOra's changes are applied at build time
+to the copy the build writes, and are described below.
 
 | File | Upstream path |
 |---|---|
@@ -19,7 +19,7 @@ Upstream keeps the grammars target neutral and adapts them for C++ with its
 `Cpp/transformGrammar.py`. `prepare.cmake` does the same at build time, so
 updating means replacing the five files and the commit above.
 
-## The one local change: more keywords that can be names
+## Change 1: more keywords that can be names
 
 **What.** Oracle accepts most of its keywords as names of tables, columns,
 schemas and parameters. The grammar says which ones in its rule `regular_id`,
@@ -72,6 +72,40 @@ replace the five files, and the build applies the change again. Then:
 
 The change is meant to be offered upstream; once it is there, this section,
 `extra-names.txt` and the lines in `prepare.cmake` go.
+
+## Change 2: syntax the grammar lacks
+
+**What.** `tora-changes.cmake` lists changes to the rules of
+`PlSqlParser.g4`. Each `tora_change` names a text of the grammar and what
+replaces it; `tora_add` appends new rules. `prepare.cmake` applies them to
+its copy after change 1. The comment above each change says what it adds:
+
+- `ALTER SYSTEM`, which has no rule at all: `FLUSH`, `CHECKPOINT`,
+  `SWITCH LOGFILE`, `ARCHIVE LOG`, `KILL SESSION`, `DISCONNECT SESSION`,
+  `CANCEL SQL`, `ENABLE`/`DISABLE RESTRICTED SESSION`, `QUIESCE`,
+  `SUSPEND`, `RESUME`, `REGISTER`, `SET` and `RESET` of parameters with
+  `SCOPE`, `SID`, `CONTAINER`, `COMMENT`, `DEFERRED`, and `SET EVENTS`.
+- `ALTER SESSION SET` with a number or `ALL` as the value, and
+  `ALTER SESSION SET EVENTS`.
+- `ALTER PACKAGE schema.name COMPILE`.
+- A length given by a constant or expression: `VARCHAR2(ora_max_name_len)`.
+- `DEFAULT` and any expression as the default of an object type method's
+  parameter; `DETERMINISTIC`, `PARALLEL_ENABLE`, `PIPELINED`,
+  `RESULT_CACHE` on object type functions.
+- Qualified expressions whose keys are not names: `tab('a' => true)`.
+
+**Why.** Statements of these kinds were not parsed, so they were not laid
+out, outlined or split correctly. Only syntax that users write is added;
+Oracle-internal syntax found in `rdbms/admin` is left out.
+
+**Checked.** The tests pass, `tests/format/grammar_changes.sql` has one
+statement of each kind. Of 88,444 statements cut from `rdbms/admin` with
+TOra's script splitter, the grammar refused 3,962 before and 3,528 after.
+
+**On an update of the grammar.** The build stops with "this text is not in
+PlSqlParser.g4 exactly once" and shows the text when upstream has changed a
+rule that a change edits. Look at the rule upstream: if it now has the
+syntax, delete the change; otherwise adjust the text. Then run `ctest`.
 
 The generated parser is large (about 11 MB of C++). It is compiled once into
 the static library `plsqlgrammar`, without debug information.

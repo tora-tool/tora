@@ -1,0 +1,62 @@
+==== Toad ====
+-- Syntax added by extlibs/plsql-grammar/tora-changes.cmake
+ALTER SYSTEM FLUSH SHARED_POOL;
+ALTER SYSTEM SET open_cursors = 500 SCOPE = BOTH SID = '*';
+ALTER SYSTEM KILL SESSION '12,345' IMMEDIATE;
+ALTER SYSTEM SWITCH LOGFILE;
+ALTER SYSTEM CHECKPOINT;
+ALTER SYSTEM SET EVENTS 'immediate trace name flush_cache';
+ALTER SESSION SET ddl_lock_timeout = 30;
+ALTER SESSION SET statistics_level = ALL;
+ALTER SESSION SET EVENTS '10046 trace name context forever, level 12';
+ALTER PACKAGE scott.pkg COMPILE BODY;
+DECLARE
+    v VARCHAR2(ora_max_name_len);
+    w RAW(c_size * 2 + 3);
+BEGIN
+    NULL;
+END;
+CREATE OR REPLACE TYPE t AS OBJECT (a NUMBER,
+                                    MEMBER FUNCTION f(x NUMBER DEFAULT 1) RETURN NUMBER
+                                        DETERMINISTIC);
+CREATE OR REPLACE TYPE BODY t AS MEMBER FUNCTION f (x NUMBER DEFAULT 1) RETURN NUMBER DETERMINISTIC
+    IS BEGIN
+        RETURN x;
+    END; END;
+DECLARE
+    TYPE tt IS TABLE OF BOOLEAN INDEX BY VARCHAR2(10);
+    t tt := tt('a' => TRUE, 'b' => FALSE);
+BEGIN
+    NULL;
+END;
+==== Modern ====
+-- Syntax added by extlibs/plsql-grammar/tora-changes.cmake
+ALTER SYSTEM FLUSH SHARED_POOL;
+ALTER SYSTEM SET open_cursors = 500 SCOPE = BOTH SID = '*';
+ALTER SYSTEM KILL SESSION '12,345' IMMEDIATE;
+ALTER SYSTEM SWITCH LOGFILE;
+ALTER SYSTEM CHECKPOINT;
+ALTER SYSTEM SET EVENTS 'immediate trace name flush_cache';
+ALTER SESSION SET ddl_lock_timeout = 30;
+ALTER SESSION SET statistics_level = ALL;
+ALTER SESSION SET EVENTS '10046 trace name context forever, level 12';
+ALTER PACKAGE scott.pkg COMPILE BODY;
+DECLARE
+    v VARCHAR2(ora_max_name_len);
+    w RAW(c_size * 2 + 3);
+BEGIN
+    NULL;
+END;
+CREATE OR REPLACE TYPE t AS OBJECT (
+    a NUMBER, MEMBER FUNCTION f(x NUMBER DEFAULT 1) RETURN NUMBER DETERMINISTIC
+);
+CREATE OR REPLACE TYPE BODY t AS MEMBER FUNCTION f (x NUMBER DEFAULT 1) RETURN NUMBER DETERMINISTIC
+    IS BEGIN
+        RETURN x;
+    END; END;
+DECLARE
+    TYPE tt IS TABLE OF BOOLEAN INDEX BY VARCHAR2(10);
+    t tt := tt('a' => TRUE, 'b' => FALSE);
+BEGIN
+    NULL;
+END;

@@ -9,6 +9,21 @@
 # Adapt the target neutral grammars for the C++ target, as upstream's
 # Cpp/transformGrammar.py does. Usage:
 #   cmake -DIN=<dir with the .g4 files> -DOUT=<dir to write to> -P prepare.cmake
+
+# For tora-changes.cmake: replace a text that must occur exactly once, append rules
+function(tora_change _old _new)
+  string(FIND "${_grammar}" "${_old}" _first)
+  string(FIND "${_grammar}" "${_old}" _last REVERSE)
+  if(_first EQUAL -1 OR NOT _first EQUAL _last)
+    message(FATAL_ERROR "tora-changes.cmake: this text is not in PlSqlParser.g4 exactly once; see README.md of extlibs/plsql-grammar:\n${_old}")
+  endif()
+  string(REPLACE "${_old}" "${_new}" _grammar "${_grammar}")
+  set(_grammar "${_grammar}" PARENT_SCOPE)
+endfunction()
+function(tora_add _rules)
+  set(_grammar "${_grammar}\n// Added by tora-changes.cmake\n${_rules}" PARENT_SCOPE)
+endfunction()
+
 foreach(_kind Lexer Parser)
   string(TOLOWER ${_kind} _lower)
   file(READ ${IN}/PlSql${_kind}.g4 _grammar)
@@ -26,6 +41,8 @@ foreach(_kind Lexer Parser)
     endif()
     string(REPLACE "${_anchor}" "regular_id\n    : tora_extra_names\n    | non_reserved_keywords_pre12c" _grammar "${_grammar}")
     string(APPEND _grammar "\n// Added by prepare.cmake from extra-names.txt\ntora_extra_names\n    : ${_alternatives}\n    ;\n")
+    # TOra's changes to the rules, see README.md
+    include(${IN}/tora-changes.cmake)
   endif()
   file(WRITE ${OUT}/PlSql${_kind}.g4 "${_grammar}")
 endforeach()

@@ -19,7 +19,7 @@ add_custom_command(
   COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_CURRENT_SOURCE_DIR} -DOUT=${_gen} -P ${CMAKE_CURRENT_SOURCE_DIR}/prepare.cmake
   COMMAND ${ANTLR4_COMMAND} -Dlanguage=Cpp -no-listener -no-visitor -Xexact-output-dir -o ${_gen} -lib ${_gen}
           ${_gen}/PlSqlLexer.g4 ${_gen}/PlSqlParser.g4
-  DEPENDS ${_grammars} ${CMAKE_CURRENT_SOURCE_DIR}/prepare.cmake ${CMAKE_CURRENT_SOURCE_DIR}/extra-names.txt
+  DEPENDS ${_grammars} ${CMAKE_CURRENT_SOURCE_DIR}/prepare.cmake ${CMAKE_CURRENT_SOURCE_DIR}/extra-names.txt ${CMAKE_CURRENT_SOURCE_DIR}/tora-changes.cmake
   COMMENT "Generating the PL/SQL parser with ANTLR 4"
   VERBATIM)
 
