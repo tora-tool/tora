@@ -57,6 +57,7 @@ set(TORA_HEADERS
   core/tocache.h
   assistant/toassistantacp.h
   assistant/toassistantchat.h
+  assistant/toassistantmarkdown.h
   assistant/toassistantclaudestream.h
   assistant/toassistantconversation.h
   assistant/toassistantgui.h
@@ -296,6 +297,7 @@ set(TORA_SOURCES
   core/tocache.cpp
   assistant/toassistantacp.cpp
   assistant/toassistantchat.cpp
+  assistant/toassistantmarkdown.cpp
   assistant/toassistantclaudestream.cpp
   assistant/toassistantgui.cpp
   assistant/toassistantlog.cpp

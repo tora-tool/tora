@@ -9,6 +9,7 @@
 #include "assistant/toassistantchat.h"
 
 #include "assistant/toassistantconversation.h"
+#include "assistant/toassistantmarkdown.h"
 
 #include <QtCore/QJsonObject>
 #include <QtCore/QMap>
@@ -224,18 +225,6 @@ namespace
                     m_timer.start();
             }
 
-            // Markdown to the HTML of Qt's rich text
-            static QString markdown(const QString &text)
-            {
-                QTextDocument document;
-                document.setMarkdown(text);
-                QString html = document.toHtml();
-                const qsizetype from = html.indexOf("<body"), to = html.lastIndexOf("</body>");
-                if (from < 0 || to < 0)
-                    return text.toHtmlEscaped();
-                return html.mid(html.indexOf('>', from) + 1, to - html.indexOf('>', from) - 1);
-            }
-
             void render()
             {
                 QScrollBar *bar = m_browser->verticalScrollBar();
@@ -283,7 +272,7 @@ namespace
                                     .arg(mine, entry.text.toHtmlEscaped().replace('\n', "<br>"));
                             break;
                         case Answer:
-                            html += markdown(entry.text);
+                            html += toAssistantMarkdown::toHtml(entry.text);
                             break;
                         case Thought:
                             html += QString("<p style=\"color:%1; font-size:%3pt\"><i>%2</i></p>").arg(dim, entry.text.toHtmlEscaped().replace('\n', "<br>"), smallSize);

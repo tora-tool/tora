@@ -307,6 +307,14 @@ target_link_libraries(assistantchatstoretest PRIVATE Qt6::Core)
 set_target_properties(assistantchatstoretest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME assistantchatstore COMMAND assistantchatstoretest)
 
+# The chat window's Markdown: whole answers, lists in lists, no raw HTML.
+add_executable(assistantmarkdowntest assistantmarkdowntest.cpp ${PROJECT_SOURCE_DIR}/src/assistant/toassistantmarkdown.cpp)
+target_include_directories(assistantmarkdowntest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(assistantmarkdowntest PRIVATE Qt6::Gui)
+set_target_properties(assistantmarkdowntest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME assistantmarkdown COMMAND assistantmarkdowntest)
+set_tests_properties(assistantmarkdown PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+
 # The Excel workbook written for a grid of results, where the library for it is.
 if(XLSXWRITER_FOUND)
   add_executable(xlsxtest xlsxtest.cpp ${PROJECT_SOURCE_DIR}/src/core/toxlsxwriter.cpp)
