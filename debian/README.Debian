@@ -10,13 +10,13 @@ files, and /usr/bin/tora is a launcher that points the dynamic loader at
 it: nothing more is needed, and what follows applies to the other builds.
 
 The Oracle provider (/usr/lib/<arch>/tora/libporacle.so) needs an Oracle
-client of release 23ai or later: Instant Client (Basic or Basic Light) or a
+client of release 19c or later: Instant Client (Basic or Basic Light) or a
 full client home. It is not part of Debian. TOra looks for it through
 ORACLE_HOME, then LD_LIBRARY_PATH, and loads it when it starts, e.g.
 
-    ORACLE_HOME=/opt/oracle/instantclient_23_9 tora
+    ORACLE_HOME=/path/to/instantclient tora
 
-or, for Instant Client, LD_LIBRARY_PATH=/opt/oracle/instantclient_23_9.
+or, for Instant Client, LD_LIBRARY_PATH=/path/to/instantclient.
 
 The Oracle client needs libaio.so.1. Since Debian 13 (trixie) the libaio1t64
 package names it libaio.so.1t64, so the Oracle client does not find it and

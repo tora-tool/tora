@@ -1,6 +1,6 @@
 # TOra for Fedora. Built against an Oracle client's headers (OCI), which are
 # not packaged: give their place when building, for example
-#   rpmbuild -ba rpm/tora.spec --define "oracle_home /opt/oracle/instantclient_23_26"
+#   rpmbuild -ba rpm/tora.spec --define "oracle_home /path/to/instantclient"
 # (an Instant Client with its SDK, or a database home). The program loads
 # the Oracle client at run time and works with the one installed, 19c or
 # later (Instant Client or a full client): it is not part of the package.
@@ -25,7 +25,7 @@ Summary:        Toolkit for Oracle: SQL editor, schema browser and DBA tools
 # KGraphViewer's files in libermodel GPL-2.0-only; trotl BSD-3-Clause; the
 # PL/SQL grammar Apache-2.0. See LICENSING-NOTES.md.
 License:        GPL-3.0-only AND GPL-2.0-or-later AND GPL-2.0-only AND BSD-3-Clause AND Apache-2.0
-URL:            https://github.com/mark97753/tora
+URL:            https://github.com/tora-tool/tora
 Source0:        tora-%{tora_version}-%{tora_suffix}.tar.gz
 
 BuildRequires:  gcc-c++

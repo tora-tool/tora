@@ -41,6 +41,9 @@ Report bugs through [GitHub issues](https://github.com/tora-tool/tora/issues).
 
 ## Getting it
 
+TOra needs an Oracle client of release 19c or later: Instant Client
+(Basic or Basic Light) or a full client. It is not part of TOra.
+
 ### Licensing
 
 TOra is free software, licensed under the GNU General Public License
@@ -48,9 +51,9 @@ version 3 (see [COPYING](COPYING)).
 
 ### Building from source
 
-Every platform needs an Oracle client with its headers: a full client or
-database home (set `ORACLE_HOME`), or an Instant Client with its SDK (set
-`OCI_ROOT`). Nothing from Oracle is part of this repository.
+To build, every platform needs an Oracle client with its headers: a full
+client or database home (set `ORACLE_HOME`), or an Instant Client with its
+SDK (set `OCI_ROOT`). Nothing from Oracle is part of this repository.
 
 **Linux (Fedora)**
 
