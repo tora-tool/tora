@@ -281,6 +281,9 @@ class toEventQuery : public QObject
         bool WorkDone;
         // the statement failed (slotError): stop() has nothing to cancel
         bool Failed = false;
+        // stop() was called: the statement is abandoned, and the error its
+        // cancel brings back (ORA-01013) is for nobody
+        bool Stopped = false;
         bool Requested;
 
         // connection for this query

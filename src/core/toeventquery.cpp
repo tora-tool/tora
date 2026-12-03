@@ -245,6 +245,7 @@ void toEventQuery::stop(void)
     TLOG(7, toDecorator, __HERE__) << "toEventQuery stop a" << std::endl;
     if (WorkDone)
         return;
+    Stopped = true;
 
     if (Thread && Thread->isRunning())
     {
@@ -314,6 +315,14 @@ void toEventQuery::slotError(const toConnection::exception &msg)
     // the statement is over: stop() (which the receivers call, as a rule)
     // has nothing to cancel
     Failed = true;
+    // a statement given up on (a new one in the same editor while this one
+    // still fetched, a closed result) reported its cancel in TOra's window
+    // of warnings: seen on the Mac against a database over the network
+    if (Stopped)
+    {
+        TLOG(7, toDecorator, __HERE__) << "toEventQuery error after stop, dropped" << std::endl;
+        return;
+    }
     emit error(this, msg);
 }
 
