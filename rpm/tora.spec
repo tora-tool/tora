@@ -6,7 +6,7 @@
 # later (Instant Client or a full client): it is not part of the package.
 
 %global tora_version 4.0.0
-%global tora_suffix  alpha.3
+%global tora_suffix  alpha.4
 %{!?oracle_home: %global oracle_home %{getenv:ORACLE_HOME}}
 
 # the Oracle client's libraries are the user's: not something a Fedora
@@ -80,6 +80,13 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %{_datadir}/icons/hicolor/scalable/apps/tora.svg
 
 %changelog
+* Thu Dec 03 2026 Mark Williams - 4.0.0~alpha.4-1
+- First pre-release on tora-tool/tora
+- MySQL: port field honored, Schema Browser DDL tab and table list
+- Stopping a running query is reliable; no stray errors after a stop
+- Scripts with a comment before a SQL*Plus command run correctly
+- Grammar: ALTER SYSTEM, ALTER SESSION values, IF [NOT] EXISTS
+
 * Tue Dec 01 2026 Mark Williams - 4.0.0~alpha.3-1
 - Works with the Oracle client that is installed, 19c and later, a full
   client or an Instant Client, not only version 23

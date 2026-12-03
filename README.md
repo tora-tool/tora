@@ -51,6 +51,27 @@ installs for all users into Program Files and needs an administrator;
 installer replaces an older TOra installed the same way. The installers
 are not signed yet, so Windows SmartScreen may warn before the first start.
 
+### Code signing policy
+
+The Windows installers are not signed yet. Signing is being set up with
+SignPath Foundation, which signs open-source projects free of charge. Once
+it is in place, signed releases carry: free code signing provided by
+[SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
+Only installers built by this repository's GitHub Actions workflow from a
+tagged commit are signed, and each signing request is approved by hand.
+
+Team roles:
+
+- Authors, who commit without a review: [Mark Williams](https://github.com/mark97753)
+- Reviewers, who review every change proposed by others: [Mark Williams](https://github.com/mark97753)
+- Approvers, who approve each signing request: [Mark Williams](https://github.com/mark97753)
+
+Privacy: this program will not transfer any information to other networked
+systems unless specifically requested by the user or the person installing
+or operating it.
+
 ### Licensing
 
 TOra is free software, licensed under the GNU General Public License
