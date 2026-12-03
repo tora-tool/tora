@@ -156,6 +156,138 @@ static toSQL SQLSynonyms("toMetadataIndexer:Synonyms", TO_INDEX_SYNONYMS,
 static toSQL SQLSynonymsOf("toMetadataIndexer:SynonymsOf", TO_INDEX_SYNONYMS " and synonym_name = " TO_INDEX_NAM,
                            "What a synonym stands for", "1101", "Oracle");
 
+// MySQL: the same steps from information_schema, the same columns. A
+// schema is a database. MySQL keeps no time of the last ALTER TABLE: the
+// mark of a table's last change is made of its creation time and of what
+// its columns, indexes, keys and comment are, so that any change to them
+// changes it. A statement takes its binds in the order they stand, written
+// as MySQL's lexer reads them (one option, no ",in").
+#define TO_INDEX_MYSQL_OWN ":own<char[128]>"
+#define TO_INDEX_MYSQL_NAM ":nam<char[128]>"
+#define TO_INDEX_MYSQL_TABLE_MARK \
+    "concat(coalesce(date_format(t.create_time, '%Y%m%d%H%i%s'), ''), '/',\n" \
+    "       (select coalesce(sum(crc32(concat_ws('|', c.column_name, c.ordinal_position, c.column_type, c.is_nullable,\n" \
+    "                                            c.column_comment))), 0)\n" \
+    "          from information_schema.columns c where c.table_schema = t.table_schema and c.table_name = t.table_name), '/',\n" \
+    "       (select coalesce(sum(crc32(concat_ws('|', s.index_name, s.seq_in_index, s.column_name, s.non_unique))), 0)\n" \
+    "          from information_schema.statistics s where s.table_schema = t.table_schema and s.table_name = t.table_name), '/',\n" \
+    "       (select coalesce(sum(crc32(concat_ws('|', k.constraint_name, k.column_name, k.ordinal_position,\n" \
+    "                                            k.referenced_table_schema, k.referenced_table_name, k.referenced_column_name))), 0)\n" \
+    "          from information_schema.key_column_usage k where k.table_schema = t.table_schema and k.table_name = t.table_name), '/',\n" \
+    "       crc32(t.table_comment))"
+
+static toSQL SQLIdentityMySQL(
+    "toMetadataIndexer:Identity",
+    "select @@server_uuid, concat(@@hostname, ':', @@port), @@hostname",
+    "", "0800", "QMYSQL");
+
+static toSQL SQLIdentityOldMySQL(
+    "toMetadataIndexer:IdentityOld",
+    "select concat('name-', @@hostname, ':', @@port), concat(@@hostname, ':', @@port), @@hostname",
+    "", "0800", "QMYSQL");
+
+static toSQL SQLObjectsMySQL(
+    "toMetadataIndexer:Objects",
+    "with w as (select " TO_INDEX_MYSQL_OWN " as s)\n"
+    "select t.table_name, case t.table_type when 'VIEW' then 'VIEW' else 'TABLE' end, " TO_INDEX_MYSQL_TABLE_MARK ", 'VALID'\n"
+    "  from information_schema.tables t join w on t.table_schema = w.s\n"
+    "union all\n"
+    "select r.routine_name, r.routine_type, date_format(r.last_altered, '%Y%m%d%H%i%s'), 'VALID'\n"
+    "  from information_schema.routines r join w on r.routine_schema = w.s\n"
+    "union all\n"
+    "select g.trigger_name, 'TRIGGER', date_format(g.created, '%Y%m%d%H%i%s'), 'VALID'\n"
+    "  from information_schema.triggers g join w on g.trigger_schema = w.s\n"
+    " order by 1, 2",
+    "", "0800", "QMYSQL");
+
+#define TO_INDEX_MYSQL_NUMROWS \
+    "select table_name, table_rows from information_schema.tables\n" \
+    " where table_schema = " TO_INDEX_MYSQL_OWN " and table_type = 'BASE TABLE'"
+static toSQL SQLNumRowsMySQL("toMetadataIndexer:NumRows", TO_INDEX_MYSQL_NUMROWS, "", "0800", "QMYSQL");
+static toSQL SQLNumRowsOfMySQL("toMetadataIndexer:NumRowsOf", TO_INDEX_MYSQL_NUMROWS " and table_name = " TO_INDEX_MYSQL_NAM,
+                               "", "0800", "QMYSQL");
+
+#define TO_INDEX_MYSQL_TABCOMMENTS \
+    "select table_name, table_comment from information_schema.tables\n" \
+    " where table_schema = " TO_INDEX_MYSQL_OWN " and table_type = 'BASE TABLE' and table_comment <> ''"
+static toSQL SQLTabCommentsMySQL("toMetadataIndexer:TabComments", TO_INDEX_MYSQL_TABCOMMENTS, "", "0800", "QMYSQL");
+static toSQL SQLTabCommentsOfMySQL("toMetadataIndexer:TabCommentsOf", TO_INDEX_MYSQL_TABCOMMENTS " and table_name = " TO_INDEX_MYSQL_NAM,
+                                   "", "0800", "QMYSQL");
+
+#define TO_INDEX_MYSQL_COLUMNS_1 \
+    "select table_name, column_name, column_type, case is_nullable when 'YES' then 'Y' else 'N' end\n" \
+    "  from information_schema.columns\n" \
+    " where table_schema = " TO_INDEX_MYSQL_OWN
+#define TO_INDEX_MYSQL_COLUMNS_2 "\n order by table_name, ordinal_position"
+static toSQL SQLColumnsMySQL("toMetadataIndexer:Columns", TO_INDEX_MYSQL_COLUMNS_1 TO_INDEX_MYSQL_COLUMNS_2, "", "0800", "QMYSQL");
+static toSQL SQLColumnsOfMySQL("toMetadataIndexer:ColumnsOf",
+                               TO_INDEX_MYSQL_COLUMNS_1 " and table_name = " TO_INDEX_MYSQL_NAM TO_INDEX_MYSQL_COLUMNS_2,
+                               "", "0800", "QMYSQL");
+
+#define TO_INDEX_MYSQL_COLCOMMENTS \
+    "select table_name, column_name, column_comment from information_schema.columns\n" \
+    " where table_schema = " TO_INDEX_MYSQL_OWN " and column_comment <> ''"
+static toSQL SQLColCommentsMySQL("toMetadataIndexer:ColComments", TO_INDEX_MYSQL_COLCOMMENTS, "", "0800", "QMYSQL");
+static toSQL SQLColCommentsOfMySQL("toMetadataIndexer:ColCommentsOf", TO_INDEX_MYSQL_COLCOMMENTS " and table_name = " TO_INDEX_MYSQL_NAM,
+                                   "", "0800", "QMYSQL");
+
+#define TO_INDEX_MYSQL_KEYS_1 \
+    "select k.table_name, k.constraint_name,\n" \
+    "       case c.constraint_type when 'PRIMARY KEY' then 'P' when 'UNIQUE' then 'U' else 'R' end, k.column_name\n" \
+    "  from information_schema.table_constraints c\n" \
+    "  join information_schema.key_column_usage k\n" \
+    "    on k.constraint_schema = c.constraint_schema and k.constraint_name = c.constraint_name and k.table_name = c.table_name\n" \
+    " where c.table_schema = " TO_INDEX_MYSQL_OWN " and c.constraint_type in ('PRIMARY KEY', 'UNIQUE', 'FOREIGN KEY')"
+#define TO_INDEX_MYSQL_KEYS_2 "\n order by k.table_name, k.constraint_name, k.ordinal_position"
+static toSQL SQLKeysMySQL("toMetadataIndexer:Keys", TO_INDEX_MYSQL_KEYS_1 TO_INDEX_MYSQL_KEYS_2, "", "0800", "QMYSQL");
+static toSQL SQLKeysOfMySQL("toMetadataIndexer:KeysOf", TO_INDEX_MYSQL_KEYS_1 " and c.table_name = " TO_INDEX_MYSQL_NAM TO_INDEX_MYSQL_KEYS_2,
+                            "", "0800", "QMYSQL");
+
+#define TO_INDEX_MYSQL_KEYREFS_1 \
+    "select table_name, constraint_name, referenced_table_schema, referenced_table_name, referenced_column_name\n" \
+    "  from information_schema.key_column_usage\n" \
+    " where table_schema = " TO_INDEX_MYSQL_OWN " and referenced_table_name is not null"
+#define TO_INDEX_MYSQL_KEYREFS_2 "\n order by table_name, constraint_name, ordinal_position"
+static toSQL SQLKeyRefsMySQL("toMetadataIndexer:KeyRefs", TO_INDEX_MYSQL_KEYREFS_1 TO_INDEX_MYSQL_KEYREFS_2, "", "0800", "QMYSQL");
+static toSQL SQLKeyRefsOfMySQL("toMetadataIndexer:KeyRefsOf",
+                               TO_INDEX_MYSQL_KEYREFS_1 " and table_name = " TO_INDEX_MYSQL_NAM TO_INDEX_MYSQL_KEYREFS_2,
+                               "", "0800", "QMYSQL");
+
+// an index on an expression (8.0.13) has no column: the expression stands for it
+#define TO_INDEX_MYSQL_INDEXES_1 \
+    "select table_name, index_name, case non_unique when 0 then 'UNIQUE' else 'NONUNIQUE' end, coalesce(column_name, expression)\n" \
+    "  from information_schema.statistics\n" \
+    " where table_schema = " TO_INDEX_MYSQL_OWN
+#define TO_INDEX_MYSQL_INDEXES_2 "\n order by table_name, index_name, seq_in_index"
+static toSQL SQLIndexesMySQL("toMetadataIndexer:Indexes", TO_INDEX_MYSQL_INDEXES_1 TO_INDEX_MYSQL_INDEXES_2, "", "0800", "QMYSQL");
+static toSQL SQLIndexesOfMySQL("toMetadataIndexer:IndexesOf",
+                               TO_INDEX_MYSQL_INDEXES_1 " and table_name = " TO_INDEX_MYSQL_NAM TO_INDEX_MYSQL_INDEXES_2,
+                               "", "0800", "QMYSQL");
+
+// No packages: every routine stands for itself. A procedure and a function
+// may have one name; they are told apart as subprograms 1 and 2.
+#define TO_INDEX_MYSQL_ROUTINES_1 \
+    "select r.routine_name, '', case r.routine_type when 'PROCEDURE' then 1 else 2 end, p.ordinal_position, p.parameter_name,\n" \
+    "       case when p.ordinal_position = 0 then 'OUT' when p.parameter_mode = 'INOUT' then 'IN/OUT' else p.parameter_mode end,\n" \
+    "       upper(p.data_type), 'N'\n" \
+    "  from information_schema.routines r\n" \
+    "  left join information_schema.parameters p\n" \
+    "    on p.specific_schema = r.routine_schema and p.specific_name = r.specific_name\n" \
+    " where r.routine_schema = " TO_INDEX_MYSQL_OWN
+#define TO_INDEX_MYSQL_ROUTINES_2 "\n order by r.routine_name, 3, p.ordinal_position"
+static toSQL SQLRoutinesMySQL("toMetadataIndexer:Routines", TO_INDEX_MYSQL_ROUTINES_1 TO_INDEX_MYSQL_ROUTINES_2, "", "0800", "QMYSQL");
+static toSQL SQLRoutinesOfMySQL("toMetadataIndexer:RoutinesOf",
+                                TO_INDEX_MYSQL_ROUTINES_1 " and r.routine_name = " TO_INDEX_MYSQL_NAM TO_INDEX_MYSQL_ROUTINES_2,
+                                "", "0800", "QMYSQL");
+
+// No synonyms: no rows
+#define TO_INDEX_MYSQL_SYNONYMS \
+    "select table_name, table_schema, table_name, null from information_schema.tables\n" \
+    " where 1 = 0 and table_schema = " TO_INDEX_MYSQL_OWN
+static toSQL SQLSynonymsMySQL("toMetadataIndexer:Synonyms", TO_INDEX_MYSQL_SYNONYMS, "", "0800", "QMYSQL");
+static toSQL SQLSynonymsOfMySQL("toMetadataIndexer:SynonymsOf", TO_INDEX_MYSQL_SYNONYMS " and table_name = " TO_INDEX_MYSQL_NAM,
+                                "", "0800", "QMYSQL");
+
 namespace
 {
     using namespace toMetadataIndexRows;
@@ -253,6 +385,9 @@ QString toMetadataIndexer::database() const
 
 QString toMetadataIndexer::ownSchema() const
 {
+    // MySQL: the database of the connection, its name as it is
+    if (m_connection.providerIs("QMYSQL"))
+        return m_connection.database();
     return m_connection.user().toUpper();
 }
 
@@ -360,7 +495,10 @@ void toMetadataIndexer::write(std::function<void(toMetadataIndex &)> job)
 
 void toMetadataIndexer::identify(std::function<void()> then)
 {
-    if (identified() || !m_connection.providerIs("Oracle"))
+    // MySQL: an index only with a database to be the user's own schema
+    const bool supported = m_connection.providerIs("Oracle")
+                           || (m_connection.providerIs("QMYSQL") && !ownSchema().isEmpty());
+    if (identified() || !supported)
     {
         if (identified())
             then();

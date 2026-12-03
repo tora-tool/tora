@@ -22,6 +22,10 @@
 #include "core/toquery.h"
 #include "core/toconnectionsubloan.h"
 #include "core/toconnectionsub.h"
+#include "core/tometadataindex.h"
+#include "core/tometadataindexer.h"
+#include "editor/tocomplpopup.h"
+#include "editor/toworksheettext.h"
 #include "core/toconnection.h"
 #include "core/totunnel.h"
 #include "core/toconnectionoptions.h"
@@ -626,6 +630,68 @@ void toSmokeTest::run()
         editTest(browser, editTable);
     if (alive && browser && !editTable.isEmpty() && m_mysql)
         editTypesTest(browser);
+
+    // The local index of the user's schema, built from the data dictionary
+    // (MySQL: information_schema), and completion in the SQL Editor
+    if (alive && sheet && !editTable.isEmpty())
+    {
+        m_doing = "local index";
+        toMetadataIndexer &indexer = toMetadataIndexer::of(*m_connection);
+        bool over = false, built = false;
+        QString said;
+        const QMetaObject::Connection watch = connect(&indexer, &toMetadataIndexer::finished, this, [&](const QString &result, bool ok)
+        {
+            over = true;
+            built = ok;
+            said = result;
+        });
+        indexer.build();
+        for (int waited = 0; !over && waited < 120000; waited += 250)
+            wait(250);
+        disconnect(watch);
+        QStringList columns, primary;
+        if (indexer.index())
+        {
+            for (const toMetadataIndex::Column &column : indexer.index()->columns(indexer.ownSchema(), editTable))
+                columns << column.name;
+            for (const toMetadataIndex::Constraint &constraint : indexer.index()->constraints(indexer.ownSchema(), editTable))
+                if (constraint.type == 'P')
+                    primary << constraint.columns;
+        }
+        step("Local index: built for the schema " + indexer.ownSchema() + ", with the columns and key of " + editTable,
+             built && columns.join(',').toUpper().startsWith("ID,NAME") && primary.join(',').toUpper() == "ID",
+             QString("%1; columns %2; primary key %3").arg(over ? said : QString("not finished in 2 minutes"), columns.join(','), primary.join(',')));
+
+        // Ctrl+Space after "t." offers the columns of the table
+        m_doing = "completion";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(300);
+        toWorksheetText *text = sheet->findChild<toWorksheetText*>();
+        QStringList offered;
+        if (text)
+        {
+            const QString table = m_mysql ? "`" + editTable + "`" : editTable;
+            text->setText("select t. from " + table + " t");
+            text->setCursorPosition(0, 9);
+            text->setFocus();
+            QKeyEvent press(QEvent::KeyPress, Qt::Key_Space, Qt::ControlModifier);
+            QApplication::sendEvent(text, &press);
+            for (int waited = 0; waited < 5000 && offered.isEmpty(); waited += 250)
+            {
+                wait(250);
+                if (toComplPopup *popup = text->findChild<toComplPopup*>())
+                    if (popup->isVisible())
+                        for (int i = 0; i < popup->list()->count(); ++i)
+                            offered << popup->list()->item(i)->text();
+            }
+            if (toComplPopup *popup = text->findChild<toComplPopup*>())
+                popup->hide();
+            text->setText(QString());
+            text->setModified(false);
+        }
+        step("SQL Editor: Ctrl+Space after \"t.\" offers the columns of " + editTable,
+             offered.join(',').toUpper().startsWith("ID,NAME"), text ? "offered: " + offered.join(", ") : QString("no editor"));
+    }
 
     // Run Script keeps what its statements changed, for the user to commit:
     // it ran them on sessions of the pool, which roll back when given back
