@@ -34,8 +34,11 @@ source.
 TOra 4.0 is an **alpha**. Use it against test and development databases,
 not production.
 
-Oracle is the focus of this release. The MySQL and PostgreSQL providers
-are built but untested in 4.0.
+Oracle is the focus of this release. MySQL 8.0.22 or later works too
+(tested with 8.4): the SQL Editor with code completion, explain plan and
+the formatter, the Schema Browser with editing on the Data tab, the
+assistant's tools, Sessions, Server Tuning, Statistics Manager and
+Security Manager. The PostgreSQL provider is built but untested in 4.0.
 
 Report bugs through [GitHub issues](https://github.com/tora-tool/tora/issues).
 
