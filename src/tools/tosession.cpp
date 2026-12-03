@@ -521,7 +521,7 @@ static toSQL SQLLockWaitsMySQL(
     "       w.blocking_pid \"Blocking session\",\n"
     "       w.blocking_query \"Blocking statement\"\n"
     "  FROM sys.innodb_lock_waits w\n"
-    " WHERE w.waiting_pid = :f1<char[101]> OR w.blocking_pid = :f1<char[101]>",
+    " WHERE :f1<char[101]> IN (w.waiting_pid, w.blocking_pid)",
     "Row lock waits a MySQL session is in, waiting or blocking",
     "",
     "QMYSQL");

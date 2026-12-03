@@ -396,6 +396,12 @@ QStringList mysqlQuery::queryParam(const QString &in, toQueryParams &params)
     while (start->getTokenType() != SQLLexer::Token::X_EOF)
     {
     	QString str = start->getText();
+        // each bind variable takes the next value, a name used twice too:
+        // one value too few was read past the end of the list
+        if ((start->getTokenType() == SQLLexer::Token::L_BIND_VAR
+                || (start->getTokenType() == SQLLexer::Token::L_BIND_VAR_WITH_PARAMS && !str.contains("alldatabases")))
+                && cpar == params.constEnd())
+            throw toConnection::exception("Not all bind variables supplied");
         switch (start->getTokenType())
         {
             case SQLLexer::Token::L_BIND_VAR:

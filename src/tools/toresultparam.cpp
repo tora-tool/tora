@@ -288,6 +288,8 @@ void toResultParam::generateFile(void)
         }
         else
         {
+            if (item == Params->firstChild())
+                str += QString::fromLatin1("[mysqld]\n");
             str += item->text(0) + " = '" + item->text(1) + "'\n";
         }
     }
@@ -378,37 +380,59 @@ void toResultParam::applySystem(void)
     refresh();
 }
 
-// Only used by MySQL
+// Only used by MySQL. The list shows the session's variables, or the
+// server's with the toggle on: SET SESSION goes to every session TOra has
+// open on the connection, SET GLOBAL to the server, after a question.
 void toResultParam::applyChanges(void)
 {
     try
     {
         saveChange();
-        toConnectionSubLoan conn(connection());
-
+        const bool global = Toggle->isChecked();
+        QList<QPair<QString, QString>> statements; // variable, statement
+        static const QRegularExpression numeric(QString::fromLatin1("^-?[0-9]+(\\.[0-9]+)?$"));
+        static const QRegularExpression name(QString::fromLatin1("^[A-Za-z0-9_.]+$"));
         for (toTreeWidgetItem *item = Params->firstChild(); item; item = item->nextSibling())
         {
-            if (item->text(2) == tr("Changed"))
+            if (item->text(2) != tr("Changed") || !name.match(item->text(0)).hasMatch())
+                continue;
+            // a number as a number: MySQL refuses '200' for an integer variable
+            QString value = item->text(1);
+            if (!numeric.match(value).hasMatch())
+                value = QString::fromLatin1("'") + value.replace("\\", "\\\\").replace("'", "''") + QString::fromLatin1("'");
+            statements << qMakePair(item->text(0), QString::fromLatin1(global ? "SET GLOBAL %1 = %2" : "SET SESSION %1 = %2")
+                                                   .arg(item->text(0), value));
+        }
+        if (statements.isEmpty())
+            return;
+        if (global)
+        {
+            QStringList shown;
+            for (const auto &each : std::as_const(statements))
+                shown << each.second;
+            if (QMessageBox::warning(this, tr("Apply changes to the server"),
+                                     tr("This changes the server, for every session that starts from now on, "
+                                        "until it restarts:\n\n%1\n\nRun it?").arg(shown.join("\n")),
+                                     QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+                return;
+        }
+        toConnection &conn = connection();
+        for (const auto &each : std::as_const(statements))
+        {
+            try
             {
-                try
+                if (global)
                 {
-                    QString str = "SET ";
-                    if (!Toggle->isChecked())
-                        str += "GLOBAL ";
-                    else
-                        str += "SESSION ";
-                    str += item->text(0);
-                    str += " = ";
-                    str += QString::fromLatin1("'");
-                    str += item->text(1);
-                    str += QString::fromLatin1("'");
-                    conn.execute(str);
-                    std::map<QString, QString>::iterator i = NewValues.find(item->text(0));
-                    if (i != NewValues.end())
-                        NewValues.erase(i);
+                    toConnectionSubLoan loan(conn);
+                    loan.execute(each.second);
                 }
-                TOCATCH
+                else
+                    conn.allExecute(each.second);
+                std::map<QString, QString>::iterator i = NewValues.find(each.first);
+                if (i != NewValues.end())
+                    NewValues.erase(i);
             }
+            TOCATCH
         }
     }
     TOCATCH

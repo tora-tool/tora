@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/totuning.h"
+#include "tools/tomysqlserver.h"
 #include "core/toicons.h"
 #include "tools/totuningcharts.h"
 #include "tools/totuningoverview.h"
@@ -176,6 +177,10 @@ public:
     }
     toToolWidget *toolWindow(QWidget *parent, toConnection &connection) override
     {
+        // MySQL has a screen of its own: its status counters, variables,
+        // InnoDB and the sys schema's reports
+        if (connection.providerIs("QMYSQL"))
+            return new toMySqlServer(*this, parent, connection);
         return new toTuning(parent, connection);
     }
     QWidget *configurationTab(QWidget *parent) override
@@ -183,10 +188,10 @@ public:
         return new toTuningSetup(this, parent);
     }
     void closeWindow(toConnection &connection) override {};
-    // its queries read Oracle's V$ views
+    // Oracle's V$ views, or MySQL's own screen
     bool canHandle(const toConnection &conn) override
     {
-        return conn.providerIs("Oracle");
+        return conn.providerIs("Oracle") || conn.providerIs("QMYSQL");
     }
 private:
     static ToConfiguration::Tuning s_tuningConf;

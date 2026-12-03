@@ -39,6 +39,7 @@
 #include "tools/tobrowsercodewidget.h"
 #include "tools/tobrowserschemawidget.h"
 #include <QtWidgets/QTabWidget>
+#include <QtWidgets/QLabel>
 #include <QtWidgets/QTreeWidget>
 #include "editor/tosqltext.h"
 #include "core/todocklet.h"
@@ -1334,6 +1335,67 @@ void toSmokeTest::run()
                  : !problems.isEmpty() ? problems.join("; ")
                  : QString("session %1%2; rows: %3").arg(sid, history ? QString() : QString(", the login may not read performance_schema"),
                                                          seen.join(", ")));
+        }
+    }
+
+    // Server Tuning on MySQL: the overview, every status counter, the
+    // variables, InnoDB's report (or why there is none) and the reports
+    if (alive && m_mysql)
+    {
+        toToolWidget *server = nullptr;
+        for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
+            if (QString(w->metaObject()->className()) == "toMySqlServer")
+                server = w;
+        if (!server)
+            step("Server Tuning: overview, status, variables, InnoDB and reports", false, "the tool did not open");
+        else
+        {
+            toWorkSpaceSingle::Instance().setCurrentTool(server);
+            QStringList problems, seen;
+            QString version;
+            for (QTreeWidget *tree : server->findChildren<QTreeWidget*>())
+                for (int i = 0; i < tree->topLevelItemCount(); ++i)
+                    if (tree->topLevelItem(i)->text(0).trimmed() == "Version")
+                        version = tree->topLevelItem(i)->text(1).trimmed();
+            if (version.isEmpty())
+                problems << "the overview has no version";
+            QTabWidget *tabs = nullptr;
+            for (QTabWidget *t : server->findChildren<QTabWidget*>())
+                if (t->count() > 0 && t->tabText(0).remove('&') == "Overview")
+                    tabs = t;
+            for (int i = 0; tabs && i < tabs->count(); ++i)
+            {
+                const QString name = tabs->tabText(i).remove('&');
+                tabs->setCurrentIndex(i);
+                int count = 0;
+                for (int waited = 0; waited < 5000 && count == 0; waited += 250)
+                {
+                    wait(250);
+                    if (QApplication::activeModalWidget())
+                    {
+                        problems << name + ": a dialog came up";
+                        QApplication::activeModalWidget()->close();
+                        break;
+                    }
+                    QWidget *page = tabs->widget(i);
+                    if (QPlainTextEdit *text = qobject_cast<QPlainTextEdit*>(page))
+                        count = text->toPlainText().size();
+                    else if (QLabel *label = qobject_cast<QLabel*>(page))
+                        count = label->text().size();
+                    else
+                        for (QAbstractItemView *view : page->findChildren<QAbstractItemView*>())
+                            if (view->model())
+                                count = qMax(count, view->model()->rowCount());
+                    if (QAbstractItemView *view = qobject_cast<QAbstractItemView*>(page))
+                        count = view->model() ? view->model()->rowCount() : 0;
+                }
+                seen << QString("%1 %2").arg(name).arg(count);
+                if (count == 0)
+                    problems << name + ": empty";
+            }
+            step("Server Tuning: overview, status, variables, InnoDB and reports", tabs && problems.isEmpty(),
+                 !tabs ? QString("no tabs") : !problems.isEmpty() ? problems.join("; ")
+                 : QString("%1; %2").arg(version, seen.join(", ")));
         }
     }
 
