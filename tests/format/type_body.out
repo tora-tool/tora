@@ -1,0 +1,58 @@
+==== Toad ====
+-- An object type body: its methods laid out as the members of a package body
+CREATE OR REPLACE TYPE BODY money AS
+    CONSTRUCTOR FUNCTION money(amount NUMBER) RETURN SELF AS RESULT IS
+    BEGIN
+        self.amount := amount;
+        self.currency := 'USD';
+        RETURN;
+    END;
+    MEMBER FUNCTION plus(other money) RETURN money DETERMINISTIC IS
+        total NUMBER;
+    BEGIN
+        total := amount + other.amount;
+        RETURN money(total);
+    END plus;
+    MEMBER PROCEDURE show IS
+    BEGIN
+        dbms_output.put_line(amount);
+    END;
+    MAP MEMBER FUNCTION value RETURN NUMBER IS
+    BEGIN
+        RETURN amount;
+    END;
+    STATIC FUNCTION zero RETURN money IS
+    BEGIN
+        RETURN money(0);
+    END;
+END;
+/
+==== Modern ====
+-- An object type body: its methods laid out as the members of a package body
+CREATE OR REPLACE TYPE BODY money AS
+    CONSTRUCTOR FUNCTION money(amount NUMBER) RETURN SELF AS RESULT IS
+    BEGIN
+        self.amount := amount;
+        self.currency := 'USD';
+        RETURN;
+    END;
+    MEMBER FUNCTION plus(other money) RETURN money DETERMINISTIC IS
+        total NUMBER;
+    BEGIN
+        total := amount + other.amount;
+        RETURN money(total);
+    END plus;
+    MEMBER PROCEDURE show IS
+    BEGIN
+        dbms_output.put_line(amount);
+    END;
+    MAP MEMBER FUNCTION value RETURN NUMBER IS
+    BEGIN
+        RETURN amount;
+    END;
+    STATIC FUNCTION zero RETURN money IS
+    BEGIN
+        RETURN money(0);
+    END;
+END;
+/

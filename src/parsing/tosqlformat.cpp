@@ -473,10 +473,12 @@ class Builder
         {
             // The rules whose opening parenthesis follows a name without a
             // space: calls, the arguments of built-in functions, the
-            // precision of a type. All others get one: "emp (empno)".
+            // precision of a type, the methods of an object type. All others get
+            // one: "emp (empno)".
             static const char *const callLike[] = {
                 "function", "argument", "element_part", "datatype", "precision", "type_spec", "outer_join", "cursor_loop",
-                "open_statement", "constant", "collection_expression", "xml", "json", "cast", "pragma"
+                "open_statement", "constant", "collection_expression", "xml", "json", "cast", "pragma",
+                "decl_in_type", "constructor_declaration"
             };
             for (size_t i = 0; i < ruleNames.size(); ++i)
                 for (const char *part : callLike)
@@ -1319,7 +1321,8 @@ class Builder
             return concat(std::move(parts));
         }
 
-        // A block and what is built like one: a procedure, a package.
+        // A block and what is built like one: a procedure, a package, an
+        // object type body and its methods.
         //   PROCEDURE p (a NUMBER) IS      the header, up to IS or AS
         //       n NUMBER;                  what is declared, indented
         //   BEGIN
@@ -1357,8 +1360,9 @@ class Builder
                     flush();
                     parts.push_back(part.doc);
                 }
-                else if (keyword && mode == Header && (isKeyword(part.first, "IS") || isKeyword(part.first, "AS")))
-                {
+                else if (keyword && mode == Header && (isKeyword(part.first, "IS") || isKeyword(part.first, "AS"))
+                         && !(header.size() > 0 && header.back().isTerminal() && isKeyword(header.back().first, "SELF")))
+                {   // not the AS of a constructor's RETURN SELF AS RESULT
                     header.push_back(part);
                     flush();
                     mode = Inside;
@@ -1514,6 +1518,10 @@ class Builder
                 case PlSqlParser::RuleFunction_body:
                 case PlSqlParser::RuleCreate_package:
                 case PlSqlParser::RuleCreate_package_body:
+                case PlSqlParser::RuleType_body:
+                case PlSqlParser::RuleProc_decl_in_type:
+                case PlSqlParser::RuleFunc_decl_in_type:
+                case PlSqlParser::RuleConstructor_declaration:
                     return sectioned(rule);
 
                 case PlSqlParser::RuleIf_statement:
