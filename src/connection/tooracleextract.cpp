@@ -6480,12 +6480,8 @@ void toOracleExtract::create(
 	} break;
 #endif
 	case T::VIEW:              stream << createView(owner, name); break;
-#if 0
-	else
-	{
-		throw qApp->translate("toOracleExtract", "Invalid type %1 to create").arg(type);
-	}
-#endif
+	case T::NO_TYPE:
+		throw qApp->translate("toOracleExtract", "Invalid type %1 to create").arg(int(type));
 	}
 }
 
