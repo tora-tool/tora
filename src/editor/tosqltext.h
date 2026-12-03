@@ -65,7 +65,6 @@ class toSqlTextWorker;
 class toSqlText : public toScintilla
 {
         Q_OBJECT;
-        Q_ENUMS(HighlighterTypeEnum);
         typedef toScintilla super;
     public:
         friend class toComplPopup;
@@ -80,6 +79,7 @@ class toSqlText : public toScintilla
 #endif
             QsciSql  = 50
         };
+        Q_ENUM(HighlighterTypeEnum)
 
         // Styles of the margin that numbers the lines of each statement, alternating
         // from one statement to the next. Above the styles a lexer uses (0-127).

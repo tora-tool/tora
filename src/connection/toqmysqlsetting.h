@@ -46,7 +46,6 @@ namespace ToConfiguration
     class MySQL : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             MySQL() : ConfigContext("MySQL", ENUM_REF(MySQL,OptionTypeEnum)) {};
             enum OptionTypeEnum
@@ -55,6 +54,7 @@ namespace ToConfiguration
                 , UseBindsBool
                 , BeforeCreateActionInt  // #define CONF_CREATE_ACTION
             };
+            Q_ENUM(OptionTypeEnum)
             virtual QVariant defaultValue(int option) const
             {
                 switch (option)

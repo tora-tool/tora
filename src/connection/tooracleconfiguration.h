@@ -42,7 +42,6 @@ namespace ToConfiguration
     class Oracle : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             Oracle() : ConfigContext("Oracle", ENUM_REF(Oracle,OptionTypeEnum)) {};
             enum OptionTypeEnum
@@ -68,6 +67,7 @@ namespace ToConfiguration
                 , ConstraintsAsAlterBool
                 , XPlanFormat
             };
+            Q_ENUM(OptionTypeEnum)
             virtual QVariant defaultValue(int option) const;
             static QString planTable(QString const& schema);
     };

@@ -47,7 +47,6 @@ namespace SQLLexer
     class TORA_EXPORT Token : public QObject // inherit from QObject for QPointer
     {
             Q_OBJECT;
-            Q_ENUMS(TokenType);
         public:
 
             enum TokenType
@@ -79,6 +78,7 @@ namespace SQLLexer
                 , L_PL_INTRODUCER          // DECLARE, BEGIN, CREATE, PACKAGE, PROCEDURE
                 , L_OTHER_INTRODUCER       // ALTER, EXPLAIN, ...
             };
+            Q_ENUM(TokenType)
 
             inline Token();
             inline Token(const Position &pos, unsigned len, unsigned origType, const TokenType& tokentype);

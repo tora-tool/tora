@@ -59,13 +59,13 @@ namespace ToConfiguration
     class SgaTrace : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             SgaTrace() : ConfigContext("SgaTrace", ENUM_REF(SgaTrace,OptionTypeEnum)) {};
             enum OptionTypeEnum
             {
                 AutoUpdate   = 11000  // #define CONF_AUTO_UPDATE
             };
+            Q_ENUM(OptionTypeEnum)
             QVariant defaultValue(int option) const
             {
                 switch (option)

@@ -45,7 +45,6 @@ namespace ToConfiguration
     class Editor : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             Editor() : ConfigContext("Editor", ENUM_REF(Editor,OptionTypeEnum)) {};
             enum OptionTypeEnum
@@ -83,6 +82,7 @@ namespace ToConfiguration
                 , FormatKeywordCaseInt    // toSqlFormatOptions::Case
                 , FormatIdentifierCaseInt // toSqlFormatOptions::Case
             };
+            Q_ENUM(OptionTypeEnum)
             virtual QVariant defaultValue(int option) const;
 
             virtual void saveUserType(QSettings &s, QVariant &val, int key) const;

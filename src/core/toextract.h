@@ -62,7 +62,6 @@ class toConnection;
 class toExtract :public QObject
 {
     Q_OBJECT;
-    Q_ENUMS(ObjectType);
 public:
     typedef QList<QPair<QString,toCache::ObjectRef> > ObjectList;
 
@@ -97,6 +96,7 @@ public:
             TABLE_REFERENCES,
             CONSTRAINT
         };
+        Q_ENUM(ObjectType)
 
 
         /** Describes an available datatype for the database.

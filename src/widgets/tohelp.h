@@ -50,7 +50,6 @@ namespace ToConfiguration
     class Help : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             Help() : ConfigContext("Help", ENUM_REF(Help,OptionTypeEnum)) {};
             enum OptionTypeEnum
@@ -58,6 +57,7 @@ namespace ToConfiguration
                 // Paths
                 AdditionalHelpMap = 14000
             };
+            Q_ENUM(OptionTypeEnum)
             virtual QVariant defaultValue(int) const;
     };
 };

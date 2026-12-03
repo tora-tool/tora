@@ -84,7 +84,7 @@ class toConnectionRegistry;
 #define QTRANS(x,y) (qApp?qApp->translate(x,y):QString::fromLatin1(y))
 
 // Source http://blog.qt.digia.com/blog/2008/10/09/coding-tip-pretty-printing-enum-values/
-// This macro translates enum value into human readable string (if registered using Q_ENUMS)
+// This macro translates enum value into human readable string (if registered using Q_ENUM)
 // Usage: QString txt = QLatin1String(ENUM_VALUE(toHighlightedTextEditor, HighlighterTypeEnum , enumValue));
 #define ENUM_NAME(o,e,v) (o::staticMetaObject.enumerator(o::staticMetaObject.indexOfEnumerator(#e)).valueToKey((v)))
 

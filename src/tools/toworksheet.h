@@ -87,7 +87,6 @@ namespace ToConfiguration
     class Worksheet : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             Worksheet() : ConfigContext("Worksheet", ENUM_REF(Worksheet,OptionTypeEnum)) {};
             enum OptionTypeEnum
@@ -106,6 +105,7 @@ namespace ToConfiguration
                 , AutoLoad                // #define CONF_AUTO_LOAD (Default file)
                 , KeyboardSchemeInt       // a value of KeyboardScheme
             };
+            Q_ENUM(OptionTypeEnum)
             /** Which keys run, explain and describe in the worksheet */
             enum KeyboardScheme
             {

@@ -59,7 +59,6 @@ namespace ToConfiguration
     class Rollback : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             Rollback() : ConfigContext("Rollback", ENUM_REF(Rollback,OptionTypeEnum)) {};
             enum OptionTypeEnum
@@ -70,6 +69,7 @@ namespace ToConfiguration
                 , NeedReadBool             // #define CONF_NEED_READ
                 , NeedTwoBool              // #define CONF_NEED_TWO
             };
+            Q_ENUM(OptionTypeEnum)
             virtual QVariant defaultValue(int option) const;
     };
 }

@@ -77,7 +77,6 @@ class QHideEvent;
 class toResultPlanNew : public QWidget
 {
     Q_OBJECT;
-    Q_ENUMS(XPlanFormat);
 
 public:
     enum XPlanFormat
@@ -89,6 +88,7 @@ public:
         ADVANCED,
         ADAPTIVE
     };
+    Q_ENUM(XPlanFormat)
 
     toResultPlanNew(QWidget *parent, const char* name = "toResultPlan");
     ~toResultPlanNew();

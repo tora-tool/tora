@@ -50,8 +50,6 @@ class toStylesMap;
 class toSyntaxAnalyzer : public QObject
 {
         Q_OBJECT;
-        Q_ENUMS(statementClassEnum);
-        Q_ENUMS(WordClassEnum);
         friend class toSqlText;
     public:
         /** Indicates type of statement - DDL/DML or PLSQL block
@@ -69,6 +67,7 @@ class toSyntaxAnalyzer : public QObject
             SQLPLUS,		// sqlplus command
             COMMENT     // not a statement Class(type) but special type of firstWord
         };
+        Q_ENUM(statementClassEnum)
 
         //! This enum defines the meanings of the different styles used by the
         //! SQL lexer. This enum is copied from QsciLexerSQL
@@ -142,6 +141,7 @@ class toSyntaxAnalyzer : public QObject
             //! A quoted identifier.
             QuotedIdentifier = QsciLexerSQL::QuotedIdentifier
         };
+        Q_ENUM(WordClassEnum)
 
         /* statements is represented only by lines range */
         class statement

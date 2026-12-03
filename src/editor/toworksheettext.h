@@ -50,7 +50,6 @@ class QFileSystemWatcher;
 class toWorksheetText : public toSqlText
 {
         Q_OBJECT;
-        Q_ENUMS(EditorTypeEnum);
         typedef toSqlText super;
         friend class toComplPopup;
     public:
@@ -63,6 +62,7 @@ class toWorksheetText : public toSqlText
             , Emacs   = 300
 #endif
         };
+        Q_ENUM(EditorTypeEnum)
 
         /** Create a new editor.
          * @param parent Parent of widget.

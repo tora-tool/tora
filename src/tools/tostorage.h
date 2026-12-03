@@ -72,7 +72,6 @@ namespace ToConfiguration
     class Storage : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             Storage() : ConfigContext("Storage", ENUM_REF(Storage,OptionTypeEnum)) {};
             enum OptionTypeEnum
@@ -82,6 +81,7 @@ namespace ToConfiguration
                 , DispExtentsBool            // #define CONF_DISP_EXTENTS
                 , DispAvailableGraphBool         // #define CONF_DISP_AVAILABLEGRAPH
             };
+            Q_ENUM(OptionTypeEnum)
             QVariant defaultValue(int option) const;
     };
 };

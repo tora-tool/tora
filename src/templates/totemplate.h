@@ -74,13 +74,13 @@ namespace ToConfiguration
     class Template : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             Template() : ConfigContext("Template", ENUM_REF(Template,OptionTypeEnum)) {};
             enum OptionTypeEnum
             {
                 TemplateMap = 15000
             };
+            Q_ENUM(OptionTypeEnum)
             QVariant defaultValue(int option) const;
     };
 };

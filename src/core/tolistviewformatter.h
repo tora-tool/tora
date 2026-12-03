@@ -48,7 +48,6 @@ namespace ToConfiguration
     class Exporter : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             Exporter() : ConfigContext("Exporter", ENUM_REF(Exporter,OptionTypeEnum)) {};
             enum OptionTypeEnum
@@ -56,6 +55,7 @@ namespace ToConfiguration
                 CsvDelimiter = 13000
                 , CsvSeparator
             };
+            Q_ENUM(OptionTypeEnum)
             virtual QVariant defaultValue(int) const;
     };
 };

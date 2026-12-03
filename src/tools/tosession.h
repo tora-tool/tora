@@ -76,7 +76,6 @@ namespace ToConfiguration
     class Session : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             Session() : ConfigContext("Session", ENUM_REF(Session,OptionTypeEnum)) {};
             enum OptionTypeEnum
@@ -91,6 +90,7 @@ namespace ToConfiguration
                 KillProcImmediateBool,
                 KillSessionModeInt
             };
+            Q_ENUM(OptionTypeEnum)
 
             enum KillSessionModeEnum
             {

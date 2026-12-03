@@ -52,7 +52,6 @@ namespace ToConfiguration
     class Main : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             Main() : ConfigContext("Main", ENUM_REF(Main,OptionTypeEnum)) {};
             enum OptionTypeEnum
@@ -75,6 +74,7 @@ namespace ToConfiguration
                 , RightDockbarState
                 , ConnectionModelSortColumnInt
             };
+            Q_ENUM(OptionTypeEnum)
             virtual QVariant defaultValue(int option) const;
 
             virtual QVariant toraIIValue(int) const;

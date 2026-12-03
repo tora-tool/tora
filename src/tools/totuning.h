@@ -78,7 +78,6 @@ namespace ToConfiguration
     class Tuning : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             Tuning() : ConfigContext("Tuning", ENUM_REF(Tuning,OptionTypeEnum)) {};
             enum OptionTypeEnum
@@ -91,6 +90,7 @@ namespace ToConfiguration
                 WaitsBool,
                 ChartsBool
             };
+            Q_ENUM(OptionTypeEnum)
             QVariant defaultValue(int option) const;
     };
 };

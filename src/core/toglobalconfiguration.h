@@ -42,7 +42,6 @@ namespace ToConfiguration
     class Global : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             Global() : ConfigContext("Global", ENUM_REF(Global,OptionTypeEnum)) {};
             enum OptionTypeEnum
@@ -96,6 +95,7 @@ namespace ToConfiguration
                 , DiagnosticsPackBool   // licensed for the Oracle Diagnostics Pack: AWR, ASH and DBA_HIST may be read
                 , ToolbarTextInt        // toolbar buttons: icons only (0), text beside the icon (1), text under the icon (2)
             };
+            Q_ENUM(OptionTypeEnum)
             virtual QVariant defaultValue(int) const;
 
             virtual QVariant toraIIValue(int) const;

@@ -55,7 +55,6 @@ class toResultPlanView : public QTreeView
 {
 	typedef QTreeView super;
 	Q_OBJECT
-	Q_ENUMS(ExplainTypeEnum)
 public:
 	explicit toResultPlanView(QWidget *parent = NULL);
 
@@ -64,6 +63,7 @@ public:
 		Explain   = 10,
 		XPLAN = 20,
 	};
+	Q_ENUM(ExplainTypeEnum)
 
 	bool Ready;
 	toWorkingWidget* Working;

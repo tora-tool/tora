@@ -42,7 +42,6 @@ namespace ToConfiguration
     class Database : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             Database() : ConfigContext("Database", ENUM_REF(Database,OptionTypeEnum)) {};
             enum OptionTypeEnum
@@ -65,6 +64,7 @@ namespace ToConfiguration
                 , IncludePromptBool        // #define CONF_EXT_INC_PROMPT
                 , IncludeParallelBool      // #define CONF_EXT_INC_PARALLEL
             };
+            Q_ENUM(OptionTypeEnum)
             virtual QVariant defaultValue(int) const;
     };
 };

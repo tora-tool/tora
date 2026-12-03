@@ -90,7 +90,6 @@ namespace ToConfiguration
     class Browser : public ConfigContext
     {
             Q_OBJECT;
-            Q_ENUMS(OptionTypeEnum);
         public:
             Browser() : ConfigContext("Browser", ENUM_REF(Browser,OptionTypeEnum)) {};
             enum OptionTypeEnum
@@ -101,6 +100,7 @@ namespace ToConfiguration
                 , FilterTablespaceType    // #define CONF_FILTER_TABLESPACE_TYPE
                 , FilterText              // #define CONF_FILTER_TEXT
             };
+            Q_ENUM(OptionTypeEnum)
             virtual QVariant defaultValue(int option) const;
     };
 };
