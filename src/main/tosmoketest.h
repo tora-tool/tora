@@ -22,7 +22,8 @@ class toToolWidget;
  * there, a warning, an exception. It reads only.
  *
  * The login comes from the environment and is never printed:
- * TORA_SMOKE_USER, TORA_SMOKE_PASS, TORA_SMOKE_DSN (host:port/service).
+ * TORA_TEST_USER, TORA_TEST_PASS, TORA_TEST_DSN (host:port/service).
+ * Without them nothing is tested and the program ends with 77 (skipped).
  * One line is printed for each step; the program ends with 1 if one failed.
  */
 class toSmokeTest : public QObject
@@ -42,7 +43,7 @@ class toSmokeTest : public QObject
         void picture(const QString &name);
         bool trigger(toToolWidget *tool, const QString &text);
         bool waitForRows(toToolWidget *tool, int seconds, QStringList *firstRow = nullptr);
-        /** Editing rows on the Data tab, on the table TORA_SMOKE_EDIT_TABLE
+        /** Editing rows on the Data tab, on the table TORA_TEST_EDIT_TABLE
          * names (columns ID number primary key, NAME varchar2 not null, with
          * the rows 1 one, 2 two, 3 three): post, what another session sees,
          * rollback, commit, a row the database refuses, add and delete. It

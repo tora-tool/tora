@@ -14,7 +14,9 @@
 #   utils/smoke-test.sh [path to tora]
 #
 # The login is taken from the environment and never printed:
-# TORA_SMOKE_USER, TORA_SMOKE_PASS, TORA_SMOKE_DSN (host:port/service).
+# TORA_TEST_USER, TORA_TEST_PASS, TORA_TEST_DSN (host:port/service). Without
+# them the test is skipped: it says so and exits with 77, the code for a
+# skipped test.
 set -eu
 tora=${1:-build/bin/tora}
 profile=$(mktemp -d)

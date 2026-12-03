@@ -148,11 +148,11 @@ void toSmokeTest::watch()
         dialog->close();
 }
 
-// The main window as it is, into the folder TORA_SMOKE_PICTURES names, if it names one:
+// The main window as it is, into the folder TORA_TEST_PICTURES names, if it names one:
 // screens with live data for the one who cannot see them otherwise
 void toSmokeTest::picture(const QString &name)
 {
-    const QString folder = QString::fromLocal8Bit(qgetenv("TORA_SMOKE_PICTURES"));
+    const QString folder = QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES"));
     if (!folder.isEmpty() && m_window)
         m_window->grab().save(folder + "/" + name + ".png");
 }
@@ -219,13 +219,14 @@ bool toSmokeTest::waitForRows(toToolWidget *tool, int seconds, QStringList *firs
 
 void toSmokeTest::run()
 {
-    const QString user = fromEnvironment("TORA_SMOKE_USER");
-    const QString password = fromEnvironment("TORA_SMOKE_PASS");
-    QString dsn = fromEnvironment("TORA_SMOKE_DSN");
+    const QString user = fromEnvironment("TORA_TEST_USER");
+    const QString password = fromEnvironment("TORA_TEST_PASS");
+    QString dsn = fromEnvironment("TORA_TEST_DSN");
     if (user.isEmpty() || password.isEmpty() || dsn.isEmpty())
     {
-        printf("FAIL  no login: set TORA_SMOKE_USER, TORA_SMOKE_PASS and TORA_SMOKE_DSN (host:port/service)\n");
-        leave(2);
+        // no database to test against: skipped, not failed
+        printf("SKIP  no login: set TORA_TEST_USER, TORA_TEST_PASS and TORA_TEST_DSN (host:port/service)\n");
+        leave(77);
     }
     if (!dsn.startsWith("//"))
         dsn.prepend("//");
@@ -579,7 +580,7 @@ void toSmokeTest::run()
         }
     }
 
-    const QString editTable = QString::fromLocal8Bit(qgetenv("TORA_SMOKE_EDIT_TABLE")).toUpper();
+    const QString editTable = QString::fromLocal8Bit(qgetenv("TORA_TEST_EDIT_TABLE")).toUpper();
     if (alive && browser && !editTable.isEmpty())
         editTest(browser, editTable);
 
