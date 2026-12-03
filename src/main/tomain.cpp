@@ -40,6 +40,7 @@
 #include "core/tosingletonimpl.h"
 #include "main/topreferences.h"
 #include "widgets/tobackgroundlabel.h"
+#include "core/todocklet.h"
 #include "core/toeditmenu.h"
 #include "core/tofilemenu.h"
 #include "widgets/toworkspace.h"

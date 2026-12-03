@@ -230,10 +230,9 @@ Known gaps:
 - Windows: built and tested by the workflow, and the packaged program
   starts; nobody has worked with it yet. It needs an Oracle Instant Client
   on the PATH.
-- The Teradata and DB2 providers, translations and packaging (RPM, DEB,
-  CPack, a disk image for macOS) are not carried over to the new build
-  system. The old files for them are still in the tree and do not work as
-  they are.
+- The Teradata and DB2 providers are removed; they were never built.
+  Translations and packaging through CPack are not carried over to the new
+  build system.
 - macOS: built, tested and started on Apple silicon; nobody has worked
   with it yet.
 - The schema extraction, comparison and search tool is back in the build

@@ -1,7 +1,7 @@
 #ifndef __UGLY_OSTREAM
 #define __UGLY_OSTREAM
 
-#include "docklets/tologging.h"
+#include "core/tosingleton.h"
 #include "core/tora_export.h"
 
 #include <QtCore/QObject>

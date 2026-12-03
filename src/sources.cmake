@@ -291,7 +291,6 @@ set(TORA_SOURCES
   connection/toqsqlfind.cpp
   connection/toqsqlprovider.cpp
   connection/toqsqlquery.cpp
-  connection/toteradatafind.cpp
   core/persistenttrie.cpp
   core/tobackground.cpp
   core/tocache.cpp
