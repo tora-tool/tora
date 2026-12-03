@@ -38,6 +38,20 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(TORA_ENABLE_ORACLE "Build the Oracle connection provider (needs OCI)" ON)
 
+# Experimental features, as TOra 3's USE_EXPERIMENTAL: the Logging docklet
+# (TLOG channels, among them the Oracle client search) and the Bind Values
+# docklet, and the code under #ifdef TORA_EXPERIMENTAL. Off for releases;
+# always on in Debug builds. For every target: TLOG's inline functions in
+# core/tologger.h must be the same in the program and its providers.
+option(TORA_EXPERIMENTAL "Build TOra's experimental features (always on in Debug builds)" OFF)
+if(TORA_EXPERIMENTAL OR CMAKE_BUILD_TYPE STREQUAL "Debug")
+  set(TORA_BUILD_EXPERIMENTAL ON)
+  add_compile_definitions(TORA_EXPERIMENTAL)
+  message(STATUS "Experimental features: on")
+else()
+  set(TORA_BUILD_EXPERIMENTAL OFF)
+endif()
+
 find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Network PrintSupport Sql Xml)
 find_package(Qt6 6.6 QUIET COMPONENTS LinguistTools)
 find_package(QScintilla REQUIRED)

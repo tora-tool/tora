@@ -227,7 +227,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
             continue;
         if ( possibleOracleHomes.contains(dHome.absolutePath()))
             continue;
-        TLOG(5, toNoDecorator, __HERE__) << "searching: " << dHome.absolutePath()  << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "searching " << dHome.absolutePath() << std::endl;
         possibleOracleHomes.insert(dHome.absolutePath());
     }
     while (false);
@@ -242,7 +242,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
             continue;
         if ( possibleOracleHomes.contains(dHome.absolutePath()))
             continue;
-        TLOG(5, toNoDecorator, __HERE__) << "searching: " << dHome.absolutePath()  << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "searching " << dHome.absolutePath() << std::endl;
         possibleOracleHomes.insert(dHome.absolutePath());
     }
     while (false);
@@ -275,7 +275,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
             if ( dHome.exists("sqlldr.exe"))
                 continue;
 #endif
-            TLOG(5, toNoDecorator, __HERE__) << "searching: " << dHome.absolutePath()  << std::endl;
+            TLOG(5, toNoDecorator, __HERE__) << "searching " << dHome.absolutePath() << std::endl;
             possibleOracleHomes.insert(dHome.absolutePath());
         }
     }
@@ -319,7 +319,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
             }
             for (const QString &dir : std::as_const(found))
             {
-                TLOG(5, toNoDecorator, __HERE__) << "searching: " << QDir(dir).absolutePath() << std::endl;
+                TLOG(5, toNoDecorator, __HERE__) << "searching " << QDir(dir).absolutePath() << std::endl;
                 possibleOracleHomes.insert(QDir(dir).absolutePath());
             }
         }
@@ -328,7 +328,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
             QDir dLibPath(p);
             if ( !dLibPath.exists() && !dLibPath.isReadable())
                 continue;
-            TLOG(5, toNoDecorator, __HERE__) << "searching: " << dLibPath.absolutePath()  << std::endl;
+            TLOG(5, toNoDecorator, __HERE__) << "searching " << dLibPath.absolutePath() << std::endl;
             possibleOracleHomes.insert(dLibPath.absolutePath());
         }
     }
@@ -342,14 +342,15 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
         {
             QString sLibPath = QDir::toNativeSeparators(d.canonicalPath()) + QDir::separator() + sLibrary;
 
-            if (!Utils::toLibrary::isValidLibrary(QFileInfo(sLibPath)))
+            QString why;
+            if (!Utils::toLibrary::isValidLibrary(QFileInfo(sLibPath), &why))
             {
-                TLOG(5, toNoDecorator, __HERE__) << "skipping: " << sLibPath << std::endl;
+                TLOG(5, toNoDecorator, __HERE__) << "skipping " << sLibPath << ": " << why << std::endl;
                 continue;
             }
 
             //version = clientVersion(sLibPath);
-            TLOG(5, toNoDecorator, __HERE__) << "adding: " << sLibPath << ':' << version << std::endl;
+            TLOG(5, toNoDecorator, __HERE__) << "found " << sLibPath << std::endl;
             ohome.insert("PATH", QDir::toNativeSeparators(d.canonicalPath()));
             ohome.insert("ORACLE_HOME", QDir::toNativeSeparators(d.canonicalPath()));
             ohome.insert("LIBPATH", sLibPath);
@@ -391,22 +392,22 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
 {
     QFileInfo libPath(params.value("LIBPATH").toString());
 #if defined(Q_OS_WIN32)
-    TLOG(5, toNoDecorator, __HERE__) << "Loading:" << libPath.absoluteFilePath() << std::endl;
+    TLOG(5, toNoDecorator, __HERE__) << "loading " << libPath.absoluteFilePath() << std::endl;
     Utils::toLibrary::LHandle hmoduleOCI = Utils::toLibrary::loadLibrary(libPath);
     if ( hmoduleOCI)
-        TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
 
-    TLOG(5, toNoDecorator, __HERE__) << "Loading: " TROTL_LIB  << std::endl;
+    TLOG(5, toNoDecorator, __HERE__) << "loading " TROTL_LIB << std::endl;
     Utils::toLibrary::LHandle hmoduleTrotl = Utils::toLibrary::loadLibrary(QFileInfo(TROTL_LIB));
     if ( hmoduleTrotl)
-        TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
 
-    TLOG(5, toNoDecorator, __HERE__) << "Loading: " PROVIDER_LIB << std::endl;
+    TLOG(5, toNoDecorator, __HERE__) << "loading " PROVIDER_LIB << std::endl;
     Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(PROVIDER_LIB));
     if ( hmodulePOracle)
-        TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
     else
-        TLOG(5, toNoDecorator, __HERE__) << "Failed" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  failed" << std::endl;
 #elif defined(Q_OS_MAC)
     // The client is loaded by its full path. No DYLD_ variable is needed,
     // which macOS would strip anyway, and nothing is put into the user's
@@ -416,23 +417,23 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
     // well and have no search path for it: dyld gives them the library
     // that is loaded already, which has that very name. (Tried on macOS 26
     // with Instant Client 23.)
-    TLOG(5, toNoDecorator, __HERE__) << "Loading: " << libPath.absoluteFilePath() << std::endl;
+    TLOG(5, toNoDecorator, __HERE__) << "loading " << libPath.absoluteFilePath() << std::endl;
     Utils::toLibrary::LHandle hmoduleOCI = Utils::toLibrary::loadLibrary(libPath);
     if ( hmoduleOCI)
-        TLOG(5, toNoDecorator, __HERE__) << " OK" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
 
     const QDir providers(Utils::toProvidersDir());
-    TLOG(5, toNoDecorator, __HERE__) << "Loading: " TROTL_LIB " from " << providers.absolutePath() << std::endl;
+    TLOG(5, toNoDecorator, __HERE__) << "loading " TROTL_LIB " from " << providers.absolutePath() << std::endl;
     Utils::toLibrary::LHandle hmoduleTrotl = Utils::toLibrary::loadLibrary(QFileInfo(providers, TROTL_LIB));
     if ( hmoduleTrotl)
-        TLOG(5, toNoDecorator, __HERE__) << " OK" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
 
-    TLOG(5, toNoDecorator, __HERE__) << "Loading: " PROVIDER_LIB << std::endl;
+    TLOG(5, toNoDecorator, __HERE__) << "loading " PROVIDER_LIB << std::endl;
     Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(providers, PROVIDER_LIB));
     if ( hmodulePOracle)
-        TLOG(5, toNoDecorator, __HERE__) << " OK" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
     else
-        TLOG(5, toNoDecorator, __HERE__) << " Failed" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  failed" << std::endl;
 #else
     /* Steps to load libclntsh.so on Linux
     All these approaches fail:
@@ -456,7 +457,7 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
     int retval;
     QDir toraHome(QDir::homePath() + QDir::separator() + QChar('.') + QString::fromLatin1(TOAPPNAME));
     QString providerPath(toraHome.absolutePath() + QDir::separator() + QString::fromLatin1("poracle"));
-    TLOG(5, toNoDecorator, __HERE__) << "Creating plugin path:" << providerPath << std::endl;
+    TLOG(5, toNoDecorator, __HERE__) << "provider folder " << providerPath << std::endl;
     if ( !toraHome.mkpath(providerPath))
         throw QString("Could not create: %1").arg(providerPath);
 
@@ -469,7 +470,7 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
     // extlibs/trotl/CMakeLists.txt), and not every client's folder has it:
     // some have only libclntsh.so.19.1. The client's other files are beside
     // it, where it looks for them (Instant Client: libociei.so and the like).
-    TLOG(5, toNoDecorator, __HERE__) << "Linking the client:" << libPath.absoluteFilePath() << std::endl;
+    TLOG(5, toNoDecorator, __HERE__) << "linking the client " << libPath.absoluteFilePath() << std::endl;
     {
         const QDir here(QDir::currentPath());
         const QString linksPath = here.absoluteFilePath("instantclient");
@@ -491,9 +492,9 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
     retval = unlink(TROTL_LIB);
     retval = symlink(Utils::toProvidersDir().filePath(TROTL_LIB).toStdString().c_str(), TROTL_LIB);
     if (retval)
-        TLOG(5, toNoDecorator, __HERE__) << strerror(retval) << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "could not link " TROTL_LIB ": " << strerror(errno) << std::endl;
 
-    TLOG(5, toNoDecorator, __HERE__) << "Loading: " TROTL_LIB  << std::endl;
+    TLOG(5, toNoDecorator, __HERE__) << "loading " TROTL_LIB << std::endl;
     Utils::toLibrary::LHandle hmoduleTrotl;
     try
     {
@@ -507,14 +508,14 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
               .arg(libPath.absoluteFilePath(), why);
     }
     if ( hmoduleTrotl)
-        TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
 
-    TLOG(5, toNoDecorator, __HERE__) << "Loading: " PROVIDER_LIB << std::endl;
+    TLOG(5, toNoDecorator, __HERE__) << "loading " PROVIDER_LIB << std::endl;
     Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(Utils::toProvidersDir(), PROVIDER_LIB));
     if ( hmodulePOracle)
-        TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
     else
-        TLOG(5, toNoDecorator, __HERE__) << "Failed" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  failed" << std::endl;
 
     if ( !QDir::setCurrent(toraHome.absolutePath()))
         throw QString("Could change cwd: %1").arg(toraHome.absolutePath());
@@ -572,7 +573,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams> toOracleFinder::find
             continue;
         if ( possibleOracleHomes.contains(dHome.absolutePath()))
             continue;
-        TLOG(5, toNoDecorator, __HERE__) << "searching: " << dHome.absolutePath()  << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "searching " << dHome.absolutePath() << std::endl;
         possibleOracleHomes.insert(dHome.absolutePath());
     }
     while (false);
@@ -587,7 +588,7 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams> toOracleFinder::find
             continue;
         if ( possibleOracleHomes.contains(dHome.absolutePath()))
             continue;
-        TLOG(5, toNoDecorator, __HERE__) << "searching: " << dHome.absolutePath()  << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "searching " << dHome.absolutePath() << std::endl;
         possibleOracleHomes.insert(dHome.absolutePath());
     }
     while (false);
@@ -609,13 +610,17 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams> toOracleFinder::find
         if ( possibleOracleHomes.contains(dHome.absolutePath()))
             continue;
 
-        TLOG(5, toNoDecorator, __HERE__) << "searching oh: " << dHome.absolutePath()  << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "searching Oracle home " << dHome.absolutePath() << std::endl;
 
         QString sLibPath = QDir::toNativeSeparators(dHome.absolutePath() + "/bin/" + m_libname.first());
-        if ( !Utils::toLibrary::isValidLibrary(QFileInfo(sLibPath)))
+        QString why;
+        if ( !Utils::toLibrary::isValidLibrary(QFileInfo(sLibPath), &why))
+        {
+            TLOG(5, toNoDecorator, __HERE__) << "skipping " << sLibPath << ": " << why << std::endl;
             continue;
+        }
 
-        TLOG(5, toNoDecorator, __HERE__) << "adding: " << sLibPath << ':' << version << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "found " << sLibPath << std::endl;
 
         ohome.insert("PATH", sHome);
         ohome.insert("ORACLE_HOME", sHome);
@@ -645,14 +650,15 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams> toOracleFinder::find
         {
             QString sLibPath = QDir::toNativeSeparators(ohLibDir.canonicalPath()) + QDir::separator() + sLibrary;
 
-            if (!Utils::toLibrary::isValidLibrary(QFileInfo(sLibPath)))
+            QString why;
+            if (!Utils::toLibrary::isValidLibrary(QFileInfo(sLibPath), &why))
             {
-                TLOG(5, toNoDecorator, __HERE__) << "skipping: " << sLibPath << std::endl;
+                TLOG(5, toNoDecorator, __HERE__) << "skipping " << sLibPath << ": " << why << std::endl;
                 continue;
             }
 
             //version = clientVersion(sLibPath);
-            TLOG(5, toNoDecorator, __HERE__) << "adding: " << sLibPath << ':' << version << std::endl;
+            TLOG(5, toNoDecorator, __HERE__) << "found " << sLibPath << std::endl;
             ohome.insert("PATH", QDir::toNativeSeparators(ohDir.canonicalPath()));
             ohome.insert("ORACLE_HOME", QDir::toNativeSeparators(ohDir.canonicalPath()));
             ohome.insert("LIBPATH", sLibPath);
@@ -680,22 +686,22 @@ void toOracleFinder::loadLib(ConnectionProvirerParams const &params)
 {
 #ifdef Q_OS_WIN32
     QFileInfo libPath(params.value("LIBPATH").toString());
-    TLOG(5, toNoDecorator, __HERE__) << "Loading:" << libPath.absoluteFilePath() << std::endl;
+    TLOG(5, toNoDecorator, __HERE__) << "loading " << libPath.absoluteFilePath() << std::endl;
     Utils::toLibrary::LHandle hmoduleOCI = Utils::toLibrary::loadLibrary(libPath);
     if ( hmoduleOCI)
-        TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
 
-    TLOG(5, toNoDecorator, __HERE__) << "Loading: " TROTL_LIB  << std::endl;
+    TLOG(5, toNoDecorator, __HERE__) << "loading " TROTL_LIB << std::endl;
     Utils::toLibrary::LHandle hmoduleTrotl = Utils::toLibrary::loadLibrary(QFileInfo(TROTL_LIB));
     if ( hmoduleTrotl)
-        TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
 
-    TLOG(5, toNoDecorator, __HERE__) << "Loading: " PROVIDER_LIB << std::endl;
+    TLOG(5, toNoDecorator, __HERE__) << "loading " PROVIDER_LIB << std::endl;
     Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(PROVIDER_LIB));
     if ( hmodulePOracle)
-        TLOG(5, toNoDecorator, __HERE__) << "OK" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
     else
-        TLOG(5, toNoDecorator, __HERE__) << "Failed" << std::endl;
+        TLOG(5, toNoDecorator, __HERE__) << "  failed" << std::endl;
 #else
     // As an Instant Client: the same libraries, loaded the same way (on
     // Linux through the folder of links that holds "libclntsh.so", which

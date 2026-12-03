@@ -90,6 +90,7 @@ set(TORA_HEADERS
   core/tocontextmenu.h
   core/todatabaseconfig.h
   core/todocklet.h
+  core/tolog.h
   core/toeditablemenu.h
   core/toeditmenu.h
   core/toeditorconfiguration.h
@@ -234,6 +235,7 @@ set(TORA_HEADERS
   tools/toworksheet.h
   tools/toworksheetstatistic.h
   ts_log/toostream.h
+  ts_log/tologgingwidget.h
   views/tobindsview.h
   views/tocomboview.h
   views/toplaintextview.h
@@ -333,6 +335,7 @@ set(TORA_SOURCES
   core/tocontextmenu.cpp
   core/todatabaseconfig.cpp
   core/todocklet.cpp
+  core/tolog.cpp
   core/toeditablemenu.cpp
   core/toeditmenu.cpp
   core/toeditorconfiguration.cpp

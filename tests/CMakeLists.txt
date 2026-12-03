@@ -92,7 +92,10 @@ add_executable(graphdump graphdump.cpp
   ${PROJECT_SOURCE_DIR}/src/parsing/tsqlparse.cpp
   ${PROJECT_SOURCE_DIR}/src/parsing/tsqlparse.h
   ${PROJECT_SOURCE_DIR}/src/parsing/tsqllexer.h
-  ${PROJECT_SOURCE_DIR}/src/parsing/tsqlparseoracle.cpp)
+  ${PROJECT_SOURCE_DIR}/src/parsing/tsqlparseoracle.cpp
+  # where toastwalk.cpp's TLOG lines go in Debug and experimental builds
+  ${PROJECT_SOURCE_DIR}/src/core/tolog.h
+  ${PROJECT_SOURCE_DIR}/src/core/tolog.cpp)
 # The stub of dotgraph.h has to be found before the real one
 target_include_directories(graphdump BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/stubs)
 target_include_directories(graphdump PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_BINARY_DIR})

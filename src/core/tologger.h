@@ -122,7 +122,9 @@ TSLOG_TYPELIST_2(timeTotalDecorator<DEFAULT_THREAD_MANAGER>,
                 ) > toTimeTotal;
 
 ////////////////////////////////////////////////////////////////////////////////
-// default templatetized log channel, by default it prints onto STDOUT
+// default templatetized log channel, by default it prints onto STDERR
+// (std::clog): standard output is the result of the command-line tools
+// (graphdump, formatdump) and the MCP bridge's protocol
 //
 // macros DISABLE_LOG, DOCKLET_LOG generate templates specialization
 // these classes use other outputs
@@ -130,7 +132,7 @@ TSLOG_TYPELIST_2(timeTotalDecorator<DEFAULT_THREAD_MANAGER>,
 template< int idxLog>
 inline thread_safe_log templ_get_log_ownthread( int_to_type< idxLog> *i = NULL )
 {
-    static internal_thread_safe_log_ownthread log( std::cout );
+    static internal_thread_safe_log_ownthread log( std::clog );
     /* TODO it can crash here
        The main thread(1) already exited the funcion main. Runs __run_exit_handlers and calls ~thread_safe_log_writer_ownthread.
        It is waiting till the writter thread stops, m_bShouldBeDestructed == true.
@@ -152,7 +154,7 @@ DISABLE_LOG(1)   // exceptions debug<1>
 DISABLE_LOG(2)
 DISABLE_LOG(3)   // debugger(disabled)
 DOCKLET_LOG(4)   // data read(disabled)
-DISABLE_LOG(5)   // connection provider finder
+DOCKLET_LOG(5)   // connection provider finder: the Logging docklet
 DISABLE_LOG(6)   //
 DOCKLET_LOG(7)   // toEventQuery
 //DISABLE_LOG(8)   // syntax analyzer

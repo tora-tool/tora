@@ -36,6 +36,8 @@
 #include <QtWidgets/QTabWidget>
 #include <QtWidgets/QTreeWidget>
 #include "editor/tosqltext.h"
+#include "core/todocklet.h"
+#include <QPlainTextEdit>
 #include "tools/toresulttableindexes.h"
 #include "tools/toresulttableview.h"
 #include "tools/toworksheet.h"
@@ -287,6 +289,22 @@ void toSmokeTest::run()
     {
         printf("%d of %d steps failed\n", m_failed, m_steps);
         leave(1);
+    }
+
+    // Experimental builds: the Logging docklet shows where the Oracle client
+    // was looked for (TLOG channel 5), whichever database is tested
+    if (toDocklet *logging = toDocklet::docklet(QStringLiteral("Logging")))
+    {
+        logging->show();
+        wait(1000);
+        const QPlainTextEdit *text = logging->findChild<QPlainTextEdit *>();
+        const QStringList lines = text ? text->toPlainText().split('\n', Qt::SkipEmptyParts) : QStringList();
+        const QStringList searched = lines.filter(QRegularExpression(QStringLiteral("^(searching|found|skipping) ")));
+        step("Logging docklet: where the Oracle client was looked for",
+             !searched.isEmpty(),
+             searched.isEmpty() ? QString("%1 lines, none about the client search").arg(lines.size())
+                                : QString("%1 lines, e.g. %2").arg(searched.size()).arg(searched.filter(QRegularExpression("^skipping ")).value(0, searched.filter(QRegularExpression("^found ")).value(0, searched.first()))));
+        logging->hide();
     }
     wait(1500);
     bool alive = look("connect");

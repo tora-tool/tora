@@ -467,7 +467,9 @@ namespace Utils
             * @param path to .so/.dll file
             * @return return true if the library matches our ELFCLASS
             */
-            static bool isValidLibrary(QFileInfo path);
+            /** Whether the file is a library TOra can load (this platform's
+             *  format, this processor); if not and why is given, the reason */
+            static bool isValidLibrary(QFileInfo path, QString *why = nullptr);
 
             static LHandle loadLibrary(QFileInfo const&);
 

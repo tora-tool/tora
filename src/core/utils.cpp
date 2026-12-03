@@ -697,79 +697,66 @@ namespace Utils
 #endif
     }
 
-    bool toLibrary::isValidLibrary(QFileInfo path)
+    bool toLibrary::isValidLibrary(QFileInfo path, QString *why)
     {
-        if ( !path.exists())
+        const auto no = [why](const QString &reason)
+        {
+            if (why)
+                *why = reason;
             return false;
+        };
+        if ( !path.exists())
+            return no(QStringLiteral("it does not exist"));
 
         QFile lib(path.absoluteFilePath());
         if ( !lib.open(QIODevice::ReadOnly))
-            return false;
+            return no(QStringLiteral("it cannot be read: %1").arg(lib.errorString()));
 
 #ifdef Q_OS_LINUX
-        static char Elf_ident[16];
-
-        if ( lib.read(Elf_ident, sizeof(Elf_ident)) != sizeof(Elf_ident))
-            return false;
-
-        if ( Elf_ident[0] != 0x7f ||
-                Elf_ident[1] != 'E'  ||
-                Elf_ident[2] != 'L'  ||
-                Elf_ident[3] != 'F'  ||
+        char ident[16];
+        if ( lib.read(ident, sizeof(ident)) != sizeof(ident))
+            return no(QStringLiteral("it is too short for a library"));
+        if ( ident[0] != 0x7f || ident[1] != 'E' || ident[2] != 'L' || ident[3] != 'F')
+            return no(QStringLiteral("it is not a library (no ELF header)"));
 #ifdef __x86_64__
-                Elf_ident[4] != 0x2
+        if ( ident[4] != 0x2)
+            return no(QStringLiteral("it is a 32-bit library; TOra is 64-bit"));
 #else
-                Elf_ident[4] != 0x1
+        if ( ident[4] != 0x1)
+            return no(QStringLiteral("it is a 64-bit library; TOra is 32-bit"));
 #endif
-           )
-            return false;
-
-        lib.close();
 #endif
 
 #ifdef Q_OS_WIN32
-        static char COFF_header[68];
+        char coff[68];
         quint32 offset;
-        static char PE_header[6];
+        char pe[6];
         quint16 machine;
 
-        if ( lib.read(COFF_header, sizeof(COFF_header)) != sizeof(COFF_header))
-            return false;
-
-        if ( COFF_header[0] != 'M' ||
-                COFF_header[1] != 'Z' )
-            return false;
-
-        memcpy(&offset, COFF_header + 60, sizeof(offset));
-        if ( lib.seek(offset) == false)
-            return false;
-
-        if ( lib.read(PE_header, sizeof(PE_header)) != sizeof(PE_header))
-            return false;
-
-        memcpy(&machine, PE_header + 4, sizeof(machine));
-        if ( PE_header[0] != 'P' ||
-                PE_header[1] != 'E' ||
+        if ( lib.read(coff, sizeof(coff)) != sizeof(coff))
+            return no(QStringLiteral("it is too short for a DLL"));
+        if ( coff[0] != 'M' || coff[1] != 'Z')
+            return no(QStringLiteral("it is not a DLL (no MZ header)"));
+        memcpy(&offset, coff + 60, sizeof(offset));
+        if ( !lib.seek(offset) || lib.read(pe, sizeof(pe)) != sizeof(pe) || pe[0] != 'P' || pe[1] != 'E')
+            return no(QStringLiteral("it is not a DLL (no PE header)"));
+        memcpy(&machine, pe + 4, sizeof(machine));
 #ifdef Q_OS_WIN64
-                machine != 0x8664
+        if ( machine != 0x8664)
+            return no(machine == 0x014c ? QStringLiteral("it is a 32-bit DLL; TOra is 64-bit")
+                                        : QStringLiteral("it is a DLL for another processor (machine 0x%1)").arg(machine, 4, 16, QLatin1Char('0')));
 #else
-                machine != 0x014c
+        if ( machine != 0x014c)
+            return no(QStringLiteral("it is not a 32-bit DLL (machine 0x%1)").arg(machine, 4, 16, QLatin1Char('0')));
 #endif
-           )
-            return false;
 #endif
 
 #ifdef Q_OS_MAC
-	TLOG(5, toDecorator, __HERE__) << "Validating:" << path.absoluteFilePath() << std::endl;
-	bool retval = dlopen_preflight(path.absoluteFilePath().toStdString().c_str());
-	if (retval)
-	  TLOG(5, toNoDecorator, __HERE__) << "dlopen_preflight:" << path.absoluteFilePath() << " OK" << std::endl;
-	else
-	  TLOG(5, toNoDecorator, __HERE__) << "dlopen_preflight:" << path.absoluteFilePath() << std::endl
-					   << '\t' << dlerror() << std::endl;
-	// return OK regarless of dlopen_preflight return
-	// it returns OK only if fix_oralib.rb was run, or DYLD_LIBRARY_PATH is set
-	return true;
+        // dlopen_preflight fails for a library whose dependencies are not
+        // found yet; TOra loads the client by its full path, so that is not
+        // a reason to refuse it. Its answer is only reported.
+        if (!dlopen_preflight(path.absoluteFilePath().toStdString().c_str()))
+            TLOG(5, toNoDecorator, __HERE__) << "  dlopen_preflight " << path.absoluteFilePath() << ": " << dlerror() << " (not a reason to skip it)" << std::endl;
 #endif
         return true;
     }

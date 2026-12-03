@@ -60,7 +60,7 @@
 #include "core/tologger.h"
 #include "core/toconf.h"
 #include "core/toupdater.h"
-#include "ts_log/toostream.h"
+#include "ts_log/tologgingwidget.h"
 #include "editor/tosqltext.h"
 #include "editor/toworksheettext.h"
 #include "widgets/tosearch.h"

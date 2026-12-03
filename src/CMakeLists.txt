@@ -91,6 +91,13 @@ else()
   set(_providers_path "${_bin_to_prefix}/${CMAKE_INSTALL_LIBDIR}/tora")
   set(_share_path "${_bin_to_prefix}/${CMAKE_INSTALL_DATADIR}/tora")
 endif()
+# Experimental docklets (TORA_EXPERIMENTAL, see the top CMakeLists.txt)
+if(TORA_BUILD_EXPERIMENTAL)
+  target_sources(tora PRIVATE
+    docklets/tologging.h docklets/tologging.cpp
+    docklets/tobindvars.h docklets/tobindvars.cpp)
+endif()
+
 target_compile_definitions(tora PRIVATE
   HAVE_GITREVISION_H=1
   EXPLICIT_EXPORT

@@ -93,7 +93,7 @@ void toUpdater::check(bool force)
 		return;
 
 	m_mode = force;
-#if QT_DEBUG && 0
+#if defined(QT_DEBUG) && 0
 	m_version = QString("toUpdater::doRequest doing request to %1").arg(m_originalUrl.toString());
 #endif
 	/* Let's just create network request for this predefined URL... */
@@ -151,7 +151,7 @@ void toUpdater::replyFinished(QNetworkReply* reply)
 		 * so we arrived to the final destination...
 		 */
 		QString text = QString("QNAMRedirect::replyFinished: Arrived to %1\n").arg(reply->url().toString());
-#if QT_DEBUG && 0
+#if defined(QT_DEBUG) && 0
 		m_version.append(text);
 #endif
 		QString version(body);
@@ -190,7 +190,7 @@ void toUpdater::replyFinished(QNetworkReply* reply)
 	if(!m_urlRedirectedTo.isEmpty())
 	{
 		QString text = QString("QNAMRedirect::replyFinished: Redirected to %1\n").arg(m_urlRedirectedTo.toString());
-#if QT_DEBUG && 0
+#if defined(QT_DEBUG) && 0
 		m_version.append(text);
 #endif
 
