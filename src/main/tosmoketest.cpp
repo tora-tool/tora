@@ -21,6 +21,7 @@
 #include "widgets/toresultmodeledit.h"
 #include "core/toquery.h"
 #include "core/toconnectionsubloan.h"
+#include "core/toconnectionsub.h"
 #include "core/toconnection.h"
 #include "core/totunnel.h"
 #include "core/toconnectionoptions.h"
@@ -623,6 +624,8 @@ void toSmokeTest::run()
     const QString editTable = QString::fromLocal8Bit(qgetenv("TORA_TEST_EDIT_TABLE")).toUpper();
     if (alive && browser && !editTable.isEmpty())
         editTest(browser, editTable);
+    if (alive && browser && !editTable.isEmpty() && m_mysql)
+        editTypesTest(browser);
 
     // Run Script keeps what its statements changed, for the user to commit:
     // it ran them on sessions of the pool, which roll back when given back
@@ -718,7 +721,8 @@ void toSmokeTest::run()
     // The agent's statement ends the user's transaction through dynamic SQL,
     // which no check of its text sees: the result says so. On the scratch
     // table: a lock opens the transaction, changing nothing; it is rolled back.
-    if (alive && sheet && !editTable.isEmpty())
+    // Oracle: the dynamic SQL is a PL/SQL block.
+    if (alive && sheet && !editTable.isEmpty() && !m_mysql)
     {
         m_doing = "assistant: a transaction ended by dynamic SQL";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
@@ -1178,14 +1182,18 @@ void toSmokeTest::run()
         // statement, not the table's name
         if (m_mysql)
         {
-            wait(1500);
             QString ddl;
-            if (QWidget *view = browser->findChild<QWidget *>("createView"))
-                if (toSqlText *text = view->findChild<toSqlText *>())
-                    ddl = text->text().trimmed();
+            int waited = 0;
+            for (; ddl.isEmpty() && waited < 10000; waited += 250)
+            {
+                wait(250);
+                if (QWidget *view = browser->findChild<QWidget *>("createView"))
+                    if (toSqlText *text = view->findChild<toSqlText *>())
+                        ddl = text->text().trimmed();
+            }
             step("Schema Browser: the DDL tab shows the table's CREATE TABLE",
                  ddl.startsWith("CREATE TABLE", Qt::CaseInsensitive) && ddl.contains(chosen),
-                 ddl.isEmpty() ? QString("empty") : ddl.section('\n', 0, 0));
+                 (ddl.isEmpty() ? QString("empty") : ddl.section('\n', 0, 0)) + QString(" after %1 ms").arg(waited));
         }
 
         // MySQL has no packages
@@ -1457,17 +1465,8 @@ QString toSmokeTest::otherSession(const QString &sql)
     }
 }
 
-void toSmokeTest::editTest(toBrowser *browser, const QString &table)
+bool toSmokeTest::openData(toBrowser *browser, const QString &table, toResultTableData *&data, toResultTableViewEdit *&grid)
 {
-    m_doing = "edit " + table;
-    const QString name = "select name from " + table + " where id = ";
-    const QString count = "select count(*) from " + table;
-    if (otherSession(count) != "3" || otherSession(name + "1") != "one")
-    {
-        step("edit: the table " + table + " as the test wants it", false, "ID 1..3 with NAME one, two, three; found " + otherSession(count) + " rows");
-        return;
-    }
-
     // the table in the list: on the page of tables (a step before may have
     // left the browser on another kind), narrowed by the field, then chosen
     toWorkSpaceSingle::Instance().setCurrentTool(browser);
@@ -1489,14 +1488,14 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     if (!list)
     {
         step("edit: find " + table + " in the Schema Browser", false, "it is not in the list of tables");
-        return;
+        return false;
     }
     wait(2500);
-    toResultTableData *data = nullptr;
+    data = nullptr;
     for (toResultTableData *each : browser->findChildren<toResultTableData*>())
         if (each->isVisible())
             data = each;
-    toResultTableViewEdit *grid = data ? data->findChild<toResultTableViewEdit*>() : nullptr;
+    grid = data ? data->findChild<toResultTableViewEdit*>() : nullptr;
     const auto loaded = [&]()
     {
         for (int i = 0; i < 40; ++i)
@@ -1510,8 +1509,142 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     if (!data || !grid || !loaded())
     {
         step("edit: the rows of " + table + " on the Data tab", false, !data ? "the Data tab does not show" : "no rows came");
+        return false;
+    }
+    return true;
+}
+
+void toSmokeTest::editTypesTest(toBrowser *browser)
+{
+    const QString table = "TORA_EDIT_TYPES";
+    m_doing = "edit " + table;
+    otherSession("drop table if exists " + table);
+    const QString made = otherSession(
+        "create table " + table + " (id int auto_increment primary key, `order` varchar(40), `my col` varchar(40),"
+        " d date, ts datetime, amount decimal(10,2), note text)");
+    try
+    {
+        // one session for the row and its commit: a session given back to the pool rolls back
+        toConnectionSubLoan session(*m_connection);
+        toQuery insert(session, "insert into " + table + " (`order`, `my col`, d, ts, amount, note)"
+                       " values ('first', 'a', '2026-01-02', '2026-01-02 03:04:05', 1.50, 'n')", toQueryParams());
+        insert.eof();
+        session->commit();
+    }
+    catch (const QString &problem)
+    {
+        step("edit types: make the table " + table, false, problem);
+        otherSession("drop table " + table);
         return;
     }
+    if (otherSession("select count(*) from " + table) != "1")
+    {
+        step("edit types: make the table " + table, false, made);
+        return;
+    }
+    // the browser's lists come from its cache: read them again for the new table
+    browser->refresh();
+    wait(1500);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        otherSession("drop table " + table);
+        return;
+    }
+    const auto column = [&](const QString &heading)
+    {
+        for (int c = 0; c < grid->editModel()->columnCount(); ++c)
+            if (!grid->isColumnHidden(c) && grid->editModel()->headerData(c, Qt::Horizontal).toString() == heading)
+                return c;
+        return -1;
+    };
+    const auto set = [&](int row, const QString &heading, const QString &text)
+    {
+        grid->setCurrentIndex(grid->editModel()->index(row, column(heading)));
+        return grid->editModel()->setData(grid->editModel()->index(row, column(heading)), text, Qt::EditRole);
+    };
+    const auto post = [&]()
+    {
+        data->save();
+        wait(1000);
+        const bool posted = !grid->editModel()->changed();
+        data->commitPosted();
+        wait(800);
+        return posted && !data->hasUncommitted();
+    };
+    const auto log = [&]()
+    {
+        QPlainTextEdit *logging = data->findChild<QPlainTextEdit*>("Logging");
+        return logging ? logging->toPlainText().right(300).simplified() : QString();
+    };
+    const QString one = "select %1 from " + table + " where id = 1";
+
+    // names that are a reserved word and have a space; a quote and a backslash
+    const QString tricky = "it's a \\ test";
+    bool ok = set(0, "order", tricky) && set(0, "my col", "b c") && post();
+    step("edit types: columns named `order` and `my col`; a value with a quote and a backslash",
+         ok && otherSession(one.arg("`order`")) == tricky && otherSession(one.arg("`my col`")) == "b c",
+         QString("the database has: %1 | %2; %3").arg(otherSession(one.arg("`order`")), otherSession(one.arg("`my col`")), log()));
+
+    // dates and a decimal as the grid shows them
+    ok = set(0, "d", "2026-12-03") && set(0, "ts", "2026-12-03 10:11:12") && set(0, "amount", "12.5") && post();
+    step("edit types: a DATE, a DATETIME and a DECIMAL",
+         ok && otherSession(one.arg("d")).startsWith("2026-12-03") && otherSession(one.arg("ts")).startsWith("2026-12-03 10:11:12")
+         && otherSession(one.arg("amount")) == "12.50",
+         QString("the database has: %1 | %2 | %3; %4").arg(otherSession(one.arg("d")), otherSession(one.arg("ts")), otherSession(one.arg("amount")), log()));
+
+    // a value set to what it is: MySQL changes no row, and the post is no error
+    ok = set(0, "note", "n") && post();
+    step("edit types: a value set to what it was is posted, not \"not found\"", ok, log());
+
+    // a new row with one cell typed: the key from AUTO_INCREMENT, the rest NULL
+    grid->setCurrentIndex(grid->editModel()->index(0, column("order")));
+    grid->addRecord();
+    wait(300);
+    int fresh = -1;
+    for (int r = 0; r < grid->editModel()->rowCount(); ++r)
+        if (grid->editModel()->index(r, column("id")).data(Qt::EditRole).toString().isEmpty())
+            fresh = r;
+    ok = fresh >= 0 && set(fresh, "order", "second") && post();
+    step("edit types: a new row with one cell typed gets its key from AUTO_INCREMENT",
+         ok && otherSession("select count(*) from " + table + " where `order` = 'second' and id > 1 and d is null") == "1",
+         QString("rows: %1; %2").arg(otherSession("select count(*) from " + table), log()));
+    look("edit types");
+
+    otherSession("drop table " + table);
+    // the name filter named the table that is gone: it would hide every row
+    if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+        filter->clear();
+    browser->refresh();
+    wait(1500);
+}
+
+void toSmokeTest::editTest(toBrowser *browser, const QString &table)
+{
+    m_doing = "edit " + table;
+    const QString name = "select name from " + table + " where id = ";
+    const QString count = "select count(*) from " + table;
+    if (otherSession(count) != "3" || otherSession(name + "1") != "one")
+    {
+        step("edit: the table " + table + " as the test wants it", false, "ID 1..3 with NAME one, two, three; found " + otherSession(count) + " rows");
+        return;
+    }
+
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+        return;
+    const auto loaded = [&]()
+    {
+        for (int i = 0; i < 40; ++i)
+        {
+            wait(250);
+            if (grid && grid->editModel() && grid->editModel()->rowCount() >= 1)
+                return true;
+        }
+        return false;
+    };
     // the columns of the grid by their headings; the rows by their ID
     const auto column = [&](const QString &heading)
     {
@@ -1600,7 +1733,9 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     look("post twice");
     reread();
     step("edit: read again, the tab shows the second edit", shown("3") == "THREE twice", "it shows: " + shown("3"));
-    typed = type("1", QString());
+    // Oracle: an empty NAME is NULL, which NOT NULL refuses; MySQL keeps an
+    // empty text, and refuses one longer than the column (strict mode)
+    typed = type("1", m_mysql ? QString(200, QChar('x')) : QString());
     data->save();
     wait(1000);
     const QString refusedMessage = QString("row 3 still posted: %1; the refused edit still waits: %2").arg(shown("3"), grid->editModel()->changed() ? "yes" : "no");

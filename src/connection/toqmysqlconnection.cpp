@@ -101,7 +101,10 @@ toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
         db.setPort(host.mid(pos + 1).toInt());
     }
 
-    QString opt;
+    // An UPDATE counts the rows it found, not only those it changed: the
+    // Data tab takes 0 rows as "somebody deleted the row", and a value set
+    // to what it was changes none
+    QString opt = QString::fromLatin1(";CLIENT_FOUND_ROWS");
 
     QSet<QString> options = parentConnection().options();
     if (options.find("Compress") != options.end())
@@ -113,8 +116,7 @@ toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
     if (options.find("SSL") != options.end())
         opt += ";CLIENT_SSL";
 
-    if (!opt.isEmpty())
-        db.setConnectOptions(opt.mid(1)); // Strip first ; character
+    db.setConnectOptions(opt.mid(1)); // Strip first ; character
 
     db.open(parentConnection().user(), parentConnection().password());
     if (!db.isOpen())
