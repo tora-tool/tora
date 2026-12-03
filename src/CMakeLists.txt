@@ -66,6 +66,10 @@ target_include_directories(tora PRIVATE
 
 file(RELATIVE_PATH _bin_to_prefix "${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_BINDIR}" "${CMAKE_BINARY_DIR}")
 string(REGEX REPLACE "/$" "" _bin_to_prefix "${_bin_to_prefix}")
+if(WIN32)
+  # the icon of tora.exe, as Explorer and the taskbar show it
+  target_sources(tora PRIVATE tora.rc)
+endif()
 if(APPLE)
   # On macOS TOra is an application bundle, TOra.app. The providers are in
   # its PlugIns folder, beside the Qt plugins that macdeployqt puts there.
