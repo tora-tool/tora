@@ -389,8 +389,17 @@ void toResultTableView::clearData()
 
 void toResultTableView::applyFilter()
 {
-    if (!Filter || !Model)
+    if (!Model)
         return;
+    // the rows hidden belong to the view, not to the model: without a filter
+    // a new list shows all its rows, not those another list left hidden
+    if (!Filter)
+    {
+        for (int row = 0; row < Model->rowCount(); row++)
+            if (isRowHidden(row))
+                showRow(row);
+        return;
+    }
 
     Filter->startingQuery();
 
@@ -1221,6 +1230,11 @@ bool toResultTableView::queryFromCache(const QString &owner, const QString &obje
 
     // when a new model is created the column sizes are lost
     slotApplyColumnRules();
+    // as a list read from the database (slotHandleDone): the name filter
+    // decides which rows show. Without this the rows another list had
+    // hidden stayed hidden, the chosen one among them, and it was read as
+    // nothing chosen (a Schema Browser tab stayed empty).
+    applyFilter();
     Ready = true;
     return true;
 }
