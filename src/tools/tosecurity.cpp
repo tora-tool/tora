@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tosecurity.h"
+#include "tools/tomysqlsecurity.h"
 #include "core/toicons.h"
 #include "core/totool.h"
 #include "ui_tosecurityuserui.h"
@@ -137,12 +138,15 @@ class toSecurityTool : public toTool
         {
             return "Security Manager";
         }
+        // Oracle's users, roles and profiles, or MySQL's accounts
         bool canHandle(const toConnection &conn) override
         {
-            return conn.providerIs("Oracle");
+            return conn.providerIs("Oracle") || conn.providerIs("QMYSQL");
         }
         toToolWidget* toolWindow(QWidget *parent, toConnection &connection) override
         {
+            if (connection.providerIs("QMYSQL"))
+                return new toMySqlSecurity(*this, parent, connection);
             return new toSecurity(parent, connection);
         }
         void closeWindow(toConnection &connection) override {};

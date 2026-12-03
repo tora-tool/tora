@@ -231,6 +231,7 @@ set(TORA_HEADERS
   tools/totemporary.h
   tools/totuning.h
   tools/tomysqlserver.h
+  tools/tomysqlsecurity.h
   tools/totuningcharts.h
   tools/totuningfileio.h
   tools/totuningoverview.h
@@ -500,6 +501,7 @@ set(TORA_SOURCES
   tools/totemporary.cpp
   tools/totuning.cpp
   tools/tomysqlserver.cpp
+  tools/tomysqlsecurity.cpp
   tools/totuningcharts.cpp
   tools/totuningfileio.cpp
   tools/totuningoverview.cpp

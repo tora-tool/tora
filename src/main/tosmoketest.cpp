@@ -1369,6 +1369,34 @@ void toSmokeTest::run()
         }
     }
 
+    // Security Manager on MySQL: the accounts, and the grants of the one chosen
+    if (alive && m_mysql)
+    {
+        toToolWidget *security = nullptr;
+        for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
+            if (QString(w->metaObject()->className()) == "toMySqlSecurity")
+                security = w;
+        if (!security)
+            step("Security Manager: the accounts and their grants", false, "the tool did not open");
+        else
+        {
+            toWorkSpaceSingle::Instance().setCurrentTool(security);
+            int accounts = 0;
+            QString chosen, grants;
+            for (QTreeWidget *tree : security->findChildren<QTreeWidget*>())
+                if (tree->headerItem()->text(0) == "User")
+                {
+                    accounts = tree->topLevelItemCount();
+                    if (tree->currentItem())
+                        chosen = tree->currentItem()->text(0) + "@" + tree->currentItem()->text(1);
+                }
+            for (QPlainTextEdit *text : security->findChildren<QPlainTextEdit*>())
+                grants = text->toPlainText();
+            step("Security Manager: the accounts and their grants", accounts > 0 && grants.startsWith("GRANT "),
+                 QString("%1 accounts, %2 chosen; grants: %3").arg(accounts).arg(chosen, grants.section('\n', 0, 0)));
+        }
+    }
+
     // Server Tuning on MySQL: the overview, every status counter, the
     // variables, InnoDB's report (or why there is none) and the reports
     if (alive && m_mysql)
