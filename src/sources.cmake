@@ -146,6 +146,8 @@ set(TORA_HEADERS
   main/topreferences.h
   main/tosyntaxsetup.h
   parsing/tosqlformat.h
+  parsing/tosqlformatcore.h
+  parsing/tomysqlparse.h
   parsing/tosqlcomplete.h
   parsing/tomysqlnames.h
   parsing/tolexermysql.h
@@ -408,6 +410,8 @@ set(TORA_SOURCES
   migratetool/squirrelsql.cpp
   migratetool/tora3.cpp
   parsing/tosqlformat.cpp
+  parsing/tosqlformatmysql.cpp
+  parsing/tomysqlparse.cpp
   parsing/tomysqlnames.cpp
   parsing/tosqlcomplete.cpp
   parsing/tolexermysql.cpp

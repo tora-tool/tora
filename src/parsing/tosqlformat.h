@@ -46,8 +46,18 @@ struct toSqlFormatOptions
     /** Spaces for a level of indentation */
     int indentWidth = 4;
     Case keywordCase = Upper;
-    /** Of names that are not in double quotes */
+    /** Of names that are not in double quotes. Oracle only: MySQL keeps
+     * names as written, since the names of its tables and schemas may
+     * depend on their case. */
     Case identifierCase = Unchanged;
+
+    /** The SQL of which database: the grammar it is read with */
+    enum Dialect { Oracle, MySql };
+    Dialect dialect = Oracle;
+    /** MySQL: the version of the server, as 80400 for 8.4.0; 0 for the newest the grammar knows */
+    int serverVersion = 0;
+    /** MySQL: the session has the SQL mode ANSI_QUOTES, so that a text in double quotes is a name */
+    bool ansiQuotes = false;
 };
 
 struct toSqlFormatResult
@@ -68,3 +78,6 @@ struct toSqlFormatResult
  * Text that the parser does not understand is refused as well.
  */
 toSqlFormatResult toSqlFormat(const QString &sql, const toSqlFormatOptions &options = toSqlFormatOptions());
+
+/** The same for MySQL; toSqlFormat calls it when the options say MySql */
+toSqlFormatResult toSqlFormatMySql(const QString &sql, const toSqlFormatOptions &options);

@@ -325,6 +325,23 @@ void toSqlText::indentCurrentSql() // slot
         options.identifierCase = toSqlFormatOptions::Case(configuration.option(Editor::FormatIdentifierCaseInt).toInt());
         options.lineWidth = configuration.option(Editor::IndentLineWidthInt).toInt();
         options.indentWidth = configuration.option(Editor::IndentWidthInt).toInt();
+        // The text is read in the language of the connection the editor is in
+        try
+        {
+            const toConnection &connection = toConnection::currentConnection(this);
+            if (connection.providerIs("QMYSQL"))
+            {
+                options.dialect = toSqlFormatOptions::MySql;
+                // "8.4.3": 80403, which decides what the grammar takes
+                const QRegularExpressionMatch number = QRegularExpression("^(\\d+)\\.(\\d+)\\.(\\d+)").match(connection.version());
+                if (number.hasMatch())
+                    options.serverVersion = number.captured(1).toInt() * 10000 + number.captured(2).toInt() * 100 + number.captured(3).toInt();
+            }
+        }
+        catch (const QString &)
+        {
+            // an editor outside a connection's window: Oracle's language
+        }
         const toSqlFormatResult result = toSqlFormat(stat.sql, options);
         if (!result.ok)
             throw result.error;

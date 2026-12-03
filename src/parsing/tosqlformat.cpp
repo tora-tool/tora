@@ -983,6 +983,9 @@ struct Lexed
 
 toSqlFormatResult toSqlFormat(const QString &sql, const toSqlFormatOptions &options)
 {
+    if (options.dialect == toSqlFormatOptions::MySql)
+        return toSqlFormatMySql(sql, options);
+
     toSqlFormatResult result;
     result.text = sql;
 

@@ -1,0 +1,59 @@
+==== Toad ====
+-- mysql
+INSERT INTO t (a, b, c)
+     VALUES (1, 'x', NOW()), (2, 'y', DEFAULT)
+ON DUPLICATE KEY UPDATE b = VALUES(b), c = NOW();
+INSERT INTO t2 SELECT a, b FROM t WHERE a > 1;
+REPLACE INTO t SET a = 1, b = 2;
+UPDATE orders o JOIN customers c ON c.id = o.cid
+   SET o.status = 'closed', o.closed_at = NOW()
+ WHERE c.blocked = 1
+ORDER BY o.id
+ LIMIT 5;
+DELETE FROM t WHERE a = 1 ORDER BY id LIMIT 10;
+DELETE t1, t2 FROM t1 INNER JOIN t2 ON t1.id = t2.id WHERE t1.x = 0;
+WITH RECURSIVE cte (n) AS (SELECT 1
+                           UNION ALL
+                           SELECT n + 1 FROM cte WHERE n < 5)
+SELECT * FROM cte;
+CREATE TABLE IF NOT EXISTS shop.orders (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    customer_id INT NOT NULL,
+    total DECIMAL(10, 2) DEFAULT 0.00,
+    note VARCHAR(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+    PRIMARY KEY (id),
+    KEY idx_c (customer_id),
+    CONSTRAINT fk_c FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+CREATE OR REPLACE VIEW v AS SELECT a, b FROM t WHERE a > 1;
+==== Modern ====
+-- mysql
+INSERT INTO t (a, b, c)
+VALUES (1, 'x', NOW()), (2, 'y', DEFAULT)
+ON DUPLICATE KEY UPDATE b = VALUES(b), c = NOW();
+INSERT INTO t2 SELECT a, b FROM t WHERE a > 1;
+REPLACE INTO t SET a = 1, b = 2;
+UPDATE orders o JOIN customers c ON c.id = o.cid
+SET o.status = 'closed', o.closed_at = NOW()
+WHERE c.blocked = 1
+ORDER BY o.id
+LIMIT 5;
+DELETE FROM t WHERE a = 1 ORDER BY id LIMIT 10;
+DELETE t1, t2 FROM t1 INNER JOIN t2 ON t1.id = t2.id WHERE t1.x = 0;
+WITH RECURSIVE
+    cte (n) AS (
+        SELECT 1
+        UNION ALL
+        SELECT n + 1 FROM cte WHERE n < 5
+    )
+SELECT * FROM cte;
+CREATE TABLE IF NOT EXISTS shop.orders (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    customer_id INT NOT NULL,
+    total DECIMAL(10, 2) DEFAULT 0.00,
+    note VARCHAR(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+    PRIMARY KEY (id),
+    KEY idx_c (customer_id),
+    CONSTRAINT fk_c FOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+CREATE OR REPLACE VIEW v AS SELECT a, b FROM t WHERE a > 1;

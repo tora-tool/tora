@@ -1,0 +1,96 @@
+==== Toad ====
+-- mysql
+CREATE PROCEDURE shop.close_orders (IN p_days INT, OUT p_count INT)
+BEGIN
+    DECLARE done INT DEFAULT FALSE;
+    DECLARE v_id BIGINT;
+    DECLARE cur CURSOR FOR SELECT id FROM orders WHERE created_at < NOW() - INTERVAL p_days DAY;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = TRUE;
+    SET p_count = 0;
+    OPEN cur;
+    read_loop: LOOP
+        FETCH cur INTO v_id;
+        IF done THEN
+            LEAVE read_loop;
+        END IF;
+        -- close it
+        UPDATE orders SET status = 'closed' WHERE id = v_id;
+        SET p_count = p_count + 1;
+    END LOOP;
+    CLOSE cur;
+    IF p_count > 100 THEN
+        SELECT 'many';
+    ELSEIF p_count > 0 THEN
+        SELECT 'some';
+    ELSE
+        SELECT 'none';
+    END IF;
+    CASE p_count
+        WHEN 0 THEN
+            SET @x = 'zero';
+        ELSE
+            SET @x = 'more';
+    END CASE;
+    WHILE p_count > 0 DO
+        SET p_count = p_count - 1;
+    END WHILE;
+END;
+CREATE FUNCTION f (a INT) RETURNS INT DETERMINISTIC
+RETURN a * 2;
+CREATE TRIGGER trg BEFORE INSERT ON orders FOR EACH ROW
+BEGIN
+    SET new.created_at = NOW();
+END;
+CREATE EVENT ev ON SCHEDULE EVERY 1 DAY DO
+DELETE FROM log WHERE at < NOW() - INTERVAL 30 DAY;
+/* block
+   comment */
+SELECT 1; # pound comment
+==== Modern ====
+-- mysql
+CREATE PROCEDURE shop.close_orders(IN p_days INT, OUT p_count INT)
+BEGIN
+    DECLARE done INT DEFAULT FALSE;
+    DECLARE v_id BIGINT;
+    DECLARE cur CURSOR FOR SELECT id FROM orders WHERE created_at < NOW() - INTERVAL p_days DAY;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = TRUE;
+    SET p_count = 0;
+    OPEN cur;
+    read_loop: LOOP
+        FETCH cur INTO v_id;
+        IF done THEN
+            LEAVE read_loop;
+        END IF;
+        -- close it
+        UPDATE orders SET status = 'closed' WHERE id = v_id;
+        SET p_count = p_count + 1;
+    END LOOP;
+    CLOSE cur;
+    IF p_count > 100 THEN
+        SELECT 'many';
+    ELSEIF p_count > 0 THEN
+        SELECT 'some';
+    ELSE
+        SELECT 'none';
+    END IF;
+    CASE p_count
+        WHEN 0 THEN
+            SET @x = 'zero';
+        ELSE
+            SET @x = 'more';
+    END CASE;
+    WHILE p_count > 0 DO
+        SET p_count = p_count - 1;
+    END WHILE;
+END;
+CREATE FUNCTION f(a INT) RETURNS INT DETERMINISTIC
+RETURN a * 2;
+CREATE TRIGGER trg BEFORE INSERT ON orders FOR EACH ROW
+BEGIN
+    SET new.created_at = NOW();
+END;
+CREATE EVENT ev ON SCHEDULE EVERY 1 DAY DO
+DELETE FROM log WHERE at < NOW() - INTERVAL 30 DAY;
+/* block
+   comment */
+SELECT 1; # pound comment

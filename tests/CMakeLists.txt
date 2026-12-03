@@ -69,6 +69,13 @@ target_include_directories(parserdump PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(parserdump PRIVATE Qt6::Core plsqlgrammar)
 set_target_properties(parserdump PROPERTIES AUTOUIC OFF AUTORCC OFF)
 
+# The tree the MySQL grammar makes of a text, for looking at
+#   build/bin/mysqlparserdump [--version=80013] < case.sql
+add_executable(mysqlparserdump mysqlparserdump.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tomysqlparse.cpp)
+target_include_directories(mysqlparserdump PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(mysqlparserdump PRIVATE Qt6::Core mysqlgrammar)
+set_target_properties(mysqlparserdump PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+
 file(GLOB _cases CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/parser/*.sql)
 if(NOT _cases)
   message(FATAL_ERROR "No test cases found in ${CMAKE_CURRENT_SOURCE_DIR}/parser")
@@ -172,9 +179,10 @@ endforeach()
 # Formatter: every <name>.sql under format is laid out and the result compared
 # with <name>.out next to it. The tool also lays the result out again and
 # says so if that changes it.
-add_executable(formatdump formatdump.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tosqlformat.cpp)
+add_executable(formatdump formatdump.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tosqlformat.cpp
+  ${PROJECT_SOURCE_DIR}/src/parsing/tosqlformatmysql.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tomysqlparse.cpp)
 target_include_directories(formatdump PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(formatdump PRIVATE Qt6::Core plsqlgrammar)
+target_link_libraries(formatdump PRIVATE Qt6::Core plsqlgrammar mysqlgrammar)
 set_target_properties(formatdump PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 
 file(GLOB _cases CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/format/*.sql)

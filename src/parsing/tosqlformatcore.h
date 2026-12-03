@@ -537,8 +537,10 @@ class BuilderBase
                     }
                     continue;
                 }
-                // a comment up to the end of the line holds that line end
-                const bool toLineEnd = !blockComment(token);
+                // a comment up to the end of the line may hold that line end
+                // (Oracle's grammar) or leave it to the white space after it
+                // (MySQL's)
+                const bool toLineEnd = !blockComment(token) && (string.endsWith('\n') || string.endsWith('\r'));
                 while (!string.isEmpty() && string.back().isSpace())
                     string.chop(1);
                 if (!newLine && previous >= 0)

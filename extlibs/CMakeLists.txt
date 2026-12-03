@@ -3,6 +3,7 @@
 
 add_subdirectory(libermodel)
 add_subdirectory(plsql-grammar)
+add_subdirectory(mysql-grammar)
 
 if(TORA_ENABLE_ORACLE)
   add_subdirectory(trotl)

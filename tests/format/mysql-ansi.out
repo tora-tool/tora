@@ -1,0 +1,6 @@
+==== Toad ====
+-- mysql ansi_quotes
+SELECT "a", `b` FROM "t" WHERE "b" = 'x' AND c || d = 'e'
+==== Modern ====
+-- mysql ansi_quotes
+SELECT "a", `b` FROM "t" WHERE "b" = 'x' AND c || d = 'e'

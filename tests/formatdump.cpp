@@ -9,7 +9,8 @@
 // Reads SQL from standard input and prints it laid out by toSqlFormat, in
 // the style of Toad and in the modern one. The first line of the text, a
 // comment, can set options: "width N", "indent N", "keywords lower",
-// "keywords unchanged", "names lower", "names upper". If the text is
+// "keywords unchanged", "names lower", "names upper", "mysql" (the text is MySQL),
+// "ansi_quotes". If the text is
 // refused, the reason is printed after "REFUSED: ". If laying the result out
 // again changes it, that is printed after "NOT STABLE".
 #include "binaryio.h"
@@ -66,6 +67,10 @@ int main(int argc, char **argv)
         options.identifierCase = toSqlFormatOptions::Lower;
     if (first.contains("names upper"))
         options.identifierCase = toSqlFormatOptions::Upper;
+    if (QRegularExpression("\\bmysql\\b").match(first).hasMatch())
+        options.dialect = toSqlFormatOptions::MySql;
+    if (first.contains("ansi_quotes"))
+        options.ansiQuotes = true;
 
     bool toad = true, modern = true;
     for (int i = 1; i < argc; ++i)
