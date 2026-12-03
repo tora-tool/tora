@@ -11,15 +11,21 @@
 # user's settings are not touched: it connects, opens every tool, runs and
 # explains a query, opens a table's data, and prints a line for each step.
 #
-#   utils/smoke-test.sh [path to tora]
+#   utils/smoke-test.sh [mysql] [path to tora]
 #
 # The login is taken from the environment and never printed:
-# TORA_TEST_USER, TORA_TEST_PASS, TORA_TEST_DSN (host:port/service). Without
-# them the test is skipped: it says so and exits with 77, the code for a
-# skipped test.
+# TORA_TEST_USER, TORA_TEST_PASS, TORA_TEST_DSN (host:port/service); with
+# "mysql", a MySQL server: TORA_TEST_MYSQL_USER, TORA_TEST_MYSQL_PASS,
+# TORA_TEST_MYSQL_DSN (host:port/database). Without them the test is
+# skipped: it says so and exits with 77, the code for a skipped test.
 set -eu
+mode=
+if [ "${1:-}" = mysql ]; then
+    mode=mysql
+    shift
+fi
 tora=${1:-build/bin/tora}
 profile=$(mktemp -d)
 trap 'rm -rf "$profile"' EXIT
 XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" QT_QPA_PLATFORM=offscreen \
-    timeout 300 "$tora" --smoke-test 2> "$profile/errors.txt"
+    timeout 300 "$tora" --smoke-test $mode 2> "$profile/errors.txt"

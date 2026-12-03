@@ -26,6 +26,7 @@
 #include "core/toconnectionoptions.h"
 #include "core/toconnectionregistry.h"
 #include "core/tooracleconst.h"
+#include "connection/toqsqlprovider.h"
 #include "core/totool.h"
 #include "editor/toworksheettext.h"
 #include "main/tomessage.h"
@@ -219,19 +220,28 @@ bool toSmokeTest::waitForRows(toToolWidget *tool, int seconds, QStringList *firs
 
 void toSmokeTest::run()
 {
-    const QString user = fromEnvironment("TORA_TEST_USER");
-    const QString password = fromEnvironment("TORA_TEST_PASS");
-    QString dsn = fromEnvironment("TORA_TEST_DSN");
+    // "tora --smoke-test mysql" tests against MySQL, with TORA_TEST_MYSQL_*
+    m_mysql = QCoreApplication::arguments().contains("mysql");
+    const QString prefix = m_mysql ? "TORA_TEST_MYSQL_" : "TORA_TEST_";
+    const QString user = fromEnvironment(qPrintable(prefix + "USER"));
+    const QString password = fromEnvironment(qPrintable(prefix + "PASS"));
+    QString dsn = fromEnvironment(qPrintable(prefix + "DSN"));
     if (user.isEmpty() || password.isEmpty() || dsn.isEmpty())
     {
         // no database to test against: skipped, not failed
-        printf("SKIP  no login: set TORA_TEST_USER, TORA_TEST_PASS and TORA_TEST_DSN (host:port/service)\n");
+        printf("SKIP  no login: set %sUSER, %sPASS and %sDSN (host:port/%s)\n", qPrintable(prefix), qPrintable(prefix),
+               qPrintable(prefix), m_mysql ? "database" : "service");
         leave(77);
     }
-    if (!dsn.startsWith("//"))
+    if (!m_mysql && !dsn.startsWith("//"))
         dsn.prepend("//");
     printf("smoke test as %s on %s\n", qPrintable(user), qPrintable(dsn));
     fflush(stdout);
+
+    // a window of an ordinary size, so that what fits in a toolbar does not
+    // depend on the size the platform gives a window off screen
+    if (m_window)
+        m_window->resize(1400, 900);
 
     QTimer *watcher = new QTimer(this);
     connect(watcher, &QTimer::timeout, this, &toSmokeTest::watch);
@@ -255,7 +265,12 @@ void toSmokeTest::run()
     // ---- connect, as the New Connection dialog does for the Instant Client
     try
     {
-        const toConnectionOptions options(QString::fromLatin1(ORACLE_PROVIDER), QString(), dsn, user, password, QString(), QString(), 0, QSet<QString>());
+        // MySQL: host:port/database, as the New Connection dialog takes them apart
+        const QString host = dsn.section('/', 0, 0).section(':', 0, 0), database = dsn.section('/', 1);
+        const int port = dsn.section('/', 0, 0).section(':', 1).toInt();
+        const toConnectionOptions options = m_mysql
+            ? toConnectionOptions(QString::fromLatin1(QT_MYSQL_DRIVER), host, database, user, password, QString(), QString(), port ? port : 3306, QSet<QString>())
+            : toConnectionOptions(QString::fromLatin1(ORACLE_PROVIDER), QString(), dsn, user, password, QString(), QString(), 0, QSet<QString>());
         m_connection = new toConnection(options);
         toConnectionRegistrySing::Instance().addConnection(m_connection);
         step("connect", true, m_connection->version());
@@ -321,7 +336,7 @@ void toSmokeTest::run()
         m_doing = "SQL Editor";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
         wait(500);
-        sheet->editor()->setText("select sysdate, user from dual");
+        sheet->editor()->setText(m_mysql ? "select now(), current_user()" : "select sysdate, user from dual");
         sheet->editor()->setCursorPosition(0, 5);
         sheet->editor()->setFocus();
         wait(1000);
@@ -332,7 +347,9 @@ void toSmokeTest::run()
         step("SQL Editor: execute a query", rows, !triggered ? QString("the action \"Execute current statement\" was not found or is disabled")
              : rows ? row.join(" | ") : QString("no row came (%1)").arg(seen.problem.isEmpty() ? QString("the grid has %1 rows").arg(seen.rows.size()) : seen.problem));
         alive = look("execute a query");
-        if (alive)
+        if (alive && m_mysql)
+            step("SQL Editor: explain plan", true, "not yet for MySQL");
+        if (alive && !m_mysql)
         {
             const bool explained = trigger(sheet, "Explain plan of current statement") || trigger(sheet, "Explain plan");
             wait(3000);
@@ -441,6 +458,11 @@ void toSmokeTest::run()
                     wait(4000);
                     alive = look("the Indexes tab");
                     int listed = -1, parameters = -1;
+                    // MySQL: one list of the index columns, no parameters
+                    if (m_mysql)
+                        for (toResultTableView *view : browser->findChildren<toResultTableView*>("indexView"))
+                            if (view->isVisible() && view->model())
+                                listed = parameters = view->model()->rowCount() > 0 ? 100 : 0;
                     for (toResultTableIndexes *indexes : browser->findChildren<toResultTableIndexes*>())
                         if (indexes->isVisible())
                             for (toResultTableView *view : indexes->findChildren<toResultTableView*>())
@@ -477,8 +499,8 @@ void toSmokeTest::run()
         step("Schema Browser: the list of tables", false, "no Schema Browser window was opened");
 
     // ---- the Code tab: a package's spec read after its body. The two tabs
-    // once went by one name, and the spec stayed empty.
-    if (alive && browser)
+    // once went by one name, and the spec stayed empty. MySQL has no packages.
+    if (alive && browser && !m_mysql)
     {
         m_doing = "Schema Browser, Code";
         const QString package = otherSession("select min(object_name) from user_objects where object_type = 'PACKAGE BODY'");
@@ -509,7 +531,7 @@ void toSmokeTest::run()
     }
 
     // ---- the Code tab's toolbar: a package chosen in the list, loaded into the PL/SQL Editor
-    if (alive && browser)
+    if (alive && browser && !m_mysql)
     {
         m_doing = "Schema Browser, Load in PL/SQL Editor";
         const QString package = otherSession("select min(object_name) from user_objects where object_type = 'PACKAGE BODY'");
@@ -708,8 +730,9 @@ void toSmokeTest::run()
              .arg(ended.transactionEnded).arg(!closed));
     }
 
-    // Values as Oracle holds them: numbers with their digits, timestamps
-    // with fractions and zone, and the types of Oracle 23
+    // Values as the database holds them. Oracle: numbers with their digits,
+    // timestamps with fractions and zone, and the types of Oracle 23.
+    // MySQL: DECIMAL digits, DATETIME(6), JSON, text in any script, bytes.
     if (alive && m_connection)
     {
         const auto value = [&](const QString &expression)
@@ -719,7 +742,8 @@ void toSmokeTest::run()
                 toConnectionSubLoan session(*m_connection);
                 toQuery query(session, "select " + expression + " from dual", toQueryParams());
                 const toQValue got = query.readValue();
-                return got.isComplexType() ? got.userData() : (QString) got;
+                // what the grid shows: bytes in hex
+                return got.isComplexType() ? got.userData() : m_mysql ? got.displayData() : (QString) got;
             }
             catch (const QString &problem)
             {
@@ -727,6 +751,21 @@ void toSmokeTest::run()
             }
         };
         struct Expected { const char *expression; const char *pattern; };
+        static const Expected mysqlChecks[] =
+        {
+            { "1/3", "^0\\.3333$" },
+            { "123456789012.123456789", "^123456789012\\.123456789$" },
+            { "-0.5", "^-0\\.5$" },
+            { "12345678901234567890123", "^12345678901234567890123$" },
+            // Qt's MySQL driver reads a DATETIME to the millisecond
+            { "cast('2026-11-30 10:16:15.123456' as datetime(6))", "^2026-11-30 10:16:15\\.123$" },
+            { "cast('2026-11-30 10:16:15' as datetime)", "^2026-11-30 10:16:15$" },
+            { "date '2026-11-30'", "^2026-11-30$" },
+            { "true", "^1$" },
+            { "json_object('a', 1)", "^\\{\\s*\"a\"\\s*:\\s*1\\s*\\}$" },
+            { "_utf8mb4'\u00dcn\u00efc\u00f6d\u00e9 \u540d\u524d'", "^\u00dcn\u00efc\u00f6d\u00e9 \u540d\u524d$" },
+            { "x'00ff'", "^00ff$" },
+        };
         static const Expected checks[] =
         {
             { "1/3", "^0\\.3333333333333333333333333333333333333333$" },
@@ -743,9 +782,11 @@ void toSmokeTest::run()
             { "to_vector('[1,2,3]')", "^\\[\\s*1(\\.0+)?(E\\+0+)?\\s*,\\s*2" },
         };
         QStringList wrong, read;
-        for (const Expected &check : checks)
+        const QList<Expected> all = m_mysql ? QList<Expected>(std::begin(mysqlChecks), std::end(mysqlChecks))
+                                            : QList<Expected>(std::begin(checks), std::end(checks));
+        for (const Expected &check : all)
         {
-            const QString got = value(QString::fromLatin1(check.expression));
+            const QString got = value(QString::fromUtf8(check.expression));
             read << got.left(50);
             // A client older than 21 does not know the JSON type: the
             // database sends such a value to it as a BLOB. What the client
@@ -755,16 +796,17 @@ void toSmokeTest::run()
                 read.last() = "JSON as a BLOB: an Oracle client older than 21";
                 continue;
             }
-            if (!QRegularExpression(QString::fromLatin1(check.pattern), QRegularExpression::CaseInsensitiveOption).match(got).hasMatch())
-                wrong << QString("%1 gave \"%2\"").arg(QString::fromLatin1(check.expression).left(40), got.left(60));
+            if (!QRegularExpression(QString::fromUtf8(check.pattern), QRegularExpression::CaseInsensitiveOption).match(got).hasMatch())
+                wrong << QString("%1 gave \"%2\"").arg(QString::fromUtf8(check.expression).left(40), got.left(60));
         }
-        step("Values as Oracle has them: NUMBER digits, timestamps, BINARY_*, BOOLEAN, JSON, VECTOR", wrong.isEmpty(),
+        step(m_mysql ? "Values as MySQL has them: DECIMAL digits, DATETIME(6), JSON, Unicode, bytes"
+                     : "Values as Oracle has them: NUMBER digits, timestamps, BINARY_*, BOOLEAN, JSON, VECTOR", wrong.isEmpty(),
              wrong.isEmpty() ? read.join(" | ") : wrong.join("; "));
     }
 
     // A LONG longer than one piece of the fetch (8 KB): the text of a view.
-    // Rows with one were lost without an error when they came first.
-    if (alive && m_connection)
+    // Rows with one were lost without an error when they came first. Oracle's.
+    if (alive && m_connection && !m_mysql)
     {
         const auto rows = [&](const QString &sql, QStringList &names, QList<int> &lengths)
         {
@@ -882,7 +924,7 @@ void toSmokeTest::run()
     {
         m_doing = "SQL Editor: Read All";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        sheet->editor()->setText("select object_name from all_objects");
+        sheet->editor()->setText(m_mysql ? "select * from information_schema.columns" : "select object_name from all_objects");
         sheet->editor()->setCursorPosition(0, 5);
         sheet->editor()->setFocus();
         wait(300);
@@ -972,9 +1014,9 @@ void toSmokeTest::run()
         sheet->editor()->setModified(false);
     }
 
-    // The Storage Manager lists the tablespaces (it was empty: their query's
+    // The Storage Manager lists the tablespaces (Oracle; it was empty: their query's
     // rows were connected from the other query, null at the time)
-    if (alive)
+    if (alive && !m_mysql)
     {
         toToolWidget *storage = nullptr;
         for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
@@ -1016,11 +1058,19 @@ void toSmokeTest::run()
     {
         m_doing = "schema drop-down of one tool, then a new SQL Editor";
         toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        // Oracle: the user's own schema, and SYSTEM; MySQL: the database
+        // connected to, and information_schema
+        const QString ownSchema = m_mysql ? m_connection->database() : m_connection->user().toUpper();
+        const QString otherSchema = m_mysql ? QString("information_schema") : QString("SYSTEM");
         QString other;
+        QStringList seenLists;  // for the report, if the schema is not found
         for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 1))
-            if (control.kind == "drop-down" && control.options.contains(m_connection->user().toUpper()))
+            if (control.kind == "drop-down")
+                seenLists << control.id + ": " + control.options.mid(0, 8).join(", ");
+        for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 1))
+            if (control.kind == "drop-down" && control.options.contains(ownSchema, Qt::CaseInsensitive))
                 for (const QString &option : control.options)
-                    if (other.isEmpty() && option != m_connection->user().toUpper() && option == "SYSTEM")
+                    if (other.isEmpty() && option.compare(ownSchema, Qt::CaseInsensitive) != 0 && option.compare(otherSchema, Qt::CaseInsensitive) == 0)
                     {
                         other = option;
                         toAssistantGui::setControl(browser, control.id, option);
@@ -1048,7 +1098,8 @@ void toSmokeTest::run()
                 wait(250);
             box << "editor " + mainBox->currentText();
         }
-        const bool follows = mainBox && fresh && box.value(0) == "browser " + other && box.value(1) == "editor " + m_connection->user().toUpper();
+        const bool follows = mainBox && fresh && box.value(0) == "browser " + other
+                             && box.value(1).compare("editor " + ownSchema, Qt::CaseInsensitive) == 0;
         step("The main toolbar's schema box shows the schema of the tab in front", follows,
              !mainBox ? QString("no schema box in the main toolbar") : box.join("; "));
 
@@ -1056,17 +1107,20 @@ void toSmokeTest::run()
         // in the browser must not have moved; and the new editor's own
         const QString start = m_connection->defaultSchema().toUpper();
         const QString in = fresh ? fresh->schema().toUpper() : QString();
-        const QString own = m_connection->user().toUpper();
+        const QString own = ownSchema.toUpper();
         step("A schema chosen in the Schema Browser stays there: a new SQL Editor starts in the user's own",
              !other.isEmpty() && fresh && (start.isEmpty() || start == own) && (in.isEmpty() || in == own),
-             other.isEmpty() ? QString("SYSTEM was not in the browser's schema list")
+             other.isEmpty() ? otherSchema + " was not in the browser's schema list (" + seenLists.join("; ") + ")"
              : QString("connection's schema %1, the new SQL Editor's %2").arg(start, in.isEmpty() ? QString("(its list not read yet)") : in));
         if (fresh)
             toWorkSpaceSingle::Instance().closeToolWidget(fresh);
         // the browser back on the user's own, for the steps after
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        wait(300);
         for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 1))
-            if (control.kind == "drop-down" && control.options.contains(m_connection->user().toUpper()))
-                toAssistantGui::setControl(browser, control.id, m_connection->user().toUpper());
+            for (const QString &option : control.options)
+                if (control.kind == "drop-down" && option.compare(ownSchema, Qt::CaseInsensitive) == 0)
+                    toAssistantGui::setControl(browser, control.id, option);
         wait(1500);
     }
 
@@ -1102,30 +1156,48 @@ void toSmokeTest::run()
              why.isEmpty() && chosen == list.options.value(0) && tab == "DDL",
              why.isEmpty() ? QString("list %1, row %2, tab %3").arg(list.id, chosen, tab) : why);
 
-        // As the testing assistant went when TOra fell over: Packages, a
-        // package, its Declaration, then another package. The list gives the
-        // packages (the branch the tree shows), not the kinds of code.
-        why = toAssistantGui::setControl(browser, "browserObjectType", "Packages");
-        wait(1500);
-        const toAssistantContext::Control code = find([](const toAssistantContext::Control &c) { return c.kind == "list" && c.options.size() >= 2; });
-        const bool packages = !code.options.isEmpty() && !code.options.contains("Procedure");
-        if (why.isEmpty())
-            why = code.id.isEmpty() ? QString("no list of packages shows") : toAssistantGui::setControl(browser, code.id, code.options.value(0));
-        wait(1500);
-        const toAssistantContext::Control parts = find([](const toAssistantContext::Control &c) { return c.kind == "tabs" && c.options.contains("Declaration"); });
-        if (why.isEmpty())
-            why = parts.id.isEmpty() ? QString("no Declaration tab shows") : toAssistantGui::setControl(browser, parts.id, "Declaration");
-        wait(500);
-        if (why.isEmpty())
-            why = toAssistantGui::setControl(browser, code.id, code.options.value(1));
-        wait(1500);
-        const QString second = find([&](const toAssistantContext::Control &c) { return c.id == code.id; }).current;
-        if (code.id.isEmpty() || code.options.size() < 2)
-            step("Assistant: a package, its Declaration, then another package", true, "not tested: the user owns fewer than two packages");
-        else
-        step("Assistant: a package, its Declaration, then another package",
-             why.isEmpty() && packages && second == code.options.value(1),
-             why.isEmpty() ? QString("rows %1; chosen %2").arg(code.options.mid(0, 3).join(", "), second) : why);
+        // MySQL writes the DDL itself (SHOW CREATE TABLE): the tab shows the
+        // statement, not the table's name
+        if (m_mysql)
+        {
+            wait(1500);
+            QString ddl;
+            if (QWidget *view = browser->findChild<QWidget *>("createView"))
+                if (toSqlText *text = view->findChild<toSqlText *>())
+                    ddl = text->text().trimmed();
+            step("Schema Browser: the DDL tab shows the table's CREATE TABLE",
+                 ddl.startsWith("CREATE TABLE", Qt::CaseInsensitive) && ddl.contains(chosen),
+                 ddl.isEmpty() ? QString("empty") : ddl.section('\n', 0, 0));
+        }
+
+        // MySQL has no packages
+        if (!m_mysql)
+        {
+            // As the testing assistant went when TOra fell over: Packages, a
+            // package, its Declaration, then another package. The list gives the
+            // packages (the branch the tree shows), not the kinds of code.
+            why = toAssistantGui::setControl(browser, "browserObjectType", "Packages");
+            wait(1500);
+            const toAssistantContext::Control code = find([](const toAssistantContext::Control &c) { return c.kind == "list" && c.options.size() >= 2; });
+            const bool packages = !code.options.isEmpty() && !code.options.contains("Procedure");
+            if (why.isEmpty())
+                why = code.id.isEmpty() ? QString("no list of packages shows") : toAssistantGui::setControl(browser, code.id, code.options.value(0));
+            wait(1500);
+            const toAssistantContext::Control parts = find([](const toAssistantContext::Control &c) { return c.kind == "tabs" && c.options.contains("Declaration"); });
+            if (why.isEmpty())
+                why = parts.id.isEmpty() ? QString("no Declaration tab shows") : toAssistantGui::setControl(browser, parts.id, "Declaration");
+            wait(500);
+            if (why.isEmpty())
+                why = toAssistantGui::setControl(browser, code.id, code.options.value(1));
+            wait(1500);
+            const QString second = find([&](const toAssistantContext::Control &c) { return c.id == code.id; }).current;
+            if (code.id.isEmpty() || code.options.size() < 2)
+                step("Assistant: a package, its Declaration, then another package", true, "not tested: the user owns fewer than two packages");
+            else
+            step("Assistant: a package, its Declaration, then another package",
+                 why.isEmpty() && packages && second == code.options.value(1),
+                 why.isEmpty() ? QString("rows %1; chosen %2").arg(code.options.mid(0, 3).join(", "), second) : why);
+        }
     }
 
     // Closed as a user closes it: its grids go in the middle of the widgets
@@ -1147,7 +1219,7 @@ void toSmokeTest::run()
         bool answered = false, told = false;
         QString said;
         const toAssistantStatement *any = toAssistantTools::statement("ddl_no_schema");
-        session->run(*any, "select user from dual", {}, 1, [&](const toAssistantContext::Rows &rows)
+        session->run(*any, m_mysql ? "select current_user()" : "select user from dual", {}, 1, [&](const toAssistantContext::Rows &rows)
         {
             answered = true;
             said = rows.ok ? rows.rows.value(0).value(0) : rows.error;
@@ -1155,8 +1227,8 @@ void toSmokeTest::run()
         for (int waited = 0; !answered && waited < 15000; waited += 100)
             wait(100);
         // and one that waits when the connection goes: it is told so
-        session->run(*any, "select user from dual", {}, 1, [&](const toAssistantContext::Rows &) { told = true; });
-        session->run(*any, "select user from dual", {}, 1, [&](const toAssistantContext::Rows &) { told = true; });
+        session->run(*any, m_mysql ? "select current_user()" : "select user from dual", {}, 1, [&](const toAssistantContext::Rows &) { told = true; });
+        session->run(*any, m_mysql ? "select current_user()" : "select user from dual", {}, 1, [&](const toAssistantContext::Rows &) { told = true; });
         // what the test typed into its editors is not to be kept
         for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
             for (QsciScintilla *editor : tool->findChildren<QsciScintilla*>())
