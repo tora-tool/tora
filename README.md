@@ -119,5 +119,4 @@ More detail:
 - [TESTING.md](TESTING.md): how to run a test build.
 - The manual, under Help in TOra.
 
-TOra 4.x is developed with extensive AI assistance (Claude), directed and
-tested by its maintainer.
+Developed with AI assistance (Claude Code).
