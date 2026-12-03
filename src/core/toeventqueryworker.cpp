@@ -192,7 +192,12 @@ void toEventQueryWorker::slotStop()
 {
     TLOG(7, toDecorator, __HERE__) << "toEventQueryWorker syncStop" << std::endl;
     Stopped = true;
-    CancelCondition->WaitCondition.wakeAll();
+    {
+        // under the mutex: stop() holds it until it waits, so the wake
+        // cannot fall between its break and its wait
+        QMutexLocker lock(&CancelCondition->Mutex);
+        CancelCondition->WaitCondition.wakeAll();
+    }
     close();
 }
 

@@ -261,11 +261,24 @@ void toEventQuery::stop(void)
         {
             TLOG(7, toDecorator, __HERE__) << "toEventQuery stop bg did not respond" << std::endl;
             if (Connection->ParentConnection.getTraits().hasAsyncBreak())
+            {
+                // the break, then wait until the statement has come back
+                // with its ORA-01013 (the worker then takes its queued
+                // slotStop and wakes us): the session is idle before the
+                // next statement uses it. Over a network the next one ran
+                // while the break was on its way and failed with ORA-01013
+                CancelCondition->Mutex.lock();
+                bool broken = false;
                 try
                 {
                     (*Connection)->cancel();
+                    broken = true;
                 }
-            TOCATCH;
+                TOCATCH;
+                if (broken)
+                    CancelCondition->WaitCondition.wait(&CancelCondition->Mutex, 10000);
+                CancelCondition->Mutex.unlock();
+            }
         }
         //Thread->wait();
     }
