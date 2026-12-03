@@ -219,3 +219,18 @@ QPixmap toIcons::pixmap(const QString &name, int extent)
 {
     return icon(name).pixmap(QSize(extent, extent));
 }
+
+QIcon toIcons::application()
+{
+    static QIcon logo;
+    if (logo.isNull())
+        for (const int extent : { 16, 24, 32, 48, 64, 128, 256 })
+        {
+            QImageReader reader(QString::fromLatin1(":/icons/tora.svg"), "svg");
+            reader.setScaledSize(QSize(extent, extent));
+            const QImage image = reader.read();
+            if (!image.isNull())
+                logo.addPixmap(QPixmap::fromImage(image));
+        }
+    return logo;
+}

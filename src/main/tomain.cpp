@@ -65,7 +65,6 @@
 #include "editor/toworksheettext.h"
 #include "widgets/tosearch.h"
 
-#include "icons/tora.xpm"
 
 #include <QComboBox>
 #include <QStatusBar>
@@ -119,7 +118,7 @@ toMain::toMain()
 
     // TOAPPNAME, "TOra3", names the settings and stays as it is; the title shows the product
     setWindowTitle("TOra " TORAVERSION);
-    setWindowIcon(QPixmap(const_cast<const char**>(tora_xpm)));
+    setWindowIcon(toIcons::application());
 
     restoreGeometry(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::MainWindowGeometry).toByteArray());
     const QByteArray savedState = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::MainWindowState).toByteArray();

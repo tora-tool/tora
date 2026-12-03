@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "main/tosmoketest.h"
+#include "core/toicons.h"
 #include "core/toconfiguration.h"
 #include "core/tooracletns.h"
 #include "core/totunnel.h"
@@ -408,7 +409,7 @@ int main(int argc, char **argv)
                                     qApp->translate("main", "See Help > About for the authors and the license.")),
                                QMessageBox::Ok);
             notice.setTextFormat(Qt::RichText);
-            notice.setIconPixmap(QPixmap(QString::fromLatin1(":/icons/tora.xpm")));
+            notice.setIconPixmap(toIcons::application().pixmap(64));
             notice.exec();
             toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::LastVersion, QString(TORAVERSION));
         }

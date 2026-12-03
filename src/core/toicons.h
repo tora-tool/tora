@@ -32,4 +32,7 @@ namespace toIcons
 
     /** The icon drawn as a square pixmap of the given extent, for the places that take no QIcon */
     TORA_EXPORT QPixmap pixmap(const QString &name, int extent = 16);
+
+    /** TOra's own icon, the logo (src/icons/tora.svg), for its windows */
+    TORA_EXPORT QIcon application();
 }

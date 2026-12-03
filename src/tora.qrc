@@ -67,8 +67,7 @@
 
         <file>icons/backgroundlabel.gif</file>
         <file>icons/largelogo.xpm</file>
-        <file>icons/tora.xpm</file>
-        <file>icons/toramini.xpm</file>
+        <file>icons/tora.svg</file>
         <file>icons/twirl.mng</file>
 
 

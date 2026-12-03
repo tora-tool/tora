@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- TOra: a magnifying glass over a hammer and a paint roller, after the
+       original logo -->
+  <defs>
+    <radialGradient id="lens" cx="0.4" cy="0.35" r="0.72">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.55" stop-color="#f0f6fc"/>
+      <stop offset="1" stop-color="#c6dbf1"/>
+    </radialGradient>
+    <linearGradient id="handle" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2b7ccb"/>
+      <stop offset="1" stop-color="#164b87"/>
+    </linearGradient>
+  </defs>
+  <line x1="94" y1="162" x2="34" y2="222" stroke="url(#handle)" stroke-width="28" stroke-linecap="round"/>
+  <circle cx="148" cy="100" r="82" fill="url(#lens)" stroke="#2170bf" stroke-width="16"/>
+  <g fill="#2170bf" transform="translate(3 7)">
+    <!-- paint roller -->
+    <rect x="88" y="56" width="17" height="32" rx="5"/>
+    <path d="M105 63 H127 V95 L110 122" fill="none" stroke="#2170bf" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+    <rect x="102" y="118" width="15" height="32" rx="6" transform="rotate(18 109 134)"/>
+    <!-- hammer -->
+    <g transform="translate(186 82) rotate(40)">
+      <rect x="-5.5" y="0" width="11" height="84" rx="5.5"/>
+      <path d="M-28 -10 H21 a4 4 0 0 1 4 4 V6 a4 4 0 0 1 -4 4 H-20 L-33 2 Z"/>
+    </g>
+  </g>
+</svg>

@@ -77,6 +77,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %{_libdir}/tora/libtrotl.so
 %{_datadir}/applications/tora.desktop
 %{_datadir}/icons/hicolor/32x32/apps/tora.png
+%{_datadir}/icons/hicolor/scalable/apps/tora.svg
 
 %changelog
 * Tue Dec 01 2026 Mark Williams - 4.0.0~alpha.3-1
