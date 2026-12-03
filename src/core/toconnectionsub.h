@@ -65,6 +65,15 @@ class TORA_EXPORT toConnectionSub
 
         virtual bool hasTransaction();
 
+        /** Whether a transaction is open, changes or not: a session given
+         * back to the pool with one is rolled back. Where a query holds
+         * locks or a snapshot until the transaction ends (MySQL with
+         * autocommit off) that is after any statement; else as hasTransaction(). */
+        virtual bool transactionOpen()
+        {
+            return hasTransaction();
+        }
+
         virtual queryImpl* createQuery(toQueryAbstr *query) = 0;
 
         /** get additional details about db object */

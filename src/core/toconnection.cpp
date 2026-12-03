@@ -433,7 +433,7 @@ void toConnection::putBackSub(toConnectionSub *conn)
 
     try
     {
-        if (conn->hasTransaction())
+        if (conn->transactionOpen())
             conn->rollback();
     }
     TOCATCH

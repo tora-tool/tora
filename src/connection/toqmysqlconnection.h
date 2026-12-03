@@ -118,9 +118,18 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
             return Changed;
         }
 
+        /** With autocommit off a SELECT opens a transaction too: it holds
+         *  metadata locks (DDL on its tables waits) and, in REPEATABLE READ,
+         *  a snapshot that later reads would see */
+        bool transactionOpen() override
+        {
+            return Open;
+        }
+
         /** Notes what a statement about to run does to the transaction */
         void noteStatement(const QString &sql);
 
     private:
         bool Changed = false;  // changes wait to be committed
+        bool Open = false;     // a statement has run since the transaction last ended
 };

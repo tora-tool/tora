@@ -147,6 +147,7 @@ void toQMySqlConnectionSub::commit()
     QSqlQuery query(*ptr);
     const bool done = query.exec(QString::fromLatin1("COMMIT"));
     Changed = false;
+    Open = false;
     if (!done)
     {
         ptr.unlock();
@@ -160,6 +161,7 @@ void toQMySqlConnectionSub::rollback()
     QSqlQuery query(*ptr);
     const bool done = query.exec(QString::fromLatin1("ROLLBACK"));
     Changed = false;
+    Open = false;
     if (!done)
     {
         ptr.unlock();
@@ -182,6 +184,7 @@ void toQMySqlConnectionSub::noteStatement(const QString &sql)
         "COMMIT", "ROLLBACK", "CREATE", "ALTER", "DROP", "TRUNCATE", "RENAME", "GRANT", "REVOKE", "UNLOCK", "ANALYZE",
         "OPTIMIZE", "REPAIR", "INSTALL", "UNINSTALL"
     };
+    Open = !ending.contains(word);
     if (changing.contains(word))
         Changed = true;
     else if (word == "WITH")
