@@ -81,8 +81,21 @@ class toAnalyzeTool : public toTool
 
 static toAnalyzeTool AnalyzeTool;
 
+// The type, schema and table first, as for Oracle: the statements are made from them
 static toSQL SQLListTablesMySQL("toAnalyze:ListTables",
-                                "show table status",
+                                "SELECT 'TABLE' \"Type\",\n"
+                                "       table_schema \"Schema\",\n"
+                                "       table_name \"Table\",\n"
+                                "       engine \"Engine\",\n"
+                                "       table_rows \"Rows (estimated)\",\n"
+                                "       data_length \"Data bytes\",\n"
+                                "       index_length \"Index bytes\",\n"
+                                "       data_free \"Free bytes\",\n"
+                                "       update_time \"Changed\",\n"
+                                "       check_time \"Checked\"\n"
+                                "  FROM information_schema.tables\n"
+                                " WHERE table_type = 'BASE TABLE'\n"
+                                "   AND table_schema NOT IN ('mysql', 'sys', 'information_schema', 'performance_schema')",
                                 "Get table statistics, first three columns and binds must be same",
                                 "0401",
                                 "QMYSQL");
@@ -520,17 +533,16 @@ QStringList toAnalyze::getSQL(void)
                 switch (Operation->currentIndex())
                 {
                     case 0:
-                        sql = QString::fromLatin1("ANALYZE TABLE %1.%2 ");
+                        sql = QString::fromLatin1("ANALYZE TABLE %1.%2");
                         break;
                     case 1:
-                        sql = QString::fromLatin1("OPTIMIZE TABLE %1.%2 ");
+                        sql = QString::fromLatin1("OPTIMIZE TABLE %1.%2");
                         break;
                 }
-                QString owner = Statistics->model()->data((*it).row(), 2).toString();
-                if (owner.isNull())
-                    owner = Schema->selected();
-                ret.append(sql.arg(owner).arg(
-                               Statistics->model()->data((*it).row(), 1).toString()));
+                // MySQL: schema and table, columns 2 and 3 as for Oracle, in backticks
+                const auto quoted = [](QString name) { return '`' + name.replace('`', "``") + '`'; };
+                ret.append(sql.arg(quoted(Statistics->model()->data((*it).row(), 2).toString()),
+                                   quoted(Statistics->model()->data((*it).row(), 3).toString())));
             }
         }
     }
@@ -664,10 +676,8 @@ void toAnalyze::slotRefresh(void)
                             "  WHERE schemaname = :own<char[100]>").arg(sql);
             }
             else
-                sql += " FROM :f1<noquote>";
+                sql += "\n   AND table_schema = :own<char[100]>";
         }
-        else if (connection().providerIs("QMYSQL"))
-            sql += " FROM :f1<alldatabases>";
         if (Analyzed)
         {
             switch (Analyzed->currentIndex())

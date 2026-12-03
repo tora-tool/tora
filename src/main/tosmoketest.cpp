@@ -1338,6 +1338,37 @@ void toSmokeTest::run()
         }
     }
 
+    // Statistics Manager on MySQL: each table with its schema, which the
+    // ANALYZE TABLE statements are made from (it read SHOW TABLE STATUS,
+    // whose third column is the engine)
+    if (alive && m_mysql)
+    {
+        toToolWidget *analyze = nullptr;
+        for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
+            if (QString(w->metaObject()->className()) == "toAnalyze")
+                analyze = w;
+        if (!analyze)
+            step("Statistics Manager: tables with their schema", false, "the tool did not open");
+        else
+        {
+            toWorkSpaceSingle::Instance().setCurrentTool(analyze);
+            QMetaObject::invokeMethod(analyze, "slotRefresh");
+            const bool listed = waitForRows(analyze, 20, nullptr);
+            const toAssistantContext::Grid grid = toAssistantGui::readGrid(analyze, 500);
+            const qsizetype schema = grid.columns.indexOf("Schema"), table = grid.columns.indexOf("Table");
+            QString found;
+            for (const QStringList &row : grid.rows)
+                if (schema >= 0 && table >= 0 && !row.value(schema).isEmpty() && !row.value(table).isEmpty())
+                {
+                    found = row.value(schema) + "." + row.value(table);
+                    break;
+                }
+            step("Statistics Manager: tables with their schema", listed && !found.isEmpty(),
+                 !listed ? QString("no tables listed") : found.isEmpty() ? QString("columns: ") + grid.columns.join(", ")
+                 : QString("%1 tables, the first %2").arg(grid.rows.size()).arg(found));
+        }
+    }
+
     // Server Tuning on MySQL: the overview, every status counter, the
     // variables, InnoDB's report (or why there is none) and the reports
     if (alive && m_mysql)
