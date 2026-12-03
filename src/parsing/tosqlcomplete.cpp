@@ -10,6 +10,7 @@
 #include "PlSqlLexer.h"
 
 #include "parsing/tosqlcomplete.h"
+#include "parsing/tomysqlnames.h"
 
 #include <QtCore/QHash>
 #include <QtCore/QMap>
@@ -45,7 +46,8 @@ struct Token
     QString text;
     int start = 0, end = 0; // in QChars; end is behind the last one
     bool word = false;      // a name or a keyword
-    bool quoted = false;    // a name in double quotes
+    bool quoted = false;    // a name in double quotes (MySQL: backticks)
+    bool mysql = false;     // of MySQL's SQL
     int depth = 0;          // of parentheses
     int group = 0;          // the parentheses it stands in; 0 outside all
 };
@@ -65,12 +67,99 @@ bool same(const QString &a, const char *b)
     return a.compare(QLatin1String(b), Qt::CaseInsensitive) == 0;
 }
 
-// The name as the database stores it: as written in quotes, in upper case otherwise
+// The name as the database stores it: as written in quotes, in upper case
+// otherwise; MySQL: as written, between backticks or not
 QString stored(const Token &token)
 {
+    if (token.quoted && token.mysql)
+        return token.text.mid(1, token.text.size() - 2).replace("``", "`");
     if (token.quoted)
         return token.text.mid(1, token.text.size() - 2).replace("\"\"", "\"");
-    return token.text.toUpper();
+    return token.mysql ? token.text : token.text.toUpper();
+}
+
+// MySQL's SQL as a text of the same length that the PL/SQL lexer reads with
+// the same names, strings and comments in the same places: a name between
+// backticks becomes one in double quotes, a string in double quotes or with
+// backslash escapes an Oracle string, a comment from # one from --. What is
+// in a string or comment is not looked at.
+QString forLexer(const QString &text)
+{
+    QString out = text;
+    const int n = int(text.size());
+    for (int i = 0; i < n;)
+    {
+        const QChar c = text[i];
+        if (c == '`')
+        {
+            out[i++] = '"';
+            while (i < n)
+            {
+                if (text[i] == '`' && i + 1 < n && text[i + 1] == '`')
+                {
+                    out[i] = out[i + 1] = '"';
+                    i += 2;
+                }
+                else if (text[i] == '`')
+                {
+                    out[i++] = '"';
+                    break;
+                }
+                else
+                {
+                    if (text[i] == '"')
+                        out[i] = 'x';
+                    ++i;
+                }
+            }
+        }
+        else if (c == '\'' || c == '"')
+        {
+            out[i++] = '\'';
+            while (i < n)
+            {
+                if (text[i] == '\\' && i + 1 < n)
+                {
+                    out[i] = out[i + 1] = 'x';
+                    i += 2;
+                }
+                else if (text[i] == c && i + 1 < n && text[i + 1] == c)
+                {
+                    out[i] = out[i + 1] = 'x';
+                    i += 2;
+                }
+                else if (text[i] == c)
+                {
+                    out[i++] = '\'';
+                    break;
+                }
+                else
+                {
+                    if (text[i] == '\'')
+                        out[i] = 'x';
+                    ++i;
+                }
+            }
+        }
+        else if (c == '#')
+        {
+            out[i] = i + 1 < n && text[i + 1] != '\n' ? '-' : ' ';
+            if (i + 1 < n && text[i + 1] != '\n')
+                out[i + 1] = '-';
+            while (i < n && text[i] != '\n')
+                ++i;
+        }
+        else if (c == '-' && i + 1 < n && text[i + 1] == '-' && i + 2 < n && text[i + 2] != ' ' && text[i + 2] != '\t'
+                 && text[i + 2] != '\n')
+        {
+            // MySQL: "--" starts a comment only before a space; "a--b" is a minus a negative b
+            out[i + 1] = ' ';
+            i += 2;
+        }
+        else
+            ++i;
+    }
+    return out;
 }
 
 // Whether the name has to be written in double quotes
@@ -95,9 +184,11 @@ class Completer
             // A name in double quotes that is being typed has no closing quote
             // yet, and the lexer would take the next quote in the text for
             // it. For the lexer it is made a word of the same length.
-            QString lexed = text;
+            QString lexed = options.mysql ? forLexer(text) : text;
+            // (MySQL: counted in the text for the lexer, where a backtick in
+            // a string or comment is no quote and a name's is a double one)
             const int lineStart = int(text.lastIndexOf('\n', qMax(0, m_cursor - 1))) + 1;
-            const QString line = text.mid(lineStart, m_cursor - lineStart);
+            const QString line = (options.mysql ? lexed : text).mid(lineStart, m_cursor - lineStart);
             if (line.count('"') % 2 == 1)
             {
                 m_openQuote = lineStart + int(line.lastIndexOf('"'));
@@ -105,7 +196,12 @@ class Completer
                     lexed[i] = 'x';
                 m_quotedPrefix = text.mid(m_openQuote + 1, m_cursor - m_openQuote - 1);
             }
-            tokenize(lexed);
+            // MySQL: the words are taken from the text as written (backticks)
+            QString named = text;
+            if (options.mysql && m_openQuote >= 0)
+                for (int i = m_openQuote; i < m_cursor; ++i)
+                    named[i] = 'x';
+            tokenize(lexed, options.mysql ? named : lexed);
         }
 
         toCompletion complete()
@@ -324,7 +420,9 @@ class Completer
         }
 
     private:
-        void tokenize(const QString &text)
+        // "text" is what the lexer reads, "words" what the tokens are given
+        // as their text (the same length)
+        void tokenize(const QString &text, const QString &words)
         {
             const QByteArray utf8 = text.toUtf8();
             antlr4::ANTLRInputStream input(std::string_view(utf8.constData(), size_t(utf8.size())));
@@ -363,8 +461,9 @@ class Completer
                 Token token;
                 token.start = position(lexed->getStartIndex());
                 token.end = position(lexed->getStopIndex() + 1);
-                token.text = text.mid(token.start, token.end - token.start);
+                token.text = words.mid(token.start, token.end - token.start);
                 token.quoted = lexed->getType() == PlSqlLexer::DELIMITED_ID;
+                token.mysql = m_options.mysql;
                 token.word = token.quoted || (!token.text.isEmpty() && (token.text[0].isLetter() || token.text[0] == '_'));
                 if (token.text == ")" && open.size() > 1)
                 {
@@ -901,6 +1000,10 @@ class Completer
         // A stored name as it is written into the text
         QString written(const QString &name) const
         {
+            // MySQL: as stored, between backticks where needed
+            if (m_options.mysql)
+                return m_openQuote >= 0 || toMySqlNames::needsQuotes(name)
+                       ? QChar('`') + QString(name).replace('`', "``") + QChar('`') : name;
             if (needsQuotes(name) || m_openQuote >= 0)
                 return '"' + QString(name).replace('"', "\"\"") + '"';
             switch (m_options.identifierCase)

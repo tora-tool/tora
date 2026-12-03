@@ -140,6 +140,11 @@ struct toCompletionOptions
      * it only when completion is asked for by key.
      */
     bool unqualifiedCalls = true;
+    /** The SQL is MySQL's: names keep the case they are written in, are
+     * quoted with backticks, and are offered as stored (the case option does
+     * not apply: table names are of a case on most systems); strings may be
+     * in double quotes, with backslash escapes; # starts a comment */
+    bool mysql = false;
 };
 
 /** One thing that completion offers, with what a list of offers shows beside it */

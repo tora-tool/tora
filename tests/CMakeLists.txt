@@ -196,7 +196,8 @@ endforeach()
 # Code completion: every <name>.txt under complete describes a database and
 # holds statements with the cursor marked; what is offered at each is compared
 # with <name>.offers next to it.
-add_executable(completedump completedump.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tosqlcomplete.cpp)
+add_executable(completedump completedump.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tosqlcomplete.cpp
+  ${PROJECT_SOURCE_DIR}/src/parsing/tomysqlnames.cpp)
 target_include_directories(completedump PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(completedump PRIVATE Qt6::Core plsqlgrammar)
 set_target_properties(completedump PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

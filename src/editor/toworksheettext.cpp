@@ -491,6 +491,7 @@ bool toWorksheetText::completeFromSchema(bool askedFor, bool tipOnly)
     // Only a call with a package or schema in front is looked up without
     // being asked: otherwise every "nvl(" would ask the database.
     options.unqualifiedCalls = askedFor;
+    options.mysql = connection.providerIs("QMYSQL");
     const CacheSchema schema(connection, currentSchema);
     const toCompletion found = toSqlComplete(before + after, int(before.size()), schema, options);
 

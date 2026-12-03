@@ -20,7 +20,8 @@
 // "common SCOTT: VERSION" for columns that most tables of a schema have,
 // "types SCOTT.EMP: NUMBER(4);VARCHAR2(10)" for the types of columns,
 // "primary SCOTT.EMP(EMPNO)" for a primary key, "kind SCOTT.V_EMP VIEW" for
-// what is not a table)
+// what is not a table; "mysql" for MySQL's SQL, where names keep their
+// case and a name in double quotes is one with characters a name may not have)
 // and goes on with cases separated by lines "====". A case is SQL with "|"
 // where the cursor is; a first line "names upper" or "names lower" sets the
 // option for the case of names.
@@ -108,7 +109,7 @@ int main()
                                 || lines.first().startsWith("foreign ") || lines.first().startsWith("routine ")
                                 || lines.first().startsWith("unique ") || lines.first().startsWith("common ")
                                 || lines.first().startsWith("types ") || lines.first().startsWith("primary ")
-                                || lines.first().startsWith("kind ")))
+                                || lines.first().startsWith("kind ") || lines.first() == "mysql"))
     {
         const QString line = lines.takeFirst();
         if (line.startsWith("types "))
@@ -183,8 +184,13 @@ int main()
             options.currentSchema = line.mid(8).trimmed();
             continue;
         }
+        if (line == "mysql")
+        {
+            options.mysql = true;
+            continue;
+        }
         const QString name = line.section(':', 0, 0).mid(7).trimmed();
-        QRegularExpressionMatchIterator table = QRegularExpression("(\"[^\"]+\"|[A-Z0-9_$#]+)\\(([^)]*)\\)").globalMatch(line.section(':', 1));
+        QRegularExpressionMatchIterator table = QRegularExpression("(\"[^\"]+\"|[A-Za-z0-9_$#]+)\\(([^)]*)\\)").globalMatch(line.section(':', 1));
         schema.tables[name]; // a schema may be empty
         while (table.hasNext())
         {

@@ -1,0 +1,28 @@
+select | from customers
+  names for '': id name `order` city
+select c.| from customers c
+  columns for '': id name `order` city
+select * from |
+  objects for '': `order items` customers orders
+select * from crm.|
+  objects for '': contacts
+select * from orders o join customers c on |
+  conditions for '':
+    [c.id = o.customer_id]
+select o.| from `orders` o
+  columns for '': id customer_id total placed_at
+select i.| from `order items` i
+  columns for '': order_id product qty
+select * from `ord|
+  objects for '`ord': `order items` `orders`
+select "a ` backtick", c.| from customers c
+  columns for '': id name `order` city
+select 'it\'s', c.| from customers c
+  columns for '': id name `order` city
+# a comment with a ` backtick
+select c.| from customers c
+  columns for '': id name `order` city
+select c.ci| from customers c
+  columns for 'ci': city
+update customers set | where id = 1
+  names for '': id name `order` city

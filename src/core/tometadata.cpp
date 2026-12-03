@@ -160,6 +160,102 @@ static toSQL SQLChangeMark(
     "Oracle"
 );
 
+// MySQL: the same questions to information_schema. Names keep their case.
+// Binds are filled in the order they stand in the text, and are written
+// as MySQL's lexer reads them: one option, no ",in".
+#define TO_MD_OWN ":own<char[128]>"
+#define TO_MD_NAM ":nam<char[128]>"
+
+static toSQL SQLColumnsMySQL(
+    "toMetadata:Columns",
+    "select column_name, column_type from information_schema.columns\n"
+    " where table_schema = " TO_MD_OWN " and table_name = " TO_MD_NAM "\n"
+    " order by ordinal_position",
+    "", "0800", "QMYSQL");
+
+// MySQL has no synonyms and no packages: no rows
+static toSQL SQLSynonymMySQL(
+    "toMetadata:Synonym",
+    "select table_schema, table_name from information_schema.tables\n"
+    " where 1 = 0 and table_name = " TO_MD_NAM " and table_schema = " TO_MD_OWN,
+    "", "0800", "QMYSQL");
+
+static toSQL SQLMembersMySQL(
+    "toMetadata:Members",
+    "select routine_name, '0', 0, null, null, null, 'N' from information_schema.routines\n"
+    " where 1 = 0 and routine_schema = " TO_MD_OWN " and routine_name = :pkg<char[128]>",
+    "", "0800", "QMYSQL");
+
+// Position 0 is what a function returns. A procedure and a function may
+// have one name: the kind tells them apart, as an overload does in Oracle.
+static toSQL SQLRoutineMySQL(
+    "toMetadata:Routine",
+    "select r.routine_name, r.routine_type, p.ordinal_position, p.parameter_name,\n"
+    "       case when p.ordinal_position = 0 then 'OUT' when p.parameter_mode = 'INOUT' then 'IN/OUT' else p.parameter_mode end,\n"
+    "       upper(p.data_type), 'N'\n"
+    "  from information_schema.routines r\n"
+    "  left join information_schema.parameters p\n"
+    "    on p.specific_schema = r.routine_schema and p.specific_name = r.specific_name\n"
+    " where r.routine_schema = " TO_MD_OWN " and r.routine_name = " TO_MD_NAM "\n"
+    " order by r.routine_type, p.ordinal_position",
+    "", "0800", "QMYSQL");
+
+static toSQL SQLForeignKeysMySQL(
+    "toMetadata:ForeignKeys",
+    "select constraint_name, column_name, referenced_table_schema, referenced_table_name, referenced_column_name\n"
+    "  from information_schema.key_column_usage\n"
+    " where table_schema = " TO_MD_OWN " and table_name = " TO_MD_NAM " and referenced_table_name is not null\n"
+    " order by constraint_name, ordinal_position",
+    "", "0800", "QMYSQL");
+
+static toSQL SQLPrimaryKeyMySQL(
+    "toMetadata:PrimaryKey",
+    "select column_name from information_schema.key_column_usage\n"
+    " where table_schema = " TO_MD_OWN " and table_name = " TO_MD_NAM " and constraint_name = 'PRIMARY'\n"
+    " order by ordinal_position",
+    "", "0800", "QMYSQL");
+
+static toSQL SQLUniqueKeysMySQL(
+    "toMetadata:UniqueKeys",
+    "select index_name, column_name from information_schema.statistics\n"
+    " where table_schema = " TO_MD_OWN " and table_name = " TO_MD_NAM " and non_unique = 0\n"
+    " order by index_name, seq_in_index",
+    "", "0800", "QMYSQL");
+
+static toSQL SQLTableOwnerMySQL(
+    "toMetadata:TableOwner",
+    "select table_schema from information_schema.tables\n"
+    " where table_schema = " TO_MD_OWN " and table_name = " TO_MD_NAM " and table_type = 'BASE TABLE'",
+    "", "0800", "QMYSQL");
+
+static toSQL SQLCommonColumnsMySQL(
+    "toMetadata:CommonColumns",
+    "select column_name\n"
+    "  from (select c.column_name, count(*) n,\n"
+    "               (select count(*) from information_schema.tables\n"
+    "                 where table_schema = " TO_MD_OWN " and table_type = 'BASE TABLE') total\n"
+    "          from information_schema.columns c\n"
+    "          join information_schema.tables t\n"
+    "            on t.table_schema = c.table_schema and t.table_name = c.table_name and t.table_type = 'BASE TABLE'\n"
+    "         where c.table_schema = :ow2<char[128]>\n"
+    "         group by c.column_name) x\n"
+    " where total >= 10 and n > total / 2",
+    "", "0800", "QMYSQL");
+
+// MySQL keeps no time of the last ALTER TABLE: the mark is made of the
+// table's columns and indexes
+static toSQL SQLChangeMarkMySQL(
+    "toMetadata:ChangeMark",
+    "select concat(coalesce(date_format(t.create_time, '%Y%m%d%H%i%s'), ''), '/',\n"
+    "              (select coalesce(sum(crc32(concat_ws('|', c.column_name, c.ordinal_position, c.column_type, c.is_nullable))), 0)\n"
+    "                 from information_schema.columns c where c.table_schema = t.table_schema and c.table_name = t.table_name), '/',\n"
+    "              (select coalesce(sum(crc32(concat_ws('|', s.index_name, s.seq_in_index, s.column_name, s.non_unique))), 0)\n"
+    "                 from information_schema.statistics s where s.table_schema = t.table_schema and s.table_name = t.table_name))\n"
+    "  from information_schema.tables t\n"
+    " where t.table_schema = " TO_MD_OWN " and t.table_name = " TO_MD_NAM "\n"
+    "   and t.table_schema = :ow2<char[128]> and t.table_name = :na2<char[128]>",
+    "", "0800", "QMYSQL");
+
 namespace
 {
     // What is known is checked against the database again after this long
@@ -180,7 +276,7 @@ toMetadata::toMetadata(toConnection &connection)
 
 bool toMetadata::supported() const
 {
-    return m_connection.providerIs("Oracle");
+    return m_connection.providerIs("Oracle") || m_connection.providerIs("QMYSQL");
 }
 
 void toMetadata::forget()

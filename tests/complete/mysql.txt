@@ -1,0 +1,32 @@
+mysql
+schema shop: customers(id,name,"order",city) orders(id,customer_id,total,placed_at) "order items"(order_id,product,qty)
+schema crm: contacts(id,customer_id,email)
+foreign shop.orders(customer_id) shop.customers(id)
+primary shop.customers(id)
+current shop
+select | from customers
+====
+select c.| from customers c
+====
+select * from |
+====
+select * from crm.|
+====
+select * from orders o join customers c on |
+====
+select o.| from `orders` o
+====
+select i.| from `order items` i
+====
+select * from `ord|
+====
+select "a ` backtick", c.| from customers c
+====
+select 'it\'s', c.| from customers c
+====
+# a comment with a ` backtick
+select c.| from customers c
+====
+select c.ci| from customers c
+====
+update customers set | where id = 1
