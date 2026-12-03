@@ -85,6 +85,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         void run(const toAssistantStatement &statement, const QString &statementText, const QStringList &binds,
                  int maxRows, std::function<void(const Rows &)> done) override;
         QString currentSchema() const override;
+        Dialect dialect() const override;
         QString lastStatement() const override;
         QList<Control> controls(int maxRows) override;
         QString setControl(const QString &id, const QString &value) override;
@@ -151,9 +152,12 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
             QSharedPointer<toConnectionSubLoan> loan;
             // the last job of a script
             bool scriptEnd = false;
+            // reads the output of a script's statement (and reports it): run even after a failure
+            bool output = false;
             std::function<void(const Rows &)> done;
         };
         void next();
+        void releaseOwnSession();
         toWorksheet *worksheet() const;
         class toPLSQLEditor *plsqlEditor() const;
 

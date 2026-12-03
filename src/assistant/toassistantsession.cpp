@@ -238,6 +238,7 @@ void toAssistantSession::next()
     if (m_jobs.isEmpty())
     {
         m_running = false;
+        releaseOwnSession();
         // the user went to another connection while this ran: now that it is over
         if (m_following && !busy())
             QMetaObject::invokeMethod(this, &toAssistantSession::switchNow, Qt::QueuedConnection);
@@ -247,13 +248,20 @@ void toAssistantSession::next()
     const Job job = m_jobs.takeFirst();
     // a script stops at its first failure: what follows of it is passed
     // over, but for its last job, which reads the output and reports
-    if (m_stopScriptAt && *m_stopScriptAt && job.loan && job.sql != QLatin1String(OutputSql))
+    if (m_stopScriptAt && *m_stopScriptAt && job.loan && !job.output)
     {
         next();
         return;
     }
     if (job.scriptEnd)
         m_stopScriptAt.reset();
+    // a step with no statement: what it reports, at its place in the queue
+    if (job.sql.isEmpty())
+    {
+        job.done(Rows());
+        next();
+        return;
+    }
     const auto failed = [this, job](const QString &why)
     {
         Rows rows;
@@ -353,7 +361,32 @@ QString toAssistantSession::currentSchema() const
     // session and in a worksheet's unless its user changed it there. Not
     // toConnection::defaultSchema(): that is the schema last chosen in the
     // drop-down of some tool (the browser, ER Schema), which may be any.
+    // MySQL: the database of the connection, as it was logged in to.
+    if (dialect() == MySql)
+        return m_connection->database();
     return m_connection->user().toUpper();
+}
+
+toAssistantContext::Dialect toAssistantSession::dialect() const
+{
+    return m_connection->providerIs("QMYSQL") ? MySql : Oracle;
+}
+
+// The agent's own session on MySQL holds the metadata locks of all it read
+// until its transaction ends (autocommit is off): a DDL of the user's
+// waited behind them. Ended whenever the session has nothing more to do.
+void toAssistantSession::releaseOwnSession()
+{
+    if (dialect() != MySql || !m_loan)
+        return;
+    try
+    {
+        if ((*m_loan)->transactionOpen())
+            (*m_loan)->rollback();
+    }
+    catch (...)
+    {
+    }
 }
 
 QString toAssistantSession::connectionLabel() const
@@ -463,7 +496,21 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
 
     Job readOnly, query, end;
     auto result = std::make_shared<Rows>();
-    readOnly.sql = "set transaction read only";
+    const bool mysql = dialect() == MySql;
+    // MySQL: a transaction of the session's may be open (a read starts one
+    // there), and SET TRANSACTION cannot change one under way: a read-only
+    // one is started instead, which ends what was open. The server stops a
+    // SELECT that runs past max_execution_time; a cancel from here does not
+    // reach it.
+    Job limit, unlimit;
+    if (mysql)
+    {
+        limit.sql = QString("set session max_execution_time = %1").arg(qMax(1, timeoutSeconds) * 1000);
+        limit.done = [](const Rows &) {};
+        unlimit.sql = "set session max_execution_time = default";
+        unlimit.done = [](const Rows &) {};
+    }
+    readOnly.sql = mysql ? "start transaction read only" : "set transaction read only";
     readOnly.done = [result](const Rows &rows)
     {
         if (!rows.ok)
@@ -484,11 +531,23 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
         }
     };
     end.sql = "rollback";
-    end.done = [result, done](const Rows &)
+    if (mysql)
     {
-        done(*result);
-    };
-    m_jobs << readOnly << query << end;
+        end.done = [](const Rows &) {};
+        unlimit.done = [result, done](const Rows &)
+        {
+            done(*result);
+        };
+        m_jobs << limit << readOnly << query << end << unlimit;
+    }
+    else
+    {
+        end.done = [result, done](const Rows &)
+        {
+            done(*result);
+        };
+        m_jobs << readOnly << query << end;
+    }
     emit activity(tr("Query running (read only) ..."));
     if (!m_running)
         next();
@@ -523,11 +582,12 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
                             "afterwards it is yours to Commit or Roll back.");
                 break;
             case toAssistantTools::Block:
-                what = tr("This is PL/SQL. It can change anything it has the rights for, and may commit by itself.");
+                what = dialect() == MySql ? tr("This calls a stored routine. It can change anything it has the rights for, and may commit by itself.")
+                       : tr("This is PL/SQL. It can change anything it has the rights for, and may commit by itself.");
                 break;
             default:
-                what = tr("Oracle commits this at once, together with anything uncommitted in the session of your worksheet. "
-                          "It cannot be rolled back.");
+                what = tr("%1 commits this at once, together with anything uncommitted in the session of your worksheet. "
+                          "It cannot be rolled back.").arg(dialect() == MySql ? "MySQL" : "Oracle");
         }
         // What may end the transaction behind the user's back
         const QStringList risks = toAssistantTools::mayCommit(sql);
@@ -745,10 +805,12 @@ toAssistantContext::Situation toAssistantSession::situation() const
     const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
     Situation now;
     now.connection = m_connection->description(true);
-    now.user = m_connection->user().toUpper();
+    const bool mysql = dialect() == MySql;
+    now.user = mysql ? m_connection->user() : m_connection->user().toUpper();
+    now.database = QString("%1 %2").arg(mysql ? "MySQL" : "Oracle", m_connection->version()).trimmed();
     // the schema the user's worksheet runs its statements in: its own
     // drop-down, which may be another than the user's own
-    now.schema = worksheet() ? worksheet()->schema().toUpper() : currentSchema();
+    now.schema = worksheet() ? (mysql ? worksheet()->schema() : worksheet()->schema().toUpper()) : currentSchema();
     if (now.schema.isEmpty())
         now.schema = currentSchema();
     now.type = permissions.type;
@@ -1114,7 +1176,7 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
     QStringList risks;
     for (const QString &statement : statements)
     {
-        const toAssistantTools::Kind kind = toAssistantTools::classify(statement);
+        const toAssistantTools::Kind kind = toAssistantTools::classify(statement, dialect());
         if (kind == toAssistantTools::Transaction)
         {
             outcome.refused = "not run: the script has a COMMIT, ROLLBACK or SAVEPOINT as a statement of its own. "
@@ -1146,7 +1208,8 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
         QString what = tr("It runs in the session of your worksheet, one statement after the other, and stops at the first that fails. "
                           "Nothing is committed for you: afterwards it is yours to Commit or Roll back.");
         if (ddl)
-            what += " " + tr("It has DDL, which Oracle commits at once, together with anything uncommitted in that session.");
+            what += " " + tr("It has DDL, which %1 commits at once, together with anything uncommitted in that session.")
+                    .arg(dialect() == MySql ? "MySQL" : "Oracle");
         if (!risks.isEmpty())
             what += " " + tr("It may commit on its own: it has %1.").arg(risks.join(", "));
         box.setInformativeText(QString("<p><b>%1</b></p>%2<p>%3</p>")
@@ -1197,11 +1260,16 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
 
     // Output is switched on in that same session, without a limit of size,
     // and read after each statement, so that each has its own lines.
-    Job enable;
-    enable.loan = loan;
-    enable.sql = "begin dbms_output.enable(null); end;";
-    enable.done = [](const Rows &) {};
-    m_jobs << enable;
+    // MySQL has no DBMS_OUTPUT: its output jobs only report
+    const bool dbmsOutput = dialect() != MySql;
+    if (dbmsOutput)
+    {
+        Job enable;
+        enable.loan = loan;
+        enable.sql = "begin dbms_output.enable(null); end;";
+        enable.done = [](const Rows &) {};
+        m_jobs << enable;
+    }
     for (qsizetype i = 0; i < statements.size(); ++i)
     {
         const QString statement = statements[i];
@@ -1224,7 +1292,7 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
             ran.message = !rows.ok ? rows.error
                           : !rows.columns.isEmpty() ? QString("%1 row(s)%2").arg(rows.rows.size()).arg(rows.truncated ? " shown, more not" : "")
                           // DML says how many rows, none too; the rest is "done"
-                          : rows.processed > 0 || toAssistantTools::classify(statement) == toAssistantTools::Change
+                          : rows.processed > 0 || toAssistantTools::classify(statement, dialect()) == toAssistantTools::Change
                           ? QString("%1 row(s) processed").arg(qMax<qint64>(0, rows.processed)) : QString("done");
             result->statements << ran;
             if (!rows.ok)
@@ -1232,7 +1300,8 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
         };
         Job output;
         output.loan = loan;
-        output.sql = OutputSql;
+        output.sql = dbmsOutput ? QString::fromLatin1(OutputSql) : QString();
+        output.output = true;
         output.scriptEnd = last;
         output.done = [this, result, shown, done, last, failed, before](const Rows &rows)
         {

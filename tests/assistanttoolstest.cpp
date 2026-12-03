@@ -52,7 +52,9 @@ class Fake : public toAssistantContext
             }
             done(rows);
         }
-        QString currentSchema() const override { return "SCOTT"; }
+        QString currentSchema() const override { return kind == MySql ? "shop" : "SCOTT"; }
+        Dialect kind = Oracle;
+        Dialect dialect() const override { return kind; }
         QString editorStatement() const override { return editor; }
         QString lastStatement() const override { return last; }
         bool proposeSql(const QString &sql, const QString &note) override
@@ -259,7 +261,8 @@ int main(int argc, char **argv)
         check(bool(tool.run), tool.name + " can be run");
         for (const QString &id : tool.statements)
         {
-            check(toAssistantTools::statement(id) != nullptr, tool.name + " names a statement that exists: " + id);
+            check(toAssistantTools::statement(id) || toAssistantTools::statement(id, toAssistantContext::MySql),
+                  tool.name + " names a statement that exists: " + id);
             usedStatements << id;
         }
     }
@@ -308,6 +311,110 @@ int main(int argc, char **argv)
         check(!QRegularExpression("\\b(insert|update|delete|merge|drop|alter|create|truncate|grant)\\b",
                                   QRegularExpression::CaseInsensitiveOption).match(QString(sql).remove(QRegularExpression("'[^']*'"))).hasMatch(),
               id + " has no statement that changes data or objects (text in quotes aside)");
+    }
+
+    // MySQL: statements of its own, one for each id a tool runs; each a
+    // query that changes nothing; each used by a tool
+    for (const toAssistantStatement &statement : toAssistantTools::statements(toAssistantContext::MySql))
+    {
+        const QString id = QString::fromLatin1(statement.id), sql = QString::fromLatin1(statement.sql);
+        check(usedStatements.contains(id), "a tool uses the MySQL statement " + id);
+        check(QRegularExpression("^(select|show|explain)\\b", QRegularExpression::CaseInsensitiveOption).match(sql).hasMatch() && !statement.writes,
+              "MySQL: " + id + " only reads");
+        check(!QRegularExpression("\\b(insert|update|delete|replace|drop|alter|create|truncate|grant)\\b",
+                                  QRegularExpression::CaseInsensitiveOption).match(QString(sql).remove(QRegularExpression("'[^']*'"))).hasMatch()
+              || id == "show_create", "MySQL: " + id + " has no statement that changes data or objects");
+        check(!sql.contains("<char"), "MySQL: " + id + " has plain positional binds");
+    }
+    // MySQL: names keep their case, backticks are taken off; the MySQL statements run
+    {
+        Fake fake;
+        fake.kind = toAssistantContext::MySql;
+        fake.answer("columns", { { "id", "int", "N", "", "", "auto_increment" } });
+        const QJsonObject result = call("describe_table", { { "table", "Orders" } }, fake);
+        check(fake.bound.value(1) == QStringList({ "shop", "Orders" }), "MySQL: a name is bound as written, in the current schema");
+        check(fake.texts.value(1) == QString::fromLatin1(toAssistantTools::statement("columns", toAssistantContext::MySql)->sql),
+              "MySQL: describe_table runs the MySQL statement");
+        check(result.value("columns").toArray().at(0).toObject().value("extra").toString() == "auto_increment",
+              "MySQL: columns carry what MySQL has more");
+        Fake quoted;
+        quoted.kind = toAssistantContext::MySql;
+        call("describe_table", { { "table", "`my ``odd`` table`" }, { "schema", "Shop" } }, quoted);
+        check(quoted.bound.value(1) == QStringList({ "Shop", "my `odd` table" }), "MySQL: a name in backticks is bound without them");
+    }
+    // MySQL: DDL and source from SHOW CREATE, with the names quoted
+    {
+        Fake fake;
+        fake.kind = toAssistantContext::MySql;
+        fake.answer("show_create", { { "p", "STRICT_TRANS_TABLES", "CREATE PROCEDURE `p`()\nBEGIN\n  SELECT 1;\nEND", "utf8mb4" } });
+        QJsonObject result = call("get_ddl", { { "type", "procedure" }, { "name", "p" } }, fake);
+        check(fake.texts.value(0) == "show create PROCEDURE `shop`.`p`", "MySQL: get_ddl runs SHOW CREATE with the names in backticks");
+        check(result.value("ddl").toArray().at(0).toObject().value("ddl").toString().startsWith("CREATE PROCEDURE"),
+              "MySQL: the DDL of a routine is its third column");
+        result = call("get_source", { { "type", "PROCEDURE" }, { "name", "p" } }, fake);
+        check(result.value("source").toArray().size() == 4
+              && result.value("source").toArray().at(2).toObject().value("text").toString() == "  SELECT 1;", "MySQL: the source is the CREATE statement in lines");
+        result = call("get_ddl", { { "type", "PACKAGE" }, { "name", "p" } }, fake);
+        check(result.value("ddl_error").toString().contains("TABLE, VIEW"), "MySQL: a kind MySQL does not have is refused with the kinds it has");
+        fake.answer("show_create", { { "t", "CREATE TABLE `t` (\n  `id` int\n)" } });
+        result = call("generate_ddl", { { "objects", QJsonArray { "TABLE t", "TABLE other.u" } } }, fake);
+        check(fake.texts.last() == "show create TABLE `other`.`u`" && result.value("ddl").toArray().size() == 2
+              && result.value("ddl").toArray().at(0).toObject().value("ddl").toString().startsWith("CREATE TABLE"), "MySQL: generate_ddl too");
+    }
+    // MySQL: the plan from EXPLAIN FORMAT=TREE; the traditional table where that is refused
+    {
+        Fake fake;
+        fake.kind = toAssistantContext::MySql;
+        fake.editor = "select * from t where id = 1;";
+        fake.answer("plan_tree", { { "-> Rows fetched before execution  (cost=0..0 rows=1)" } });
+        QJsonObject result = call("explain_plan", {}, fake);
+        check(fake.texts.value(0) == "explain format=tree\nselect * from t where id = 1" && result.value("plan").toString().startsWith("->"),
+              "MySQL: explain_plan gives EXPLAIN FORMAT=TREE and rolls nothing back");
+        Fake older;
+        older.kind = toAssistantContext::MySql;
+        older.editor = "update t set a = 1";
+        older.fail("plan_tree", "This version of MySQL doesn't yet support 'EXPLAIN FORMAT=TREE'");
+        toAssistantContext::Rows table;
+        table.columns = QStringList { "id", "select_type", "table", "type" };
+        table.rows = { { "1", "UPDATE", "t", "ALL" } };
+        older.answers["plan_traditional"] = table;
+        result = call("explain_plan", {}, older);
+        check(older.ran == QStringList({ "plan_tree", "plan_traditional" })
+              && result.value("plan").toArray().at(0).toObject().value("type").toString() == "ALL", "MySQL: else the traditional plan");
+    }
+    // MySQL: what is Oracle's alone is refused with the way to take instead
+    {
+        Fake fake;
+        fake.kind = toAssistantContext::MySql;
+        check(call("compile_object", { { "sql", "create procedure p() begin end" } }, fake).value("error").toString().contains("execute_statement"),
+              "MySQL: compile_object is refused, pointing at execute_statement");
+        check(call("actual_plan", {}, fake).value("error").toString().contains("EXPLAIN ANALYZE"), "MySQL: actual_plan is refused, pointing at EXPLAIN ANALYZE");
+        check(call("describe_routine", { { "package", "pkg" } }, fake).value("error").toString().contains("no packages"), "MySQL: there are no packages");
+        check(fake.ran.isEmpty(), "MySQL: nothing ran for them");
+        call("sessions_and_locks", {}, fake);
+        check(fake.ran == QStringList({ "sessions", "locks", "metadata_locks" }), "MySQL: sessions, row locks and metadata locks");
+        call("top_sql", { { "order_by", "rows_examined" } }, fake);
+        check(fake.ran.last() == "top_sql_rows_examined", "MySQL: top_sql by rows examined");
+    }
+    // MySQL: what run_query takes
+    {
+        Fake fake;
+        fake.kind = toAssistantContext::MySql;
+        call("run_query", { { "sql", "show tables" } }, fake);
+        call("run_query", { { "sql", "explain analyze select * from t" } }, fake);
+        check(fake.queries.size() == 2, "MySQL: SHOW and EXPLAIN are queries");
+        check(call("run_query", { { "sql", "select * from t into outfile '/tmp/x'" } }, fake).value("error").toString().contains("OUTFILE"),
+              "MySQL: SELECT ... INTO OUTFILE is refused");
+        check(call("run_query", { { "sql", "replace into t values (1)" } }, fake).contains("error"), "MySQL: REPLACE is no query");
+        Fake oracle;
+        check(call("run_query", { { "sql", "show tables" } }, oracle).contains("error"), "Oracle: SHOW is no query");
+        using namespace toAssistantTools;
+        const auto mysql = toAssistantContext::MySql;
+        check(classify("replace into t values (1)", mysql) == Change && classify("load data infile 'x' into table t", mysql) == Change
+              && classify("start transaction", mysql) == Transaction && classify("set autocommit = 1", mysql) == Transaction
+              && classify("lock tables t write", mysql) == Transaction && classify("set session transaction read only", mysql) == Transaction
+              && classify("call p()", mysql) == Block && classify("desc t", mysql) == Query,
+              "MySQL: its statements are classified");
     }
 
     // list_objects: names are bound, in upper case, with the current schema and "all" as defaults
@@ -471,7 +578,7 @@ int main(int argc, char **argv)
         QStringList values;
         const QString bound = toAssistantTools::positionalBinds("select ':1', \":2\" from t where a = :2 and b = :1 and c = :2 and d = to_char(x, 'HH24:MI')",
                                                                 { "one", "two" }, values);
-        check(bound == "select ':1', \":2\" from t where a = :b1<char[4000],in> and b = :b2<char[4000],in> and c = :b3<char[4000],in> and d = to_char(x, 'HH24:MI')"
+        check(bound == "select ':1', \":2\" from t where a = :b1<char[4000]> and b = :b2<char[4000]> and c = :b3<char[4000]> and d = to_char(x, 'HH24:MI')"
               && values == (QStringList { "two", "one", "two" }), "binds are named apart, in the order of their places; quotes are left alone: " + bound);
     }
 

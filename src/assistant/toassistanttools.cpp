@@ -42,6 +42,17 @@ namespace
     "          from v$sql group by sql_id order by sum(" order ") desc)\n" \
     " where rownum <= :1"
 
+// MySQL: the statements performance_schema has summed up by their digest
+// (the text with its values taken out); the timers count picoseconds
+#define TOP_SQL_MYSQL(order) \
+    "select digest, count_star, round(sum_timer_wait / 1e12, 2), round(sum_lock_time / 1e12, 2), sum_rows_examined,\n" \
+    "       sum_rows_sent, schema_name, date_format(first_seen, '%Y-%m-%d %H:%i:%s'),\n" \
+    "       date_format(last_seen, '%Y-%m-%d %H:%i:%s'), left(digest_text, 300)\n" \
+    "  from performance_schema.events_statements_summary_by_digest\n" \
+    " where digest is not null\n" \
+    " order by " order " desc\n" \
+    " limit 50"
+
 const toAssistantStatement Statements[] =
 {
     {
@@ -245,6 +256,199 @@ const toAssistantStatement Statements[] =
     { "sample_rows", "select * from %1.%2 where rownum <= 20", "", false },
 };
 
+// The same for MySQL, from information_schema, performance_schema and the
+// sys schema (both there by default since 8.0). An id that is missing here
+// has no MySQL form; the tool says so, or takes another way (SHOW CREATE
+// for DDL and source, EXPLAIN FORMAT=TREE for plans). Names are compared as
+// written: MySQL keeps their case.
+const toAssistantStatement MySqlStatements[] =
+{
+    {
+        "objects",
+        "select name, type, status, last_ddl from (\n"
+        "  select table_name name, case table_type when 'BASE TABLE' then 'TABLE' when 'SYSTEM VIEW' then 'VIEW' else table_type end type,\n"
+        "         'VALID' status, date_format(coalesce(update_time, create_time), '%Y-%m-%d %H:%i:%s') last_ddl\n"
+        "    from information_schema.tables where table_schema = :1\n"
+        "  union all\n"
+        "  select routine_name, routine_type, 'VALID', date_format(last_altered, '%Y-%m-%d %H:%i:%s')\n"
+        "    from information_schema.routines where routine_schema = :1\n"
+        "  union all\n"
+        "  select trigger_name, 'TRIGGER', 'VALID', date_format(created, '%Y-%m-%d %H:%i:%s')\n"
+        "    from information_schema.triggers where trigger_schema = :1\n"
+        "  union all\n"
+        "  select event_name, 'EVENT', status, date_format(last_altered, '%Y-%m-%d %H:%i:%s')\n"
+        "    from information_schema.events where event_schema = :1) o\n"
+        " where lower(name) like lower(:2) and type like :3\n"
+        " order by name, type",
+        "name type status last_ddl", false
+    },
+    {
+        "columns",
+        "select column_name, column_type, case is_nullable when 'YES' then 'Y' else 'N' end, nullif(column_comment, ''),\n"
+        "       column_default, nullif(extra, '')\n"
+        "  from information_schema.columns\n"
+        " where table_schema = :1 and table_name = :2\n"
+        " order by ordinal_position",
+        "name type nullable comment default extra", false
+    },
+    {
+        "table_comment",
+        "select case table_type when 'BASE TABLE' then 'TABLE' when 'SYSTEM VIEW' then 'VIEW' else table_type end,\n"
+        "       nullif(table_comment, ''), engine\n"
+        "  from information_schema.tables\n"
+        " where table_schema = :1 and table_name = :2",
+        "kind comment engine", false
+    },
+    {
+        "constraints",
+        "select k.constraint_name,\n"
+        "       case c.constraint_type when 'PRIMARY KEY' then 'P' when 'UNIQUE' then 'U' else 'R' end,\n"
+        "       case c.enforced when 'NO' then 'NOT ENFORCED' else 'ENABLED' end,\n"
+        "       group_concat(k.column_name order by k.ordinal_position separator ', '),\n"
+        "       max(k.referenced_table_schema), max(k.referenced_table_name),\n"
+        "       group_concat(k.referenced_column_name order by k.ordinal_position separator ', ')\n"
+        "  from information_schema.table_constraints c\n"
+        "  join information_schema.key_column_usage k\n"
+        "    on k.constraint_schema = c.constraint_schema and k.table_name = c.table_name and k.constraint_name = c.constraint_name\n"
+        " where c.table_schema = :1 and c.table_name = :2 and c.constraint_type in ('PRIMARY KEY', 'UNIQUE', 'FOREIGN KEY')\n"
+        " group by k.constraint_name, c.constraint_type, c.enforced\n"
+        " order by 2, 1",
+        "name type status columns references_schema references_table references_columns", false
+    },
+    {
+        "indexes",
+        "select index_name, case min(non_unique) when 0 then 'UNIQUE' else 'NONUNIQUE' end, max(index_type),\n"
+        "       case max(is_visible) when 'NO' then 'INVISIBLE' else 'VISIBLE' end,\n"
+        "       group_concat(coalesce(column_name, concat('(', expression, ')')) order by seq_in_index separator ', ')\n"
+        "  from information_schema.statistics\n"
+        " where table_schema = :1 and table_name = :2\n"
+        " group by index_name\n"
+        " order by index_name",
+        "name uniqueness type visibility columns", false
+    },
+    {
+        // a routine has no overloads in MySQL; a function's result is
+        // position 0 with no name, as Oracle lists it
+        "arguments_alone",
+        "select r.routine_name, '0', p.ordinal_position, p.parameter_name, coalesce(p.parameter_mode, 'OUT'), p.dtd_identifier, 'N'\n"
+        "  from information_schema.routines r\n"
+        "  left join information_schema.parameters p\n"
+        "    on p.specific_schema = r.routine_schema and p.specific_name = r.specific_name and p.routine_type = r.routine_type\n"
+        " where r.routine_schema = :1 and r.routine_name = :2\n"
+        " order by r.routine_type, p.ordinal_position",
+        "routine overload position argument mode type has_default", false
+    },
+    {
+        // what a view reads, and the routines it calls (8.0.13 and later)
+        "uses",
+        "select u.table_schema, u.table_name,\n"
+        "       coalesce((select case t.table_type when 'BASE TABLE' then 'TABLE' when 'SYSTEM VIEW' then 'VIEW' else t.table_type end\n"
+        "                   from information_schema.tables t where t.table_schema = u.table_schema and t.table_name = u.table_name), 'TABLE')\n"
+        "  from information_schema.view_table_usage u\n"
+        " where u.view_schema = :1 and u.view_name = :2\n"
+        "union all\n"
+        "select r.specific_schema, r.specific_name, 'ROUTINE'\n"
+        "  from information_schema.view_routine_usage r\n"
+        " where r.table_schema = :1 and r.table_name = :2\n"
+        "union all\n"
+        "select t.event_object_schema, t.event_object_table, 'TABLE'\n"
+        "  from information_schema.triggers t\n"
+        " where t.trigger_schema = :1 and t.trigger_name = :2\n"
+        " order by 1, 2",
+        "schema name type", false
+    },
+    {
+        // the views that read it, its triggers, and the tables whose foreign keys point at it
+        "used_by",
+        "select view_schema, view_name, 'VIEW' from information_schema.view_table_usage\n"
+        " where table_schema = :1 and table_name = :2\n"
+        "union all\n"
+        "select trigger_schema, trigger_name, 'TRIGGER' from information_schema.triggers\n"
+        " where event_object_schema = :1 and event_object_table = :2\n"
+        "union all\n"
+        "select distinct table_schema, table_name, 'TABLE (foreign key)' from information_schema.key_column_usage\n"
+        " where referenced_table_schema = :1 and referenced_table_name = :2\n"
+        " order by 1, 2",
+        "schema name type", false
+    },
+    {
+        // information_schema keeps these for information_schema_stats_expiry
+        // seconds (a day by default): ANALYZE TABLE renews them
+        "table_statistics",
+        "select table_rows, avg_row_length, data_length, index_length, data_free, auto_increment, engine, row_format,\n"
+        "       date_format(update_time, '%Y-%m-%d %H:%i:%s')\n"
+        "  from information_schema.tables\n"
+        " where table_schema = :1 and table_name = :2",
+        "rows average_row_length data_bytes index_bytes free_bytes next_auto_increment engine row_format last_changed", false
+    },
+    {
+        // the histograms ANALYZE TABLE ... UPDATE HISTOGRAM made
+        "column_statistics",
+        "select column_name, json_unquote(json_extract(histogram, '$.\"histogram-type\"')),\n"
+        "       json_extract(histogram, '$.\"number-of-buckets-specified\"'),\n"
+        "       json_unquote(json_extract(histogram, '$.\"last-updated\"'))\n"
+        "  from information_schema.column_statistics\n"
+        " where schema_name = :1 and table_name = :2\n"
+        " order by column_name",
+        "column histogram buckets last_updated", false
+    },
+    {
+        "index_statistics",
+        "select index_name, seq_in_index, coalesce(column_name, concat('(', expression, ')')), cardinality\n"
+        "  from information_schema.statistics\n"
+        " where table_schema = :1 and table_name = :2\n"
+        " order by index_name, seq_in_index",
+        "index position column cardinality", false
+    },
+    {
+        "top_sql_elapsed",
+        TOP_SQL_MYSQL("sum_timer_wait"),
+        "digest executions elapsed_seconds lock_seconds rows_examined rows_sent schema first_seen last_seen text", false
+    },
+    {
+        "top_sql_executions",
+        TOP_SQL_MYSQL("count_star"),
+        "digest executions elapsed_seconds lock_seconds rows_examined rows_sent schema first_seen last_seen text", false
+    },
+    {
+        "top_sql_rows_examined",
+        TOP_SQL_MYSQL("sum_rows_examined"),
+        "digest executions elapsed_seconds lock_seconds rows_examined rows_sent schema first_seen last_seen text", false
+    },
+    {
+        "sessions",
+        "select id, user, host, db, command, time, state, left(info, 300)\n"
+        "  from performance_schema.processlist\n"
+        " where command <> 'Daemon'\n"
+        " order by id",
+        "id user host schema command seconds state statement", false
+    },
+    {
+        "locks",
+        "select waiting_pid, left(waiting_query, 300), blocking_pid, left(blocking_query, 300), locked_table, locked_index,\n"
+        "       locked_type, wait_age_secs\n"
+        "  from sys.innodb_lock_waits\n"
+        " order by wait_age_secs desc",
+        "waiting_id waiting_statement blocking_id blocking_statement table index lock_type seconds", false
+    },
+    {
+        // a DDL waits on these behind an open transaction that read the table
+        "metadata_locks",
+        "select waiting_pid, left(waiting_query, 300), blocking_pid, object_schema, object_name, waiting_lock_type,\n"
+        "       blocking_lock_type, waiting_query_secs\n"
+        "  from sys.schema_table_lock_waits\n"
+        " order by waiting_query_secs desc",
+        "waiting_id waiting_statement blocking_id schema table waiting_lock blocking_lock seconds", false
+    },
+    // the names are checked and quoted before they are put in
+    { "sample_rows", "select * from %1.%2 limit 20", "", false },
+    // SHOW CREATE TABLE, VIEW, PROCEDURE, ...: the DDL and the source
+    { "show_create", "show create %1 %2", "", false },
+    // EXPLAIN reads only: nothing to roll back
+    { "plan_tree", "explain format=tree\n%1", "", false },
+    { "plan_traditional", "explain\n%1", "", false },
+};
+
 typedef toAssistantContext::Rows Rows;
 typedef std::function<void(const QJsonObject &)> Done;
 
@@ -258,7 +462,9 @@ QJsonObject error(const QString &message)
 QString explained(const QString &databaseError, const QString &reads)
 {
     if (databaseError.contains("ORA-00942") || databaseError.contains("ORA-01031")
-            || databaseError.contains("no SELECT privilege", Qt::CaseInsensitive))
+            || databaseError.contains("no SELECT privilege", Qt::CaseInsensitive)
+            // MySQL: "SELECT command denied to user", "Access denied; you need (at least one of) the PROCESS privilege(s)"
+            || databaseError.contains("command denied to user", Qt::CaseInsensitive) || databaseError.contains("Access denied", Qt::CaseInsensitive))
         return QString("not permitted to read %1: the connected user lacks the privilege").arg(reads);
     return databaseError;
 }
@@ -297,6 +503,40 @@ DdlCall ddlCall(const QString &type, const QString &name, const QString &schema)
     return { "ddl", { type, name, schema } };
 }
 
+// MySQL: the DDL of an object from SHOW CREATE, which gives it in a column
+// of its own: the second for a table, a view or a schema, the third for a
+// routine or trigger, the fourth for an event. done(ddl, error); both empty: not found.
+const QStringList MySqlDdlTypes { "TABLE", "VIEW", "PROCEDURE", "FUNCTION", "TRIGGER", "EVENT", "DATABASE", "SCHEMA" };
+
+QString backticked(const QString &name)
+{
+    return '`' + QString(name).replace('`', "``") + '`';
+}
+
+void mysqlDdl(toAssistantContext &context, const QString &type, const QString &schema, const QString &name,
+              std::function<void(const QString &ddl, const QString &error)> done)
+{
+    const QString kind = type == "PACKAGE_BODY" || type == "PACKAGE BODY" ? QString() : type == "SCHEMA" ? QString("DATABASE") : type;
+    if (!MySqlDdlTypes.contains(kind))
+    {
+        done(QString(), QString("MySQL gives the DDL of these kinds: %1. An index is part of its table's DDL (TABLE).")
+                        .arg(MySqlDdlTypes.join(", ")));
+        return;
+    }
+    const int column = kind == "TABLE" || kind == "VIEW" || kind == "DATABASE" ? 1 : kind == "EVENT" ? 3 : 2;
+    const QString object = kind == "DATABASE" ? backticked(name) : backticked(schema) + "." + backticked(name);
+    const toAssistantStatement *statement = toAssistantTools::statement("show_create", toAssistantContext::MySql);
+    context.run(*statement, QString::fromLatin1(statement->sql).arg(kind, object), {}, 1, [done, column](const Rows &rows)
+    {
+        if (!rows.ok)
+            // "doesn't exist" is no failure of the tool
+            done(QString(), rows.error.contains("doesn't exist", Qt::CaseInsensitive) || rows.error.contains("does not exist", Qt::CaseInsensitive)
+                 || rows.error.contains("Unknown", Qt::CaseInsensitive) ? QString() : rows.error);
+        else
+            done(rows.rows.value(0).value(column).trimmed(), QString());
+    });
+}
+
 // A statement to run as one part of a tool's result
 struct Step
 {
@@ -316,7 +556,13 @@ void runSteps(toAssistantContext &context, const QList<Step> &steps, qsizetype a
         return;
     }
     const Step step = steps[at];
-    const toAssistantStatement *statement = toAssistantTools::statement(step.id);
+    const toAssistantStatement *statement = toAssistantTools::statement(step.id, context.dialect());
+    if (!statement)
+    {
+        result->insert(step.key + "_error", "not available on this kind of database");
+        runSteps(context, steps, at + 1, result, done);
+        return;
+    }
     context.run(*statement, QString::fromLatin1(statement->sql), step.binds, step.maxRows,
                 [&context, steps, at, result, done, step, statement](const Rows &rows)
     {
@@ -337,9 +583,19 @@ void runSteps(toAssistantContext &context, const QList<Step> &steps, const Done 
     runSteps(context, steps, 0, std::make_shared<QJsonObject>(), done);
 }
 
-// A name the model gave as the database stores it: as written if in double quotes, in upper case otherwise
-QString storedName(const QString &name)
+// A name the model gave as the database stores it. Oracle: as written if
+// in double quotes, in upper case otherwise. MySQL keeps the case of a
+// name; it is quoted in backticks (or double quotes, as the agent may write).
+QString storedName(const QString &name, const toAssistantContext &context)
 {
+    if (context.dialect() == toAssistantContext::MySql)
+    {
+        if (name.size() >= 2 && name.startsWith('`') && name.endsWith('`'))
+            return name.mid(1, name.size() - 2).replace("``", "`");
+        if (name.size() >= 2 && name.startsWith('"') && name.endsWith('"'))
+            return name.mid(1, name.size() - 2);
+        return name;
+    }
     if (name.size() >= 2 && name.startsWith('"') && name.endsWith('"'))
         return name.mid(1, name.size() - 2);
     return name.toUpper();
@@ -353,7 +609,7 @@ QString text(const QJsonObject &input, const char *key)
 QString schemaOf(const QJsonObject &input, const toAssistantContext &context)
 {
     const QString given = text(input, "schema");
-    return given.isEmpty() ? context.currentSchema() : storedName(given);
+    return given.isEmpty() ? context.currentSchema() : storedName(given, context);
 }
 
 // The JSON schema of a tool's input: properties as name, type, description; names with "!" are required
@@ -425,6 +681,41 @@ QJsonArray routineRows(const QList<toCompletionSchema::Routine> &routines)
 // are removed again by rolling back.
 void explainSql(const QString &sql, toAssistantContext &context, const Done &done)
 {
+        // MySQL: EXPLAIN writes nothing. FORMAT=TREE says most, with costs
+        // and rows; what it does not take (some DML on older servers) is
+        // explained in the table of the traditional format.
+        if (context.dialect() == toAssistantContext::MySql)
+        {
+            const toAssistantStatement *tree = toAssistantTools::statement("plan_tree", toAssistantContext::MySql);
+            const toAssistantStatement *traditional = toAssistantTools::statement("plan_traditional", toAssistantContext::MySql);
+            context.run(*tree, QString::fromLatin1(tree->sql).arg(sql), {}, 1, [&context, traditional, sql, done](const Rows &plan)
+            {
+                if (plan.ok)
+                {
+                    done(QJsonObject { { "plan", plan.rows.value(0).value(0) }, { "format", "EXPLAIN FORMAT=TREE" } });
+                    return;
+                }
+                context.run(*traditional, QString::fromLatin1(traditional->sql).arg(sql), {}, 200, [plan, done](const Rows &table)
+                {
+                    if (!table.ok)
+                    {
+                        done(error(plan.error));
+                        return;
+                    }
+                    QJsonArray rows;
+                    for (const QStringList &row : table.rows)
+                    {
+                        QJsonObject entry;
+                        for (qsizetype i = 0; i < row.size() && i < table.columns.size(); ++i)
+                            if (!row[i].isEmpty())
+                                entry.insert(table.columns[i], row[i]);
+                        rows << entry;
+                    }
+                    done(QJsonObject { { "plan", rows }, { "format", "EXPLAIN (traditional)" } });
+                });
+            });
+            return;
+        }
         // If the session has changes of the user's, only as far as a savepoint.
         static int counter = 0;
         const QString id = QString("TORA_AI_%1").arg(++counter);
@@ -609,6 +900,7 @@ QList<toAssistantTool> makeTools()
         QJsonObject result
         {
             { "connection", now.connection }, { "user", now.user }, { "current_schema", now.schema },
+            { "database", now.database.isEmpty() ? QString(context.dialect() == toAssistantContext::MySql ? "MySQL" : "Oracle") : now.database },
             { "connection_type", QString::fromLatin1(types[type]) },
             { "ceiling", type == toAssistantContext::Development
               ? "Development: TOra itself asks the user nothing. Your own permission mode decides what you ask them."
@@ -668,7 +960,7 @@ QList<toAssistantTool> makeTools()
         true, { "table_comment", "columns", "constraints", "indexes" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
-        const QStringList binds { schemaOf(input, context), storedName(text(input, "table")) };
+        const QStringList binds { schemaOf(input, context), storedName(text(input, "table"), context) };
         const toMetadataIndex *index = indexOf(context, binds[0]);
         // a name the index does not have may be new, or a public synonym: the database is asked
         if (index && !index->columns(binds[0], binds[1]).isEmpty())
@@ -783,7 +1075,7 @@ QList<toAssistantTool> makeTools()
             done(error("give the name of a column"));
             return;
         }
-        const QString schema = text(input, "schema").isEmpty() ? QString() : storedName(text(input, "schema"));
+        const QString schema = text(input, "schema").isEmpty() ? QString() : storedName(text(input, "schema"), context);
         if (!schema.isEmpty() && !index->covers(schema))
         {
             done(error(QString("the schema %1 is not in the local index (indexed: %2); the user can add it under File, Local Index")
@@ -792,7 +1084,7 @@ QList<toAssistantTool> makeTools()
         }
         bool more = false;
         // a plain name is that name: its "_" is a letter, not the wildcard of LIKE
-        QString pattern = storedName(name);
+        QString pattern = storedName(name, context);
         if (!pattern.contains('%'))
             pattern.replace('\\', "\\\\").replace('_', "\\_");
         const QList<toMetadataIndex::ColumnUse> found = index->findColumns(pattern, schema, qBound(1, input.value("limit").toInt(300), 2000), &more);
@@ -1140,11 +1432,12 @@ QList<toAssistantTool> makeTools()
     });
 
     add("generate_ddl",
-        "The DDL of several objects at once, as DBMS_METADATA writes it, one after the other in the order given.",
+        "The DDL of several objects at once, as DBMS_METADATA writes it, one after the other in the order given. "
+        "On MySQL as SHOW CREATE gives it, for TABLE, VIEW, PROCEDURE, FUNCTION, TRIGGER, EVENT and DATABASE.",
         inputSchema({ { "objects!", "array", "The objects, each as \"TYPE NAME\" or \"TYPE SCHEMA.NAME\", for example \"TABLE EMPLOYEES\" or \"PACKAGE_BODY HR.EMP_API\". "
                                               "Types as DBMS_METADATA names them: TABLE, VIEW, INDEX, PACKAGE, PACKAGE_BODY, PROCEDURE, FUNCTION, TRIGGER, SEQUENCE, SYNONYM, TYPE; "
                                               "DIRECTORY, TABLESPACE, USER, ROLE and PROFILE take no schema. At most 50." } }),
-        true, { "ddl", "ddl_no_schema", "ddl_directory" },
+        true, { "ddl", "ddl_no_schema", "ddl_directory", "show_create" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         QStringList objects;
@@ -1184,8 +1477,24 @@ QList<toAssistantTool> makeTools()
                 next(at + 1);
                 return;
             }
-            const QString schema = name.contains('.') ? storedName(name.section('.', 0, 0)) : context.currentSchema();
-            const QString plain = storedName(name.contains('.') ? name.section('.', 1) : name);
+            const QString schema = name.contains('.') ? storedName(name.section('.', 0, 0), context) : context.currentSchema();
+            const QString plain = storedName(name.contains('.') ? name.section('.', 1) : name, context);
+            if (context.dialect() == toAssistantContext::MySql)
+            {
+                mysqlDdl(context, type, schema, plain, [state, at, object](const QString &ddl, const QString &problem)
+                {
+                    if (!problem.isEmpty())
+                        state->results << QJsonObject { { "object", object }, { "error", explained(problem, "the object") } };
+                    else if (ddl.isEmpty())
+                        state->results << QJsonObject { { "object", object }, { "error", "not found among the objects you can see" } };
+                    else
+                        state->results << QJsonObject { { "object", object }, { "ddl", ddl } };
+                    const auto next = state->step;
+                    if (next)
+                        next(at + 1);
+                });
+                return;
+            }
             const DdlCall call = ddlCall(type, plain, schema);
             const toAssistantStatement *statement = toAssistantTools::statement(call.id);
             context.run(*statement, QString::fromLatin1(statement->sql), call.binds, 1, [state, at, object](const Rows &rows)
@@ -1250,7 +1559,7 @@ QList<toAssistantTool> makeTools()
         true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
-        const QString schema = storedName(text(input, "schema"));
+        const QString schema = storedName(text(input, "schema"), context);
         if (schema.isEmpty())
         {
             done(error("give the name of a schema"));
@@ -1269,15 +1578,29 @@ QList<toAssistantTool> makeTools()
     });
 
     add("get_ddl",
-        "The DDL of one object as DBMS_METADATA writes it.",
+        "The DDL of one object as DBMS_METADATA writes it. On MySQL as SHOW CREATE gives it, for TABLE, VIEW, PROCEDURE, FUNCTION, "
+        "TRIGGER, EVENT and DATABASE.",
         inputSchema({ { "schema", "string", SchemaField },
                       { "type!", "string", "The object type as DBMS_METADATA names it: TABLE, VIEW, INDEX, PACKAGE, PACKAGE_BODY, PROCEDURE, FUNCTION, TRIGGER, SEQUENCE, SYNONYM, TYPE; "
                                          "DIRECTORY, TABLESPACE, USER, ROLE and PROFILE take no schema." },
                       { "name!", "string", "The name of the object." } }),
-        true, { "ddl", "ddl_no_schema", "ddl_directory" },
+        true, { "ddl", "ddl_no_schema", "ddl_directory", "show_create" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
-        const DdlCall call = ddlCall(text(input, "type").toUpper(), storedName(text(input, "name")), schemaOf(input, context));
+        if (context.dialect() == toAssistantContext::MySql)
+        {
+            mysqlDdl(context, text(input, "type").toUpper(), schemaOf(input, context), storedName(text(input, "name"), context),
+                     [done](const QString &ddl, const QString &problem)
+            {
+                if (!problem.isEmpty())
+                    done(QJsonObject { { "ddl_error", explained(problem, "the object") } });
+                else
+                    done(QJsonObject { { "ddl", ddl.isEmpty() ? QJsonArray() : QJsonArray { QJsonObject { { "ddl", ddl } } } },
+                                       { "as_of", QDateTime::currentDateTime().toString(Qt::ISODate) } });
+            });
+            return;
+        }
+        const DdlCall call = ddlCall(text(input, "type").toUpper(), storedName(text(input, "name"), context), schemaOf(input, context));
         runSteps(context, { { call.id, call.binds, 1, "ddl", "the object through DBMS_METADATA" } }, done);
     });
 
@@ -1327,45 +1650,72 @@ QList<toAssistantTool> makeTools()
         };
         const QString schema = schemaOf(input, context);
         const toMetadataIndex *index = indexOf(context, schema);
-        const QList<toMetadataIndex::Object> objects = index ? index->object(schema, storedName(package.isEmpty() ? name : package))
+        const QList<toMetadataIndex::Object> objects = index ? index->object(schema, storedName(package.isEmpty() ? name : package, context))
                                                              : QList<toMetadataIndex::Object>();
         if (!objects.isEmpty())
         {
             QJsonObject result = fromIndex(*index);
-            result.insert("arguments", routineRows(package.isEmpty() ? index->routines(schema, QString(), storedName(name))
-                                                   : index->routines(schema, storedName(package), name.isEmpty() ? QString() : storedName(name))));
+            result.insert("arguments", routineRows(package.isEmpty() ? index->routines(schema, QString(), storedName(name, context))
+                                                   : index->routines(schema, storedName(package, context), name.isEmpty() ? QString() : storedName(name, context))));
             for (const toMetadataIndex::Object &object : objects)
                 if (object.status == "INVALID")
                     result.insert("status", "INVALID");
             noted(result);
             return;
         }
+        if (!package.isEmpty() && context.dialect() == toAssistantContext::MySql)
+        {
+            done(error("MySQL has no packages: give the procedure or function as name"));
+            return;
+        }
         if (package.isEmpty())
-            runSteps(context, { { "arguments_alone", { schemaOf(input, context), storedName(name) }, 2000, "arguments", "the data dictionary" } }, noted);
+            runSteps(context, { { "arguments_alone", { schemaOf(input, context), storedName(name, context) }, 2000, "arguments", "the data dictionary" } }, noted);
         else
-            runSteps(context, { { "arguments", { schemaOf(input, context), storedName(package), name.isEmpty() ? "%" : storedName(name) },
+            runSteps(context, { { "arguments", { schemaOf(input, context), storedName(package, context), name.isEmpty() ? "%" : storedName(name, context) },
                                   2000, "arguments", "the data dictionary" } }, noted);
     });
 
     add("get_source",
-        "The PL/SQL source of a procedure, function, package, package body, trigger or type, as lines. At most 3000 lines.",
+        "The PL/SQL source of a procedure, function, package, package body, trigger or type, as lines. At most 3000 lines. "
+        "On MySQL the whole CREATE statement of a procedure, function, trigger, event or view.",
         inputSchema({ { "schema", "string", SchemaField },
                       { "type!", "string", "PROCEDURE, FUNCTION, PACKAGE, PACKAGE BODY, TRIGGER, TYPE or TYPE BODY." },
                       { "name!", "string", "The name of the object." } }),
-        true, { "source" },
+        true, { "source", "show_create" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
-        runSteps(context, { { "source", { schemaOf(input, context), storedName(text(input, "name")), text(input, "type").toUpper() },
+        if (context.dialect() == toAssistantContext::MySql)
+        {
+            // what SHOW CREATE gives, as lines: MySQL keeps no source apart from it
+            mysqlDdl(context, text(input, "type").toUpper(), schemaOf(input, context), storedName(text(input, "name"), context),
+                     [done](const QString &ddl, const QString &problem)
+            {
+                if (!problem.isEmpty())
+                {
+                    done(QJsonObject { { "source_error", explained(problem, "the object") } });
+                    return;
+                }
+                QJsonArray lines;
+                int number = 0;
+                if (!ddl.isEmpty())
+                    for (const QString &line : ddl.split('\n'))
+                        lines << QJsonObject { { "line", QString::number(++number) }, { "text", line } };
+                done(QJsonObject { { "source", lines }, { "as_of", QDateTime::currentDateTime().toString(Qt::ISODate) } });
+            });
+            return;
+        }
+        runSteps(context, { { "source", { schemaOf(input, context), storedName(text(input, "name"), context), text(input, "type").toUpper() },
                               3000, "source", "the data dictionary" } }, done);
     });
 
     add("find_dependencies",
-        "What an object uses, and what uses it, from the dependencies the database records.",
+        "What an object uses, and what uses it, from the dependencies the database records. MySQL records fewer: the tables and "
+        "routines a view reads, a trigger's table, the views and triggers on a table and the foreign keys that point at it.",
         inputSchema({ { "schema", "string", SchemaField }, { "name!", "string", "The name of the object." } }),
         true, { "uses", "used_by" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
-        const QStringList binds { schemaOf(input, context), storedName(text(input, "name")) };
+        const QStringList binds { schemaOf(input, context), storedName(text(input, "name"), context) };
         runSteps(context, { { "uses", binds, 500, "uses", "the data dictionary" },
                             { "used_by", binds, 500, "used_by", "the data dictionary" } }, done);
     });
@@ -1373,12 +1723,13 @@ QList<toAssistantTool> makeTools()
     add("table_stats",
         "The optimizer statistics of a table: rows, blocks, when it was last analyzed and whether the statistics are stale; "
         "for each column the number of distinct values, nulls and the kind of histogram; for each index its height, "
-        "clustering factor and distinct keys.",
+        "clustering factor and distinct keys. On MySQL: rows, sizes and engine, the histograms of columns, and the cardinality of "
+        "each index column.",
         inputSchema({ { "schema", "string", SchemaField }, { "table!", "string", "The name of the table." } }),
         true, { "table_statistics", "column_statistics", "index_statistics" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
-        const QStringList binds { schemaOf(input, context), storedName(text(input, "table")) };
+        const QStringList binds { schemaOf(input, context), storedName(text(input, "table"), context) };
         runSteps(context, { { "table_statistics", binds, 1, "table", "the data dictionary" },
                             { "column_statistics", binds, 1000, "columns", "the data dictionary" },
                             { "index_statistics", binds, 200, "indexes", "the data dictionary" } }, done);
@@ -1436,10 +1787,10 @@ QList<toAssistantTool> makeTools()
     });
 
     add("explain_plan",
-        "The estimated execution plan of the statement in the editor (see read_editor), from EXPLAIN PLAN. "
+        "The estimated execution plan of the statement in the editor (see read_editor), from EXPLAIN PLAN (on MySQL EXPLAIN FORMAT=TREE). "
         "Nothing is executed. To see the plan of SQL you wrote, put it into the editor with write_editor first.",
         inputSchema({}), true,
-        { "plan_savepoint", "plan_explain", "plan_display", "plan_rollback_to_savepoint", "plan_rollback" },
+        { "plan_savepoint", "plan_explain", "plan_display", "plan_rollback_to_savepoint", "plan_rollback", "plan_tree", "plan_traditional" },
         [](const QJsonObject &, toAssistantContext &context, const Done &done)
     {
         QString sql = context.editorStatement().trimmed();
@@ -1456,12 +1807,18 @@ QList<toAssistantTool> makeTools()
     add("actual_plan",
         "The plan a statement really ran with, from DBMS_XPLAN.DISPLAY_CURSOR, with the rows each step returned where the "
         "database has them. Give a SQL ID (see top_sql), or none for the last statement run in the worksheet - by the user, run_script "
-        "or execute_statement. The plan of the child cursor used last, unless child_number says which.",
+        "or execute_statement. The plan of the child cursor used last, unless child_number says which. Oracle only.",
         inputSchema({ { "sql_id", "string", "The SQL ID of the statement. The worksheet's last statement if left out." },
                       { "child_number", "integer", "The child cursor, as top_sql counts them (child_cursors). The one used last if left out." } }),
         true, { "cursor_plan", "cursor_plan_child" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
+        if (context.dialect() == toAssistantContext::MySql)
+        {
+            done(error("not on MySQL: it keeps no plans of statements that ran. Use explain_plan, or EXPLAIN ANALYZE <query> through run_query, "
+                       "which runs the query and gives the rows and time of each step"));
+            return;
+        }
         QString sqlId = text(input, "sql_id");
         QJsonObject about;
         if (sqlId.isEmpty())
@@ -1506,24 +1863,35 @@ QList<toAssistantTool> makeTools()
 
     add("top_sql",
         "The most expensive statements in the shared pool (V$SQL), with executions, elapsed and CPU seconds, buffer gets, "
-        "disk reads and the start of their text.",
-        inputSchema({ { "order_by", "string", "elapsed_time (the default), executions or buffer_gets." },
+        "disk reads and the start of their text. On MySQL the statement digests of performance_schema, by elapsed time, "
+        "executions or rows_examined.",
+        inputSchema({ { "order_by", "string", "elapsed_time (the default), executions or buffer_gets (on MySQL rows_examined)." },
                       { "limit", "integer", "How many statements, 20 if left out, at most 50." } }),
-        true, { "top_sql_elapsed", "top_sql_executions", "top_sql_buffer_gets" },
+        true, { "top_sql_elapsed", "top_sql_executions", "top_sql_buffer_gets", "top_sql_rows_examined" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         const QString order = text(input, "order_by");
-        const QString id = order == "executions" ? "top_sql_executions" : order == "buffer_gets" ? "top_sql_buffer_gets" : "top_sql_elapsed";
+        const bool mysql = context.dialect() == toAssistantContext::MySql;
+        const QString id = order == "executions" ? "top_sql_executions"
+                           : order == "buffer_gets" || order == "rows_examined" ? (mysql ? "top_sql_rows_examined" : "top_sql_buffer_gets")
+                           : "top_sql_elapsed";
         const int limit = qBound(1, input.value("limit").toInt(20), 50);
-        runSteps(context, { { id, { QString::number(limit) }, limit, "statements", "V$SQL" } }, done);
+        runSteps(context, { { id, { QString::number(limit) }, limit, "statements",
+                              mysql ? "performance_schema.events_statements_summary_by_digest" : "V$SQL" } }, done);
     });
 
     add("sessions_and_locks",
-        "The user sessions (V$SESSION) with what they wait on and who blocks them, and the locks that block or are waited for (V$LOCK).",
-        inputSchema({}), true, { "sessions", "locks" },
+        "The user sessions (V$SESSION) with what they wait on and who blocks them, and the locks that block or are waited for (V$LOCK). "
+        "On MySQL the process list, the InnoDB row lock waits and the metadata lock waits (a DDL waiting behind an open transaction).",
+        inputSchema({}), true, { "sessions", "locks", "metadata_locks" },
         [](const QJsonObject &, toAssistantContext &context, const Done &done)
     {
-        runSteps(context, { { "sessions", {}, 500, "sessions", "V$SESSION" }, { "locks", {}, 500, "locks", "V$LOCK" } }, done);
+        if (context.dialect() == toAssistantContext::MySql)
+            runSteps(context, { { "sessions", {}, 500, "sessions", "performance_schema.processlist" },
+                                { "locks", {}, 500, "locks", "sys.innodb_lock_waits" },
+                                { "metadata_locks", {}, 500, "metadata_locks", "sys.schema_table_lock_waits" } }, done);
+        else
+            runSteps(context, { { "sessions", {}, 500, "sessions", "V$SESSION" }, { "locks", {}, 500, "locks", "V$LOCK" } }, done);
     });
 
     add("run_query",
@@ -1538,7 +1906,7 @@ QList<toAssistantTool> makeTools()
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         const QString sql = text(input, "sql");
-        const toAssistantTools::Kind kind = toAssistantTools::classify(sql);
+        const toAssistantTools::Kind kind = toAssistantTools::classify(sql, context.dialect());
         if (kind == toAssistantTools::Empty)
             done(error("no SQL given"));
         else if (kind == toAssistantTools::Several)
@@ -1547,6 +1915,10 @@ QList<toAssistantTool> makeTools()
             done(error("not a query; a statement that changes something goes through execute_statement, where the user decides"));
         else if (toAssistantTools::locksRows(sql))
             done(error("SELECT ... FOR UPDATE locks rows and is not run here; leave FOR UPDATE out"));
+        // a file written on the database server: no transaction keeps that back
+        else if (context.dialect() == toAssistantContext::MySql
+                 && QRegularExpression("\\bINTO\\s+(OUTFILE|DUMPFILE)\\b", QRegularExpression::CaseInsensitiveOption).match(sql).hasMatch())
+            done(error("SELECT ... INTO OUTFILE writes a file on the database server and is not run here"));
         else
         {
             const int Widest = 2000; // characters of one value
@@ -1591,7 +1963,7 @@ QList<toAssistantTool> makeTools()
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         const QString sql = text(input, "sql");
-        const toAssistantTools::Kind kind = toAssistantTools::classify(sql);
+        const toAssistantTools::Kind kind = toAssistantTools::classify(sql, context.dialect());
         if (kind == toAssistantTools::Empty)
             done(error("no SQL given"));
         else if (kind == toAssistantTools::Several)
@@ -1714,11 +2086,18 @@ QList<toAssistantTool> makeTools()
         "and every compile error with its line and position. Without sql it compiles what is in the editor tab in front, and each error also "
         "carries editor_line, the line of the tab it is on. Several units in one text - a package and its body - are separated by a line with / alone "
         "and compiled in order. The source an object had before is saved first, so the user can undo. Runs in a session of its own: "
-        "the user's uncommitted work is not touched. On a Test connection TOra asks the user once for each object, on Production every time.",
+        "the user's uncommitted work is not touched. On a Test connection TOra asks the user once for each object, on Production every time. "
+        "Oracle only.",
         inputSchema({ { "sql", "string", "The CREATE OR REPLACE statement or statements. Leave out to compile the text of the editor tab in front." } }),
         true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
+        if (context.dialect() == toAssistantContext::MySql)
+        {
+            done(error("not on MySQL: a procedure, function, trigger or view is created there by its CREATE statement, which says at once "
+                       "if it is wrong. Drop the old one and create it with execute_statement; get_ddl gives what it was before"));
+            return;
+        }
         const bool fromEditor = text(input, "sql").isEmpty();
         const QString source = fromEditor ? context.editorText() : input.value("sql").toString();
         if (source.trimmed().isEmpty())
@@ -1860,7 +2239,8 @@ QList<toAssistantTool> makeTools()
         "Only what you pass is run - never what is in the editor. It runs in the user's session, statement by statement, stops at the first "
         "that fails, and returns for each its status and what it wrote with DBMS_OUTPUT. Nothing is committed. "
         "DDL is refused here: CREATE OR REPLACE of code goes through compile_object, other DDL through execute_statement, one statement at a time. "
-        "A COMMIT or ROLLBACK as a statement of its own is refused too. On a Production connection the user is shown the whole script first and decides.",
+        "A COMMIT or ROLLBACK as a statement of its own is refused too. On a Production connection the user is shown the whole script first and decides. "
+        "MySQL has no DBMS_OUTPUT: a SELECT in the script shows values instead.",
         inputSchema({ { "script!", "string", "The script. Statements end with a semicolon; a PL/SQL block ends with a line holding / alone." },
                       { "reason!", "string", "One or two sentences for the user: what the script does and why." } }),
         true, {},
@@ -1882,7 +2262,7 @@ QList<toAssistantTool> makeTools()
         }
         for (const QString &statement : statements)
         {
-            const toAssistantTools::Kind kind = toAssistantTools::classify(statement);
+            const toAssistantTools::Kind kind = toAssistantTools::classify(statement, context.dialect());
             const QString start = statement.simplified().left(60);
             toAssistantContext::Unit unit;
             if (kind == toAssistantTools::Transaction)
@@ -1903,7 +2283,8 @@ QList<toAssistantTool> makeTools()
                 return;
             }
         }
-        context.runScript(statements, text(input, "reason"), [done](const toAssistantContext::Script &ran)
+        const toAssistantContext::Dialect dialect = context.dialect();
+        context.runScript(statements, text(input, "reason"), [done, dialect](const toAssistantContext::Script &ran)
         {
             if (ran.declined)
             {
@@ -1933,7 +2314,7 @@ QList<toAssistantTool> makeTools()
                         entry.insert("rows_cut", true);
                 }
                 // a query changes nothing, nor DML that touched no row; a block may do anything
-                else if (statement.ok && !(toAssistantTools::classify(statement.sql) == toAssistantTools::Change && statement.processed == 0))
+                else if (statement.ok && !(toAssistantTools::classify(statement.sql, dialect) == toAssistantTools::Change && statement.processed == 0))
                     mayHaveChanged = true;
                 if (!statement.outputError.isEmpty())
                     entry.insert("dbms_output_error", statement.outputError);
@@ -1964,14 +2345,16 @@ QList<toAssistantTool> makeTools()
             done(error("the user has not allowed rows of tables to be read for this connection"));
             return;
         }
-        const QString schema = schemaOf(input, context), table = storedName(text(input, "table"));
+        const QString schema = schemaOf(input, context), table = storedName(text(input, "table"), context);
         if (!toAssistantTools::isIdentifier('"' + schema + '"') || !toAssistantTools::isIdentifier('"' + table + '"'))
         {
             done(error("not the name of a table"));
             return;
         }
-        const toAssistantStatement *statement = toAssistantTools::statement("sample_rows");
-        context.run(*statement, QString::fromLatin1(statement->sql).arg('"' + schema + '"', '"' + table + '"'), {}, 20, [done](const Rows &rows)
+        const bool mysql = context.dialect() == toAssistantContext::MySql;
+        const toAssistantStatement *statement = toAssistantTools::statement("sample_rows", context.dialect());
+        context.run(*statement, QString::fromLatin1(statement->sql).arg(mysql ? backticked(schema) : '"' + schema + '"',
+                                                                        mysql ? backticked(table) : '"' + table + '"'), {}, 20, [done](const Rows &rows)
         {
             if (!rows.ok)
             {
@@ -1996,7 +2379,7 @@ QList<toAssistantTool> makeTools()
 QString toAssistantTools::instructions()
 {
     return QString::fromUtf8(
-        "You are working inside TOra, a tool for Oracle database developers and administrators: a SQL worksheet with editor tabs, "
+        "You are working inside TOra, a tool for Oracle and MySQL database developers and administrators: a SQL worksheet with editor tabs, "
         "a schema browser and a PL/SQL editor, connected to a database. You are the user's pair programmer there. "
         "You do the work yourself with the tools TOra gives you; the user should never have to copy code, compile for you, "
         "or tell you what the errors were.\n"
@@ -2014,7 +2397,11 @@ QString toAssistantTools::instructions()
         "fix the code with write_editor in mode replace -> compile_object again. Repeat until everything is VALID. "
         "Then test it (run_query, run_script) and report. Do not hand the user code that you have not compiled.\n"
         "5. To see or test data use run_query: it is read only and cannot change anything.\n"
-        "6. TOra does much more than these tools: a schema browser, a PL/SQL editor, session and storage and security managers, exports, "
+        "6. get_context says whether the database is Oracle or MySQL. Write SQL for that one. On MySQL: names keep their case and are "
+        "quoted with backticks; there are no packages and no PL/SQL blocks; procedures, functions, triggers and views are made with "
+        "execute_statement (compile_object and actual_plan are Oracle only); EXPLAIN ANALYZE through run_query shows how a query really ran; "
+        "the dictionary is information_schema and performance_schema.\n"
+        "7. TOra does much more than these tools: a schema browser, a PL/SQL editor, session and storage and security managers, exports, "
         "preferences. When the user asks for something you have no tool for, or where something is, call list_actions: it lists everything "
         "a user can click, with menu path and key, and trigger_action does it. Look before you say that TOra cannot.\n"
         "\n"
@@ -2063,10 +2450,11 @@ const toAssistantTool *toAssistantTools::find(const QString &name)
     return nullptr;
 }
 
-const QList<toAssistantStatement> &toAssistantTools::statements()
+const QList<toAssistantStatement> &toAssistantTools::statements(toAssistantContext::Dialect dialect)
 {
     static const QList<toAssistantStatement> list(std::begin(Statements), std::end(Statements));
-    return list;
+    static const QList<toAssistantStatement> mysql(std::begin(MySqlStatements), std::end(MySqlStatements));
+    return dialect == toAssistantContext::MySql ? mysql : list;
 }
 
 namespace
@@ -2336,7 +2724,7 @@ QString toAssistantTools::transactionInBlock(const QString &sql)
     return found.hasMatch() ? found.captured(1) : QString();
 }
 
-toAssistantTools::Kind toAssistantTools::classify(const QString &sql)
+toAssistantTools::Kind toAssistantTools::classify(const QString &sql, toAssistantContext::Dialect dialect)
 {
     QString bare = bareSql(sql);
 
@@ -2358,6 +2746,17 @@ toAssistantTools::Kind toAssistantTools::classify(const QString &sql)
         return Several;
     if (first == "SELECT" || first == "WITH")
         return Query;
+    // MySQL's statements that only read; EXPLAIN ANALYZE runs what it
+    // explains, which the read-only transaction of run_query keeps from
+    // changing anything
+    if (dialect == toAssistantContext::MySql
+            && (first == "SHOW" || first == "DESCRIBE" || first == "DESC" || first == "EXPLAIN" || first == "TABLE" || first == "VALUES"))
+        return Query;
+    if (dialect == toAssistantContext::MySql && (first == "REPLACE" || first == "LOAD"))
+        return Change;
+    if (dialect == toAssistantContext::MySql && (first == "START" || (first == "SET" && (second == "AUTOCOMMIT" || second == "SESSION" && words.value(2) == "TRANSACTION"))
+                                                 || first == "XA" || first == "RELEASE" || first == "LOCK" || first == "UNLOCK"))
+        return Transaction;
     if (first == "INSERT" || first == "UPDATE" || first == "DELETE" || first == "MERGE")
         return Change;
     if (first == "COMMIT" || first == "ROLLBACK" || first == "SAVEPOINT" || (first == "SET" && second == "TRANSACTION"))
@@ -2387,7 +2786,8 @@ QString toAssistantTools::positionalBinds(const QString &sql, const QStringList 
                 ++end;
             const int number = QStringView(sql).mid(i + 1, end - i - 1).toInt();
             values << binds.value(number - 1);
-            result += QString(":b%1<char[4000],in>").arg(values.size());
+            // no ",in": MySQL's binds take none, and in is what they are without it
+            result += QString(":b%1<char[4000]>").arg(values.size());
             i = end - 1;
             continue;
         }
@@ -2396,8 +2796,15 @@ QString toAssistantTools::positionalBinds(const QString &sql, const QStringList 
     return result;
 }
 
-const toAssistantStatement *toAssistantTools::statement(const QString &id)
+const toAssistantStatement *toAssistantTools::statement(const QString &id, toAssistantContext::Dialect dialect)
 {
+    if (dialect == toAssistantContext::MySql)
+    {
+        for (const toAssistantStatement &statement : MySqlStatements)
+            if (id == QLatin1String(statement.id))
+                return &statement;
+        return nullptr;
+    }
     for (const toAssistantStatement &statement : Statements)
         if (id == QLatin1String(statement.id))
             return &statement;

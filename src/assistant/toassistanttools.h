@@ -83,6 +83,13 @@ class toAssistantContext
             qint64 processed = -1;
         };
 
+        /** The kind of database: what SQL it takes and where its dictionary is */
+        enum Dialect { Oracle, MySql };
+        virtual Dialect dialect() const
+        {
+            return Oracle;
+        }
+
         /** How much a connection is trusted: what the user said it is */
         enum ConnectionType { Development, Test, Production };
 
@@ -99,6 +106,8 @@ class toAssistantContext
         struct Situation
         {
             QString connection, user, schema;
+            /** The kind of database and its version, as "Oracle 23.26" or "MySQL 8.4.13" */
+            QString database;
             int type = Development;
             bool web = false, shell = false;
             QList<Tab> tabs;
@@ -515,11 +524,11 @@ namespace toAssistantTools
     /** The tool of a name, or null */
     const toAssistantTool *find(const QString &name);
 
-    /** Every statement a tool may run */
-    const QList<toAssistantStatement> &statements();
+    /** Every statement a tool may run, on a database of that kind */
+    const QList<toAssistantStatement> &statements(toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
 
-    /** The statement of an id, or null */
-    const toAssistantStatement *statement(const QString &id);
+    /** The statement of an id for a database of that kind, or null if there is none for it */
+    const toAssistantStatement *statement(const QString &id, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
 
     /** What a model is told about its place in TOra: what it can and cannot
      * do there. The same for every agent and service. */
@@ -539,8 +548,9 @@ namespace toAssistantTools
         Transaction, // COMMIT, ROLLBACK, SAVEPOINT, SET TRANSACTION: the user's alone, never run
         Several      // more than one statement: not run
     };
-    /** Looks at how the statement begins; comments in front are skipped */
-    Kind classify(const QString &sql);
+    /** Looks at how the statement begins; comments in front are skipped.
+     * On MySQL SHOW, DESCRIBE, EXPLAIN, TABLE and VALUES are queries too. */
+    Kind classify(const QString &sql, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
     /** What a statement compiles, if it is a CREATE of a PL/SQL unit, a
      * view, a trigger or a type. @return false if it is none
      * @param keywordLine how many lines below the start of the statement

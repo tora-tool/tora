@@ -49,6 +49,9 @@
 #include "widgets/toworkspace.h"
 
 #include <Qsci/qsciscintilla.h>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
 #include <QtCore/QElapsedTimer>
 #include <functional>
 #include <QtCore/QEventLoop>
@@ -817,6 +820,65 @@ void toSmokeTest::run()
              !shown.isEmpty() && got.declined && !got.ran,
              shown.isEmpty() ? QString("no dialog came; the statement %1").arg(got.ran ? "ran" : "did not run")
              : QString("dialog \"%1\"; %2").arg(shown, got.declined ? QString("declined") : QString("not declined")));
+    }
+
+    // The assistant's reading tools against the database, each as an agent
+    // calls it: a result with what it is for, no error. Not being allowed
+    // to read a view (V$SQL, performance_schema) is no failure of the tool.
+    if (alive && sheet && m_connection && !editTable.isEmpty())
+    {
+        m_doing = "assistant: its tools on the database";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        sheet->editor()->setText(QString("select * from %1 where id = 2").arg(editTable));
+        sheet->editor()->setCursorPosition(0, 5);
+        wait(300);
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        struct Call
+        {
+            const char *tool;
+            QJsonObject input;
+            const char *wants;
+        };
+        const QList<Call> calls
+        {
+            { "list_objects", QJsonObject { { "name_like", editTable } }, "objects" },
+            { "describe_table", QJsonObject { { "table", editTable } }, "columns" },
+            { "get_ddl", QJsonObject { { "type", "TABLE" }, { "name", editTable } }, "ddl" },
+            { "generate_ddl", QJsonObject { { "objects", QJsonArray { "TABLE " + editTable } } }, "ddl" },
+            { "table_stats", QJsonObject { { "table", editTable } }, "table" },
+            { "find_dependencies", QJsonObject { { "name", editTable } }, "used_by" },
+            { "explain_plan", QJsonObject(), "plan" },
+            { "run_query", QJsonObject { { "sql", "select count(*) from " + editTable } }, "rows" },
+            { "top_sql", QJsonObject { { "limit", 3 } }, "statements" },
+            { "sessions_and_locks", QJsonObject(), "sessions" },
+        };
+        QStringList failed, seen;
+        for (const Call &each : calls)
+        {
+            const toAssistantTool *tool = toAssistantTools::find(each.tool);
+            QJsonObject result;
+            bool answered = false;
+            if (tool)
+                tool->run(each.input, *session, [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 20000; waited += 100)
+                wait(100);
+            QStringList problems;
+            for (auto it = result.constBegin(); it != result.constEnd(); ++it)
+                if ((it.key() == "error" || it.key().endsWith("_error")) && !it.value().toString().startsWith("not permitted"))
+                    problems << it.key() + ": " + it.value().toString().left(150);
+            const bool denied = result.value(QString(each.wants) + "_error").toString().startsWith("not permitted");
+            if (!answered || !problems.isEmpty() || (!result.contains(each.wants) && !denied))
+                failed << QString("%1 (%2)").arg(each.tool, !answered ? QString("no answer") : problems.isEmpty()
+                                                 ? QString("no %1 in %2").arg(each.wants, QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(150))
+                                                 : problems.join("; "));
+            else
+                seen << QString(each.tool) + (denied ? " (not permitted)" : "");
+        }
+        delete session.data();
+        sheet->editor()->setModified(false);
+        step("Assistant: its reading tools on the database", failed.isEmpty(),
+             failed.isEmpty() ? seen.join(", ") : failed.join(" | "));
+        alive = look("assistant tools");
     }
 
     // The agent's statement ends the user's transaction through dynamic SQL,
