@@ -1,6 +1,6 @@
 # The pages of TOra's manual, in reading order, nested by indentation (two
 # spaces a level). Each line: the page's file name, then its title. Every
-# page has a Markdown file here (doc/help/<name>.md), from which
+# page has a Markdown file here (docs/help/<name>.md), from which
 # utils/help/md2help.py builds it and takes its title; the title here is
 # only a reminder.
 #

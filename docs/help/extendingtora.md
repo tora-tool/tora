@@ -31,8 +31,8 @@ and saved by themselves.
 ## This manual {#manual}
 <!-- index: manual, writing; help pages -->
 
-The manual's pages are Markdown files in `doc/help`, listed in
-`doc/help/contents.txt`; `utils/help/md2help.py` makes the HTML pages in
+The manual's pages are Markdown files in `docs/help`, listed in
+`docs/help/contents.txt`; `utils/help/md2help.py` makes the HTML pages in
 `src/help`. It also checks that every page and section the code opens
 for F1 exists. A new page is also listed in `src/tora.qrc`.
 

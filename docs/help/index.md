@@ -45,4 +45,4 @@ with these changes you see when you use it.
 
 The manual was rewritten for TOra 4.0. Pages not yet rewritten are those of
 the earlier manual and may show older screens. The pages are built from
-Markdown files in the TOra source, `doc/help`.
+Markdown files in the TOra source, `docs/help`.

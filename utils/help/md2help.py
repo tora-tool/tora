@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds TOra's help pages (src/help/*.html) from Markdown (doc/help/*.md).
+"""Builds TOra's help pages (src/help/*.html) from Markdown (docs/help/*.md).
 
 TOra shows its manual in a QTextBrowser, which understands plain HTML 4 and
 a little CSS, and no scripts. This script turns a small, common subset of
@@ -10,8 +10,8 @@ nor Python.
     utils/help/md2help.py            rebuild every page and toc.html
     utils/help/md2help.py --check    report pages that are out of date
 
-doc/help/contents.txt lists the manual's pages in order, nested by
-indentation. A page with a Markdown file doc/help/<name>.md is generated;
+docs/help/contents.txt lists the manual's pages in order, nested by
+indentation. A page with a Markdown file docs/help/<name>.md is generated;
 a page without one is an old page, listed until it is rewritten. The file
 names are those TOra opens for F1 (toHelpContext), so they never change.
 
@@ -38,7 +38,7 @@ import re
 import sys
 
 TOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SRC = os.path.join(TOP, "doc", "help")
+SRC = os.path.join(TOP, "docs", "help")
 OUT = os.path.join(TOP, "src", "help")
 MANUAL = "TOra manual"
 
@@ -251,7 +251,7 @@ class Page:
 # ---------------------------------------------------------------- contents
 
 def read_contents():
-    """[(depth, file, title)] from doc/help/contents.txt."""
+    """[(depth, file, title)] from docs/help/contents.txt."""
     entries = []
     with open(os.path.join(SRC, "contents.txt"), encoding="utf-8") as f:
         for raw in f:
@@ -292,7 +292,7 @@ def build():
                 pages[name] = Page(name, f.readlines())
     for md in os.listdir(SRC):
         if md.endswith(".md") and md[:-3] + ".html" not in pages:
-            sys.exit("doc/help/%s is not in contents.txt" % md)
+            sys.exit("docs/help/%s is not in contents.txt" % md)
 
     BUILT.clear()
     BUILT.update(pages)

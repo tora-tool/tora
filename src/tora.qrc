@@ -87,6 +87,5 @@
         <file>widgets/LICENSE.GraphViz.txt</file>
 	<file>editor/complex.sql</file>
 
-        <file>../NEWS</file>
     </qresource>
 </RCC>

@@ -135,14 +135,6 @@ toAbout::toAbout(QWidget* parent, const char* name, bool modal, unsigned tab)
 #endif
     }
 
-    // NEWS tabs
-    {
-        QFile f(":/NEWS");
-        const bool opened = f.open(QFile::ReadOnly);
-        QString NewsText = opened ? QString::fromUtf8(f.readAll()) : QString();
-        textBrowserNews->setText(NewsText);
-    }
-
     // Memory tab
     {
         QString usage("Memory usage: %1 M");

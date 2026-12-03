@@ -155,31 +155,6 @@
        </item>
       </layout>
      </widget>
-     <widget class="QWidget" name="tabNews">
-      <attribute name="title">
-       <string>News</string>
-      </attribute>
-      <layout class="QVBoxLayout" name="verticalLayout_5">
-       <property name="spacing">
-        <number>0</number>
-       </property>
-       <property name="leftMargin">
-        <number>0</number>
-       </property>
-       <property name="topMargin">
-        <number>0</number>
-       </property>
-       <property name="rightMargin">
-        <number>0</number>
-       </property>
-       <property name="bottomMargin">
-        <number>0</number>
-       </property>
-       <item>
-        <widget class="QTextBrowser" name="textBrowserNews"/>
-       </item>
-      </layout>
-     </widget>
      <widget class="QWidget" name="tabMemory">
       <attribute name="title">
        <string>Memory</string>
