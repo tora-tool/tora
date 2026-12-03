@@ -207,7 +207,7 @@ jobs:
           $crt = Get-ChildItem -Directory "$env:VCToolsRedistDir\x64" -Filter 'Microsoft.VC*.CRT' | Select-Object -First 1
           if (-not $crt) { throw "no C++ runtime under $env:VCToolsRedistDir\x64" }
           Copy-Item "$($crt.FullName)\*.dll" package\tora\bin\
-          Copy-Item README.md, TESTING.md, LICENSING-NOTES.md, COPYING, COPYING.GPL3 package\tora\
+          Copy-Item README.md, TESTING.md, LICENSING-NOTES.md, COPYING, COPYING.GPL2, COPYING.ORACLE-EXCEPTION package\tora\
 
       # Start what was packaged with nothing but Windows itself on the PATH, so
       # that a library missing from the package is noticed here. If it does
@@ -321,7 +321,7 @@ jobs:
           codesign --verify --deep --strict build/bin/TOra.app
           mkdir package
           ditto build/bin/TOra.app package/TOra.app
-          cp README.md TESTING.md LICENSING-NOTES.md COPYING COPYING.GPL3 package/
+          cp README.md TESTING.md LICENSING-NOTES.md COPYING COPYING.GPL2 COPYING.ORACLE-EXCEPTION package/
 
       # Nothing it needs may be left on the machine it was built on: no
       # library of the package is to come from Homebrew. Then it is started

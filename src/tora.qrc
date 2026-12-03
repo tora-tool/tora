@@ -78,7 +78,7 @@
 
 	<file>widgets/toabout.html</file>
 	<file>widgets/gpl-2.0-standalone.html</file>
-	<file alias="widgets/gpl-3.0.txt">../COPYING.GPL3</file>
+	<file alias="widgets/gpl-3.0.txt">../COPYING</file>
         <file>widgets/COPYRIGHT.TOra.txt</file>
         <file>widgets/LICENSE.OpenSSL.txt</file>
         <file>widgets/LICENSE.ANTLR.txt</file>

@@ -1,24 +1,38 @@
 # Licensing notes
 
 These are findings from reading license headers and package metadata on the
-build machine (Fedora 45), first written on 2026-11-27 and brought up to date
-when TOra moved to "GPL version 2 or later" on 2026-11-29. They are not legal
-advice.
+build machine (Fedora 45), first written on 2026-11-27, brought up to date
+when TOra moved to "GPL version 2 or later" on 2026-11-29, and again when it
+moved to GPL version 3. They are not legal advice.
 
 ## Summary
 
-TOra is licensed under the GNU GPL **version 2 or, at your option, any later
-version**, with an exception that permits linking the Oracle client
-libraries. Until 2026-11-29 upstream's files said "only version 2".
+TOra is licensed under the GNU GPL **version 3**, with an exception that
+permits linking the Oracle client libraries. The move to version 3 is
+complete: Ivan Březina, the last maintainer of upstream TOra, confirmed it
+in writing (see "The move to GPL version 3"). Until 2026-11-29 upstream's
+files said "only version 2"; from then until the move to version 3 they said
+"version 2 or later".
 
-The program as built links QScintilla, which is under GPL 3 only, so a built
-TOra is distributed under GPL 3. `COPYING` holds the text of version 2,
-`COPYING.GPL3` the text of version 3; the About dialog shows both.
+Files written from scratch for 4.x stay under "version 2 or later", which is
+compatible with version 3. The files of `extlibs/libermodel` that come from
+KGraphViewer are under version 2 only; that is the one open question (see
+"libermodel").
 
-With "or later", the three components that GPL-2.0-only code could not be
+The license files:
+
+- `COPYING`: a short preface, then the text of version 3.
+- `COPYING.ORACLE-EXCEPTION`: the exception for the Oracle client libraries,
+  in upstream's words.
+- `COPYING.GPL2`: the text of version 2, for the files under version 2 or
+  later and version 2 only.
+
+The About dialog shows both texts.
+
+Under version 3, the three components that GPL-2.0-only code could not be
 combined with are no longer a problem:
 
-| # | Component | License | Since the move |
+| # | Component | License | Under version 3 |
 |---|---|---|---|
 | 1 | QScintilla 2.14.1 (editor widget) | GPL-3.0-only | Compatible: the whole is distributed under GPL 3. |
 | 2 | Qt 6.11 (all linked modules) | LGPL-3.0-only or GPL-3.0-only | Compatible. |
@@ -28,6 +42,9 @@ One part is still under "GPL version 2" only and is not covered by the move:
 most of `extlibs/libermodel` (see "libermodel" below).
 
 ## The move to "GPL version 2 or later"
+
+This was the first step, of 2026-11-29; the move to version 3 followed (see
+"The move to GPL version 3").
 
 Ivan Březina, the last maintainer of upstream TOra (tora-tool/tora), agreed
 in an email to Mark Williams in November 2026:
@@ -59,10 +76,34 @@ your option) any later version", and the link to the version 2 text became
 libraries is unchanged. The README, the About dialog and its first-start
 notice, the macOS bundle and `debian/copyright` say the same.
 
+## The move to GPL version 3
+
+Ivan Březina, the last maintainer of upstream TOra, confirmed in writing
+to Mark Williams, in his email of 2026-11-29, that TOra moves to GPL
+version 3; the exception for the Oracle client libraries is kept:
+
+> Regarding licensing, I do not mind advancing to GPLv3. I am the last
+> maintainer of Tora, and I think others won't mind.
+
+The move is complete.
+
+What changed: in every upstream header (444 files, including `README`,
+`copyright.txt` and `obsolete/debug`) "either version 2 of the License, or
+(at your option) any later version" became "only version 3 of the License
+is valid for this program", upstream's own sentence with 3 in place of 2.
+Every copyright line and the exception for the Oracle client libraries are
+unchanged. `COPYING` now holds version 3, with the exception in its own
+file. The README, the About dialog and its first-start notice, the macOS
+bundle, `rpm/tora.spec` and `debian/copyright` say the same.
+
+Not changed: files written for 4.x (`SPDX-License-Identifier:
+GPL-2.0-or-later`), trotl (BSD), the PL/SQL grammar (Apache-2.0) and
+`extlibs/libermodel`, whose files carry their authors' own terms.
+
 ## Files of the 4.x fork
 
-**Upstream files**, modified or not, keep upstream's header, now "version 2
-or later". Files that were ported or copied from an upstream file count as
+**Upstream files**, modified or not, keep upstream's header, now "only
+version 3". Files that were ported or copied from an upstream file count as
 upstream files even where their name or place is new: `src/sources.cmake`,
 `cmake/Info.plist.in`, `src/parsing/tsqllexermysql.cpp`,
 `src/parsing/tsqllexerpostgresql.cpp`, `src/parsing/tsqlparseoracle.cpp` and
@@ -75,7 +116,8 @@ upstream files even where their name or place is new: `src/sources.cmake`,
     Copyright (C) 2026 Mark Williams
 
 followed by upstream's exception for linking with the Oracle client
-libraries, in upstream's words. To list them:
+libraries, in upstream's words. They stay under "version 2 or later", which
+is compatible with version 3. To list them:
 
     git grep -l "SPDX-License-Identifier: GPL-2.0-or-later"
 
@@ -102,10 +144,10 @@ and Qt's classes shares: names of enumerators, declarations, short idioms.
 from KGraphViewer, "Copyright (C) 2005-2007 Gael de Chalendar", and say
 "GNU General Public License as published by the Free Software Foundation,
 version 2", with no "or later": GPL 2 only. Ivan's agreement does not cover
-them, since the copyright is Gael de Chalendar's. Combined with QScintilla
-(GPL 3 only) in one program, they have the problem the rest of TOra had
-before the move. The other files there are "version 2 or later" (6) or LGPL
-2.1 (1), which are fine.
+them, since the copyright is Gael de Chalendar's. Combined with TOra's
+version 3 code and QScintilla (GPL 3 only) in one program, they have the
+problem the rest of TOra had before the moves. The other files there are
+"version 2 or later" (6) or LGPL 2.1 (1), which are fine.
 
 Sixteen of the 33 also say "This file was callgraphview.cpp" (or `.h`),
 "part of KCachegrind", "Copyright (C) 2003 Josef Weidendorfer", under GPL
@@ -196,8 +238,8 @@ later" are, the whole being distributed under GPL 3.
 
 No linked Qt module is GPL-3-only: each is also available under LGPL 3. Qt 6
 no longer offers GPL 2, which Qt 5 did. The FSF's compatibility table lists
-using an LGPL 3 library from GPL-2.0-only code as not permitted; with "GPL 2
-or later" the question does not arise.
+using an LGPL 3 library from GPL-2.0-only code as not permitted; under
+version 3 the question does not arise.
 
 ## 3. Grammars
 
@@ -212,8 +254,7 @@ or later" the question does not arise.
   own and are taken to be under TOra's license.
 
 Apache-2.0 is compatible with GPL 3 but, by the FSF's and the Apache
-Software Foundation's reading, not with GPL 2; with "GPL 2 or later" the
-whole is distributed under GPL 3.
+Software Foundation's reading, not with GPL 2; TOra is under GPL 3.
 
 The copyright notices of `PlSqlParser.g4` and `PlSqlLexer.g4` name Alexandre
 Porcelli <alexandre.porcelli@gmail.com> (2009-2011), Ivan Kochurkin
@@ -244,9 +285,8 @@ Apache-2.0 and the GPL at all. Replies:
   His port was done in an employment, so the copyright in it may be his
   employer's of that time, which his agreement alone does not cover.
 
-So the grammar stays under Apache-2.0 here, as it came: workable since the
-move to "GPL 2 or later" (the whole is distributed under GPL 3). The MIT
-question is not pursued further.
+So the grammar stays under Apache-2.0 here, as it came, which is compatible
+with TOra's GPL 3. The MIT question is not pursued further.
 
 ## Components without an issue
 

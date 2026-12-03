@@ -20,10 +20,11 @@ Version:        %{tora_version}~%{tora_suffix}
 # installs it over the one before
 Release:        1%{?tora_build:.%{tora_build}}%{?dist}
 Summary:        Toolkit for Oracle: SQL editor, schema browser and DBA tools
-# TOra's own code GPL-2.0-or-later (with the Oracle linking exception);
+# TOra GPL-3.0-only (with the Oracle linking exception), files written for
+# 4.x GPL-2.0-or-later;
 # KGraphViewer's files in libermodel GPL-2.0-only; trotl BSD-3-Clause; the
 # PL/SQL grammar Apache-2.0. See LICENSING-NOTES.md.
-License:        GPL-2.0-or-later AND GPL-2.0-only AND BSD-3-Clause AND Apache-2.0
+License:        GPL-3.0-only AND GPL-2.0-or-later AND GPL-2.0-only AND BSD-3-Clause AND Apache-2.0
 URL:            https://github.com/mark97753/tora
 Source0:        tora-%{tora_version}-%{tora_suffix}.tar.gz
 
@@ -68,7 +69,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %ctest
 
 %files
-%license COPYING COPYING.GPL3 LICENSING-NOTES.md
+%license COPYING COPYING.GPL2 COPYING.ORACLE-EXCEPTION LICENSING-NOTES.md
 %doc README.md NEWS
 %{_bindir}/tora
 %dir %{_libdir}/tora

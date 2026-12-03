@@ -79,8 +79,8 @@
     <para>This manual page was written by &dhusername; &dhemail; for
       the &debian; system (but may be used by others).  Permission is
       granted to copy, distribute and/or modify this document under
-      the terms of the &gnu; General Public License, Version 2 any 
-      later version published by the Free Software Foundation.</para>
+      the terms of the &gnu; General Public License, Version 3
+      published by the Free Software Foundation.</para>
 
     <para>On Debian systems, the complete text of the GNU General Public
      License can be found in <filename>/usr/share/common-licenses/GPL</filename>.</para>

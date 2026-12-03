@@ -11,8 +11,8 @@
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation;  either version 2 of
- * the License, or (at your option) any later version.
+ * as published by the Free Software Foundation;  only version 3 of
+ * the License is valid for this program.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -404,7 +404,7 @@ int main(int argc, char **argv)
                                QString::fromLatin1("<h3>TOra %1</h3><p>%2</p><p>%3</p><p>%4</p>")
                                .arg(QString::fromLatin1(TORAVERSION),
                                     qApp->translate("main", "Copyright the TOra authors."),
-                                    qApp->translate("main", "TOra is free software under the GNU General Public License, version 2 or later, with no warranty."),
+                                    qApp->translate("main", "TOra is free software under the GNU General Public License, version 3, with no warranty."),
                                     qApp->translate("main", "See Help > About for the authors and the license.")),
                                QMessageBox::Ok);
             notice.setTextFormat(Qt::RichText);

@@ -43,10 +43,8 @@ Report bugs through [GitHub issues](https://github.com/tora-tool/tora/issues).
 
 ### Licensing
 
-TOra is moving to GPL version 3 (with the Oracle client exception), with
-the maintainer's agreement. Release builds will be published once that
-change is complete; see [LICENSING-NOTES.md](LICENSING-NOTES.md). Building
-from source for your own use is unaffected.
+TOra is free software, licensed under the GNU General Public License
+version 3 (see [COPYING](COPYING)).
 
 ### Building from source
 

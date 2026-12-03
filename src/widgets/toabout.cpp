@@ -11,8 +11,8 @@
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation;  either version 2 of
- * the License, or (at your option) any later version.
+ * as published by the Free Software Foundation;  only version 3 of
+ * the License is valid for this program.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -67,8 +67,9 @@ toAbout::toAbout(QWidget* parent, const char* name, bool modal, unsigned tab)
     	textBrowserAbout->setHtml(buffer);
     }
 
-    // License Tab: TOra is under version 2 or later; the program as built
-    // includes QScintilla, which is under version 3 only, so both texts are shown
+    // License Tab: TOra is under version 3; files written for 4.x are under
+    // version 2 or later and the join graph's KGraphViewer code under
+    // version 2 only, so both texts are shown
     {
         auto read = [](const QString &name)
         {
@@ -81,12 +82,10 @@ toAbout::toAbout(QWidget* parent, const char* name, bool modal, unsigned tab)
         if (body >= 0 && end > body)
             version2 = version2.mid(body + 6, end - body - 6);
         const QString note = tr("TOra is free software: you can redistribute it and/or modify it under the "
-                                "terms of the GNU General Public License as published by the Free Software "
-                                "Foundation, either version 2 of the License, or (at your option) any later "
-                                "version, with an exception that permits linking the Oracle client libraries. "
-                                "The program as built includes QScintilla, which is under version 3 of the "
-                                "License only, so the program as a whole is distributed under version 3. "
-                                "Both versions follow.");
+                                "terms of the GNU General Public License, version 3, as published by the Free "
+                                "Software Foundation, with an exception that permits linking the Oracle client "
+                                "libraries. Some of its parts are also available under version 2, whose text "
+                                "follows the text of version 3.");
         textBrowserLicense->setHtml(QStringLiteral("<p>%1</p><h2>%2</h2><pre>%3</pre><h2>%4</h2>%5")
                                     .arg(note.toHtmlEscaped(),
                                          tr("GNU General Public License, version 3"),
