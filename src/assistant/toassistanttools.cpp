@@ -631,7 +631,7 @@ QList<toAssistantTool> makeTools()
         "List the objects of a schema: tables, views, packages, procedures, functions, sequences, synonyms and so on, "
         "with their type, status and the time of their last DDL. At most 500 are returned; narrow the search with name_like.",
         inputSchema({ { "schema", "string", SchemaField },
-                      { "name_like", "string", "A LIKE pattern for the object name, for example CI_ACCT%. All names if left out." },
+                      { "name_like", "string", "A LIKE pattern for the object name, for example EMP%. All names if left out." },
                       { "type", "string", "An object type such as TABLE, VIEW or PACKAGE. All types if left out." } }),
         true, { "objects" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
@@ -1141,7 +1141,7 @@ QList<toAssistantTool> makeTools()
 
     add("generate_ddl",
         "The DDL of several objects at once, as DBMS_METADATA writes it, one after the other in the order given.",
-        inputSchema({ { "objects!", "array", "The objects, each as \"TYPE NAME\" or \"TYPE SCHEMA.NAME\", for example \"TABLE CI_ACCT\" or \"PACKAGE_BODY SCRATCH.CI_PREM_API\". "
+        inputSchema({ { "objects!", "array", "The objects, each as \"TYPE NAME\" or \"TYPE SCHEMA.NAME\", for example \"TABLE EMPLOYEES\" or \"PACKAGE_BODY HR.EMP_API\". "
                                               "Types as DBMS_METADATA names them: TABLE, VIEW, INDEX, PACKAGE, PACKAGE_BODY, PROCEDURE, FUNCTION, TRIGGER, SEQUENCE, SYNONYM, TYPE; "
                                               "DIRECTORY, TABLESPACE, USER, ROLE and PROFILE take no schema. At most 50." } }),
         true, { "ddl", "ddl_no_schema", "ddl_directory" },

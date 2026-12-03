@@ -29,7 +29,7 @@ void expect(const QString &sql, unsigned long rows, const QString &wanted)
 
 int main()
 {
-    expect("DELETE FROM CI_CCL_CTL_ALG\n WHERE ALG_CD IN ('A','B')", 1320, "1320 rows deleted.");
+    expect("DELETE FROM RULES\n WHERE RULE_CODE IN ('A','B')", 1320, "1320 rows deleted.");
     expect("delete from t where 1 = 0", 0, "0 rows deleted.");
     expect("update t set a = 1", 1, "1 row updated.");
     expect("  -- a comment\n/* another */\n insert into t values (1)", 3, "3 rows inserted.");

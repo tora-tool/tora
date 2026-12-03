@@ -434,7 +434,7 @@ int main(int argc, char **argv)
         check(call("sample_rows", { { "table", "\"emp\" where 1=1 union select \"x" } }, bad).contains("error") && bad.ran.isEmpty(),
               "a name with a double quote inside is refused and nothing is run");
     }
-    check(toAssistantTools::isIdentifier("CI_ACCT") && toAssistantTools::isIdentifier("\"Mixed Case\"")
+    check(toAssistantTools::isIdentifier("ACCOUNTS") && toAssistantTools::isIdentifier("\"Mixed Case\"")
           && !toAssistantTools::isIdentifier("a b") && !toAssistantTools::isIdentifier("a;b")
           && !toAssistantTools::isIdentifier("\"a\"b\"") && !toAssistantTools::isIdentifier("") && !toAssistantTools::isIdentifier("1a"),
           "isIdentifier tells names from other text");
@@ -905,7 +905,7 @@ int main(int argc, char **argv)
               "TOra's own question about the agent is not the agent's to answer, not even with No");
         fake.dialog = toAssistantContext::Dialog();
         fake.grid.ok = true;
-        fake.grid.columns = QStringList { "ACCT_ID", "SETUP_DT" };
+        fake.grid.columns = QStringList { "ACCOUNT_ID", "OPENED" };
         fake.grid.rows = { { "4714448086", "2017-01-01" }, { "6105672394", "" }, { "1117042342", "2017-05-22" } };
         fake.grid.loaded = 3;
         result = call("read_results", { { "max_rows", 2 } }, fake);

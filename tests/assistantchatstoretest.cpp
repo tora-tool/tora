@@ -43,7 +43,7 @@ int main(int argc, char **argv)
     QCoreApplication app(argc, argv);
     using namespace toAssistantChatStore;
 
-    check(titleOf(talk("which tables\n have ACCT_ID?")) == "which tables have ACCT_ID?" && titleOf(talk(QString(200, 'x'))).size() == 71
+    check(titleOf(talk("which tables\n have ACCOUNT_ID?")) == "which tables have ACCOUNT_ID?" && titleOf(talk(QString(200, 'x'))).size() == 71
           && titleOf(QJsonArray { QJsonObject { { "kind", "note" }, { "text", "x" } } }).isEmpty(), "the title is the start of what the user asked first");
 
     Chat nowhere { QString(), "claude", "/p", "s1", QString(), QDateTime(), QDateTime(), talk("a") };

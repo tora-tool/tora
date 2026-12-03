@@ -27,25 +27,25 @@ void shows(const char *text, const char *name, bool expected)
 
 int main()
 {
-    shows("", "CI_PREM", true);
-    shows("   ", "CI_PREM", true);
-    shows("prem", "CI_PREM", true);              // a word occurs anywhere, in either case
-    shows("prem", "CI_PREM_CHAR", true);
-    shows("prem", "CI_ACCT", false);
-    shows("ci_prem*", "CI_PREM_CHAR", true);     // a wildcard means the whole name
-    shows("ci_prem*", "F1_CI_PREM", false);
-    shows("*_char", "CI_PREM_CHAR", true);
-    shows("*_char", "CI_CHAR_VAL", false);
-    shows("ci%k", "CI_PREM_K", true);            // the percent sign of LIKE works too
-    shows("ci_ac?t", "CI_ACCT", true);
-    shows("ci_ac?t", "CI_ACCOUNT", false);
-    shows("ci_", "CIXPREM", false);              // an underscore is an underscore
-    shows("prem, acct", "CI_ACCT", true);        // any of several
-    shows("prem acct", "CI_PREM", true);
-    shows("prem,acct", "CI_SA", false);
-    shows("ci_sa*,*_k", "CI_SA_TYPE", true);
-    shows("ci_sa*,*_k", "CI_BILL_K", true);
-    shows("ci_sa*,*_k", "CI_BILL", false);
+    shows("", "EMPLOYEES", true);
+    shows("   ", "EMPLOYEES", true);
+    shows("emp", "EMPLOYEES", true);             // a word occurs anywhere, in either case
+    shows("emp", "EMP_DETAILS_VIEW", true);
+    shows("emp", "JOBS", false);
+    shows("emp*", "EMP_DETAILS_VIEW", true);     // a wildcard means the whole name
+    shows("emp*", "OLD_EMPLOYEES", false);
+    shows("*_view", "EMP_DETAILS_VIEW", true);
+    shows("*_view", "VIEW_LOG", false);
+    shows("emp%w", "EMP_DETAILS_VIEW", true);    // the percent sign of LIKE works too
+    shows("jo?s", "JOBS", true);
+    shows("jo?s", "JOB_HISTORY", false);
+    shows("job_", "JOBXHISTORY", false);         // an underscore is an underscore
+    shows("emp, jobs", "JOBS", true);            // any of several
+    shows("emp jobs", "EMPLOYEES", true);
+    shows("emp,jobs", "REGIONS", false);
+    shows("job*,*_view", "JOB_HISTORY", true);
+    shows("job*,*_view", "EMP_DETAILS_VIEW", true);
+    shows("job*,*_view", "EMPLOYEES", false);
     shows("v$", "V$SESSION", true);              // nothing else is special
     shows("a.b", "AXB", false);
     shows("(", "F(X)", true);

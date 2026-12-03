@@ -41,7 +41,7 @@ int main(int argc, char **argv)
 
     // as a grid of results: the first column is the number of the row
     QStandardItemModel model(3, 4);
-    model.setHorizontalHeaderLabels({ "#", "ACCT_ID", "NAME", "BALANCE" });
+    model.setHorizontalHeaderLabels({ "#", "ACCOUNT_ID", "NAME", "BALANCE" });
     const char *cells[3][4] = { { "1", "0012345678", "O'Brien & Sons", "1250.75" }, { "2", "4714448086", "", "-3" }, { "3", "9", "Line one", "12345678901234567890" } };
     for (int row = 0; row < 3; ++row)
         for (int column = 0; column < 4; ++column)
@@ -50,7 +50,7 @@ int main(int argc, char **argv)
     QTemporaryDir folder;
     const QString file = folder.path() + "/result.xlsx";
     toExportSettings whole(toExportSettings::RowsAll, toExportSettings::ColumnsAll, 6, false, true, QString(), QString());
-    const QString problem = toXlsxWriter::write(file, whole, &model, "CI_ACCT: the [first] rows");
+    const QString problem = toXlsxWriter::write(file, whole, &model, "ACCOUNTS: the [first] rows");
     check(problem.isEmpty(), "the workbook is written");
     QFile written(file);
     check(written.open(QIODevice::ReadOnly) && written.read(2) == "PK" && written.size() > 1500, "it is a zipped package");
@@ -68,8 +68,8 @@ int main(int argc, char **argv)
         };
         const QString sheet = part("xl/worksheets/sheet1.xml"), book = part("xl/workbook.xml"), strings = part("xl/sharedStrings.xml");
         const QString texts = sheet + strings;   // texts are in the sheet or in the table of strings, as the library chooses
-        check(book.contains("CI_ACCT_ the _first_ rows"), "the sheet has its name, without what a name may not hold");
-        check(texts.contains("ACCT_ID") && texts.contains("BALANCE") && !texts.contains(">#<"), "the headings, without the column of row numbers");
+        check(book.contains("ACCOUNTS_ the _first_ rows"), "the sheet has its name, without what a name may not hold");
+        check(texts.contains("ACCOUNT_ID") && texts.contains("BALANCE") && !texts.contains(">#<"), "the headings, without the column of row numbers");
         check(texts.contains("0012345678") && texts.contains("O'Brien &amp; Sons"), "an account number with leading zeros is a text; a text is escaped");
         check(sheet.contains("<v>1250.75</v>") && sheet.contains("<v>-3</v>") && sheet.contains("<v>9</v>"), "numbers are numbers");
         check(texts.contains("12345678901234567890") && !sheet.contains("<v>12345678901234567890</v>") && !sheet.contains("<v>1.2345678901234567e"),

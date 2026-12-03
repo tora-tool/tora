@@ -1,5 +1,5 @@
 #0 accepted
-[select a.acct_id, p.per_id from ci_acct a, ci_per p where a.x = p.y and a.z <= 5 and b <> 'it''s' -- end
+[select a.account_id, p.person_id from accounts a, people p where a.x = p.y and a.z <= 5 and b <> 'it''s' -- end
 ]
 #1 accepted
 [select 1.5, -2, .5, 7., a||b, a**2, x.y.z%type from "Quoted Name"."T"@dblink]

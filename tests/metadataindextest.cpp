@@ -312,8 +312,8 @@ int main(int argc, char **argv)
         check(compare(hr, "HR", now).changed.value("HIRE") == QList<Step> { Routines }, "refresh: a package has its routines read again");
     }
 
-    const QString name = toMetadataIndex::fileName("123456", "C2MPDB.example.com", "cisadm");
-    check(name.endsWith("/index/123456-c2mpdb.example.com-CISADM.sqlite"), "the name of the file: " + name);
+    const QString name = toMetadataIndex::fileName("123456", "FREEPDB1.example.com", "hr");
+    check(name.endsWith("/index/123456-freepdb1.example.com-HR.sqlite"), "the name of the file: " + name);
     check(toMetadataIndex::fileName("1", "a/b:c", "U\\..").endsWith("/1-a_b_c-U_...sqlite"), "nothing in a name that a file system reads: " + toMetadataIndex::fileName("1", "a/b:c", "U\\.."));
 
     check(index.deleteFile() && !QFile::exists(file) && !index.isOpen(), "the file is deleted");

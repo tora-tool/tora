@@ -7,7 +7,7 @@ create or replace package body billing_util as
   pragma exception_init(e_no_account, -20001);
 
   cursor c_open(p_acct varchar2) is
-    select bill_id from bills where acct_id = p_acct and status = 'OPEN';
+    select bill_id from bills where account_id = p_acct and status = 'OPEN';
 
   -- forward declaration
   function total(p_acct varchar2) return number;
@@ -36,7 +36,7 @@ create or replace package body billing_util as
   end;
 
   function total(p_acct varchar2) return number is
-    cursor c_sum is select sum(amount) from bills where acct_id = p_acct;
+    cursor c_sum is select sum(amount) from bills where account_id = p_acct;
     l_total number;
     function rounded(p_value number) return number is
     begin

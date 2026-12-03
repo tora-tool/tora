@@ -1,1 +1,1 @@
-select * from ci_acct
+select * from accounts
