@@ -1,3 +1,85 @@
-Intrepid hackers.
+# Authors of TOra
 
-automake wants this file.
+Henrik Johnson started TOra in December 2000 and released version 1.0 in
+September 2001. Quest Software later supported its development. After
+that TOra became a community project on SourceForge, run by Nathan
+Neulinger, and later on GitHub as tora-tool/tora, where Ivan Březina
+was its last maintainer. Mark Williams maintains TOra 4.x.
+
+This list is taken from the About dialog (Help, About).
+
+## Maintainer of 4.x
+
+- Mark Williams
+
+## Primary development team
+
+- Petr Vaněk
+- Mike Johnson
+- Alexey Danilchenko
+- Ivan Březina
+- Oliver Jehle
+- Raj Thukral
+- Thomas Porschberg
+- Volker Götz
+- Tomas Straupis
+- Nathan Neulinger
+
+## Contributors
+
+- Henrik Johnson: Original developer, no longer involved.
+- Petr Bena: Qt5 support.
+- Alexander (Leo) Bergolth: Access to Oracle 7 database.
+- Volker Götz: Improved PostgreSQL support.
+- Oliver Jehle: Object caching to disc, SAP and much more.
+- Christoph Kümmel-Schulte: Various work on qt4 port and windows support.
+- Sergei Kuchin: Oracle Template Library.
+- Michael Meskes: Debian maintainer.
+- Selcuk Ozturk: Improved content editor.
+- Andreas Piesk: Significant oracle related patches and bug fixes.
+- Jeff Price: Endless feature requests and more.
+- Stefan Rindeskär: Improved PostgreSQL support.
+- Adam vonNieda: Improvements to RMAN monitoring from OracleTool
+- Guillaume Moulard: Log4PL/SQL documentation.
+- ZippyDufus@yahoo.com: Win32 cross compile build documentation.
+
+## Financial and project support
+
+- Eric Johnson
+
+## Other contributors
+
+- Nuno Araujo
+- Nathan Bryant
+- Robert Cheramy
+- Francesco Dandrea
+- Ferdinand Gassauer
+- Robert Ham
+- Rick Hall
+- Rico Hendriks
+- Frits Hoogland
+- Mihai Ibanescu
+- Bo Johansson
+- Olof Jönsson
+- Michael Kaes
+- Norbert Kiesel
+- Paweł Kucharczyk
+- Jacob Lauemølle
+- Laramie Leavitt
+- Paolo Magnoli
+- Vladimir Naprstek
+- Peter Nyborg
+- Frank Pavageau
+- Gerard H. Pille
+- Jan Pruner
+- Jonas Rathert
+- Christopher R. Redinger
+- Erik Selberg
+- Dennis Selsky
+- Theo Schlossnagle
+- Roman Stepanov
+- Daniel Vérité
+- Matthias Wolle
+- Joachim Zetzsche
+- Massimiliano Ziccardi
+- Heran Quan
