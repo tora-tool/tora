@@ -38,7 +38,10 @@ Oracle is the focus of this release. MySQL 8.0.22 or later works too
 (tested with 8.4): the SQL Editor with code completion, explain plan and
 the formatter, the Schema Browser with editing on the Data tab, the
 assistant's tools, Sessions, Server Tuning, Statistics Manager and
-Security Manager. The PostgreSQL provider is built but untested in 4.0.
+Security Manager. So does MariaDB 10.11 or later (tested with 10.11 and
+12.3), through the same MySQL connection type; with MariaDB's default
+of performance_schema switched off, Sessions and Server Tuning show
+less. The PostgreSQL provider is built but untested in 4.0.
 
 Report bugs through [GitHub issues](https://github.com/tora-tool/tora/issues).
 
