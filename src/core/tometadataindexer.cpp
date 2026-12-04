@@ -299,6 +299,172 @@ static toSQL SQLSynonymsMySQL("toMetadataIndexer:Synonyms", TO_INDEX_MYSQL_SYNON
 static toSQL SQLSynonymsOfMySQL("toMetadataIndexer:SynonymsOf", TO_INDEX_MYSQL_SYNONYMS " and table_name = " TO_INDEX_MYSQL_NAM,
                                 "", "0800", "QMYSQL");
 
+// PostgreSQL: the same steps from pg_catalog, the same columns. The
+// schema is one of the database's (current_schema() for the user's own).
+// PostgreSQL keeps no time of the last change of a table: its mark is made
+// of what its columns, indexes, constraints, comments and (for a view) its
+// query are. A routine may be overloaded: its overloads are subprograms 1,
+// 2, ... in the order they were made. Only what the login may use is
+// listed. The binds go through the MySQL lexer (no "::" casts) and are
+// bound by name (no name twice).
+#define TO_INDEX_PG_OWN ":own<char[128]>"
+#define TO_INDEX_PG_NAM ":nam<char[128]>"
+#define TO_INDEX_PG_TABLE_KINDS "('r', 'p', 'v', 'm', 'f')"
+#define TO_INDEX_PG_MAY_USE "has_table_privilege(c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')"
+#define TO_INDEX_PG_FROM_TABLES \
+    "  from pg_class c join pg_namespace n on n.oid = c.relnamespace\n" \
+    " where n.nspname = " TO_INDEX_PG_OWN " and c.relkind in " TO_INDEX_PG_TABLE_KINDS " and " TO_INDEX_PG_MAY_USE
+
+static toSQL SQLIdentityPg(
+    "toMetadataIndexer:Identity",
+    "select system_identifier || '-' || current_database(),\n"
+    "       coalesce(host(inet_server_addr()), 'local') || ':' || current_setting('port') || '/' || current_database(),\n"
+    "       current_database()\n"
+    "  from pg_control_system()",
+    "", "1100", "QPSQL");
+
+static toSQL SQLIdentityOldPg(
+    "toMetadataIndexer:IdentityOld",
+    "select 'name-' || coalesce(host(inet_server_addr()), 'local') || ':' || current_setting('port') || '/' || current_database(),\n"
+    "       coalesce(host(inet_server_addr()), 'local') || ':' || current_setting('port') || '/' || current_database(),\n"
+    "       current_database()",
+    "", "1100", "QPSQL");
+
+static toSQL SQLObjectsPg(
+    "toMetadataIndexer:Objects",
+    "with s as (select oid from pg_namespace where nspname = " TO_INDEX_PG_OWN ")\n"
+    "select c.relname,\n"
+    "       case c.relkind when 'v' then 'VIEW' when 'm' then 'MATERIALIZED VIEW' when 'S' then 'SEQUENCE' else 'TABLE' end,\n"
+    "       md5(concat_ws('/',\n"
+    "           (select string_agg(a.attname || ' ' || format_type(a.atttypid, a.atttypmod) || ' ' || a.attnotnull\n"
+    "                              || ' ' || coalesce(col_description(c.oid, a.attnum), ''), ',' order by a.attnum)\n"
+    "              from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped),\n"
+    "           (select string_agg(pg_get_indexdef(i.indexrelid), ',' order by i.indexrelid) from pg_index i where i.indrelid = c.oid),\n"
+    "           (select string_agg(k.conname || ' ' || pg_get_constraintdef(k.oid), ',' order by k.conname)\n"
+    "              from pg_constraint k where k.conrelid = c.oid),\n"
+    "           obj_description(c.oid, 'pg_class'),\n"
+    "           case when c.relkind in ('v', 'm') then pg_get_viewdef(c.oid) end)),\n"
+    "       'VALID'\n"
+    "  from pg_class c join s on c.relnamespace = s.oid\n"
+    " where c.relkind in ('r', 'p', 'v', 'm', 'f', 'S') and " TO_INDEX_PG_MAY_USE "\n"
+    "union all\n"
+    "select p.proname, case p.prokind when 'p' then 'PROCEDURE' else 'FUNCTION' end,\n"
+    "       md5(string_agg(pg_get_function_identity_arguments(p.oid) || ' ' || coalesce(pg_get_function_result(p.oid), '')\n"
+    "                      || ' ' || p.prosrc, ',' order by p.oid)),\n"
+    "       'VALID'\n"
+    "  from pg_proc p join s on p.pronamespace = s.oid\n"
+    " where p.prokind in ('f', 'p') and has_function_privilege(p.oid, 'EXECUTE')\n"
+    " group by p.proname, p.prokind\n"
+    " order by 1, 2",
+    "", "1100", "QPSQL");
+
+// reltuples is -1 for a table never analyzed (14 and later): not known
+#define TO_INDEX_PG_NUMROWS \
+    "select c.relname, case when c.reltuples >= 0 then cast(c.reltuples as bigint) end\n" \
+    TO_INDEX_PG_FROM_TABLES " and c.relkind in ('r', 'p', 'm', 'f')"
+static toSQL SQLNumRowsPg("toMetadataIndexer:NumRows", TO_INDEX_PG_NUMROWS, "", "1100", "QPSQL");
+static toSQL SQLNumRowsOfPg("toMetadataIndexer:NumRowsOf", TO_INDEX_PG_NUMROWS " and c.relname = " TO_INDEX_PG_NAM,
+                            "", "1100", "QPSQL");
+
+#define TO_INDEX_PG_TABCOMMENTS \
+    "select c.relname, obj_description(c.oid, 'pg_class')\n" \
+    TO_INDEX_PG_FROM_TABLES " and obj_description(c.oid, 'pg_class') is not null"
+static toSQL SQLTabCommentsPg("toMetadataIndexer:TabComments", TO_INDEX_PG_TABCOMMENTS, "", "1100", "QPSQL");
+static toSQL SQLTabCommentsOfPg("toMetadataIndexer:TabCommentsOf", TO_INDEX_PG_TABCOMMENTS " and c.relname = " TO_INDEX_PG_NAM,
+                                "", "1100", "QPSQL");
+
+#define TO_INDEX_PG_COLUMNS_1 \
+    "select c.relname, a.attname, format_type(a.atttypid, a.atttypmod), case when a.attnotnull then 'N' else 'Y' end\n" \
+    "  from pg_class c join pg_namespace n on n.oid = c.relnamespace\n" \
+    "  join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped\n" \
+    " where n.nspname = " TO_INDEX_PG_OWN " and c.relkind in " TO_INDEX_PG_TABLE_KINDS " and " TO_INDEX_PG_MAY_USE
+#define TO_INDEX_PG_COLUMNS_2 "\n order by c.relname, a.attnum"
+static toSQL SQLColumnsPg("toMetadataIndexer:Columns", TO_INDEX_PG_COLUMNS_1 TO_INDEX_PG_COLUMNS_2, "", "1100", "QPSQL");
+static toSQL SQLColumnsOfPg("toMetadataIndexer:ColumnsOf", TO_INDEX_PG_COLUMNS_1 " and c.relname = " TO_INDEX_PG_NAM TO_INDEX_PG_COLUMNS_2,
+                            "", "1100", "QPSQL");
+
+#define TO_INDEX_PG_COLCOMMENTS \
+    "select c.relname, a.attname, col_description(c.oid, a.attnum)\n" \
+    "  from pg_class c join pg_namespace n on n.oid = c.relnamespace\n" \
+    "  join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped\n" \
+    " where n.nspname = " TO_INDEX_PG_OWN " and c.relkind in " TO_INDEX_PG_TABLE_KINDS " and " TO_INDEX_PG_MAY_USE "\n" \
+    "   and col_description(c.oid, a.attnum) is not null"
+static toSQL SQLColCommentsPg("toMetadataIndexer:ColComments", TO_INDEX_PG_COLCOMMENTS, "", "1100", "QPSQL");
+static toSQL SQLColCommentsOfPg("toMetadataIndexer:ColCommentsOf", TO_INDEX_PG_COLCOMMENTS " and c.relname = " TO_INDEX_PG_NAM,
+                                "", "1100", "QPSQL");
+
+#define TO_INDEX_PG_KEYS_1 \
+    "select c.relname, k.conname, case k.contype when 'p' then 'P' when 'u' then 'U' else 'R' end, a.attname\n" \
+    "  from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace\n" \
+    "  cross join lateral unnest(k.conkey) with ordinality as u(attnum, position)\n" \
+    "  join pg_attribute a on a.attrelid = c.oid and a.attnum = u.attnum\n" \
+    " where n.nspname = " TO_INDEX_PG_OWN " and k.contype in ('p', 'u', 'f') and " TO_INDEX_PG_MAY_USE
+#define TO_INDEX_PG_KEYS_2 "\n order by c.relname, k.conname, u.position"
+static toSQL SQLKeysPg("toMetadataIndexer:Keys", TO_INDEX_PG_KEYS_1 TO_INDEX_PG_KEYS_2, "", "1100", "QPSQL");
+static toSQL SQLKeysOfPg("toMetadataIndexer:KeysOf", TO_INDEX_PG_KEYS_1 " and c.relname = " TO_INDEX_PG_NAM TO_INDEX_PG_KEYS_2,
+                         "", "1100", "QPSQL");
+
+#define TO_INDEX_PG_KEYREFS_1 \
+    "select c.relname, k.conname, rn.nspname, r.relname, a.attname\n" \
+    "  from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace\n" \
+    "  join pg_class r on r.oid = k.confrelid join pg_namespace rn on rn.oid = r.relnamespace\n" \
+    "  cross join lateral unnest(k.confkey) with ordinality as u(attnum, position)\n" \
+    "  join pg_attribute a on a.attrelid = r.oid and a.attnum = u.attnum\n" \
+    " where n.nspname = " TO_INDEX_PG_OWN " and k.contype = 'f' and " TO_INDEX_PG_MAY_USE
+#define TO_INDEX_PG_KEYREFS_2 "\n order by c.relname, k.conname, u.position"
+static toSQL SQLKeyRefsPg("toMetadataIndexer:KeyRefs", TO_INDEX_PG_KEYREFS_1 TO_INDEX_PG_KEYREFS_2, "", "1100", "QPSQL");
+static toSQL SQLKeyRefsOfPg("toMetadataIndexer:KeyRefsOf", TO_INDEX_PG_KEYREFS_1 " and c.relname = " TO_INDEX_PG_NAM TO_INDEX_PG_KEYREFS_2,
+                            "", "1100", "QPSQL");
+
+// the key columns of an index, not those it INCLUDEs; an expression stands
+// for a column
+#define TO_INDEX_PG_INDEXES_1 \
+    "select c.relname, x.relname, case when i.indisunique then 'UNIQUE' else 'NONUNIQUE' end,\n" \
+    "       case when u.attnum = 0 then pg_get_indexdef(i.indexrelid, cast(u.position as integer), true) else a.attname end\n" \
+    "  from pg_index i join pg_class c on c.oid = i.indrelid join pg_namespace n on n.oid = c.relnamespace\n" \
+    "  join pg_class x on x.oid = i.indexrelid\n" \
+    "  cross join lateral unnest(i.indkey) with ordinality as u(attnum, position)\n" \
+    "  left join pg_attribute a on a.attrelid = c.oid and a.attnum = u.attnum\n" \
+    " where n.nspname = " TO_INDEX_PG_OWN " and u.position <= i.indnkeyatts and " TO_INDEX_PG_MAY_USE
+#define TO_INDEX_PG_INDEXES_2 "\n order by c.relname, x.relname, u.position"
+static toSQL SQLIndexesPg("toMetadataIndexer:Indexes", TO_INDEX_PG_INDEXES_1 TO_INDEX_PG_INDEXES_2, "", "1100", "QPSQL");
+static toSQL SQLIndexesOfPg("toMetadataIndexer:IndexesOf", TO_INDEX_PG_INDEXES_1 " and c.relname = " TO_INDEX_PG_NAM TO_INDEX_PG_INDEXES_2,
+                            "", "1100", "QPSQL");
+
+// No packages. An argument of a function that returns a table (mode t) is
+// a column of its result, which position 0 names.
+#define TO_INDEX_PG_ROUTINES_1 \
+    "with p as (select p.*, dense_rank() over (partition by p.proname order by p.oid) as sub\n" \
+    "             from pg_proc p join pg_namespace n on n.oid = p.pronamespace\n" \
+    "            where n.nspname = " TO_INDEX_PG_OWN " and p.prokind in ('f', 'p') and has_function_privilege(p.oid, 'EXECUTE')"
+#define TO_INDEX_PG_ROUTINES_2 "),\n" \
+    "     a as (select p.oid, a.t, a.m, a.nm, a.n,\n" \
+    "                  sum(case when coalesce(a.m, 'i') in ('i', 'b', 'v') then 1 else 0 end) over (partition by p.oid order by a.n) as k\n" \
+    "             from p left join lateral unnest(coalesce(p.proallargtypes, cast(p.proargtypes as oid[])), p.proargmodes, p.proargnames)\n" \
+    "                  with ordinality as a(t, m, nm, n) on true)\n" \
+    "select p.proname, '', p.sub, a.n, coalesce(nullif(a.nm, ''), '$' || a.n),\n" \
+    "       case coalesce(a.m, 'i') when 'o' then 'OUT' when 'b' then 'IN/OUT' else 'IN' end,\n" \
+    "       format_type(a.t, null),\n" \
+    "       case when coalesce(a.m, 'i') in ('i', 'b', 'v') and a.k > p.pronargs - p.pronargdefaults then 'Y' else 'N' end\n" \
+    "  from p join a on a.oid = p.oid\n" \
+    " where coalesce(a.m, 'i') <> 't'\n" \
+    "union all\n" \
+    "select p.proname, '', p.sub, 0, null, 'OUT', pg_get_function_result(p.oid), 'N'\n" \
+    "  from p where p.prokind = 'f'\n" \
+    " order by 1, 3, 4"
+static toSQL SQLRoutinesPg("toMetadataIndexer:Routines", TO_INDEX_PG_ROUTINES_1 TO_INDEX_PG_ROUTINES_2, "", "1100", "QPSQL");
+static toSQL SQLRoutinesOfPg("toMetadataIndexer:RoutinesOf",
+                             TO_INDEX_PG_ROUTINES_1 " and p.proname = " TO_INDEX_PG_NAM TO_INDEX_PG_ROUTINES_2,
+                             "", "1100", "QPSQL");
+
+// No synonyms: no rows
+#define TO_INDEX_PG_SYNONYMS \
+    "select c.relname, n.nspname, c.relname, null from pg_class c join pg_namespace n on n.oid = c.relnamespace\n" \
+    " where 1 = 0 and n.nspname = " TO_INDEX_PG_OWN
+static toSQL SQLSynonymsPg("toMetadataIndexer:Synonyms", TO_INDEX_PG_SYNONYMS, "", "1100", "QPSQL");
+static toSQL SQLSynonymsOfPg("toMetadataIndexer:SynonymsOf", TO_INDEX_PG_SYNONYMS " and c.relname = " TO_INDEX_PG_NAM,
+                             "", "1100", "QPSQL");
+
 namespace
 {
     using namespace toMetadataIndexRows;
@@ -399,6 +565,9 @@ QString toMetadataIndexer::ownSchema() const
     // MySQL: the database of the connection, its name as it is
     if (m_connection.providerIs("QMYSQL"))
         return m_connection.database();
+    // PostgreSQL: the schema the login works in, current_schema()
+    if (m_connection.providerIs("QPSQL"))
+        return m_connection.ownSchema();
     return m_connection.user().toUpper();
 }
 
@@ -506,9 +675,10 @@ void toMetadataIndexer::write(std::function<void(toMetadataIndex &)> job)
 
 void toMetadataIndexer::identify(std::function<void()> then)
 {
-    // MySQL: an index only with a database to be the user's own schema
+    // MySQL: an index only with a database to be the user's own schema;
+    // PostgreSQL: only with a schema to work in
     const bool supported = m_connection.providerIs("Oracle")
-                           || (m_connection.providerIs("QMYSQL") && !ownSchema().isEmpty());
+                           || ((m_connection.providerIs("QMYSQL") || m_connection.providerIs("QPSQL")) && !ownSchema().isEmpty());
     if (identified() || !supported)
     {
         if (identified())

@@ -150,6 +150,7 @@ set(TORA_HEADERS
   parsing/tomysqlparse.h
   parsing/tosqlcomplete.h
   parsing/tomysqlnames.h
+  parsing/topgnames.h
   parsing/tolexermysql.h
   parsing/tolexeroracle.h
   parsing/tolexeroracleapis.h
@@ -415,6 +416,7 @@ set(TORA_SOURCES
   parsing/tosqlformatmysql.cpp
   parsing/tomysqlparse.cpp
   parsing/tomysqlnames.cpp
+  parsing/topgnames.cpp
   parsing/tosqlcomplete.cpp
   parsing/tolexermysql.cpp
   parsing/tolexeroracle.cpp

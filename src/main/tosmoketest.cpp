@@ -697,9 +697,9 @@ void toSmokeTest::run()
         editTypesTest(browser);
 
     // The local index of the user's schema, built from the data dictionary
-    // (MySQL: information_schema), and completion in the SQL Editor. Not
-    // built for PostgreSQL yet
-    if (alive && sheet && !editTable.isEmpty() && !m_pg)
+    // (MySQL: information_schema, PostgreSQL: pg_catalog), and completion in
+    // the SQL Editor
+    if (alive && sheet && !editTable.isEmpty())
     {
         m_doing = "local index";
         toMetadataIndexer &indexer = toMetadataIndexer::of(*m_connection);

@@ -21,7 +21,8 @@
 // "types SCOTT.EMP: NUMBER(4);VARCHAR2(10)" for the types of columns,
 // "primary SCOTT.EMP(EMPNO)" for a primary key, "kind SCOTT.V_EMP VIEW" for
 // what is not a table; "mysql" for MySQL's SQL, where names keep their
-// case and a name in double quotes is one with characters a name may not have)
+// case and a name in double quotes is one with characters a name may not have;
+// "postgres" for PostgreSQL's, where names are stored in lower case)
 // and goes on with cases separated by lines "====". A case is SQL with "|"
 // where the cursor is; a first line "names upper" or "names lower" sets the
 // option for the case of names.
@@ -109,7 +110,8 @@ int main()
                                 || lines.first().startsWith("foreign ") || lines.first().startsWith("routine ")
                                 || lines.first().startsWith("unique ") || lines.first().startsWith("common ")
                                 || lines.first().startsWith("types ") || lines.first().startsWith("primary ")
-                                || lines.first().startsWith("kind ") || lines.first() == "mysql"))
+                                || lines.first().startsWith("kind ") || lines.first() == "mysql"
+                                || lines.first() == "postgres"))
     {
         const QString line = lines.takeFirst();
         if (line.startsWith("types "))
@@ -187,6 +189,11 @@ int main()
         if (line == "mysql")
         {
             options.mysql = true;
+            continue;
+        }
+        if (line == "postgres")
+        {
+            options.postgres = true;
             continue;
         }
         const QString name = line.section(':', 0, 0).mid(7).trimmed();

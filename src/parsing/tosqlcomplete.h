@@ -145,6 +145,10 @@ struct toCompletionOptions
      * not apply: table names are of a case on most systems); strings may be
      * in double quotes, with backslash escapes; # starts a comment */
     bool mysql = false;
+    /** The SQL is PostgreSQL's: names outside double quotes are folded to
+     * lower case and offered in the case option's case; strings may take
+     * backslash escapes (E'...') or stand in dollar quotes; :: is a cast */
+    bool postgres = false;
 };
 
 /** One thing that completion offers, with what a list of offers shows beside it */

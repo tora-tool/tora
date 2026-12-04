@@ -492,6 +492,7 @@ bool toWorksheetText::completeFromSchema(bool askedFor, bool tipOnly)
     // being asked: otherwise every "nvl(" would ask the database.
     options.unqualifiedCalls = askedFor;
     options.mysql = connection.providerIs("QMYSQL");
+    options.postgres = connection.providerIs("QPSQL");
     const CacheSchema schema(connection, currentSchema);
     const toCompletion found = toSqlComplete(before + after, int(before.size()), schema, options);
 

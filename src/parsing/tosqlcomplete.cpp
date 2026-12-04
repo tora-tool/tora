@@ -11,6 +11,7 @@
 
 #include "parsing/tosqlcomplete.h"
 #include "parsing/tomysqlnames.h"
+#include "parsing/topgnames.h"
 
 #include <QtCore/QHash>
 #include <QtCore/QMap>
@@ -48,6 +49,7 @@ struct Token
     bool word = false;      // a name or a keyword
     bool quoted = false;    // a name in double quotes (MySQL: backticks)
     bool mysql = false;     // of MySQL's SQL
+    bool postgres = false;  // of PostgreSQL's SQL
     int depth = 0;          // of parentheses
     int group = 0;          // the parentheses it stands in; 0 outside all
 };
@@ -68,13 +70,22 @@ bool same(const QString &a, const char *b)
 }
 
 // The name as the database stores it: as written in quotes, in upper case
-// otherwise; MySQL: as written, between backticks or not
+// otherwise; MySQL: as written, between backticks or not; PostgreSQL: in
+// lower case outside quotes (letters beyond ASCII as written)
 QString stored(const Token &token)
 {
     if (token.quoted && token.mysql)
         return token.text.mid(1, token.text.size() - 2).replace("``", "`");
     if (token.quoted)
         return token.text.mid(1, token.text.size() - 2).replace("\"\"", "\"");
+    if (token.postgres)
+    {
+        QString name = token.text;
+        for (QChar &c : name)
+            if (c >= 'A' && c <= 'Z')
+                c = c.toLower();
+        return name;
+    }
     return token.mysql ? token.text : token.text.toUpper();
 }
 
@@ -162,6 +173,98 @@ QString forLexer(const QString &text)
     return out;
 }
 
+// PostgreSQL's SQL as a text of the same length that the PL/SQL lexer reads
+// with the same names, strings and comments in the same places: a string
+// with backslash escapes (E'...') or in dollar quotes ($$...$$, $tag$...$tag$)
+// becomes an Oracle string, and a cast (::) a concatenation. Names in double
+// quotes and comments are as in Oracle. What is in a string or comment is
+// not looked at.
+QString forPgLexer(const QString &text)
+{
+    QString out = text;
+    const int n = int(text.size());
+    const auto wordChar = [](QChar c)
+    {
+        return c.isLetterOrNumber() || c == '_' || c == '$';
+    };
+    for (int i = 0; i < n;)
+    {
+        const QChar c = text[i];
+        if (c == '-' && i + 1 < n && text[i + 1] == '-')
+        {
+            while (i < n && text[i] != '\n')
+                ++i;
+        }
+        else if (c == '/' && i + 1 < n && text[i + 1] == '*')
+        {
+            const int end = int(text.indexOf("*/", i + 2));
+            i = end < 0 ? n : end + 2;
+        }
+        else if (c == '"')
+        {
+            ++i;
+            while (i < n && !(text[i] == '"' && !(i + 1 < n && text[i + 1] == '"')))
+                i += text[i] == '"' ? 2 : 1;
+            ++i;
+        }
+        else if (c == '\'')
+        {
+            // E'...' takes backslash escapes
+            const bool escapes = i > 0 && (text[i - 1] == 'E' || text[i - 1] == 'e') && (i < 2 || !wordChar(text[i - 2]));
+            ++i;
+            while (i < n)
+            {
+                if (escapes && text[i] == '\\' && i + 1 < n)
+                {
+                    out[i] = out[i + 1] = 'x';
+                    i += 2;
+                }
+                else if (text[i] == '\'' && i + 1 < n && text[i + 1] == '\'')
+                    i += 2;
+                else if (text[i] == '\'')
+                {
+                    ++i;
+                    break;
+                }
+                else
+                    ++i;
+            }
+        }
+        else if (c == '$' && (i == 0 || !wordChar(text[i - 1])))
+        {
+            // $tag$ ... $tag$, the tag a name or nothing
+            int j = i + 1;
+            while (j < n && (text[j].isLetterOrNumber() || text[j] == '_') && !(j == i + 1 && text[j].isDigit()))
+                ++j;
+            if (j < n && text[j] == '$')
+            {
+                const QString tag = text.mid(i, j - i + 1);
+                const int end = int(text.indexOf(tag, j + 1));
+                const int stop = end < 0 ? n : end + int(tag.size());
+                out[i] = '\'';
+                for (int k = i + 1; k < stop - 1; ++k)
+                    if (out[k] != '\n')
+                        out[k] = 'x';
+                if (end >= 0)
+                    out[stop - 1] = '\'';
+                else if (stop - 1 > i)
+                    out[stop - 1] = 'x';
+                i = stop;
+            }
+            else
+                ++i;
+        }
+        else if (c == ':' && i + 1 < n && text[i + 1] == ':')
+        {
+            out[i] = out[i + 1] = '|';
+            i += 2;
+        }
+        else
+            ++i;
+    }
+    return out;
+}
+
 // Whether the name has to be written in double quotes
 bool needsQuotes(const QString &name)
 {
@@ -184,11 +287,11 @@ class Completer
             // A name in double quotes that is being typed has no closing quote
             // yet, and the lexer would take the next quote in the text for
             // it. For the lexer it is made a word of the same length.
-            QString lexed = options.mysql ? forLexer(text) : text;
+            QString lexed = options.mysql ? forLexer(text) : options.postgres ? forPgLexer(text) : text;
             // (MySQL: counted in the text for the lexer, where a backtick in
             // a string or comment is no quote and a name's is a double one)
             const int lineStart = int(text.lastIndexOf('\n', qMax(0, m_cursor - 1))) + 1;
-            const QString line = (options.mysql ? lexed : text).mid(lineStart, m_cursor - lineStart);
+            const QString line = (options.mysql || options.postgres ? lexed : text).mid(lineStart, m_cursor - lineStart);
             if (line.count('"') % 2 == 1)
             {
                 m_openQuote = lineStart + int(line.lastIndexOf('"'));
@@ -464,6 +567,7 @@ class Completer
                 token.text = words.mid(token.start, token.end - token.start);
                 token.quoted = lexed->getType() == PlSqlLexer::DELIMITED_ID;
                 token.mysql = m_options.mysql;
+                token.postgres = m_options.postgres;
                 token.word = token.quoted || (!token.text.isEmpty() && (token.text[0].isLetter() || token.text[0] == '_'));
                 if (token.text == ")" && open.size() > 1)
                 {
@@ -1004,6 +1108,20 @@ class Completer
             if (m_options.mysql)
                 return m_openQuote >= 0 || toMySqlNames::needsQuotes(name)
                        ? QChar('`') + QString(name).replace('`', "``") + QChar('`') : name;
+            // PostgreSQL: stored in lower case, so written in the case the
+            // option asks for unless it needs quotes
+            if (m_options.postgres)
+            {
+                if (toPgNames::needsQuotes(name) || m_openQuote >= 0)
+                    return '"' + QString(name).replace('"', "\"\"") + '"';
+                if (m_options.identifierCase == toSqlFormatOptions::Upper)
+                    return name.toUpper();
+                if (m_options.identifierCase == toSqlFormatOptions::Unchanged)
+                    for (const QChar c : m_reference)
+                        if (c.isLetter())
+                            return c.isUpper() ? name.toUpper() : name;
+                return name;
+            }
             if (needsQuotes(name) || m_openQuote >= 0)
                 return '"' + QString(name).replace('"', "\"\"") + '"';
             switch (m_options.identifierCase)

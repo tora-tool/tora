@@ -1,0 +1,43 @@
+postgres
+schema public: customers(id,name,"order",city) orders(id,customer_id,total,placed_at) "Order Items"(order_id,product,qty)
+schema crm: contacts(id,customer_id,email)
+foreign public.orders(customer_id) public.customers(id)
+primary public.customers(id)
+current public
+select | from customers
+====
+select c.| from customers c
+====
+select c.| from CUSTOMERS C
+====
+select * from |
+====
+select * from crm.|
+====
+select * from orders o join customers c on |
+====
+select i.| from "Order Items" i
+====
+select * from "Ord|
+====
+select 'it''s', c.| from customers c
+====
+select E'it\'s', c.| from customers c
+====
+select $$ a " quote $$, c.| from customers c
+====
+select $f$ it's $f$, c.| from customers c
+====
+select o.total::numeric(10,2), c.| from orders o join customers c on c.id = o.customer_id
+====
+-- a comment with a " quote
+select c.| from customers c
+====
+select c.ci| from customers c
+====
+select c.CI| from customers c
+====
+update customers set | where id = 1
+====
+names upper
+select c.| from customers c

@@ -1,0 +1,38 @@
+select | from customers
+  names for '': id name "order" city
+select c.| from customers c
+  columns for '': id name "order" city
+select c.| from CUSTOMERS C
+  columns for '': id name "order" city
+select * from |
+  objects for '': "Order Items" customers orders
+select * from crm.|
+  objects for '': contacts
+select * from orders o join customers c on |
+  conditions for '':
+    [c.id = o.customer_id]
+select i.| from "Order Items" i
+  columns for '': order_id product qty
+select * from "Ord|
+  objects for '"Ord': "Order Items" "orders"
+select 'it''s', c.| from customers c
+  columns for '': id name "order" city
+select E'it\'s', c.| from customers c
+  columns for '': id name "order" city
+select $$ a " quote $$, c.| from customers c
+  columns for '': id name "order" city
+select $f$ it's $f$, c.| from customers c
+  columns for '': id name "order" city
+select o.total::numeric(10,2), c.| from orders o join customers c on c.id = o.customer_id
+  columns for '': id name "order" city
+-- a comment with a " quote
+select c.| from customers c
+  columns for '': id name "order" city
+select c.ci| from customers c
+  columns for 'ci': city
+select c.CI| from customers c
+  columns for 'CI': CITY
+update customers set | where id = 1
+  names for '': id name "order" city
+select c.| from customers c
+  columns for '': ID NAME "order" CITY

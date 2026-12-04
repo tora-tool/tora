@@ -256,6 +256,127 @@ static toSQL SQLChangeMarkMySQL(
     "   and t.table_schema = :ow2<char[128]> and t.table_name = :na2<char[128]>",
     "", "0800", "QMYSQL");
 
+// PostgreSQL: the same questions to pg_catalog. Names are stored as
+// given in quotes, folded to lower case otherwise. Binds are bound by
+// name (no name twice) after the MySQL lexer has read them (no "::").
+#define TO_MD_PG_OWN ":own<char[128]>"
+#define TO_MD_PG_NAM ":nam<char[128]>"
+#define TO_MD_PG_FROM "  from pg_class c join pg_namespace n on n.oid = c.relnamespace\n"
+#define TO_MD_PG_WHERE " where n.nspname = " TO_MD_PG_OWN " and c.relname = " TO_MD_PG_NAM
+#define TO_MD_PG_TABLE TO_MD_PG_FROM TO_MD_PG_WHERE
+
+static toSQL SQLColumnsPg(
+    "toMetadata:Columns",
+    "select a.attname, format_type(a.atttypid, a.atttypmod)\n"
+    TO_MD_PG_FROM
+    "  join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped\n"
+    TO_MD_PG_WHERE " and c.relkind in ('r', 'p', 'v', 'm', 'f')\n"
+    " order by a.attnum",
+    "", "1100", "QPSQL");
+
+// PostgreSQL has no synonyms and no packages: no rows
+static toSQL SQLSynonymPg(
+    "toMetadata:Synonym",
+    "select n.nspname, c.relname" TO_MD_PG_TABLE " and 1 = 0",
+    "", "1100", "QPSQL");
+
+static toSQL SQLMembersPg(
+    "toMetadata:Members",
+    "select p.proname, '0', 0, null, null, null, 'N' from pg_proc p join pg_namespace n on n.oid = p.pronamespace\n"
+    " where 1 = 0 and n.nspname = " TO_MD_PG_OWN " and p.proname = :pkg<char[128]>",
+    "", "1100", "QPSQL");
+
+// A row for each argument of each overload, the overload told by its oid;
+// position 0 is what a function returns
+static toSQL SQLRoutinePg(
+    "toMetadata:Routine",
+    "with p as (select p.* from pg_proc p join pg_namespace n on n.oid = p.pronamespace\n"
+    "            where n.nspname = " TO_MD_PG_OWN " and p.proname = " TO_MD_PG_NAM " and p.prokind in ('f', 'p')),\n"
+    "     a as (select p.oid, a.t, a.m, a.nm, a.n,\n"
+    "                  sum(case when coalesce(a.m, 'i') in ('i', 'b', 'v') then 1 else 0 end) over (partition by p.oid order by a.n) as k\n"
+    "             from p left join lateral unnest(coalesce(p.proallargtypes, cast(p.proargtypes as oid[])), p.proargmodes, p.proargnames)\n"
+    "                  with ordinality as a(t, m, nm, n) on true)\n"
+    "select p.proname, cast(p.oid as text), a.n, coalesce(nullif(a.nm, ''), '$' || a.n),\n"
+    "       case coalesce(a.m, 'i') when 'o' then 'OUT' when 'b' then 'IN/OUT' else 'IN' end,\n"
+    "       format_type(a.t, null),\n"
+    "       case when coalesce(a.m, 'i') in ('i', 'b', 'v') and a.k > p.pronargs - p.pronargdefaults then 'Y' else 'N' end\n"
+    "  from p join a on a.oid = p.oid\n"
+    " where coalesce(a.m, 'i') <> 't'\n"
+    "union all\n"
+    "select p.proname, cast(p.oid as text), 0, null, 'OUT', pg_get_function_result(p.oid), 'N'\n"
+    "  from p where p.prokind = 'f'\n"
+    " order by 2, 3",
+    "", "1100", "QPSQL");
+
+static toSQL SQLForeignKeysPg(
+    "toMetadata:ForeignKeys",
+    "select k.conname, a.attname, rn.nspname, r.relname, ra.attname\n"
+    TO_MD_PG_FROM
+    "  join pg_constraint k on k.conrelid = c.oid and k.contype = 'f'\n"
+    "  join pg_class r on r.oid = k.confrelid join pg_namespace rn on rn.oid = r.relnamespace\n"
+    "  cross join lateral unnest(k.conkey, k.confkey) with ordinality as u(attnum, refnum, position)\n"
+    "  join pg_attribute a on a.attrelid = c.oid and a.attnum = u.attnum\n"
+    "  join pg_attribute ra on ra.attrelid = r.oid and ra.attnum = u.refnum\n"
+    TO_MD_PG_WHERE "\n"
+    " order by k.conname, u.position",
+    "", "1100", "QPSQL");
+
+static toSQL SQLPrimaryKeyPg(
+    "toMetadata:PrimaryKey",
+    "select a.attname\n"
+    TO_MD_PG_FROM
+    "  join pg_constraint k on k.conrelid = c.oid and k.contype = 'p'\n"
+    "  cross join lateral unnest(k.conkey) with ordinality as u(attnum, position)\n"
+    "  join pg_attribute a on a.attrelid = c.oid and a.attnum = u.attnum\n"
+    TO_MD_PG_WHERE "\n"
+    " order by u.position",
+    "", "1100", "QPSQL");
+
+// the key columns of the unique indexes; one on an expression has no column to offer
+static toSQL SQLUniqueKeysPg(
+    "toMetadata:UniqueKeys",
+    "select x.relname, a.attname\n"
+    TO_MD_PG_FROM
+    "  join pg_index i on i.indrelid = c.oid and i.indisunique and i.indexprs is null\n"
+    "  join pg_class x on x.oid = i.indexrelid\n"
+    "  cross join lateral unnest(i.indkey) with ordinality as u(attnum, position)\n"
+    "  join pg_attribute a on a.attrelid = c.oid and a.attnum = u.attnum\n"
+    TO_MD_PG_WHERE " and u.position <= i.indnkeyatts\n"
+    " order by x.relname, u.position",
+    "", "1100", "QPSQL");
+
+static toSQL SQLTableOwnerPg(
+    "toMetadata:TableOwner",
+    "select n.nspname" TO_MD_PG_TABLE " and c.relkind in ('r', 'p', 'f')",
+    "", "1100", "QPSQL");
+
+static toSQL SQLCommonColumnsPg(
+    "toMetadata:CommonColumns",
+    "select column_name\n"
+    "  from (select a.attname as column_name, count(*) as n,\n"
+    "               (select count(*) from pg_class t join pg_namespace tn on tn.oid = t.relnamespace\n"
+    "                 where tn.nspname = " TO_MD_PG_OWN " and t.relkind in ('r', 'p')) as total\n"
+    "          from pg_class c join pg_namespace n on n.oid = c.relnamespace\n"
+    "          join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped\n"
+    "         where n.nspname = :ow2<char[128]> and c.relkind in ('r', 'p')\n"
+    "         group by a.attname) x\n"
+    " where total >= 10 and n > total / 2",
+    "", "1100", "QPSQL");
+
+// No time of the last change: the mark is made of the table's columns,
+// indexes and constraints
+static toSQL SQLChangeMarkPg(
+    "toMetadata:ChangeMark",
+    "select md5(concat_ws('/',\n"
+    "           (select string_agg(a.attname || ' ' || format_type(a.atttypid, a.atttypmod) || ' ' || a.attnotnull, ',' order by a.attnum)\n"
+    "              from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped),\n"
+    "           (select string_agg(pg_get_indexdef(i.indexrelid), ',' order by i.indexrelid) from pg_index i where i.indrelid = c.oid),\n"
+    "           (select string_agg(k.conname || ' ' || pg_get_constraintdef(k.oid), ',' order by k.conname)\n"
+    "              from pg_constraint k where k.conrelid = c.oid)))\n"
+    TO_MD_PG_TABLE "\n"
+    "   and n.nspname = :ow2<char[128]> and c.relname = :na2<char[128]>",
+    "", "1100", "QPSQL");
+
 namespace
 {
     // What is known is checked against the database again after this long
@@ -276,7 +397,7 @@ toMetadata::toMetadata(toConnection &connection)
 
 bool toMetadata::supported() const
 {
-    return m_connection.providerIs("Oracle") || m_connection.providerIs("QMYSQL");
+    return m_connection.providerIs("Oracle") || m_connection.providerIs("QMYSQL") || m_connection.providerIs("QPSQL");
 }
 
 void toMetadata::forget()
