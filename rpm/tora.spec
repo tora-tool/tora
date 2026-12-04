@@ -72,7 +72,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 
 %files
 %license COPYING COPYING.GPL2 COPYING.ORACLE-EXCEPTION LICENSING-NOTES.md
-%doc README.md NEWS
+%doc README.md
 %{_bindir}/tora
 %dir %{_libdir}/tora
 %{_libdir}/tora/libporacle.so
