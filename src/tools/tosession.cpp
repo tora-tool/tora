@@ -849,6 +849,21 @@ toSession::toSession(QWidget *main, toConnection &connection)
                                  && (mariaDb || readable("performance_schema.data_locks"));
         const bool lockedRows = mariaDb ? MySqlTransactions && readable("information_schema.innodb_locks") : performance;
         const bool lockWaits = lockedRows && readable("sys.innodb_lock_waits");
+        // the statements a session ran are kept only while the consumer is
+        // on (MariaDB switches it off even with performance_schema on)
+        bool historyKept = true;
+        if (performance)
+            try
+            {
+                toConnectionSubLoan conn(connection);
+                toQuery kept(conn, QString::fromLatin1("SELECT enabled FROM performance_schema.setup_consumers "
+                                                       "WHERE name = 'events_statements_history'"), toQueryParams());
+                if (!kept.eof())
+                    historyKept = ((QString)kept.readValue()).compare("YES", Qt::CaseInsensitive) == 0;
+            }
+            catch (...)
+            {
+            }
 
         MySqlStatement = new toResultSql(ResultTab);
         MySqlStatement->setSQL(SQLStatementMySQL);
@@ -881,7 +896,8 @@ toSession::toSession(QWidget *main, toConnection &connection)
         if (performance)
         {
             MetadataLocks = table(SQLMetadataLocksMySQL, tr("Metadata Locks"));
-            History = table(SQLHistoryMySQL, tr("History"));
+            if (historyKept)
+                History = table(SQLHistoryMySQL, tr("History"));
             MySqlStatus = table(SQLStatusMySQL, tr("Statistics"));
             ConnectAttributes = table(SQLConnectInfoMySQL, tr("Connect Info"));
         }
@@ -895,6 +911,10 @@ toSession::toSession(QWidget *main, toConnection &connection)
         else if (!performance)
             missing << tr("Metadata locks, the statements a session ran, its statistics and connect information "
                           "need SELECT on performance_schema.");
+        if (performance && !historyKept)
+            missing << tr("The server does not keep the statements sessions ran: the performance_schema consumer "
+                          "events_statements_history is off (performance-schema-consumer-events-statements-history = ON "
+                          "in its configuration, or UPDATE performance_schema.setup_consumers).");
         if (!lockedRows && (mariaDb || performanceOn))
             missing << (mariaDb ? tr("Locked rows need the PROCESS privilege.")
                                 : tr("Locked rows need SELECT on performance_schema."));
