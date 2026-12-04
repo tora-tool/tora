@@ -45,6 +45,9 @@ BuildRequires:  desktop-file-utils
 
 Requires:       qt6-qtsvg
 Recommends:     graphviz
+# Qt's drivers for MySQL, MariaDB and PostgreSQL connections
+Recommends:     qt6-qtbase-mysql
+Recommends:     qt6-qtbase-postgresql
 
 %description
 TOra is a toolkit for Oracle databases: a SQL editor with code completion
