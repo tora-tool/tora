@@ -90,6 +90,7 @@
 #include <QtCore/QTextStream>
 #include <QInputDialog>
 #include <QProgressDialog>
+#include <QtCore/QScopeGuard>
 
 
 namespace ToConfiguration
@@ -1402,9 +1403,16 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
                 {
                     // the script's statement that failed, not the last one run alone
                     addLog(exc, statement.sql);
-                    if (QMessageBox::question(this, tr("Direct Execute Error"),
-                                              exc + "\n\n" + tr("Stop execution ('No' to continue)?"),
-                                              QMessageBox::Yes, QMessageBox::No) == QMessageBox::Yes)
+                    // the progress window stays on top of a modal question: hidden while it is asked
+                    const bool progress = m_scriptProgress && m_scriptProgress->isVisible();
+                    if (progress)
+                        m_scriptProgress->hide();
+                    const bool stop = QMessageBox::question(this, tr("Direct Execute Error"),
+                                                            exc + "\n\n" + tr("Stop execution ('No' to continue)?"),
+                                                            QMessageBox::Yes, QMessageBox::No) == QMessageBox::Yes;
+                    if (progress && !stop)
+                        m_scriptProgress->show();
+                    if (stop)
                         throw BatchExecException();
                     if (!lockConnectionActClicked)
                         unlockConnection();
@@ -1774,6 +1782,10 @@ void toWorksheet::slotExecuteAll()
                            0,
                            Editor->lines(),
                            this);
+    dialog.setWindowTitle(tr("Run Script"));
+    // the question after a failed statement is asked with this out of the way
+    m_scriptProgress = &dialog;
+    const auto forget = qScopeGuard([this] { m_scriptProgress = nullptr; });
     for (const toScriptSplit::Statement &each : statements)
     {
         // the editor counts its lines from 0

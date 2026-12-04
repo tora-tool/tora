@@ -124,6 +124,9 @@ int main(int argc, char **argv)
     // (net.sourceforge.tora.tora), which no desktop file matches, and the
     // dock or task bar shows a generic icon. Must match tora.desktop.
     QGuiApplication::setDesktopFileName(QStringLiteral("tora"));
+    // the name of a window without a title of its own (a progress dialog):
+    // the product, not TOAPPNAME ("TOra3"), which names the settings
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("TOra"));
 
     // The smoke test keeps its settings to itself, wherever the platform
     // keeps the user's (on macOS not under the home folder): a folder of

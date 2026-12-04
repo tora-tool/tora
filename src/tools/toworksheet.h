@@ -63,6 +63,7 @@ class QLabel;
 class QSplitter;
 class QMdiSubWindow;
 
+class QProgressDialog;
 class toWorksheetText;
 class toWorksheetEditor;
 class toHighlightedEditor;
@@ -321,6 +322,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         QTimer Poll;	// Periodically refresh duration timer "Started"
 
         QWidget *Current;
+        QProgressDialog *m_scriptProgress = nullptr; // Run Script's, while it runs
         std::map<int, QWidget *> History;
         int LastID;
 
