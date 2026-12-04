@@ -93,6 +93,21 @@ int main(int argc, char **argv)
         return toAssistantBridge(QString::fromLocal8Bit(argv[2]));
     }
 
+    // Answered without a window, so they work with no display at all
+    if (argc == 2 && (!qstrcmp(argv[1], "--version") || !qstrcmp(argv[1], "-v")))
+    {
+        printf("TOra %s\n", TORAVERSION);
+        return EXIT_SUCCESS;
+    }
+    if (argc == 2 && (!qstrcmp(argv[1], "--help") || !qstrcmp(argv[1], "-h")))
+    {
+        printf("Usage: tora [--version | --help]\n"
+               "TOra, a database client for Oracle, MySQL and MariaDB.\n\n"
+               "  -v, --version  print the version and exit\n"
+               "  -h, --help     print this help and exit\n");
+        return EXIT_SUCCESS;
+    }
+
     QNetworkProxyFactory::setUseSystemConfiguration(true);
     toConfiguration::setQSettingsEnv();
 
