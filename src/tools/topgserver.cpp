@@ -483,7 +483,7 @@ void toPgServer::showOverview()
     counted(tr("Commits"), "database.xact_commit");
     counted(tr("Rollbacks"), "database.xact_rollback");
     counted(tr("Deadlocks"), "database.deadlocks");
-    counted(tr("Cancelled by recovery conflicts"), "database.conflicts", tr("On a standby: queries cancelled because "
+    counted(tr("Canceled by recovery conflicts"), "database.conflicts", tr("On a standby: queries canceled because "
             "replaying changes from the primary needed what they used"));
 
     group(tr("Rows"));

@@ -334,7 +334,8 @@ add_test(NAME metadataindex COMMAND metadataindextest)
 # The tools of the AI assistant: which there are, what their statements may
 # touch, and what each makes of the answers of a stand-in for the database.
 add_executable(assistanttoolstest assistanttoolstest.cpp
-  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${PROJECT_SOURCE_DIR}/src/core/toscriptsplit.cpp ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp)
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${PROJECT_SOURCE_DIR}/src/core/toscriptsplit.cpp ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp
+  ${PROJECT_SOURCE_DIR}/src/parsing/topgnames.cpp)
 target_include_directories(assistanttoolstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(assistanttoolstest PRIVATE Qt6::Core Qt6::Sql)
 set_target_properties(assistanttoolstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
@@ -346,7 +347,7 @@ qt_wrap_cpp(_mcp_moc ${PROJECT_SOURCE_DIR}/src/assistant/toassistantmcp.h)
 add_executable(assistantmcptest assistantmcptest.cpp ${_mcp_moc}
   ${PROJECT_SOURCE_DIR}/src/assistant/toassistantmcp.cpp
   ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${PROJECT_SOURCE_DIR}/src/core/toscriptsplit.cpp
-  ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp)
+  ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp ${PROJECT_SOURCE_DIR}/src/parsing/topgnames.cpp)
 target_include_directories(assistantmcptest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(assistantmcptest PRIVATE Qt6::Core Qt6::Network Qt6::Sql)
 set_target_properties(assistantmcptest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

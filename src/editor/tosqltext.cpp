@@ -49,6 +49,7 @@
 #include "core/toconfiguration.h"
 #include "editor/toworksheettext.h"
 #include "core/tosyntaxanalyzer.h"
+#include "core/toscriptsplit.h"
 
 #include "parsing/tsqlparse.h"
 #include "parsing/tosqlformat.h"
@@ -824,7 +825,22 @@ void toSqlText::process()
         processed(++m_parseSerial, QList<int>());
         return;
     }
-    emit parsingRequested(sql, m_currentAnalyzer, ++m_parseSerial);
+    // MySQL and PostgreSQL: the statements as Run Script cuts them (the
+    // analyzer is Oracle's, and cut a DO block's body into statements)
+    int dialect = -1;
+    try
+    {
+        const toConnection &connection = toConnection::currentConnection(this);
+        if (connection.providerIs("QPSQL"))
+            dialect = toScriptSplit::Postgres;
+        else if (connection.providerIs("QMYSQL"))
+            dialect = toScriptSplit::MySql;
+    }
+    catch (const QString &)
+    {
+        // an editor outside a connection's window: the analyzer's
+    }
+    emit parsingRequested(sql, m_currentAnalyzer, ++m_parseSerial, dialect);
 }
 
 /** Number the lines of each statement from 1, the statements in alternating colors.
@@ -887,12 +903,29 @@ toSqlTextWorker::~toSqlTextWorker()
 }
 
 // getStatements works on the text it is given alone, so it may run here
-void toSqlTextWorker::process(QString text, toSyntaxAnalyzer *analyzer, int serial)
+void toSqlTextWorker::process(QString text, toSyntaxAnalyzer *analyzer, int serial, int dialect)
 {
     QList<int> ranges;
-    if (analyzer)
+    if (dialect >= 0)
+    {
+        // the client's own commands are not sent: no numbers
+        for (const toScriptSplit::Statement &each : toScriptSplit::split(text, toScriptSplit::Dialect(dialect)))
+            if (!each.sqlplus)
+                ranges << each.firstLine - 1 << each.lastLine - 1;
+    }
+    else if (analyzer)
+    {
+        // the "/" that ends a block is SQL*Plus's, not sent to the database:
+        // no number, as the blank lines between statements
+        const QStringList lines = text.split('\n');
         for (const toSyntaxAnalyzer::statement &each : analyzer->getStatements(text))
-            ranges << each.lineFrom << each.lineTo;
+        {
+            int to = each.lineTo;
+            if (to > each.lineFrom && lines.value(to).trimmed() == QLatin1String("/"))
+                --to;
+            ranges << each.lineFrom << to;
+        }
+    }
     emit processed(serial, ranges);
 }
 

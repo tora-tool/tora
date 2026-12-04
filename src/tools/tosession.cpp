@@ -1188,10 +1188,11 @@ toSession::toSession(QWidget *main, toConnection &connection)
     ToolMenu = NULL;
     slotRefresh();
 
-    QList<int> list;
-    list.append(999);
-    list.append(1);
-    splitter->setSizes(list);
+    // the list above, the session's details below with room for their rows
+    // (they had a sliver: three lines before scrolling), as Toad splits it
+    splitter->setStretchFactor(0, 3);
+    splitter->setStretchFactor(1, 2);
+    splitter->setSizes({ 600, 400 });
 
 // dunno what is this
 #if 0

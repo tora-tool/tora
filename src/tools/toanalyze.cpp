@@ -163,8 +163,8 @@ static toSQL SQLListTables7("toAnalyze:ListTables",
     MAY \
     "  FROM pg_stat_all_tables st\n" \
     "  JOIN pg_class t ON t.oid = st.relid\n" \
-    " ORDER BY 1,\n" \
-    "          2"
+    " ORDER BY 2,\n" \
+    "          3"
 #define TO_PG_LIST_INDEXES(MAY) \
     "SELECT 'INDEX' AS \"Type\",\n" \
     "       st.schemaname AS \"Schema\",\n" \
@@ -179,8 +179,8 @@ static toSQL SQLListTables7("toAnalyze:ListTables",
     "  FROM pg_stat_all_indexes st\n" \
     "  JOIN pg_class c ON c.oid = st.indexrelid\n" \
     "  JOIN pg_class t ON t.oid = st.relid\n" \
-    " ORDER BY 1,\n" \
-    "          2"
+    " ORDER BY 2,\n" \
+    "          3, 4"
 
 static toSQL SQLListTablesPg("toAnalyze:ListTables", TO_PG_LIST_TABLES(TO_PG_MAY_MAINTAIN_16), "", "0702", "QPSQL");
 static toSQL SQLListTablesPg17("toAnalyze:ListTables", TO_PG_LIST_TABLES(TO_PG_MAY_MAINTAIN_17), "", "1700", "QPSQL");
@@ -247,8 +247,9 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
     }
 
     Schema = new toResultSchema(toolbar);
+    // "All" stays a choice; the list opens on the connection's own schema,
+    // as Toad's does
     Schema->additionalItem(tr("All"));
-    Schema->setSelected(tr("All"));
     toolbar->addWidget(Schema);
     Schema->refresh();
 

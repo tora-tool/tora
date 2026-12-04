@@ -957,6 +957,32 @@ void toSmokeTest::run()
              : QString("dialog \"%1\"; %2").arg(shown, got.declined ? QString("declined") : QString("not declined")));
     }
 
+    // PostgreSQL: run_script gives a DO block's RAISE NOTICE as its output
+    // (as DBMS_OUTPUT on Oracle), and names the psql command it did not send
+    if (alive && sheet && m_connection && m_pg)
+    {
+        m_doing = "assistant: run_script with RAISE NOTICE and a psql command";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        QJsonObject result;
+        bool answered = false;
+        if (const toAssistantTool *tool = toAssistantTools::find("run_script"))
+            tool->run(QJsonObject { { "script", "\\echo starting\ndo $$ begin raise notice 'tora notice %', 42; end $$;\n" },
+                                    { "reason", "smoke test" } },
+                      *session, [&](const QJsonObject &given) { result = given; answered = true; });
+        for (int waited = 0; !answered && waited < 20000; waited += 100)
+            wait(100);
+        delete session.data();
+        const QJsonArray statements = result.value("statements").toArray(), notSent = result.value("not_sent").toArray();
+        const QString output = statements.isEmpty() ? QString() : statements.last().toObject().value("dbms_output").toString();
+        const QString skipped = notSent.isEmpty() ? QString() : notSent.first().toObject().value("database_said").toString();
+        step("Assistant: run_script gives RAISE NOTICE as output and names a psql command",
+             output.contains("tora notice 42") && skipped == "Ignoring psql command",
+             !answered ? QString("no answer")
+             : QString("output \"%1\"; not sent: %2").arg(output, skipped.isEmpty() ? QJsonDocument(result).toJson(QJsonDocument::Compact).left(300)
+                                                                                     : skipped));
+    }
+
     // The assistant's reading tools against the database, each as an agent
     // calls it: a result with what it is for, no error. Not being allowed
     // to read a view (V$SQL, performance_schema) is no failure of the tool,

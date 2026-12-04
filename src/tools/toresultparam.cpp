@@ -78,7 +78,6 @@ static toSQL SQLParamsPg("toResultParam:ListParam",
                          "SELECT s.name AS \"Parameter\",\n"
                          "       current_setting(s.name) AS \"Value\",\n"
                          "       ' ' AS \"Changed\",\n"
-                         "       s.short_desc AS \"Description\",\n"
                          "       CASE s.context\n"
                          "            WHEN 'user' THEN 'session'\n"
                          "            WHEN 'superuser' THEN 'session (superuser)'\n"
@@ -91,6 +90,7 @@ static toSQL SQLParamsPg("toResultParam:ListParam",
                          "       s.source AS \"Source\",\n"
                          "       CASE WHEN s.pending_restart THEN 'yes' ELSE '' END AS \"Restart pending\",\n"
                          "       s.category AS \"Category\",\n"
+                         "       s.short_desc AS \"Description\",\n"
                          "       CASE WHEN s.source = 'default' THEN 'TRUE' ELSE 'FALSE' END AS \" Default\",\n"
                          "       s.context AS \" Context\"\n"
                          "  FROM pg_settings s\n"
@@ -190,12 +190,12 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
         toolbar->addAction(toIcons::icon("database"),
                            pg ? tr("Apply changes to the server (ALTER SYSTEM, then a reload)") : tr("Apply changes to system"),
                            this,
-                           &toResultParam::applySystem)->setIconText(tr("Apply to system"));
+                           &toResultParam::applySystem)->setIconText(pg ? tr("To server") : tr("To system"));
 
         toolbar->addAction(toIcons::icon("tocurrent"),
                            tr("Apply changes to session"),
                            this,
-                           &toResultParam::applySession)->setIconText(tr("Apply to session"));
+                           &toResultParam::applySession)->setIconText(tr("To session"));
     }
     else
     {
@@ -223,6 +223,13 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
     Params->setReadAll(true);
     Params->setSelectionMode(toTreeWidget::Single);
     connect(Params, qOverload<>(&toResultView::selectionChanged), this, &toResultParam::changeItem);
+    // after each reading: the changes not applied yet are marked again, and
+    // the columns fit what they hold (the names were cut to a few letters)
+    connect(static_cast<toResultLong*>(Params), &toResultLong::done, this, [this]
+    {
+        done();
+        Params->resizeColumnsToContents();
+    });
 
     Value = new QLineEdit(this);
     Value->setEnabled(false);
@@ -379,7 +386,7 @@ void toResultParam::applySession(void)
                 if (item->text(PgContext) == QString::fromLatin1("user") || item->text(PgContext) == QString::fromLatin1("superuser"))
                     statements << qMakePair(item->text(0), QString::fromLatin1("SET %1 = %2").arg(item->text(0), pgValue(item->text(1))));
                 else
-                    notHere << item->text(0) + " (" + item->text(4) + ")";
+                    notHere << item->text(0) + " (" + item->text(3) + ")";
             }
             if (!notHere.isEmpty())
                 Utils::toStatusMessage(tr("Not for a running session, so not applied to one: %1. Apply them to the server instead.")

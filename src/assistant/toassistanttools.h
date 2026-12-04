@@ -573,6 +573,9 @@ namespace toAssistantTools
      * quotes or comments ends nothing. MySQL and PostgreSQL go by their own
      * clients' rules instead (toScriptSplit). */
     QStringList splitScript(const QString &script, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
+    /** The commands of the database's own client in the script (SQL*Plus,
+     *  psql, mysql): splitScript leaves them out, as Run Script does */
+    QStringList clientCommands(const QString &script, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
 
     /** Everything an agent is told about working in TOra: the hand-written
      * part on how to work, and the list of tools made from the registry.

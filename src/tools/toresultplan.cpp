@@ -679,7 +679,9 @@ void toResultPlanAbstr::explainDone(toEventQuery*q)
             // the first row) where Oracle's share of CPU stands
             model->Headers[5].name = "Startup cost";
             model->Headers[6].name = "Bytes";
-            model->Headers[12].name = "TEMP Space";
+            // the model was made for MySQL's plan, which names column 12
+            // Partitions: back to the name of the plan table's column
+            model->Headers[12].name = "Startpartition";
         }
         planTreeView->setModel(model);
         try

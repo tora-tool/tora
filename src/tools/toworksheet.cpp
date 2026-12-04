@@ -1325,7 +1325,9 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
 
     if (statement.statementType == toSyntaxAnalyzer::SQLPLUS)
     {
-        QString t = connection().providerIs("QPSQL") ? tr("Ignoring psql command") : tr("Ignoring SQL*Plus command");
+        QString t = connection().providerIs("QPSQL") ? tr("Ignoring psql command")
+                    : connection().providerIs("QMYSQL") ? tr("Ignoring mysql client command") : tr("Ignoring SQL*Plus command");
+        Time.start(); // nothing ran: its duration is none, not the time since the last statement
         slotFirstResult(statement.sql, toConnection::exception(t), false);
         Utils::toStatusMessage(t, true);
         return ;

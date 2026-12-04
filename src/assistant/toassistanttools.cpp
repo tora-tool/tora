@@ -12,6 +12,7 @@
 #include "core/tometadataindex.h"
 #include "core/topgddl.h"
 #include "core/toscriptsplit.h"
+#include "parsing/topgnames.h"
 
 #include <QtCore/QDateTime>
 #include <QtCore/QMap>
@@ -736,10 +737,23 @@ const toAssistantStatement PgStatements[] =
         "    from pg_index i join pg_class x on x.oid = i.indexrelid join pg_namespace n on n.oid = x.relnamespace\n"
         "   where :1 = 'INDEX' and n.nspname = :2 and x.relname = :3\n"
         "  union all\n"
-        "  select 'CREATE SEQUENCE ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname) || ' AS ' || format_type(s.seqtypid, null)\n"
-        "         || ' INCREMENT BY ' || s.seqincrement || ' MINVALUE ' || s.seqmin || ' MAXVALUE ' || s.seqmax\n"
-        "         || ' START WITH ' || s.seqstart || ' CACHE ' || s.seqcache || case when s.seqcycle then ' CYCLE' else '' end || ';'\n"
+        // a sequence of an identity column is made by its table's DDL: said,
+        // not created twice; one of a serial column is owned by it, as pg_dump writes
+        "  select case when o.deptype = 'i'\n"
+        "              then '-- ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname) || ' belongs to the identity column '\n"
+        "                   || quote_ident(tn.nspname) || '.' || quote_ident(t.relname) || '.' || quote_ident(a.attname)\n"
+        "                   || ': the DDL of its table (GENERATED ... AS IDENTITY) creates it'\n"
+        "              else 'CREATE SEQUENCE ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname) || ' AS ' || format_type(s.seqtypid, null)\n"
+        "                   || ' INCREMENT BY ' || s.seqincrement || ' MINVALUE ' || s.seqmin || ' MAXVALUE ' || s.seqmax\n"
+        "                   || ' START WITH ' || s.seqstart || ' CACHE ' || s.seqcache || case when s.seqcycle then ' CYCLE' else '' end || ';'\n"
+        "                   || case when o.deptype = 'a' then '\n' || 'ALTER SEQUENCE ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname)\n"
+        "                        || ' OWNED BY ' || quote_ident(tn.nspname) || '.' || quote_ident(t.relname) || '.' || quote_ident(a.attname) || ';'\n"
+        "                        else '' end end\n"
         "    from pg_sequence s join pg_class c on c.oid = s.seqrelid join pg_namespace n on n.oid = c.relnamespace\n"
+        "    left join pg_depend o on o.objid = c.oid and o.deptype in ('i', 'a') and o.refobjsubid > 0\n"
+        "    left join pg_class t on t.oid = o.refobjid\n"
+        "    left join pg_namespace tn on tn.oid = t.relnamespace\n"
+        "    left join pg_attribute a on a.attrelid = o.refobjid and a.attnum = o.refobjsubid\n"
         "   where :1 = 'SEQUENCE' and n.nspname = :2 and c.relname = :3\n"
         "  union all\n"
         "  select 'CREATE TYPE ' || quote_ident(n.nspname) || '.' || quote_ident(y.typname) || ' AS ENUM ('\n"
@@ -1118,9 +1132,10 @@ QJsonObject fromIndex(const toMetadataIndex &index)
 // compares
 QString ddlTime(const QString &stamp)
 {
+    // PostgreSQL keeps no time of DDL: its change mark is a hash, not shown
     const QString when = stamp.section('/', 0, 0);
     const QDateTime time = QDateTime::fromString(when, "yyyyMMddHHmmss");
-    return time.isValid() ? time.toString("yyyy-MM-dd HH:mm:ss") : when;
+    return time.isValid() ? time.toString("yyyy-MM-dd HH:mm:ss") : QString();
 }
 
 // The routines of the index in the rows the "arguments" statements give
@@ -1412,7 +1427,9 @@ QList<toAssistantTool> makeTools()
     add("list_objects",
         "List the objects of a schema: tables, views, packages, procedures, functions, sequences, synonyms and so on, "
         "with their type, status and the time of their last DDL (by the database server's clock, in its time zone; as_of is "
-        "this computer's). At most 500 are returned; narrow the search with name_like.",
+        "this computer's; PostgreSQL keeps no such time). At most 500 are returned; narrow the search with name_like. "
+        "On PostgreSQL a name that only double quotes keep (capitals, other characters) comes with sql_name, the name as SQL "
+        "and the other tools take it: a bare name is folded to lower case, as the server does.",
         inputSchema({ { "schema", "string", SchemaField },
                       { "name_like", "string", "A LIKE pattern for the object name, for example EMP%. All names if left out." },
                       { "type", "string", "An object type such as TABLE, VIEW or PACKAGE. All types if left out." } }),
@@ -1428,8 +1445,13 @@ QList<toAssistantTool> makeTools()
                 = index->objects(schema, type.isEmpty() ? QStringList() : QStringList(type.toUpper()), like.toUpper(), 501);
             for (const toMetadataIndex::Object &object : found.mid(0, 500))
             {
-                QJsonObject entry { { "name", object.name }, { "type", object.type }, { "status", object.status },
-                                    { "last_ddl", ddlTime(object.lastDdl) } };
+                QJsonObject entry { { "name", object.name }, { "type", object.type }, { "status", object.status } };
+                if (const QString time = ddlTime(object.lastDdl); !time.isEmpty())
+                    entry.insert("last_ddl", time);
+                // PostgreSQL folds a name written bare to lower case: the
+                // name as SQL has to write it, where that differs
+                if (context.dialect() == toAssistantContext::Postgres && toPgNames::needsQuotes(object.name))
+                    entry.insert("sql_name", toPgNames::quote(object.name));
                 if (!object.comment.isEmpty())
                     entry.insert("comment", object.comment);
                 objects << entry;
@@ -2817,7 +2839,7 @@ QList<toAssistantTool> makeTools()
         }
         const toAssistantContext::Dialect dialect = context.dialect();
         const bool mariaDb = context.mariaDb();
-        context.runScript(statements, text(input, "reason"), [done, dialect, mariaDb](const toAssistantContext::Script &ran)
+        context.runScript(statements, text(input, "reason"), [done, dialect, mariaDb, script](const toAssistantContext::Script &ran)
         {
             if (ran.declined)
             {
@@ -2859,6 +2881,16 @@ QList<toAssistantTool> makeTools()
                 allOk = allOk && statement.ok;
             }
             QJsonObject result { { "ran", true }, { "all_ok", allOk }, { "statements", statements } };
+            // the client's own commands (SET SERVEROUTPUT, psql's \echo,
+            // DELIMITER) were not sent to the database: said, as F5 says it
+            QJsonArray skipped;
+            for (const QString &each : toAssistantTools::clientCommands(script, dialect))
+                skipped << QJsonObject { { "statement", each.simplified().left(120) },
+                                         { "database_said", dialect == toAssistantContext::Postgres ? "Ignoring psql command"
+                                                            : dialect == toAssistantContext::MySql ? "Ignoring mysql client command"
+                                                            : "Ignoring SQL*Plus command" } };
+            if (!skipped.isEmpty())
+                result.insert("not_sent", skipped);
             if (ran.transactionEnded)
                 result.insert("warning", "The transaction that was open in the user's session before is gone: something in the script "
                                          "committed or rolled back (a call, or dynamic SQL). Tell the user exactly this.");
@@ -3086,6 +3118,15 @@ QStringList toAssistantTools::splitScript(const QString &script, toAssistantCont
     return statements;
 }
 
+QStringList toAssistantTools::clientCommands(const QString &script, toAssistantContext::Dialect dialect)
+{
+    QStringList commands;
+    for (const toScriptSplit::Statement &statement : toScriptSplit::split(script, scriptDialect(dialect)))
+        if (statement.sqlplus)
+            commands << statement.sql;
+    return commands;
+}
+
 QString toAssistantTools::briefing()
 {
     QString text = instructions() + "\n\nThe tools TOra gives you (their names begin with the name of the MCP server, tora):\n";
@@ -3171,6 +3212,10 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
         { "\\b(lock|unlock) the account\\b|\\bexpire the password\\b",
           "locking accounts and expiring passwords is the user's to do; if the user wants it, write the statement (ALTER USER) "
           "and use execute_statement, where they decide" },
+        // and the roles of the PostgreSQL one: LOGIN/NOLOGIN, VALID UNTIL
+        { "\\b(lock|unlock): the role\\b|\\bvalid until\\b|\\bthe password expires\\b",
+          "locking roles and setting when passwords expire is the user's to do; if the user wants it, write the statement "
+          "(ALTER ROLE) and use execute_statement, where they decide" },
         { "\\bkill\\b|\\bshutdown\\b|\\bshut down\\b|\\bstartup\\b|restart (the )?database", "ending sessions and stopping or starting the database is the user's to do" },
     };
     for (const Rule &rule : rules)
@@ -3276,14 +3321,17 @@ bool toAssistantTools::commitsAtOnce(const QString &sql, toAssistantContext::Dia
     static const QRegularExpression notWord("[^A-Z_]+");
     const QStringList words = bareSql(sql, dialect).split(notWord, Qt::SkipEmptyParts);
     const QString first = words.value(0), second = words.value(1);
-    // PostgreSQL: TOra commits a definition at once, as Oracle does, unless
-    // the user began a transaction; settings, locks and notices commit nothing
+    // PostgreSQL: the provider (toqpsqlconnection.cpp, definition() and
+    // outsideOnly()) commits these at once, as Oracle commits DDL, unless the
+    // user began a transaction; VACUUM cannot run in one. Everything else,
+    // ANALYZE included, stays in the open transaction: PostgreSQL's
+    // maintenance and settings are transactional.
     if (dialect == toAssistantContext::Postgres)
     {
-        static const QSet<QString> settings = {
-            "SET", "RESET", "SHOW", "LOCK", "LISTEN", "UNLISTEN", "NOTIFY", "PREPARE", "DEALLOCATE", "LOAD", "DECLARE", "FETCH", "MOVE", "CLOSE"
+        static const QSet<QString> committed = {
+            "CREATE", "ALTER", "DROP", "TRUNCATE", "COMMENT", "GRANT", "REVOKE", "REINDEX", "CLUSTER", "SECURITY", "IMPORT", "VACUUM"
         };
-        return !settings.contains(first);
+        return committed.contains(first);
     }
     if (dialect != toAssistantContext::MySql)
         return !((first == "ALTER" && second == "SESSION") || (first == "SET" && second == "ROLE"));

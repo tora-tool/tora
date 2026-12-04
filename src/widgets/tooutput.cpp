@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toconnectionsub.h"
 #include <QtGui/QKeySequence>
 #include "core/toicons.h"
 #include <QtGui/QAction>
@@ -127,7 +128,7 @@ void toOutputWidget::closeEvent(QCloseEvent *event)
 {
     try
     {
-        if (LockedConnection.toStrongRef())
+        if (LockedConnection.toStrongRef() && LockedConnection.toStrongRef()->ParentConnection.providerIs("Oracle"))
         {
             LockedConnection.toStrongRef()->execute(SQLDisable);
             LockedConnection.toStrongRef()->delInit("OUTPUT");
@@ -149,6 +150,20 @@ void toOutputWidget::poll()
 {
     if (!LockedConnection)
         return;
+    // PostgreSQL: the notices the session kept (RAISE NOTICE ...)
+    if (QSharedPointer<toConnectionSubLoan> loan = LockedConnection.toStrongRef();
+            loan && !loan->ParentConnection.providerIs("Oracle"))
+    {
+        const QStringList lines = (*loan)->takeNotices();
+        for (const QString &line : lines)
+            Output->append(line + "\n");
+        if (!lines.isEmpty())
+        {
+            Output->setCursorPosition(Output->lines(), 0);
+            Output->ensureLineVisible(Output->lines());
+        }
+        return;
+    }
 #if 0
     try
     {
@@ -214,14 +229,18 @@ void toOutputWidget::setEnabled(bool enabled)
 {
     if (enabled)
     {
-        if (LockedConnection.toStrongRef())
+        // DBMS_OUTPUT is Oracle's; PostgreSQL's notices need no switch
+        if (LockedConnection.toStrongRef() && LockedConnection.toStrongRef()->ParentConnection.providerIs("Oracle"))
         {
             LockedConnection.toStrongRef()->execute(SQLEnable);
             LockedConnection.toStrongRef()->setInit("OUTPUT", "");
         }
+        // what came before the switch is not this output
+        else if (LockedConnection.toStrongRef())
+            (*LockedConnection.toStrongRef())->takeNotices();
         Refresh->timer()->blockSignals(false);
     } else {
-        if (LockedConnection.toStrongRef())
+        if (LockedConnection.toStrongRef() && LockedConnection.toStrongRef()->ParentConnection.providerIs("Oracle"))
         {
             LockedConnection.toStrongRef()->execute(SQLDisable);
             LockedConnection.toStrongRef()->delInit("OUTPUT");

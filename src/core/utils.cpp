@@ -190,7 +190,11 @@ namespace Utils
                               "");
 
     static toSQL SQLUserNamesPgSQL(toSQL::TOSQL_USERLIST,
-                                   "SELECT nspname AS UserName FROM pg_namespace ORDER BY nspname",
+                                   // without the sessions' temporary schemas and TOAST's
+                                   "SELECT nspname AS UserName FROM pg_namespace\n"
+                                   " WHERE left(nspname, 8) <> 'pg_temp_' AND left(nspname, 14) <> 'pg_toast_temp_'\n"
+                                   "   AND nspname <> 'pg_toast'\n"
+                                   " ORDER BY nspname",
                                    "",
                                    "0701",
                                    "QPSQL");

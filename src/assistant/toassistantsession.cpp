@@ -1302,8 +1302,12 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
 
     // Output is switched on in that same session, without a limit of size,
     // and read after each statement, so that each has its own lines.
-    // MySQL has no DBMS_OUTPUT: its output jobs only report
+    // MySQL has no DBMS_OUTPUT: its output jobs only report. PostgreSQL's
+    // notices (RAISE NOTICE) are kept by the session: taken after each statement
     const bool dbmsOutput = dialect() == Oracle;
+    const bool notices = dialect() == Postgres;
+    if (notices)
+        (*loan)->takeNotices();   // what came before is not this script's
     if (dbmsOutput)
     {
         Job enable;
@@ -1345,10 +1349,16 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
         output.sql = dbmsOutput ? QString::fromLatin1(OutputSql) : QString();
         output.output = true;
         output.scriptEnd = last;
-        output.done = [this, result, shown, done, last, failed, before](const Rows &rows)
+        output.done = [this, result, shown, done, last, failed, before, notices, loan](const Rows &rows)
         {
             // of the statement that has just run; none if it was passed over after a failure
-            if (!result->statements.isEmpty() && result->statements.last().output.isEmpty() && result->statements.last().outputError.isEmpty())
+            if (notices && !result->statements.isEmpty())
+            {
+                const QStringList said = (*loan)->takeNotices();
+                if (!said.isEmpty() && result->statements.last().output.isEmpty())
+                    result->statements.last().output = said.join('\n');
+            }
+            else if (!result->statements.isEmpty() && result->statements.last().output.isEmpty() && result->statements.last().outputError.isEmpty())
             {
                 if (rows.ok)
                     result->statements.last().output = rows.rows.value(0).value(0);

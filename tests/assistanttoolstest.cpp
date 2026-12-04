@@ -411,6 +411,9 @@ int main(int argc, char **argv)
               && classify("table t", pg) == Query, "PostgreSQL: its statements are classified");
         check(commitsAtOnce("create table t (a int)", pg) && !commitsAtOnce("set search_path to x", pg) && !commitsAtOnce("lock table t", pg),
               "PostgreSQL: DDL commits at once, a setting or a lock does not");
+        check(!commitsAtOnce("analyze employees", pg) && !commitsAtOnce("insert into t values (1)", pg)
+              && commitsAtOnce("vacuum t", pg) && commitsAtOnce("comment on table t is 'x'", pg) && commitsAtOnce("reindex table t", pg),
+              "PostgreSQL: ANALYZE stays in the transaction, as the provider leaves it; VACUUM runs outside one");
         QStringList statements;
         check(executionRefused("create or replace function f() returns int language sql as 'select 1';", statements, pg).contains("execute_statement"),
               "PostgreSQL: code in the editor points at execute_statement, not compile_object");
@@ -997,6 +1000,14 @@ int main(int argc, char **argv)
         check(actionRefused(action("x", "Tools", "Schema Browser")).isEmpty() && actionRefused(action("x", "Edit", "Search Replace")).isEmpty()
               && actionRefused(action("x", "File", "Stop All Queries")).isEmpty() && !actionRefused(action("x", "Tool", "Truncate table")).isEmpty()
               && !actionRefused(action("file.change_connection", "File", "Change")).isEmpty(), "the rules refuse by what an action says or is called, and not more");
+        check(!actionRefused(action("security.lock_the_role_may_not_log_in_nologin", "Tool in front (Security Manager)",
+                                    "Lock: the role may not log in (NOLOGIN)")).isEmpty()
+              && !actionRefused(action("security.unlock_the_role_may_log_in_login", "Tool in front (Security Manager)",
+                                       "Unlock: the role may log in (LOGIN)")).isEmpty()
+              && !actionRefused(action("security.when_the_password_expires_valid_until", "Tool in front (Security Manager)",
+                                       "When the password expires (VALID UNTIL)...")).isEmpty()
+              && actionRefused(action("security.set_the_password", "Tool in front (Security Manager)", "Set the password...")).isEmpty(),
+              "PostgreSQL's Security Manager: lock, unlock and expiry are the user's");
 
         // An action that executes what is in the editor is held to the rules of execute_statement and run_script
         using toAssistantTools::actionExecutes;

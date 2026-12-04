@@ -74,6 +74,15 @@ class TORA_EXPORT toConnectionSub
             return hasTransaction();
         }
 
+        /** The messages the server sent this session since the last call,
+         * oldest first, and forgets them: PostgreSQL's notices (RAISE
+         * NOTICE, INFO, WARNING). Oracle's DBMS_OUTPUT is read with a
+         * statement instead; other sessions have none. */
+        virtual QStringList takeNotices()
+        {
+            return QStringList();
+        }
+
         virtual queryImpl* createQuery(toQueryAbstr *query) = 0;
 
         /** get additional details about db object */

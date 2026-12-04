@@ -52,6 +52,9 @@ static toSQL SQLListObjectsDatabase("toConnection:ListObjectsInDatabase",
                                     "select n.nspname, count(o.oid)                    "
                                     "  from pg_namespace n                             "
                                     "  left join pg_class o on n.oid=o.relnamespace    "
+                                    " where left(n.nspname, 8) <> 'pg_temp_'           "
+                                    "   and left(n.nspname, 14) <> 'pg_toast_temp_'    "
+                                    "   and n.nspname <> 'pg_toast'                    "
                                     " group by 1                                       "
                                     " order by count(o.oid)>0, 1                       ",
                                     "",
@@ -171,8 +174,35 @@ toQPSqlConnectionSub::toQPSqlConnectionSub(toConnection const& parent, QSqlDatab
 #ifdef TORA_HAVE_LIBPQ
     // made now, while nothing runs: PQcancel() may then be called from any thread
     if (PGconn *conn = handle())
+    {
         Cancel = PQgetCancel(conn);
+        // the server's notices to this session, kept for the Output tab
+        // and the assistant (Qt's driver only wrote them to the debug log)
+        PQsetNoticeProcessor(conn, &toQPSqlConnectionSub::noticed, this);
+    }
 #endif
+}
+
+#ifdef TORA_HAVE_LIBPQ
+void toQPSqlConnectionSub::noticed(void *session, const char *message)
+{
+    toQPSqlConnectionSub *self = static_cast<toQPSqlConnectionSub *>(session);
+    QString text = QString::fromUtf8(message);
+    while (text.endsWith('\n'))
+        text.chop(1);
+    QMutexLocker lock(&self->NoticeLock);
+    self->Notices << text;
+    if (self->Notices.size() > MostNotices)
+        self->Notices.removeFirst();
+}
+#endif
+
+QStringList toQPSqlConnectionSub::takeNotices()
+{
+    QMutexLocker lock(&NoticeLock);
+    QStringList taken;
+    taken.swap(Notices);
+    return taken;
 }
 
 toQPSqlConnectionSub::~toQPSqlConnectionSub()
@@ -180,6 +210,9 @@ toQPSqlConnectionSub::~toQPSqlConnectionSub()
 #ifdef TORA_HAVE_LIBPQ
     if (Cancel)
         PQfreeCancel(Cancel);
+    // nothing is kept once this session is gone
+    if (PGconn *conn = handle())
+        PQsetNoticeProcessor(conn, [](void *, const char *) {}, nullptr);
 #endif
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
     ptr->close();

@@ -39,7 +39,9 @@
 #include "core/toconnectionsub.h"
 #include "connection/toqsqlconnection.h"
 
+#include <QtCore/QMutex>
 #include <QtCore/QString>
+#include <QtCore/QStringList>
 #include <QtSql/QSqlDatabase>
 
 class toQPSqlConnectionImpl: public toQSqlConnectionImpl
@@ -108,6 +110,10 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
          *  may change something, so an open one is work to commit) */
         bool hasTransaction() override;
 
+        /** RAISE NOTICE and the server's other notices, as libpq passes
+         *  them on (TOra built with libpq; else none) */
+        QStringList takeNotices() override;
+
         QString version() override;
         toQueryParams sessionId() override;
 
@@ -144,7 +150,12 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
 #ifdef TORA_HAVE_LIBPQ
         pg_conn *handle();
         pg_cancel *Cancel = nullptr;
+        // libpq's notice processor: called in the thread running the statement
+        static void noticed(void *session, const char *message);
 #endif
+        QMutex NoticeLock;
+        QStringList Notices;  // at most MostNotices, the oldest dropped
+        static constexpr int MostNotices = 10000;
 };
 
 #endif

@@ -170,7 +170,8 @@ class toSqlText : public toScintilla
 #endif
 
     signals:
-        void parsingRequested(QString text, toSyntaxAnalyzer *analyzer, int serial);
+        /** dialect: -1 for the analyzer's statements, else a toScriptSplit::Dialect */
+        void parsingRequested(QString text, toSyntaxAnalyzer *analyzer, int serial, int dialect);
 
     protected:
         /*! \brief Override QScintilla event handler to display code completion popup */
@@ -232,7 +233,7 @@ class toSqlTextWorker: public QObject
         ~toSqlTextWorker();
 
     public slots:
-        void process(QString text, toSyntaxAnalyzer *analyzer, int serial);
+        void process(QString text, toSyntaxAnalyzer *analyzer, int serial, int dialect);
 };
 
 /**
