@@ -71,11 +71,17 @@ struct pg_cancel;
  *  with BEGIN when none is open, and in an open transaction each statement
  *  runs behind a savepoint that is rolled back to if it fails. A statement
  *  that only reads runs by itself when no transaction is open: it holds no
- *  snapshot and leaves nothing to commit. DDL waits for Commit as well:
- *  PostgreSQL can roll it back. What the user types to control the
- *  transaction (BEGIN, COMMIT, SAVEPOINT ...) is passed on untouched, and
- *  statements PostgreSQL refuses in a transaction (VACUUM, CREATE
- *  DATABASE ...) open none. */
+ *  snapshot and leaves nothing to commit.
+ *
+ *  DDL commits at once, as on Oracle: what TOra's transaction holds is
+ *  committed first, and the DDL runs by itself (TOra's tools run DDL on
+ *  sessions of the pool, which roll back when given back). In a
+ *  transaction the user opened with BEGIN it joins it instead, as
+ *  PostgreSQL allows: it waits for the user's COMMIT.
+ *
+ *  What the user types to control the transaction (BEGIN, COMMIT,
+ *  SAVEPOINT ...) is passed on untouched, and statements PostgreSQL
+ *  refuses in a transaction (VACUUM, CREATE DATABASE ...) open none. */
 class toQPSqlConnectionSub : public toQSqlConnectionSub
 {
         friend class toQPSqlConnectionImpl;
@@ -134,6 +140,7 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
         bool Began = false;       // TOra opened the transaction for the statement running
         bool Guarded = false;     // the statement running is behind TOra's savepoint
         bool Earlier = false;     // the statement running has work before it in the transaction
+        bool UserBegan = false;   // the user opened the transaction (BEGIN, START TRANSACTION)
 #ifdef TORA_HAVE_LIBPQ
         pg_conn *handle();
         pg_cancel *Cancel = nullptr;

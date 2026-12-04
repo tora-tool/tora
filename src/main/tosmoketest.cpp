@@ -691,10 +691,9 @@ void toSmokeTest::run()
     // PostgreSQL folds unquoted names to lower case: its scratch table is tora_edit_test
     const QString editTable = m_pg ? QString::fromLocal8Bit(qgetenv("TORA_TEST_EDIT_TABLE")).toLower()
                                    : QString::fromLocal8Bit(qgetenv("TORA_TEST_EDIT_TABLE")).toUpper();
-    // PostgreSQL: Data tab editing is not built yet
-    if (alive && browser && !editTable.isEmpty() && !m_pg)
+    if (alive && browser && !editTable.isEmpty())
         editTest(browser, editTable);
-    if (alive && browser && !editTable.isEmpty() && m_mysql)
+    if (alive && browser && !editTable.isEmpty() && !m_oracle)
         editTypesTest(browser);
 
     // The local index of the user's schema, built from the data dictionary
@@ -1315,6 +1314,34 @@ void toSmokeTest::run()
             wait(1000);
             if (otherSession(count) != "0")
                 step("SQL Editor: the inserted row removed again", false, "another session still counts " + otherSession(count));
+        }
+
+        // PostgreSQL: DDL is committed at once, as on Oracle; after the
+        // user's own BEGIN it joins that transaction and waits
+        if (m_pg)
+        {
+            const QString exists = "select count(*) from information_schema.tables where table_name = 'tora_ddl_test'";
+            otherSession("drop table if exists tora_ddl_test");
+            run("create table tora_ddl_test (x int)");
+            wait(1500);
+            const QString made = otherSession(exists);
+            const bool none = !sheet->hasTransaction();
+            run("begin");
+            wait(1000);
+            run("drop table tora_ddl_test");
+            wait(1500);
+            const QString waiting = otherSession(exists);
+            const bool open = sheet->hasTransaction();
+            sheet->rollbackChanges();
+            wait(1000);
+            const QString back = otherSession(exists);
+            run("drop table tora_ddl_test");
+            wait(1500);
+            const QString gone = otherSession(exists);
+            step("SQL Editor: CREATE TABLE is committed at once; after BEGIN a DROP waits, and Rollback brings the table back",
+                 made == "1" && none && waiting == "1" && open && back == "1" && gone == "0" && !sheet->hasTransaction(),
+                 QString("another session sees the table: after CREATE %1, after BEGIN; DROP %2, after Rollback %3, after DROP %4; "
+                         "transaction after CREATE: %5, after BEGIN; DROP: %6").arg(made, waiting, back, gone).arg(!none).arg(open));
         }
 
         if (!m_oracle)
@@ -2064,17 +2091,23 @@ bool toSmokeTest::openData(toBrowser *browser, const QString &table, toResultTab
 
 void toSmokeTest::editTypesTest(toBrowser *browser)
 {
-    const QString table = "TORA_EDIT_TYPES";
+    // MySQL and PostgreSQL. PostgreSQL: the key from an identity column
+    // (GENERATED ALWAYS refuses a value), a mixed-case name, boolean, jsonb
+    const QString table = m_pg ? "tora_edit_types" : "TORA_EDIT_TYPES";
+    // a name as the database wants it quoted
+    const auto q = [&](const QString &n) { return m_pg ? "\"" + n + "\"" : "`" + n + "`"; };
     m_doing = "edit " + table;
     otherSession("drop table if exists " + table);
-    const QString made = otherSession(
-        "create table " + table + " (id int auto_increment primary key, `order` varchar(40), `my col` varchar(40),"
-        " d date, ts datetime, amount decimal(10,2), note text)");
+    const QString made = otherSession(m_pg
+        ? "create table " + table + " (id int generated always as identity primary key, \"order\" varchar(40), \"my col\" varchar(40),"
+          " d date, ts timestamp, amount numeric(10,2), note text, \"Flag\" boolean, doc jsonb)"
+        : "create table " + table + " (id int auto_increment primary key, `order` varchar(40), `my col` varchar(40),"
+          " d date, ts datetime, amount decimal(10,2), note text)");
     try
     {
         // one session for the row and its commit: a session given back to the pool rolls back
         toConnectionSubLoan session(*m_connection);
-        toQuery insert(session, "insert into " + table + " (`order`, `my col`, d, ts, amount, note)"
+        toQuery insert(session, "insert into " + table + " (" + q("order") + ", " + q("my col") + ", d, ts, amount, note)"
                        " values ('first', 'a', '2026-01-02', '2026-01-02 03:04:05', 1.50, 'n')", toQueryParams());
         insert.eof();
         session->commit();
@@ -2131,16 +2164,25 @@ void toSmokeTest::editTypesTest(toBrowser *browser)
     // names that are a reserved word and have a space; a quote and a backslash
     const QString tricky = "it's a \\ test";
     bool ok = set(0, "order", tricky) && set(0, "my col", "b c") && post();
-    step("edit types: columns named `order` and `my col`; a value with a quote and a backslash",
-         ok && otherSession(one.arg("`order`")) == tricky && otherSession(one.arg("`my col`")) == "b c",
-         QString("the database has: %1 | %2; %3").arg(otherSession(one.arg("`order`")), otherSession(one.arg("`my col`")), log()));
+    step("edit types: columns named order and \"my col\"; a value with a quote and a backslash",
+         ok && otherSession(one.arg(q("order"))) == tricky && otherSession(one.arg(q("my col"))) == "b c",
+         QString("the database has: %1 | %2; %3").arg(otherSession(one.arg(q("order"))), otherSession(one.arg(q("my col"))), log()));
 
     // dates and a decimal as the grid shows them
     ok = set(0, "d", "2026-12-03") && set(0, "ts", "2026-12-03 10:11:12") && set(0, "amount", "12.5") && post();
-    step("edit types: a DATE, a DATETIME and a DECIMAL",
+    step(m_pg ? "edit types: a date, a timestamp and a numeric" : "edit types: a DATE, a DATETIME and a DECIMAL",
          ok && otherSession(one.arg("d")).startsWith("2026-12-03") && otherSession(one.arg("ts")).startsWith("2026-12-03 10:11:12")
          && otherSession(one.arg("amount")) == "12.50",
          QString("the database has: %1 | %2 | %3; %4").arg(otherSession(one.arg("d")), otherSession(one.arg("ts")), otherSession(one.arg("amount")), log()));
+
+    // PostgreSQL: a boolean and a jsonb, in a column named in mixed case
+    if (m_pg)
+    {
+        ok = set(0, "Flag", "true") && set(0, "doc", "{\"b\": 2}") && post();
+        step("edit types: a boolean in a column named \"Flag\", and a jsonb",
+             ok && otherSession(one.arg(q("Flag"))) == "true" && otherSession(one.arg("doc")) == "{\"b\": 2}",
+             QString("the database has: %1 | %2; %3").arg(otherSession(one.arg(q("Flag"))), otherSession(one.arg("doc")), log()));
+    }
 
     // a value set to what it is: MySQL changes no row, and the post is no error
     ok = set(0, "note", "n") && post();
@@ -2155,8 +2197,9 @@ void toSmokeTest::editTypesTest(toBrowser *browser)
         if (grid->editModel()->index(r, column("id")).data(Qt::EditRole).toString().isEmpty())
             fresh = r;
     ok = fresh >= 0 && set(fresh, "order", "second") && post();
-    step("edit types: a new row with one cell typed gets its key from AUTO_INCREMENT",
-         ok && otherSession("select count(*) from " + table + " where `order` = 'second' and id > 1 and d is null") == "1",
+    step(m_pg ? "edit types: a new row with one cell typed gets its key from the identity column"
+              : "edit types: a new row with one cell typed gets its key from AUTO_INCREMENT",
+         ok && otherSession("select count(*) from " + table + " where " + q("order") + " = 'second' and id > 1 and d is null") == "1",
          QString("rows: %1; %2").arg(otherSession("select count(*) from " + table), log()));
     look("edit types");
 
@@ -2281,9 +2324,9 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     look("post twice");
     reread();
     step("edit: read again, the tab shows the second edit", shown("3") == "THREE twice", "it shows: " + shown("3"));
-    // Oracle: an empty NAME is NULL, which NOT NULL refuses; MySQL keeps an
-    // empty text, and refuses one longer than the column (strict mode)
-    typed = type("1", m_mysql ? QString(200, QChar('x')) : QString());
+    // Oracle: an empty NAME is NULL, which NOT NULL refuses; MySQL and
+    // PostgreSQL keep an empty text, and refuse one longer than the column
+    typed = type("1", m_oracle ? QString() : QString(200, QChar('x')));
     data->save();
     wait(1000);
     const QString refusedMessage = QString("row 3 still posted: %1; the refused edit still waits: %2").arg(shown("3"), grid->editModel()->changed() ? "yes" : "no");

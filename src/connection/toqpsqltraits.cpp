@@ -37,6 +37,10 @@
 #include <QtCore/QRegularExpression>
 #include <QtCore/QSet>
 
+#include "core/toconnection.h"
+#include "core/toconnectionsubloan.h"
+#include "core/toquery.h"
+
 QString toQPSqlTraits::schemaSwitchSQL(const QString &schema) const
 {
     static const QString USE_DATABASE("SET search_path TO %1,\"$user\",public");
@@ -79,4 +83,35 @@ QString toQPSqlTraits::unQuote(const QString &name) const
         return inner;
     }
     return name;
+}
+
+QList<QString> toQPSqlTraits::primaryKeys(toConnection &conn, toCache::ObjectRef const &obj) const
+{
+    QList<QString> keys;
+    toConnectionSubLoan loan(conn);
+    toQuery query(loan,
+                  "SELECT a.attname\n"
+                  "  FROM pg_index i\n"
+                  "  JOIN pg_class c ON c.oid = i.indrelid\n"
+                  "  JOIN pg_namespace n ON n.oid = c.relnamespace\n"
+                  "  JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, position) ON true\n"
+                  "  JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum\n"
+                  " WHERE i.indisprimary\n"
+                  "   AND n.nspname = :f1<char[101]>\n"
+                  "   AND c.relname = :f2<char[101]>\n"
+                  " ORDER BY k.position",
+                  toQueryParams() << obj.owner() << obj.name());
+    while (!query.eof())
+        keys << quote((QString) query.readValue());
+    return keys;
+}
+
+QString toQPSqlTraits::quoteVarchar(const QString &value) const
+{
+    QString text = value;
+    text.replace('\'', QString::fromLatin1("''"));
+    if (!text.contains('\\'))
+        return '\'' + text + '\'';
+    text.replace('\\', QString::fromLatin1("\\\\"));
+    return QString::fromLatin1("E'") + text + '\'';
 }

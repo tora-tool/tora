@@ -317,6 +317,14 @@ namespace
         return (first == "CREATE" || first == "DROP" || first == "REINDEX") && w.contains("CONCURRENTLY");
     }
 
+    // DDL: committed at once, as on Oracle
+    bool definition(const QStringList &w)
+    {
+        static const QStringList ddl = {"CREATE", "ALTER", "DROP", "TRUNCATE", "COMMENT", "GRANT", "REVOKE",
+                                        "REINDEX", "CLUSTER", "SECURITY", "IMPORT"};
+        return !w.isEmpty() && ddl.contains(w.at(0));
+    }
+
     // Statements that read only: they run by themselves when no transaction is open
     bool readsOnly(const QStringList &w)
     {
@@ -359,10 +367,23 @@ void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
     }
     if (w.isEmpty() || controls(w) || outsideOnly(w))
         return;
+    // DDL by itself, after a commit of TOra's transaction; in the user's own
+    // it joins, below
+    if (definition(w) && !UserBegan)
+    {
+        const Status now = status();
+        if (now == InTransaction || now == Failed)
+        {
+            if (!query.exec(QString::fromLatin1("COMMIT")))
+                throw ErrorString(query.lastError(), QString::fromLatin1("COMMIT"));
+        }
+        Open = Aborted = Savepoint = false;
+        return;
+    }
     switch (status())
     {
         case Idle:
-            Open = Aborted = Savepoint = false;
+            Open = Aborted = Savepoint = UserBegan = false;
             if (readsOnly(w))
                 return;
             if (!query.exec(QString::fromLatin1("BEGIN")))
@@ -394,9 +415,9 @@ void toQPSqlConnectionSub::afterStatement(QSqlDatabase &db, bool failed, const Q
         Savepoint = false;
         const QString first = w.value(0);
         if (first == "BEGIN" || first == "START")
-            Open = true;
+            Open = UserBegan = true;
         else if ((first == "COMMIT" || first == "END" || first == "ABORT" || first == "ROLLBACK") && !w.contains("TO"))
-            Open = Aborted = false;
+            Open = Aborted = UserBegan = false;
         else if (first == "ROLLBACK")
             Aborted = false;
         return;
@@ -426,7 +447,7 @@ void toQPSqlConnectionSub::commit()
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
     QSqlQuery query(*ptr);
     const bool done = query.exec(QString::fromLatin1("COMMIT"));
-    Open = Aborted = Savepoint = false;
+    Open = Aborted = Savepoint = UserBegan = false;
     if (!done)
     {
         ptr.unlock();
@@ -439,7 +460,7 @@ void toQPSqlConnectionSub::rollback()
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
     QSqlQuery query(*ptr);
     const bool done = query.exec(QString::fromLatin1("ROLLBACK"));
-    Open = Aborted = Savepoint = false;
+    Open = Aborted = Savepoint = UserBegan = false;
     if (!done)
     {
         ptr.unlock();

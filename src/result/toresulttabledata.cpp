@@ -979,12 +979,15 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     // AUTO_INCREMENT to give its value; an empty text there is an error for a
     // number and not NULL for a text. (Oracle: an empty text is NULL.)
     const bool mysql = conn.ParentConnection.providerIs("QMYSQL");
+    // PostgreSQL alike: a default or an identity column gives the value
+    // (GENERATED ALWAYS refuses one), and '' is no number
+    const bool postgres = conn.ParentConnection.providerIs("QPSQL");
 
     QString sqlColumns, sqlValuePlaceHolders;
 
     for (int i = 1 + Model->PriKeys.size(), col = 0; i < change.row.size(); i++)
     {
-        if (mysql && change.row[i].isNull())
+        if ((mysql || postgres) && change.row[i].isNull())
             continue;
         if (col++ > 0)
             sqlColumns += ", ";
@@ -1008,6 +1011,12 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
             sqlValuePlaceHolders += QString::fromLatin1("X'%1'").arg(QString::fromLatin1(change.row[i].toByteArray().toHex()));
             continue;
         }
+        // PostgreSQL: bytea in its hexadecimal form, '\x00ff'
+        if (postgres && change.row[i].isBinary())
+        {
+            sqlValuePlaceHolders += QString::fromLatin1("'\\x%1'").arg(QString::fromLatin1(change.row[i].toByteArray().toHex()));
+            continue;
+        }
         if (val.isBinary())
         {
             if (Headers[i].datatype.toUpper().contains("LOB"))
@@ -1022,7 +1031,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         // Everything else --> varchar. The header of this column is i, as
         // its name above; an empty CLOB is an empty one, a typed text is kept
         {
-            if (!mysql && Headers[i].datatype.toUpper().contains("LOB") && val.editData().isEmpty())
+            if (!mysql && !postgres && Headers[i].datatype.toUpper().contains("LOB") && val.editData().isEmpty())
             {
                 sqlValuePlaceHolders += ("empty_clob()");
                 continue;

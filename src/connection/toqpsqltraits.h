@@ -54,6 +54,16 @@ class toQPSqlTraits: public toQSqlTraits
         /** The name without its double quotes, as the catalog stores it */
         QString unQuote(const QString &name) const override;
 
+        /** A text as a literal: quotes doubled; with a backslash in it an
+         *  E'' literal with the backslash doubled, which reads the same
+         *  whatever standard_conforming_strings says */
+        QString quoteVarchar(const QString &value) const override;
+
+        /** The columns of the table's primary key, quoted where a statement
+         *  needs it; none for a view or a table without one. What the Data
+         *  tab finds rows by. */
+        QList<QString> primaryKeys(toConnection &, toCache::ObjectRef const&) const override;
+
         /** A cancel request stops a running statement:
          *  toQPSqlConnectionSub::cancel */
         bool hasAsyncBreak() const override
