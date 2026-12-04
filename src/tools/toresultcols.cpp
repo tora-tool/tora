@@ -328,12 +328,66 @@ static toSQL SQLTableColumnsMySql3(
     "0323",
     "QMYSQL");
 
+// The columns of Oracle's grid, with the key and the extra of SHOW COLUMNS.
+// The default as it would be written: MySQL keeps a literal unquoted, so a
+// string of 'NULL' would look like no default at all; an expression default
+// (DEFAULT_GENERATED) is shown as it is. Generated columns show their
+// expression, as Oracle shows a virtual column's.
 static toSQL SQLTableColumnsMySql(
     "toResultCols:ListCols",
-    "SELECT * FROM information_schema.columns WHERE table_schema = :f1<char[101]> AND table_name = :f2<char[101]>",
+    "SELECT c.column_name AS `Column Name`,\n"
+    "       c.column_type AS `Data Type`,\n"
+    "       CASE\n"
+    "         WHEN c.generation_expression LIKE '(%' THEN concat('AS ', c.generation_expression)\n"
+    "         WHEN c.generation_expression <> '' THEN concat('AS (', c.generation_expression, ')')\n"
+    "         WHEN c.column_default IS NULL THEN NULL\n"
+    "         WHEN c.extra LIKE '%DEFAULT_GENERATED%' THEN c.column_default\n"
+    "         WHEN c.data_type IN ('char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext',\n"
+    "                              'enum', 'set', 'date', 'datetime', 'timestamp', 'time', 'year')\n"
+    "           THEN quote(c.column_default)\n"
+    "         ELSE c.column_default\n"
+    "       END AS `Default`,\n"
+    "       IF(c.is_nullable = 'NO', 'NOT NULL', NULL) AS `NULL`,\n"
+    "       nullif(c.column_key, '') AS `Key`,\n"
+    "       nullif(trim(replace(c.extra, 'DEFAULT_GENERATED', '')), '') AS `Extra`,\n"
+    "       s.histogram->>'$.\"histogram-type\"' AS `Histogram`,\n"
+    "       c.collation_name AS `Collation`,\n"
+    "       nullif(c.column_comment, '') AS `Comment`\n"
+    "  FROM information_schema.columns c\n"
+    "  LEFT JOIN information_schema.column_statistics s\n"
+    "    ON s.schema_name = c.table_schema\n"
+    "   AND s.table_name = c.table_name\n"
+    "   AND s.column_name = c.column_name\n"
+    " WHERE c.table_schema = :f1<char[101]>\n"
+    "   AND c.table_name = :f2<char[101]>\n"
+    " ORDER BY c.ordinal_position",
     "",
-    "0500",
+    "0800",
     "QMYSQL");
+
+// MariaDB writes the default quoted already, and no default as the word NULL;
+// its histograms are in mysql.column_stats, which few logins may read
+static toSQL SQLTableColumnsMariaDb(
+    "toResultCols:ListCols",
+    "SELECT c.column_name AS `Column Name`,\n"
+    "       c.column_type AS `Data Type`,\n"
+    "       CASE\n"
+    "         WHEN c.generation_expression <> '' THEN concat('AS (', c.generation_expression, ')')\n"
+    "         WHEN c.column_default IS NULL OR c.column_default = 'NULL' THEN NULL\n"
+    "         ELSE c.column_default\n"
+    "       END AS `Default`,\n"
+    "       IF(c.is_nullable = 'NO', 'NOT NULL', NULL) AS `NULL`,\n"
+    "       nullif(c.column_key, '') AS `Key`,\n"
+    "       nullif(c.extra, '') AS `Extra`,\n"
+    "       c.collation_name AS `Collation`,\n"
+    "       nullif(c.column_comment, '') AS `Comment`\n"
+    "  FROM information_schema.columns c\n"
+    " WHERE c.table_schema = :f1<char[101]>\n"
+    "   AND c.table_name = :f2<char[101]>\n"
+    " ORDER BY c.ordinal_position",
+    "",
+    "0000",
+    "QMARIADB");
 
 toResultCols::toResultCols(QWidget *parent, const char *name, toWFlags f)
     : QWidget(parent, f)

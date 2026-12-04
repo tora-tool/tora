@@ -46,6 +46,7 @@
 #include <QPlainTextEdit>
 #include "tools/toresulttableindexes.h"
 #include "tools/toresulttableview.h"
+#include "tools/toresultcols.h"
 #include "tools/toworksheet.h"
 #include "widgets/toworkspace.h"
 
@@ -501,6 +502,22 @@ void toSmokeTest::run()
                 wait(3000);
                 alive = look("choose a table");
                 step("Schema Browser: choose a table", alive, list->model()->index(0, 1).data().toString());
+                // its Columns tab, in front after the choice: the columns of the
+                // table under the headings of TOra's grid, not a dictionary view's
+                {
+                    int rows = -1;
+                    QString heading;
+                    for (toResultCols *cols : browser->findChildren<toResultCols*>("columnsWidget"))
+                        if (cols->isVisible())
+                            for (toResultTableView *view : cols->findChildren<toResultTableView*>())
+                                if (view->model())
+                                {
+                                    rows = view->model()->rowCount();
+                                    heading = view->model()->headerData(1, Qt::Horizontal).toString();
+                                }
+                    step("Schema Browser: the Columns tab", rows > 0 && heading == "Column Name",
+                         QString("%1 columns, the first heading \"%2\"").arg(rows).arg(heading));
+                }
                 // its Indexes tab: the list, and below it the parameters of the first index
                 {
                     bool there = false;
