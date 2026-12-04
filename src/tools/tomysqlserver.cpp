@@ -17,6 +17,7 @@
 #include "tools/toresulttableview.h"
 #include "widgets/torefreshcombo.h"
 
+#include <QtCore/QCoreApplication>
 #include <QtCore/QLocale>
 #include <QtCore/QSortFilterProxyModel>
 #include <QtGui/QFontDatabase>

@@ -52,8 +52,8 @@ else()
   set(TORA_BUILD_EXPERIMENTAL OFF)
 endif()
 
-find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Network PrintSupport Sql Xml)
-find_package(Qt6 6.6 QUIET COMPONENTS LinguistTools)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network PrintSupport Sql Xml)
+find_package(Qt6 6.4 QUIET COMPONENTS LinguistTools)
 find_package(QScintilla REQUIRED)
 # The terminal of the assistant dock. Where there is none (Windows) the dock
 # opens the agent in a terminal window of the system instead.

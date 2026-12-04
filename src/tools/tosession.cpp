@@ -162,6 +162,35 @@ class toSessionFilter  : public toViewFilter
             return f;
         }
 
+        // The pattern of a wildcard found anywhere in the text: * any text,
+        // ? one character, [abc] or [!abc] a set; '/' is no path separator
+        // (what NonPathWildcardConversion does, which Qt has from 6.6 only)
+        static QString wildcard(const QString &f)
+        {
+            QString pattern;
+            for (qsizetype i = 0; i < f.size(); ++i)
+            {
+                const QChar c = f.at(i);
+                if (c == '*')
+                    pattern += QLatin1String(".*");
+                else if (c == '?')
+                    pattern += '.';
+                else if (c == '[' && f.indexOf(']', i + 2) > i)
+                {
+                    const qsizetype end = f.indexOf(']', i + 2);
+                    QString set = f.mid(i + 1, end - i - 1);
+                    if (set.startsWith('!'))
+                        set[0] = '^';
+                    set.replace('\\', QLatin1String("\\\\"));
+                    pattern += '[' + set + ']';
+                    i = end;
+                }
+                else
+                    pattern += QRegularExpression::escape(QString(c));
+            }
+            return pattern;
+        }
+
         void setFilterString(const QString &f)
         {
             if (f.isEmpty())
@@ -171,8 +200,7 @@ class toSessionFilter  : public toViewFilter
             }
             else
             {
-                QRegularExpression filter(QRegularExpression::wildcardToRegularExpression(QString("*") + f + QString("*"),
-                                          QRegularExpression::NonPathWildcardConversion),
+                QRegularExpression filter(wildcard(f),
                                           QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
                 Filter = filter;
             }

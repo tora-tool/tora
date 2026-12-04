@@ -14,6 +14,7 @@
 #include "core/toquery.h"
 #include "core/utils.h"
 
+#include <QtCore/QCoreApplication>
 #include <QtCore/QRegularExpression>
 #include <QtGui/QFontDatabase>
 #include <QCheckBox>
