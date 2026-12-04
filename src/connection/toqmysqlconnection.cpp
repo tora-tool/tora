@@ -134,7 +134,10 @@ toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
     static QAtomicInt ID_COUNTER(0);
     int ID = ID_COUNTER.fetchAndAddAcquire(1);
 
-    QString dbName = QString::number(ID);
+    // Qt keeps one list of session names for the whole program: the name
+    // carries the provider, or a session of another provider's counter
+    // took it and Qt dropped the first one ("Driver not loaded")
+    QString dbName = QString::fromLatin1("tora-mysql-%1").arg(ID);
     QSqlDatabase db = openSession(parentConnection(), dbName);
 
     // MySQL commits each statement by itself unless told otherwise; TOra's
@@ -169,7 +172,7 @@ void toQMySqlConnectionSub::cancel()
     // a session of its own, closed again at once: a session of the pool
     // could be busy, and plain KILL would end the user's session
     static QAtomicInt counter(0);
-    const QString name = QString::fromLatin1("tora-cancel-%1").arg(counter.fetchAndAddRelaxed(1));
+    const QString name = QString::fromLatin1("tora-mysql-cancel-%1").arg(counter.fetchAndAddRelaxed(1));
     QString problem;
     {
         QSqlDatabase db = openSession(ParentConnection, name);
