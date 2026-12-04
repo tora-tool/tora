@@ -1689,7 +1689,7 @@ void toSmokeTest::run()
             {
                 m_doing = "Statistics Manager: analyze a table";
                 const QString before = otherSession("select coalesce(max(analyze_count), 0) from pg_stat_all_tables where relname = '" + editTable + "'");
-                bool chosen = false, operation = false;
+                bool chosen = false, operation = false, mayMaintain = true;
                 for (QComboBox *combo : analyze->findChildren<QComboBox*>())
                     if (combo->findText("Analyze") >= 0 && combo->findText("Vacuum") >= 0)
                     {
@@ -1707,20 +1707,26 @@ void toSmokeTest::run()
                             {
                                 view->selectionModel()->select(model->index(r, c), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
                                 chosen = true;
+                                // a login that does not own it: the tool leaves it out and says so
+                                for (int m = 0; m < model->columnCount(); ++m)
+                                    if (model->headerData(m, Qt::Horizontal).toString().compare("May maintain", Qt::CaseInsensitive) == 0)
+                                        mayMaintain = model->index(r, m).data().toString() != "no";
                                 break;
                             }
                 }
                 if (chosen && operation)
                     QMetaObject::invokeMethod(analyze, "slotExecute");
                 QString after = before;
-                for (int waited = 0; waited < 10000 && after == before; waited += 500)
+                for (int waited = 0; waited < (mayMaintain ? 10000 : 3000) && after == before; waited += 500)
                 {
                     wait(500);
                     after = otherSession("select coalesce(max(analyze_count), 0) from pg_stat_all_tables where relname = '" + editTable + "'");
                 }
-                step("Statistics Manager: Analyze runs ANALYZE on the chosen table", chosen && operation && after != before,
+                step("Statistics Manager: Analyze runs ANALYZE on the chosen table",
+                     chosen && operation && (mayMaintain ? after != before : after == before),
                      !operation ? QString("no Analyze in the operations") : !chosen ? QString("the table %1 is not in the list").arg(editTable)
-                     : QString("analyze_count of %1: %2 before, %3 after").arg(editTable, before, after));
+                     : QString("analyze_count of %1: %2 before, %3 after%4").arg(editTable, before, after,
+                               mayMaintain ? QString() : QString(" (the login may not maintain it: left out)")));
             }
         }
     }

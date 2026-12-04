@@ -135,26 +135,55 @@ static toSQL SQLListTables7("toAnalyze:ListTables",
                             "",
                             "0703");
 
-static toSQL SQLListTablesPg(
-    "toAnalyze:ListTables",
-    "SELECT 'TABLE' AS \"Type\",\n"
-    "       st.schemaname AS \"Schema\",\n"
-    "       st.relname AS \"Table\",\n"
-    "       c.relfrozenxid AS \"Frozen XID\",\n"
-    "       c.relpages AS \"8KB Pages\",\n"
-    "       c.reltuples AS \"Tuples\",\n"
-    "       st.last_analyze AS \"Last Analyze\",\n"
-    "       st.last_autoanalyze AS \"Last Auto Analyze\",\n"
-    "       st.last_vacuum AS \"Last Vacuum\",\n"
-    "       st.last_autovacuum AS \"Last Auto Vacuum\"\n"
-    "  FROM pg_stat_all_tables st,\n"
-    "       pg_class c\n"
-    " WHERE st.relid = c.OID\n"
-    " ORDER BY 1,\n"
-    "          2",
-    "",
-    "0702",
-    "QPSQL");
+// PostgreSQL: whether the login may ANALYZE, VACUUM and REINDEX the table.
+// The server skips another's table with a warning only, so TOra asks first:
+// before 17 the owner (a superuser is a member of every role) or the
+// database's owner (not for shared catalogs); from 17 the MAINTAIN privilege,
+// which the owner, pg_maintain and grants give, or the database's owner.
+#define TO_PG_DATABASE_OWNER \
+    "(pg_has_role((SELECT d.datdba FROM pg_database d WHERE d.datname = current_database()), 'USAGE')" \
+    " AND NOT t.relisshared)"
+#define TO_PG_MAY_MAINTAIN_16 \
+    "       CASE WHEN pg_has_role(t.relowner, 'USAGE') OR " TO_PG_DATABASE_OWNER "\n" \
+    "            THEN 'yes' ELSE 'no' END AS \"May maintain\"\n"
+#define TO_PG_MAY_MAINTAIN_17 \
+    "       CASE WHEN has_table_privilege(t.oid, 'MAINTAIN') OR " TO_PG_DATABASE_OWNER "\n" \
+    "            THEN 'yes' ELSE 'no' END AS \"May maintain\"\n"
+#define TO_PG_LIST_TABLES(MAY) \
+    "SELECT 'TABLE' AS \"Type\",\n" \
+    "       st.schemaname AS \"Schema\",\n" \
+    "       st.relname AS \"Table\",\n" \
+    "       t.relfrozenxid AS \"Frozen XID\",\n" \
+    "       t.relpages AS \"8KB Pages\",\n" \
+    "       t.reltuples AS \"Tuples\",\n" \
+    "       st.last_analyze AS \"Last Analyze\",\n" \
+    "       st.last_autoanalyze AS \"Last Auto Analyze\",\n" \
+    "       st.last_vacuum AS \"Last Vacuum\",\n" \
+    "       st.last_autovacuum AS \"Last Auto Vacuum\",\n" \
+    MAY \
+    "  FROM pg_stat_all_tables st\n" \
+    "  JOIN pg_class t ON t.oid = st.relid\n" \
+    " ORDER BY 1,\n" \
+    "          2"
+#define TO_PG_LIST_INDEXES(MAY) \
+    "SELECT 'INDEX' AS \"Type\",\n" \
+    "       st.schemaname AS \"Schema\",\n" \
+    "       st.relname AS \"Table\",\n" \
+    "       st.indexrelname AS \"Index\",\n" \
+    "       c.relpages AS \"8KB Pages\",\n" \
+    "       c.reltuples AS \"Tuples\",\n" \
+    "       st.idx_scan,\n" \
+    "       st.idx_tup_read,\n" \
+    "       st.idx_tup_fetch,\n" \
+    MAY \
+    "  FROM pg_stat_all_indexes st\n" \
+    "  JOIN pg_class c ON c.oid = st.indexrelid\n" \
+    "  JOIN pg_class t ON t.oid = st.relid\n" \
+    " ORDER BY 1,\n" \
+    "          2"
+
+static toSQL SQLListTablesPg("toAnalyze:ListTables", TO_PG_LIST_TABLES(TO_PG_MAY_MAINTAIN_16), "", "0702", "QPSQL");
+static toSQL SQLListTablesPg17("toAnalyze:ListTables", TO_PG_LIST_TABLES(TO_PG_MAY_MAINTAIN_17), "", "1700", "QPSQL");
 
 static toSQL SQLListIndex("toAnalyze:ListIndex",
                           "SELECT 'INDEX' \"Type\",\n"
@@ -172,25 +201,8 @@ static toSQL SQLListIndex("toAnalyze:ListIndex",
                           " WHERE 1 = 1",
                           "List the available indexes, first three column and binds must be same");
 
-static toSQL SQLListIndexPg(
-    "toAnalyze:ListIndex",
-    "SELECT 'INDEX' AS \"Type\",\n"
-    "       st.schemaname AS \"Schema\",\n"
-    "       st.relname AS \"Table\",\n"
-    "       st.indexrelname AS \"Index\",\n"
-    "       c.relpages AS \"8KB Pages\",\n"
-    "       c.reltuples AS \"Tuples\",\n"
-    "       st.idx_scan,\n"
-    "       st.idx_tup_read,\n"
-    "       st.idx_tup_fetch\n"
-    "  FROM pg_stat_all_indexes st,\n"
-    "       pg_class c\n"
-    " WHERE st.indexrelid = c.OID\n"
-    " ORDER BY 1,\n"
-    "          2",
-    "",
-    "0702",
-    "QPSQL");
+static toSQL SQLListIndexPg("toAnalyze:ListIndex", TO_PG_LIST_INDEXES(TO_PG_MAY_MAINTAIN_16), "", "0702", "QPSQL");
+static toSQL SQLListIndexPg17("toAnalyze:ListIndex", TO_PG_LIST_INDEXES(TO_PG_MAY_MAINTAIN_17), "", "1700", "QPSQL");
 
 static toSQL SQLListPlans("toAnalyze:ListPlans",
                           "SELECT DISTINCT\n"
@@ -462,6 +474,12 @@ void toAnalyze::startQuery(toEventQuery * q)
 QStringList toAnalyze::getSQL(void)
 {
     QStringList ret;
+    // PostgreSQL: the tables the login may not maintain are left out, and named
+    QStringList refused;
+    int maintain = -1;
+    for (int c = 0; Statistics->model() && c < Statistics->model()->columnCount(); ++c)
+        if (Statistics->model()->headerData(c, Qt::Horizontal).toString().compare("May maintain", Qt::CaseInsensitive) == 0)
+            maintain = c;
     for (toResultTableView::iterator it(Statistics); (*it).isValid(); it++)
     {
         if (Statistics->isRowSelected((*it)))
@@ -515,6 +533,14 @@ QStringList toAnalyze::getSQL(void)
             }
             else if (connection().providerIs("QPSQL"))
             {
+                if (maintain >= 0 && Statistics->model()->data((*it).row(), maintain).toString() == "no")
+                {
+                    const QString name = Statistics->model()->data((*it).row(), 2).toString() + "."
+                                         + Statistics->model()->data((*it).row(), 3).toString();
+                    if (!refused.contains(name))
+                        refused << name;
+                    continue;
+                }
                 // schema, table and (for indexes) the index: columns 2, 3 and 4
                 const QString schema = toPgNames::quote(Statistics->model()->data((*it).row(), 2).toString());
                 const QString table = toPgNames::quote(Statistics->model()->data((*it).row(), 3).toString());
@@ -563,6 +589,9 @@ QStringList toAnalyze::getSQL(void)
             }
         }
     }
+    if (!refused.isEmpty())
+        Utils::toStatusMessage(tr("Left out, as your login may not analyze, vacuum or reindex them (it needs to own them, "
+                                  "or the MAINTAIN privilege on PostgreSQL 17 and later): %1").arg(refused.join(", ")));
     return ret;
 }
 
