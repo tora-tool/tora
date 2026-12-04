@@ -57,6 +57,37 @@ installs for all users into Program Files and needs an administrator;
 installer replaces an older TOra installed the same way. The installers
 are not signed yet, so Windows SmartScreen may warn before the first start.
 
+On Linux there are packages for Ubuntu 24.04 (`.deb`) and Fedora 45
+(`.rpm`). They take Qt and the other libraries from the distribution, so
+the package manager installs what is missing:
+
+```sh
+sudo apt install ./tora_*_amd64.deb             # Ubuntu 24.04
+sudo dnf install ./tora-*.fc45.x86_64.rpm       # Fedora 45
+```
+
+TOra then appears in the applications menu. It starts without an Oracle
+client, and MySQL and MariaDB connections work without one; Oracle
+connections need [Oracle Instant
+Client](https://www.oracle.com/database/technologies/instant-client/linux-x86-64-downloads.html)
+(Basic or Basic Light), or a full client found through `ORACLE_HOME`.
+
+- Fedora: install Oracle's Instant Client rpm with `sudo dnf install`; TOra
+  finds it under `/usr/lib/oracle`.
+- Ubuntu: Oracle ships no `.deb`. Unpack the zip, register its folder with
+  the dynamic loader, and give the client the `libaio.so.1` it asks for
+  (Ubuntu 24.04 names it `libaio.so.1t64`):
+
+  ```sh
+  sudo apt install unzip libaio1t64
+  sudo mkdir -p /opt/oracle && sudo unzip instantclient-basic*-linux.x64-*.zip -d /opt/oracle
+  echo /opt/oracle/instantclient_23_26 | sudo tee /etc/ld.so.conf.d/oracle-instantclient.conf
+  sudo ldconfig
+  sudo ln -s libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1
+  ```
+
+  Use the name of the folder the zip made in place of `instantclient_23_26`.
+
 ### Code signing policy
 
 The Windows installers are not signed yet. Signing is being set up with
