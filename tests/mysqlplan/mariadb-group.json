@@ -1,0 +1,43 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost": 0.00534597,
+    "filesort": {
+      "sort_key": "count(0)",
+      "temporary_table": {
+        "nested_loop": [
+          {
+            "table": {
+              "table_name": "a",
+              "access_type": "range",
+              "possible_keys": ["PRIMARY"],
+              "key": "PRIMARY",
+              "key_length": "4",
+              "used_key_parts": ["ID"],
+              "loops": 1,
+              "rows": 2,
+              "cost": 0.00273789,
+              "filtered": 100,
+              "attached_condition": "a.`ID` > 1"
+            }
+          },
+          {
+            "table": {
+              "table_name": "b",
+              "access_type": "eq_ref",
+              "possible_keys": ["PRIMARY"],
+              "key": "PRIMARY",
+              "key_length": "4",
+              "used_key_parts": ["ID"],
+              "ref": ["tora_test.a.ID"],
+              "loops": 2,
+              "rows": 1,
+              "cost": 0.00260808,
+              "filtered": 100
+            }
+          }
+        ]
+      }
+    }
+  }
+}

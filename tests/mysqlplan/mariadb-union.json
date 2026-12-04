@@ -1,0 +1,37 @@
+{
+  "query_block": {
+    "union_result": {
+      "table_name": "<union1,2>",
+      "access_type": "ALL",
+      "query_specifications": [
+        {
+          "query_block": {
+            "select_id": 1,
+            "cost": 0.0113438,
+            "nested_loop": [
+              {
+                "table": {
+                  "table_name": "TORA_EDIT_TEST",
+                  "access_type": "ALL",
+                  "loops": 1,
+                  "rows": 3,
+                  "cost": 0.0113438,
+                  "filtered": 100
+                }
+              }
+            ]
+          }
+        },
+        {
+          "query_block": {
+            "select_id": 2,
+            "operation": "UNION",
+            "table": {
+              "message": "No tables used"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

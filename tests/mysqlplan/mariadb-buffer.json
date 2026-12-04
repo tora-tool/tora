@@ -1,0 +1,34 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost": 0.01273144,
+    "nested_loop": [
+      {
+        "table": {
+          "table_name": "b",
+          "access_type": "ALL",
+          "loops": 1,
+          "rows": 1,
+          "cost": 0.0110178,
+          "filtered": 100,
+          "attached_condition": "b.X is not null"
+        }
+      },
+      {
+        "table": {
+          "table_name": "a",
+          "access_type": "eq_ref",
+          "possible_keys": ["PRIMARY"],
+          "key": "PRIMARY",
+          "key_length": "4",
+          "used_key_parts": ["ID"],
+          "ref": ["tora_test.b.X"],
+          "loops": 1,
+          "rows": 1,
+          "cost": 0.00171364,
+          "filtered": 100
+        }
+      }
+    ]
+  }
+}

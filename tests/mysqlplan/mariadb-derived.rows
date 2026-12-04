@@ -1,0 +1,17 @@
+QUERY BLOCK [#1]
+  cost: 0.0121619
+  NESTED LOOP
+    TABLE [ALL] t
+      cost: 0.0113438
+      rows: 3
+    TABLE [ref] <derived2> (key0)
+      cost: 0.000818082
+      rows: 1
+      access: ID = tora_test.t.ID
+      DERIVED [#2]
+        cost: 0.0113438
+        READ SORTED FILE
+          SORT TORA_EDIT_TEST.`NAME`
+            TABLE [ALL] TORA_EDIT_TEST
+              cost: 0.0113438
+              rows: 3

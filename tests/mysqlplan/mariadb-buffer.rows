@@ -1,0 +1,11 @@
+QUERY BLOCK [#1]
+  cost: 0.0127314
+  NESTED LOOP
+    TABLE [ALL] b
+      cost: 0.0110178
+      rows: 1
+      filter: b.X is not null
+    TABLE [eq_ref] a (PRIMARY)
+      cost: 0.00171364
+      rows: 1
+      access: ID = tora_test.b.X

@@ -1,0 +1,5 @@
+QUERY BLOCK [#1]
+  UPDATE TABLE [range] TORA_EDIT_TEST (PRIMARY)
+    rows: 1
+    access: ID
+    filter: TORA_EDIT_TEST.`ID` = 2

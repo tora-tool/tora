@@ -1,0 +1,57 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost": 0.012161882,
+    "nested_loop": [
+      {
+        "table": {
+          "table_name": "t",
+          "access_type": "ALL",
+          "possible_keys": ["PRIMARY"],
+          "loops": 1,
+          "rows": 3,
+          "cost": 0.0113438,
+          "filtered": 100
+        }
+      },
+      {
+        "table": {
+          "table_name": "<derived2>",
+          "access_type": "ref",
+          "possible_keys": ["key0"],
+          "key": "key0",
+          "key_length": "4",
+          "used_key_parts": ["ID"],
+          "ref": ["tora_test.t.ID"],
+          "loops": 3,
+          "rows": 1,
+          "cost": 0.000818082,
+          "filtered": 100,
+          "materialized": {
+            "query_block": {
+              "select_id": 2,
+              "cost": 0.0113438,
+              "nested_loop": [
+                {
+                  "read_sorted_file": {
+                    "filesort": {
+                      "sort_key": "TORA_EDIT_TEST.`NAME`",
+                      "table": {
+                        "table_name": "TORA_EDIT_TEST",
+                        "access_type": "ALL",
+                        "loops": 1,
+                        "rows": 3,
+                        "cost": 0.0113438,
+                        "filtered": 100
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

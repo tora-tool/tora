@@ -1,0 +1,11 @@
+QUERY BLOCK [#1]
+  cost: 0.0113438
+  TABLE [ALL] a
+    cost: 0.0113438
+    rows: 3
+  SUBQUERY [#2]
+    cost: 0.0110178
+    TABLE [ALL] b
+      cost: 0.0110178
+      rows: 1
+      filter: b.`ID` = a.`ID`

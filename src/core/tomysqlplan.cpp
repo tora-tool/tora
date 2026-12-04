@@ -31,7 +31,9 @@ class Walker
             row[toMySqlPlan::Operation] = kind;
             if (block.contains("select_id"))
                 row[toMySqlPlan::Options] = QString("#%1").arg(block.value("select_id").toInt());
-            row[toMySqlPlan::Cost] = text(block.value("cost_info").toObject().value("query_cost"));
+            // MySQL: cost_info.query_cost; MariaDB: cost
+            row[toMySqlPlan::Cost] = block.contains("cost") ? text(block.value("cost"))
+                                     : text(block.value("cost_info").toObject().value("query_cost"));
             row[toMySqlPlan::FilterPredicates] = block.value("message").toString();
             const QString id = add(row);
             inner(block, id);
@@ -113,6 +115,36 @@ class Walker
                     inner(inside, id);
                     subqueries(inside, id);
                 }
+            // MariaDB's operations: a sort, a temporary table, reading what
+            // was sorted, a join through a buffer
+            static const struct { const char *key; const char *operation; } mariaDb[] =
+            {
+                { "filesort", "SORT" },
+                { "temporary_table", "TEMPORARY TABLE" },
+                { "read_sorted_file", "READ SORTED FILE" },
+                { "window_functions_computation", "WINDOW" },
+            };
+            for (const auto &operation : mariaDb)
+                if (node.value(operation.key).isObject())
+                {
+                    const QJsonObject inside = node.value(operation.key).toObject();
+                    QStringList row = make(parent);
+                    row[toMySqlPlan::Operation] = operation.operation;
+                    row[toMySqlPlan::Object] = inside.value("sort_key").toString();
+                    row[toMySqlPlan::FilterPredicates] = inside.value("having_condition").toString();
+                    const QString id = add(row);
+                    inner(inside, id);
+                    subqueries(inside, id);
+                }
+            if (node.value("block-nl-join").isObject())
+            {
+                const QJsonObject join = node.value("block-nl-join").toObject();
+                QJsonObject inside = join.value("table").toObject();
+                inside.insert("using_join_buffer", join.value("join_type").toString() + " " + join.value("buffer_type").toString());
+                if (join.contains("attached_condition"))
+                    inside.insert("attached_condition", join.value("attached_condition"));
+                table(inside, parent);
+            }
             if (node.contains("nested_loop"))
             {
                 const QJsonArray loop = node.value("nested_loop").toArray();
@@ -123,8 +155,9 @@ class Walker
                     row[toMySqlPlan::Operation] = "NESTED LOOP";
                     under = add(row);
                 }
+                // MySQL has a table in each; MariaDB may have a sort or a buffered join
                 for (const QJsonValue &each : loop)
-                    table(each.toObject().value("table").toObject(), under);
+                    inner(each.toObject(), under);
             }
             if (node.contains("table"))
                 table(node.value("table").toObject(), parent);
@@ -145,11 +178,13 @@ class Walker
         {
             QStringList row = make(parent);
             QString operation = "TABLE";
-            if (table.value("update").toBool())
+            // MySQL writes true, MariaDB 1
+            const auto flag = [&table](const char *key) { return table.value(key).toBool() || table.value(key).toDouble() != 0; };
+            if (flag("update"))
                 operation = "UPDATE TABLE";
-            else if (table.value("delete").toBool())
+            else if (flag("delete"))
                 operation = "DELETE FROM TABLE";
-            else if (table.value("insert").toBool())
+            else if (flag("insert"))
                 operation = "INSERT INTO TABLE";
             row[toMySqlPlan::Operation] = operation;
             QStringList options;
@@ -179,8 +214,12 @@ class Walker
                 row[toMySqlPlan::Cost] = QString::number(read + evaluate, 'f', 2);
                 row[toMySqlPlan::IoCost] = QString::number(read, 'f', 2);
             }
+            else if (table.contains("cost")) // MariaDB
+                row[toMySqlPlan::Cost] = text(table.value("cost"));
             row[toMySqlPlan::Bytes] = text(cost.value("data_read_per_join"));
-            row[toMySqlPlan::Cardinality] = text(table.value("rows_produced_per_join"));
+            // MySQL: the rows it gives to the join; MariaDB: the rows it reads each time
+            row[toMySqlPlan::Cardinality] = table.contains("rows_produced_per_join") ? text(table.value("rows_produced_per_join"))
+                                                                                     : text(table.value("rows"));
 
             // how it is found: by which key parts, compared with what
             QStringList access;
@@ -199,6 +238,10 @@ class Walker
                 const QJsonObject from = table.value("materialized_from_subquery").toObject();
                 block(from.value("query_block").toObject(), id, from.value("dependent").toBool() ? "DEPENDENT DERIVED" : "DERIVED");
             }
+            // MariaDB: a derived table or a subquery made into a table
+            if (table.value("materialized").isObject())
+                block(table.value("materialized").toObject().value("query_block").toObject(), id,
+                      table.value("table_name").toString().startsWith("<derived") ? "DERIVED" : "MATERIALIZED");
             subqueries(table, id);
         }
 
@@ -217,6 +260,16 @@ class Walker
                     block(subquery.value("query_block").toObject(), parent,
                           subquery.value("dependent").toBool() ? "DEPENDENT SUBQUERY" : "SUBQUERY");
                 }
+            // MariaDB: "subqueries", each a query block, maybe behind a cache of its results
+            for (const QJsonValue &each : node.value("subqueries").toArray())
+            {
+                QJsonObject subquery = each.toObject();
+                for (const char *cache : { "subquery_cache", "expression_cache" })
+                    if (subquery.value(cache).isObject())
+                        subquery = subquery.value(cache).toObject();
+                if (subquery.contains("query_block"))
+                    block(subquery.value("query_block").toObject(), parent, "SUBQUERY");
+            }
         }
 };
 

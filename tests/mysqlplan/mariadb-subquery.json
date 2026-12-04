@@ -1,0 +1,42 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost": 0.0113438,
+    "nested_loop": [
+      {
+        "table": {
+          "table_name": "a",
+          "access_type": "ALL",
+          "loops": 1,
+          "rows": 3,
+          "cost": 0.0113438,
+          "filtered": 100
+        }
+      }
+    ],
+    "subqueries": [
+      {
+        "subquery_cache": {
+          "state": "uninitialized",
+          "query_block": {
+            "select_id": 2,
+            "cost": 0.0110178,
+            "nested_loop": [
+              {
+                "table": {
+                  "table_name": "b",
+                  "access_type": "ALL",
+                  "loops": 1,
+                  "rows": 1,
+                  "cost": 0.0110178,
+                  "filtered": 100,
+                  "attached_condition": "b.`ID` = a.`ID`"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

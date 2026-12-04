@@ -1,0 +1,16 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "table": {
+      "update": 1,
+      "table_name": "TORA_EDIT_TEST",
+      "access_type": "range",
+      "possible_keys": ["PRIMARY"],
+      "key": "PRIMARY",
+      "key_length": "4",
+      "used_key_parts": ["ID"],
+      "rows": 1,
+      "attached_condition": "TORA_EDIT_TEST.`ID` = 2"
+    }
+  }
+}

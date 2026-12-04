@@ -1,0 +1,14 @@
+QUERY BLOCK [#1]
+  cost: 0.00534597
+  SORT count(0)
+    TEMPORARY TABLE
+      NESTED LOOP
+        TABLE [range] a (PRIMARY)
+          cost: 0.00273789
+          rows: 2
+          access: ID
+          filter: a.`ID` > 1
+        TABLE [eq_ref] b (PRIMARY)
+          cost: 0.00260808
+          rows: 1
+          access: ID = tora_test.a.ID

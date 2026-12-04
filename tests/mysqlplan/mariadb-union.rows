@@ -1,0 +1,10 @@
+QUERY BLOCK
+  UNION <union1,2>
+    QUERY BLOCK [#1]
+      cost: 0.0113438
+      TABLE [ALL] TORA_EDIT_TEST
+        cost: 0.0113438
+        rows: 3
+    QUERY BLOCK [#2]
+      TABLE
+        filter: No tables used
