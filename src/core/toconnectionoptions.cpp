@@ -156,9 +156,9 @@ bool operator<(const toConnectionOptions &key1, const toConnectionOptions &key2)
 
 QString toConnectionOptions::toString() const
 {
-    return QString("%1/%2@%3s:schema=%4;color=%5;port=%6;options=???")
+    // never the password: this text goes into messages and logs
+    return QString("%1@%2:schema=%3;color=%4;port=%5")
            .arg(username)
-           .arg(password)
            .arg(database)
            .arg(schema)
            .arg(color)

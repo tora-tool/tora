@@ -78,9 +78,11 @@ void toConnectionRegistry::addConnection(toConnection *conn)
 
     if (m_ConnectionsMap.contains(conn->connectionOptions()))
     {
-        QString opsStr = conn->connectionOptions().toString();
+        const toConnectionOptions &options = conn->connectionOptions();
+        const QString which = options.port > 0 ? QString("%1@%2:%3").arg(options.username, options.database).arg(options.port)
+                                               : QString("%1@%2").arg(options.username, options.database);
         delete conn;
-        throw QString("Duplicit connection: %1").arg(opsStr);
+        throw tr("This connection is already open: %1. Use its tab, or connect as another user or to another schema.").arg(which);
     }
 
     //	if(m_ConnectionsList.empty())
