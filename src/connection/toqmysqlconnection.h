@@ -91,10 +91,12 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
 
         /** Implemented abstract method inherited from toConnectionSub */
 
-        void cancel(void) override
-        {
-            throw QString("Not implemented yet: toQMySqlConnectionSub::close");
-        };
+        /** Stops the statement running in this session: KILL QUERY with its
+         *  connection id, sent through another session of the connection.
+         *  Called while the statement runs, so it never takes this session's
+         *  lock. A user may kill the statements of their own sessions
+         *  without any privilege. */
+        void cancel(void) override;
 
         /** Close connection. */
         void close(void) override

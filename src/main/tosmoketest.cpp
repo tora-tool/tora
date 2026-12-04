@@ -55,6 +55,8 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QElapsedTimer>
+#include <QMainWindow>
+#include <QStatusBar>
 #include <functional>
 #include <QtCore/QEventLoop>
 #include <QtCore/QPointer>
@@ -1212,6 +1214,57 @@ void toSmokeTest::run()
                 }
         step("SQL Editor: a DELETE says \"0 rows deleted.\" in the Messages tab, in front", front && said == "0 rows deleted.",
              !front ? QString("the Messages tab is not in front") : QString("it says: ") + said);
+        if (sheet->hasTransaction())
+            sheet->rollbackChanges();
+        sheet->editor()->setModified(false);
+    }
+
+    // Stop on MySQL and MariaDB: KILL QUERY from a session of its own. The
+    // stopped statement alone is undone; a change made before it still
+    // waits in the worksheet's session, uncommitted
+    if (alive && sheet && m_mysql && !editTable.isEmpty())
+    {
+        m_doing = "SQL Editor: Stop on MySQL";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        auto run = [&](const QString &sql) {
+            sheet->editor()->setText(sql);
+            sheet->editor()->setCursorPosition(0, 3);
+            sheet->editor()->setFocus();
+            wait(300);
+            return trigger(sheet, "Execute current statement");
+        };
+        run(QString("update %1 set NAME = 'cancel test' where ID = 1").arg(editTable));
+        wait(2000);
+        const bool changed = sheet->hasTransaction();
+        run("select sleep(30)");
+        wait(1000);
+        QElapsedTimer stopping;
+        stopping.start();
+        const bool stopped = trigger(sheet, "Stop execution");
+        bool running = true;
+        while (running && stopping.elapsed() < 35000)
+        {
+            running = false;
+            for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+                if (found.described.text == "Stop execution" && found.action->isEnabled())
+                    running = true;
+            if (running)
+                wait(50);
+        }
+        const qint64 took = stopping.elapsed();
+        wait(300);
+        QMainWindow *main = qobject_cast<QMainWindow*>(m_window);
+        const QString status = main && main->statusBar() ? main->statusBar()->currentMessage() : QString();
+        // the session answers, in the same transaction
+        QStringList row;
+        const bool usable = run(QString("select NAME from %1 where ID = 1").arg(editTable)) && waitForRows(sheet, 10, &row);
+        const bool own = row.join(" ").contains("cancel test");
+        const QString others = otherSession(QString("select NAME from %1 where ID = 1").arg(editTable));
+        step("SQL Editor: Stop on MySQL ends SELECT SLEEP(30) within 2 s, says Cancelled, the change before it still uncommitted",
+             changed && stopped && took <= 2000 && status.startsWith("Cancelled") && usable && own && others == "one" && sheet->hasTransaction(),
+             QString("stopped in %1 ms; status \"%2\"; the worksheet reads \"%3\", another session \"%4\"%5")
+                 .arg(took).arg(status.left(120)).arg(row.join(" | ")).arg(others)
+                 .arg(!changed ? QString("; the UPDATE left no transaction") : !stopped ? QString("; Stop was greyed") : QString()));
         if (sheet->hasTransaction())
             sheet->rollbackChanges();
         sheet->editor()->setModified(false);

@@ -125,9 +125,15 @@ QString toQSqlConnectionSub::version()
 toQueryParams toQSqlConnectionSub::sessionId()
 {
     toQueryParams ret;
+    // The id does not change: asked once, then kept. Asked for while a
+    // statement runs (the Connections menu lists every session) it is
+    // not waited for: the session lock is held until the statement ends,
+    // and the menu froze TOra that long
+    if (!ConnectionID.isEmpty())
+        return ret << ConnectionID;
     try
     {
-        LockingPtr<QSqlDatabase> ptr(Connection, Lock);
+        LockingPtr<QSqlDatabase> ptr(Connection, Lock, true);
 
         QSqlQuery query(*ptr);
         query.exec(toSQL::sql("toQSqlConnection:ConnectionID", ParentConnection));
@@ -135,18 +141,22 @@ toQueryParams toQSqlConnectionSub::sessionId()
         {
             QSqlRecord record = query.record();
             QVariant val = query.value(record.count() - 1);
-            ret << val.toString();
+            ConnectionID = val.toString();
+            ret << ConnectionID;
         }
+    }
+    catch (QString const &s)
+    {
+        // busy (LockingPtr with tryLock): the id is not known yet
+        if (s == QLatin1String("Busy"))
+            return ret;
+        TLOG(1, toDecorator, __HERE__) << "	Ignored exception:" << s << std::endl;
+        throw;
     }
     catch (std::exception const&e)
     {
         TLOG(1, toDecorator, __HERE__) << "	Ignored exception:" << e.what() << std::endl;
 		throw e;
-    }
-    catch (QString const&s)
-    {
-        TLOG(1, toDecorator, __HERE__) << "	Ignored exception:" << s << std::endl;
-		throw s;
     }
     catch (...)
     {

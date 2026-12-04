@@ -265,7 +265,11 @@ void mysqlQuery::checkQuery(void) // Must *not* call while locked
         // as the mysql client says it: ERROR 1064: You have an error ...
         const QSqlError error = Query->lastError();
         QString msg = toQMySqlConnectionSub::ErrorString(error);
-        if (!error.nativeErrorCode().isEmpty())
+        // 1317: stopped by KILL QUERY - by the Stop button, or from the
+        // Sessions screen. The statement is undone, the session stays open
+        if (error.nativeErrorCode() == QLatin1String("1317"))
+            msg = QString::fromLatin1("Cancelled.");
+        else if (!error.nativeErrorCode().isEmpty())
             msg = QString::fromLatin1("ERROR %1: %2").arg(error.nativeErrorCode(), msg);
         throw toConnection::exception(msg);
     }

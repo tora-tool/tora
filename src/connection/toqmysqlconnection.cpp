@@ -38,6 +38,7 @@
 #include "connection/toqsqlconnection.h"
 #include "connection/toqmysqlquery.h"
 #include "core/tosql.h"
+#include "core/utils.h"
 
 #include <QtSql/QSqlError>
 #include <QtSql/QSqlQuery>
@@ -77,23 +78,21 @@ toQMySqlConnectionImpl::toQMySqlConnectionImpl(toConnection &conn)
 {
 }
 
-toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
+// Opens a session of the connection under the name given: the server,
+// port, database, options and login of the New Connection dialog. Throws
+// the server's message when it cannot.
+static QSqlDatabase openSession(toConnection const &conn, QString const &name)
 {
-    // TODO shouldn't be this method reenteant?
-    static QAtomicInt ID_COUNTER(0);
-    int ID = ID_COUNTER.fetchAndAddAcquire(1);
-
-    QString dbName = QString::number(ID);
-    QSqlDatabase db = QSqlDatabase::addDatabase(parentConnection().provider(), dbName);
-    db.setDatabaseName(parentConnection().database());
-    QString host = parentConnection().host();
+    QSqlDatabase db = QSqlDatabase::addDatabase(conn.provider(), name);
+    db.setDatabaseName(conn.database());
+    QString host = conn.host();
     int pos = host.indexOf(QString(":"));
     if (pos < 0)
     {
         db.setHostName(host);
         // the Port field of the New Connection dialog
-        if (parentConnection().connectionOptions().port > 0)
-            db.setPort(parentConnection().connectionOptions().port);
+        if (conn.connectionOptions().port > 0)
+            db.setPort(conn.connectionOptions().port);
     }
     else
     {
@@ -106,7 +105,7 @@ toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
     // to what it was changes none
     QString opt = QString::fromLatin1(";CLIENT_FOUND_ROWS");
 
-    QSet<QString> options = parentConnection().options();
+    QSet<QString> options = conn.options();
     if (options.find("Compress") != options.end())
         opt += ";CLIENT_COMPRESS";
     if (options.find("Ignore Space") != options.end())
@@ -118,13 +117,25 @@ toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
 
     db.setConnectOptions(opt.mid(1)); // Strip first ; character
 
-    db.open(parentConnection().user(), parentConnection().password());
+    db.open(conn.user(), conn.password());
     if (!db.isOpen())
     {
         QString t = toQMySqlConnectionSub::ErrorString(db.lastError());
-        QSqlDatabase::removeDatabase(dbName);
+        db = QSqlDatabase();
+        QSqlDatabase::removeDatabase(name);
         throw t;
     }
+    return db;
+}
+
+toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
+{
+    // TODO shouldn't be this method reenteant?
+    static QAtomicInt ID_COUNTER(0);
+    int ID = ID_COUNTER.fetchAndAddAcquire(1);
+
+    QString dbName = QString::number(ID);
+    QSqlDatabase db = openSession(parentConnection(), dbName);
 
     // MySQL commits each statement by itself unless told otherwise; TOra's
     // Commit, Rollback, Data tab and scripts expect changes to wait
@@ -137,8 +148,46 @@ toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
         throw t;
     }
 
+    // the id that KILL QUERY names to stop a statement of this session
+    QSqlQuery id(db);
+    const QString idText = id.exec(QString::fromLatin1("SELECT connection_id()")) && id.next()
+                           ? id.value(0).toString() : QString();
+    id.finish();
+
     toQMySqlConnectionSub *ret = new toQMySqlConnectionSub(parentConnection(), db, dbName);
+    ret->ConnectionID = idText;
     return ret;
+}
+
+void toQMySqlConnectionSub::cancel()
+{
+    bool number = false;
+    const qulonglong id = ConnectionID.toULongLong(&number);
+    if (!number)
+        throw QString::fromLatin1("The statement cannot be stopped: the id of its session is not known");
+
+    // a session of its own, closed again at once: a session of the pool
+    // could be busy, and plain KILL would end the user's session
+    static QAtomicInt counter(0);
+    const QString name = QString::fromLatin1("tora-cancel-%1").arg(counter.fetchAndAddRelaxed(1));
+    QString problem;
+    {
+        QSqlDatabase db = openSession(ParentConnection, name);
+        QSqlQuery kill(db);
+        if (!kill.exec(QString::fromLatin1("KILL QUERY %1").arg(id)))
+            problem = ErrorString(kill.lastError());
+        kill.finish();
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(name);
+    if (!problem.isEmpty())
+        throw problem;
+
+    // KILL QUERY undoes the statement it stops and nothing else
+    Utils::toStatusMessage(Changed
+                           ? QObject::tr("Cancelled. Only the stopped statement was undone: the earlier changes of this session still wait for Commit or Rollback.")
+                           : QObject::tr("Cancelled."),
+                           false, false);
 }
 
 void toQMySqlConnectionSub::commit()
