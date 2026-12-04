@@ -84,7 +84,7 @@ class toAssistantContext
         };
 
         /** The kind of database: what SQL it takes and where its dictionary is */
-        enum Dialect { Oracle, MySql };
+        enum Dialect { Oracle, MySql, Postgres };
         virtual Dialect dialect() const
         {
             return Oracle;

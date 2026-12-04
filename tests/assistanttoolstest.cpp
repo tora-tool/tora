@@ -52,7 +52,7 @@ class Fake : public toAssistantContext
             }
             done(rows);
         }
-        QString currentSchema() const override { return kind == MySql ? "shop" : "SCOTT"; }
+        QString currentSchema() const override { return kind == MySql ? "shop" : kind == Postgres ? "public" : "SCOTT"; }
         Dialect kind = Oracle;
         Dialect dialect() const override { return kind; }
         QString editorStatement() const override { return editor; }
@@ -261,7 +261,8 @@ int main(int argc, char **argv)
         check(bool(tool.run), tool.name + " can be run");
         for (const QString &id : tool.statements)
         {
-            check(toAssistantTools::statement(id) || toAssistantTools::statement(id, toAssistantContext::MySql),
+            check(toAssistantTools::statement(id) || toAssistantTools::statement(id, toAssistantContext::MySql)
+                  || toAssistantTools::statement(id, toAssistantContext::Postgres),
                   tool.name + " names a statement that exists: " + id);
             usedStatements << id;
         }
@@ -335,6 +336,84 @@ int main(int argc, char **argv)
                                   QRegularExpression::CaseInsensitiveOption).match(QString(sql).remove(QRegularExpression("'[^']*'"))).hasMatch()
               || id == "show_create", "MySQL: " + id + " has no statement that changes data or objects");
         check(!sql.contains("<char"), "MySQL: " + id + " has plain positional binds");
+    }
+    // PostgreSQL: the same; its binds are plain positional ones too, and
+    // none has a cast written "::" (the binds are read by a lexer that
+    // takes ":name" for one)
+    for (const toAssistantStatement &statement : toAssistantTools::statements(toAssistantContext::Postgres))
+    {
+        const QString id = QString::fromLatin1(statement.id), sql = QString::fromLatin1(statement.sql);
+        check(usedStatements.contains(id), "a tool uses the PostgreSQL statement " + id);
+        check(QRegularExpression("^(select|explain|with)\\b", QRegularExpression::CaseInsensitiveOption).match(sql).hasMatch() && !statement.writes,
+              "PostgreSQL: " + id + " only reads");
+        check(!QRegularExpression("\\b(insert|update|delete|drop|alter|truncate|grant)\\b",
+                                  QRegularExpression::CaseInsensitiveOption).match(QString(sql).remove(QRegularExpression("'[^']*'"))).hasMatch(),
+              "PostgreSQL: " + id + " has no statement that changes data or objects");
+        check(!sql.contains("<char") && !sql.contains("::"), "PostgreSQL: " + id + " has plain positional binds and no :: cast");
+    }
+    for (const char *id : { "objects", "columns", "table_comment", "constraints", "indexes", "arguments_alone", "uses", "used_by",
+                            "table_statistics", "column_statistics", "index_statistics", "top_sql_elapsed", "sessions", "locks",
+                            "sample_rows", "plan_text", "ddl" })
+        check(toAssistantTools::statement(id, toAssistantContext::Postgres), QString("PostgreSQL has the statement ") + id);
+    // PostgreSQL: names fold to lower case outside double quotes; DDL and
+    // source from the catalog; what is Oracle's alone is refused
+    {
+        Fake fake;
+        fake.kind = toAssistantContext::Postgres;
+        fake.answer("columns", { { "id", "integer", "N", "", "", "GENERATED ALWAYS AS IDENTITY" } });
+        call("describe_table", { { "table", "Orders" } }, fake);
+        check(fake.bound.value(1) == QStringList({ "public", "orders" }), "PostgreSQL: a name is bound in lower case, in the current schema");
+        Fake quoted;
+        quoted.kind = toAssistantContext::Postgres;
+        call("describe_table", { { "table", "\"Order Items\"" }, { "schema", "Shop" } }, quoted);
+        check(quoted.bound.value(1) == QStringList({ "shop", "Order Items" }), "PostgreSQL: a name in double quotes keeps its case");
+        Fake ddl;
+        ddl.kind = toAssistantContext::Postgres;
+        ddl.answer("ddl", { { "CREATE OR REPLACE FUNCTION public.f()\n RETURNS integer\nAS $$select 1$$;" } });
+        QJsonObject result = call("get_ddl", { { "type", "function" }, { "name", "F" } }, ddl);
+        check(ddl.bound.value(0) == QStringList({ "FUNCTION", "public", "f" })
+              && result.value("ddl").toArray().at(0).toObject().value("ddl").toString().startsWith("CREATE OR REPLACE FUNCTION"),
+              "PostgreSQL: get_ddl binds the kind, schema and name");
+        result = call("get_source", { { "type", "FUNCTION" }, { "name", "f" } }, ddl);
+        check(result.value("source").toArray().size() == 3, "PostgreSQL: the source is the CREATE statement in lines");
+        result = call("get_ddl", { { "type", "materialized_view" }, { "name", "mv" } }, ddl);
+        check(ddl.bound.last().value(0) == "MATERIALIZED VIEW", "PostgreSQL: MATERIALIZED_VIEW is MATERIALIZED VIEW");
+        result = call("get_ddl", { { "type", "PACKAGE" }, { "name", "p" } }, ddl);
+        check(result.value("ddl_error").toString().contains("no packages"), "PostgreSQL: a package is refused");
+        Fake refused;
+        refused.kind = toAssistantContext::Postgres;
+        check(call("compile_object", { { "sql", "create function f() returns int language sql as 'select 1'" } }, refused)
+              .value("error").toString().contains("execute_statement"), "PostgreSQL: compile_object is refused, pointing at execute_statement");
+        check(call("actual_plan", {}, refused).value("error").toString().contains("EXPLAIN (ANALYZE"), "PostgreSQL: actual_plan points at EXPLAIN ANALYZE");
+        check(call("describe_routine", { { "package", "pkg" } }, refused).value("error").toString().contains("no packages"), "PostgreSQL: no packages");
+        check(refused.ran.isEmpty(), "PostgreSQL: nothing ran for them");
+        call("sessions_and_locks", {}, refused);
+        check(refused.ran == QStringList({ "sessions", "locks" }), "PostgreSQL: sessions and locks");
+        Fake plan;
+        plan.kind = toAssistantContext::Postgres;
+        plan.editor = "select * from t where id = 1;";
+        plan.answer("plan_text", { { "Seq Scan on t  (cost=0.00..1.02 rows=1 width=4)" }, { "  Filter: (id = 1)" } });
+        result = call("explain_plan", {}, plan);
+        check(plan.texts.value(0) == "explain\nselect * from t where id = 1"
+              && result.value("plan").toString() == "Seq Scan on t  (cost=0.00..1.02 rows=1 width=4)\n  Filter: (id = 1)",
+              "PostgreSQL: explain_plan gives EXPLAIN's text and rolls nothing back");
+        Fake query;
+        query.kind = toAssistantContext::Postgres;
+        call("run_query", { { "sql", "show search_path" } }, query);
+        call("run_query", { { "sql", "explain (analyze, buffers) select * from t" } }, query);
+        call("run_query", { { "sql", "values (1), (2)" } }, query);
+        check(query.queries.size() == 3, "PostgreSQL: SHOW, EXPLAIN and VALUES are queries");
+        using namespace toAssistantTools;
+        const auto pg = toAssistantContext::Postgres;
+        check(classify("begin", pg) == Transaction && classify("start transaction", pg) == Transaction && classify("end", pg) == Transaction
+              && classify("abort", pg) == Transaction && classify("do $$ begin perform 1; end $$", pg) == Block
+              && classify("call p(1)", pg) == Block && classify("copy t from stdin", pg) == Change
+              && classify("table t", pg) == Query, "PostgreSQL: its statements are classified");
+        check(commitsAtOnce("create table t (a int)", pg) && !commitsAtOnce("set search_path to x", pg) && !commitsAtOnce("lock table t", pg),
+              "PostgreSQL: DDL commits at once, a setting or a lock does not");
+        QStringList statements;
+        check(executionRefused("create or replace function f() returns int language sql as 'select 1';", statements, pg).contains("execute_statement"),
+              "PostgreSQL: code in the editor points at execute_statement, not compile_object");
     }
     // MySQL: names keep their case, backticks are taken off; the MySQL statements run
     {

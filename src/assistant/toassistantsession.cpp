@@ -383,6 +383,9 @@ QString toAssistantSession::currentSchema() const
     // MySQL: the database of the connection, as it was logged in to.
     if (dialect() == MySql)
         return m_connection->database();
+    // PostgreSQL: current_schema() of the login, as stored
+    if (dialect() == Postgres)
+        return m_connection->ownSchema();
     return m_connection->user().toUpper();
 }
 
@@ -391,9 +394,14 @@ bool toAssistantSession::mariaDb() const
     return m_connection && m_connection->mariaDb();
 }
 
+QString toAssistantSession::databaseKind() const
+{
+    return dialect() == MySql ? QString("MySQL") : dialect() == Postgres ? QString("PostgreSQL") : QString("Oracle");
+}
+
 toAssistantContext::Dialect toAssistantSession::dialect() const
 {
-    return m_connection->providerIs("QMYSQL") ? MySql : Oracle;
+    return m_connection->providerIs("QMYSQL") ? MySql : m_connection->providerIs("QPSQL") ? Postgres : Oracle;
 }
 
 // The agent's own session on MySQL holds the metadata locks of all it read
@@ -606,7 +614,7 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
                             "afterwards it is yours to Commit or Roll back.");
                 break;
             case toAssistantTools::Block:
-                what = dialect() == MySql ? tr("This calls a stored routine. It can change anything it has the rights for, and may commit by itself.")
+                what = dialect() != Oracle ? tr("This calls a stored routine or runs a block of code. It can change anything it has the rights for, and may commit by itself.")
                        : tr("This is PL/SQL. It can change anything it has the rights for, and may commit by itself.");
                 break;
             default:
@@ -616,7 +624,7 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
                     break;
                 }
                 what = tr("%1 commits this at once, together with anything uncommitted in the session of your worksheet. "
-                          "It cannot be rolled back.").arg(dialect() == MySql ? "MySQL" : "Oracle");
+                          "It cannot be rolled back.").arg(databaseKind());
         }
         // What may end the transaction behind the user's back
         const QStringList risks = toAssistantTools::mayCommit(sql);
@@ -835,11 +843,16 @@ toAssistantContext::Situation toAssistantSession::situation() const
     Situation now;
     now.connection = m_connection->description(true);
     const bool mysql = dialect() == MySql;
-    now.user = mysql ? m_connection->user() : m_connection->user().toUpper();
-    now.database = QString("%1 %2").arg(m_connection->mariaDb() ? "MariaDB" : mysql ? "MySQL" : "Oracle", m_connection->version()).trimmed();
+    const bool pg = dialect() == Postgres;
+    now.user = mysql || pg ? m_connection->user() : m_connection->user().toUpper();
+    // PostgreSQL's version is kept as MMmm (1807): shown as 18.7
+    QString version = m_connection->version();
+    if (pg && version.size() == 4)
+        version = QString("%1.%2").arg(version.left(2).toInt()).arg(version.mid(2).toInt());
+    now.database = QString("%1 %2").arg(m_connection->mariaDb() ? "MariaDB" : databaseKind(), version).trimmed();
     // the schema the user's worksheet runs its statements in: its own
     // drop-down, which may be another than the user's own
-    now.schema = worksheet() ? (mysql ? worksheet()->schema() : worksheet()->schema().toUpper()) : currentSchema();
+    now.schema = worksheet() ? (mysql || pg ? worksheet()->schema() : worksheet()->schema().toUpper()) : currentSchema();
     if (now.schema.isEmpty())
         now.schema = currentSchema();
     now.type = permissions.type;
@@ -1238,7 +1251,7 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
                           "Nothing is committed for you: afterwards it is yours to Commit or Roll back.");
         if (ddl)
             what += " " + tr("It has DDL, which %1 commits at once, together with anything uncommitted in that session.")
-                    .arg(dialect() == MySql ? "MySQL" : "Oracle");
+                    .arg(databaseKind());
         if (!risks.isEmpty())
             what += " " + tr("It may commit on its own: it has %1.").arg(risks.join(", "));
         box.setInformativeText(QString("<p><b>%1</b></p>%2<p>%3</p>")
@@ -1290,7 +1303,7 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
     // Output is switched on in that same session, without a limit of size,
     // and read after each statement, so that each has its own lines.
     // MySQL has no DBMS_OUTPUT: its output jobs only report
-    const bool dbmsOutput = dialect() != MySql;
+    const bool dbmsOutput = dialect() == Oracle;
     if (dbmsOutput)
     {
         Job enable;

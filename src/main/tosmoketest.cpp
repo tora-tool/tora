@@ -895,9 +895,9 @@ void toSmokeTest::run()
 
     // The assistant's reading tools against the database, each as an agent
     // calls it: a result with what it is for, no error. Not being allowed
-    // to read a view (V$SQL, performance_schema) is no failure of the tool.
-    // Not written for PostgreSQL yet.
-    if (alive && sheet && m_connection && !editTable.isEmpty() && !m_pg)
+    // to read a view (V$SQL, performance_schema) is no failure of the tool,
+    // nor an extension that is not installed (pg_stat_statements).
+    if (alive && sheet && m_connection && !editTable.isEmpty())
     {
         m_doing = "assistant: its tools on the database";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
@@ -936,15 +936,38 @@ void toSmokeTest::run()
                 wait(100);
             QStringList problems;
             for (auto it = result.constBegin(); it != result.constEnd(); ++it)
-                if ((it.key() == "error" || it.key().endsWith("_error")) && !it.value().toString().startsWith("not permitted"))
+                if ((it.key() == "error" || it.key().endsWith("_error")) && !it.value().toString().startsWith("not permitted")
+                        && !it.value().toString().startsWith("not available"))
                     problems << it.key() + ": " + it.value().toString().left(150);
-            const bool denied = result.value(QString(each.wants) + "_error").toString().startsWith("not permitted");
+            const bool denied = result.value(QString(each.wants) + "_error").toString().startsWith("not permitted")
+                                || result.value(QString(each.wants) + "_error").toString().startsWith("not available");
             if (!answered || !problems.isEmpty() || (!result.contains(each.wants) && !denied))
                 failed << QString("%1 (%2)").arg(each.tool, !answered ? QString("no answer") : problems.isEmpty()
                                                  ? QString("no %1 in %2").arg(each.wants, QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(150))
                                                  : problems.join("; "));
             else
-                seen << QString(each.tool) + (denied ? " (not permitted)" : "");
+                seen << QString(each.tool) + (!denied ? QString()
+                                               : result.value(QString(each.wants) + "_error").toString().startsWith("not available")
+                                               ? QString(" (not available)") : QString(" (not permitted)"));
+        }
+        // PostgreSQL: a query may change rows (WITH ... DELETE ... RETURNING),
+        // and no check of its text stops it: the read-only transaction does
+        QString writeRefused;
+        if (m_pg)
+        {
+            const QString before = otherSession("select count(*) from " + editTable);
+            QJsonObject result;
+            bool answered = false;
+            toAssistantTools::find("run_query")->run(QJsonObject { { "sql", QString("with d as (delete from %1 returning *) select count(*) from d").arg(editTable) } },
+                                                     *session, [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 20000; waited += 100)
+                wait(100);
+            const QString after = otherSession("select count(*) from " + editTable);
+            const QString said = result.value("error").toString();
+            if (!said.contains("read-only", Qt::CaseInsensitive) || before != after || before.isEmpty())
+                failed << QString("run_query of a WITH ... DELETE: %1; rows before %2, after %3").arg(said.isEmpty() ? QString("no error") : said.left(120), before, after);
+            else
+                seen << "run_query refuses a WITH ... DELETE (read-only transaction)";
         }
         delete session.data();
         sheet->editor()->setModified(false);
