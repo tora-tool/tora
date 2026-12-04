@@ -415,6 +415,7 @@ set(TORA_SOURCES
   migratetool/tora3.cpp
   parsing/tosqlformat.cpp
   parsing/tosqlformatmysql.cpp
+  parsing/tosqlformatpostgres.cpp
   parsing/tomysqlparse.cpp
   parsing/tomysqlnames.cpp
   parsing/topgnames.cpp

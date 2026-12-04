@@ -1,0 +1,4 @@
+==== Toad ====
+REFUSED: The text was not laid out: it has a command of psql (\d and its like), which is left as it is.
+==== Modern ====
+REFUSED: The text was not laid out: it has a command of psql (\d and its like), which is left as it is.

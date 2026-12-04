@@ -338,6 +338,8 @@ void toSqlText::indentCurrentSql() // slot
                 if (number.hasMatch() && !connection.mariaDb())
                     options.serverVersion = number.captured(1).toInt() * 10000 + number.captured(2).toInt() * 100 + number.captured(3).toInt();
             }
+            else if (connection.providerIs("QPSQL"))
+                options.dialect = toSqlFormatOptions::Postgres;
         }
         catch (const QString &)
         {

@@ -1,0 +1,90 @@
+==== Toad ====
+-- postgres
+  SELECT e.employee_id,
+         e.first_name || ' ' || e.last_name AS name,
+         d.department_name,
+         count(*) OVER (PARTITION BY d.department_id) AS colleagues
+    FROM employees e
+         JOIN departments d ON d.department_id = e.department_id
+         LEFT JOIN jobs j USING (job_id)
+   WHERE e.salary > 1000 AND (e.commission_pct IS NULL OR e.hire_date >= date '2020-01-01')
+ORDER BY 2 DESC NULLS LAST
+   LIMIT 10
+  OFFSET 5;
+SELECT DISTINCT ON (a) a,
+                       b::text,
+                       c ->> 'key' AS k,
+                       d @> '{"x": 1}'::jsonb,
+                       $1,
+                       -1,
+                       (ARRAY[1, 2])[1],
+                       (r).f
+  FROM t
+ WHERE a = ANY ($2)
+FOR UPDATE SKIP LOCKED;
+WITH RECURSIVE tree (id, parent, depth) AS (SELECT id, parent, 1 FROM nodes WHERE parent IS NULL
+                                            UNION ALL
+                                            SELECT n.id, n.parent, t.depth + 1
+                                              FROM nodes n JOIN tree t ON n.parent = t.id)
+SELECT * FROM tree;
+SELECT CASE WHEN a > 0 THEN 'positive' WHEN a < 0 THEN 'negative' ELSE 'zero' END AS sign,
+       CASE b WHEN 1 THEN 'one' ELSE 'other' END
+  FROM t;
+SELECT a FROM t1
+UNION
+SELECT a FROM t2
+EXCEPT
+SELECT a FROM t3
+INTERSECT
+SELECT a FROM t4;
+VALUES (1, 'one'), (2, 'two');
+EXPLAIN (ANALYZE, costs off) SELECT * FROM t WHERE a = 1;
+SELECT "Mixed Case", MixedCase, café, u&"d\0061t\+000061" FROM "Some Table";
+==== Modern ====
+-- postgres
+SELECT
+    e.employee_id,
+    e.first_name || ' ' || e.last_name AS name,
+    d.department_name,
+    count(*) OVER (PARTITION BY d.department_id) AS colleagues
+FROM
+    employees e
+    JOIN departments d ON d.department_id = e.department_id
+    LEFT JOIN jobs j USING (job_id)
+WHERE e.salary > 1000 AND (e.commission_pct IS NULL OR e.hire_date >= date '2020-01-01')
+ORDER BY 2 DESC NULLS LAST
+LIMIT 10
+OFFSET 5;
+SELECT
+    DISTINCT ON (a) a,
+    b::text,
+    c ->> 'key' AS k,
+    d @> '{"x": 1}'::jsonb,
+    $1,
+    -1,
+    (ARRAY[1, 2])[1],
+    (r).f
+FROM t
+WHERE a = ANY ($2)
+FOR UPDATE SKIP LOCKED;
+WITH RECURSIVE
+    tree (id, parent, depth) AS (
+        SELECT id, parent, 1 FROM nodes WHERE parent IS NULL
+        UNION ALL
+        SELECT n.id, n.parent, t.depth + 1 FROM nodes n JOIN tree t ON n.parent = t.id
+    )
+SELECT * FROM tree;
+SELECT
+    CASE WHEN a > 0 THEN 'positive' WHEN a < 0 THEN 'negative' ELSE 'zero' END AS sign,
+    CASE b WHEN 1 THEN 'one' ELSE 'other' END
+FROM t;
+SELECT a FROM t1
+UNION
+SELECT a FROM t2
+EXCEPT
+SELECT a FROM t3
+INTERSECT
+SELECT a FROM t4;
+VALUES (1, 'one'), (2, 'two');
+EXPLAIN (ANALYZE, costs off) SELECT * FROM t WHERE a = 1;
+SELECT "Mixed Case", MixedCase, café, u&"d\0061t\+000061" FROM "Some Table";

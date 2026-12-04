@@ -76,6 +76,13 @@ target_include_directories(mysqlparserdump PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(mysqlparserdump PRIVATE Qt6::Core mysqlgrammar)
 set_target_properties(mysqlparserdump PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 
+# The tree the PostgreSQL grammar makes of a text, for looking at
+#   build/bin/pgparserdump < case.sql
+add_executable(pgparserdump pgparserdump.cpp)
+target_include_directories(pgparserdump PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(pgparserdump PRIVATE Qt6::Core pggrammar)
+set_target_properties(pgparserdump PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+
 file(GLOB _cases CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/parser/*.sql)
 if(NOT _cases)
   message(FATAL_ERROR "No test cases found in ${CMAKE_CURRENT_SOURCE_DIR}/parser")
@@ -180,9 +187,10 @@ endforeach()
 # with <name>.out next to it. The tool also lays the result out again and
 # says so if that changes it.
 add_executable(formatdump formatdump.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tosqlformat.cpp
-  ${PROJECT_SOURCE_DIR}/src/parsing/tosqlformatmysql.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tomysqlparse.cpp)
+  ${PROJECT_SOURCE_DIR}/src/parsing/tosqlformatmysql.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tomysqlparse.cpp
+  ${PROJECT_SOURCE_DIR}/src/parsing/tosqlformatpostgres.cpp)
 target_include_directories(formatdump PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(formatdump PRIVATE Qt6::Core plsqlgrammar mysqlgrammar)
+target_link_libraries(formatdump PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)
 set_target_properties(formatdump PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 
 file(GLOB _cases CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/format/*.sql)

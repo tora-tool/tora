@@ -1,0 +1,34 @@
+==== Toad ====
+-- postgres
+INSERT INTO t (a, b)
+     VALUES (1, 'x'), (2, 'y')
+ON CONFLICT (a) DO UPDATE SET b = excluded.b WHERE t.b <> excluded.b
+  RETURNING *;
+INSERT INTO t2 SELECT a, b FROM t WHERE a > 1;
+UPDATE t SET b = s.b, c = DEFAULT FROM s WHERE s.a = t.a RETURNING t.a;
+DELETE FROM t USING s WHERE s.a = t.a AND s.gone;
+MERGE INTO t
+     USING s
+        ON s.a = t.a
+WHEN MATCHED AND s.gone THEN DELETE
+WHEN MATCHED THEN UPDATE SET b = s.b
+WHEN NOT MATCHED BY SOURCE THEN DO NOTHING
+WHEN NOT MATCHED THEN INSERT (a, b) VALUES (s.a, s.b)
+ RETURNING MERGE_ACTION(), t.*;
+==== Modern ====
+-- postgres
+INSERT INTO t (a, b)
+VALUES (1, 'x'), (2, 'y')
+ON CONFLICT (a) DO UPDATE SET b = excluded.b WHERE t.b <> excluded.b
+RETURNING *;
+INSERT INTO t2 SELECT a, b FROM t WHERE a > 1;
+UPDATE t SET b = s.b, c = DEFAULT FROM s WHERE s.a = t.a RETURNING t.a;
+DELETE FROM t USING s WHERE s.a = t.a AND s.gone;
+MERGE INTO t
+USING s
+ON s.a = t.a
+WHEN MATCHED AND s.gone THEN DELETE
+WHEN MATCHED THEN UPDATE SET b = s.b
+WHEN NOT MATCHED BY SOURCE THEN DO NOTHING
+WHEN NOT MATCHED THEN INSERT (a, b) VALUES (s.a, s.b)
+RETURNING MERGE_ACTION(), t.*;

@@ -1,0 +1,58 @@
+==== Toad ====
+-- postgres
+CREATE TABLE IF NOT EXISTS t (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name VARCHAR(40) NOT NULL,
+    price NUMERIC(10, 2) CHECK (price >= 0),
+    created timestamptz(3) DEFAULT now(),
+    tags text[],
+    CONSTRAINT t_name UNIQUE (name)
+) PARTITION BY range (created);
+CREATE OR REPLACE VIEW v AS SELECT a, b FROM t WHERE a > 0 WITH CHECK OPTION;
+CREATE OR REPLACE FUNCTION add (a INTEGER, b INTEGER DEFAULT 1) RETURNS INTEGER
+LANGUAGE sql
+IMMUTABLE
+STRICT
+AS $$ select a + b $$;
+CREATE FUNCTION trg () RETURNS trigger
+LANGUAGE plpgsql
+AS $body$
+begin
+  new.updated := now();   -- kept as written
+  return new;
+end;
+$body$;
+DO $$ begin raise notice 'hi'; end $$;
+CREATE INDEX CONCURRENTLY t_lower ON t USING btree (lower(name), created DESC)
+    WHERE name IS NOT NULL;
+ALTER TABLE t ADD COLUMN note text, ALTER COLUMN name SET NOT NULL;
+COMMENT ON TABLE t IS 'A table';
+==== Modern ====
+-- postgres
+CREATE TABLE IF NOT EXISTS t (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name VARCHAR(40) NOT NULL,
+    price NUMERIC(10, 2) CHECK (price >= 0),
+    created timestamptz(3) DEFAULT now(),
+    tags text[],
+    CONSTRAINT t_name UNIQUE (name)
+) PARTITION BY range (created);
+CREATE OR REPLACE VIEW v AS SELECT a, b FROM t WHERE a > 0 WITH CHECK OPTION;
+CREATE OR REPLACE FUNCTION add(a INTEGER, b INTEGER DEFAULT 1) RETURNS INTEGER
+LANGUAGE sql
+IMMUTABLE
+STRICT
+AS $$ select a + b $$;
+CREATE FUNCTION trg() RETURNS trigger
+LANGUAGE plpgsql
+AS $body$
+begin
+  new.updated := now();   -- kept as written
+  return new;
+end;
+$body$;
+DO $$ begin raise notice 'hi'; end $$;
+CREATE INDEX CONCURRENTLY t_lower ON t USING btree (lower(name), created DESC)
+    WHERE name IS NOT NULL;
+ALTER TABLE t ADD COLUMN note text, ALTER COLUMN name SET NOT NULL;
+COMMENT ON TABLE t IS 'A table';

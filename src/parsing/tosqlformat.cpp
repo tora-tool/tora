@@ -985,6 +985,8 @@ toSqlFormatResult toSqlFormat(const QString &sql, const toSqlFormatOptions &opti
 {
     if (options.dialect == toSqlFormatOptions::MySql)
         return toSqlFormatMySql(sql, options);
+    if (options.dialect == toSqlFormatOptions::Postgres)
+        return toSqlFormatPostgres(sql, options);
 
     toSqlFormatResult result;
     result.text = sql;

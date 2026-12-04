@@ -10,6 +10,7 @@
 // the style of Toad and in the modern one. The first line of the text, a
 // comment, can set options: "width N", "indent N", "keywords lower",
 // "keywords unchanged", "names lower", "names upper", "mysql" (the text is MySQL),
+// "postgres" (the text is PostgreSQL),
 // "ansi_quotes". If the text is
 // refused, the reason is printed after "REFUSED: ". If laying the result out
 // again changes it, that is printed after "NOT STABLE".
@@ -69,6 +70,8 @@ int main(int argc, char **argv)
         options.identifierCase = toSqlFormatOptions::Upper;
     if (QRegularExpression("\\bmysql\\b").match(first).hasMatch())
         options.dialect = toSqlFormatOptions::MySql;
+    if (QRegularExpression("\\bpostgres\\b").match(first).hasMatch())
+        options.dialect = toSqlFormatOptions::Postgres;
     if (first.contains("ansi_quotes"))
         options.ansiQuotes = true;
 

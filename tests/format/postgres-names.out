@@ -1,0 +1,12 @@
+==== Toad ====
+-- postgres names upper keywords lower
+select NAME, "Quoted", café, T.VALUE, COUNT(*) as TOTAL, XMIN
+  from PUBLIC.ITEMS T
+ where T.TYPE = 'Mixed Case';
+select имя from таблица;
+==== Modern ====
+-- postgres names upper keywords lower
+select NAME, "Quoted", café, T.VALUE, COUNT(*) as TOTAL, XMIN
+from PUBLIC.ITEMS T
+where T.TYPE = 'Mixed Case';
+select имя from таблица;

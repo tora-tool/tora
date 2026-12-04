@@ -46,13 +46,14 @@ struct toSqlFormatOptions
     /** Spaces for a level of indentation */
     int indentWidth = 4;
     Case keywordCase = Upper;
-    /** Of names that are not in double quotes. Oracle only: MySQL keeps
-     * names as written, since the names of its tables and schemas may
-     * depend on their case. */
+    /** Of names that are not in double quotes. Oracle and PostgreSQL:
+     * MySQL keeps names as written, since the names of its tables and
+     * schemas may depend on their case. PostgreSQL changes ASCII letters
+     * only, the ones its server folds. */
     Case identifierCase = Unchanged;
 
     /** The SQL of which database: the grammar it is read with */
-    enum Dialect { Oracle, MySql };
+    enum Dialect { Oracle, MySql, Postgres };
     Dialect dialect = Oracle;
     /** MySQL: the version of the server, as 80400 for 8.4.0; 0 for the newest the grammar knows */
     int serverVersion = 0;
@@ -81,3 +82,6 @@ toSqlFormatResult toSqlFormat(const QString &sql, const toSqlFormatOptions &opti
 
 /** The same for MySQL; toSqlFormat calls it when the options say MySql */
 toSqlFormatResult toSqlFormatMySql(const QString &sql, const toSqlFormatOptions &options);
+
+/** The same for PostgreSQL; toSqlFormat calls it when the options say Postgres */
+toSqlFormatResult toSqlFormatPostgres(const QString &sql, const toSqlFormatOptions &options);

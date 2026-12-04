@@ -113,6 +113,7 @@ target_link_libraries(tora PRIVATE
   tora_antlr4_runtime
   plsqlgrammar
   mysqlgrammar
+  pggrammar
   ${CMAKE_DL_LIBS})
 
 if(XLSXWRITER_FOUND)
