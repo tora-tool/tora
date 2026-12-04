@@ -427,6 +427,8 @@ void toResultTableData::setModel(toResultModel *model)
     }
     connect(Model, qOverload<bool>(&toResultModelEdit::changed), saveAct, &QAction::setEnabled);
     connect(Model, qOverload<bool>(&toResultModelEdit::changed), discardAct, &QAction::setEnabled);
+    // an edit not posted yet is something to commit or roll back too (as in Toad)
+    connect(Model, qOverload<bool>(&toResultModelEdit::changed), this, [this](bool) { showUncommitted(); });
     // the selection belongs to the model: with a new model there is a new one to listen to
     if (Model && Edit->selectionModel())
         connect(Edit->selectionModel(), &QItemSelectionModel::currentRowChanged, this, &toResultTableData::rowLeft, Qt::UniqueConnection);
@@ -462,8 +464,10 @@ bool toResultTableData::hasUncommitted() const
 void toResultTableData::showUncommitted()
 {
     const bool uncommitted = hasUncommitted();
-    commitAct->setEnabled(uncommitted);
-    rollbackAct->setEnabled(uncommitted);
+    // Commit posts what is still in edit, then commits; Rollback puts it back
+    const bool edited = Model && Model->changed();
+    commitAct->setEnabled(uncommitted || edited);
+    rollbackAct->setEnabled(uncommitted || edited);
     emit uncommittedChanged(uncommitted);
     // the Commit and Rollback of the main window, and "Uncommitted changes" in its status bar
     toToolWidget *tool = nullptr;
@@ -484,12 +488,22 @@ void toResultTableData::endSession()
 
 void toResultTableData::commitPosted()
 {
-    if (!Session)
+    if (!Session && !(Model && Model->changed()))
         return;
     try
     {
-        if (Model && Model->changed() && !commitChanges())
-            return;   // an edit the database refuses: nothing is committed around it
+        // a row still in edit is posted first, as in Toad
+        if (Model && Model->changed())
+        {
+            Posting = true;
+            const bool posted = commitChanges();
+            Posting = false;
+            if (!posted)
+                return;   // an edit the database refuses: nothing is committed around it
+            emit changesSaved();
+        }
+        if (!Session)
+            return;
         (*Session)->commit();
         Utils::toStatusMessage(tr("Committed the rows posted to %1.%2").arg(Owner, Table), false, false);
         endSession();
@@ -515,7 +529,13 @@ void toResultTableData::cancelEdit()
 void toResultTableData::rollbackPosted()
 {
     if (!Session)
+    {
+        // nothing posted: what is in edit is put back
+        if (Model && Model->changed())
+            cancelEdit();
+        showUncommitted();
         return;
+    }
     try
     {
         Edit->revertChanges();
