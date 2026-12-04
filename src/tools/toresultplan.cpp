@@ -43,6 +43,7 @@
 #include "widgets/toworkingwidget.h"
 #include "core/toconfiguration.h"
 #include "core/tomysqlplan.h"
+#include "core/topgplan.h"
 #include <QtCore/QRandomGenerator>
 #include <QtCore/QTimer>
 #include <QStackedLayout>
@@ -587,6 +588,13 @@ void toResultPlanAbstr::queryPlanTable(toQueryParams const& params)
 		queryMySqlPlan(params.first(), toToolWidget::currentSchema(this));
 		return;
 	}
+	// PostgreSQL: EXPLAIN (FORMAT JSON), the same way; the statement is
+	// planned, not run
+	if (conn.providerIs("QPSQL"))
+	{
+		queryJsonPlan(QString::fromLatin1("EXPLAIN (FORMAT JSON) ") + params.first(), toToolWidget::currentSchema(this));
+		return;
+	}
 #ifndef TO_NO_ORACLE
 	if (conn.providerIs("Oracle"))
 	{
@@ -618,12 +626,17 @@ void toResultPlanAbstr::queryPlanTable(toQueryParams const& params)
 // MySQL: EXPLAIN FORMAT=JSON <what>, a statement or FOR CONNECTION <id>
 void toResultPlanAbstr::queryMySqlPlan(const QString &what, const QString &schema)
 {
+	queryJsonPlan(QString::fromLatin1("EXPLAIN FORMAT=JSON ") + what, schema);
+}
+
+// A statement that gives the plan as one value of JSON, read by explainDone
+void toResultPlanAbstr::queryJsonPlan(const QString &explain, const QString &schema)
+{
 	toConnection &conn = toConnection::currentConnection(this);
 	LockedConnection = QSharedPointer<toConnectionSubLoan>(schema.isEmpty() ? new toConnectionSubLoan(conn)
 	                                                                         : new toConnectionSubLoan(conn, schema));
 	mysqlPlan.clear();
-	explainQuery = new toEventQuery(this, LockedConnection, QString::fromLatin1("EXPLAIN FORMAT=JSON ") + what,
-	                                toQueryParams(), toEventQuery::READ_ALL);
+	explainQuery = new toEventQuery(this, LockedConnection, explain, toQueryParams(), toEventQuery::READ_ALL);
 	connect(explainQuery.data(), &toEventQuery::dataAvailable, this, &toResultPlanAbstr::explainData);
 	connect(explainQuery.data(), &toEventQuery::done, this, &toResultPlanAbstr::explainDone);
 	connect(explainQuery.data(), &toEventQuery::error, this, &toResultPlanAbstr::queryError);
@@ -649,14 +662,25 @@ void toResultPlanAbstr::explainDone(toEventQuery*q)
     explainQuery->stop();
     explainQuery = NULL;
     toConnection &conn = toConnection::currentConnection(this);
-    if (conn.providerIs("QMYSQL"))
+    if (conn.providerIs("QMYSQL") || conn.providerIs("QPSQL"))
     {
+        const bool pg = conn.providerIs("QPSQL");
         QString error;
         // a session that runs no statement has no plan, and it is no error
         const bool none = mysqlPlan.trimmed().isEmpty();
-        const QList<QStringList> rows = none ? QList<QStringList>() : toMySqlPlan::rows(mysqlPlan.toUtf8(), &error);
+        const QList<QStringList> rows = none ? QList<QStringList>()
+                                        : pg ? toPgPlan::rows(mysqlPlan.toUtf8(), &error)
+                                        : toMySqlPlan::rows(mysqlPlan.toUtf8(), &error);
         mysqlPlan.clear();
         model = new toResultPlanModel(nullptr, this);
+        if (pg)
+        {
+            // PostgreSQL's costs: the total, and the startup cost (before
+            // the first row) where Oracle's share of CPU stands
+            model->Headers[5].name = "Startup cost";
+            model->Headers[6].name = "Bytes";
+            model->Headers[12].name = "TEMP Space";
+        }
         planTreeView->setModel(model);
         try
         {
@@ -668,7 +692,8 @@ void toResultPlanAbstr::explainDone(toEventQuery*q)
             error = str;
         }
         if (rows.isEmpty() && !error.isEmpty())
-            Utils::toStatusMessage(tr("The plan MySQL gave could not be read: %1").arg(error));
+            Utils::toStatusMessage(pg ? tr("The plan PostgreSQL gave could not be read: %1").arg(error)
+                                   : tr("The plan MySQL gave could not be read: %1").arg(error));
         emit model->layoutChanged();
         queryDone(nullptr);
         return;
@@ -791,8 +816,10 @@ void toResultPlanModel::addRow(const QStringList &itemData)
     QString accesspred      = at(14);
     QString filterpred      = at(15);
 
-    QString cpupct;
-    if (!cost.isEmpty() && !iocost.isEmpty())
+    // a 17th column is shown as it is where the share of CPU stands
+    // (PostgreSQL: the startup cost)
+    QString cpupct = at(16);
+    if (itemData.size() <= 16 && !cost.isEmpty() && !iocost.isEmpty())
     {
         double pct = 100;
         if (cost.toDouble() > 0)

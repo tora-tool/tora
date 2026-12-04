@@ -1,0 +1,6 @@
+Seq Scan employees
+  cost: 1.02
+  bytes: 252
+  rows: 1
+  filter: (employee_id = 5)
+  startup cost: 0.00

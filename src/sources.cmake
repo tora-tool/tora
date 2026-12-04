@@ -327,6 +327,7 @@ set(TORA_SOURCES
   core/tonamefilter.cpp
   core/tometadataindexer.cpp
   core/tomysqlplan.cpp
+  core/topgplan.cpp
   core/tometadataindexrows.cpp
   core/tochangeconnection.cpp
   core/tocodemodel.cpp

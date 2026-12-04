@@ -44,8 +44,8 @@
 
 QString toQPSqlTraits::schemaSwitchSQL(const QString &schema) const
 {
-    static const QString USE_DATABASE("SET search_path TO %1,\"$user\",public");
-    return USE_DATABASE.arg(schema);
+    // the name as stored: a schema with capitals keeps them
+    return QString::fromLatin1("SET search_path TO %1, \"$user\", public").arg(toPgNames::quote(schema));
 }
 
 QString toQPSqlTraits::quote(const QString &name) const

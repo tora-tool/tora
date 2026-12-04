@@ -1,0 +1,21 @@
+Hash Join [Left]
+  cost: 1.18
+  bytes: 2560
+  rows: 10
+  access: (g.g = e.employee_id)
+  startup cost: 1.05
+  Function Scan generate_series
+    cost: 0.10
+    bytes: 40
+    rows: 10
+    startup cost: 0.00
+  Hash
+    cost: 1.02
+    bytes: 504
+    rows: 2
+    startup cost: 1.02
+    Seq Scan employees e
+      cost: 1.02
+      bytes: 504
+      rows: 2
+      startup cost: 0.00

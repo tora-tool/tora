@@ -1,0 +1,23 @@
+Finalize Aggregate [Plain]
+  cost: 10729.92
+  bytes: 8
+  rows: 1
+  startup cost: 10729.91
+  Gather
+    optimizer: Workers: 2
+    cost: 10729.91
+    bytes: 16
+    rows: 2
+    startup cost: 10729.90
+    Partial Aggregate [Plain]
+      cost: 10729.91
+      bytes: 8
+      rows: 1
+      startup cost: 10729.90
+      Seq Scan tora_par
+        optimizer: Parallel
+        cost: 9688.33
+        bytes: 0
+        rows: 416625
+        filter: (x > 5)
+        startup cost: 0.00

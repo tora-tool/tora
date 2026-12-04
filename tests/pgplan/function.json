@@ -1,0 +1,58 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Hash Join",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Join Type": "Left",
+      "Startup Cost": 1.05,
+      "Total Cost": 1.18,
+      "Plan Rows": 10,
+      "Plan Width": 256,
+      "Disabled": false,
+      "Inner Unique": true,
+      "Hash Cond": "(g.g = e.employee_id)",
+      "Plans": [
+        {
+          "Node Type": "Function Scan",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Function Name": "generate_series",
+          "Alias": "g",
+          "Startup Cost": 0.00,
+          "Total Cost": 0.10,
+          "Plan Rows": 10,
+          "Plan Width": 4,
+          "Disabled": false
+        },
+        {
+          "Node Type": "Hash",
+          "Parent Relationship": "Inner",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 1.02,
+          "Total Cost": 1.02,
+          "Plan Rows": 2,
+          "Plan Width": 252,
+          "Disabled": false,
+          "Plans": [
+            {
+              "Node Type": "Seq Scan",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Relation Name": "employees",
+              "Alias": "e",
+              "Startup Cost": 0.00,
+              "Total Cost": 1.02,
+              "Plan Rows": 2,
+              "Plan Width": 252,
+              "Disabled": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

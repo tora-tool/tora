@@ -178,6 +178,7 @@ public:
 	void queryPlanTable(toQueryParams const& params);
 	void queryXPlan(toQueryParams const& params);
 	void queryMySqlPlan(const QString &what, const QString &schema);
+	void queryJsonPlan(const QString &explain, const QString &schema);
 
 	virtual bool canHandle(const toConnection &) override;
 

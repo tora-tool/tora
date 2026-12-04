@@ -1,0 +1,11 @@
+Update employees
+  cost: 1.03
+  bytes: 0
+  rows: 0
+  startup cost: 0.00
+  Seq Scan employees
+    cost: 1.03
+    bytes: 20
+    rows: 1
+    filter: ((email)::text ~~ 'a%'::text)
+    startup cost: 0.00

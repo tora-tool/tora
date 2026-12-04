@@ -419,6 +419,49 @@ void toSmokeTest::run()
             step("SQL Editor: explain plan", ok, explained.isEmpty() ? QString("the action was not found or is disabled") : explained.join(" || ").left(300));
             sheet->editor()->setModified(false);
         }
+        if (alive && m_pg)
+        {
+            // EXPLAIN (FORMAT JSON) read into the plan tree: the query above
+            // is a Result; a table's row names it; a DELETE is planned, not run
+            const QString table = qEnvironmentVariable("TORA_TEST_EDIT_TABLE").toLower();
+            const QString before = table.isEmpty() ? QString() : otherSession("select count(*) from " + table);
+            QStringList explained;
+            for (const QString &sql : { QString("select now(), current_user"),
+                                        table.isEmpty() ? QString() : QString("select * from %1 where id = 2").arg(table),
+                                        table.isEmpty() ? QString() : QString("delete from %1").arg(table) })
+            {
+                if (sql.isEmpty())
+                    continue;
+                sheet->editor()->setText(sql);
+                sheet->editor()->setCursorPosition(0, 5);
+                sheet->editor()->setFocus();
+                wait(300);
+                if (!trigger(sheet, "Explain plan of current statement") && !trigger(sheet, "Explain plan"))
+                    break;
+                QString text;
+                const QString want = sql.startsWith("delete") ? QString("Delete") : sql.contains(" where ") ? table : QString("Result");
+                for (int waited = 0; waited < 10000 && !text.contains(want); waited += 500)
+                {
+                    wait(500);
+                    text.clear();
+                    for (const QStringList &line : toAssistantGui::readGrid(sheet, 20, "Operation").rows)
+                        text += line.join(" ").simplified() + " / ";
+                }
+                alive = look("explain plan");
+                explained << text;
+                if (!alive)
+                    break;
+            }
+            picture("sql-editor-plan");
+            const QString after = table.isEmpty() ? QString() : otherSession("select count(*) from " + table);
+            const bool ok = explained.size() == (table.isEmpty() ? 1 : 3) && explained.first().contains("Result")
+                            && (table.isEmpty() || (explained.at(1).contains(table) && explained.at(2).contains("Delete")
+                                                    && before == after && !sheet->hasTransaction()));
+            step("SQL Editor: explain plan (a DELETE is planned, not run)", ok,
+                 explained.isEmpty() ? QString("the action was not found or is disabled")
+                 : explained.join(" || ").left(300) + QString("; rows before %1, after %2").arg(before, after));
+            sheet->editor()->setModified(false);
+        }
         if (alive && m_oracle)
         {
             const bool explained = trigger(sheet, "Explain plan of current statement") || trigger(sheet, "Explain plan");

@@ -1,0 +1,17 @@
+Nested Loop [Inner]
+  cost: 9.21
+  bytes: 146
+  rows: 1
+  startup cost: 0.15
+  Seq Scan employees e
+    cost: 1.02
+    bytes: 72
+    rows: 1
+    filter: (salary > '1000'::numeric)
+    startup cost: 0.00
+  Index Scan [using departments_pkey] departments d
+    cost: 8.17
+    bytes: 82
+    rows: 1
+    access: (department_id = e.department_id)
+    startup cost: 0.15

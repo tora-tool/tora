@@ -1,0 +1,16 @@
+Sort [Sort Key: (count(*)) DESC]
+  cost: 1.07
+  bytes: 12
+  rows: 1
+  startup cost: 1.06
+  Aggregate [Hashed; Group Key: department_id]
+    cost: 1.05
+    bytes: 12
+    rows: 1
+    filter: (count(*) > 1)
+    startup cost: 1.03
+    Seq Scan employees
+      cost: 1.02
+      bytes: 8
+      rows: 2
+      startup cost: 0.00

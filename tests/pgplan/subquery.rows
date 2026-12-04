@@ -1,0 +1,26 @@
+Seq Scan employees e
+  cost: 36.12
+  bytes: 252
+  rows: 1
+  filter: ((ANY (department_id = (hashed SubPlan 2).col1)) OR (salary > (InitPlan 3).col1))
+  startup cost: 35.09
+  Seq Scan [CTE x] departments
+    cost: 17.40
+    bytes: 2960
+    rows: 740
+    startup cost: 0.00
+  Aggregate [InitPlan 3; Plain]
+    cost: 1.04
+    bytes: 32
+    rows: 1
+    startup cost: 1.03
+    Seq Scan employees
+      cost: 1.02
+      bytes: 28
+      rows: 2
+      startup cost: 0.00
+  CTE Scan [SubPlan 2] x
+    cost: 14.80
+    bytes: 2960
+    rows: 740
+    startup cost: 0.00

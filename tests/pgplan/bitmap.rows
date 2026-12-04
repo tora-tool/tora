@@ -1,0 +1,13 @@
+Bitmap Heap Scan employees
+  cost: 8.15
+  bytes: 252
+  rows: 1
+  access: (department_id = 3)
+  filter: (salary < '5'::numeric)
+  startup cost: 4.14
+  Bitmap Index Scan emp_dept_ix
+    cost: 4.14
+    bytes: 0
+    rows: 1
+    access: (department_id = 3)
+    startup cost: 0.00
