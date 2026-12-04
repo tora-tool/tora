@@ -136,10 +136,12 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
 
     toolbar->addSeparator();
 
+    // the words on the buttons: the icons' own labels ("Save", "Database")
+    // said nothing of what these do
     toolbar->addAction(toIcons::icon("filesave"),
                        tr("Generate configuration file"),
                        this,
-                       &toResultParam::generateFile);
+                       &toResultParam::generateFile)->setIconText(tr("Config file"));
 
     toolbar->addSeparator();
 
@@ -148,19 +150,19 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
         toolbar->addAction(toIcons::icon("database"),
                            tr("Apply changes to system"),
                            this,
-                           &toResultParam::applySystem);
+                           &toResultParam::applySystem)->setIconText(tr("Apply to system"));
 
         toolbar->addAction(toIcons::icon("tocurrent"),
                            tr("Apply changes to session"),
                            this,
-                           &toResultParam::applySession);
+                           &toResultParam::applySession)->setIconText(tr("Apply to session"));
     }
     else
     {
         toolbar->addAction(toIcons::icon("commit"),
                            tr("Apply changes"),
                            this,
-                           &toResultParam::applyChanges);
+                           &toResultParam::applyChanges)->setIconText(tr("Apply"));
     }
 
     if (connection().providerIs("Oracle"))
@@ -170,7 +172,7 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
         toolbar->addAction(toIcons::icon("trash"),
                            tr("Drop current changes"),
                            this,
-                           &toResultParam::dropChanges);
+                           &toResultParam::dropChanges)->setIconText(tr("Drop changes"));
     }
 
     toolbar->addWidget(new Utils::toSpacer());
