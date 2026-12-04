@@ -1400,7 +1400,8 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
                 }
                 catch (const QString &exc)
                 {
-                    addLog(exc);
+                    // the script's statement that failed, not the last one run alone
+                    addLog(exc, statement.sql);
                     if (QMessageBox::question(this, tr("Direct Execute Error"),
                                               exc + "\n\n" + tr("Stop execution ('No' to continue)?"),
                                               QMessageBox::Yes, QMessageBox::No) == QMessageBox::Yes)
