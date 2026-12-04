@@ -42,6 +42,9 @@
 #include "core/toconnection.h"
 #include "core/toraversion.h"
 #include "core/toconnectionsub.h"
+#include "core/toconnectionsubloan.h"
+#include "tools/toworksheet.h"
+#include "widgets/toworkspace.h"
 
 #include <QLabel>
 #include <QLineEdit>
@@ -304,38 +307,76 @@ void toResultParam::applySession(void)
     try
     {
         saveChange();
-        toConnection &conn = connection();
+        QList<QPair<QString, QString>> statements; // parameter, statement
         for (toTreeWidgetItem *item = Params->firstChild(); item; item = item->nextSibling())
-        {
-            if (item->text(2) == tr("Changed"))
+            if (item->text(2) == tr("Changed") && item->text(7) != QString::fromLatin1("FALSE"))
             {
-                try
-                {
-                    if (item->text(7) != QString::fromLatin1("FALSE"))
-                    {
-                        QString str = QString::fromLatin1("ALTER SESSION SET ");
-                        str += item->text(0);
-                        str += QString::fromLatin1(" = ");
-                        if (item->text(5) == QString::fromLatin1("2"))
-                        {
-                            str += QString::fromLatin1("'");
-                            str += item->text(1);
-                            str += QString::fromLatin1("'");
-                        }
-                        else
-                            str += item->text(1);
-                        conn.allExecute(str);
-                        std::map<QString, QString>::iterator i = NewValues.find(item->text(0));
-                        if (i != NewValues.end())
-                            NewValues.erase(i);
-                    }
-                }
-                TOCATCH
+                QString str = QString::fromLatin1("ALTER SESSION SET ") + item->text(0) + QString::fromLatin1(" = ");
+                if (item->text(5) == QString::fromLatin1("2"))
+                    str += QString::fromLatin1("'") + item->text(1) + QString::fromLatin1("'");
+                else
+                    str += item->text(1);
+                statements << qMakePair(item->text(0), str);
             }
+        for (const QString &done : applyToEditors(statements))
+        {
+            std::map<QString, QString>::iterator i = NewValues.find(done);
+            if (i != NewValues.end())
+                NewValues.erase(i);
         }
     }
     TOCATCH
     refresh();
+}
+
+QStringList toResultParam::applyToEditors(const QList<QPair<QString, QString>> &statements)
+{
+    QStringList set;
+    if (statements.isEmpty())
+        return set;
+    QList<toWorksheet*> sheets;
+    for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+        if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool); sheet && &sheet->connection() == &connection())
+            sheets << sheet;
+    if (sheets.isEmpty())
+    {
+        Utils::toStatusMessage(tr("No SQL Editor is open on this connection: open one, then apply the change to its session."));
+        return set;
+    }
+    int applied = 0, busy = 0;
+    QStringList failed;
+    for (toWorksheet *sheet : std::as_const(sheets))
+    {
+        // the tab keeps this session from now on (as with Lock connection)
+        QSharedPointer<toConnectionSubLoan> loan = sheet->assistantLoan();
+        if (!loan || (*loan)->query())
+        {
+            ++busy;
+            continue;
+        }
+        bool all = true;
+        for (const auto &each : statements)
+            try
+            {
+                loan->execute(each.second);
+                if (!set.contains(each.first))
+                    set << each.first;
+            }
+            catch (const QString &error)
+            {
+                all = false;
+                failed << each.second + ": " + error.section('\n', 0, 0);
+            }
+        if (all)
+            ++applied;
+    }
+    QString said = tr("Applied to the session of %n SQL Editor tab(s) on this connection", nullptr, applied);
+    if (busy)
+        said += tr("; %n tab(s) running a statement were left out", nullptr, busy);
+    Utils::toStatusMessage(said + ".", false, false);
+    if (!failed.isEmpty())
+        Utils::toStatusMessage(failed.join("\n"));
+    return set;
 }
 
 void toResultParam::applySystem(void)
@@ -383,8 +424,9 @@ void toResultParam::applySystem(void)
 }
 
 // Only used by MySQL. The list shows the session's variables, or the
-// server's with the toggle on: SET SESSION goes to every session TOra has
-// open on the connection, SET GLOBAL to the server, after a question.
+// server's with the toggle on: SET SESSION goes to the sessions of the SQL
+// Editor tabs on the connection (see applyToEditors), SET GLOBAL to the
+// server, after a question.
 void toResultParam::applyChanges(void)
 {
     try
@@ -419,22 +461,23 @@ void toResultParam::applyChanges(void)
                 return;
         }
         toConnection &conn = connection();
-        for (const auto &each : std::as_const(statements))
-        {
-            try
-            {
-                if (global)
+        QStringList set;
+        if (global)
+            for (const auto &each : std::as_const(statements))
+                try
                 {
                     toConnectionSubLoan loan(conn);
                     loan.execute(each.second);
+                    set << each.first;
                 }
-                else
-                    conn.allExecute(each.second);
-                std::map<QString, QString>::iterator i = NewValues.find(each.first);
-                if (i != NewValues.end())
-                    NewValues.erase(i);
-            }
-            TOCATCH
+                TOCATCH
+        else
+            set = applyToEditors(statements);
+        for (const QString &done : std::as_const(set))
+        {
+            std::map<QString, QString>::iterator i = NewValues.find(done);
+            if (i != NewValues.end())
+                NewValues.erase(i);
         }
     }
     TOCATCH

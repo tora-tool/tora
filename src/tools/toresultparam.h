@@ -62,6 +62,11 @@ class toResultParam : public QWidget, public toResult
         QToolButton *Toggle;
 
         void saveChange();
+        /** Runs the statements in the session of every SQL Editor tab open
+         * on this connection, as Toad's one session per connection takes
+         * them; a tab running a statement is left out. Says what was done.
+         * @return the parameters that were set */
+        QStringList applyToEditors(const QList<QPair<QString, QString>> &statements);
     public:
         /** Create the widget.
          * @param parent Parent widget.
