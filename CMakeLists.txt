@@ -84,6 +84,11 @@ if(TARGET antlr4_shared)
 else()
   target_link_libraries(tora_antlr4_runtime INTERFACE antlr4_static)
 endif()
+# ANTLR 4.10's CMake package (Ubuntu 24.04) gives its headers' place only in
+# this variable, not with the targets
+if(ANTLR4_INCLUDE_DIR)
+  target_include_directories(tora_antlr4_runtime SYSTEM INTERFACE ${ANTLR4_INCLUDE_DIR})
+endif()
 if(TORA_ENABLE_ORACLE)
   find_package(OCI REQUIRED)
 endif()

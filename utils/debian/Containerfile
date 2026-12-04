@@ -24,7 +24,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       default-jre-headless \
       qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
       libqscintilla2-qt6-dev ${TERMINAL} \
-      pkgconf libxlsxwriter-dev zlib1g-dev libminizip-dev \
+      pkgconf libxlsxwriter-dev zlib1g-dev libminizip-dev uuid-dev \
       $( [ "$ANTLR" = distro ] && echo libantlr4-runtime-dev curl ) \
  && rm -rf /var/lib/apt/lists/*
 

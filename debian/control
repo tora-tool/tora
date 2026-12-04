@@ -21,6 +21,8 @@ Build-Depends: debhelper-compat (= 13),
 # xlsxwriter.pc requires zlib and minizip, which libxlsxwriter-dev does not depend on
                zlib1g-dev,
                libminizip-dev,
+# the ANTLR 4.10 runtime of Ubuntu 24.04 links libuuid
+               uuid-dev,
 Standards-Version: 4.7.2
 Homepage: https://github.com/tora-tool/tora
 Rules-Requires-Root: no
