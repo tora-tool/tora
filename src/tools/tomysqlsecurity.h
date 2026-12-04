@@ -39,6 +39,8 @@ class toMySqlSecurity : public toToolWidget
         void slotWindowActivated(toToolWidget *widget) override;
 
     private:
+        // account() for statements: a MariaDB role is named without a host
+        QString who(const QString &user, const QString &host) const;
         void showAccount();
         bool chosen(QString *user, QString *host) const;
         // runs the statements after showing them; shown may hide a password

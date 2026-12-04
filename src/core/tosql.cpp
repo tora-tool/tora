@@ -198,30 +198,30 @@ toSQL toSQL::sql(const QString &name)
 QString toSQL::string(const QString &name, const toConnection &conn)
 {
     allocCheck();
-    QString SessionVersion = conn.version();
-    QString SessionProvider = conn.provider();
-
-    bool quit = false;
+    const QString SessionVersion = conn.version();
 
     sqlMap::iterator i = Definitions->find(name);
     if (i == Definitions->end())
-        goto fail;
+        throw qApp->translate("toSQL", "02: Tried to get unknown SQL (%1)").arg(QString(name));
 
-    // Loop over our connections' provider queries, if nothing is found also loop over "ANY" providers' queries
-    do
+    // The connection's provider, then "Any". MariaDB goes through MySQL's
+    // provider: a statement written for it alone (provider "QMARIADB") is
+    // taken first, else MySQL's.
+    QStringList providers;
+    if (conn.mariaDb())
+        providers << QString::fromLatin1("QMARIADB");
+    providers << conn.provider() << QString::fromLatin1("Any");
+    for (const QString &provider : std::as_const(providers))
     {
-    	if (SessionProvider == "Any")
-    		quit = true;
     	QString retval;
     	QString SqlVersion = defaultVersion;
     	std::list<version> &cl = (*i).second.Versions;
     	for (std::list<version>::iterator j = cl.begin(); j != cl.end(); j++)
     	{
-    		if (j->Provider != SessionProvider)
+    		if (j->Provider != provider)
     			continue;
 
     		QString const& QueryVersion = j->Version;
-    		QString const& QueryProvider = j->Provider;
     		if (SqlVersion <= QueryVersion && QueryVersion <= SessionVersion)
     		{
     			retval = j->SQL;
@@ -230,12 +230,7 @@ QString toSQL::string(const QString &name, const toConnection &conn)
     	}
     	if (!retval.isEmpty())
     		return retval;
-
-    	SessionProvider = "Any";
     }
-    while (!quit);
-
-fail:
     throw qApp->translate("toSQL", "02: Tried to get unknown SQL (%1)").arg(QString(name));
 }
 

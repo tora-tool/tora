@@ -268,6 +268,16 @@ int main(int argc, char **argv)
     }
     check(names == expected, "the tools are those expected, in their order: " + names.join(' '));
     check(toAssistantTools::find("sample_rows") && !toAssistantTools::find("sample_rows")->enabledByDefault, "sample_rows is off by default");
+    // MariaDB: its own statement where it differs, MySQL's where it does not
+    {
+        const toAssistantStatement *indexes = toAssistantTools::statement("indexes", toAssistantContext::MySql, true);
+        const toAssistantStatement *columns = toAssistantTools::statement("columns", toAssistantContext::MySql, true);
+        check(indexes && QString::fromLatin1(indexes->sql).contains("ignored") && !QString::fromLatin1(indexes->sql).contains("is_visible"),
+              "MariaDB: indexes read IGNORED, not IS_VISIBLE");
+        check(columns == toAssistantTools::statement("columns", toAssistantContext::MySql), "MariaDB: columns as MySQL reads them");
+        check(QString::fromLatin1(toAssistantTools::statement("sessions", toAssistantContext::MySql, true)->sql)
+              .contains("information_schema.processlist"), "MariaDB: sessions from information_schema");
+    }
     // The tools that take SQL the agent wrote are these and no others: each has its guard, tested below
     const QStringList takeSql { "run_query", "execute_statement", "compile_object", "run_script", "write_editor", "open_tab" };
     for (const toAssistantTool &tool : toAssistantTools::all())

@@ -367,6 +367,11 @@ QString toAssistantSession::currentSchema() const
     return m_connection->user().toUpper();
 }
 
+bool toAssistantSession::mariaDb() const
+{
+    return m_connection && m_connection->mariaDb();
+}
+
 toAssistantContext::Dialect toAssistantSession::dialect() const
 {
     return m_connection->providerIs("QMYSQL") ? MySql : Oracle;
@@ -807,7 +812,7 @@ toAssistantContext::Situation toAssistantSession::situation() const
     now.connection = m_connection->description(true);
     const bool mysql = dialect() == MySql;
     now.user = mysql ? m_connection->user() : m_connection->user().toUpper();
-    now.database = QString("%1 %2").arg(mysql ? "MySQL" : "Oracle", m_connection->version()).trimmed();
+    now.database = QString("%1 %2").arg(m_connection->mariaDb() ? "MariaDB" : mysql ? "MySQL" : "Oracle", m_connection->version()).trimmed();
     // the schema the user's worksheet runs its statements in: its own
     // drop-down, which may be another than the user's own
     now.schema = worksheet() ? (mysql ? worksheet()->schema() : worksheet()->schema().toUpper()) : currentSchema();

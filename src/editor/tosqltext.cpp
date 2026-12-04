@@ -333,8 +333,9 @@ void toSqlText::indentCurrentSql() // slot
             {
                 options.dialect = toSqlFormatOptions::MySql;
                 // "8.4.3": 80403, which decides what the grammar takes
+                // MariaDB's numbers (10.11, 12.3) are not MySQL's: the newest grammar
                 const QRegularExpressionMatch number = QRegularExpression("^(\\d+)\\.(\\d+)\\.(\\d+)").match(connection.version());
-                if (number.hasMatch())
+                if (number.hasMatch() && !connection.mariaDb())
                     options.serverVersion = number.captured(1).toInt() * 10000 + number.captured(2).toInt() * 100 + number.captured(3).toInt();
             }
         }

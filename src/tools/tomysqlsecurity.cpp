@@ -14,6 +14,7 @@
 #include "core/toquery.h"
 #include "core/utils.h"
 
+#include <QtCore/QRegularExpression>
 #include <QtGui/QFontDatabase>
 #include <QCheckBox>
 #include <QComboBox>
@@ -96,6 +97,14 @@ QString askPassword(QWidget *parent, QFormLayout *form, QDialog &dialog)
 QString toMySqlSecurity::account(const QString &user, const QString &host)
 {
     return literal(user) + '@' + literal(host);
+}
+
+QString toMySqlSecurity::who(const QString &user, const QString &host) const
+{
+    // a MariaDB role has no host and is named alone
+    if (host.isEmpty() && connection().mariaDb())
+        return literal(user);
+    return account(user, host);
 }
 
 toMySqlSecurity::toMySqlSecurity(toTool &tool, QWidget *parent, toConnection &connection)
@@ -184,13 +193,29 @@ void toMySqlSecurity::refresh()
         {
             // A role is an account CREATE ROLE made: locked, its password
             // expired and empty. MySQL itself does not tell the two apart.
-            toQuery query(conn, QString::fromLatin1(
-                              "SELECT user, host,\n"
-                              "       CASE WHEN account_locked = 'Y' AND password_expired = 'Y'\n"
-                              "                 AND authentication_string = '' THEN 'Role' ELSE 'User' END,\n"
-                              "       account_locked, password_expired, password_last_changed, plugin\n"
-                              "  FROM mysql.user\n"
-                              " ORDER BY user, host"), toQueryParams());
+            // MariaDB marks roles, and keeps the lock and the date of the
+            // password in the JSON of mysql.global_priv (mysql.user is a view
+            // without them there)
+            const QString sql = connection().mariaDb()
+                                ? QString::fromLatin1(
+                                      "SELECT u.user, u.host,\n"
+                                      "       CASE WHEN u.is_role = 'Y' THEN 'Role' ELSE 'User' END,\n"
+                                      "       CASE WHEN JSON_VALUE(g.priv, '$.account_locked') = 'true' THEN 'Y' ELSE 'N' END,\n"
+                                      "       u.password_expired,\n"
+                                      "       CASE WHEN JSON_VALUE(g.priv, '$.password_last_changed') > 0\n"
+                                      "            THEN FROM_UNIXTIME(JSON_VALUE(g.priv, '$.password_last_changed')) END,\n"
+                                      "       u.plugin\n"
+                                      "  FROM mysql.user u\n"
+                                      "  LEFT JOIN mysql.global_priv g ON g.user = u.user AND g.host = u.host\n"
+                                      " ORDER BY u.user, u.host")
+                                : QString::fromLatin1(
+                                      "SELECT user, host,\n"
+                                      "       CASE WHEN account_locked = 'Y' AND password_expired = 'Y'\n"
+                                      "                 AND authentication_string = '' THEN 'Role' ELSE 'User' END,\n"
+                                      "       account_locked, password_expired, password_last_changed, plugin\n"
+                                      "  FROM mysql.user\n"
+                                      " ORDER BY user, host");
+            toQuery query(conn, sql, toQueryParams());
             while (!query.eof())
             {
                 QStringList row;
@@ -253,9 +278,16 @@ void toMySqlSecurity::showAccount()
         QStringList grants;
         try
         {
-            toQuery query(conn, QString::fromLatin1("SHOW GRANTS FOR %1").arg(account(user, host)), toQueryParams());
+            toQuery query(conn, QString::fromLatin1("SHOW GRANTS FOR %1").arg(who(user, host)), toQueryParams());
             while (!query.eof())
-                grants << (QString)query.readValue() + ';';
+            {
+                // MariaDB shows the password's hash in the grants: nobody's business
+                QString grant = (QString)query.readValue();
+                grant.replace(QRegularExpression("(IDENTIFIED (BY PASSWORD|VIA \\w+ (USING|AS))) '[^']*'",
+                                                 QRegularExpression::CaseInsensitiveOption),
+                              "\\1 '********'");
+                grants << grant + ';';
+            }
         }
         catch (const QString &error)
         {
@@ -275,6 +307,7 @@ void toMySqlSecurity::showAccount()
             const QString value = (QString)query.readValue();
             // the privilege columns are in the grants; the hash is nobody's business
             if (column.Name.endsWith("_priv", Qt::CaseInsensitive) || column.Name.compare("authentication_string", Qt::CaseInsensitive) == 0
+                    || column.Name.compare("Password", Qt::CaseInsensitive) == 0
                     || column.Name.compare("User", Qt::CaseInsensitive) == 0 || column.Name.compare("Host", Qt::CaseInsensitive) == 0)
                 continue;
             new QTreeWidgetItem(Details, { column.Name, value });
@@ -317,16 +350,20 @@ void toMySqlSecurity::newUser()
     const QString password = askPassword(this, form, dialog);
     if (password.isEmpty() || user->text().isEmpty())
         return;
-    const QString who = account(user->text(), host->text().isEmpty() ? QString("%") : host->text());
-    run(tr("New user"), { QString::fromLatin1("CREATE USER %1 IDENTIFIED BY %2").arg(who, literal(password)) },
-        { QString::fromLatin1("CREATE USER %1 IDENTIFIED BY '********'").arg(who) });
+    const QString target = account(user->text(), host->text().isEmpty() ? QString("%") : host->text());
+    run(tr("New user"), { QString::fromLatin1("CREATE USER %1 IDENTIFIED BY %2").arg(target, literal(password)) },
+        { QString::fromLatin1("CREATE USER %1 IDENTIFIED BY '********'").arg(target) });
 }
 
 void toMySqlSecurity::dropUser()
 {
     QString user, host;
     if (chosen(&user, &host))
-        run(tr("Drop the user"), { QString::fromLatin1("DROP USER %1").arg(account(user, host)) });
+    {
+        const bool role = host.isEmpty() && connection().mariaDb();
+        run(role ? tr("Drop the role") : tr("Drop the user"),
+            { QString::fromLatin1(role ? "DROP ROLE %1" : "DROP USER %1").arg(who(user, host)) });
+    }
 }
 
 void toMySqlSecurity::lock(bool locked)
@@ -334,14 +371,14 @@ void toMySqlSecurity::lock(bool locked)
     QString user, host;
     if (chosen(&user, &host))
         run(locked ? tr("Lock the account") : tr("Unlock the account"),
-            { QString::fromLatin1(locked ? "ALTER USER %1 ACCOUNT LOCK" : "ALTER USER %1 ACCOUNT UNLOCK").arg(account(user, host)) });
+            { QString::fromLatin1(locked ? "ALTER USER %1 ACCOUNT LOCK" : "ALTER USER %1 ACCOUNT UNLOCK").arg(who(user, host)) });
 }
 
 void toMySqlSecurity::expirePassword()
 {
     QString user, host;
     if (chosen(&user, &host))
-        run(tr("Expire the password"), { QString::fromLatin1("ALTER USER %1 PASSWORD EXPIRE").arg(account(user, host)) });
+        run(tr("Expire the password"), { QString::fromLatin1("ALTER USER %1 PASSWORD EXPIRE").arg(who(user, host)) });
 }
 
 void toMySqlSecurity::setPassword()
@@ -350,13 +387,13 @@ void toMySqlSecurity::setPassword()
     if (!chosen(&user, &host))
         return;
     QDialog dialog(this);
-    dialog.setWindowTitle(tr("Set the password of %1").arg(account(user, host)));
+    dialog.setWindowTitle(tr("Set the password of %1").arg(who(user, host)));
     QFormLayout *form = new QFormLayout(&dialog);
     const QString password = askPassword(this, form, dialog);
     if (password.isEmpty())
         return;
-    run(tr("Set the password"), { QString::fromLatin1("ALTER USER %1 IDENTIFIED BY %2").arg(account(user, host), literal(password)) },
-        { QString::fromLatin1("ALTER USER %1 IDENTIFIED BY '********'").arg(account(user, host)) });
+    run(tr("Set the password"), { QString::fromLatin1("ALTER USER %1 IDENTIFIED BY %2").arg(who(user, host), literal(password)) },
+        { QString::fromLatin1("ALTER USER %1 IDENTIFIED BY '********'").arg(who(user, host)) });
 }
 
 // GRANT or REVOKE privileges on everything, a database or a table
@@ -366,7 +403,7 @@ void toMySqlSecurity::grant()
     if (!chosen(&user, &host))
         return;
     QDialog dialog(this);
-    dialog.setWindowTitle(tr("Privileges of %1").arg(account(user, host)));
+    dialog.setWindowTitle(tr("Privileges of %1").arg(who(user, host)));
     QFormLayout *form = new QFormLayout(&dialog);
     QRadioButton *granting = new QRadioButton(tr("Grant"), &dialog), *revoking = new QRadioButton(tr("Revoke"), &dialog);
     granting->setChecked(true);
@@ -378,6 +415,9 @@ void toMySqlSecurity::grant()
     QListWidget *privileges = new QListWidget(&dialog);
     for (const char *privilege : Privileges)
     {
+        // MariaDB has no privileges of their own for roles: CREATE USER covers them
+        if (connection().mariaDb() && QByteArray(privilege).endsWith(" ROLE"))
+            continue;
         QListWidgetItem *item = new QListWidgetItem(QString::fromLatin1(privilege), privileges);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(Qt::Unchecked);
@@ -418,9 +458,9 @@ void toMySqlSecurity::grant()
     if (database->currentIndex() > 0)
         level = name(database->currentText()) + '.' + (table->text().trimmed().isEmpty() ? QString("*") : name(table->text().trimmed()));
     const QString statement = granting->isChecked()
-                              ? QString::fromLatin1("GRANT %1 ON %2 TO %3%4").arg(chosenPrivileges.join(", "), level, account(user, host),
+                              ? QString::fromLatin1("GRANT %1 ON %2 TO %3%4").arg(chosenPrivileges.join(", "), level, who(user, host),
                                                                                    option->isChecked() ? QString(" WITH GRANT OPTION") : QString())
-                              : QString::fromLatin1("REVOKE %1%4 ON %2 FROM %3").arg(chosenPrivileges.join(", "), level, account(user, host),
+                              : QString::fromLatin1("REVOKE %1%4 ON %2 FROM %3").arg(chosenPrivileges.join(", "), level, who(user, host),
                                                                                       option->isChecked() ? QString(", GRANT OPTION") : QString());
     run(granting->isChecked() ? tr("Grant") : tr("Revoke"), { statement });
 }

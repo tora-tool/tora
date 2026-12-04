@@ -86,6 +86,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
                  int maxRows, std::function<void(const Rows &)> done) override;
         QString currentSchema() const override;
         Dialect dialect() const override;
+        bool mariaDb() const override;
         QString lastStatement() const override;
         QList<Control> controls(int maxRows) override;
         QString setControl(const QString &id, const QString &value) override;

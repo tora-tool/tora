@@ -449,6 +449,98 @@ const toAssistantStatement MySqlStatements[] =
     { "plan_traditional", "explain\n%1", "", false },
 };
 
+// MariaDB, where it differs from MySQL: constraints are always enforced,
+// an index may be IGNORED (not used by the optimizer) and is never on an
+// expression, the sessions are in information_schema, and the plan with
+// most in it is EXPLAIN FORMAT=JSON (there is no FORMAT=TREE).
+const toAssistantStatement MariaDbStatements[] =
+{
+    {
+        "constraints",
+        "select k.constraint_name,\n"
+        "       case c.constraint_type when 'PRIMARY KEY' then 'P' when 'UNIQUE' then 'U' else 'R' end,\n"
+        "       'ENABLED',\n"
+        "       group_concat(k.column_name order by k.ordinal_position separator ', '),\n"
+        "       max(k.referenced_table_schema), max(k.referenced_table_name),\n"
+        "       group_concat(k.referenced_column_name order by k.ordinal_position separator ', ')\n"
+        "  from information_schema.table_constraints c\n"
+        "  join information_schema.key_column_usage k\n"
+        "    on k.constraint_schema = c.constraint_schema and k.table_name = c.table_name and k.constraint_name = c.constraint_name\n"
+        " where c.table_schema = :1 and c.table_name = :2 and c.constraint_type in ('PRIMARY KEY', 'UNIQUE', 'FOREIGN KEY')\n"
+        " group by k.constraint_name, c.constraint_type\n"
+        " order by 2, 1",
+        "name type status columns references_schema references_table references_columns", false
+    },
+    {
+        "indexes",
+        "select index_name, case min(non_unique) when 0 then 'UNIQUE' else 'NONUNIQUE' end, max(index_type),\n"
+        "       case max(ignored) when 'YES' then 'IGNORED' else 'VISIBLE' end,\n"
+        "       group_concat(column_name order by seq_in_index separator ', ')\n"
+        "  from information_schema.statistics\n"
+        " where table_schema = :1 and table_name = :2\n"
+        " group by index_name\n"
+        " order by index_name",
+        "name uniqueness type visibility columns", false
+    },
+    {
+        "sessions",
+        "select id, user, host, db, command, time, state, left(info, 300)\n"
+        "  from information_schema.processlist\n"
+        " where command <> 'Daemon'\n"
+        " order by id",
+        "id user host schema command seconds state statement", false
+    },
+    {
+        // MariaDB keeps its histograms (ANALYZE TABLE ... PERSISTENT FOR) in
+        // mysql.column_stats; buckets is the histogram's size
+        "column_statistics",
+        "select column_name, hist_type, hist_size, nulls_ratio, avg_frequency\n"
+        "  from mysql.column_stats\n"
+        " where db_name = :1 and table_name = :2\n"
+        " order by column_name",
+        "column histogram buckets nulls_ratio average_frequency", false
+    },
+    {
+        "index_statistics",
+        "select index_name, seq_in_index, column_name, cardinality\n"
+        "  from information_schema.statistics\n"
+        " where table_schema = :1 and table_name = :2\n"
+        " order by index_name, seq_in_index",
+        "index position column cardinality", false
+    },
+    {
+        // MariaDB has no view_table_usage: the tables a view's definition
+        // names (it keeps them as `schema`.`table`)
+        "uses",
+        "select t.table_schema, t.table_name,\n"
+        "       case t.table_type when 'BASE TABLE' then 'TABLE' when 'SYSTEM VIEW' then 'VIEW' else t.table_type end\n"
+        "  from information_schema.views v\n"
+        "  join information_schema.tables t\n"
+        "    on locate(concat('`', t.table_schema, '`.`', t.table_name, '`'), v.view_definition) > 0\n"
+        " where v.table_schema = :1 and v.table_name = :2\n"
+        "union all\n"
+        "select t.event_object_schema, t.event_object_table, 'TABLE'\n"
+        "  from information_schema.triggers t\n"
+        " where t.trigger_schema = :1 and t.trigger_name = :2\n"
+        " order by 1, 2",
+        "schema name type", false
+    },
+    {
+        "used_by",
+        "select table_schema, table_name, 'VIEW' from information_schema.views\n"
+        " where locate(concat('`', :1, '`.`', :2, '`'), view_definition) > 0\n"
+        "union all\n"
+        "select trigger_schema, trigger_name, 'TRIGGER' from information_schema.triggers\n"
+        " where event_object_schema = :1 and event_object_table = :2\n"
+        "union all\n"
+        "select distinct table_schema, table_name, 'TABLE (foreign key)' from information_schema.key_column_usage\n"
+        " where referenced_table_schema = :1 and referenced_table_name = :2\n"
+        " order by 1, 2",
+        "schema name type", false
+    },
+    { "plan_tree", "explain format=json\n%1", "", false },
+};
+
 typedef toAssistantContext::Rows Rows;
 typedef std::function<void(const QJsonObject &)> Done;
 
@@ -556,7 +648,7 @@ void runSteps(toAssistantContext &context, const QList<Step> &steps, qsizetype a
         return;
     }
     const Step step = steps[at];
-    const toAssistantStatement *statement = toAssistantTools::statement(step.id, context.dialect());
+    const toAssistantStatement *statement = toAssistantTools::statement(step.id, context.dialect(), context.mariaDb());
     if (!statement)
     {
         result->insert(step.key + "_error", "not available on this kind of database");
@@ -686,13 +778,14 @@ void explainSql(const QString &sql, toAssistantContext &context, const Done &don
         // explained in the table of the traditional format.
         if (context.dialect() == toAssistantContext::MySql)
         {
-            const toAssistantStatement *tree = toAssistantTools::statement("plan_tree", toAssistantContext::MySql);
+            const toAssistantStatement *tree = toAssistantTools::statement("plan_tree", toAssistantContext::MySql, context.mariaDb());
             const toAssistantStatement *traditional = toAssistantTools::statement("plan_traditional", toAssistantContext::MySql);
-            context.run(*tree, QString::fromLatin1(tree->sql).arg(sql), {}, 1, [&context, traditional, sql, done](const Rows &plan)
+            const QString format = context.mariaDb() ? QString("EXPLAIN FORMAT=JSON") : QString("EXPLAIN FORMAT=TREE");
+            context.run(*tree, QString::fromLatin1(tree->sql).arg(sql), {}, 1, [&context, traditional, sql, done, format](const Rows &plan)
             {
                 if (plan.ok)
                 {
-                    done(QJsonObject { { "plan", plan.rows.value(0).value(0) }, { "format", "EXPLAIN FORMAT=TREE" } });
+                    done(QJsonObject { { "plan", plan.rows.value(0).value(0) }, { "format", format } });
                     return;
                 }
                 context.run(*traditional, QString::fromLatin1(traditional->sql).arg(sql), {}, 200, [plan, done](const Rows &table)
@@ -1864,7 +1957,7 @@ QList<toAssistantTool> makeTools()
     add("top_sql",
         "The most expensive statements in the shared pool (V$SQL), with executions, elapsed and CPU seconds, buffer gets, "
         "disk reads and the start of their text. On MySQL the statement digests of performance_schema, by elapsed time, "
-        "executions or rows_examined.",
+        "executions or rows_examined; MariaDB switches performance_schema off by default, and then there are none.",
         inputSchema({ { "order_by", "string", "elapsed_time (the default), executions or buffer_gets (on MySQL rows_examined)." },
                       { "limit", "integer", "How many statements, 20 if left out, at most 50." } }),
         true, { "top_sql_elapsed", "top_sql_executions", "top_sql_buffer_gets", "top_sql_rows_examined" },
@@ -1887,7 +1980,7 @@ QList<toAssistantTool> makeTools()
         [](const QJsonObject &, toAssistantContext &context, const Done &done)
     {
         if (context.dialect() == toAssistantContext::MySql)
-            runSteps(context, { { "sessions", {}, 500, "sessions", "performance_schema.processlist" },
+            runSteps(context, { { "sessions", {}, 500, "sessions", context.mariaDb() ? "information_schema.processlist" : "performance_schema.processlist" },
                                 { "locks", {}, 500, "locks", "sys.innodb_lock_waits" },
                                 { "metadata_locks", {}, 500, "metadata_locks", "sys.schema_table_lock_waits" } }, done);
         else
@@ -2796,8 +2889,12 @@ QString toAssistantTools::positionalBinds(const QString &sql, const QStringList 
     return result;
 }
 
-const toAssistantStatement *toAssistantTools::statement(const QString &id, toAssistantContext::Dialect dialect)
+const toAssistantStatement *toAssistantTools::statement(const QString &id, toAssistantContext::Dialect dialect, bool mariaDb)
 {
+    if (dialect == toAssistantContext::MySql && mariaDb)
+        for (const toAssistantStatement &statement : MariaDbStatements)
+            if (id == QLatin1String(statement.id))
+                return &statement;
     if (dialect == toAssistantContext::MySql)
     {
         for (const toAssistantStatement &statement : MySqlStatements)

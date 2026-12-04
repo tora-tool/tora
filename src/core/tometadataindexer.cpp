@@ -264,6 +264,17 @@ static toSQL SQLIndexesOfMySQL("toMetadataIndexer:IndexesOf",
                                TO_INDEX_MYSQL_INDEXES_1 " and table_name = " TO_INDEX_MYSQL_NAM TO_INDEX_MYSQL_INDEXES_2,
                                "", "0800", "QMYSQL");
 
+// MariaDB has no index on an expression (a generated column takes its
+// place), and no column for it
+#define TO_INDEX_MARIADB_INDEXES_1 \
+    "select table_name, index_name, case non_unique when 0 then 'UNIQUE' else 'NONUNIQUE' end, column_name\n" \
+    "  from information_schema.statistics\n" \
+    " where table_schema = " TO_INDEX_MYSQL_OWN
+static toSQL SQLIndexesMariaDb("toMetadataIndexer:Indexes", TO_INDEX_MARIADB_INDEXES_1 TO_INDEX_MYSQL_INDEXES_2, "", "0000", "QMARIADB");
+static toSQL SQLIndexesOfMariaDb("toMetadataIndexer:IndexesOf",
+                                 TO_INDEX_MARIADB_INDEXES_1 " and table_name = " TO_INDEX_MYSQL_NAM TO_INDEX_MYSQL_INDEXES_2,
+                                 "", "0000", "QMARIADB");
+
 // No packages: every routine stands for itself. A procedure and a function
 // may have one name; they are told apart as subprograms 1 and 2.
 #define TO_INDEX_MYSQL_ROUTINES_1 \

@@ -161,6 +161,27 @@ toMySqlServer::toMySqlServer(toTool &tool, QWidget *parent, toConnection &connec
         QWidget *reports = new QWidget(Tabs);
         QVBoxLayout *reportsLayout = new QVBoxLayout(reports);
         reportsLayout->setContentsMargins(0, 0, 0, 0);
+        // MariaDB switches performance_schema off by default: the views are
+        // there, and most of them empty
+        bool performanceOn = true;
+        try
+        {
+            toConnectionSubLoan conn(connection);
+            toQuery on(conn, QString::fromLatin1("SELECT @@performance_schema"), toQueryParams());
+            if (!on.eof())
+                performanceOn = on.readValue().toInt() != 0;
+        }
+        catch (...)
+        {
+        }
+        if (!performanceOn)
+        {
+            QLabel *off = new QLabel(tr("performance_schema is off on this server (performance_schema = OFF in its "
+                                        "configuration), so most of these reports are empty."), reports);
+            off->setWordWrap(true);
+            off->setMargin(4);
+            reportsLayout->addWidget(off);
+        }
         ReportChoice = new QComboBox(reports);
         for (const SysReport &each : Reports)
             ReportChoice->addItem(tr(each.title), QString::fromLatin1(each.view));

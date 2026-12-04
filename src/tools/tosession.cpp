@@ -480,6 +480,71 @@ static toSQL SQLSessionsMySQLPlain(
     "",
     "QMYSQL");
 
+// MariaDB has no performance_schema.processlist (and performance_schema is
+// off by default there): information_schema.processlist, which needs the
+// PROCESS privilege for other users' sessions all the same
+static toSQL SQLSessionsMariaDb(
+    "toSession:ListSession",
+    "SELECT p.id \"SID\",\n"
+    "       p.user \"User\",\n"
+    "       p.host \"Host\",\n"
+    "       p.db \"Database\",\n"
+    "       p.command \"Command\",\n"
+    "       p.time \"Seconds\",\n"
+    "       p.state \"State\",\n"
+    "       t.trx_state \"Transaction\",\n"
+    "       t.trx_started \"Since\",\n"
+    "       t.trx_rows_modified \"Rows changed\",\n"
+    "       LEFT(REPLACE(REPLACE(p.info, '\\n', ' '), '\\r', ' '), 200) \"Statement\"\n"
+    "  FROM information_schema.processlist p\n"
+    "  LEFT JOIN information_schema.innodb_trx t ON t.trx_mysql_thread_id = p.id\n"
+    " WHERE 1 = 1\n"
+    "%1 ORDER BY p.id",
+    "",
+    "0000",
+    "QMARIADB");
+
+static toSQL SQLSessionsMariaDbPlain(
+    "toSession:MySQLListSessionPlain",
+    "SELECT p.id \"SID\",\n"
+    "       p.user \"User\",\n"
+    "       p.host \"Host\",\n"
+    "       p.db \"Database\",\n"
+    "       p.command \"Command\",\n"
+    "       p.time \"Seconds\",\n"
+    "       p.state \"State\",\n"
+    "       LEFT(REPLACE(REPLACE(p.info, '\\n', ' '), '\\r', ' '), 200) \"Statement\"\n"
+    "  FROM information_schema.processlist p\n"
+    " WHERE 1 = 1\n"
+    "%1 ORDER BY p.id",
+    "",
+    "0000",
+    "QMARIADB");
+
+static toSQL SQLStatementMariaDb(
+    "toSession:MySQLStatement",
+    "SELECT info FROM information_schema.processlist WHERE id = :f1<char[101]>",
+    "",
+    "0000",
+    "QMARIADB");
+
+// MariaDB has no performance_schema.data_locks: InnoDB lists there the locks
+// a transaction waits for and those that block another one
+static toSQL SQLLockedObjectMariaDb(
+    "toSession:LockedObject",
+    "SELECT l.lock_table \"Table\",\n"
+    "       l.lock_index \"Index\",\n"
+    "       l.lock_type \"Type\",\n"
+    "       l.lock_mode \"Mode\",\n"
+    "       CASE WHEN t.trx_requested_lock_id = l.lock_id THEN 'WAITING' ELSE 'GRANTED' END \"Status\",\n"
+    "       l.lock_data \"Row\"\n"
+    "  FROM information_schema.innodb_locks l\n"
+    "  JOIN information_schema.innodb_trx t ON t.trx_id = l.lock_trx_id\n"
+    " WHERE t.trx_mysql_thread_id = :f1<char[101]>",
+    "",
+    "0000",
+    "QMARIADB");
+
 static toSQL SQLStatementMySQL(
     "toSession:MySQLStatement",
     "SELECT info FROM performance_schema.processlist WHERE id = :f1<char[101]>",
@@ -765,8 +830,25 @@ toSession::toSession(QWidget *main, toConnection &connection)
             }
         };
         MySqlTransactions = readable("information_schema.innodb_trx");
-        const bool performance = readable("performance_schema.threads") && readable("performance_schema.data_locks");
-        const bool lockWaits = readable("sys.innodb_lock_waits");
+        // performance_schema may be switched off in the server's
+        // configuration (MariaDB's default): its tables are there, empty
+        bool performanceOn = true;
+        try
+        {
+            toConnectionSubLoan conn(connection);
+            toQuery on(conn, QString::fromLatin1("SELECT @@performance_schema"), toQueryParams());
+            if (!on.eof())
+                performanceOn = on.readValue().toInt() != 0;
+        }
+        catch (...)
+        {
+        }
+        // MariaDB has no data_locks; its locks are read from InnoDB's tables
+        const bool mariaDb = connection.mariaDb();
+        const bool performance = performanceOn && readable("performance_schema.threads")
+                                 && (mariaDb || readable("performance_schema.data_locks"));
+        const bool lockedRows = mariaDb ? MySqlTransactions && readable("information_schema.innodb_locks") : performance;
+        const bool lockWaits = lockedRows && readable("sys.innodb_lock_waits");
 
         MySqlStatement = new toResultSql(ResultTab);
         MySqlStatement->setSQL(SQLStatementMySQL);
@@ -790,11 +872,14 @@ toSession::toSession(QWidget *main, toConnection &connection)
             return view;
         };
         LockedObjects = nullptr;
-        if (performance)
+        if (lockedRows)
         {
             LockedObjects = table(SQLLockedObjectMySQL, tr("Locked Rows"));
             if (lockWaits)
                 LockWaits = table(SQLLockWaitsMySQL, tr("Lock Waits"));
+        }
+        if (performance)
+        {
             MetadataLocks = table(SQLMetadataLocksMySQL, tr("Metadata Locks"));
             History = table(SQLHistoryMySQL, tr("History"));
             MySqlStatus = table(SQLStatusMySQL, tr("Statistics"));
@@ -803,10 +888,17 @@ toSession::toSession(QWidget *main, toConnection &connection)
         QStringList missing;
         if (!MySqlTransactions)
             missing << tr("Other users' sessions and the transactions need the PROCESS privilege.");
-        if (!performance)
-            missing << tr("Locks, the statements a session ran, its statistics and connect information "
+        if (!performanceOn)
+            missing << tr("performance_schema is off on this server (performance_schema = OFF in its "
+                          "configuration), so there are no metadata locks, statements a session ran, "
+                          "statistics or connect information.");
+        else if (!performance)
+            missing << tr("Metadata locks, the statements a session ran, its statistics and connect information "
                           "need SELECT on performance_schema.");
-        else if (!lockWaits)
+        if (!lockedRows && (mariaDb || performanceOn))
+            missing << (mariaDb ? tr("Locked rows need the PROCESS privilege.")
+                                : tr("Locked rows need SELECT on performance_schema."));
+        else if (lockedRows && !lockWaits)
             missing << tr("Lock waits need SELECT on the sys schema.");
         if (!missing.isEmpty())
         {

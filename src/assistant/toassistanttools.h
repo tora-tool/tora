@@ -89,6 +89,11 @@ class toAssistantContext
         {
             return Oracle;
         }
+        /** MySql: the server is MariaDB, where some statements differ */
+        virtual bool mariaDb() const
+        {
+            return false;
+        }
 
         /** How much a connection is trusted: what the user said it is */
         enum ConnectionType { Development, Test, Production };
@@ -528,7 +533,8 @@ namespace toAssistantTools
     const QList<toAssistantStatement> &statements(toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
 
     /** The statement of an id for a database of that kind, or null if there is none for it */
-    const toAssistantStatement *statement(const QString &id, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
+    const toAssistantStatement *statement(const QString &id, toAssistantContext::Dialect dialect = toAssistantContext::Oracle,
+                                          bool mariaDb = false);
 
     /** What a model is told about its place in TOra: what it can and cannot
      * do there. The same for every agent and service. */

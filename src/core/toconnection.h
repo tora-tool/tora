@@ -124,6 +124,12 @@ class toConnection : public QObject
         {
             return Provider;
         }
+        /** MariaDB, through the MySQL provider: its version names it */
+        inline bool mariaDb() const
+        {
+            return Provider == QLatin1String("QMYSQL") && Version.contains(QLatin1String("MariaDB"), Qt::CaseInsensitive);
+        }
+
         inline bool providerIs(const char* prov) const
         {
             return Provider == prov;

@@ -1333,7 +1333,7 @@ void toSmokeTest::run()
                  : !history && !privileges ? QString("neither a History tab nor one that says why it is missing")
                  : !historyHasIt ? QString("the History of session %1 lacks the statement that listed the sessions").arg(sid)
                  : !problems.isEmpty() ? problems.join("; ")
-                 : QString("session %1%2; rows: %3").arg(sid, history ? QString() : QString(", the login may not read performance_schema"),
+                 : QString("session %1%2; rows: %3").arg(sid, history ? QString() : QString(", no History tab (performance_schema off or not readable)"),
                                                          seen.join(", ")));
         }
     }
