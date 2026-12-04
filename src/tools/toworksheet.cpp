@@ -1403,10 +1403,17 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
                 {
                     // the script's statement that failed, not the last one run alone
                     addLog(exc, statement.sql);
-                    // the progress window stays on top of a modal question: hidden while it is asked
-                    const bool progress = m_scriptProgress && m_scriptProgress->isVisible();
+                    // the progress window stays on top of a modal question: hidden while it
+                    // is asked. One not shown yet would come up by itself during the
+                    // question (Qt shows it once its minimum duration has passed, by a
+                    // timer): shown and hidden at once, Qt counts it as shown already
+                    const bool progress = m_scriptProgress;
                     if (progress)
+                    {
+                        if (!m_scriptProgress->isVisible())
+                            m_scriptProgress->show();
                         m_scriptProgress->hide();
+                    }
                     const bool stop = QMessageBox::question(this, tr("Direct Execute Error"),
                                                             exc + "\n\n" + tr("Stop execution ('No' to continue)?"),
                                                             QMessageBox::Yes, QMessageBox::No) == QMessageBox::Yes;
