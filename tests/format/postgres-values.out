@@ -1,0 +1,19 @@
+==== Toad ====
+-- postgres
+-- a minus after a keyword that is a value subtracts: it is no sign
+SELECT CURRENT_DATE - INTERVAL '10 years',
+       CURRENT_TIMESTAMP + INTERVAL '1 hour',
+       CASE WHEN a THEN 1 END - 2,
+       -b,
+       a * -1
+  FROM t;
+==== Modern ====
+-- postgres
+-- a minus after a keyword that is a value subtracts: it is no sign
+SELECT
+    CURRENT_DATE - INTERVAL '10 years',
+    CURRENT_TIMESTAMP + INTERVAL '1 hour',
+    CASE WHEN a THEN 1 END - 2,
+    -b,
+    a * -1
+FROM t;

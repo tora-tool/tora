@@ -611,6 +611,13 @@ class BuilderBase
             if (word != "-" && word != "+")
                 return false;
             const antlr4::Token *previous = before(token);
+            // keywords that are values: "CURRENT_DATE - INTERVAL '1 day'", "CASE ... END - 1"
+            static const QSet<QString> values = {
+                "CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP", "LOCALTIME", "LOCALTIMESTAMP", "SYSDATE", "SYSTIMESTAMP",
+                "CURRENT_USER", "SESSION_USER", "USER", "NULL", "TRUE", "FALSE", "END", "ROWNUM", "LEVEL"
+            };
+            if (previous && info(previous).keyword && values.contains(text(previous).toUpper()))
+                return false;
             return !previous || isOperator(text(previous)) || info(previous).keyword;
         }
 

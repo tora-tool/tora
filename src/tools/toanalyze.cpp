@@ -155,7 +155,7 @@ static toSQL SQLListTables7("toAnalyze:ListTables",
     "       st.relname AS \"Table\",\n" \
     "       t.relfrozenxid AS \"Frozen XID\",\n" \
     "       t.relpages AS \"8KB Pages\",\n" \
-    "       t.reltuples AS \"Tuples\",\n" \
+    "       CASE WHEN t.reltuples >= 0 THEN t.reltuples END AS \"Tuples\",\n" \
     "       st.last_analyze AS \"Last Analyze\",\n" \
     "       st.last_autoanalyze AS \"Last Auto Analyze\",\n" \
     "       st.last_vacuum AS \"Last Vacuum\",\n" \
@@ -171,7 +171,7 @@ static toSQL SQLListTables7("toAnalyze:ListTables",
     "       st.relname AS \"Table\",\n" \
     "       st.indexrelname AS \"Index\",\n" \
     "       c.relpages AS \"8KB Pages\",\n" \
-    "       c.reltuples AS \"Tuples\",\n" \
+    "       CASE WHEN c.reltuples >= 0 THEN c.reltuples END AS \"Tuples\",\n" \
     "       st.idx_scan,\n" \
     "       st.idx_tup_read,\n" \
     "       st.idx_tup_fetch,\n" \

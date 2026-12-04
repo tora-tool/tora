@@ -916,14 +916,25 @@ void toSqlTextWorker::process(QString text, toSyntaxAnalyzer *analyzer, int seri
     else if (analyzer)
     {
         // the "/" that ends a block is SQL*Plus's, not sent to the database:
-        // no number, as the blank lines between statements
+        // no number, as the blank lines between statements. The analyzer
+        // joins a statement on the very next line to the block: cut there.
         const QStringList lines = text.split('\n');
         for (const toSyntaxAnalyzer::statement &each : analyzer->getStatements(text))
         {
+            int from = each.lineFrom;
+            for (int line = each.lineFrom; line <= each.lineTo; ++line)
+                if (lines.value(line).trimmed() == QLatin1String("/"))
+                {
+                    if (line > from)
+                        ranges << from << line - 1;
+                    from = line + 1;
+                }
+            // what follows the last "/", unless only blank lines
             int to = each.lineTo;
-            if (to > each.lineFrom && lines.value(to).trimmed() == QLatin1String("/"))
+            while (to >= from && lines.value(to).trimmed().isEmpty())
                 --to;
-            ranges << each.lineFrom << to;
+            if (to >= from)
+                ranges << from << to;
         }
     }
     emit processed(serial, ranges);
