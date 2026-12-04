@@ -414,6 +414,13 @@ int main(int argc, char **argv)
         QStringList statements;
         check(executionRefused("create or replace function f() returns int language sql as 'select 1';", statements, pg).contains("execute_statement"),
               "PostgreSQL: code in the editor points at execute_statement, not compile_object");
+        const QStringList cut = splitScript("set search_path to hr;\ncreate function f() returns int language plpgsql as $$\n"
+                                            "begin return 1; end; $$;\n\\d f\nselect f();\n", pg);
+        check(cut.size() == 3 && cut[0] == "set search_path to hr" && cut[1].endsWith("end; $$") && cut[2] == "select f()",
+              "PostgreSQL: a script is cut by psql's rules, SET and the body in dollar quotes included: " + cut.join(" | "));
+        check(classify("create function f() returns int language plpgsql as $$ begin return 1; end; $$", pg) == Definition
+              && classify("declare c cursor for select 1", pg) == Definition,
+              "PostgreSQL: a body in dollar quotes is one statement, DECLARE a cursor");
     }
     // MySQL: names keep their case, backticks are taken off; the MySQL statements run
     {

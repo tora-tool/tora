@@ -2785,7 +2785,7 @@ QList<toAssistantTool> makeTools()
                        "to run what is in the editor, read it with read_editor and pass it."));
             return;
         }
-        const QStringList statements = toAssistantTools::splitScript(script);
+        const QStringList statements = toAssistantTools::splitScript(script, context.dialect());
         if (statements.isEmpty())
         {
             done(error("there is no statement in this script"));
@@ -3002,9 +3002,15 @@ const QList<toAssistantStatement> &toAssistantTools::statements(toAssistantConte
 
 namespace
 {
-    QString bareSql(const QString &sql)
+    toScriptSplit::Dialect scriptDialect(toAssistantContext::Dialect dialect)
     {
-        return toScriptSplit::bare(sql);
+        return dialect == toAssistantContext::MySql ? toScriptSplit::MySql
+               : dialect == toAssistantContext::Postgres ? toScriptSplit::Postgres : toScriptSplit::Oracle;
+    }
+
+    QString bareSql(const QString &sql, toAssistantContext::Dialect dialect = toAssistantContext::Oracle)
+    {
+        return toScriptSplit::bare(sql, scriptDialect(dialect));
     }
 }
 
@@ -3071,10 +3077,10 @@ QStringList toAssistantTools::splitUnits(const QString &text, QList<int> &firstL
     return units;
 }
 
-QStringList toAssistantTools::splitScript(const QString &script)
+QStringList toAssistantTools::splitScript(const QString &script, toAssistantContext::Dialect dialect)
 {
     QStringList statements;
-    for (const toScriptSplit::Statement &statement : toScriptSplit::split(script))
+    for (const toScriptSplit::Statement &statement : toScriptSplit::split(script, scriptDialect(dialect)))
         if (!statement.sqlplus) // SET SERVEROUTPUT ON and its like mean nothing to the database
             statements << statement.sql;
     return statements;
@@ -3205,7 +3211,7 @@ bool toAssistantTools::actionExecutes(const toAssistantContext::GuiAction &actio
 
 QString toAssistantTools::executionRefused(const QString &editorText, QStringList &statements, toAssistantContext::Dialect dialect)
 {
-    statements = splitScript(editorText);
+    statements = splitScript(editorText, dialect);
     if (statements.isEmpty())
         return "the editor has nothing to execute";
     for (const QString &statement : std::as_const(statements))
@@ -3268,7 +3274,7 @@ bool toAssistantTools::commitsAtOnce(const QString &sql, toAssistantContext::Dia
     if (classify(sql, dialect) != Definition)
         return false;
     static const QRegularExpression notWord("[^A-Z_]+");
-    const QStringList words = bareSql(sql).split(notWord, Qt::SkipEmptyParts);
+    const QStringList words = bareSql(sql, dialect).split(notWord, Qt::SkipEmptyParts);
     const QString first = words.value(0), second = words.value(1);
     // PostgreSQL: TOra commits a definition at once, as Oracle does, unless
     // the user began a transaction; settings, locks and notices commit nothing
@@ -3303,7 +3309,7 @@ QString toAssistantTools::transactionInBlock(const QString &sql)
 
 toAssistantTools::Kind toAssistantTools::classify(const QString &sql, toAssistantContext::Dialect dialect)
 {
-    QString bare = bareSql(sql);
+    QString bare = bareSql(sql, dialect);
 
     while (bare.startsWith('('))
         bare = bare.mid(1).trimmed();
@@ -3328,6 +3334,9 @@ toAssistantTools::Kind toAssistantTools::classify(const QString &sql, toAssistan
             return Transaction;
         if (first == "DO" || first == "CALL")
             return Block;
+        // a cursor reads, in the transaction it was declared in
+        if (first == "DECLARE")
+            return Definition;
     }
     if (first == "BEGIN" || first == "DECLARE" || first == "CALL" || first == "EXEC" || first == "EXECUTE"
             || (first == "WITH" && (second == "FUNCTION" || second == "PROCEDURE")))
@@ -3345,8 +3354,7 @@ toAssistantTools::Kind toAssistantTools::classify(const QString &sql, toAssistan
             return Query;
         if (first == "COPY")
             return Change;
-        // a cursor reads, in the transaction it was declared in
-        if (first == "DECLARE" || first == "FETCH" || first == "MOVE" || first == "CLOSE")
+        if (first == "FETCH" || first == "MOVE" || first == "CLOSE")
             return Definition;
     }
     // MySQL's statements that only read; EXPLAIN ANALYZE runs what it

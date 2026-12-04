@@ -1237,10 +1237,20 @@ namespace
 {
     // What kind of statement a statement of a script is, for query(): by
     // its first word, and a PL/SQL block apart from code that creates a unit
-    void classifyStatement(toSyntaxAnalyzer::statement &stat, const toScriptSplit::Statement &each)
+    // A script is cut by the rules of the database's own client
+    toScriptSplit::Dialect scriptDialect(const toConnection &connection)
+    {
+        if (connection.providerIs("QMYSQL"))
+            return toScriptSplit::MySql;
+        if (connection.providerIs("QPSQL"))
+            return toScriptSplit::Postgres;
+        return toScriptSplit::Oracle;
+    }
+
+    void classifyStatement(toSyntaxAnalyzer::statement &stat, const toScriptSplit::Statement &each, toScriptSplit::Dialect dialect)
     {
         stat.sql = each.sql;
-        const QString bare = toScriptSplit::bare(each.sql);
+        const QString bare = toScriptSplit::bare(each.sql, dialect);
         stat.firstWord = bare.section(' ', 0, 0);
         static const QRegularExpression code("^CREATE (?:OR REPLACE )?(?:(?:NON)?EDITIONABLE )?(?:PACKAGE|PROCEDURE|FUNCTION|TRIGGER|TYPE|LIBRARY)\\b");
         if (each.sqlplus)
@@ -1265,11 +1275,12 @@ namespace
 // so it ran whatever stood on those lines of the editor.
 void toWorksheet::query(QString const& text, execTypeEnum execType)
 {
-    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(text);
+    const toScriptSplit::Dialect dialect = scriptDialect(connection());
+    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(text, dialect);
     if (statements.isEmpty())
         return;
     toSyntaxAnalyzer::statement stat;
-    classifyStatement(stat, statements.first());
+    classifyStatement(stat, statements.first(), dialect);
     query(stat, execType, DontSelectQueryEnum);
 }
 
@@ -1314,7 +1325,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
 
     if (statement.statementType == toSyntaxAnalyzer::SQLPLUS)
     {
-        QString t = tr("Ignoring SQL*Plus command");
+        QString t = connection().providerIs("QPSQL") ? tr("Ignoring psql command") : tr("Ignoring SQL*Plus command");
         slotFirstResult(statement.sql, toConnection::exception(t), false);
         Utils::toStatusMessage(t, true);
         return ;
@@ -1705,7 +1716,7 @@ void toWorksheet::slotExplainPlan()
     // (all of them, after Run Script) cannot be explained at once - EXPLAIN
     // failed, and the plan of an earlier statement stayed - so the
     // statement at the cursor is, as Toad does
-    if (Editor->hasSelectedText() && toScriptSplit::split(Editor->selectedText()).size() == 1)
+    if (Editor->hasSelectedText() && toScriptSplit::split(Editor->selectedText(), scriptDialect(connection())).size() == 1)
     {
         querySelection(OnlyPlan);
         return ;
@@ -1749,7 +1760,8 @@ void toWorksheet::slotExecuteAll()
         Utils::toStatusMessage(tr("A query of this worksheet is still running: stop it, or let it finish, before running the script"));
         return;
     }
-    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(Editor->text());
+    const toScriptSplit::Dialect dialect = scriptDialect(connection());
+    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(Editor->text(), dialect);
 
     // all of them, from the top, as the action says and Toad's F5 does
     int cline = 0, lastLinePos = 0;
@@ -1775,7 +1787,7 @@ void toWorksheet::slotExecuteAll()
         stat.sql = each.sql;
         stat.posFrom = Editor->SendScintilla(QsciScintilla::SCI_POSITIONFROMLINE, lineFrom);
         stat.posTo = Editor->SendScintilla(QsciScintilla::SCI_GETLINEENDPOSITION, lineTo);
-        classifyStatement(stat, each);
+        classifyStatement(stat, each, dialect);
 
         try
         {

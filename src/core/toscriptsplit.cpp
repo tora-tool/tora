@@ -10,13 +10,32 @@
 
 #include <QtCore/QRegularExpression>
 
-QString toScriptSplit::bare(const QString &sql)
+namespace
+{
+// A character that can stand in a name: $1 is a parameter, a$b a name
+bool nameCharacter(const QString &text, qsizetype at)
+{
+    return at >= 0 && at < text.size() && (text[at].isLetterOrNumber() || text[at] == '_' || text[at] == '$');
+}
+
+// The tag of a string in dollar quotes that starts here, $$ or $name$; empty if none
+QString dollarTag(const QString &text, qsizetype at)
+{
+    static const QRegularExpression tag("\\$(?:[A-Za-z_\\x{80}-\\x{10FFFF}][A-Za-z0-9_\\x{80}-\\x{10FFFF}]*)?\\$");
+    if (nameCharacter(text, at - 1))
+        return QString();
+    const QRegularExpressionMatch found = tag.match(text, at, QRegularExpression::NormalMatch, QRegularExpression::AnchorAtOffsetMatchOption);
+    return found.hasMatch() ? found.captured() : QString();
+}
+}
+
+QString toScriptSplit::bare(const QString &sql, Dialect dialect)
 {
     QString bare;
     for (qsizetype i = 0; i < sql.size(); ++i)
     {
         const QChar c = sql[i];
-        if (c == '-' && sql.mid(i, 2) == "--")
+        if ((c == '-' && sql.mid(i, 2) == "--") || (c == '#' && dialect == MySql))
         {
             while (i < sql.size() && sql[i] != '\n')
                 ++i;
@@ -28,10 +47,22 @@ QString toScriptSplit::bare(const QString &sql)
             i = end < 0 ? sql.size() : end + 1;
             bare += ' ';
         }
-        else if (c == '\'' || c == '"')
+        else if (c == '$' && dialect == Postgres && !dollarTag(sql, i).isEmpty())
         {
-            const qsizetype end = sql.indexOf(c, i + 1);
-            i = end < 0 ? sql.size() : end;
+            const QString tag = dollarTag(sql, i);
+            const qsizetype end = sql.indexOf(tag, i + tag.size());
+            i = end < 0 ? sql.size() : end + tag.size() - 1;
+            bare += "''";
+        }
+        else if (c == '\'' || c == '"' || (c == '`' && dialect == MySql))
+        {
+            // MySQL, and PostgreSQL's E'...': a backslash escapes
+            const bool escapes = c != '`' && (dialect == MySql || (dialect == Postgres && i > 0 && (sql[i - 1] == 'E' || sql[i - 1] == 'e')
+                                                                    && !nameCharacter(sql, i - 2)));
+            qsizetype end = i + 1;
+            while (end < sql.size() && sql[end] != c)
+                end += escapes && sql[end] == '\\' ? 2 : 1;
+            i = end < sql.size() ? end : sql.size();
             bare += "''";
         }
         else
@@ -40,13 +71,27 @@ QString toScriptSplit::bare(const QString &sql)
     return bare.simplified().toUpper();
 }
 
-QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
+QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dialect dialect)
 {
     // A statement that begins like this is PL/SQL: its semicolons are its own
-    static const QRegularExpression unit(
+    static const QRegularExpression oracleUnit(
         "^(?:BEGIN\\b|DECLARE\\b|<<|WITH (?:FUNCTION|PROCEDURE)\\b|"
         "CREATE (?:OR REPLACE )?(?:(?:NON)?EDITIONABLE )?(?:(?:NO )?FORCE )?(?:(?:NON)?EDITIONABLE )?"
         "(?:PACKAGE|PROCEDURE|FUNCTION|TRIGGER|TYPE|LIBRARY)\\b)");
+    // MySQL: a stored routine, trigger or event, which may have a body of
+    // statements. BEGIN alone starts a transaction there.
+    static const QRegularExpression mysqlUnit(
+        "^CREATE (?:OR REPLACE )?(?:DEFINER ?= ?\\S+ )?(?:SQL SECURITY \\w+ )?(?:AGGREGATE )?(?:PROCEDURE|FUNCTION|TRIGGER|EVENT)\\b");
+    // PostgreSQL: every statement ends at its semicolon
+    const auto isUnit = [dialect](const QString &sql)
+    {
+        if (dialect == Postgres)
+            return false;
+        return (dialect == MySql ? mysqlUnit : oracleUnit).match(bare(sql, dialect)).hasMatch();
+    };
+    // MySQL: what ends a statement, as DELIMITER sets it
+    static const QRegularExpression delimiterLine("^\\s*DELIMITER\\s+(\\S+)\\s*$", QRegularExpression::CaseInsensitiveOption);
+    QString delimiter = ";";
     QList<Statement> statements;
     QString current;
     // the lines, from 1, of the first character of the statement that is no blank, and of the line being read
@@ -60,7 +105,7 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
         statement.sql = current.trimmed();
         statement.firstLine = firstLine;
         statement.lastLine = lastLine;
-        statement.block = keepSemicolons;
+        statement.block = keepSemicolons && dialect == Oracle;
         current.clear();
         firstLine = 0;
         hasCode = false;
@@ -68,7 +113,7 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
             while (statement.sql.endsWith(';'))
                 statement.sql.chop(1);
         // what is left may be comments alone
-        if (!bare(statement.sql).isEmpty())
+        if (!bare(statement.sql, dialect).isEmpty())
             statements << statement;
     };
     // Commands of SQL*Plus end with their line, or go on to the next one
@@ -84,8 +129,11 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
     // DOC[UMENT] opens text for the reader, to a line that holds "#" alone
     static const QRegularExpression document("^\\s*DOC(?:UMENT)?\\s*$", QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression continued("(?<!-)-\\s*$");
-    enum { Code, LineComment, BlockComment, Text, Name, QuotedText } state = Code;
+    enum { Code, LineComment, BlockComment, Text, Name, QuotedText, DollarText } state = Code;
     QChar quoteEnd;
+    bool escapes = false;  // in Text: a backslash escapes the character after it
+    int commentDepth = 0;  // PostgreSQL's block comments nest
+    QString tag;           // in DollarText: what ends it
     const QStringList lines = script.split('\n');
     for (qsizetype at = 0; at < lines.size(); ++at)
     {
@@ -93,8 +141,28 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
         ++lineNumber;
         if (state == LineComment)
             state = Code;
+        // at the beginning of a statement, after comments if any: a command
+        // of psql, or MySQL's DELIMITER
+        if (state == Code && !hasCode && dialect == Postgres && line.trimmed().startsWith('\\'))
+        {
+            Statement statement;
+            statement.firstLine = statement.lastLine = lineNumber;
+            statement.sql = line.trimmed();
+            statement.sqlplus = true;
+            statements << statement;
+            current.clear();
+            firstLine = 0;
+            continue;
+        }
+        if (state == Code && !hasCode && dialect == MySql && delimiterLine.match(line).hasMatch())
+        {
+            delimiter = delimiterLine.match(line).captured(1);
+            current.clear();
+            firstLine = 0;
+            continue;
+        }
         // at the beginning of a statement, after comments if any: a command of SQL*Plus
-        if (state == Code && !hasCode)
+        if (state == Code && !hasCode && dialect == Oracle)
         {
             if (document.match(line).hasMatch())
             {
@@ -149,9 +217,9 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
                 continue;
             }
         }
-        if (state == Code && line.trimmed() == "/")
+        if (state == Code && line.trimmed() == "/" && dialect != Postgres)
         {
-            close(unit.match(bare(current)).hasMatch(), lineNumber - 1);
+            close(isUnit(current), lineNumber - 1);
             continue;
         }
         for (qsizetype i = 0; i < line.size(); ++i)
@@ -164,17 +232,27 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
             switch (state)
             {
                 case Code:
-                    if (!c.isSpace() && !(c == '-' && next == '-') && !(c == '/' && next == '*'))
+                {
+                    const bool lineComment = (c == '-' && next == '-') || (c == '#' && dialect == MySql);
+                    if (!c.isSpace() && !lineComment && !(c == '/' && next == '*'))
                         hasCode = true;
-                    if (c == '-' && next == '-')
+                    if (delimiter != ";" && line.mid(i, delimiter.size()) == delimiter)
+                    {
+                        // MySQL's DELIMITER: it ends the statement and is not a part of it
+                        current.chop(1);
+                        i += delimiter.size() - 1;
+                        close(false, lineNumber);
+                    }
+                    else if (lineComment)
                         state = LineComment;
                     else if (c == '/' && next == '*')
                     {
                         state = BlockComment;
+                        commentDepth = 1;
                         current += next;
                         ++i;
                     }
-                    else if ((c == 'q' || c == 'Q') && next == '\'' && i + 2 < line.size()
+                    else if (dialect == Oracle && (c == 'q' || c == 'Q') && next == '\'' && i + 2 < line.size()
                              && (i == 0 || !(line[i - 1].isLetterOrNumber() || line[i - 1] == '_')))
                     {
                         // q'[ ... ]': ends at the closing bracket and a quote
@@ -185,13 +263,38 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
                         i += 2;
                         state = QuotedText;
                     }
-                    else if (c == '\'')
+                    else if (dialect == Postgres && c == '$' && !dollarTag(line, i).isEmpty())
+                    {
+                        // $$ ... $$, $body$ ... $body$
+                        tag = dollarTag(line, i);
+                        current += tag.mid(1);
+                        i += tag.size() - 1;
+                        state = DollarText;
+                    }
+                    else if (dialect == Postgres && (c == 'E' || c == 'e') && next == '\'' && !nameCharacter(line, i - 1))
+                    {
+                        // E'it\'s': a backslash escapes
+                        current += next;
+                        ++i;
+                        quoteEnd = '\'';
+                        escapes = true;
                         state = Text;
-                    else if (c == '"')
+                    }
+                    else if (c == '\'' || (c == '"' && dialect == MySql))
+                    {
+                        quoteEnd = c;
+                        escapes = dialect == MySql;
+                        state = Text;
+                    }
+                    else if (c == '"' || (c == '`' && dialect == MySql))
+                    {
+                        quoteEnd = c;
                         state = Name;
-                    else if (c == ';' && !unit.match(bare(current)).hasMatch())
+                    }
+                    else if (c == ';' && delimiter == ";" && !isUnit(current))
                         close(false, lineNumber);
                     break;
+                }
                 case LineComment:
                     break;
                 case BlockComment:
@@ -199,16 +302,36 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
                     {
                         current += next;
                         ++i;
-                        state = Code;
+                        if (--commentDepth == 0)
+                            state = Code;
+                    }
+                    else if (c == '/' && next == '*' && dialect == Postgres)
+                    {
+                        current += next;
+                        ++i;
+                        ++commentDepth;
                     }
                     break;
                 case Text:
-                    if (c == '\'')
+                    if (escapes && c == '\\' && i + 1 < line.size())
+                    {
+                        current += next;
+                        ++i;
+                    }
+                    else if (c == quoteEnd)
                         state = Code; // a doubled quote opens the text again at once
                     break;
                 case Name:
-                    if (c == '"')
+                    if (c == quoteEnd)
                         state = Code;
+                    break;
+                case DollarText:
+                    if (line.mid(i, tag.size()) == tag)
+                    {
+                        current += tag.mid(1);
+                        i += tag.size() - 1;
+                        state = Code;
+                    }
                     break;
                 case QuotedText:
                     if (c == quoteEnd && next == '\'')
@@ -222,7 +345,7 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script)
         }
         current += '\n';
     }
-    close(unit.match(bare(current)).hasMatch(), lineNumber);
+    close(isUnit(current), lineNumber);
     // a statement the text ends in ends on its last line that is no blank
     return statements;
 }

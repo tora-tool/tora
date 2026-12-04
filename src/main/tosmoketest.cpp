@@ -846,6 +846,70 @@ void toSmokeTest::run()
         wait(500);
     }
 
+    // Run Script cuts a script by the rules of the database's own client:
+    // SET is SQL there, not a command of SQL*Plus to be skipped, and a body
+    // with semicolons in it is one statement (PostgreSQL: dollar quotes;
+    // MySQL: DELIMITER)
+    if (alive && sheet && (m_mysql || m_pg))
+    {
+        m_doing = "Run Script: the client's rules";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(300);
+        const QString script = m_pg
+                               ? QString("set application_name = 'tora_smoke_script';\n"
+                                         "create temporary table tora_script_test (a int);\n"
+                                         "do $$\nbegin\n  insert into tora_script_test values (1);\n  insert into tora_script_test values (2);\nend\n$$;\n"
+                                         "commit;\n"
+                                         "select count(*), current_setting('application_name') from tora_script_test;\n")
+                               : QString("set @tora_smoke = 'script';\n"
+                                         "create temporary table tora_script_test (a int);\n"
+                                         "DELIMITER //\ninsert into tora_script_test values (length('a;b'))//\nDELIMITER ;\n"
+                                         "insert into tora_script_test values (0); # a comment; with a semicolon\n"
+                                         "commit;\n"
+                                         "select count(*), @tora_smoke from tora_script_test;\n");
+        const QStringList wanted { "2", m_pg ? "tora_smoke_script" : "script" };
+        // the query alone after it: Run Script shows no rows, only what each statement did
+        const QString read = script.trimmed().section('\n', -1);
+        sheet->editor()->setText(script.left(script.size() - read.size() - 1));
+        QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+        // a statement that fails asks whether to stop
+        QString failed;
+        for (int i = 0; i < 20 && failed.isEmpty(); ++i)
+        {
+            wait(250);
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+            {
+                failed = box->text().simplified().left(300);
+                box->button(QMessageBox::Yes) ? box->button(QMessageBox::Yes)->click() : box->reject();
+            }
+        }
+        QStringList row;
+        if (failed.isEmpty())
+        {
+            sheet->editor()->setText(read);
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            trigger(sheet, "Execute current statement");
+            QElapsedTimer timer;
+            timer.start();
+            while (timer.elapsed() < 10000 && row != wanted && !QApplication::activeModalWidget())
+            {
+                wait(250);
+                const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
+                if (grid.problem.isEmpty() && !grid.rows.isEmpty())
+                    row = grid.rows.first();
+            }
+        }
+        step(m_pg ? "Run Script: SET, a DO block with semicolons in dollar quotes and COMMIT, each run whole"
+                  : "Run Script: SET, DELIMITER around a statement with a semicolon and a # comment, each run whole",
+             failed.isEmpty() && row == wanted, !failed.isEmpty() ? "the script stopped: " + failed : "the query read: " + row.join(", "));
+        if (sheet->hasTransaction())
+            sheet->rollbackChanges();
+        sheet->editor()->setModified(false);
+        wait(500);
+    }
+
     // On a connection marked Production the assistant's statement is shown
     // to the user first, who decides (the testing assistant saw an INSERT
     // run without it)

@@ -22,6 +22,20 @@
  * its lines when one ends in " -"; EXEC name(...) is the block that calls
  * name. DOC opens text for the reader, to a line that holds "#" alone.
  *
+ * That is Oracle's dialect. The others follow their own command line clients:
+ *  - MySQL (mysql): SET, BEGIN and their like are SQL, no SQL*Plus commands
+ *    are known. DELIMITER x changes what ends a statement until the next
+ *    DELIMITER line, which is how a routine with semicolons in its body is
+ *    written; the DELIMITER lines are commands of the client, not run. A
+ *    routine also runs to a line that holds "/" alone, as in Oracle. A text
+ *    in double quotes or backticks is read as such, a backslash in a
+ *    string escapes the character after it, and "#" starts a comment.
+ *  - PostgreSQL (psql): every statement ends at its semicolon; one in a
+ *    string in dollar quotes ($$ ... $$, $tag$ ... $tag$), in an escape
+ *    string (E'...', where a backslash escapes) or in a comment, which
+ *    nests, ends nothing. A line that begins with a backslash is a command
+ *    of psql, marked as sqlplus.
+ *
  * Used where a whole script is run: the worksheet's Run Script, and the
  * assistant's run_script. Executing the one statement at the cursor goes
  * by blank lines instead, on purpose, and does not come through here.
@@ -36,14 +50,17 @@ namespace toScriptSplit
         int firstLine = 0, lastLine = 0;
         /** PL/SQL: a block or a unit */
         bool block = false;
-        /** A command of SQL*Plus, which the database does not know: SET, PROMPT, SPOOL and their like */
+        /** A command of SQL*Plus, which the database does not know: SET, PROMPT, SPOOL and their like;
+         * for PostgreSQL a command of psql, \d and its like */
         bool sqlplus = false;
     };
 
-    QList<Statement> split(const QString &script);
+    enum Dialect { Oracle, MySql, Postgres };
+
+    QList<Statement> split(const QString &script, Dialect dialect = Oracle);
 
     /** A statement without its comments, with what is in quotes blanked,
      * in upper case and with one blank between words: to see what it
      * begins with, and what stands in it as code */
-    QString bare(const QString &sql);
+    QString bare(const QString &sql, Dialect dialect = Oracle);
 }

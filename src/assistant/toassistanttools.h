@@ -570,8 +570,9 @@ namespace toAssistantTools
      * block or unit (BEGIN, DECLARE, CREATE PACKAGE and its like) runs to
      * a line with "/" alone, semicolons and all; any other statement ends
      * at its semicolon, which is left off, or at such a line. What is in
-     * quotes or comments ends nothing. */
-    QStringList splitScript(const QString &script);
+     * quotes or comments ends nothing. MySQL and PostgreSQL go by their own
+     * clients' rules instead (toScriptSplit). */
+    QStringList splitScript(const QString &script, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
 
     /** Everything an agent is told about working in TOra: the hand-written
      * part on how to work, and the list of tools made from the registry.

@@ -151,6 +151,39 @@ int main(int argc, char **argv)
     check(shape(cut) == "1-1p 2-2p 3-4" && cut[2].sql == "select 1 -\n1 from dual",
           "PROMPT -----, a REM and SQL with a minus at the end of a line: " + shape(cut));
 
+    // PostgreSQL: SET and BEGIN are SQL; semicolons in dollar quotes, escape
+    // strings and nested comments end nothing; a psql command is its line
+    cut = split("set search_path to hr;\nbegin;\n"
+                "create function f() returns int language plpgsql as $$\nbegin\n  return 1;\nend;\n$$;\n"
+                "do $body$ begin perform 1; end $body$;\n"
+                "select E'it\\'s; fine', 'a;b', $1 from t /* a /* nested; */ comment */;\n"
+                "\\d t\n"
+                "commit;\n", Postgres);
+    check(shape(cut) == "1-1 2-2 3-7 8-8 9-9 10-10p 11-11", "a PostgreSQL script: " + shape(cut));
+    check(cut.size() == 7 && cut[0].sql == "set search_path to hr" && cut[1].sql == "begin"
+          && cut[2].sql.endsWith("end;\n$$") && cut[3].sql == "do $body$ begin perform 1; end $body$"
+          && cut[5].sql == "\\d t", "the statements of a PostgreSQL script");
+    // $1 and a$b are no dollar quotes
+    cut = split("select a$b, $1 from t;\nselect 2;\n", Postgres);
+    check(shape(cut) == "1-1 2-2", "a parameter and a name with $: " + shape(cut));
+    // the same text the Oracle way: SET is SQL*Plus's, BEGIN opens a block
+    cut = split("set search_path to hr;\nbegin;\nselect 1;");
+    check(shape(cut) == "1-1p 2-3b", "SET and BEGIN for Oracle: " + shape(cut));
+
+    // MySQL: SET is SQL, # is a comment, a backslash escapes in strings, and
+    // DELIMITER changes what ends a statement until the next DELIMITER
+    cut = split("set @a = 1;\n# a comment; still one\nselect 'it\\'s; one', \"x;y\", `a;b` from t;\n"
+                "DELIMITER $$\n"
+                "create procedure p()\nbegin\n  select 1;\n  select 2;\nend$$\n"
+                "DELIMITER ;\n"
+                "call p();\n", MySql);
+    check(shape(cut) == "1-1 2-3 5-9 11-11", "a MySQL script: " + shape(cut));
+    check(cut.size() == 4 && cut[0].sql == "set @a = 1" && cut[2].sql.startsWith("create procedure p()") && cut[2].sql.endsWith("end")
+          && cut[3].sql == "call p()", "the statements of a MySQL script");
+    // a routine ended by "/", as in Oracle; BEGIN alone is a transaction
+    cut = split("create definer=`root`@`%` procedure p()\nbegin\n  select 1;\nend;\n/\nbegin;\nselect 1;\n", MySql);
+    check(shape(cut) == "1-4 6-6 7-7", "a MySQL routine ended by /: " + shape(cut));
+
     if (failures)
         std::cout << failures << " check(s) failed\n";
     else
