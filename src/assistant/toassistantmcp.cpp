@@ -97,6 +97,44 @@ void toAssistantMcp::handle(const QJsonObject &message, std::function<void(const
             reply(failure(id, -32602, QString("Unknown tool: %1").arg(name)));
             return;
         }
+        // an input left out, or under a name the tool does not have, is said
+        // so: the tool went on with it empty (search_schema found nothing,
+        // get_ddl spoke of packages)
+        {
+            const QJsonObject properties = tool->inputSchema.value("properties").toObject();
+            QStringList missing, unknown;
+            for (const QJsonValue &required : tool->inputSchema.value("required").toArray())
+            {
+                const QJsonValue given = input.value(required.toString());
+                if (given.isUndefined() || given.isNull() || (given.isString() && given.toString().trimmed().isEmpty()))
+                    missing << required.toString();
+            }
+            for (auto it = input.constBegin(); it != input.constEnd(); ++it)
+                if (!properties.contains(it.key()))
+                    unknown << it.key();
+            if (!missing.isEmpty() || !unknown.isEmpty())
+            {
+                QStringList said;
+                if (!missing.isEmpty())
+                    said << QString("missing required input: %1").arg(missing.join(", "));
+                if (!unknown.isEmpty())
+                    said << QString("%1 has no input %2 (its inputs: %3)")
+                            .arg(name, unknown.join(", "), properties.keys().join(", "));
+                const QJsonObject result { { "error", said.join("; ") } };
+                if (m_watcher)
+                {
+                    m_watcher->toolCalled(name, input);
+                    m_watcher->toolAnswered(name, result, true);
+                }
+                reply(response(id, QJsonObject
+                {
+                    { "content", QJsonArray { QJsonObject { { "type", "text" },
+                        { "text", QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)) } } } },
+                    { "isError", true },
+                }));
+                return;
+            }
+        }
         if (m_watcher)
         {
             const QJsonObject instead = m_watcher->intercept(name);

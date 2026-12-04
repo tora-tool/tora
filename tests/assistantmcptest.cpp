@@ -151,6 +151,19 @@ int main(int argc, char **argv)
           "an intercepted call is answered with the watcher's answer and not run: " + QString::fromUtf8(QJsonDocument(answer).toJson(QJsonDocument::Compact)).left(300));
     watcher.refuse = false;
 
+    // an input left out or misnamed is said so, and the tool is not run
+    database.ran.clear();
+    answer = ask(mcp, request(51, "tools/call", { { "name", "search_schema" }, { "arguments", QJsonObject { { "query", "emp" } } } }));
+    {
+        const QString said = answer.value("result").toObject().value("content").toArray().at(0).toObject().value("text").toString();
+        check(answer.value("result").toObject().value("isError").toBool() && database.ran.isEmpty()
+              && said.contains("missing required input: words") && said.contains("has no input query"),
+              "a misnamed input is refused by name: " + said);
+    }
+    answer = ask(mcp, request(52, "tools/call", { { "name", "list_objects" }, { "arguments", QJsonObject { { "name_lik", "E%" } } } }));
+    check(answer.value("result").toObject().value("isError").toBool() && database.ran.isEmpty(),
+          "an unknown input of a tool without required ones is refused too");
+
     answer = ask(mcp, request(6, "tools/call", { { "name", "read_editor" }, { "arguments", QJsonObject() } }));
     check(answer.value("result").toObject().value("isError").toBool(), "a tool that could not do its work answers with isError");
 

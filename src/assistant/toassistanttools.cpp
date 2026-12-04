@@ -2793,8 +2793,9 @@ QList<toAssistantTool> makeTools()
         "that fails, and returns for each its status and what it wrote with DBMS_OUTPUT. Nothing is committed. "
         "DDL is refused here: CREATE OR REPLACE of code goes through compile_object, other DDL through execute_statement, one statement at a time. "
         "A COMMIT or ROLLBACK as a statement of its own is refused too. On a Production connection the user is shown the whole script first and decides. "
-        "MySQL and PostgreSQL have no DBMS_OUTPUT: a SELECT in the script shows values instead (RAISE NOTICE is not read).",
-        inputSchema({ { "script!", "string", "The script. Statements end with a semicolon; a PL/SQL block ends with a line holding / alone." },
+        "MySQL and PostgreSQL have no DBMS_OUTPUT: a SELECT in the script shows values instead; on PostgreSQL what RAISE NOTICE says is returned as output.",
+        inputSchema({ { "script", "string", "The script. Statements end with a semicolon; a PL/SQL block ends with a line holding / alone." },
+                      { "sql", "string", "The same as script, taken when script is left out." },
                       { "reason!", "string", "One or two sentences for the user: what the script does and why." } }),
         true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)

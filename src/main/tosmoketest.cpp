@@ -1098,6 +1098,22 @@ void toSmokeTest::run()
                                                : result.value(QString(each.wants) + "_error").toString().startsWith("not available")
                                                ? QString(" (not available)") : QString(" (not permitted)"));
         }
+        // search_schema finds the table by its name (on PostgreSQL it found nothing)
+        {
+            QJsonObject result;
+            bool answered = false;
+            toAssistantTools::find("search_schema")->run(QJsonObject { { "words", editTable.toLower() } }, *session,
+                                                         [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 20000; waited += 100)
+                wait(100);
+            bool found = false;
+            for (const QJsonValue &match : result.value("matches").toArray())
+                found = found || match.toObject().value("name").toString().compare(editTable, Qt::CaseInsensitive) == 0;
+            if (found)
+                seen << "search_schema";
+            else
+                failed << "search_schema (" + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(200) + ")";
+        }
         // PostgreSQL: a query may change rows (WITH ... DELETE ... RETURNING),
         // and no check of its text stops it: the read-only transaction does
         QString writeRefused;
