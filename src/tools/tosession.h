@@ -205,6 +205,8 @@ class toSession : public toToolWidget
         QAction *killQueryAct = nullptr;
         bool MySqlTransactions = false; // the login may read information_schema.innodb_trx
         bool OwnSessionsOnly = false;   // MySQL without PROCESS: the list holds the login's own sessions
+        bool HiddenStatements = false;  // PostgreSQL without pg_read_all_stats: other users' statements are hidden
+        QComboBox *PgSelect = nullptr;  // PostgreSQL: which sessions to show
         toResultSql *MySqlStatement = nullptr;
         toResultPlanConnection *MySqlPlan = nullptr;
         toResultTableView *LockWaits = nullptr;
@@ -243,7 +245,8 @@ class toSession : public toToolWidget
             enableStatistics(false);
         }
         void slotCancelBackend(void);
-        void killMySql(bool wholeSession);
+        // MySQL: KILL QUERY / KILL; PostgreSQL: pg_cancel_backend / pg_terminate_backend
+        void killSessions(bool wholeSession);
         void slotDisconnectSession(void);
         void slotWindowActivated(toToolWidget*) override;
         void slotDone(void);

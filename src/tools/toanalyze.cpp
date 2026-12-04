@@ -51,6 +51,7 @@
 #include "connection/tooracleconfiguration.h"
 #include "toresultplan.h"
 #include "toresulttableview.h"
+#include "parsing/topgnames.h"
 
 class toAnalyzeTool : public toTool
 {
@@ -137,8 +138,8 @@ static toSQL SQLListTables7("toAnalyze:ListTables",
 static toSQL SQLListTablesPg(
     "toAnalyze:ListTables",
     "SELECT 'TABLE' AS \"Type\",\n"
-    "       st.schemaname,\n"
-    "       st.relname AS \"table\",\n"
+    "       st.schemaname AS \"Schema\",\n"
+    "       st.relname AS \"Table\",\n"
     "       c.relfrozenxid AS \"Frozen XID\",\n"
     "       c.relpages AS \"8KB Pages\",\n"
     "       c.reltuples AS \"Tuples\",\n"
@@ -174,9 +175,9 @@ static toSQL SQLListIndex("toAnalyze:ListIndex",
 static toSQL SQLListIndexPg(
     "toAnalyze:ListIndex",
     "SELECT 'INDEX' AS \"Type\",\n"
-    "       st.schemaname,\n"
-    "       st.relname AS \"table\",\n"
-    "       st.indexrelname,\n"
+    "       st.schemaname AS \"Schema\",\n"
+    "       st.relname AS \"Table\",\n"
+    "       st.indexrelname AS \"Index\",\n"
     "       c.relpages AS \"8KB Pages\",\n"
     "       c.reltuples AS \"Tuples\",\n"
     "       st.idx_scan,\n"
@@ -296,10 +297,15 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
 
         toolbar->addSeparator();
 
+        // VACUUM FULL rewrites the table under an exclusive lock: named for
+        // what it does, and never the first choice (it was, as "Vacuum table")
         Operation = new QComboBox(toolbar);
-        Operation->addItem(tr("Vacuum table"));
-        Operation->addItem(tr("Analyze table"));
-        Operation->setToolTip(tr("Operation to run on the selected objects"));
+        Operation->addItem(tr("Analyze"));
+        Operation->addItem(tr("Vacuum"));
+        Operation->addItem(tr("Vacuum and analyze"));
+        Operation->addItem(tr("Vacuum full (rewrites the table, locking it)"));
+        Operation->addItem(tr("Reindex (indexes)"));
+        Operation->setToolTip(tr("Operation to run on the selected objects; on indexes, all but Reindex work on their table"));
         toolbar->addWidget(Operation);
         connect(Operation,
                 &QComboBox::activated,
@@ -509,24 +515,34 @@ QStringList toAnalyze::getSQL(void)
             }
             else if (connection().providerIs("QPSQL"))
             {
-                QString sql;
-
+                // schema, table and (for indexes) the index: columns 2, 3 and 4
+                const QString schema = toPgNames::quote(Statistics->model()->data((*it).row(), 2).toString());
+                const QString table = toPgNames::quote(Statistics->model()->data((*it).row(), 3).toString());
+                const bool index = Type && Type->currentIndex() == 1;
                 switch (Operation->currentIndex())
                 {
                     case 0:
-                        sql += QString("VACUUM FULL VERBOSE %1.%2");
+                        ret.append(QString("ANALYZE %1.%2").arg(schema, table));
                         break;
                     case 1:
-                        sql += QString("ANALYZE VERBOSE %1.%2");
+                        ret.append(QString("VACUUM %1.%2").arg(schema, table));
                         break;
-                    default:
-                        Utils::toStatusMessage(tr("Internal Error"));
-                        continue;
+                    case 2:
+                        ret.append(QString("VACUUM (ANALYZE) %1.%2").arg(schema, table));
+                        break;
+                    case 3:
+                        ret.append(QString("VACUUM FULL %1.%2").arg(schema, table));
+                        break;
+                    case 4:
+                        if (index)
+                            ret.append(QString("REINDEX INDEX %1.%2")
+                                       .arg(schema, toPgNames::quote(Statistics->model()->data((*it).row(), 4).toString())));
+                        else
+                            ret.append(QString("REINDEX TABLE %1.%2").arg(schema, table));
+                        break;
                 }
-
-                QString table = Statistics->model()->data((*it).row(), 3).toString();
-                QString schema = Statistics->model()->data((*it).row(), 2).toString();
-                ret.append(sql.arg(schema).arg(table));
+                // the same table once, from the rows of several of its indexes
+                ret.removeDuplicates();
             }
             else
             {
@@ -674,7 +690,7 @@ void toAnalyze::slotRefresh(void)
             {
                 sql =
                     QString(" SELECT * FROM ( %1 ) sub\n"
-                            "  WHERE schemaname = :own<char[100]>").arg(sql);
+                            "  WHERE \"Schema\" = :own<char[100]>").arg(sql);
             }
             else
                 sql += "\n   AND table_schema = :own<char[100]>";

@@ -1550,7 +1550,7 @@ void toSmokeTest::run()
 
     // Sessions on MySQL: the list from performance_schema, and the tabs of
     // a session: the one that listed them has its statement in its history
-    if (alive && m_mysql)
+    if (alive && (m_mysql || m_pg))
     {
         toToolWidget *sessions = nullptr;
         for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
@@ -1589,7 +1589,7 @@ void toSmokeTest::run()
             QString sid;
             if (list)
                 for (int r = 0; r < list->model()->rowCount(); ++r)
-                    if (list->model()->index(r, statementColumn).data().toString().startsWith("SELECT p.id \"SID\""))
+                    if (list->model()->index(r, statementColumn).data().toString().startsWith(m_pg ? "SELECT a.pid AS \"SID\"" : "SELECT p.id \"SID\""))
                     {
                         sid = list->model()->index(r, sidColumn).data().toString();
                         list->setCurrentIndex(list->model()->index(r, sidColumn));
@@ -1637,18 +1637,19 @@ void toSmokeTest::run()
                             break;
                     }
                     seen << QString("%1 %2").arg(name).arg(rows);
-                    if ((name == "Statistics" || name == "Connect Info") && rows == 0)
+                    if ((name == "Statistics" || name == "Connect Info" || (m_pg && name == "Current Statement")) && rows == 0)
                         problems << name + ": no rows";
                 }
+            // PostgreSQL keeps no statements a session ran: no History, and nothing to say about it
             step("Sessions: the list, and the tabs of a session",
-                 listed && !sid.isEmpty() && tabs && historyHasIt && (history || privileges) && problems.isEmpty(),
+                 listed && !sid.isEmpty() && tabs && historyHasIt && (history || privileges || m_pg) && problems.isEmpty(),
                  !listed ? QString("no sessions listed")
                  : sid.isEmpty() ? QString("the session that read the list is not in it")
                  : !tabs ? QString("no Current Statement tab")
-                 : !history && !privileges ? QString("neither a History tab nor one that says why it is missing")
+                 : !history && !privileges && !m_pg ? QString("neither a History tab nor one that says why it is missing")
                  : !historyHasIt ? QString("the History of session %1 lacks the statement that listed the sessions").arg(sid)
                  : !problems.isEmpty() ? problems.join("; ")
-                 : QString("session %1%2; rows: %3").arg(sid, history ? QString() : QString(", no History tab (performance_schema off or not readable)"),
+                 : QString("session %1%2; rows: %3").arg(sid, history || m_pg ? QString() : QString(", no History tab (performance_schema off or not readable)"),
                                                          seen.join(", ")));
         }
     }
@@ -1656,7 +1657,7 @@ void toSmokeTest::run()
     // Statistics Manager on MySQL: each table with its schema, which the
     // ANALYZE TABLE statements are made from (it read SHOW TABLE STATUS,
     // whose third column is the engine)
-    if (alive && m_mysql)
+    if (alive && (m_mysql || m_pg))
     {
         toToolWidget *analyze = nullptr;
         for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
@@ -1681,6 +1682,46 @@ void toSmokeTest::run()
             step("Statistics Manager: tables with their schema", listed && !found.isEmpty(),
                  !listed ? QString("no tables listed") : found.isEmpty() ? QString("columns: ") + grid.columns.join(", ")
                  : QString("%1 tables, the first %2").arg(grid.rows.size()).arg(found));
+
+            // PostgreSQL: ANALYZE of the test table, its name quoted as the
+            // server needs it, run by the tool (it ran VACUUM FULL, unquoted)
+            if (m_pg && listed && !editTable.isEmpty())
+            {
+                m_doing = "Statistics Manager: analyze a table";
+                const QString before = otherSession("select coalesce(max(analyze_count), 0) from pg_stat_all_tables where relname = '" + editTable + "'");
+                bool chosen = false, operation = false;
+                for (QComboBox *combo : analyze->findChildren<QComboBox*>())
+                    if (combo->findText("Analyze") >= 0 && combo->findText("Vacuum") >= 0)
+                    {
+                        combo->setCurrentIndex(combo->findText("Analyze"));
+                        operation = true;
+                    }
+                for (QAbstractItemView *view : analyze->findChildren<QAbstractItemView*>())
+                {
+                    QAbstractItemModel *model = view->model();
+                    if (!model || !view->selectionModel())
+                        continue;
+                    for (int r = 0; r < model->rowCount() && !chosen; ++r)
+                        for (int c = 0; c < model->columnCount(); ++c)
+                            if (model->headerData(c, Qt::Horizontal).toString() == "Table" && model->index(r, c).data().toString() == editTable)
+                            {
+                                view->selectionModel()->select(model->index(r, c), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                                chosen = true;
+                                break;
+                            }
+                }
+                if (chosen && operation)
+                    QMetaObject::invokeMethod(analyze, "slotExecute");
+                QString after = before;
+                for (int waited = 0; waited < 10000 && after == before; waited += 500)
+                {
+                    wait(500);
+                    after = otherSession("select coalesce(max(analyze_count), 0) from pg_stat_all_tables where relname = '" + editTable + "'");
+                }
+                step("Statistics Manager: Analyze runs ANALYZE on the chosen table", chosen && operation && after != before,
+                     !operation ? QString("no Analyze in the operations") : !chosen ? QString("the table %1 is not in the list").arg(editTable)
+                     : QString("analyze_count of %1: %2 before, %3 after").arg(editTable, before, after));
+            }
         }
     }
 

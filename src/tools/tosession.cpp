@@ -252,21 +252,82 @@ static toSQL SQLLockedObject(
 
 static toSQL SQLLockedObjectPg(
     "toSession:LockedObject",
-    "SELECT c.relname AS \"Name\",\n"
-    "       l.locktype,\n"
-    "       n.nspname,\n"
-    "       l.TRANSACTION,\n"
-    "       l.MODE,\n"
-    "       l.granted,\n"
-    "       l.pid\n"
-    "  FROM pg_catalog.pg_locks l,\n"
-    "       pg_class c,\n"
-    "       pg_namespace n\n"
-    " WHERE l.relation = c.OID\n"
-    "   AND c.relnamespace = n.OID\n"
-    "   AND l.pid = :f1<int>",
-    "",
-    "",
+    "SELECT l.locktype AS \"Type\",\n"
+    "       n.nspname AS \"Schema\",\n"
+    "       c.relname AS \"Object\",\n"
+    "       l.mode AS \"Mode\",\n"
+    "       CASE WHEN l.granted THEN 'GRANTED' ELSE 'WAITING' END AS \"Status\",\n"
+    "       l.virtualxid AS \"Virtual transaction\",\n"
+    "       cast(l.transactionid AS text) AS \"Transaction\",\n"
+    "       l.page AS \"Page\",\n"
+    "       l.tuple AS \"Row\"\n"
+    "  FROM pg_locks l\n"
+    "  LEFT JOIN pg_class c ON c.oid = l.relation\n"
+    "  LEFT JOIN pg_namespace n ON n.oid = c.relnamespace\n"
+    " WHERE l.pid = cast(:f1<char[101]> AS integer)\n"
+    " ORDER BY l.granted, n.nspname, c.relname",
+    "The locks a PostgreSQL session holds or waits for",
+    "1000",
+    "QPSQL");
+
+static toSQL SQLStatementPg(
+    "toSession:MySQLStatement",
+    "SELECT query FROM pg_stat_activity WHERE pid = cast(:f1<char[101]> AS integer)",
+    "The whole statement a PostgreSQL session runs, or ran last",
+    "1000",
+    "QPSQL");
+
+static toSQL SQLTransactionPg(
+    "toSession:MySQLTransaction",
+    "SELECT xact_start AS \"Started\",\n"
+    "       date_trunc('second', now() - xact_start) AS \"Open for\",\n"
+    "       cast(backend_xid AS text) AS \"Transaction ID\",\n"
+    "       cast(backend_xmin AS text) AS \"Oldest row version it may read (xmin)\",\n"
+    "       state AS \"State\",\n"
+    "       state_change AS \"In this state since\",\n"
+    "       wait_event_type AS \"Wait type\",\n"
+    "       wait_event AS \"Waiting for\"\n"
+    "  FROM pg_stat_activity\n"
+    " WHERE pid = cast(:f1<char[101]> AS integer)",
+    "The transaction of a PostgreSQL session",
+    "1000",
+    "QPSQL");
+
+// the sessions that block this one, and those it blocks
+static toSQL SQLLockWaitsPg(
+    "toSession:MySQLLockWaits",
+    "SELECT o.pid AS \"Session\",\n"
+    "       CASE WHEN o.pid = ANY (pg_blocking_pids(s.pid)) THEN 'blocks it' ELSE 'waits for it' END AS \"Relation\",\n"
+    "       o.usename AS \"User\",\n"
+    "       o.state AS \"Status\",\n"
+    "       o.wait_event_type || ': ' || o.wait_event AS \"Waiting\",\n"
+    "       date_trunc('second', now() - o.xact_start) AS \"Transaction open for\",\n"
+    "       o.query AS \"Statement\"\n"
+    "  FROM pg_stat_activity s\n"
+    "  JOIN pg_stat_activity o ON o.pid = ANY (pg_blocking_pids(s.pid)) OR s.pid = ANY (pg_blocking_pids(o.pid))\n"
+    " WHERE s.pid = cast(:f1<char[101]> AS integer)",
+    "Lock waits a PostgreSQL session is in, waiting or blocking",
+    "1000",
+    "QPSQL");
+
+static toSQL SQLConnectInfoPg(
+    "toSession:MySQLConnectInfo",
+    "SELECT v.name AS \"Name\",\n"
+    "       v.value AS \"Value\"\n"
+    "  FROM pg_stat_activity a\n"
+    "  LEFT JOIN pg_stat_ssl l ON l.pid = a.pid\n"
+    " CROSS JOIN LATERAL (VALUES ('User', cast(a.usename AS text)),\n"
+    "                            ('Database', cast(a.datname AS text)),\n"
+    "                            ('Program', a.application_name),\n"
+    "                            ('Client address', host(a.client_addr)),\n"
+    "                            ('Client host name', a.client_hostname),\n"
+    "                            ('Client port', cast(a.client_port AS text)),\n"
+    "                            ('Connected at', cast(a.backend_start AS text)),\n"
+    "                            ('Process type', a.backend_type),\n"
+    "                            ('SSL', CASE WHEN l.ssl THEN l.version || ' ' || l.cipher ELSE 'no' END)) v (name, value)\n"
+    " WHERE a.pid = cast(:f1<char[101]> AS integer)",
+    "Where a PostgreSQL session comes from",
+    "1000",
     "QPSQL");
 
 static toSQL SQLOpenCursors(
@@ -450,23 +511,20 @@ static toSQL SQLSessions7(
 // to members of pg_read_all_stats and to superusers only
 static toSQL SQLSessionsPg(
     "toSession:ListSession",
-    "SELECT a.pid AS \"Backend ID\",\n"
+    "SELECT a.pid AS \"SID\",\n"
     "       a.usename AS \"User\",\n"
     "       a.datname AS \"Database\",\n"
     "       a.application_name AS \"Program\",\n"
     "       a.client_addr AS \"From\",\n"
-    "       a.client_port AS \"Port\",\n"
-    "       a.backend_start AS \"Started\",\n"
-    "       a.state AS \"State\",\n"
+    "       a.backend_type AS \"Type\",\n"
+    "       a.state AS \"Status\",\n"
     "       a.wait_event_type || ': ' || a.wait_event AS \"Waiting\",\n"
     "       a.xact_start AS \"Transaction Start\",\n"
     "       a.query_start AS \"Statement Start\",\n"
-    "       a.query AS \"Current Query\",\n"
-    "       a.pid AS \" current\",\n"
-    "       NULL AS \" previous\"\n"
+    "       left(regexp_replace(a.query, '\\s+', ' ', 'g'), 200) AS \"Statement\"\n"
     "  FROM pg_stat_activity a\n"
-    " WHERE a.backend_type = 'client backend'\n"
-    " ORDER BY a.pid",
+    " WHERE 1 = 1\n"
+    "%1 ORDER BY a.pid",
     "",
     "1000",
     "QPSQL");
@@ -714,6 +772,20 @@ toSession::toSession(QWidget *main, toConnection &connection)
     Transaction = nullptr;
     CurrentStatement = nullptr;
     const bool mysql = connection.providerIs("QMYSQL");
+    const bool pg = connection.providerIs("QPSQL");
+    if (pg)
+    {
+        // PostgreSQL: by state and kind; the schema list means nothing here
+        toolbar->addSeparator();
+        PgSelect = new QComboBox(toolbar);
+        PgSelect->addItem(tr("Only active sessions"));
+        PgSelect->addItem(tr("All client sessions"));
+        PgSelect->addItem(tr("Also the server's own processes"));
+        PgSelect->addItem(tr("Sessions of this database"));
+        PgSelect->setToolTip(tr("Sessions to show"));
+        toolbar->addWidget(PgSelect);
+        connect(PgSelect, &QComboBox::activated, this, &toSession::slotRefresh);
+    }
     if (connection.providerIs("Oracle") || mysql)
     {
         toolbar->addSeparator();
@@ -730,16 +802,16 @@ toSession::toSession(QWidget *main, toConnection &connection)
 
         connect(Select, &QComboBox::activated, this, &toSession::slotRefresh);
     }
-    if (mysql)
+    if (mysql || pg)
     {
         enableTimedAct  = NULL;
         disableTimedAct = NULL;
 
         toolbar->addSeparator();
         killQueryAct = toolbar->addAction(toIcons::icon("stop"), tr("Stop the statement of the selected sessions"));
-        connect(killQueryAct, &QAction::triggered, this, [this]{ killMySql(false); });
+        connect(killQueryAct, &QAction::triggered, this, [this]{ killSessions(false); });
         disconnectAct = toolbar->addAction(toIcons::icon("kill"), tr("Disconnect the selected sessions"));
-        connect(disconnectAct, &QAction::triggered, this, [this]{ killMySql(true); });
+        connect(disconnectAct, &QAction::triggered, this, [this]{ killSessions(true); });
         toolbar->addSeparator();
     }
     else if (connection.providerIs("Oracle"))
@@ -819,7 +891,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
 
     ResultTab = new QTabWidget(splitter);
 
-    if (!mysql)
+    if (!mysql && !pg)
     {
         CurrentStatement = new toSGAStatement(ResultTab);
         ResultTab->addTab(CurrentStatement, tr("Current Statement"));
@@ -963,6 +1035,68 @@ toSession::toSession(QWidget *main, toConnection &connection)
             ResultTab->addTab(note, tr("Privileges"));
         }
     }
+    else if (pg)
+    {
+        LongOps           = NULL;
+        StatisticSplitter = NULL;
+        SessionStatistics = NULL;
+#ifdef TORA_EXPERIMENTAL
+        WaitBar           = NULL;
+        IOBar             = NULL;
+#endif
+        Waits             = NULL;
+        ConnectInfo       = NULL;
+        PendingLocks      = NULL;
+        AccessedObjects   = NULL;
+        PreviousStatement = NULL;
+        OpenSplitter      = NULL;
+        OpenCursors       = NULL;
+        OpenStatement     = NULL;
+
+        // Other users' statements, states and waits are shown to superusers
+        // and members of pg_read_all_stats only; the rest see NULL there
+        try
+        {
+            toConnectionSubLoan conn(connection);
+            toQuery all(conn, QString::fromLatin1("SELECT CASE WHEN r.rolsuper OR pg_has_role('pg_read_all_stats', 'MEMBER') "
+                                                  "THEN 1 ELSE 0 END FROM pg_roles r WHERE r.rolname = current_user"),
+                        toQueryParams());
+            HiddenStatements = all.eof() || all.readValue().toInt() == 0;
+        }
+        catch (...)
+        {
+            HiddenStatements = true;
+        }
+
+        MySqlStatement = new toResultSql(ResultTab);
+        MySqlStatement->setSQL(SQLStatementPg);
+        ResultTab->addTab(MySqlStatement->view(), tr("Current Statement"));
+
+        Transaction = new toResultItem(2, true, ResultTab, "SessionTXN");
+        Transaction->setSQL(SQLTransactionPg);
+        ResultTab->addTab(Transaction, tr("Transaction"));
+
+        const auto table = [this](const toSQL &sql, const QString &title)
+        {
+            toResultTableView *view = new toResultTableView(false, false, ResultTab);
+            view->setSQL(sql);
+            ResultTab->addTab(view, title);
+            return view;
+        };
+        LockedObjects = table(SQLLockedObjectPg, tr("Locks"));
+        LockWaits = table(SQLLockWaitsPg, tr("Lock Waits"));
+        ConnectAttributes = table(SQLConnectInfoPg, tr("Connect Info"));
+        if (HiddenStatements)
+        {
+            QLabel *note = new QLabel(tr("Your login may not read all of this: other users' statements, states, waits and "
+                                         "transactions are shown to superusers and to members of the role pg_read_all_stats "
+                                         "only (GRANT pg_read_all_stats TO ...)."), ResultTab);
+            note->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+            note->setWordWrap(true);
+            note->setMargin(8);
+            ResultTab->addTab(note, tr("Privileges"));
+        }
+    }
     else if (connection.providerIs("Oracle"))
     {
         PreviousStatement = new toSGAStatement(ResultTab);
@@ -1049,7 +1183,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
     connect(Sessions->view()->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex &cur, const QModelIndex &old) { slotChangeItem(cur, old); });
     connect(ResultTab, &QTabWidget::currentChanged, this, &toSession::slotChangeTab);
 
-    CurrentTab = mysql ? MySqlStatement->view() : static_cast<QWidget*>(CurrentStatement);
+    CurrentTab = mysql || pg ? MySqlStatement->view() : static_cast<QWidget*>(CurrentStatement);
 
     ToolMenu = NULL;
     slotRefresh();
@@ -1264,6 +1398,26 @@ void toSession::slotRefresh(void)
             sql = sql.arg(extra);
         }
 
+        else if (connection().providerIs("QPSQL"))
+        {
+            QString extra;
+            switch (PgSelect ? PgSelect->currentIndex() : 0)
+            {
+                case 0: // what runs a statement now, or waits in a transaction
+                    extra = "   AND a.backend_type = 'client backend' AND a.state IS DISTINCT FROM 'idle'\n";
+                    break;
+                case 1:
+                    extra = "   AND a.backend_type = 'client backend'\n";
+                    break;
+                case 2:
+                    break;
+                case 3:
+                    extra = "   AND a.backend_type = 'client backend' AND a.datname = current_database()\n";
+                    break;
+            }
+            sql = sql.arg(extra);
+        }
+
         Sessions->setSQL(sql);
         Sessions->refreshWithParams(toQueryParams());
     }
@@ -1307,7 +1461,15 @@ void toSession::slotDone(void)
         }
 
         total++;
-        if (idxCommand >= 0)
+        if (connection().providerIs("QPSQL"))
+        {
+            // the server's own processes, and sessions that run something
+            if (user != "client backend")
+                system++;
+            else if (act == "active")
+                active++;
+        }
+        else if (idxCommand >= 0)
         {
             // MySQL: the server's own threads, and sessions that run something
             const QString command = Sessions->data(index.siblingAtColumn(idxCommand)).toString();
@@ -1326,6 +1488,8 @@ void toSession::slotDone(void)
     QString text = QString("Total <B>%1</B> (Active <B>%3</B>, System <B>%2</B>)").arg(total).arg(system).arg(active);
     if (OwnSessionsOnly)
         text = tr("Only your own sessions: other users' need the PROCESS privilege.") + "  " + text;
+    if (HiddenStatements)
+        text = tr("Other users' statements are hidden: they need pg_read_all_stats.") + "  " + text;
     Total->setText(text);
     Total->setToolTip(OwnSessionsOnly ? tr("MySQL shows a login without the PROCESS privilege its own sessions alone.") : QString());
 }
@@ -1469,7 +1633,7 @@ void toSession::slotChangeTab(int index)
         }
         else if (CurrentTab && CurrentTab == Transaction)
         {
-            if (connection().providerIs("QMYSQL"))
+            if (connection().providerIs("QMYSQL") || connection().providerIs("QPSQL"))
                 Transaction->refreshWithParams(toQueryParams() << connectionId);
             else
                 Transaction->refreshWithParams(toQueryParams() << connectionId << serial);
@@ -1485,8 +1649,9 @@ void toSession::slotChangeCursor()
         OpenStatement->changeAddress(toQueryParams() << sql_id_item.data().toString() << cursor_item.data().toString());
 }
 
-// MySQL: KILL QUERY stops what a session runs, KILL ends the session
-void toSession::killMySql(bool wholeSession)
+// MySQL: KILL QUERY stops what a session runs, KILL ends the session.
+// PostgreSQL: pg_cancel_backend and pg_terminate_backend.
+void toSession::killSessions(bool wholeSession)
 {
     const int column = Sessions->headers().indexOf("SID");
     if (column < 0)
@@ -1512,7 +1677,18 @@ void toSession::killMySql(bool wholeSession)
         try
         {
             toConnectionSubLoan conn(connection());
-            conn.execute(QString::fromLatin1(wholeSession ? "KILL CONNECTION %1" : "KILL QUERY %1").arg(id));
+            if (connection().providerIs("QPSQL"))
+            {
+                // false: the session was gone, or the login may not signal it
+                toQuery signal(conn, QString::fromLatin1(wholeSession ? "SELECT pg_terminate_backend(%1)" : "SELECT pg_cancel_backend(%1)").arg(id),
+                               toQueryParams());
+                const QString signaled = signal.eof() ? QString() : (QString)signal.readValue();
+                if (signaled == "false" || signaled == "f" || signaled == "0")
+                    Utils::toStatusMessage(tr("Session %1 was not signaled: it ended already, or your login may not signal it "
+                                              "(it needs to be the same user, a superuser or a member of pg_signal_backend).").arg(id));
+            }
+            else
+                conn.execute(QString::fromLatin1(wholeSession ? "KILL CONNECTION %1" : "KILL QUERY %1").arg(id));
         }
         TOCATCH;
     }
