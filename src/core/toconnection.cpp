@@ -39,6 +39,7 @@
 #include "core/tocache.h"
 #include "core/toqvalue.h"
 #include "core/toquery.h"
+#include "core/toconnectionsubloan.h"
 #include "widgets/totoolwidget.h"
 #include "core/toconfiguration.h"
 #include "core/toconnectionprovider.h"
@@ -383,6 +384,35 @@ QString toConnection::description(bool version) const
         }
     }
     return ret;
+}
+
+QString toConnection::ownSchema()
+{
+    if (!OwnSchema.isEmpty())
+        return OwnSchema;
+    if (providerIs("QMYSQL"))
+        OwnSchema = database();
+    else if (providerIs("Oracle") || providerIs("SapDB"))
+        OwnSchema = user().toUpper();
+    else if (providerIs("QPSQL"))
+    {
+        try
+        {
+            toConnectionSubLoan c(*this);
+            toQuery query(c, QString::fromLatin1("SELECT current_schema()"), toQueryParams());
+            if (!query.eof())
+                OwnSchema = (QString) query.readValue();
+        }
+        catch (...)
+        {
+            TLOG(1, toDecorator, __HERE__) << "	current_schema() not read" << std::endl;
+        }
+        if (OwnSchema.isEmpty())
+            return QString::fromLatin1("public");
+    }
+    else
+        OwnSchema = user();
+    return OwnSchema;
 }
 
 /** Set connection's current schema. */

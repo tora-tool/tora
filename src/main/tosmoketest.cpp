@@ -236,7 +236,10 @@ void toSmokeTest::run()
 {
     // "tora --smoke-test mysql" tests against MySQL, with TORA_TEST_MYSQL_*
     m_mysql = QCoreApplication::arguments().contains("mysql");
-    const QString prefix = m_mysql ? "TORA_TEST_MYSQL_" : "TORA_TEST_";
+    // "tora --smoke-test postgres": PostgreSQL, with TORA_TEST_PG_*
+    m_pg = QCoreApplication::arguments().contains("postgres");
+    m_oracle = !m_mysql && !m_pg;
+    const QString prefix = m_mysql ? "TORA_TEST_MYSQL_" : m_pg ? "TORA_TEST_PG_" : "TORA_TEST_";
     const QString user = fromEnvironment(qPrintable(prefix + "USER"));
     const QString password = fromEnvironment(qPrintable(prefix + "PASS"));
     QString dsn = fromEnvironment(qPrintable(prefix + "DSN"));
@@ -244,10 +247,10 @@ void toSmokeTest::run()
     {
         // no database to test against: skipped, not failed
         printf("SKIP  no login: set %sUSER, %sPASS and %sDSN (host:port/%s)\n", qPrintable(prefix), qPrintable(prefix),
-               qPrintable(prefix), m_mysql ? "database" : "service");
+               qPrintable(prefix), m_oracle ? "service" : "database");
         leave(77);
     }
-    if (!m_mysql && !dsn.startsWith("//"))
+    if (m_oracle && !dsn.startsWith("//"))
         dsn.prepend("//");
     printf("smoke test as %s on %s\n", qPrintable(user), qPrintable(dsn));
     fflush(stdout);
@@ -284,6 +287,8 @@ void toSmokeTest::run()
         const int port = dsn.section('/', 0, 0).section(':', 1).toInt();
         const toConnectionOptions options = m_mysql
             ? toConnectionOptions(QString::fromLatin1(QT_MYSQL_DRIVER), host, database, user, password, QString(), QString(), port ? port : 3306, QSet<QString>())
+            : m_pg
+            ? toConnectionOptions(QString::fromLatin1("QPSQL"), host, database, user, password, QString(), QString(), port ? port : 5432, QSet<QString>())
             : toConnectionOptions(QString::fromLatin1(ORACLE_PROVIDER), QString(), dsn, user, password, QString(), QString(), 0, QSet<QString>());
         m_connection = new toConnection(options);
         toConnectionRegistrySing::Instance().addConnection(m_connection);
@@ -366,7 +371,7 @@ void toSmokeTest::run()
         m_doing = "SQL Editor";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
         wait(500);
-        sheet->editor()->setText(m_mysql ? "select now(), current_user()" : "select sysdate, user from dual");
+        sheet->editor()->setText(m_mysql ? "select now(), current_user()" : m_pg ? "select now(), current_user" : "select sysdate, user from dual");
         sheet->editor()->setCursorPosition(0, 5);
         sheet->editor()->setFocus();
         wait(1000);
@@ -414,7 +419,7 @@ void toSmokeTest::run()
             step("SQL Editor: explain plan", ok, explained.isEmpty() ? QString("the action was not found or is disabled") : explained.join(" || ").left(300));
             sheet->editor()->setModified(false);
         }
-        if (alive && !m_mysql)
+        if (alive && m_oracle)
         {
             const bool explained = trigger(sheet, "Explain plan of current statement") || trigger(sheet, "Explain plan");
             wait(3000);
@@ -581,7 +586,7 @@ void toSmokeTest::run()
 
     // ---- the Code tab: a package's spec read after its body. The two tabs
     // once went by one name, and the spec stayed empty. MySQL has no packages.
-    if (alive && browser && !m_mysql)
+    if (alive && browser && m_oracle)
     {
         m_doing = "Schema Browser, Code";
         const QString package = otherSession("select min(object_name) from user_objects where object_type = 'PACKAGE BODY'");
@@ -612,7 +617,7 @@ void toSmokeTest::run()
     }
 
     // ---- the Code tab's toolbar: a package chosen in the list, loaded into the PL/SQL Editor
-    if (alive && browser && !m_mysql)
+    if (alive && browser && m_oracle)
     {
         m_doing = "Schema Browser, Load in PL/SQL Editor";
         const QString package = otherSession("select min(object_name) from user_objects where object_type = 'PACKAGE BODY'");
@@ -905,7 +910,7 @@ void toSmokeTest::run()
     // which no check of its text sees: the result says so. On the scratch
     // table: a lock opens the transaction, changing nothing; it is rolled back.
     // Oracle: the dynamic SQL is a PL/SQL block.
-    if (alive && sheet && !editTable.isEmpty() && !m_mysql)
+    if (alive && sheet && !editTable.isEmpty() && m_oracle)
     {
         m_doing = "assistant: a transaction ended by dynamic SQL";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
@@ -1011,7 +1016,7 @@ void toSmokeTest::run()
 
     // A LONG longer than one piece of the fetch (8 KB): the text of a view.
     // Rows with one were lost without an error when they came first. Oracle's.
-    if (alive && m_connection && !m_mysql)
+    if (alive && m_connection && m_oracle)
     {
         const auto rows = [&](const QString &sql, QStringList &names, QList<int> &lengths)
         {
@@ -1129,7 +1134,7 @@ void toSmokeTest::run()
     {
         m_doing = "SQL Editor: Read All";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        sheet->editor()->setText(m_mysql ? "select * from information_schema.columns" : "select object_name from all_objects");
+        sheet->editor()->setText(m_oracle ? "select object_name from all_objects" : "select * from information_schema.columns");
         sheet->editor()->setCursorPosition(0, 5);
         sheet->editor()->setFocus();
         wait(300);
@@ -1272,7 +1277,7 @@ void toSmokeTest::run()
 
     // The Storage Manager lists the tablespaces (Oracle; it was empty: their query's
     // rows were connected from the other query, null at the time)
-    if (alive && !m_mysql)
+    if (alive && m_oracle)
     {
         toToolWidget *storage = nullptr;
         for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
@@ -1541,8 +1546,9 @@ void toSmokeTest::run()
         toWorkSpaceSingle::Instance().setCurrentTool(browser);
         // Oracle: the user's own schema, and SYSTEM; MySQL: the database
         // connected to, and information_schema
-        const QString ownSchema = m_mysql ? m_connection->database() : m_connection->user().toUpper();
-        const QString otherSchema = m_mysql ? QString("information_schema") : QString("SYSTEM");
+        // PostgreSQL: public, and information_schema
+        const QString ownSchema = m_mysql ? m_connection->database() : m_pg ? QString("public") : m_connection->user().toUpper();
+        const QString otherSchema = m_oracle ? QString("SYSTEM") : QString("information_schema");
         QString other;
         QStringList seenLists;  // for the report, if the schema is not found
         for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 1))
@@ -1656,7 +1662,7 @@ void toSmokeTest::run()
         }
 
         // MySQL has no packages
-        if (!m_mysql)
+        if (m_oracle)
         {
             // As the testing assistant went when TOra fell over: Packages, a
             // package, its Declaration, then another package. The list gives the
@@ -1704,7 +1710,7 @@ void toSmokeTest::run()
         bool answered = false, told = false;
         QString said;
         const toAssistantStatement *any = toAssistantTools::statement("ddl_no_schema");
-        session->run(*any, m_mysql ? "select current_user()" : "select user from dual", {}, 1, [&](const toAssistantContext::Rows &rows)
+        session->run(*any, m_mysql ? "select current_user()" : m_pg ? "select current_user" : "select user from dual", {}, 1, [&](const toAssistantContext::Rows &rows)
         {
             answered = true;
             said = rows.ok ? rows.rows.value(0).value(0) : rows.error;
@@ -1712,8 +1718,8 @@ void toSmokeTest::run()
         for (int waited = 0; !answered && waited < 15000; waited += 100)
             wait(100);
         // and one that waits when the connection goes: it is told so
-        session->run(*any, m_mysql ? "select current_user()" : "select user from dual", {}, 1, [&](const toAssistantContext::Rows &) { told = true; });
-        session->run(*any, m_mysql ? "select current_user()" : "select user from dual", {}, 1, [&](const toAssistantContext::Rows &) { told = true; });
+        session->run(*any, m_mysql ? "select current_user()" : m_pg ? "select current_user" : "select user from dual", {}, 1, [&](const toAssistantContext::Rows &) { told = true; });
+        session->run(*any, m_mysql ? "select current_user()" : m_pg ? "select current_user" : "select user from dual", {}, 1, [&](const toAssistantContext::Rows &) { told = true; });
         // what the test typed into its editors is not to be kept
         for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
             for (QsciScintilla *editor : tool->findChildren<QsciScintilla*>())

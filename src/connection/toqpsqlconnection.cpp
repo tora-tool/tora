@@ -61,8 +61,10 @@ static toSQL SQLConnectioId("toQSqlConnection:ConnectionID",
                             "QPSQL");
 
 
+// a number: 180007 for 18.7, 90624 for 9.6.24 (server_version is text
+// such as "18.7 (Debian 18.7-1.pgdg13+5)")
 static toSQL SQLVersionPgSQL("toQSqlConnection:Version",
-                             "SHOW SERVER_VERSION",
+                             "SHOW server_version_num",
                              "", // "Show version of the database"
                              "",
                              "QPSQL");
@@ -171,20 +173,16 @@ void toQPSqlConnectionImpl::closeConnection(toConnectionSub *)
 
 QString toQPSqlConnectionSub::version()
 {
-    int ver = nativeVersion();
-    QString retval;
-    if (ver)
-        retval = QString::number(ver);
-    else
-        retval = super::version();
-    QStringList v = retval.split(".");
-    if (v.size() >= 2)
-    	retval = QString("%1%2").arg(v[0], 2, '0').arg(v[1], 2, '0');
-    else
-    	retval = QString("0000"); // PostgreSQL version up to 7.4
+    // MMmm, the form toSQL compares: 1807 for 18.7, 0906 for 9.6.24
+    int number = nativeVersion();
+    if (!number)
+        number = super::version().trimmed().toInt();
+    const int major = number / 10000;
+    const int minor = major >= 10 ? number % 100 : (number / 100) % 100;
+    const QString retval = number ? QString("%1%2").arg(major, 2, 10, QChar('0')).arg(minor, 2, 10, QChar('0'))
+                                  : QString("0000");
     TLOG(5, toDecorator, __HERE__) << "QPSQL Connection version: " << retval << std::endl;
     return retval;
-
 }
 
 toQueryParams toQPSqlConnectionSub::sessionId()

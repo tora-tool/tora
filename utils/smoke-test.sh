@@ -11,17 +11,19 @@
 # user's settings are not touched: it connects, opens every tool, runs and
 # explains a query, opens a table's data, and prints a line for each step.
 #
-#   utils/smoke-test.sh [mysql] [path to tora]
+#   utils/smoke-test.sh [mysql|postgres] [path to tora]
 #
 # The login is taken from the environment and never printed:
 # TORA_TEST_USER, TORA_TEST_PASS, TORA_TEST_DSN (host:port/service); with
 # "mysql", a MySQL server: TORA_TEST_MYSQL_USER, TORA_TEST_MYSQL_PASS,
-# TORA_TEST_MYSQL_DSN (host:port/database). Without them the test is
+# TORA_TEST_MYSQL_DSN (host:port/database); with "postgres", a PostgreSQL
+# server: TORA_TEST_PG_USER, TORA_TEST_PG_PASS, TORA_TEST_PG_DSN
+# (host:port/database). Without them the test is
 # skipped: it says so and exits with 77, the code for a skipped test.
 set -eu
 mode=
-if [ "${1:-}" = mysql ]; then
-    mode=mysql
+if [ "${1:-}" = mysql ] || [ "${1:-}" = postgres ]; then
+    mode=$1
     shift
 fi
 tora=${1:-build/bin/tora}

@@ -177,6 +177,13 @@ class toConnection : public QObject
             return Schema;
         }
 
+        /** The schema a session works in when none was chosen: the user on
+         *  Oracle, the database connected to on MySQL, current_schema() on
+         *  PostgreSQL (the first schema of the search path that exists,
+         *  public as a rule: no schema there need bear the user's name).
+         *  Asked of the database once, then kept. */
+        QString ownSchema();
+
         /** Get color name for connection. */
         inline QString const& color() const
         {
@@ -384,6 +391,7 @@ class toConnection : public QObject
         QString Host;
         QString Database;
         QString Schema;
+        QString OwnSchema;   // ownSchema(), once known
         QString Version;
         QString Color;
         QSet<QWidget*> Widgets;

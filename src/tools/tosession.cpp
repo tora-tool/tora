@@ -446,25 +446,29 @@ static toSQL SQLSessions7(
     "",
     "0703");
 
+// pg_stat_activity, the client sessions: another user's statement is shown
+// to members of pg_read_all_stats and to superusers only
 static toSQL SQLSessionsPg(
     "toSession:ListSession",
-    "SELECT pg_stat_get_backend_pid ( s.backendid ) AS \"Backend ID\",\n"
-    "       ( SELECT u.usename\n"
-    "           FROM pg_user u\n"
-    "          WHERE u.usesysid = pg_stat_get_backend_userid ( s.backendid ) ) AS \"User\",\n"
-    "       ( SELECT datname\n"
-    "           FROM pg_database db\n"
-    "          WHERE db.OID = pg_stat_get_backend_dbid ( s.backendid ) ) AS \"Database\",\n"
-    "       pg_stat_get_backend_client_addr ( s.backendid ) AS \"From\",\n"
-    "       pg_stat_get_backend_client_port ( s.backendid ) AS \"Port\",\n"
-    "       pg_stat_get_backend_activity_start ( s.backendid ) AS \"Started\",\n"
-    "       pg_stat_get_backend_waiting ( s.backendid ) AS \"Waiting\",\n"
-    "       pg_stat_get_backend_activity ( s.backendid ) AS \"Current Query\",\n"
-    "       s.backendid AS \" current\",\n"
+    "SELECT a.pid AS \"Backend ID\",\n"
+    "       a.usename AS \"User\",\n"
+    "       a.datname AS \"Database\",\n"
+    "       a.application_name AS \"Program\",\n"
+    "       a.client_addr AS \"From\",\n"
+    "       a.client_port AS \"Port\",\n"
+    "       a.backend_start AS \"Started\",\n"
+    "       a.state AS \"State\",\n"
+    "       a.wait_event_type || ': ' || a.wait_event AS \"Waiting\",\n"
+    "       a.xact_start AS \"Transaction Start\",\n"
+    "       a.query_start AS \"Statement Start\",\n"
+    "       a.query AS \"Current Query\",\n"
+    "       a.pid AS \" current\",\n"
     "       NULL AS \" previous\"\n"
-    "  FROM ( SELECT pg_stat_get_backend_idset ( ) AS backendid ) AS s",
+    "  FROM pg_stat_activity a\n"
+    " WHERE a.backend_type = 'client backend'\n"
+    " ORDER BY a.pid",
     "",
-    "",
+    "1000",
     "QPSQL");
 
 // MySQL 8.0.22 or later: performance_schema.processlist. A session sees

@@ -26,6 +26,8 @@ class toToolWidget;
  * "tora --smoke-test mysql" tests a MySQL server instead, with
  * TORA_TEST_MYSQL_USER, TORA_TEST_MYSQL_PASS, TORA_TEST_MYSQL_DSN
  * (host:port/database); the Oracle-only steps are left out.
+ * "tora --smoke-test postgres" tests PostgreSQL in the same way, with
+ * TORA_TEST_PG_USER, TORA_TEST_PG_PASS, TORA_TEST_PG_DSN.
  * Without them nothing is tested and the program ends with 77 (skipped).
  * One line is printed for each step; the program ends with 1 if one failed.
  */
@@ -77,4 +79,6 @@ class toSmokeTest : public QObject
         QString m_seen;  // what a window said, for a step's detail
         int m_failed = 0, m_steps = 0;
         bool m_mysql = false;  // testing against MySQL, not Oracle
+        bool m_pg = false;     // testing against PostgreSQL
+        bool m_oracle = true;  // neither
 };

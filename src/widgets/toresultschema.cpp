@@ -58,16 +58,10 @@ toResultSchema::toResultSchema(QWidget *parent, const char *name)
 
     if (sel.isEmpty())
     {
-        if (conn.providerIs("QMYSQL"))
-        {
-            sel = conn.database();
-        }
-        else if (conn.providerIs("QODBC"))
-        {
+        if (conn.providerIs("QODBC"))
             sel = "unsupported";
-        } else {
-            sel = conn.user();
-        }
+        else
+            sel = conn.ownSchema();
     }
 
     // Oracle usernames are always in upper case
@@ -161,7 +155,7 @@ void toResultSchema::fallBackToOwn()
 {
     if (Selected.isEmpty() || findText(Selected) >= 0)
         return;
-    const QString own = connection().providerIs("Oracle") || connection().providerIs("SapDB") ? connection().user().toUpper() : connection().user();
+    const QString own = connection().ownSchema();
     const int at = findText(own);
     if (at < 0)
         return;
@@ -215,12 +209,8 @@ void toResultSchema::connectionChanged(void)
         // mysql nad pgsql require it as lowercase.
         setSelected(connection().defaultSchema());//.toUpper());
     }
-    else if (connection().providerIs("QMYSQL"))
-        setSelected(connection().database());
-    else if (connection().providerIs("Oracle") || connection().providerIs("SapDB"))
-        setSelected(connection().user().toUpper());
     else
-        setSelected(connection().user());
+        setSelected(connection().ownSchema());
 
     toResultCombo::connectionChanged();
 }
