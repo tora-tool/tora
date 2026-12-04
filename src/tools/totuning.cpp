@@ -34,6 +34,7 @@
 
 #include "tools/totuning.h"
 #include "tools/tomysqlserver.h"
+#include "tools/topgserver.h"
 #include "core/toicons.h"
 #include "tools/totuningcharts.h"
 #include "tools/totuningoverview.h"
@@ -181,6 +182,9 @@ public:
         // InnoDB and the sys schema's reports
         if (connection.providerIs("QMYSQL"))
             return new toMySqlServer(*this, parent, connection);
+        // PostgreSQL too: its statistics views, settings and reports
+        if (connection.providerIs("QPSQL"))
+            return new toPgServer(*this, parent, connection);
         return new toTuning(parent, connection);
     }
     QWidget *configurationTab(QWidget *parent) override
@@ -188,10 +192,10 @@ public:
         return new toTuningSetup(this, parent);
     }
     void closeWindow(toConnection &connection) override {};
-    // Oracle's V$ views, or MySQL's own screen
+    // Oracle's V$ views, or the screens of MySQL and PostgreSQL
     bool canHandle(const toConnection &conn) override
     {
-        return conn.providerIs("Oracle") || conn.providerIs("QMYSQL");
+        return conn.providerIs("Oracle") || conn.providerIs("QMYSQL") || conn.providerIs("QPSQL");
     }
 private:
     static ToConfiguration::Tuning s_tuningConf;

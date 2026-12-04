@@ -1754,15 +1754,18 @@ void toSmokeTest::run()
     }
 
     // Server Tuning on MySQL: the overview, every status counter, the
-    // variables, InnoDB's report (or why there is none) and the reports
-    if (alive && m_mysql)
+    // variables, InnoDB's report (or why there is none) and the reports;
+    // on PostgreSQL: overview, statistics, settings and reports
+    if (alive && (m_mysql || m_pg))
     {
         toToolWidget *server = nullptr;
         for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
-            if (QString(w->metaObject()->className()) == "toMySqlServer")
+            if (QString(w->metaObject()->className()) == (m_pg ? "toPgServer" : "toMySqlServer"))
                 server = w;
+        const QString tuningStep = m_pg ? QString("Server Tuning: overview, statistics, settings and reports")
+                                        : QString("Server Tuning: overview, status, variables, InnoDB and reports");
         if (!server)
-            step("Server Tuning: overview, status, variables, InnoDB and reports", false, "the tool did not open");
+            step(tuningStep, false, "the tool did not open");
         else
         {
             toWorkSpaceSingle::Instance().setCurrentTool(server);
@@ -1808,7 +1811,7 @@ void toSmokeTest::run()
                 if (count == 0)
                     problems << name + ": empty";
             }
-            step("Server Tuning: overview, status, variables, InnoDB and reports", tabs && problems.isEmpty(),
+            step(tuningStep, tabs && problems.isEmpty(),
                  !tabs ? QString("no tabs") : !problems.isEmpty() ? problems.join("; ")
                  : QString("%1; %2").arg(version, seen.join(", ")));
         }

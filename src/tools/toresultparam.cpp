@@ -70,6 +70,35 @@ static toSQL SQLParamsGlobal("toResultParam:ListGlobal",
                              "0400",
                              "QMYSQL");
 
+// PostgreSQL: the settings as this session has them, the value as SHOW
+// gives it (with its unit), and when a change takes effect. Columns 2 and 6
+// are where the widget marks a change, as on Oracle; the hidden ones come
+// last (toResultView hides only trailing columns).
+static toSQL SQLParamsPg("toResultParam:ListParam",
+                         "SELECT s.name AS \"Parameter\",\n"
+                         "       current_setting(s.name) AS \"Value\",\n"
+                         "       ' ' AS \"Changed\",\n"
+                         "       s.short_desc AS \"Description\",\n"
+                         "       CASE s.context\n"
+                         "            WHEN 'user' THEN 'session'\n"
+                         "            WHEN 'superuser' THEN 'session (superuser)'\n"
+                         "            WHEN 'sighup' THEN 'server reload'\n"
+                         "            WHEN 'postmaster' THEN 'server restart'\n"
+                         "            WHEN 'backend' THEN 'new sessions'\n"
+                         "            WHEN 'superuser-backend' THEN 'new sessions (superuser)'\n"
+                         "            WHEN 'internal' THEN 'cannot be changed'\n"
+                         "            ELSE s.context END AS \"Takes effect\",\n"
+                         "       s.source AS \"Source\",\n"
+                         "       CASE WHEN s.pending_restart THEN 'yes' ELSE '' END AS \"Restart pending\",\n"
+                         "       s.category AS \"Category\",\n"
+                         "       CASE WHEN s.source = 'default' THEN 'TRUE' ELSE 'FALSE' END AS \" Default\",\n"
+                         "       s.context AS \" Context\"\n"
+                         "  FROM pg_settings s\n"
+                         " ORDER BY s.name",
+                         "List parameters available in the session",
+                         "1000",
+                         "QPSQL");
+
 static toSQL SQLParams("toResultParam:ListParam",
                        "select name \"Parameter\",value \"Value\",' ' \"Changed\",\n"
                        "       description \"Description\", num \" Number\",\n"
@@ -93,9 +122,14 @@ static toSQL SQLHiddenParams("toResultParam:ListHidden",
                              " WHERE x.INDX+1=y.KSPFTCTXPN ORDER BY KSPPINM",
                              "List parameters available in the database including hidden parameters");
 
+int toResultParam::defaultColumn()
+{
+    return connection().providerIs("QPSQL") ? PgDefault : 6;
+}
+
 bool toResultParam::canHandle(const toConnection &conn)
 {
-    return conn.providerIs("Oracle") || conn.providerIs("QMYSQL");
+    return conn.providerIs("Oracle") || conn.providerIs("QMYSQL") || conn.providerIs("QPSQL");
 }
 
 toResultParam::toResultParam(QWidget *parent, const char *name)
@@ -116,6 +150,7 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
     Toggle = new QToolButton(toolbar);
     Toggle->setCheckable(true);
 
+    const bool pg = connection().providerIs("QPSQL");
     if (connection().providerIs("Oracle"))
     {
         Toggle->setIcon(toIcons::icon("scansource"));
@@ -135,7 +170,9 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
         Toggle->setToolTip(
             tr("Switch between global and session variables to show."));
     }
-    toolbar->addWidget(Toggle);
+    // PostgreSQL has one list: the session's values, and when a change takes effect
+    if (!pg)
+        toolbar->addWidget(Toggle);
 
     toolbar->addSeparator();
 
@@ -148,10 +185,10 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
 
     toolbar->addSeparator();
 
-    if (connection().providerIs("Oracle"))
+    if (connection().providerIs("Oracle") || pg)
     {
         toolbar->addAction(toIcons::icon("database"),
-                           tr("Apply changes to system"),
+                           pg ? tr("Apply changes to the server (ALTER SYSTEM, then a reload)") : tr("Apply changes to system"),
                            this,
                            &toResultParam::applySystem)->setIconText(tr("Apply to system"));
 
@@ -168,7 +205,7 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
                            &toResultParam::applyChanges)->setIconText(tr("Apply"));
     }
 
-    if (connection().providerIs("Oracle"))
+    if (connection().providerIs("Oracle") || pg)
     {
         toolbar->addSeparator();
 
@@ -234,7 +271,7 @@ void toResultParam::done()
         if (i != NewValues.end())
         {
             item->setText(1, (*i).second);
-            item->setText(6, QString::fromLatin1("FALSE"));
+            item->setText(defaultColumn(), QString::fromLatin1("FALSE"));
             item->setText(2, tr("Changed"));
         }
     }
@@ -251,7 +288,7 @@ void toResultParam::saveChange()
             if (item->text(0) == LastItem)
             {
                 item->setText(1, LastValue);
-                item->setText(6, QString::fromLatin1("FALSE"));
+                item->setText(defaultColumn(), QString::fromLatin1("FALSE"));
                 item->setText(2, tr("Changed"));
                 break;
             }
@@ -266,7 +303,13 @@ void toResultParam::generateFile(void)
     QRegularExpression comma(QString::fromLatin1("\\s*,\\s+"));
     for (toTreeWidgetItem *item = Params->firstChild(); item; item = item->nextSibling())
     {
-        if (connection().providerIs("Oracle"))
+        if (connection().providerIs("QPSQL"))
+        {
+            // postgresql.conf: what is not the default and may be set there
+            if (item->text(PgDefault) == QString::fromLatin1("FALSE") && item->text(PgContext) != QString::fromLatin1("internal"))
+                str += item->text(0) + " = '" + QString(item->text(1)).replace("'", "''") + "'\n";
+        }
+        else if (connection().providerIs("Oracle"))
         {
             if (item->text(6) == QString::fromLatin1("FALSE"))
             {
@@ -302,12 +345,47 @@ void toResultParam::generateFile(void)
             this, &toResultParam::changedData);
 }
 
+namespace
+{
+    // A PostgreSQL setting's name as SET takes it: letters, digits, "_" and
+    // the "." of a module's own settings. Anything else is not sent.
+    bool pgName(const QString &name)
+    {
+        static const QRegularExpression re(QString::fromLatin1("^[A-Za-z_][A-Za-z0-9_.]*$"));
+        return re.match(name).hasMatch();
+    }
+
+    // A value as a string: PostgreSQL reads numbers, units and lists from one
+    QString pgValue(QString value)
+    {
+        return QString::fromLatin1("'") + value.replace("'", "''") + QString::fromLatin1("'");
+    }
+}
+
 void toResultParam::applySession(void)
 {
     try
     {
         saveChange();
         QList<QPair<QString, QString>> statements; // parameter, statement
+        if (connection().providerIs("QPSQL"))
+        {
+            // only a setting of context user or superuser changes in a running session
+            QStringList notHere;
+            for (toTreeWidgetItem *item = Params->firstChild(); item; item = item->nextSibling())
+            {
+                if (item->text(2) != tr("Changed") || !pgName(item->text(0)))
+                    continue;
+                if (item->text(PgContext) == QString::fromLatin1("user") || item->text(PgContext) == QString::fromLatin1("superuser"))
+                    statements << qMakePair(item->text(0), QString::fromLatin1("SET %1 = %2").arg(item->text(0), pgValue(item->text(1))));
+                else
+                    notHere << item->text(0) + " (" + item->text(4) + ")";
+            }
+            if (!notHere.isEmpty())
+                Utils::toStatusMessage(tr("Not for a running session, so not applied to one: %1. Apply them to the server instead.")
+                                       .arg(notHere.join(", ")));
+        }
+        else
         for (toTreeWidgetItem *item = Params->firstChild(); item; item = item->nextSibling())
             if (item->text(2) == tr("Changed") && item->text(7) != QString::fromLatin1("FALSE"))
             {
@@ -343,7 +421,7 @@ QStringList toResultParam::applyToEditors(const QList<QPair<QString, QString>> &
         Utils::toStatusMessage(tr("No SQL Editor is open on this connection: open one, then apply the change to its session."));
         return set;
     }
-    int applied = 0, busy = 0;
+    int applied = 0, busy = 0, inTransaction = 0;
     QStringList failed;
     for (toWorksheet *sheet : std::as_const(sheets))
     {
@@ -354,6 +432,9 @@ QStringList toResultParam::applyToEditors(const QList<QPair<QString, QString>> &
             ++busy;
             continue;
         }
+        // PostgreSQL undoes a SET with the transaction it ran in
+        if (connection().providerIs("QPSQL") && (*loan)->transactionOpen())
+            ++inTransaction;
         bool all = true;
         for (const auto &each : statements)
             try
@@ -373,6 +454,8 @@ QStringList toResultParam::applyToEditors(const QList<QPair<QString, QString>> &
     QString said = tr("Applied to the session of %n SQL Editor tab(s) on this connection", nullptr, applied);
     if (busy)
         said += tr("; %n tab(s) running a statement were left out", nullptr, busy);
+    if (inTransaction)
+        said += tr("; in %n tab(s) a transaction is open: a rollback there undoes the change", nullptr, inTransaction);
     Utils::toStatusMessage(said + ".", false, false);
     if (!failed.isEmpty())
         Utils::toStatusMessage(failed.join("\n"));
@@ -381,6 +464,11 @@ QStringList toResultParam::applyToEditors(const QList<QPair<QString, QString>> &
 
 void toResultParam::applySystem(void)
 {
+    if (connection().providerIs("QPSQL"))
+    {
+        applyServerPg();
+        return;
+    }
     try
     {
         saveChange();
@@ -417,6 +505,70 @@ void toResultParam::applySystem(void)
                     NewValues.erase(i);
             }
             TOCATCH
+        }
+    }
+    TOCATCH
+    refresh();
+}
+
+// PostgreSQL: ALTER SYSTEM writes postgresql.auto.conf, pg_reload_conf()
+// makes the server read it. A setting of context postmaster waits for a
+// restart, which TOra does not do: the question says which.
+void toResultParam::applyServerPg()
+{
+    try
+    {
+        saveChange();
+        QList<QPair<QString, QString>> statements; // parameter, statement
+        QStringList restart, fixed;
+        for (toTreeWidgetItem *item = Params->firstChild(); item; item = item->nextSibling())
+        {
+            if (item->text(2) != tr("Changed") || !pgName(item->text(0)))
+                continue;
+            if (item->text(PgContext) == QString::fromLatin1("internal"))
+            {
+                fixed << item->text(0);
+                continue;
+            }
+            statements << qMakePair(item->text(0), QString::fromLatin1("ALTER SYSTEM SET %1 = %2").arg(item->text(0), pgValue(item->text(1))));
+            if (item->text(PgContext) == QString::fromLatin1("postmaster"))
+                restart << item->text(0);
+        }
+        if (!fixed.isEmpty())
+            Utils::toStatusMessage(tr("Fixed when the server was built or created, so not changed: %1").arg(fixed.join(", ")));
+        if (statements.isEmpty())
+            return;
+        QStringList shown;
+        for (const auto &each : std::as_const(statements))
+            shown << each.second;
+        shown << QString::fromLatin1("SELECT pg_reload_conf()");
+        QString question = tr("This changes the server's configuration (postgresql.auto.conf) for every session:\n\n%1")
+                           .arg(shown.join("\n"));
+        if (!restart.isEmpty())
+            question += tr("\n\nThese take effect only when the server restarts: %1").arg(restart.join(", "));
+        if (QMessageBox::warning(this, tr("Apply changes to the server"), question + tr("\n\nRun it?"),
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+            return;
+        toConnectionSubLoan conn(connection());
+        bool any = false;
+        for (const auto &each : std::as_const(statements))
+        {
+            try
+            {
+                conn.execute(each.second);
+                any = true;
+                std::map<QString, QString>::iterator i = NewValues.find(each.first);
+                if (i != NewValues.end())
+                    NewValues.erase(i);
+            }
+            TOCATCH
+        }
+        if (any)
+        {
+            conn.execute(QString::fromLatin1("SELECT pg_reload_conf()"));
+            Utils::toStatusMessage(restart.isEmpty() ? tr("The server read its configuration again.")
+                                   : tr("The server read its configuration again; a restart is needed for: %1").arg(restart.join(", ")),
+                                   false, false);
         }
     }
     TOCATCH
