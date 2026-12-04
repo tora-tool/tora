@@ -165,8 +165,7 @@ void toAssistantSession::switchNow()
     }
     m_changed.insert("to", m_connection->description(true));
     m_changed.insert("connection_type", QString::fromLatin1(types[permissions.type]));
-    if (uncommitted)
-        m_changed.insert("uncommitted_on_previous", true);
+    m_changed.insert("uncommitted_on_previous", uncommitted);
     emit connectionChanged(m_connection->description(false), permissions.type);
 }
 

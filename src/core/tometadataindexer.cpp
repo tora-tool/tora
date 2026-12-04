@@ -619,11 +619,15 @@ void toMetadataIndexer::run(bool full)
                     next();
                 };
             }
+        m_builtSchema = true;
         for (const QString &schema : wanted)
             if (full || !m_index->covers(schema))
                 queueBuild(schema, false);
             else
+            {
                 queueRefresh(schema);
+                m_builtSchema = false;
+            }
         next();
     });
 }
@@ -798,7 +802,9 @@ void toMetadataIndexer::fail(const QString &why)
 void toMetadataIndexer::end()
 {
     const int generation = m_generation;
-    const bool full = m_full;
+    // a refresh that built every schema anew (an index emptied by a new
+    // format) is a build too
+    const bool full = m_full || m_builtSchema;
     const qint64 asked = m_timer.elapsed();
     write([this, generation, full, asked](toMetadataIndex &index)
     {
