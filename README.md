@@ -141,7 +141,7 @@ To install under your home directory: `cmake --install build --prefix
 **macOS (Apple silicon)**
 
 ```sh
-brew install cmake ninja qt qscintilla2 antlr antlr4-cpp-runtime graphviz
+brew install cmake ninja qt qt-mysql qt-postgresql qscintilla2 antlr antlr4-cpp-runtime graphviz
 git clone -b tora4 https://github.com/tora-tool/tora.git
 cd tora
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
