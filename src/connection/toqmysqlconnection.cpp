@@ -174,16 +174,40 @@ void toQMySqlConnectionSub::noteStatement(const QString &sql)
     // the first word, after comments
     static const QRegularExpression first(QString::fromLatin1("^(?:\\s+|--[^\\n]*\\n?|#[^\\n]*\\n?|/\\*.*?\\*/)*([A-Za-z]+)"),
                                           QRegularExpression::DotMatchesEverythingOption);
-    const QString word = first.match(sql).captured(1).toUpper();
-    // statements that change data, or open a transaction
+    const QRegularExpressionMatch found = first.match(sql);
+    const QString word = found.captured(1).toUpper();
+    const QString rest = sql.mid(found.capturedStart(1));
+    // statements that change data
     static const QSet<QString> changing = {
-        "INSERT", "UPDATE", "DELETE", "REPLACE", "LOAD", "CALL", "START", "BEGIN", "XA", "LOCK", "HANDLER", "DO"
+        "INSERT", "UPDATE", "DELETE", "REPLACE", "LOAD", "CALL", "HANDLER", "DO", "BEGIN"
     };
-    // statements that end the transaction, DDL included: MySQL commits before and after it
+    // statements that commit what was open and start a transaction
+    static const QSet<QString> starting = { "BEGIN", "START", "XA", "LOCK" };
+    // statements that end the transaction, DDL included: MySQL commits
+    // before and after it ("Statements That Cause an Implicit Commit")
     static const QSet<QString> ending = {
         "COMMIT", "ROLLBACK", "CREATE", "ALTER", "DROP", "TRUNCATE", "RENAME", "GRANT", "REVOKE", "UNLOCK", "ANALYZE",
-        "OPTIMIZE", "REPAIR", "INSTALL", "UNINSTALL"
+        "OPTIMIZE", "REPAIR", "INSTALL", "UNINSTALL", "CHECK", "FLUSH", "CACHE", "RESET"
     };
+    // MariaDB's BEGIN NOT ATOMIC ... END is a block, no transaction
+    static const QRegularExpression block(QString::fromLatin1("^BEGIN\\s+NOT\\s+ATOMIC\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (starting.contains(word) && !block.match(rest).hasMatch())
+    {
+        Changed = false;
+        Open = true;
+        return;
+    }
+    if (word == QLatin1String("SET"))
+    {
+        // SET autocommit = 1 commits; SET PASSWORD and SET DEFAULT ROLE
+        // manage accounts, which commits too. Other SETs change nothing.
+        static const QRegularExpression commits(QString::fromLatin1("^\\s*SET\\s+(?:(?:SESSION\\s+|@@(?:SESSION\\.)?)?AUTOCOMMIT\\s*(?:=|:=)\\s*(?:1|ON|TRUE)\\b"
+                                                                    "|PASSWORD\\b|DEFAULT\\s+ROLE\\b)"),
+                                                QRegularExpression::CaseInsensitiveOption);
+        if (commits.match(rest).hasMatch())
+            Changed = Open = false;
+        return;
+    }
     Open = !ending.contains(word);
     if (changing.contains(word))
         Changed = true;

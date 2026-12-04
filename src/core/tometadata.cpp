@@ -192,7 +192,7 @@ static toSQL SQLRoutineMySQL(
     "toMetadata:Routine",
     "select r.routine_name, r.routine_type, p.ordinal_position, p.parameter_name,\n"
     "       case when p.ordinal_position = 0 then 'OUT' when p.parameter_mode = 'INOUT' then 'IN/OUT' else p.parameter_mode end,\n"
-    "       upper(p.data_type), 'N'\n"
+    "       upper(p.dtd_identifier), 'N'\n"
     "  from information_schema.routines r\n"
     "  left join information_schema.parameters p\n"
     "    on p.specific_schema = r.routine_schema and p.specific_name = r.specific_name\n"

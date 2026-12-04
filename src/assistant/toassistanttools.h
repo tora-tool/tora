@@ -605,7 +605,8 @@ namespace toAssistantTools
      * through compile_object, other DDL through execute_statement), no
      * query that locks rows. @param statements what would run, cut up
      * @return why not, for the agent; empty if it may */
-    QString executionRefused(const QString &editorText, QStringList &statements);
+    QString executionRefused(const QString &editorText, QStringList &statements,
+                             toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
 
     /** A query that locks the rows it reads: SELECT ... FOR UPDATE */
     bool locksRows(const QString &sql);
@@ -614,6 +615,13 @@ namespace toAssistantTools
      * IMMEDIATE, a database link, a call of a procedure. Empty if nothing
      * of the kind is seen; which is no proof that there is none. */
     QStringList mayCommit(const QString &sql);
+    /** A statement the database commits at once, together with whatever
+     * the session had not committed: DDL, and on MySQL the other statements
+     * that commit implicitly (GRANT, ANALYZE TABLE, FLUSH ...). Not a
+     * session setting: ALTER SESSION and SET ROLE on Oracle, SET, USE and
+     * DO on MySQL. Statements of kind Transaction are not counted: they
+     * are refused before they run. */
+    bool commitsAtOnce(const QString &sql, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
     /** COMMIT or ROLLBACK written as code in a PL/SQL block (not in a
      * string or comment): such a block is not run for the agent. Empty if
      * there is none. Dynamic SQL is not seen here; the transaction is

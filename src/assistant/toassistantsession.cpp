@@ -287,7 +287,12 @@ void toAssistantSession::next()
                 const toQValue value = q->readValue();
                 // A LOB is a handle, not a text: as a text it was empty. Its
                 // content is read here, while the query that gave it is alive.
-                *values << (value.isNull() ? QString() : value.isComplexType() ? value.userData() : (QString) value);
+                // Bytes that are no text (MySQL's BINARY, BLOB) in hex, as a
+                // MySQL literal: 0xCAFE
+                *values << (value.isNull() ? QString()
+                            : value.isComplexType() ? value.userData()
+                            : value.isBinary() ? QString::fromLatin1("0x" + value.toByteArray().toHex().toUpper())
+                            : (QString) value);
             }
         };
         // A statement with a limit of time is canceled when that is over
@@ -591,6 +596,11 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
                        : tr("This is PL/SQL. It can change anything it has the rights for, and may commit by itself.");
                 break;
             default:
+                if (!toAssistantTools::commitsAtOnce(sql, dialect()))
+                {
+                    what = tr("This changes a setting of the session of your worksheet. It commits nothing.");
+                    break;
+                }
                 what = tr("%1 commits this at once, together with anything uncommitted in the session of your worksheet. "
                           "It cannot be rolled back.").arg(dialect() == MySql ? "MySQL" : "Oracle");
         }
@@ -1196,7 +1206,7 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
             done(outcome);
             return;
         }
-        ddl = ddl || kind == toAssistantTools::Definition;
+        ddl = ddl || toAssistantTools::commitsAtOnce(statement, dialect());
         for (const QString &risk : toAssistantTools::mayCommit(statement))
             if (!risks.contains(risk))
                 risks << risk;

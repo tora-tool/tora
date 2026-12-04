@@ -641,6 +641,20 @@ int main(int argc, char **argv)
               && mayCommit("call cleanup()").contains("a call of CLEANUP")
               && mayCommit("declare pragma autonomous_transaction; begin null; end;").contains("an autonomous transaction"),
               "what may commit on its own is flagged");
+        {
+            const auto my = toAssistantContext::MySql;
+            check(classify("begin", my) == Transaction && classify("BEGIN WORK;", my) == Transaction
+                  && classify("begin not atomic select 1; end", my) == Block && classify("begin null; end;") == Block,
+                  "BEGIN on MySQL starts a transaction; a block only as MariaDB's BEGIN NOT ATOMIC");
+            check(commitsAtOnce("create table t (a int)", my) && commitsAtOnce("grant select on t to u", my)
+                  && commitsAtOnce("analyze table t", my) && commitsAtOnce("flush tables", my) && commitsAtOnce("set password = 'x'", my)
+                  && commitsAtOnce("create table t (a number)") && commitsAtOnce("truncate table t"),
+                  "DDL and MySQL's statements that commit implicitly commit at once");
+            check(!commitsAtOnce("set @a = 1", my) && !commitsAtOnce("set names utf8mb4", my) && !commitsAtOnce("use shop", my)
+                  && !commitsAtOnce("do sleep(1)", my) && !commitsAtOnce("insert into t values (1)", my)
+                  && !commitsAtOnce("alter session set nls_date_format = 'YYYY'") && !commitsAtOnce("set role all"),
+                  "and session settings and DML do not");
+        }
         check(mayCommit("update emp set ename = 'commit; rollback' where mail = 'a@b.c'").isEmpty()
               && mayCommit("begin null; end;").isEmpty() && mayCommit("delete from emp where sal > 10").isEmpty(), "and what cannot is not");
 

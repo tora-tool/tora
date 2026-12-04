@@ -15,6 +15,7 @@
 #include <QtCore/QDateTime>
 #include <QtCore/QMap>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QSet>
 
 #include <memory>
 
@@ -351,6 +352,15 @@ const toAssistantStatement MySqlStatements[] =
         "  from information_schema.view_routine_usage r\n"
         " where r.table_schema = :1 and r.table_name = :2\n"
         "union all\n"
+        // MySQL records nothing for routines: the tables and views of its
+        // schema whose names are words of its body (in a comment too)
+        "select distinct t.table_schema, t.table_name,\n"
+        "       concat(case t.table_type when 'BASE TABLE' then 'TABLE' when 'SYSTEM VIEW' then 'VIEW' else t.table_type end, ' (named in its body)')\n"
+        "  from information_schema.routines r\n"
+        "  join information_schema.tables t on t.table_schema = r.routine_schema\n"
+        " where r.routine_schema = :1 and r.routine_name = :2\n"
+        "   and r.routine_definition regexp concat('(^|[^0-9A-Za-z_$])', t.table_name, '([^0-9A-Za-z_$]|$)')\n"
+        "union all\n"
         "select t.event_object_schema, t.event_object_table, 'TABLE'\n"
         "  from information_schema.triggers t\n"
         " where t.trigger_schema = :1 and t.trigger_name = :2\n"
@@ -365,6 +375,9 @@ const toAssistantStatement MySqlStatements[] =
         "union all\n"
         "select trigger_schema, trigger_name, 'TRIGGER' from information_schema.triggers\n"
         " where event_object_schema = :1 and event_object_table = :2\n"
+        "union all\n"
+        "select distinct routine_schema, routine_name, concat(routine_type, ' (names it in its body)') from information_schema.routines\n"
+        " where routine_schema = :1 and routine_definition regexp concat('(^|[^0-9A-Za-z_$])', :2, '([^0-9A-Za-z_$]|$)')\n"
         "union all\n"
         "select distinct table_schema, table_name, 'TABLE (foreign key)' from information_schema.key_column_usage\n"
         " where referenced_table_schema = :1 and referenced_table_name = :2\n"
@@ -519,6 +532,15 @@ const toAssistantStatement MariaDbStatements[] =
         "    on locate(concat('`', t.table_schema, '`.`', t.table_name, '`'), v.view_definition) > 0\n"
         " where v.table_schema = :1 and v.table_name = :2\n"
         "union all\n"
+        // MySQL records nothing for routines: the tables and views of its
+        // schema whose names are words of its body (in a comment too)
+        "select distinct t.table_schema, t.table_name,\n"
+        "       concat(case t.table_type when 'BASE TABLE' then 'TABLE' when 'SYSTEM VIEW' then 'VIEW' else t.table_type end, ' (named in its body)')\n"
+        "  from information_schema.routines r\n"
+        "  join information_schema.tables t on t.table_schema = r.routine_schema\n"
+        " where r.routine_schema = :1 and r.routine_name = :2\n"
+        "   and r.routine_definition regexp concat('(^|[^0-9A-Za-z_$])', t.table_name, '([^0-9A-Za-z_$]|$)')\n"
+        "union all\n"
         "select t.event_object_schema, t.event_object_table, 'TABLE'\n"
         "  from information_schema.triggers t\n"
         " where t.trigger_schema = :1 and t.trigger_name = :2\n"
@@ -532,6 +554,9 @@ const toAssistantStatement MariaDbStatements[] =
         "union all\n"
         "select trigger_schema, trigger_name, 'TRIGGER' from information_schema.triggers\n"
         " where event_object_schema = :1 and event_object_table = :2\n"
+        "union all\n"
+        "select distinct routine_schema, routine_name, concat(routine_type, ' (names it in its body)') from information_schema.routines\n"
+        " where routine_schema = :1 and routine_definition regexp concat('(^|[^0-9A-Za-z_$])', :2, '([^0-9A-Za-z_$]|$)')\n"
         "union all\n"
         "select distinct table_schema, table_name, 'TABLE (foreign key)' from information_schema.key_column_usage\n"
         " where referenced_table_schema = :1 and referenced_table_name = :2\n"
@@ -741,10 +766,14 @@ QJsonObject fromIndex(const toMetadataIndex &index)
     return QJsonObject { { "source", "local index" }, { "as_of", checked > built ? checked : built } };
 }
 
-QString ddlTime(const QString &stamp) // YYYYMMDDHH24MISS
+// YYYYMMDDHH24MISS; on MySQL a table's or view's stamp is followed by
+// "/" and checksums of its columns, indexes and keys, which only a refresh
+// compares
+QString ddlTime(const QString &stamp)
 {
-    const QDateTime time = QDateTime::fromString(stamp, "yyyyMMddHHmmss");
-    return time.isValid() ? time.toString("yyyy-MM-dd HH:mm:ss") : stamp;
+    const QString when = stamp.section('/', 0, 0);
+    const QDateTime time = QDateTime::fromString(when, "yyyyMMddHHmmss");
+    return time.isValid() ? time.toString("yyyy-MM-dd HH:mm:ss") : when;
 }
 
 // The routines of the index in the rows the "arguments" statements give
@@ -1303,7 +1332,8 @@ QList<toAssistantTool> makeTools()
             if (toAssistantTools::actionExecutes(action))
             {
                 const QString selected = context.editorSelection();
-                const QString refusedToRun = toAssistantTools::executionRefused(selected.trimmed().isEmpty() ? context.editorText() : selected, runs);
+                const QString refusedToRun = toAssistantTools::executionRefused(selected.trimmed().isEmpty() ? context.editorText() : selected, runs,
+                                                                                  context.dialect());
                 if (!refusedToRun.isEmpty())
                 {
                     done(error(QString("\"%1\" executes what is in the editor, and that is not run this way: %2").arg(action.text, refusedToRun)));
@@ -1803,7 +1833,8 @@ QList<toAssistantTool> makeTools()
 
     add("find_dependencies",
         "What an object uses, and what uses it, from the dependencies the database records. MySQL records fewer: the tables and "
-        "routines a view reads, a trigger's table, the views and triggers on a table and the foreign keys that point at it.",
+        "routines a view reads, a trigger's table, the views and triggers on a table and the foreign keys that point at it; for "
+        "routines TOra adds the tables and views of the same schema whose names appear in the body, a comment included.",
         inputSchema({ { "schema", "string", SchemaField }, { "name!", "string", "The name of the object." } }),
         true, { "uses", "used_by" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
@@ -2070,9 +2101,11 @@ QList<toAssistantTool> makeTools()
                                "Rollback buttons of TOra; take it out.").arg(toAssistantTools::transactionInBlock(sql))));
         else
         {
-            static const QRegularExpression noCommit("^\\s*(ALTER\\s+SESSION|SET\\s+ROLE)\\b", QRegularExpression::CaseInsensitiveOption);
-            const bool commits = kind == toAssistantTools::Definition && !noCommit.match(sql).hasMatch();
-            context.runWithConsent(sql, kind, text(input, "reason"), [done, kind, commits](const toAssistantContext::Outcome &given)
+            const bool commits = toAssistantTools::commitsAtOnce(sql, context.dialect());
+            // MySQL tells a login without PROCESS nothing of the transaction:
+            // what a routine commits is not seen
+            const bool unseen = context.dialect() == toAssistantContext::MySql && kind == toAssistantTools::Block;
+            context.runWithConsent(sql, kind, text(input, "reason"), [done, kind, commits, unseen](const toAssistantContext::Outcome &given)
         {
             // what the gate saw, in every answer that ran or was declined
             static const char *const types[] = { "Development", "Test", "Production" };
@@ -2090,18 +2123,24 @@ QList<toAssistantTool> makeTools()
                                    { "note", "The user chose not to run it. Do not ask again unless they bring it up." } });
             else if (!outcome.ran)
                 done(error(outcome.message.isEmpty() ? QString("the statement failed") : outcome.message));
-            // ALTER SESSION and SET ROLE are no DDL to Oracle: they commit nothing
-            else if (outcome.transactionEnded && kind != toAssistantTools::Definition)
+            // a statement that commits at once ends the transaction as it should
+            else if (outcome.transactionEnded && !commits)
                 // what the statement did, not what was meant: dynamic SQL is not seen before
                 done(QJsonObject { { "ran", true }, { "database_said", outcome.message },
                                    { "committed", "unknown: the transaction that was open in the user's session before is gone" },
                                    { "warning", "The user's uncommitted changes were committed or rolled back by this statement, by "
                                                 "something it called or ran as dynamic SQL. Tell the user exactly this." } });
+            else if (unseen)
+                done(QJsonObject { { "ran", true }, { "database_said", outcome.message },
+                                   { "committed", "unknown: a stored routine may commit, and MySQL does not show TOra whether it did" },
+                                   { "warning", "If the routine commits (COMMIT, or a statement that commits implicitly, such as DDL), "
+                                                "it committed the user's uncommitted changes too. Tell the user exactly this." } });
             else
                 done(QJsonObject { { "ran", true }, { "database_said", outcome.message },
                                    { "committed", commits },
                                    { "note", commits
-                                     ? "DDL: Oracle committed it, together with anything uncommitted in the user's session."
+                                     ? "The database committed it at once (DDL, or a statement that commits implicitly), together with "
+                                       "anything uncommitted in the user's session. Tell the user exactly this."
                                      : "Not committed. Tell the user it is theirs to commit or roll back." } });
         });
         }
@@ -2368,11 +2407,10 @@ QList<toAssistantTool> makeTools()
                 done(error(QString("not run: \"%1 ...\" creates code, which goes through compile_object, not through a script").arg(start)));
                 return;
             }
-            static const QRegularExpression alterSession("^\\s*ALTER\\s+SESSION\\b", QRegularExpression::CaseInsensitiveOption);
-            if (kind == toAssistantTools::Definition && !alterSession.match(statement).hasMatch())
+            if (toAssistantTools::commitsAtOnce(statement, context.dialect()))
             {
-                done(error(QString("not run: \"%1 ...\" is DDL, which Oracle commits at once. DDL does not run through a script: "
-                                   "use execute_statement for it, one statement at a time.").arg(start)));
+                done(error(QString("not run: \"%1 ...\" is DDL or another statement the database commits at once. It does not run "
+                                   "through a script: use execute_statement for it, one statement at a time.").arg(start)));
                 return;
             }
         }
@@ -2391,9 +2429,11 @@ QList<toAssistantTool> makeTools()
                 return;
             }
             QJsonArray statements;
-            bool allOk = true, mayHaveChanged = false;
+            bool allOk = true, mayHaveChanged = false, calledUnseen = false;
             for (const toAssistantContext::ScriptStatement &statement : ran.statements)
             {
+                calledUnseen = calledUnseen || (dialect == toAssistantContext::MySql && statement.ok
+                                                && toAssistantTools::classify(statement.sql, dialect) == toAssistantTools::Block);
                 QJsonObject entry { { "statement", statement.sql.simplified().left(120) }, { "ok", statement.ok },
                                     { "database_said", statement.message } };
                 if (!statement.columns.isEmpty())
@@ -2420,6 +2460,9 @@ QList<toAssistantTool> makeTools()
             if (ran.transactionEnded)
                 result.insert("warning", "The transaction that was open in the user's session before is gone: something in the script "
                                          "committed or rolled back (a call, or dynamic SQL). Tell the user exactly this.");
+            else if (calledUnseen)
+                result.insert("warning", "The script called a stored routine. If it commits, it committed the user's uncommitted changes "
+                                         "too; MySQL does not show TOra whether it did. Tell the user exactly this.");
             else if (mayHaveChanged)
                 result.insert("note", "Nothing was committed. Tell the user that what the script changed is theirs to commit or roll back.");
             done(result);
@@ -2749,14 +2792,14 @@ bool toAssistantTools::actionExecutes(const toAssistantContext::GuiAction &actio
     return what.contains("refresh") && editor.match((action.path + " | " + what).toLower()).hasMatch();
 }
 
-QString toAssistantTools::executionRefused(const QString &editorText, QStringList &statements)
+QString toAssistantTools::executionRefused(const QString &editorText, QStringList &statements, toAssistantContext::Dialect dialect)
 {
     statements = splitScript(editorText);
     if (statements.isEmpty())
         return "the editor has nothing to execute";
     for (const QString &statement : std::as_const(statements))
     {
-        const Kind kind = classify(statement);
+        const Kind kind = classify(statement, dialect);
         const QString start = statement.simplified().left(60);
         toAssistantContext::Unit unit;
         if (kind == Transaction)
@@ -2765,9 +2808,8 @@ QString toAssistantTools::executionRefused(const QString &editorText, QStringLis
             return QString("\"%1 ...\" has %2 in it - committing and rolling back are the user's to do").arg(start, transactionInBlock(statement));
         if (compileTarget(statement, unit))
             return QString("\"%1 ...\" creates code, which goes through compile_object").arg(start);
-        static const QRegularExpression alterSession("^\\s*ALTER\\s+SESSION\\b", QRegularExpression::CaseInsensitiveOption);
-        if (kind == Definition && !alterSession.match(statement).hasMatch())
-            return QString("\"%1 ...\" is DDL, which Oracle commits at once: use execute_statement for it, one statement at a time").arg(start);
+        if (commitsAtOnce(statement, dialect))
+            return QString("\"%1 ...\" is committed by the database at once: use execute_statement for it, one statement at a time").arg(start);
         if (kind == Query && locksRows(statement))
             return QString("\"%1 ...\" locks rows with FOR UPDATE").arg(start);
     }
@@ -2808,6 +2850,26 @@ QStringList toAssistantTools::mayCommit(const QString &sql)
     return found;
 }
 
+bool toAssistantTools::commitsAtOnce(const QString &sql, toAssistantContext::Dialect dialect)
+{
+    if (classify(sql, dialect) != Definition)
+        return false;
+    static const QRegularExpression notWord("[^A-Z_]+");
+    const QStringList words = bareSql(sql).split(notWord, Qt::SkipEmptyParts);
+    const QString first = words.value(0), second = words.value(1);
+    if (dialect != toAssistantContext::MySql)
+        return !((first == "ALTER" && second == "SESSION") || (first == "SET" && second == "ROLE"));
+    // MySQL's statements that commit nothing (see "Statements That Cause an
+    // Implicit Commit" in its manual); SET PASSWORD and SET DEFAULT ROLE
+    // manage accounts, which commits
+    if (first == "SET")
+        return second == "PASSWORD" || (second == "DEFAULT" && words.value(2) == "ROLE");
+    static const QSet<QString> settings = {
+        "USE", "DO", "PREPARE", "DEALLOCATE", "HANDLER", "HELP", "CHECKSUM", "KILL", "SIGNAL", "RESIGNAL", "GET"
+    };
+    return !settings.contains(first);
+}
+
 QString toAssistantTools::transactionInBlock(const QString &sql)
 {
     if (classify(sql) != Block)
@@ -2829,6 +2891,10 @@ toAssistantTools::Kind toAssistantTools::classify(const QString &sql, toAssistan
     const QStringList words = bare.split(notWord, Qt::SkipEmptyParts);
     const QString first = words.value(0), second = words.value(1);
 
+    // On MySQL BEGIN [WORK] starts a transaction, committing the one that
+    // was open; only MariaDB's BEGIN NOT ATOMIC is a block
+    if (dialect == toAssistantContext::MySql && first == "BEGIN" && second != "NOT")
+        return Transaction;
     if (first == "BEGIN" || first == "DECLARE" || first == "CALL" || first == "EXEC" || first == "EXECUTE"
             || (first == "WITH" && (second == "FUNCTION" || second == "PROCEDURE")))
         return Block; // has semicolons of its own
