@@ -29,7 +29,10 @@ Rules-Requires-Root: no
 
 Package: tora
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, ${oracle:Depends}, qt6-svg-plugins
+# the SVG icons: Qt 6.4 (Ubuntu 24.04) has the plugins in libqt6svg6, later
+# Qt has them in qt6-svg-plugins
+Depends: ${shlibs:Depends}, ${misc:Depends}, ${oracle:Depends},
+         qt6-svg-plugins | libqt6svg6 (<< 6.5)
 Recommends: libqt6sql6-psql, libqt6sql6-mysql
 Suggests: libqt6sql6-odbc
 Description: graphical toolkit for database developers and administrators
