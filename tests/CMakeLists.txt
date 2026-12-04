@@ -375,6 +375,13 @@ set_target_properties(assistantmarkdowntest PROPERTIES AUTOMOC OFF AUTOUIC OFF A
 add_test(NAME assistantmarkdown COMMAND assistantmarkdowntest)
 set_tests_properties(assistantmarkdown PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
+# The SCRAM-SHA-256 verifier of a PostgreSQL password.
+add_executable(pgpasswordtest pgpasswordtest.cpp ${PROJECT_SOURCE_DIR}/src/core/topgpassword.cpp)
+target_include_directories(pgpasswordtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(pgpasswordtest PRIVATE Qt6::Core Qt6::Network)
+set_target_properties(pgpasswordtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME pgpassword COMMAND pgpasswordtest)
+
 # The Excel workbook written for a grid of results, where the library for it is.
 if(XLSXWRITER_FOUND)
   add_executable(xlsxtest xlsxtest.cpp ${PROJECT_SOURCE_DIR}/src/core/toxlsxwriter.cpp)

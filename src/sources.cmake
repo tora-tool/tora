@@ -75,6 +75,7 @@ set(TORA_HEADERS
   core/torowsmessage.h
   core/tooracletns.h
   core/totunnel.h
+  core/topgpassword.h
   core/toxlsxwriter.h
   core/tosqlid.h
   core/tonamefilter.h
@@ -234,6 +235,7 @@ set(TORA_HEADERS
   tools/tomysqlserver.h
   tools/topgserver.h
   tools/tomysqlsecurity.h
+  tools/topgsecurity.h
   tools/totuningcharts.h
   tools/totuningfileio.h
   tools/totuningoverview.h
@@ -324,6 +326,7 @@ set(TORA_SOURCES
   core/tooracletns.cpp
   core/totunnel.cpp
   core/tooracletnsnow.cpp
+  core/topgpassword.cpp
   core/toxlsxwriter.cpp
   core/tonamefilter.cpp
   core/tometadataindexer.cpp
@@ -508,6 +511,7 @@ set(TORA_SOURCES
   tools/tomysqlserver.cpp
   tools/topgserver.cpp
   tools/tomysqlsecurity.cpp
+  tools/topgsecurity.cpp
   tools/totuningcharts.cpp
   tools/totuningfileio.cpp
   tools/totuningoverview.cpp

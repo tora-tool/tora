@@ -1725,6 +1725,45 @@ void toSmokeTest::run()
         }
     }
 
+    // Security Manager on PostgreSQL: the roles, the definition of the one
+    // chosen (the login's own) and what it owns or may do in this database
+    if (alive && m_pg)
+    {
+        toToolWidget *security = nullptr;
+        for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
+            if (QString(w->metaObject()->className()) == "toPgSecurity")
+                security = w;
+        if (!security)
+            step("Security Manager: the roles, a definition and its privileges", false, "the tool did not open");
+        else
+        {
+            toWorkSpaceSingle::Instance().setCurrentTool(security);
+            int roles = 0;
+            QString chosen, definition;
+            for (QTreeWidget *tree : security->findChildren<QTreeWidget*>())
+                if (tree->headerItem()->text(0) == "Role")
+                {
+                    roles = tree->topLevelItemCount();
+                    if (tree->currentItem())
+                        chosen = tree->currentItem()->text(0);
+                }
+            for (QPlainTextEdit *text : security->findChildren<QPlainTextEdit*>())
+                definition = text->toPlainText();
+            int privileges = 0;
+            for (int waited = 0; waited < 5000 && privileges == 0; waited += 250)
+            {
+                wait(250);
+                for (QAbstractItemView *view : security->findChildren<QAbstractItemView*>())
+                    for (int c = 0; view->model() && c < view->model()->columnCount(); ++c)
+                        if (view->model()->headerData(c, Qt::Horizontal).toString() == "Object")
+                            privileges = view->model()->rowCount();
+            }
+            step("Security Manager: the roles, a definition and its privileges",
+                 roles > 0 && chosen == m_connection->user() && definition.startsWith("CREATE ROLE ") && privileges > 0,
+                 QString("%1 roles, %2 chosen; %3; %4 privileges").arg(roles).arg(chosen, definition.section('\n', 0, 0)).arg(privileges));
+        }
+    }
+
     // Security Manager on MySQL: the accounts, and the grants of the one chosen
     if (alive && m_mysql)
     {

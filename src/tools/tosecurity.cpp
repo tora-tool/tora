@@ -34,6 +34,7 @@
 
 #include "tools/tosecurity.h"
 #include "tools/tomysqlsecurity.h"
+#include "tools/topgsecurity.h"
 #include "core/toicons.h"
 #include "core/totool.h"
 #include "ui_tosecurityuserui.h"
@@ -138,15 +139,17 @@ class toSecurityTool : public toTool
         {
             return "Security Manager";
         }
-        // Oracle's users, roles and profiles, or MySQL's accounts
+        // Oracle's users, roles and profiles, MySQL's accounts, PostgreSQL's roles
         bool canHandle(const toConnection &conn) override
         {
-            return conn.providerIs("Oracle") || conn.providerIs("QMYSQL");
+            return conn.providerIs("Oracle") || conn.providerIs("QMYSQL") || conn.providerIs("QPSQL");
         }
         toToolWidget* toolWindow(QWidget *parent, toConnection &connection) override
         {
             if (connection.providerIs("QMYSQL"))
                 return new toMySqlSecurity(*this, parent, connection);
+            if (connection.providerIs("QPSQL"))
+                return new toPgSecurity(*this, parent, connection);
             return new toSecurity(parent, connection);
         }
         void closeWindow(toConnection &connection) override {};
