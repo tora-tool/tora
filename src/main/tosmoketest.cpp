@@ -1281,20 +1281,42 @@ void toSmokeTest::run()
             return usable;
         };
 
-        // a failed statement after a change: the change stays
-        run(QString("update %1 set %2 = 'kept' where %3 = 1").arg(table, nameColumn, id));
-        wait(2000);
-        run("select 1/0 as broken" + dual);
-        wait(2000);
+        // A row inserted, then two statements that fail (a division by
+        // zero, a duplicate key): the row is still there, uncommitted, and
+        // Commit saves it. PostgreSQL refuses everything after an error in
+        // a transaction, until a ROLLBACK that would take the row with it:
+        // TOra runs each statement behind a savepoint and undoes the failed
+        // one alone.
         {
-            QString own, others;
-            const bool usable = both(own, others);
-            step("SQL Editor: a failed statement in a transaction undoes itself alone, the change before it stays",
-                 usable && own.contains("kept") && others == "one" && sheet->hasTransaction(),
-                 QString("the worksheet reads \"%1\", another session \"%2\"").arg(own, others));
+            const QString count = QString("select count(*) from %1 where %2 = 4").arg(table, id);
+            const QString mine = QString("select %1 from %2 where %3 = 4").arg(nameColumn, table, id);
+            run(QString("insert into %1 (%2, %3) values (4, 'survivor')").arg(table, id, nameColumn));
+            wait(2000);
+            run("select 1/0 as broken" + dual);
+            wait(2000);
+            run(QString("insert into %1 (%2, %3) values (1, 'duplicate')").arg(table, id, nameColumn));
+            wait(2000);
+            QStringList row;
+            const bool usable = run(mine) && waitForRows(sheet, 10, &row);
+            const QString own = row.join(" ");
+            const QString before = otherSession(count);
+            const bool open = sheet->hasTransaction();
+            sheet->commitChanges();
+            wait(1500);
+            const QString after = otherSession(count);
+            step("SQL Editor: insert, then two failing statements: the insert is still there, uncommitted, and Commit saves it",
+                 usable && own.contains("survivor") && before == "0" && open && after == "1" && !sheet->hasTransaction(),
+                 QString("the worksheet reads \"%1\"; another session counts %2 before the commit, %3 after; transaction open before: %4")
+                     .arg(own, before, after).arg(open));
+            // the table as it was
+            run(QString("delete from %1 where %2 = 4").arg(table, id));
+            wait(1500);
+            sheet->commitChanges();
+            wait(1000);
+            if (otherSession(count) != "0")
+                step("SQL Editor: the inserted row removed again", false, "another session still counts " + otherSession(count));
         }
-        if (sheet->hasTransaction())
-            sheet->rollbackChanges();
+
         if (!m_oracle)
         {
             run(QString("update %1 set %2 = 'cancel test' where %3 = 1").arg(table, nameColumn, id));
