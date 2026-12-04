@@ -350,6 +350,8 @@ QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const Q
     QAbstractItemView *view = gridOf(tool);
     if (!view)
         return "no grid of results shows in the tool in front; run a query in the worksheet first";
+    if (!view->model() || gridName(view).isEmpty())
+        return "There is no column to export";
     // a real workbook where TOra was built to write one
     if (format == "xlsx")
     {
@@ -390,7 +392,7 @@ namespace
         const QAbstractItemModel *model = view->model();
         const QTableView *table = qobject_cast<const QTableView*>(view);
         const QTreeView *tree = qobject_cast<const QTreeView*>(view);
-        int first = -1;
+        int first = -1, named = -1;
         for (int column = 0; column < model->columnCount(); ++column)
         {
             if ((table && table->isColumnHidden(column)) || (tree && tree->isColumnHidden(column)))
@@ -398,10 +400,25 @@ namespace
             const QString heading = model->headerData(column, Qt::Horizontal).toString().trimmed();
             if (column == 0 && model->columnCount() > 1 && (heading == "#" || heading.isEmpty()))
                 continue;
-            if (heading.contains("name", Qt::CaseInsensitive))
-                return column;
+            if (named < 0 && heading.contains("name", Qt::CaseInsensitive))
+                named = column;
             if (first < 0)
                 first = column;
+        }
+        // a name only where it tells the rows apart: the sessions of a list
+        // share their user name, and are known by their first column (SID)
+        if (named >= 0)
+        {
+            QSet<QString> seen;
+            bool unique = true;
+            for (int row = 0; row < model->rowCount() && unique; ++row)
+            {
+                const QString value = model->data(model->index(row, named), Qt::DisplayRole).toString().trimmed();
+                unique = !seen.contains(value);
+                seen.insert(value);
+            }
+            if (unique)
+                return named;
         }
         return qMax(0, first);
     }
@@ -417,7 +434,10 @@ namespace
     {
         for (int row = 0; row < model->rowCount(parent); ++row)
             if (cell(model, row, column, parent).compare(value, Qt::CaseInsensitive) == 0
-                || (column != 0 && cell(model, row, 0, parent).compare(value, Qt::CaseInsensitive) == 0))
+                || (column != 0 && cell(model, row, 0, parent).compare(value, Qt::CaseInsensitive) == 0)
+                // a key that repeats is shown with the column after it (see list_controls)
+                || (column + 1 < model->columnCount(parent)
+                    && (cell(model, row, column, parent) + " | " + cell(model, row, column + 1, parent)).compare(value, Qt::CaseInsensitive) == 0))
                 return model->index(row, column, parent);
         if (depth < 3)
             for (int row = 0; row < model->rowCount(parent); ++row)
@@ -503,8 +523,26 @@ namespace
                 each.described.kind = "list";
                 each.described.label = model->headerData(column, Qt::Horizontal).toString().trimmed();
                 const int rows = model->rowCount(root);
+                // a key that repeats (root on two hosts) with the column after
+                // it: "root | localhost", which set_control takes as well
+                QSet<QString> keys;
+                bool repeats = false;
+                for (int row = 0; row < rows && !repeats; ++row)
+                {
+                    const QString key = cell(model, row, column, root);
+                    repeats = keys.contains(key);
+                    keys.insert(key);
+                }
+                repeats = repeats && column + 1 < model->columnCount(root);
+                if (repeats)
+                    each.described.label += " | " + model->headerData(column + 1, Qt::Horizontal).toString().trimmed();
+                const auto keyOf = [&](int row, const QModelIndex &parent)
+                {
+                    return repeats ? cell(model, row, column, parent) + " | " + cell(model, row, column + 1, parent)
+                                   : cell(model, row, column, parent);
+                };
                 for (int row = 0; row < rows && row < maxRows; ++row)
-                    each.described.options << cell(model, row, column, root);
+                    each.described.options << keyOf(row, root);
                 each.described.more = rows > maxRows || model->canFetchMore(root);
                 // a model behind a view that shows it otherwise (as text) says nothing here
                 bool said = false;
@@ -513,7 +551,7 @@ namespace
                 if (!said)
                     continue;
                 if (view->currentIndex().isValid())
-                    each.described.current = cell(model, view->currentIndex().row(), column, view->currentIndex().parent());
+                    each.described.current = keyOf(view->currentIndex().row(), view->currentIndex().parent());
             }
             else
                 continue;

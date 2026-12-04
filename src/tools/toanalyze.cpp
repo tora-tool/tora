@@ -81,18 +81,19 @@ class toAnalyzeTool : public toTool
 
 static toAnalyzeTool AnalyzeTool;
 
-// The type, schema and table first, as for Oracle: the statements are made from them
+// The type, schema and table first, as for Oracle: the statements are made
+// from them. Names in backticks: MySQL reads 'TABLE' "Type" as one text.
 static toSQL SQLListTablesMySQL("toAnalyze:ListTables",
-                                "SELECT 'TABLE' \"Type\",\n"
-                                "       table_schema \"Schema\",\n"
-                                "       table_name \"Table\",\n"
-                                "       engine \"Engine\",\n"
-                                "       table_rows \"Rows (estimated)\",\n"
-                                "       data_length \"Data bytes\",\n"
-                                "       index_length \"Index bytes\",\n"
-                                "       data_free \"Free bytes\",\n"
-                                "       update_time \"Changed\",\n"
-                                "       check_time \"Checked\"\n"
+                                "SELECT 'TABLE' `Type`,\n"
+                                "       table_schema `Schema`,\n"
+                                "       table_name `Table`,\n"
+                                "       engine `Engine`,\n"
+                                "       table_rows `Rows (estimated)`,\n"
+                                "       data_length `Data bytes`,\n"
+                                "       index_length `Index bytes`,\n"
+                                "       data_free `Free bytes`,\n"
+                                "       update_time `Changed`,\n"
+                                "       check_time `Checked`\n"
                                 "  FROM information_schema.tables\n"
                                 " WHERE table_type = 'BASE TABLE'\n"
                                 "   AND table_schema NOT IN ('mysql', 'sys', 'information_schema', 'performance_schema')",

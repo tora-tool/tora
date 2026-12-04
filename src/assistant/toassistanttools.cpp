@@ -1043,7 +1043,8 @@ QList<toAssistantTool> makeTools()
 
     add("list_objects",
         "List the objects of a schema: tables, views, packages, procedures, functions, sequences, synonyms and so on, "
-        "with their type, status and the time of their last DDL. At most 500 are returned; narrow the search with name_like.",
+        "with their type, status and the time of their last DDL (by the database server's clock, in its time zone; as_of is "
+        "this computer's). At most 500 are returned; narrow the search with name_like.",
         inputSchema({ { "schema", "string", SchemaField },
                       { "name_like", "string", "A LIKE pattern for the object name, for example EMP%. All names if left out." },
                       { "type", "string", "An object type such as TABLE, VIEW or PACKAGE. All types if left out." } }),
@@ -2104,7 +2105,8 @@ QList<toAssistantTool> makeTools()
             const bool commits = toAssistantTools::commitsAtOnce(sql, context.dialect());
             // MySQL tells a login without PROCESS nothing of the transaction:
             // what a routine commits is not seen
-            const bool unseen = context.dialect() == toAssistantContext::MySql && kind == toAssistantTools::Block;
+            // (MariaDB shows it in @@in_transaction, which the session reads)
+            const bool unseen = context.dialect() == toAssistantContext::MySql && !context.mariaDb() && kind == toAssistantTools::Block;
             context.runWithConsent(sql, kind, text(input, "reason"), [done, kind, commits, unseen](const toAssistantContext::Outcome &given)
         {
             // what the gate saw, in every answer that ran or was declined
@@ -2415,7 +2417,8 @@ QList<toAssistantTool> makeTools()
             }
         }
         const toAssistantContext::Dialect dialect = context.dialect();
-        context.runScript(statements, text(input, "reason"), [done, dialect](const toAssistantContext::Script &ran)
+        const bool mariaDb = context.mariaDb();
+        context.runScript(statements, text(input, "reason"), [done, dialect, mariaDb](const toAssistantContext::Script &ran)
         {
             if (ran.declined)
             {
@@ -2432,7 +2435,7 @@ QList<toAssistantTool> makeTools()
             bool allOk = true, mayHaveChanged = false, calledUnseen = false;
             for (const toAssistantContext::ScriptStatement &statement : ran.statements)
             {
-                calledUnseen = calledUnseen || (dialect == toAssistantContext::MySql && statement.ok
+                calledUnseen = calledUnseen || (dialect == toAssistantContext::MySql && !mariaDb && statement.ok
                                                 && toAssistantTools::classify(statement.sql, dialect) == toAssistantTools::Block);
                 QJsonObject entry { { "statement", statement.sql.simplified().left(120) }, { "ok", statement.ok },
                                     { "database_said", statement.message } };
@@ -2754,6 +2757,10 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
           "|create new tablespace|add datafile|move datafile",
           "it changes the storage of the whole database at once (Oracle commits it); if the user wants it, write the statement "
           "and use execute_statement, where the connection type decides" },
+        // the accounts of the MySQL Security Manager: these act at once
+        { "\\b(lock|unlock) the account\\b|\\bexpire the password\\b",
+          "locking accounts and expiring passwords is the user's to do; if the user wants it, write the statement (ALTER USER) "
+          "and use execute_statement, where they decide" },
         { "\\bkill\\b|\\bshutdown\\b|\\bshut down\\b|\\bstartup\\b|restart (the )?database", "ending sessions and stopping or starting the database is the user's to do" },
     };
     for (const Rule &rule : rules)

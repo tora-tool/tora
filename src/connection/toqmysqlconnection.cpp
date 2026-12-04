@@ -179,7 +179,7 @@ void toQMySqlConnectionSub::noteStatement(const QString &sql)
     const QString rest = sql.mid(found.capturedStart(1));
     // statements that change data
     static const QSet<QString> changing = {
-        "INSERT", "UPDATE", "DELETE", "REPLACE", "LOAD", "CALL", "HANDLER", "DO", "BEGIN"
+        "INSERT", "UPDATE", "DELETE", "REPLACE", "LOAD", "CALL", "HANDLER", "DO", "BEGIN", "EXECUTE"
     };
     // statements that commit what was open and start a transaction
     static const QSet<QString> starting = { "BEGIN", "START", "XA", "LOCK" };
@@ -210,7 +210,11 @@ void toQMySqlConnectionSub::noteStatement(const QString &sql)
     }
     Open = !ending.contains(word);
     if (changing.contains(word))
+    {
         Changed = true;
+        // what a routine, a block or a prepared statement commits is not seen here
+        Unsure = word == QLatin1String("CALL") || word == QLatin1String("BEGIN") || word == QLatin1String("EXECUTE");
+    }
     else if (word == "WITH")
     {
         // a WITH before an UPDATE or DELETE changes data, before a SELECT not
@@ -220,6 +224,32 @@ void toQMySqlConnectionSub::noteStatement(const QString &sql)
     }
     else if (ending.contains(word))
         Changed = false;
+}
+
+bool toQMySqlConnectionSub::hasTransaction()
+{
+    if (Unsure && InTransaction != 0)
+    {
+        try
+        {
+            // not while a statement runs: then it stays unsure
+            LockingPtr<QSqlDatabase> ptr(Connection, Lock, true);
+            QSqlQuery query(*ptr);
+            if (query.exec(QString::fromLatin1("SELECT @@in_transaction")) && query.next())
+            {
+                InTransaction = 1;
+                if (query.value(0).toInt() == 0)
+                    Changed = Open = false; // it committed (or rolled back)
+            }
+            else if (InTransaction < 0 && query.lastError().text().contains(QLatin1String("Unknown system variable"), Qt::CaseInsensitive))
+                InTransaction = 0; // MySQL has no such variable
+            Unsure = false;
+        }
+        catch (...)
+        {
+        }
+    }
+    return Changed;
 }
 
 void toQMySqlConnectionImpl::closeConnection(toConnectionSub *)

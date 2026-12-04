@@ -262,9 +262,12 @@ void mysqlQuery::checkQuery(void) // Must *not* call while locked
 {
     if (!Query->isActive())
     {
-        QString msg = QString::fromLatin1("Query not active ");
-        msg += Query->lastQuery();
-        throw toConnection::exception(toQMySqlConnectionSub::ErrorString(Query->lastError(), msg));
+        // as the mysql client says it: ERROR 1064: You have an error ...
+        const QSqlError error = Query->lastError();
+        QString msg = toQMySqlConnectionSub::ErrorString(error);
+        if (!error.nativeErrorCode().isEmpty())
+            msg = QString::fromLatin1("ERROR %1: %2").arg(error.nativeErrorCode(), msg);
+        throw toConnection::exception(msg);
     }
     // NOTE: mysql_stmt_result_metadata() sometimes returns null for statements like "show create.."
     // See QTBUG-4008.

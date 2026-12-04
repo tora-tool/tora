@@ -278,6 +278,14 @@ toResultPlanModel::toResultPlanModel(toEventQuery *query, QObject *parent)
 	<< HeaderDesc{"Startpartition", Qt::Alignment()}
 	<< HeaderDesc{"Endpartition", Qt::Alignment()};
 	;
+	// MySQL's plan (see toMySqlPlan): the share of a table's cost spent
+	// evaluating its rows, the data it reads for the join, its partitions
+	if (!Query)
+	{
+		Headers[5].name = "%Eval";
+		Headers[6].name = "Data read";
+		Headers[12].name = "Partitions";
+	}
 
 	rootItem = new toPlanTreeItem("root", QList<QVariant>());
 	QVariantList sqlidData;

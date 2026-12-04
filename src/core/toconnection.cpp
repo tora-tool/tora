@@ -290,7 +290,7 @@ namespace
         // toQuery puts "#" behind a statement that is over
         QString sql = conn->lastSql().simplified();
         const bool over = sql.endsWith('#');
-        if (over)
+        while (sql.endsWith('#'))
             sql.chop(1);
         QString label = QCoreApplication::translate("toConnection", "Session %1").arg(conn->sessionId().value(0));
         if (!sql.isEmpty())

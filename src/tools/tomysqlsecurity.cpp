@@ -123,22 +123,27 @@ toMySqlSecurity::toMySqlSecurity(toTool &tool, QWidget *parent, toConnection &co
     layout()->addWidget(toolbar);
     RefreshAct = toolbar->addAction(toIcons::icon("refresh"), tr("Read the accounts again"), this, &toMySqlSecurity::refresh);
     RefreshAct->setShortcut(QKeySequence::Refresh);
+    RefreshAct->setIconText(tr("Refresh"));
     toolbar->addSeparator();
     NewUserAct = toolbar->addAction(toIcons::icon("adduser"), tr("New user..."), this, &toMySqlSecurity::newUser);
-    const auto accountAction = [this, toolbar](const char *icon, const QString &text, auto slot)
+    NewUserAct->setIconText(tr("New user"));
+    // the words on the button when the toolbar shows text: the icons are
+    // borrowed, and their own labels ("Timing on") would mislead
+    const auto accountAction = [this, toolbar](const char *icon, const QString &text, const QString &words, auto slot)
     {
         QAction *action = toolbar->addAction(toIcons::icon(icon), text, this, slot);
+        action->setIconText(words);
         AccountActions << action;
         return action;
     };
-    accountAction("trash", tr("Drop the user..."), &toMySqlSecurity::dropUser);
+    accountAction("trash", tr("Drop the user..."), tr("Drop user"), &toMySqlSecurity::dropUser);
     toolbar->addSeparator();
-    accountAction("offline", tr("Lock the account: no one can log in with it"), [this] { lock(true); });
-    accountAction("online", tr("Unlock the account"), [this] { lock(false); });
-    accountAction("clock", tr("Expire the password: a new one at the next login"), &toMySqlSecurity::expirePassword);
-    accountAction("tosecurity", tr("Set the password..."), &toMySqlSecurity::setPassword);
+    accountAction("offline", tr("Lock the account: no one can log in with it"), tr("Lock"), [this] { lock(true); });
+    accountAction("online", tr("Unlock the account"), tr("Unlock"), [this] { lock(false); });
+    accountAction("clock", tr("Expire the password: a new one at the next login"), tr("Expire password"), &toMySqlSecurity::expirePassword);
+    accountAction("tosecurity", tr("Set the password..."), tr("Set password"), &toMySqlSecurity::setPassword);
     toolbar->addSeparator();
-    accountAction("addrole", tr("Grant or revoke privileges..."), &toMySqlSecurity::grant);
+    accountAction("addrole", tr("Grant or revoke privileges..."), tr("Privileges"), &toMySqlSecurity::grant);
     toolbar->addWidget(new Utils::toSpacer());
 
     QSplitter *splitter = new QSplitter(Qt::Horizontal, this);

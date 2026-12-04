@@ -113,10 +113,9 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
          *  statement changes waits for Commit or Rollback */
         void commit() override;
         void rollback() override;
-        bool hasTransaction() override
-        {
-            return Changed;
-        }
+        /** On MariaDB a routine's or block's COMMIT is seen through
+         *  @@in_transaction, read after such a statement (see Unsure) */
+        bool hasTransaction() override;
 
         /** With autocommit off a SELECT opens a transaction too: it holds
          *  metadata locks (DDL on its tables waits) and, in REPEATABLE READ,
@@ -132,4 +131,6 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
     private:
         bool Changed = false;  // changes wait to be committed
         bool Open = false;     // a statement has run since the transaction last ended
+        bool Unsure = false;   // a routine or block ran: it may have committed
+        int InTransaction = -1; // whether @@in_transaction can be read (MariaDB): -1 not yet tried, 0 no, 1 yes
 };

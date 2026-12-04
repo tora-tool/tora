@@ -858,6 +858,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
             }
         };
         MySqlTransactions = readable("information_schema.innodb_trx");
+        OwnSessionsOnly = !MySqlTransactions;
         // performance_schema may be switched off in the server's
         // configuration (MariaDB's default): its tables are there, empty
         bool performanceOn = true;
@@ -1318,8 +1319,11 @@ void toSession::slotDone(void)
             active++;
     }
 
-    Total->setText(QString("Total <B>%1</B> (Active <B>%3</B>, System <B>%2</B>)")
-                   .arg(total).arg(system).arg(active));
+    QString text = QString("Total <B>%1</B> (Active <B>%3</B>, System <B>%2</B>)").arg(total).arg(system).arg(active);
+    if (OwnSessionsOnly)
+        text = tr("Only your own sessions: other users' need the PROCESS privilege.") + "  " + text;
+    Total->setText(text);
+    Total->setToolTip(OwnSessionsOnly ? tr("MySQL shows a login without the PROCESS privilege its own sessions alone.") : QString());
 }
 
 void toSession::enableStatistics(bool enable)

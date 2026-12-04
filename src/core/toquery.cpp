@@ -94,7 +94,7 @@ toQueryAbstr::~toQueryAbstr()
         m_ConnectionSubLoan->setQuery(NULL);
     // "#" at the end: the statement is over (the Session menu reads it so)
     // unless a later statement of the session has taken its place
-    if (m_ConnectionSubLoan->lastSql() == m_Shown)
+    if (m_ConnectionSubLoan->lastSql() == m_Shown && !m_Shown.endsWith('#'))
         m_ConnectionSubLoan->setLastSql(m_Shown + "#");
 }
 

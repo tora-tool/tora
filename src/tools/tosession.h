@@ -204,6 +204,7 @@ class toSession : public toToolWidget
         // MySQL: the session's statement and plan, its locks, what it ran
         QAction *killQueryAct = nullptr;
         bool MySqlTransactions = false; // the login may read information_schema.innodb_trx
+        bool OwnSessionsOnly = false;   // MySQL without PROCESS: the list holds the login's own sessions
         toResultSql *MySqlStatement = nullptr;
         toResultPlanConnection *MySqlPlan = nullptr;
         toResultTableView *LockWaits = nullptr;

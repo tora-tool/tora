@@ -184,6 +184,7 @@ toMySqlServer::toMySqlServer(toTool &tool, QWidget *parent, toConnection &connec
             reportsLayout->addWidget(off);
         }
         ReportChoice = new QComboBox(reports);
+        ReportChoice->setObjectName("report");
         for (const SysReport &each : Reports)
             ReportChoice->addItem(tr(each.title), QString::fromLatin1(each.view));
         reportsLayout->addWidget(ReportChoice);
