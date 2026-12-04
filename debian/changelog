@@ -1,3 +1,11 @@
+tora (4.0.0~alpha4-1) unstable; urgency=medium
+
+  * TOra 4.0.0-alpha.4, built with Qt 6.4 and later, so also for Ubuntu
+    24.04. The Oracle client is still not in the package.
+  * tora --version and --help answer without opening a window.
+
+ -- Mark <166924096+mark97753@users.noreply.github.com>  Thu, 03 Dec 2026 17:30:00 -0800
+
 tora (4.0.0~alpha.3-1) unstable; urgency=medium
 
   * TOra 4.0.0-alpha.3. Works with the Oracle client that is installed, 19c

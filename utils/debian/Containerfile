@@ -1,28 +1,52 @@
-# A Debian build environment for TOra's .deb (see build-deb.sh).
-# Build context: a directory holding the two ANTLR files named below, from
-# https://www.antlr.org/download/. Debian ships ANTLR 4.9, TOra needs 4.10+,
-# so the C++ runtime is built here, static, and the tool is run as a jar.
-ARG DEBIAN_RELEASE=trixie
-FROM docker.io/library/debian:${DEBIAN_RELEASE}
+# A build environment for TOra's .deb on Debian or Ubuntu (see build-deb.sh).
+#
+# ANTLR: TOra's grammars need 4.10 or later (they are case insensitive by
+# the grammar option that came with 4.10), and the tool that generates the
+# code must be of the runtime's version. ANTLR=
+#   source  Debian 13, which ships 4.9: the build context holds the two
+#           ANTLR files named below, from https://www.antlr.org/download/;
+#           the C++ runtime is built here, static, and the tool is the jar.
+#   distro  Ubuntu 24.04: the distribution's runtime (4.10), and the tool of
+#           the same version from Maven Central, checked against
+#           ANTLR_TOOL_SHA256. The tool is for the build only: it is not
+#           in the package.
+ARG BASE=docker.io/library/debian:trixie
+FROM ${BASE}
+ARG ANTLR=source
 ARG ANTLR_VERSION=4.13.2
+ARG ANTLR_TOOL_SHA256=
+# The embedded terminal of the assistant dock: Ubuntu 24.04 has no Qt 6
+# build of qtermwidget, and TOra opens a terminal window there instead
+ARG TERMINAL="libqtermwidget-dev libutf8proc-dev"
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       build-essential debhelper cmake ninja-build unzip ca-certificates \
       default-jre-headless \
       qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
-      libqscintilla2-qt6-dev libqtermwidget-dev libutf8proc-dev \
+      libqscintilla2-qt6-dev ${TERMINAL} \
       pkgconf libxlsxwriter-dev zlib1g-dev libminizip-dev \
+      $( [ "$ANTLR" = distro ] && echo libantlr4-runtime-dev curl ) \
  && rm -rf /var/lib/apt/lists/*
 
-COPY antlr4-cpp-runtime-${ANTLR_VERSION}-source.zip antlr-${ANTLR_VERSION}-complete.jar /tmp/antlr/
-RUN cd /tmp/antlr && unzip -q antlr4-cpp-runtime-${ANTLR_VERSION}-source.zip -d src \
- && cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_INSTALL_PREFIX=/opt/antlr4 -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-      -DANTLR4_INSTALL=ON -DANTLR_BUILD_SHARED=OFF -DANTLR_BUILD_STATIC=ON \
-      -DANTLR_BUILD_CPP_TESTS=OFF -DDISABLE_WARNINGS=ON \
- && cmake --build build && cmake --install build \
- && install -m 644 antlr-${ANTLR_VERSION}-complete.jar /opt/antlr4/ \
- && rm -rf /tmp/antlr
+COPY . /tmp/antlr/
+RUN set -e; mkdir -p /opt/antlr4; \
+    if [ "$ANTLR" = distro ]; then \
+      jar=antlr-${ANTLR_VERSION}-complete.jar; \
+      curl -fsSL -o /opt/antlr4/$jar \
+        https://repo1.maven.org/maven2/org/antlr/antlr4/${ANTLR_VERSION}/antlr4-${ANTLR_VERSION}-complete.jar; \
+      echo "${ANTLR_TOOL_SHA256}  /opt/antlr4/$jar" | sha256sum -c -; \
+    else \
+      cd /tmp/antlr && unzip -q antlr4-cpp-runtime-${ANTLR_VERSION}-source.zip -d src; \
+      cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/opt/antlr4 -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+        -DANTLR4_INSTALL=ON -DANTLR_BUILD_SHARED=OFF -DANTLR_BUILD_STATIC=ON \
+        -DANTLR_BUILD_CPP_TESTS=OFF -DDISABLE_WARNINGS=ON; \
+      cmake --build build && cmake --install build; \
+      install -m 644 antlr-${ANTLR_VERSION}-complete.jar /opt/antlr4/; \
+    fi; \
+    rm -rf /tmp/antlr
 
+# With ANTLR=distro /opt/antlr4 holds the tool alone, and CMake finds the
+# distribution's runtime
 ENV ANTLR4_ROOT=/opt/antlr4 \
     ANTLR4_JAR=/opt/antlr4/antlr-${ANTLR_VERSION}-complete.jar

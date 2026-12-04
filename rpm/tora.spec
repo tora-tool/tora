@@ -7,6 +7,8 @@
 
 %global tora_version 4.0.0
 %global tora_suffix  alpha.4
+# the pre-release in Release, as 0.alpha4, so that it sorts before 4.0.0-1
+%global tora_prerelease alpha4
 %{!?oracle_home: %global oracle_home %{getenv:ORACLE_HOME}}
 
 # the Oracle client's libraries are the user's: not something a Fedora
@@ -14,11 +16,11 @@
 %global __requires_exclude ^lib(clntsh|clntshcore|nnz|occi)\\.so
 
 Name:           tora
-Version:        %{tora_version}~%{tora_suffix}
+Version:        %{tora_version}
 # tora_build: a build between releases, such as 20261201.2200.g3648730c
 # (--define "tora_build ..."): the date first, so that each is newer and dnf
 # installs it over the one before
-Release:        1%{?tora_build:.%{tora_build}}%{?dist}
+Release:        0.%{tora_prerelease}%{?tora_build:.%{tora_build}}%{?dist}
 Summary:        Toolkit for Oracle: SQL editor, schema browser and DBA tools
 # TOra GPL-3.0-only (with the Oracle linking exception), files written for
 # 4.x GPL-2.0-or-later;
@@ -80,7 +82,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %{_datadir}/icons/hicolor/scalable/apps/tora.svg
 
 %changelog
-* Thu Dec 03 2026 Mark Williams - 4.0.0~alpha.4-1
+* Thu Dec 03 2026 Mark Williams - 4.0.0-0.alpha4
 - First pre-release on tora-tool/tora
 - MySQL: port field honored, Schema Browser DDL tab and table list
 - Stopping a running query is reliable; no stray errors after a stop

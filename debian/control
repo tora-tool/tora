@@ -6,14 +6,16 @@ Build-Depends: debhelper-compat (= 13),
                cmake (>= 3.25),
                ninja-build,
                default-jre-headless,
-               qt6-base-dev (>= 6.6),
+               qt6-base-dev (>= 6.4),
                qt6-tools-dev,
                qt6-tools-dev-tools,
                qt6-l10n-tools,
                libqscintilla2-qt6-dev,
-               libqtermwidget-dev,
+# the assistant's embedded terminal; Ubuntu 24.04 has no Qt 6 qtermwidget, and
+# build-deb.sh builds there with the profile pkg.tora.noterminal
+               libqtermwidget-dev <!pkg.tora.noterminal>,
 # libqtermwidget-dev links libutf8proc.so in its CMake files without depending on it
-               libutf8proc-dev,
+               libutf8proc-dev <!pkg.tora.noterminal>,
                pkgconf,
                libxlsxwriter-dev,
 # xlsxwriter.pc requires zlib and minizip, which libxlsxwriter-dev does not depend on
@@ -33,6 +35,6 @@ Description: graphical toolkit for database developers and administrators
  storage manager, session and instance tools, and SQL output viewer.
  Through Qt it can access PostgreSQL and MySQL directly.
  .
- The Oracle connection provider needs an Oracle client of release 23ai or
+ The Oracle connection provider needs an Oracle client of release 19c or
  later (Instant Client or a full client), which is not part of Debian. TOra
  finds it through ORACLE_HOME or LD_LIBRARY_PATH and loads it at run time.
