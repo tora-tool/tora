@@ -76,6 +76,7 @@
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QMessageBox>
+#include <QtWidgets/QProgressDialog>
 #include <QtWidgets/QTabWidget>
 #include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QTableView>
@@ -135,6 +136,10 @@ void toSmokeTest::watch()
     if (!dialog || dialog->property("smokeSeen").toBool())
         return;
     dialog->setProperty("smokeSeen", true);
+    // the step that wants this question open looks at it and answers it itself
+    if (m_doing == "Run Script: the progress window during the error question"
+            && dialog->windowTitle() == "Direct Execute Error")
+        return;
     QString says = dialog->windowTitle();
     if (const QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
         says += ": " + box->text();
@@ -904,6 +909,59 @@ void toSmokeTest::run()
         step(m_pg ? "Run Script: SET, a DO block with semicolons in dollar quotes and COMMIT, each run whole"
                   : "Run Script: SET, DELIMITER around a statement with a semicolon and a # comment, each run whole",
              failed.isEmpty() && row == wanted, !failed.isEmpty() ? "the script stopped: " + failed : "the query read: " + row.join(", "));
+        if (sheet->hasTransaction())
+            sheet->rollbackChanges();
+        sheet->editor()->setModified(false);
+        wait(500);
+    }
+
+    // Run Script's progress window keeps out of the way of the question
+    // after a failed statement: when it was up before the failure, and when
+    // the failure came before Qt would show it (it did so by a timer, during
+    // the question). Checked for longer than Qt's 4 seconds
+    if (alive && sheet)
+    {
+        m_doing = "Run Script: the progress window during the error question";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(300);
+        const QString sleep = m_pg ? QString("select pg_sleep(5);\n")
+                              : (m_mysql ? QString("select sleep(5);\n")
+                                 : QString("begin dbms_session.sleep(5); end;\n/\n"));
+        const QString bad = m_pg || m_mysql ? QString("select no_such_column from no_such_table;\n")
+                            : QString("select no_such_column from dual;\n");
+        QStringList problems;
+        for (const QString &script : { bad, sleep + bad })
+        {
+            sheet->editor()->setText(script);
+            // Run Script runs inside this call, the question too: looked at from
+            // a timer, which goes on in the question's loop, and answered after
+            // more than Qt's 4 seconds
+            bool asked = false, shown = false;
+            int ticks = 0;
+            QTimer look;
+            look.setInterval(250);
+            QObject::connect(&look, &QTimer::timeout, [&] {
+                QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                if (!box || box->windowTitle() != "Direct Execute Error")
+                    return;
+                asked = true;
+                for (QProgressDialog *progress : sheet->findChildren<QProgressDialog*>())
+                    shown = shown || progress->isVisible();
+                if (++ticks >= 24)
+                    box->button(QMessageBox::Yes) ? box->button(QMessageBox::Yes)->click() : box->reject();
+            });
+            look.start();
+            QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+            for (int i = 0; i < 80 && !asked; ++i)
+                wait(250);
+            look.stop();
+            if (!asked)
+                problems << "no question after: " + script.simplified();
+            else if (shown)
+                problems << "shown during the question after: " + script.simplified();
+            wait(500);
+        }
+        step(m_doing, problems.isEmpty(), problems.isEmpty() ? QString("hidden in both cases") : problems.join("; "));
         if (sheet->hasTransaction())
             sheet->rollbackChanges();
         sheet->editor()->setModified(false);

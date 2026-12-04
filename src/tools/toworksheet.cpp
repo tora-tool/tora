@@ -91,6 +91,8 @@
 #include <QInputDialog>
 #include <QProgressDialog>
 #include <QtCore/QScopeGuard>
+#include <QtGui/QWindow>
+#include <QtCore/QElapsedTimer>
 
 
 namespace ToConfiguration
@@ -1418,7 +1420,17 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
                                                             exc + "\n\n" + tr("Stop execution ('No' to continue)?"),
                                                             QMessageBox::Yes, QMessageBox::No) == QMessageBox::Yes;
                     if (progress && !stop)
+                    {
+                        // the next statement runs with the screen frozen: the window
+                        // is drawn first (it came back as a flash after a long statement)
                         m_scriptProgress->show();
+                        QElapsedTimer drawn;
+                        drawn.start();
+                        while (drawn.elapsed() < 250
+                               && !(m_scriptProgress->windowHandle() && m_scriptProgress->windowHandle()->isExposed()))
+                            QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 25);
+                        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+                    }
                     if (stop)
                         throw BatchExecException();
                     if (!lockConnectionActClicked)
@@ -1776,6 +1788,13 @@ void toWorksheet::slotExecuteAll()
     if (Result->running())
     {
         Utils::toStatusMessage(tr("A query of this worksheet is still running: stop it, or let it finish, before running the script"));
+        return;
+    }
+    // the window takes input between statements: Run Script again meanwhile
+    // ran the script a second time, interleaved with the first
+    if (m_scriptProgress)
+    {
+        Utils::toStatusMessage(tr("Run Script is still running in this worksheet"));
         return;
     }
     const toScriptSplit::Dialect dialect = scriptDialect(connection());
