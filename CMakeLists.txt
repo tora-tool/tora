@@ -65,6 +65,11 @@ find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
   pkg_check_modules(XLSXWRITER IMPORTED_TARGET xlsxwriter)
 endif()
+# libpq, PostgreSQL's client library (Qt's driver uses it too): optional.
+# With it a PostgreSQL session knows its transaction state without asking
+# the server, and Stop cancels through the protocol; without it TOra keeps
+# count itself and stops a statement with pg_cancel_backend().
+find_package(PostgreSQL QUIET)
 # ANTLR 4: the tool generates the SQL lexers at build time, the runtime is linked in.
 # The tool is the antlr4 command of a distribution package (antlr with Homebrew) or, where there is
 # none, the jar from antlr.org run with Java. It has to be of the runtime's version.

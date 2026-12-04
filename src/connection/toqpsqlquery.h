@@ -108,6 +108,9 @@ class psqlQuery : public queryImpl
     private:
         toQColumnDescriptionList describe(QSqlRecord record);
         QString stripBinds(const QString &in);
+        /** The value of the current column as the server sent it, where Qt
+         *  would change it */
+        void asSent(QVariant &value);
         void bindParam(QSqlQuery *q, toQueryParams const &params);
         static QString QueryParam(const QString &in, toQueryParams const &params, QList<QString> &extradata);
         QSqlQuery *Query;

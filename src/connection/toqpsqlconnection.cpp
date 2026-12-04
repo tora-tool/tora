@@ -40,7 +40,11 @@
 #include <QtSql/QSqlQuery>
 #include <QtSql/QSqlDriver>
 
-#ifdef HAVE_POSTGRESQL_LIBPQ_FE_H
+#include "core/utils.h"
+
+#include <QtCore/QRegularExpression>
+
+#ifdef TORA_HAVE_LIBPQ
 #include <libpq-fe.h>
 #endif
 
@@ -115,55 +119,70 @@ toQPSqlConnectionImpl::toQPSqlConnectionImpl(toConnection &conn)
 {
 }
 
-toConnectionSub *toQPSqlConnectionImpl::createConnection(void)
+// Opens a session of the connection under the name given: the server,
+// port, database and login of the New Connection dialog. Throws the
+// server's message when it cannot.
+static QSqlDatabase openSession(toConnection const &conn, QString const &name)
 {
-    // TODO shouldn't be this method reenteant?
-    static QAtomicInt ID_COUNTER(0);
-    int ID = ID_COUNTER.fetchAndAddAcquire(1);
-
-    QString dbName = QString::number(ID);
-    QSqlDatabase db = QSqlDatabase::addDatabase(parentConnection().provider(), dbName);
-    db.setDatabaseName(parentConnection().database());
-    QString host = parentConnection().host();
+    QSqlDatabase db = QSqlDatabase::addDatabase(conn.provider(), name);
+    db.setDatabaseName(conn.database());
+    QString host = conn.host();
     int pos = host.indexOf(QString(":"));
     if (pos < 0)
     {
         db.setHostName(host);
         // the Port field of the New Connection dialog
-        if (parentConnection().connectionOptions().port > 0)
-            db.setPort(parentConnection().connectionOptions().port);
+        if (conn.connectionOptions().port > 0)
+            db.setPort(conn.connectionOptions().port);
     }
     else
     {
         db.setHostName(host.mid(0, pos));
         db.setPort(host.mid(pos + 1).toInt());
     }
+    // what the server's list of sessions shows for it
+    db.setConnectOptions(QString::fromLatin1("application_name=TOra"));
 
-    QString opt;
-
-    QSet<QString> options = parentConnection().options();
-    if (options.find("Compress") != options.end())
-        opt += ";CLIENT_COMPRESS";
-    if (options.find("Ignore Space") != options.end())
-        opt += ";CLIENT_IGNORE_SPACE";
-    if (options.find("No Schema") != options.end())
-        opt += ";CLIENT_NO_SCHEMA";
-    if (options.find("SSL") != options.end())
-        opt += ";CLIENT_SSL";
-
-    if (!opt.isEmpty())
-        db.setConnectOptions(opt.mid(1)); // Strip first ; character
-
-    db.open(parentConnection().user(), parentConnection().password());
+    db.open(conn.user(), conn.password());
     if (!db.isOpen())
     {
         QString t = toQPSqlConnectionSub::ErrorString(db.lastError());
-        QSqlDatabase::removeDatabase(dbName);
+        db = QSqlDatabase();
+        QSqlDatabase::removeDatabase(name);
         throw t;
     }
+    return db;
+}
 
-    toQPSqlConnectionSub *ret = new toQPSqlConnectionSub(parentConnection(), db, dbName);
-    return ret;
+toConnectionSub *toQPSqlConnectionImpl::createConnection(void)
+{
+    static QAtomicInt ID_COUNTER(0);
+    int ID = ID_COUNTER.fetchAndAddAcquire(1);
+
+    QString dbName = QString::number(ID);
+    QSqlDatabase db = openSession(parentConnection(), dbName);
+    return new toQPSqlConnectionSub(parentConnection(), db, dbName);
+}
+
+toQPSqlConnectionSub::toQPSqlConnectionSub(toConnection const& parent, QSqlDatabase const& db, QString const& dbname)
+    : toQSqlConnectionSub(parent, db, dbname)
+{
+    ConnectionID = sessionId().value(0);
+#ifdef TORA_HAVE_LIBPQ
+    // made now, while nothing runs: PQcancel() may then be called from any thread
+    if (PGconn *conn = handle())
+        Cancel = PQgetCancel(conn);
+#endif
+}
+
+toQPSqlConnectionSub::~toQPSqlConnectionSub()
+{
+#ifdef TORA_HAVE_LIBPQ
+    if (Cancel)
+        PQfreeCancel(Cancel);
+#endif
+    LockingPtr<QSqlDatabase> ptr(Connection, Lock);
+    ptr->close();
 }
 
 void toQPSqlConnectionImpl::closeConnection(toConnectionSub *)
@@ -199,52 +218,271 @@ queryImpl* toQPSqlConnectionSub::createQuery(toQueryAbstr *query)
     return new psqlQuery(query, this);
 }
 
-int toQPSqlConnectionSub::nativeVersion()
+#ifdef TORA_HAVE_LIBPQ
+PGconn *toQPSqlConnectionSub::handle()
 {
     QVariant v = Connection.driver()->handle();
-    if (v.isValid() && v.typeName() == QString("PGconn*"))
-    {
-#ifdef HAVE_POSTGRESQL_LIBPQ_FE_H
-        PGconn *handle = *static_cast<PGconn **>(v.data());
-        if (handle)
-            return PQserverVersion(handle);
+    // Qt names the type by libpq's struct: pg_conn*
+    if (v.isValid() && (QByteArray(v.typeName()) == "pg_conn*" || QByteArray(v.typeName()) == "PGconn*"))
+        return *static_cast<PGconn **>(v.data());
+    return nullptr;
+}
 #endif
-    }
+
+int toQPSqlConnectionSub::nativeVersion()
+{
+#ifdef TORA_HAVE_LIBPQ
+    if (PGconn *conn = handle())
+        return PQserverVersion(conn);
+#endif
     return 0;
 }
 
 int toQPSqlConnectionSub::nativeSessionId()
 {
-    QVariant v = Connection.driver()->handle();
-    if (v.isValid() && v.typeName() == QString("PGconn*"))
-    {
-#ifdef HAVE_POSTGRESQL_LIBPQ_FE_H
-        PGconn *handle = *static_cast<PGconn **>(v.data());
-        if (handle)
-            return PQbackendPID(handle);
+#ifdef TORA_HAVE_LIBPQ
+    if (PGconn *conn = handle())
+        return PQbackendPID(conn);
 #endif
-    }
     return 0;
 }
 
-void toQPSqlConnectionSub::nativeCancel()
+toQPSqlConnectionSub::Status toQPSqlConnectionSub::status()
 {
-    QVariant v = Connection.driver()->handle();
-    if (v.isValid() && v.typeName() == QString("PGconn*"))
-    {
-#ifdef LIBPQ_DECL_CANCEL
-        PGconn *handle = *static_cast<PGconn **>(v.data());
-        if (!handle)
-            return;
-
-        PGcancel *cancel = PQgetCancel(handle);
-        if (!cancel)
-            return;
-
-        char *errbuf = new char[1024];
-        PQcancel(cancel, errbuf, 1024);
-        PQfreeCancel(cancel);
-        delete[] errbuf;
+#ifdef TORA_HAVE_LIBPQ
+    if (PGconn *conn = handle())
+        switch (PQtransactionStatus(conn))
+        {
+            case PQTRANS_IDLE:
+                return Idle;
+            case PQTRANS_INTRANS:
+                return InTransaction;
+            case PQTRANS_INERROR:
+                return Failed;
+            case PQTRANS_ACTIVE:
+                return Busy;
+            default:
+                break;
+        }
 #endif
+    return Aborted ? Failed : Open ? InTransaction : Idle;
+}
+
+bool toQPSqlConnectionSub::hasTransaction()
+{
+    switch (status())
+    {
+        case Idle:
+            return false;
+        case Busy:
+            // a statement runs: what TOra knew before it
+            return Open || Began;
+        default:
+            return true;
     }
+}
+
+namespace
+{
+    // The statement's words, upper case, comments and parentheses left out
+    QStringList words(const QString &sql)
+    {
+        static const QRegularExpression comments(QString::fromLatin1("--[^\n]*|/\\*.*?\\*/"),
+                                                 QRegularExpression::DotMatchesEverythingOption);
+        QString text = sql;
+        text.remove(comments);
+        text.replace('(', ' ');
+        return text.toUpper().split(QRegularExpression(QString::fromLatin1("[\\s;]+")), Qt::SkipEmptyParts);
+    }
+
+    // What the user says to the transaction: TOra keeps out of it
+    bool controls(const QStringList &w)
+    {
+        static const QStringList control = {"BEGIN", "START", "COMMIT", "END", "ROLLBACK", "ABORT", "SAVEPOINT", "RELEASE"};
+        return !w.isEmpty() && (control.contains(w.at(0)) || (w.at(0) == "PREPARE" && w.value(1) == "TRANSACTION"));
+    }
+
+    // Statements PostgreSQL refuses inside a transaction block
+    bool outsideOnly(const QStringList &w)
+    {
+        if (w.isEmpty())
+            return false;
+        const QString first = w.at(0), second = w.value(1);
+        if (first == "VACUUM" || (first == "ALTER" && second == "SYSTEM") || (first == "DISCARD" && second == "ALL"))
+            return true;
+        if ((first == "CREATE" || first == "DROP") && (second == "DATABASE" || second == "TABLESPACE"))
+            return true;
+        if ((first == "CREATE" || first == "ALTER" || first == "DROP") && second == "SUBSCRIPTION")
+            return true;
+        return (first == "CREATE" || first == "DROP" || first == "REINDEX") && w.contains("CONCURRENTLY");
+    }
+
+    // Statements that read only: they run by themselves when no transaction is open
+    bool readsOnly(const QStringList &w)
+    {
+        if (w.isEmpty())
+            return true;
+        const QString first = w.at(0);
+        // SET and RESET of a session's setting (not SET TRANSACTION, SET LOCAL ...)
+        if ((first == "SET" && w.value(1) != "TRANSACTION" && w.value(1) != "LOCAL" && w.value(1) != "CONSTRAINTS"
+             && w.value(1) != "SESSION")
+            || first == "RESET" || first == "SHOW")
+            return true;
+        if (first == "EXPLAIN")
+            return !w.mid(1, 4).contains("ANALYZE") && !w.mid(1, 4).contains("ANALYSE");
+        if (first == "SELECT" || first == "VALUES" || first == "TABLE" || first == "WITH")
+        {
+            static const QStringList writes = {"INSERT", "UPDATE", "DELETE", "MERGE", "INTO", "FOR"};
+            for (const QString &word : w)
+                if (writes.contains(word))
+                    return false;   // data-modifying WITH, SELECT INTO, FOR UPDATE/SHARE
+            return true;
+        }
+        return false;
+    }
+}
+
+void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
+{
+    Began = Guarded = Earlier = false;
+    const QStringList w = words(sql);
+    QSqlQuery query(db);
+    // A savepoint opens a transaction on Oracle; PostgreSQL wants one open
+    // (the Data tab sets one before each post)
+    if (w.value(0) == "SAVEPOINT" && status() == Idle)
+    {
+        if (!query.exec(QString::fromLatin1("BEGIN")))
+            throw ErrorString(query.lastError(), QString::fromLatin1("BEGIN"));
+        Open = true;
+        Aborted = Savepoint = false;
+        return;
+    }
+    if (w.isEmpty() || controls(w) || outsideOnly(w))
+        return;
+    switch (status())
+    {
+        case Idle:
+            Open = Aborted = Savepoint = false;
+            if (readsOnly(w))
+                return;
+            if (!query.exec(QString::fromLatin1("BEGIN")))
+                throw ErrorString(query.lastError(), QString::fromLatin1("BEGIN"));
+            Open = Began = true;
+            break;
+        case InTransaction:
+            Earlier = true;
+            // one savepoint at a time: the one of the statement before goes
+            if (Savepoint)
+                query.exec(QString::fromLatin1("RELEASE SAVEPOINT tora_statement"));
+            Savepoint = query.exec(QString::fromLatin1("SAVEPOINT tora_statement"));
+            Guarded = Savepoint;
+            break;
+        default:
+            // failed and not rolled back (the user's own savepoints): the
+            // server says what to do
+            break;
+    }
+}
+
+void toQPSqlConnectionSub::afterStatement(QSqlDatabase &db, bool failed, const QString &sql)
+{
+    const QStringList w = words(sql);
+    if (!failed && controls(w))
+    {
+        // COMMIT, ROLLBACK, ROLLBACK TO, RELEASE ... of the user's: TOra's
+        // savepoint may be gone with them
+        Savepoint = false;
+        const QString first = w.value(0);
+        if (first == "BEGIN" || first == "START")
+            Open = true;
+        else if ((first == "COMMIT" || first == "END" || first == "ABORT" || first == "ROLLBACK") && !w.contains("TO"))
+            Open = Aborted = false;
+        else if (first == "ROLLBACK")
+            Aborted = false;
+        return;
+    }
+    if (!failed)
+        return;
+    QSqlQuery query(db);
+    if (Began)
+    {
+        // the transaction was opened for this statement alone
+        query.exec(QString::fromLatin1("ROLLBACK"));
+        Open = Aborted = Savepoint = false;
+    }
+    else if (Guarded)
+    {
+        if (query.exec(QString::fromLatin1("ROLLBACK TO SAVEPOINT tora_statement")))
+            Aborted = false;
+        else
+            Aborted = true;
+    }
+    else if (Open)
+        Aborted = true;
+}
+
+void toQPSqlConnectionSub::commit()
+{
+    LockingPtr<QSqlDatabase> ptr(Connection, Lock);
+    QSqlQuery query(*ptr);
+    const bool done = query.exec(QString::fromLatin1("COMMIT"));
+    Open = Aborted = Savepoint = false;
+    if (!done)
+    {
+        ptr.unlock();
+        throw ErrorString(query.lastError(), QString::fromLatin1("COMMIT"));
+    }
+}
+
+void toQPSqlConnectionSub::rollback()
+{
+    LockingPtr<QSqlDatabase> ptr(Connection, Lock);
+    QSqlQuery query(*ptr);
+    const bool done = query.exec(QString::fromLatin1("ROLLBACK"));
+    Open = Aborted = Savepoint = false;
+    if (!done)
+    {
+        ptr.unlock();
+        throw ErrorString(query.lastError(), QString::fromLatin1("ROLLBACK"));
+    }
+}
+
+void toQPSqlConnectionSub::cancel()
+{
+#ifdef TORA_HAVE_LIBPQ
+    if (Cancel)
+    {
+        char problem[256] = {0};
+        if (!PQcancel(Cancel, problem, sizeof(problem)))
+            throw QString::fromLocal8Bit(problem);
+    }
+    else
+#endif
+    {
+        bool number = false;
+        const int pid = ConnectionID.toInt(&number);
+        if (!number)
+            throw QString::fromLatin1("The statement cannot be stopped: the id of its session is not known");
+        // a session of its own, closed again at once: a session of the pool
+        // could be busy. A user may cancel the statements of their own sessions
+        static QAtomicInt counter(0);
+        const QString name = QString::fromLatin1("tora-cancel-%1").arg(counter.fetchAndAddRelaxed(1));
+        QString problem;
+        {
+            QSqlDatabase db = openSession(ParentConnection, name);
+            QSqlQuery stop(db);
+            if (!stop.exec(QString::fromLatin1("SELECT pg_cancel_backend(%1)").arg(pid)))
+                problem = ErrorString(stop.lastError());
+            stop.finish();
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(name);
+        if (!problem.isEmpty())
+            throw problem;
+    }
+    // the stopped statement is undone, by its savepoint where it had one
+    Utils::toStatusMessage(Earlier
+                           ? QObject::tr("Cancelled. Only the stopped statement was undone: the earlier changes of this session still wait for Commit or Rollback.")
+                           : QObject::tr("Cancelled."),
+                           false, false);
 }

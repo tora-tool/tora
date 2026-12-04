@@ -41,14 +41,15 @@
 #include "core/utils.h"
 #include "parsing/tsqllexer.h"
 
-#ifdef HAVE_POSTGRESQL_LIBPQ_FE_H
-#include <libpq-fe.h>
-#include <QtSql/QSqlDriver>
-#endif
 
 #include <QtSql/QSqlQuery>
 #include <QtSql/QSqlField>
 #include <QtSql/QSqlError>
+#include <QtSql/QSqlResult>
+
+#ifdef TORA_HAVE_LIBPQ
+#include <libpq-fe.h>
+#endif
 
 
 // Only attempt to cancel a query using a secondary connection if we
@@ -66,22 +67,26 @@ QSqlQuery* psqlQuery::createQuery(const QString &sql)
 {
     LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
 
+    // BEGIN or a savepoint first, as toQPSqlConnectionSub says
+    Connection->beforeStatement(*ptr, sql);
     QSqlQuery *ret = new QSqlQuery(*ptr);
     ret->setForwardOnly(true);
-    bool prepared, executed;
-    Q_UNUSED(prepared);
-    Q_UNUSED(executed);
+    // numeric as the text of its digits: as a double it lost them
+    ret->setNumericalPrecisionPolicy(QSql::HighPrecision);
+    bool executed;
     if (!query()->params().empty())
     {
-        QString s = stripBinds(query()->sql());
-        prepared = ret->prepare(s);
+        QString s = stripBinds(sql);
+        executed = ret->prepare(s);
         bindParam(ret, query()->params());
-        executed = ret->exec();
+        executed = executed && ret->exec();
     }
     else
     {
         executed = ret->exec(sql);
     }
+    // the error is kept by the query: what afterStatement runs does not touch it
+    Connection->afterStatement(*ptr, !executed, sql);
     return ret;
 }
 
@@ -108,7 +113,7 @@ void psqlQuery::execute(void)
 
 void psqlQuery::execute(QString const& sql)
 {
-    Query = createQuery(query()->sql());
+    Query = createQuery(sql);
     checkQuery();
 }
 
@@ -153,6 +158,8 @@ toQValue psqlQuery::readValue(void)
         retval = Query->value(CurrentColumn);
         if (Query->isNull(CurrentColumn))
             retval.clear();
+        else
+            asSent(retval);
     }
 
     CurrentColumn++;
@@ -168,6 +175,38 @@ toQValue psqlQuery::readValue(void)
     }
 
     return toQValue::fromVariant(retval);
+}
+
+void psqlQuery::asSent(QVariant &value)
+{
+#ifdef TORA_HAVE_LIBPQ
+    // Qt makes a QDateTime of a timestamp (to the millisecond, in the
+    // computer's zone) and a QUuid of a uuid: these are shown as the
+    // server sent them, as psql shows them
+    switch (Record.field(CurrentColumn).metaType().id())
+    {
+        case QMetaType::QDateTime:
+        case QMetaType::QTime:
+        case QMetaType::QUuid:
+            break;
+        default:
+            return;
+    }
+    const QVariant handle = Query->result()->handle();
+    // Qt names the type by libpq's struct: pg_result*
+    if (!handle.isValid() || (QByteArray(handle.typeName()) != "pg_result*" && QByteArray(handle.typeName()) != "PGresult*"))
+        return;
+    const PGresult *result = *static_cast<PGresult * const *>(handle.constData());
+    if (!result)
+        return;
+    // one row a result while rows are read one at a time, else all of them
+    const int row = PQntuples(result) == 1 ? 0 : Query->at();
+    if (row < 0 || row >= PQntuples(result) || PQgetisnull(result, row, CurrentColumn))
+        return;
+    value = QString::fromUtf8(PQgetvalue(result, row, CurrentColumn));
+#else
+    Q_UNUSED(value);
+#endif
 }
 
 bool psqlQuery::eof(void)
@@ -213,9 +252,16 @@ void psqlQuery::checkQuery(void) // Must *not* call while locked
     LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
     if (!Query->isActive())
     {
-        QString msg = QString::fromLatin1("Query not active ");
-        msg += Query->lastQuery();
-        throw toConnection::exception(toQPSqlConnectionSub::ErrorString(Query->lastError(), msg));
+        // as psql says it: ERROR:  relation "x" does not exist, with the
+        // SQLSTATE. 57014: stopped by a cancel request - the Stop button,
+        // or pg_cancel_backend() from elsewhere
+        const QSqlError error = Query->lastError();
+        if (error.nativeErrorCode() == QLatin1String("57014"))
+            throw toConnection::exception(QString::fromLatin1("Cancelled."));
+        QString msg = toQPSqlConnectionSub::ErrorString(error).trimmed();
+        if (!error.nativeErrorCode().isEmpty() && !msg.contains(error.nativeErrorCode()))
+            msg += QString::fromLatin1(" (SQLSTATE %1)").arg(error.nativeErrorCode());
+        throw toConnection::exception(msg);
     }
 
     if (Query->isSelect())

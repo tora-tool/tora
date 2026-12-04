@@ -34,8 +34,49 @@
 
 #include "connection/toqpsqltraits.h"
 
+#include <QtCore/QRegularExpression>
+#include <QtCore/QSet>
+
 QString toQPSqlTraits::schemaSwitchSQL(const QString &schema) const
 {
     static const QString USE_DATABASE("SET search_path TO %1,\"$user\",public");
     return USE_DATABASE.arg(schema);
+}
+
+QString toQPSqlTraits::quote(const QString &name) const
+{
+    // the reserved key words of PostgreSQL 18, those that cannot name a
+    // table or a column ("reserved" and "reserved, can be function or type")
+    static const QSet<QString> reserved = {
+        "all", "analyse", "analyze", "and", "any", "array", "as", "asc", "asymmetric", "authorization",
+        "binary", "both", "case", "cast", "check", "collate", "collation", "column", "concurrently",
+        "constraint", "create", "cross", "current_catalog", "current_date", "current_role",
+        "current_schema", "current_time", "current_timestamp", "current_user", "default", "deferrable",
+        "desc", "distinct", "do", "else", "end", "except", "false", "fetch", "for", "foreign", "freeze",
+        "from", "full", "grant", "group", "having", "ilike", "in", "initially", "inner", "intersect",
+        "into", "is", "isnull", "join", "lateral", "leading", "left", "like", "limit", "localtime",
+        "localtimestamp", "natural", "not", "notnull", "null", "offset", "on", "only", "or", "order",
+        "outer", "overlaps", "placing", "primary", "references", "returning", "right", "select",
+        "session_user", "similar", "some", "symmetric", "system_user", "table", "tablesample", "then",
+        "to", "trailing", "true", "union", "unique", "user", "using", "variadic", "verbose", "when",
+        "where", "window", "with"};
+    static const QRegularExpression plain(QString::fromLatin1("^[a-z_][a-z0-9_$]*$"));
+    if (name.isEmpty() || (name.startsWith('"') && name.endsWith('"') && name.size() > 1))
+        return name;
+    if (plain.match(name).hasMatch() && !reserved.contains(name))
+        return name;
+    QString escaped = name;
+    escaped.replace('"', QString::fromLatin1("\"\""));
+    return '"' + escaped + '"';
+}
+
+QString toQPSqlTraits::unQuote(const QString &name) const
+{
+    if (name.size() > 1 && name.startsWith('"') && name.endsWith('"'))
+    {
+        QString inner = name.mid(1, name.size() - 2);
+        inner.replace(QString::fromLatin1("\"\""), QString::fromLatin1("\""));
+        return inner;
+    }
+    return name;
 }

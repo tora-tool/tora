@@ -544,8 +544,8 @@ void toSmokeTest::run()
                     wait(4000);
                     alive = look("the Indexes tab");
                     int listed = -1, parameters = -1;
-                    // MySQL: one list of the index columns, no parameters
-                    if (m_mysql)
+                    // MySQL and PostgreSQL: one list of the indexes, no parameters
+                    if (!m_oracle)
                         for (toResultTableView *view : browser->findChildren<toResultTableView*>("indexView"))
                             if (view->isVisible() && view->model())
                                 listed = parameters = view->model()->rowCount() > 0 ? 100 : 0;
@@ -688,15 +688,19 @@ void toSmokeTest::run()
         }
     }
 
-    const QString editTable = QString::fromLocal8Bit(qgetenv("TORA_TEST_EDIT_TABLE")).toUpper();
-    if (alive && browser && !editTable.isEmpty())
+    // PostgreSQL folds unquoted names to lower case: its scratch table is tora_edit_test
+    const QString editTable = m_pg ? QString::fromLocal8Bit(qgetenv("TORA_TEST_EDIT_TABLE")).toLower()
+                                   : QString::fromLocal8Bit(qgetenv("TORA_TEST_EDIT_TABLE")).toUpper();
+    // PostgreSQL: Data tab editing is not built yet
+    if (alive && browser && !editTable.isEmpty() && !m_pg)
         editTest(browser, editTable);
     if (alive && browser && !editTable.isEmpty() && m_mysql)
         editTypesTest(browser);
 
     // The local index of the user's schema, built from the data dictionary
-    // (MySQL: information_schema), and completion in the SQL Editor
-    if (alive && sheet && !editTable.isEmpty())
+    // (MySQL: information_schema), and completion in the SQL Editor. Not
+    // built for PostgreSQL yet
+    if (alive && sheet && !editTable.isEmpty() && !m_pg)
     {
         m_doing = "local index";
         toMetadataIndexer &indexer = toMetadataIndexer::of(*m_connection);
@@ -850,7 +854,8 @@ void toSmokeTest::run()
     // The assistant's reading tools against the database, each as an agent
     // calls it: a result with what it is for, no error. Not being allowed
     // to read a view (V$SQL, performance_schema) is no failure of the tool.
-    if (alive && sheet && m_connection && !editTable.isEmpty())
+    // Not written for PostgreSQL yet.
+    if (alive && sheet && m_connection && !editTable.isEmpty() && !m_pg)
     {
         m_doing = "assistant: its tools on the database";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
@@ -950,10 +955,10 @@ void toSmokeTest::run()
             try
             {
                 toConnectionSubLoan session(*m_connection);
-                toQuery query(session, "select " + expression + " from dual", toQueryParams());
+                toQuery query(session, "select " + expression + (m_pg ? "" : " from dual"), toQueryParams());
                 const toQValue got = query.readValue();
                 // what the grid shows: bytes in hex
-                return got.isComplexType() ? got.userData() : m_mysql ? got.displayData() : (QString) got;
+                return got.isComplexType() ? got.userData() : m_oracle ? (QString) got : got.displayData();
             }
             catch (const QString &problem)
             {
@@ -976,6 +981,24 @@ void toSmokeTest::run()
             { "_utf8mb4'\u00dcn\u00efc\u00f6d\u00e9 \u540d\u524d'", "^\u00dcn\u00efc\u00f6d\u00e9 \u540d\u524d$" },
             { "x'00ff'", "^00ff$" },
         };
+        static const Expected pgChecks[] =
+        {
+            { "1/3::numeric", "^0\\.33333333333333333333$" },
+            { "123456789012.123456789", "^123456789012\\.123456789$" },
+            { "-0.5", "^-0\\.5$" },
+            { "12345678901234567890123", "^12345678901234567890123$" },
+            { "timestamp '2026-11-30 10:16:15.123456'", "^2026-11-30 10:16:15\\.123456$" },
+            { "timestamptz '2026-11-30 10:16:15.5+02'", "^2026-11-30 08:16:15\\.5\\+00$" },
+            { "date '2026-11-30'", "^2026-11-30$" },
+            { "interval '1 day 02:03:04'", "^1 day 02:03:04$" },
+            { "true", "^(true|t)$" },
+            { "'{\"a\": 1}'::jsonb", "^\\{\\s*\"a\"\\s*:\\s*1\\s*\\}$" },
+            { "'\u00dcn\u00efc\u00f6d\u00e9 \u540d\u524d'::text", "^\u00dcn\u00efc\u00f6d\u00e9 \u540d\u524d$" },
+            { "'\\x00ff'::bytea", "^00ff$" },
+            { "'{1,2,3}'::int[]", "^\\{1,2,3\\}$" },
+            { "'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::uuid", "^\\{?a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11\\}?$" },
+            { "'192.168.0.1/24'::inet", "^192\\.168\\.0\\.1/24$" },
+        };
         static const Expected checks[] =
         {
             { "1/3", "^0\\.3333333333333333333333333333333333333333$" },
@@ -993,7 +1016,8 @@ void toSmokeTest::run()
         };
         QStringList wrong, read;
         const QList<Expected> all = m_mysql ? QList<Expected>(std::begin(mysqlChecks), std::end(mysqlChecks))
-                                            : QList<Expected>(std::begin(checks), std::end(checks));
+                                    : m_pg ? QList<Expected>(std::begin(pgChecks), std::end(pgChecks))
+                                    : QList<Expected>(std::begin(checks), std::end(checks));
         for (const Expected &check : all)
         {
             const QString got = value(QString::fromUtf8(check.expression));
@@ -1010,7 +1034,8 @@ void toSmokeTest::run()
                 wrong << QString("%1 gave \"%2\"").arg(QString::fromUtf8(check.expression).left(40), got.left(60));
         }
         step(m_mysql ? "Values as MySQL has them: DECIMAL digits, DATETIME(6), JSON, Unicode, bytes"
-                     : "Values as Oracle has them: NUMBER digits, timestamps, BINARY_*, BOOLEAN, JSON, VECTOR", wrong.isEmpty(),
+             : m_pg ? "Values as PostgreSQL has them: numeric digits, timestamps to the microsecond, interval, JSON, Unicode, bytea, arrays, uuid, inet"
+             : "Values as Oracle has them: NUMBER digits, timestamps, BINARY_*, BOOLEAN, JSON, VECTOR", wrong.isEmpty(),
              wrong.isEmpty() ? read.join(" | ") : wrong.join("; "));
     }
 
@@ -1074,7 +1099,9 @@ void toSmokeTest::run()
     {
         m_doing = "SQL Editor: saved SQL";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        sheet->editor()->setText("select 'tora recall test' saved from dual");
+        // PostgreSQL has no DUAL
+        const QString dual = m_pg ? QString() : QString(" from dual");
+        sheet->editor()->setText("select 'tora recall test' saved" + dual);
         sheet->editor()->setCursorPosition(0, 5);
         sheet->editor()->setFocus();
         wait(500);
@@ -1111,7 +1138,7 @@ void toSmokeTest::run()
             if (!listed.contains(QString::fromLatin1(name)))
                 why << QString::fromLatin1(name) + ": not among the assistant's actions";
         // something else in the editor: Recall runs the saved statement
-        sheet->editor()->setText("select 'not this one' other from dual");
+        sheet->editor()->setText("select 'not this one' other" + dual);
         QStringList row;
         if (recall)
             for (QAction *entry : recall->actions())
@@ -1224,12 +1251,14 @@ void toSmokeTest::run()
         sheet->editor()->setModified(false);
     }
 
-    // Stop on MySQL and MariaDB: KILL QUERY from a session of its own. The
-    // stopped statement alone is undone; a change made before it still
-    // waits in the worksheet's session, uncommitted
-    if (alive && sheet && m_mysql && !editTable.isEmpty())
+    // Stop on MySQL, MariaDB and PostgreSQL: KILL QUERY or a cancel request,
+    // from a session of its own. The stopped statement alone is undone; a
+    // change made before it still waits in the worksheet's session, uncommitted.
+    // And a statement that fails undoes itself alone (PostgreSQL refuses all
+    // after an error in a transaction, unless TOra's savepoint undoes it).
+    if (alive && sheet && !editTable.isEmpty())
     {
-        m_doing = "SQL Editor: Stop on MySQL";
+        m_doing = "SQL Editor: Stop, and a failed statement in a transaction";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
         auto run = [&](const QString &sql) {
             sheet->editor()->setText(sql);
@@ -1238,40 +1267,72 @@ void toSmokeTest::run()
             wait(300);
             return trigger(sheet, "Execute current statement");
         };
-        run(QString("update %1 set NAME = 'cancel test' where ID = 1").arg(editTable));
+        // PostgreSQL folds unquoted names to lower case
+        const auto name = [&](const QString &n) { return m_pg ? n.toLower() : n; };
+        const QString table = name(editTable), id = name("ID"), nameColumn = name("NAME");
+        const QString dual = m_oracle ? QString(" from dual") : QString();
+        const QString read = QString("select %1 from %2 where %3 = 1").arg(nameColumn, table, id);
+        // what the worksheet and another session read of row 1
+        const auto both = [&](QString &own, QString &others) {
+            QStringList row;
+            const bool usable = run(read) && waitForRows(sheet, 10, &row);
+            own = row.join(" ");
+            others = otherSession(read);
+            return usable;
+        };
+
+        // a failed statement after a change: the change stays
+        run(QString("update %1 set %2 = 'kept' where %3 = 1").arg(table, nameColumn, id));
         wait(2000);
-        const bool changed = sheet->hasTransaction();
-        run("select sleep(30)");
-        wait(1000);
-        QElapsedTimer stopping;
-        stopping.start();
-        const bool stopped = trigger(sheet, "Stop execution");
-        bool running = true;
-        while (running && stopping.elapsed() < 35000)
+        run("select 1/0 as broken" + dual);
+        wait(2000);
         {
-            running = false;
-            for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
-                if (found.described.text == "Stop execution" && found.action->isEnabled())
-                    running = true;
-            if (running)
-                wait(50);
+            QString own, others;
+            const bool usable = both(own, others);
+            step("SQL Editor: a failed statement in a transaction undoes itself alone, the change before it stays",
+                 usable && own.contains("kept") && others == "one" && sheet->hasTransaction(),
+                 QString("the worksheet reads \"%1\", another session \"%2\"").arg(own, others));
         }
-        const qint64 took = stopping.elapsed();
-        wait(300);
-        QMainWindow *main = qobject_cast<QMainWindow*>(m_window);
-        const QString status = main && main->statusBar() ? main->statusBar()->currentMessage() : QString();
-        // the session answers, in the same transaction
-        QStringList row;
-        const bool usable = run(QString("select NAME from %1 where ID = 1").arg(editTable)) && waitForRows(sheet, 10, &row);
-        const bool own = row.join(" ").contains("cancel test");
-        const QString others = otherSession(QString("select NAME from %1 where ID = 1").arg(editTable));
-        step("SQL Editor: Stop on MySQL ends SELECT SLEEP(30) within 2 s, says Cancelled, the change before it still uncommitted",
-             changed && stopped && took <= 2000 && status.startsWith("Cancelled") && usable && own && others == "one" && sheet->hasTransaction(),
-             QString("stopped in %1 ms; status \"%2\"; the worksheet reads \"%3\", another session \"%4\"%5")
-                 .arg(took).arg(status.left(120)).arg(row.join(" | ")).arg(others)
-                 .arg(!changed ? QString("; the UPDATE left no transaction") : !stopped ? QString("; Stop was greyed") : QString()));
         if (sheet->hasTransaction())
             sheet->rollbackChanges();
+        if (!m_oracle)
+        {
+            run(QString("update %1 set %2 = 'cancel test' where %3 = 1").arg(table, nameColumn, id));
+            wait(2000);
+            const bool changed = sheet->hasTransaction();
+            run(m_pg ? "select pg_sleep(30)" : "select sleep(30)");
+            wait(1000);
+            QElapsedTimer stopping;
+            stopping.start();
+            const bool stopped = trigger(sheet, "Stop execution");
+            bool running = true;
+            while (running && stopping.elapsed() < 35000)
+            {
+                running = false;
+                for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+                    if (found.described.text == "Stop execution" && found.action->isEnabled())
+                        running = true;
+                if (running)
+                    wait(50);
+            }
+            const qint64 took = stopping.elapsed();
+            wait(300);
+            QMainWindow *main = qobject_cast<QMainWindow*>(m_window);
+            const QString status = main && main->statusBar() ? main->statusBar()->currentMessage() : QString();
+            // the session answers, in the same transaction
+            QStringList row;
+            QString ownText, others;
+            const bool usable = both(ownText, others);
+            row = ownText.split(' ');
+            const bool own = ownText.contains("cancel test");
+            step("SQL Editor: Stop ends a 30 s sleep within 2 s, says Cancelled, the change before it still uncommitted",
+                 changed && stopped && took <= 2000 && status.startsWith("Cancelled") && usable && own && others == "one" && sheet->hasTransaction(),
+                 QString("stopped in %1 ms; status \"%2\"; the worksheet reads \"%3\", another session \"%4\"%5")
+                     .arg(took).arg(status.left(120)).arg(row.join(" | ")).arg(others)
+                     .arg(!changed ? QString("; the UPDATE left no transaction") : !stopped ? QString("; Stop was greyed") : QString()));
+            if (sheet->hasTransaction())
+                sheet->rollbackChanges();
+        }
         sheet->editor()->setModified(false);
     }
 

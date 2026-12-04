@@ -44,7 +44,22 @@ class toQPSqlTraits: public toQSqlTraits
          * @param Schema/(Database) name
          * @return SQL statement
          */
-        virtual QString schemaSwitchSQL(QString const&) const;
+        QString schemaSwitchSQL(QString const&) const override;
+
+        /** The name as a statement has to write it: in double quotes
+         *  unless it is lower case, a plain identifier and not a reserved
+         *  word (an unquoted name is folded to lower case) */
+        QString quote(const QString &name) const override;
+
+        /** The name without its double quotes, as the catalog stores it */
+        QString unQuote(const QString &name) const override;
+
+        /** A cancel request stops a running statement:
+         *  toQPSqlConnectionSub::cancel */
+        bool hasAsyncBreak() const override
+        {
+            return true;
+        }
 };
 
 #endif

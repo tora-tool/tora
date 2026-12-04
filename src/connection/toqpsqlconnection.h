@@ -56,35 +56,51 @@ class toQPSqlConnectionImpl: public toQSqlConnectionImpl
     private:
 };
 
+#ifdef TORA_HAVE_LIBPQ
+struct pg_conn;
+struct pg_cancel;
+#endif
+
+/** A session of PostgreSQL. TOra's sessions work as on Oracle: what a
+ *  statement changes waits for Commit or Rollback, and a failed statement
+ *  undoes itself alone.
+ *
+ *  PostgreSQL runs each statement by itself unless the client opens a
+ *  transaction, and after an error in a transaction it refuses everything
+ *  until a ROLLBACK. So a statement that may change something opens one
+ *  with BEGIN when none is open, and in an open transaction each statement
+ *  runs behind a savepoint that is rolled back to if it fails. A statement
+ *  that only reads runs by itself when no transaction is open: it holds no
+ *  snapshot and leaves nothing to commit. DDL waits for Commit as well:
+ *  PostgreSQL can roll it back. What the user types to control the
+ *  transaction (BEGIN, COMMIT, SAVEPOINT ...) is passed on untouched, and
+ *  statements PostgreSQL refuses in a transaction (VACUUM, CREATE
+ *  DATABASE ...) open none. */
 class toQPSqlConnectionSub : public toQSqlConnectionSub
 {
         friend class toQPSqlConnectionImpl;
         typedef toQSqlConnectionSub super;
     public:
-        toQPSqlConnectionSub(toConnection const& parent, QSqlDatabase const& db, QString const& dbname)
-            : toQSqlConnectionSub(parent, db, dbname)
-        {
-            ConnectionID = sessionId().first();
-        }
+        toQPSqlConnectionSub(toConnection const& parent, QSqlDatabase const& db, QString const& dbname);
+        ~toQPSqlConnectionSub();
 
-        ~toQPSqlConnectionSub()
-        {
-            LockingPtr<QSqlDatabase> ptr(Connection, Lock);
-            ptr->close();
-        }
-
-        /** Implemented abstract method inherited from toConnectionSub */
-
-        void cancel(void) override
-        {
-            // NOT SUPPORTED YET
-        };
+        /** Stops the statement running in this session: through libpq's
+         *  cancel request where TOra was built with libpq, else with
+         *  pg_cancel_backend() from a session of its own. Never takes this
+         *  session's lock. */
+        void cancel(void) override;
 
         /** Close connection. */
         void close(void) override
         {
             throw QString("Not implemented yet: toQPSqlConnectionSub::close");
         }
+
+        void commit() override;
+        void rollback() override;
+        /** A transaction is open (TOra opens one only for a statement that
+         *  may change something, so an open one is work to commit) */
+        bool hasTransaction() override;
 
         QString version() override;
         toQueryParams sessionId() override;
@@ -96,10 +112,32 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
             throw QString("Not implemented yet: toQPSqlConnectionSub::describe");
         }
 
+        /** Before a statement runs, under the session lock: BEGIN or a
+         *  savepoint, as the class comment says */
+        void beforeStatement(QSqlDatabase &db, const QString &sql);
+        /** After it ran, under the session lock: a failed statement is
+         *  undone alone */
+        void afterStatement(QSqlDatabase &db, bool failed, const QString &sql);
+
     private:
+        enum Status { Idle, Busy, InTransaction, Failed };
+        /** Where the session stands: from libpq where TOra has it, else
+         *  as TOra kept count */
+        Status status();
+
         int nativeVersion();
         int nativeSessionId();
-        void nativeCancel();
+
+        bool Open = false;        // a transaction is open (as TOra kept count)
+        bool Aborted = false;     // ... and failed: PostgreSQL waits for a ROLLBACK
+        bool Savepoint = false;   // TOra's savepoint of the statement before is set
+        bool Began = false;       // TOra opened the transaction for the statement running
+        bool Guarded = false;     // the statement running is behind TOra's savepoint
+        bool Earlier = false;     // the statement running has work before it in the transaction
+#ifdef TORA_HAVE_LIBPQ
+        pg_conn *handle();
+        pg_cancel *Cancel = nullptr;
+#endif
 };
 
 #endif
