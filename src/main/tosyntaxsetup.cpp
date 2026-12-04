@@ -47,12 +47,26 @@
 #include "parsing/tosqlformat.h"
 #include "core/toeditorconfiguration.h"
 
+#include <QCoreApplication>
 #include <QFontDialog>
 #include <QColorDialog>
 
 #include <Qsci/qscilexersql.h>
 
 using namespace ToConfiguration;
+
+namespace
+{
+    // The font a button chooses, named on the button in that font; the
+    // label beside it stays in the dialog's own font
+    void showFont(QPushButton *button, const QFont &font)
+    {
+        button->setFont(font);
+        button->setText(font.pointSizeF() > 0 ? QString("%1, %2").arg(font.family()).arg(font.pointSizeF())
+                                              : font.family());
+        button->setToolTip(QCoreApplication::translate("toSyntaxSetup", "Choose another font"));
+    }
+}
 
 toSyntaxSetup::toSyntaxSetup(QWidget *parent, const char *name, toWFlags fl)
     : QWidget(parent)
@@ -126,10 +140,10 @@ toSyntaxSetup::toSyntaxSetup(QWidget *parent, const char *name, toWFlags fl)
     {
         QFont font(Utils::toStringToFont(toConfigurationNewSingle::Instance().option(Editor::ConfCodeFont).toString()));
         checkFixedWidth(font);
-        CodeExampleFont->setFont(font);
+        showFont(CodeExampleChoose, font);
     }
 
-    TextExampleFont->setFont(Utils::toStringToFont(toConfigurationNewSingle::Instance().option(Editor::ConfTextFont).toString()));
+    showFont(TextExampleChoose, Utils::toStringToFont(toConfigurationNewSingle::Instance().option(Editor::ConfTextFont).toString()));
 
     {
         QString str(toConfigurationNewSingle::Instance().option(Editor::ListTextFont).toString());
@@ -145,7 +159,7 @@ toSyntaxSetup::toSyntaxSetup(QWidget *parent, const char *name, toWFlags fl)
             font = Utils::toStringToFont(str);
         }
         ListFontName = Utils::toFontToString(font);
-        ResultExampleFont->setFont(font);
+        showFont(ResultExampleChoose, font);
     }
 
     // 3rd TAB Indent
@@ -180,11 +194,11 @@ void toSyntaxSetup::checkFixedWidth(const QFont &fnt)
 void toSyntaxSetup::selectFont(void)
 {
     bool ok = true;
-    QFont font = QFontDialog::getFont(&ok, CodeExampleFont->font(), this);
+    QFont font = QFontDialog::getFont(&ok, CodeExampleChoose->font(), this);
 
     if (ok)
     {
-        CodeExampleFont->setFont(font);
+        showFont(CodeExampleChoose, font);
         Example->setFont(font);
         checkFixedWidth(font);
 
@@ -207,10 +221,10 @@ void toSyntaxSetup::selectFont(void)
 void toSyntaxSetup::selectText(void)
 {
     bool ok = true;
-    QFont font = QFontDialog::getFont(&ok, TextExampleFont->font(), this);
+    QFont font = QFontDialog::getFont(&ok, TextExampleChoose->font(), this);
 
     if (ok)
-        TextExampleFont->setFont(font);
+        showFont(TextExampleChoose, font);
 }
 
 void toSyntaxSetup::selectResultFont(void)
@@ -221,7 +235,7 @@ void toSyntaxSetup::selectResultFont(void)
     if (ok)
     {
         ListFontName = Utils::toFontToString(font);
-        ResultExampleFont->setFont(font);
+        showFont(ResultExampleChoose, font);
     }
 }
 
@@ -352,9 +366,9 @@ void toSyntaxSetup::selectBGColor(void)
 void toSyntaxSetup::saveSetting(void)
 {
     toSettingTab::saveSettings(this);
-    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::ConfTextFont, Utils::toFontToString(TextExampleFont->font()));
-    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::ConfCodeFont, Utils::toFontToString(CodeExampleFont->font()));
-    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::ListTextFont, Utils::toFontToString(ResultExampleFont->font()));
+    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::ConfTextFont, Utils::toFontToString(TextExampleChoose->font()));
+    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::ConfCodeFont, Utils::toFontToString(CodeExampleChoose->font()));
+    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::ListTextFont, Utils::toFontToString(ResultExampleChoose->font()));
 
     // for ShortcutModel see ShortcutModel::saveValues
 

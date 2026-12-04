@@ -262,7 +262,7 @@
          <item>
           <widget class="QLabel" name="TextExampleFont">
            <property name="text">
-            <string>Text example</string>
+            <string>Text font</string>
            </property>
            <property name="wordWrap">
             <bool>false</bool>
@@ -286,7 +286,7 @@
          <item>
           <widget class="QLabel" name="CodeExampleFont">
            <property name="text">
-            <string>Code example</string>
+            <string>Code font</string>
            </property>
            <property name="wordWrap">
             <bool>false</bool>
@@ -310,7 +310,7 @@
          <item>
           <widget class="QLabel" name="ResultExampleFont">
            <property name="text">
-            <string>List example</string>
+            <string>List font</string>
            </property>
            <property name="wordWrap">
             <bool>false</bool>
