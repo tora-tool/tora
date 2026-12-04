@@ -182,8 +182,10 @@ class TORA_EXPORT toMetadataIndex
         /** Make what is stored of the schema searchable, and mark the schema as indexed in full */
         void finishSchema(const QString &schema);
 
-        /** The format of the file; a file of another is emptied when opened */
-        static const int Format = 1;
+        /** The format of the file; a file of another is emptied when opened,
+         *  and the next refresh builds it again. 2: MySQL's parameter types
+         *  with their sizes (decimal(5,2)) */
+        static const int Format = 2;
 
     private:
         toMetadataIndex(const toMetadataIndex &) = delete;

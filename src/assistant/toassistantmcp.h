@@ -25,6 +25,11 @@ class toAssistantToolWatcher
         {
             return QJsonObject();
         }
+        /** After a tool ran: its answer, with what the watcher adds to it */
+        virtual QJsonObject amend(const QString &, const QJsonObject &result)
+        {
+            return result;
+        }
         virtual void toolCalled(const QString &name, const QJsonObject &input) = 0;
         virtual void toolAnswered(const QString &name, const QJsonObject &result, bool failed) = 0;
 };

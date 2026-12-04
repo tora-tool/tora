@@ -125,6 +125,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
 
         // toAssistantToolWatcher
         QJsonObject intercept(const QString &name) override;
+        QJsonObject amend(const QString &name, const QJsonObject &result) override;
         void toolCalled(const QString &name, const QJsonObject &input) override;
         void toolAnswered(const QString &name, const QJsonObject &result, bool failed) override;
 
@@ -172,6 +173,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QMetaObject::Connection m_closingWatch;
         // set at a switch, cleared when the agent has read get_context: what it is told
         QJsonObject m_changed;
+        QJsonObject m_toldInContext; // a change of connection get_context is to report
         toAssistantMcpServer m_server;
         QSharedPointer<toConnectionSubLoan> m_loan;
         QList<Job> m_jobs;

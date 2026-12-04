@@ -555,9 +555,13 @@ namespace
             }
             else
                 continue;
+            // a list is known by its grid (its first column), not by the
+            // column that keys it, which follows the rows it shows
+            QAbstractItemView *list = qobject_cast<QAbstractItemView*>(widget);
             each.described.id = idOf(widget, each.described.kind,
-                                     each.described.label.isEmpty() && !each.described.options.isEmpty() ? each.described.options.first()
-                                                                                                        : each.described.label);
+                                     list ? gridName(list)
+                                     : each.described.label.isEmpty() && !each.described.options.isEmpty() ? each.described.options.first()
+                                                                                                          : each.described.label);
             found << each;
         }
         return found;

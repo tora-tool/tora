@@ -8,6 +8,7 @@
 #include "core/torowsmessage.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QRegularExpression>
 
 namespace
 {
@@ -59,7 +60,13 @@ QString toRowsMessage(const QString &sql, unsigned long rows)
                    : QCoreApplication::translate("toRowsMessage", "%1 rows merged.").arg(count);
     // an anonymous block, whatever its count, as SQL*Plus says it
     if (word == QLatin1String("BEGIN") || word == QLatin1String("DECLARE"))
+    {
+        // MariaDB's BEGIN NOT ATOMIC ... END is no PL/SQL
+        static const QRegularExpression notAtomic(QStringLiteral("\\bBEGIN\\s+NOT\\s+ATOMIC\\b"), QRegularExpression::CaseInsensitiveOption);
+        if (notAtomic.match(sql).hasMatch())
+            return QCoreApplication::translate("toRowsMessage", "Block executed.");
         return QCoreApplication::translate("toRowsMessage", "PL/SQL procedure successfully completed.");
+    }
     if (rows == 0)
         return QString();
     return one ? QCoreApplication::translate("toRowsMessage", "1 row processed.")

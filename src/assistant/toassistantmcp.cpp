@@ -113,8 +113,9 @@ void toAssistantMcp::handle(const QJsonObject &message, std::function<void(const
             m_watcher->toolCalled(name, input);
         }
         toAssistantToolWatcher *watcher = m_watcher;
-        tool->run(input, m_context, [id, name, reply, watcher](const QJsonObject &result)
+        tool->run(input, m_context, [id, name, reply, watcher](const QJsonObject &answered)
         {
+            const QJsonObject result = watcher ? watcher->amend(name, answered) : answered;
             // a tool that could not do its work says so in its result: the model reads that and goes on
             const bool failed = result.contains("error");
             if (watcher)

@@ -177,7 +177,8 @@ QJsonObject toAssistantSession::intercept(const QString &name)
     QJsonObject changed = m_changed;
     if (name == "get_context")
     {
-        // it reads where it is now: told
+        // it reads where it is now: told, in its answer (see amend)
+        m_toldInContext = m_changed;
         m_changed = QJsonObject();
         return QJsonObject();
     }
@@ -193,6 +194,20 @@ QJsonObject toAssistantSession::intercept(const QString &name)
     if (changed.value("uncommitted_on_previous").toBool())
         answer.insert("note", QString("The worksheet on %1 has uncommitted changes. They stay there, for the user to commit or roll back.")
                       .arg(changed.value("from").toString()));
+    return answer;
+}
+
+QJsonObject toAssistantSession::amend(const QString &name, const QJsonObject &result)
+{
+    if (name != "get_context" || m_toldInContext.isEmpty() || result.contains("error"))
+        return result;
+    QJsonObject answer = result;
+    answer.insert("connection_changed", m_toldInContext);
+    if (m_toldInContext.value("uncommitted_on_previous").toBool())
+        answer.insert("note_on_previous", QString("The user went over from %1, whose worksheet has uncommitted changes. They stay "
+                                                  "there, for the user to commit or roll back; do not carry work over without asking.")
+                      .arg(m_toldInContext.value("from").toString()));
+    m_toldInContext = QJsonObject();
     return answer;
 }
 

@@ -1045,7 +1045,14 @@ void toWorksheet::slotChangeResult(int index)
     if (!m_lastQuery.sql.isEmpty())
     {
         if (CurrentTab == Plan)
-            Plan->queryPlanTable(toQueryParams() << m_lastQuery.sql);
+        {
+            // MySQL explains queries and DML alone; the last statement may
+            // have been DDL (one the assistant ran, say)
+            static const QRegularExpression explainable(QStringLiteral("^\\s*\\(*\\s*(SELECT|WITH|INSERT|UPDATE|DELETE|REPLACE|TABLE)\\b"),
+                                                        QRegularExpression::CaseInsensitiveOption);
+            if (!connection().providerIs("QMYSQL") || explainable.match(m_lastQuery.sql).hasMatch())
+                Plan->queryPlanTable(toQueryParams() << m_lastQuery.sql);
+        }
         else if (CurrentTab == ResourceSplitter)
             viewResources();
         else if (CurrentTab == Statistics && Result->running())
