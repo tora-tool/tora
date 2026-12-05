@@ -172,7 +172,24 @@ version". Replies:
   `extlibs/libermodel` names him. His agreement is on record, but none of
   TOra's files needs it.
 - Gaël de Chalendar (named in all 33 files): no reply yet.
-- Josef Weidendorfer (named in 16, from KCachegrind): no reply yet.
+- Josef Weidendorfer (named in 16, from KCachegrind), reply recorded
+  2026-12-05:
+
+  > KGraphViewer obviously used code from my GPL2 licensed code of
+  > KCachegrind I wrote in 2003. I myself never contributed to KGraphViewer
+  > directly. Nevertheless, I am completely fine that any code which
+  > originally came from KCachegrind and is used now in TOra can be
+  > relicensed to GPLv2+ for allowing the license change of Tora to GPLv3.
+  >
+  > Thus I agree that my KCachegrind code that was used in KGraphViewer and
+  > later in TOra may be distributed under GPL version 2 or any later
+  > version.
+  >
+  > However, I cannot talk for any modifications/changes done by Gael de
+  > Chalendar for KGraphViewer.
+
+  His part of the 16 files is agreed. They stay "pending" in the table for
+  Gaël de Chalendar, who is named in each of them too.
 
 A file is cleared when every holder named in it has agreed.
 
@@ -304,7 +321,7 @@ Loki, dtl, Boost, the ANTLR 3 runtime and the ANTLR 3 grammars are no longer use
 
 1. libermodel: may Gael de Chalendar's KGraphViewer code be used under "GPL
    version 2 or later" (see "libermodel")? Mark Williams asked by email on
-   2026-11-29. Jarosław Staniek agreed the same day; Gaël de Chalendar and
-   Josef Weidendorfer have not answered yet. If no answer comes, Mark
+   2026-11-29. Jarosław Staniek agreed the same day and Josef Weidendorfer
+   since (for his KCachegrind code); Gaël de Chalendar has not answered yet. If no answer comes, Mark
    accepts the remaining risk: the code is about 20 years old and its use in
    TOra goes back many years.
