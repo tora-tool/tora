@@ -1552,7 +1552,7 @@ void toSmokeTest::run()
     if (alive)
     {
         QAction *report = m_window->findChild<QAction*>("helpReportBug");
-        const QString client = toConnectionProviderRegistrySing::Instance().loaded("Oracle").value("VERSION").toString();
+        const QString client = toBugReport::oracleClientVersion(toConnectionProviderRegistrySing::Instance().loaded("Oracle").value("LIBPATH").toString());
         const QUrl url = toBugReport::url(QString::fromLatin1(TORAVERSION), toBugReport::operatingSystem(), QString::fromLatin1(qVersion()), client);
         const bool oracle = !m_pg && !m_mysql;
         step("Help: Report a Bug is in the menu and fills in the versions", report && url.isValid() && (!oracle || !client.isEmpty()),

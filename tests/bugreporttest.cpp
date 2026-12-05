@@ -48,6 +48,8 @@ int main(int argc, char **argv)
     const QUrlQuery bare(toBugReport::url("4.0.0", "", "  ", QString()));
     check(bare.queryItems().size() == 2 && bare.hasQueryItem("version"), "a field TOra does not know is left out");
     check(!toBugReport::operatingSystem().trimmed().isEmpty(), "the operating system has a name");
+    check(toBugReport::oracleClientVersion(QString()).isEmpty() && toBugReport::oracleClientVersion("/no/such/libclntsh.so").isEmpty(),
+          "no client, no version");
 
     printf("%s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;

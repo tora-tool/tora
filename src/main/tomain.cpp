@@ -806,7 +806,7 @@ void toMain::commandCallback(QAction *action)
     else if (action == reportBugAct)
     {
         // the client TOra loaded, if it loaded one
-        const QString client = toConnectionProviderRegistrySing::Instance().loaded("Oracle").value("VERSION").toString();
+        const QString client = toBugReport::oracleClientVersion(toConnectionProviderRegistrySing::Instance().loaded("Oracle").value("LIBPATH").toString());
         const QUrl url = toBugReport::url(QString::fromLatin1(TORAVERSION), toBugReport::operatingSystem(),
                                           QString::fromLatin1(qVersion()), client);
         // only the browser is opened: what is filled in is there to be read before it is sent

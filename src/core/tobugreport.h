@@ -25,4 +25,9 @@ namespace toBugReport
     /** The operating system as the form wants it: its name and release,
      *  and the processor ("Fedora Linux 45 (x86_64)") */
     QString operatingSystem();
+
+    /** The version of the Oracle client in this library, as the client
+     *  itself says it (OCIClientVersion): "23.26.0.0.0". For the library
+     *  TOra has loaded already; empty when it cannot be asked */
+    QString oracleClientVersion(const QString &libraryPath);
 }
