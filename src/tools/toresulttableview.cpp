@@ -132,8 +132,10 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
     Working = new toWorkingWidget(this);
     connect(Working, &toWorkingWidget::stop, this, [this]()
     {
+        // asked before the stop, which ends the statement
+        const bool waiting = Working->isVisible();
         slotStop();
-        emit stoppedByUser();
+        emit stoppedByUser(waiting);
     });
     Working->hide(); // hide by default
 

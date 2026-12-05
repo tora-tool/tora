@@ -2570,16 +2570,26 @@ void toWorksheet::slotRefreshSetup(void)
 void toWorksheet::slotStop(void)
 {
     RefreshTimer.stop();
+    // asked before the stop: it ends the statement, and with no transaction
+    // open that is over (and Stop greyed) by the time it returns
+    const bool waiting = stopAct->isEnabled() && !m_FirstDataReceived;
     Result->slotStop();
-    slotStoppedByUser();
+    if (waiting)
+        stoppedWaiting();
 }
 
 // A statement stopped before it gave a result: its error is dropped on the
 // way (it is no failure), so nothing said what became of it. The list of
 // statements says "Cancelled.", as Run Script does.
-void toWorksheet::slotStoppedByUser(void)
+void toWorksheet::slotStoppedByUser(bool waiting)
 {
-    if (!stopAct->isEnabled() || m_FirstDataReceived)
+    if (waiting)
+        stoppedWaiting();
+}
+
+void toWorksheet::stoppedWaiting(void)
+{
+    if (m_FirstDataReceived)
         return;
     Poll.stop();
     m_FirstDataReceived = true;
