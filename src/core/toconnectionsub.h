@@ -65,6 +65,14 @@ class TORA_EXPORT toConnectionSub
 
         virtual bool hasTransaction();
 
+        /** Firewall Mode (Preferences, Database): a small round trip to the
+         * server, so that neither the server (MySQL's wait_timeout) nor a
+         * firewall closes a session that sits idle. Called in a thread of its
+         * own and only while no query of TOra's is on the session; a session
+         * busy all the same is left alone. A session found closed is marked
+         * broken. Changes nothing: opens no transaction. */
+        virtual void keepAlive() {}
+
         /** Whether a transaction is open, changes or not: a session given
          * back to the pool with one is rolled back. Where a query holds
          * locks or a snapshot until the transaction ends (MySQL with

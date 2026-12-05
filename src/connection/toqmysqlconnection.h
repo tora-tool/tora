@@ -118,6 +118,7 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         /** On MariaDB a routine's or block's COMMIT is seen through
          *  @@in_transaction, read after such a statement (see Unsure) */
         bool hasTransaction() override;
+        void keepAlive() override;
 
         /** With autocommit off a SELECT opens a transaction too: it holds
          *  metadata locks (DDL on its tables waits) and, in REPEATABLE READ,

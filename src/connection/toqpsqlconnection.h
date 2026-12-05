@@ -109,6 +109,7 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
         /** A transaction is open (TOra opens one only for a statement that
          *  may change something, so an open one is work to commit) */
         bool hasTransaction() override;
+        void keepAlive() override;
 
         /** RAISE NOTICE and the server's other notices, as libpq passes
          *  them on (TOra built with libpq; else none) */

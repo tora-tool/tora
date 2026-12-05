@@ -293,10 +293,10 @@
          </size>
         </property>
         <property name="toolTip">
-         <string>When enabled idle queries will request data at regular intervals to keep the connection alive.</string>
+         <string>Sends a small request on every idle session at the interval below, so that neither the server (MySQL's wait_timeout, PostgreSQL's idle timeouts, an Oracle profile's IDLE_TIME) nor a firewall closes it. It changes nothing in the database and opens no transaction. Off by default: it overrides what your database administrator set.</string>
         </property>
         <property name="text">
-         <string>&amp;Firewall Mode</string>
+         <string>&amp;Keep idle sessions open (Firewall Mode)</string>
         </property>
        </widget>
       </item>
@@ -309,10 +309,10 @@
          </size>
         </property>
         <property name="toolTip">
-         <string>Amount of time (in seconds.) after which dummy queries will be sent to database</string>
+         <string>How often each idle session is pinged, in seconds (60 at least). Keep it below the server's idle timeout.</string>
         </property>
         <property name="text">
-         <string>Connection test interval</string>
+         <string>Keep-alive interval</string>
         </property>
        </widget>
       </item>
@@ -323,6 +323,12 @@
           <horstretch>1</horstretch>
           <verstretch>0</verstretch>
          </sizepolicy>
+        </property>
+        <property name="suffix">
+         <string> s</string>
+        </property>
+        <property name="minimum">
+         <number>60</number>
         </property>
         <property name="maximum">
          <number>100000</number>

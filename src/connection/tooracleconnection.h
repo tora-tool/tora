@@ -94,6 +94,7 @@ class toOracleConnectionSub: public toConnectionSub
         QString version() override;
         toQueryParams sessionId() override;
         bool hasTransaction() override;
+        void keepAlive() override;
         queryImpl* createQuery(toQueryAbstr *query) override;
 
         toQAdditionalDescriptions* decribe(toCache::ObjectRef const&) override;

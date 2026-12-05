@@ -203,6 +203,16 @@ bool toQMySqlConnectionSub::gone(const QSqlError &error)
     return true;
 }
 
+void toQMySqlConnectionSub::keepAlive()
+{
+    // not while a statement runs: "Busy" is thrown, and the session left alone.
+    // DO reads no table, so it opens no transaction with autocommit off
+    LockingPtr<QSqlDatabase> ptr(Connection, Lock, true);
+    QSqlQuery query(*ptr);
+    if (!query.exec(QString::fromLatin1("DO 0")))
+        gone(query.lastError());
+}
+
 void toQMySqlConnectionSub::commit()
 {
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);

@@ -45,6 +45,9 @@
 #include <QtCore/QMap>
 #include <QtCore/QMetaType>
 #include <QtCore/QMutex>
+#include <QtCore/QTimer>
+#include <QtCore/QThread>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QVariant>
 #include <QtCore/QDateTime>
 #include <QtCore/QAtomicInt>
@@ -355,6 +358,22 @@ class toConnection : public QObject
     protected:
         std::atomic<bool> Abort;
         mutable QMutex ConnectionLock;
+
+    private slots:
+        /** Firewall Mode: pings the sessions of this connection that are
+         *  idle, in a thread of their own */
+        void keepAlive();
+
+    private:
+        void startKeepAlive();
+        /** A session given back: rolled back, then kept for later or closed */
+        void returnSub(toConnectionSub *conn);
+        QTimer *KeepAliveTimer = nullptr;
+        QThread *KeepAliveThread = nullptr;
+        QElapsedTimer LastKeepAlive;
+        // sessions being pinged; taken out of the pool meanwhile, and those
+        // given back meanwhile are returned when their ping is over
+        QSet<toConnectionSub*> Pinging, ReturnedWhilePinging;
 
     private slots:
         void commandCallback(QAction *);

@@ -320,6 +320,20 @@ void toOracleConnectionSub::close()
 {
 }
 
+void toOracleConnectionSub::keepAlive()
+{
+    // OCIPing: one round trip, no statement, no transaction
+    try
+    {
+        _conn->ping();
+    }
+    catch (const ::trotl::OciException &exc)
+    {
+        if (exc.is_critical())
+            Broken = true;
+    }
+}
+
 void toOracleConnectionSub::commit()
 {
     try

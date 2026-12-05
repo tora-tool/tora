@@ -19,6 +19,7 @@
 #include "result/toresulttabledata.h"
 #include "tools/toresulttableviewedit.h"
 #include "widgets/toresultmodeledit.h"
+#include "core/todatabaseconfig.h"
 #include "core/toquery.h"
 #include "core/toconnectionsubloan.h"
 #include "core/toconnectionsub.h"
@@ -1456,6 +1457,68 @@ void toSmokeTest::run()
              told && !open && again,
              QString("said: %1; transaction left open: %2; next: %3%4").arg(said.left(160), open ? "yes" : "no", row.join(", "),
                      m_seen.isEmpty() ? QString() : "; window: " + m_seen));
+        m_seen.clear();
+        sheet->editor()->setModified(false);
+    }
+
+    // Keep idle sessions open (Firewall Mode, Preferences, Database): a
+    // session pinged within the server's idle timeout stays open. The
+    // timeout is made 5 seconds; idle 2, pinged, idle 4 more: 6 in all,
+    // which without the ping closed it. Oracle: the ping changes nothing
+    if (alive && sheet && m_connection)
+    {
+        m_doing = "Keep idle sessions open";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        QMainWindow *main = qobject_cast<QMainWindow*>(m_window);
+        auto run = [&](const QString &sql) {
+            sheet->editor()->setText(sql);
+            sheet->editor()->setCursorPosition(0, 2);
+            sheet->editor()->setFocus();
+            wait(300);
+            trigger(sheet, "Execute current statement");
+            wait(1000);
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (toMessage *message = qobject_cast<toMessage*>(top))
+                    if (message->isVisible())
+                    {
+                        m_seen += message->Message->text().simplified().left(200);
+                        message->Message->clear();
+                        message->hide();
+                    }
+        };
+        const QVariant before = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::FirewallModeBool);
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::FirewallModeBool, QVariant(true));
+        m_seen.clear();
+        if (m_pg)
+        {
+            run("set idle_session_timeout = '5s'");
+            run("set idle_in_transaction_session_timeout = '5s'");
+        }
+        else if (m_mysql)
+            run("set session wait_timeout = 5");
+        const bool openBefore = sheet->hasTransaction();
+        wait(1000);
+        QMetaObject::invokeMethod(m_connection, "keepAlive");
+        wait(4500);
+        const bool openAfter = sheet->hasTransaction();
+        QStringList row;
+        run("select 3 as still_open");
+        const bool alive3 = waitForRows(sheet, 10, &row) && row.value(0) == "3";
+        const QString said = main && main->statusBar() ? main->statusBar()->currentMessage() : QString();
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::FirewallModeBool, before);
+        // the session's timeout put back as the server has it
+        if (m_pg)
+        {
+            run("reset idle_session_timeout");
+            run("reset idle_in_transaction_session_timeout");
+        }
+        else if (m_mysql)
+            run("set session wait_timeout = @@global.wait_timeout");
+        step(m_doing + ": a pinged session outlives the server's idle timeout, and the ping opens no transaction",
+             alive3 && openBefore == openAfter,
+             QString("next statement: %1 (%2); transaction before %3, after %4%5")
+                 .arg(row.join(", "), said.left(120), openBefore ? "open" : "none", openAfter ? "open" : "none",
+                      m_seen.isEmpty() ? QString() : "; window: " + m_seen));
         m_seen.clear();
         sheet->editor()->setModified(false);
     }

@@ -499,6 +499,18 @@ bool toQPSqlConnectionSub::gone(const QSqlError &error)
     return true;
 }
 
+void toQPSqlConnectionSub::keepAlive()
+{
+    // not while a statement runs: "Busy" is thrown, and the session left alone.
+    // A SELECT opens no transaction (TOra's BEGIN comes before a change only)
+    LockingPtr<QSqlDatabase> ptr(Connection, Lock, true);
+    if (status() == Busy)
+        return;
+    QSqlQuery query(*ptr);
+    if (!query.exec(QString::fromLatin1("SELECT 1")))
+        gone(query.lastError());
+}
+
 void toQPSqlConnectionSub::commit()
 {
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);

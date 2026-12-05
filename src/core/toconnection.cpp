@@ -87,6 +87,7 @@ toConnection::toConnection(const QString &provider,
         if (toConfigurationNewSingle::Instance().option(ToConfiguration::Database::ObjectCacheInt).toInt() == toCache::ON_CONNECT)
             pCache->readCache();
     }
+    startKeepAlive();
 }
 
 toConnection::toConnection(const toConnectionOptions &opts)
@@ -123,6 +124,7 @@ toConnection::toConnection(const toConnectionOptions &opts)
         if (toConfigurationNewSingle::Instance().option(ToConfiguration::Database::ObjectCacheInt) == toCache::ON_CONNECT)
             pCache->readCache();
     }
+    startKeepAlive();
 }
 
 toConnectionSub* toConnection::addConnection()
@@ -175,6 +177,16 @@ toConnection::~toConnection()
     emit closing();
     Utils::toBusy busy;
     Abort = true;
+
+    // a round of pings still out finishes first: it holds sessions of this connection
+    if (KeepAliveTimer)
+        KeepAliveTimer->stop();
+    if (KeepAliveThread)
+    {
+        KeepAliveThread->wait();
+        delete KeepAliveThread;
+        KeepAliveThread = nullptr;
+    }
 
     if(pCache)
     {
@@ -460,7 +472,21 @@ void toConnection::putBackSub(toConnectionSub *conn)
     QMutexLocker clock(&ConnectionLock);
     Q_ASSERT_X( !Connections.contains(conn) , qPrintable(__QHERE__), "Invalid use of toConnectionSubLoan");
     LoanCnt.deref();
+    bool removed = LentConnections.remove(conn);
+    Q_ASSERT_X(removed, qPrintable(__QHERE__), "Lent connection not found");
+    Q_ASSERT_X(LoanCnt.loadAcquire() == LentConnections.size(), qPrintable(__QHERE__), "Invalid number of lent toConnectionSub(s)");
 
+    // its ping is still out: returned when the ping is over
+    if (Pinging.contains(conn))
+    {
+        ReturnedWhilePinging.insert(conn);
+        return;
+    }
+    returnSub(conn);
+}
+
+void toConnection::returnSub(toConnectionSub *conn)
+{
     try
     {
         if (conn->transactionOpen())
@@ -478,9 +504,93 @@ void toConnection::putBackSub(toConnectionSub *conn)
     }
     else
         Connections.insert(conn);
-    bool removed = LentConnections.remove(conn);
-    Q_ASSERT_X(removed, qPrintable(__QHERE__), "Lent connection not found");
-    Q_ASSERT_X(LoanCnt.loadAcquire() == LentConnections.size(), qPrintable(__QHERE__), "Invalid number of lent toConnectionSub(s)");
+}
+
+void toConnection::startKeepAlive()
+{
+    KeepAliveTimer = new QTimer(this);
+    // looked at every minute; the interval of the preference is counted in
+    // rounds of it, so that a change applies without a restart
+    KeepAliveTimer->setInterval(60 * 1000);
+    connect(KeepAliveTimer, &QTimer::timeout, this, &toConnection::keepAlive);
+    KeepAliveTimer->start();
+}
+
+void toConnection::keepAlive()
+{
+    using namespace ToConfiguration;
+    if (!toConfigurationNewSingle::Instance().option(Database::FirewallModeBool).toBool())
+        return;
+    // the interval in seconds, at least a minute
+    const qint64 interval = qMax(60, toConfigurationNewSingle::Instance().option(Database::ConnTestIntervalInt).toInt());
+    if (LastKeepAlive.isValid() && LastKeepAlive.elapsed() < (interval - 30) * 1000)
+        return;
+    // the last round still out (a server slow to answer)
+    if (KeepAliveThread)
+    {
+        if (!KeepAliveThread->isFinished())
+            return;
+        delete KeepAliveThread;
+        KeepAliveThread = nullptr;
+    }
+    LastKeepAlive.start();
+
+    // the idle sessions of the pool, taken out of it meanwhile, and the lent
+    // ones no query of TOra's is on (a worksheet holding its session)
+    QList<toConnectionSub*> pooled, lent;
+    {
+        QMutexLocker clock(&ConnectionLock);
+        for (toConnectionSub *conn : std::as_const(Connections))
+            pooled << conn;
+        Connections.clear();
+        for (toConnectionSub *conn : std::as_const(LentConnections))
+            if (!conn->query())
+                lent << conn;
+        for (toConnectionSub *conn : std::as_const(pooled))
+            Pinging.insert(conn);
+        for (toConnectionSub *conn : std::as_const(lent))
+            Pinging.insert(conn);
+    }
+    if (pooled.isEmpty() && lent.isEmpty())
+        return;
+
+    KeepAliveThread = QThread::create([this, pooled, lent]
+    {
+        for (toConnectionSub *conn : pooled + lent)
+        {
+            if (Abort)
+                break;
+            try
+            {
+                conn->keepAlive();
+            }
+            catch (...)
+            {
+            }
+        }
+        QMutexLocker clock(&ConnectionLock);
+        for (toConnectionSub *conn : pooled)
+        {
+            Pinging.remove(conn);
+            // closed by the server all the same: a new one is opened when needed
+            if (conn->isBroken())
+                delete conn;
+            else
+                Connections.insert(conn);
+        }
+        for (toConnectionSub *conn : lent)
+        {
+            Pinging.remove(conn);
+            // given back meanwhile: returned where TOra's messages may be shown
+            if (ReturnedWhilePinging.remove(conn))
+                QMetaObject::invokeMethod(this, [this, conn]
+                {
+                    QMutexLocker lock(&ConnectionLock);
+                    returnSub(conn);
+                }, Qt::QueuedConnection);
+        }
+    });
+    KeepAliveThread->start();
 }
 
 void toConnection::allExecute(QString const& sql)
