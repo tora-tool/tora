@@ -1592,6 +1592,12 @@ void toBrowser::changeConnection(void)
         for (const auto values = m_browsersMap.values(); toBrowserBaseWidget *w : values)
         w->changeConnection();
 
+        // ALTER ... COMPILE and ALL_ERRORS are Oracle's: elsewhere a routine
+        // is compiled by running its CREATE OR REPLACE (Load in PL/SQL Editor)
+        compileCodeAct->setVisible(connection().providerIs("Oracle"));
+        // the PL/SQL Editor is Oracle's too
+        loadCodeAct->setVisible(connection().providerIs("Oracle"));
+
         toToolWidget::setCaption(tr("Schema Browser"));
 
         m_mainTab->setCurrentIndex(0);
@@ -1893,6 +1899,12 @@ void toBrowser::loadCode(void)
     if (!codeView->chosenCode(name, type, whole))
         return; // a heading: a double click opens or closes it
     toConnection &conn = connection();
+    if (!conn.providerIs("Oracle"))
+    {
+        Utils::toStatusMessage(tr("To change %1, copy its definition from the Body tab into a SQL Editor and run it there").arg(name),
+                               false, false);
+        return;
+    }
     // the PL/SQL Editor of this connection, else a new one
     toPLSQL *editor = nullptr;
     for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())

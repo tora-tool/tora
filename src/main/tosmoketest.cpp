@@ -20,6 +20,7 @@
 #include "tools/toresulttableviewedit.h"
 #include "widgets/toresultmodeledit.h"
 #include "core/todatabaseconfig.h"
+#include "core/tosql.h"
 #include "core/toquery.h"
 #include "core/toconnectionsubloan.h"
 #include "core/toconnectionsub.h"
@@ -1459,6 +1460,30 @@ void toSmokeTest::run()
                      m_seen.isEmpty() ? QString() : "; window: " + m_seen));
         m_seen.clear();
         sheet->editor()->setModified(false);
+    }
+
+    // The Schema Browser's Body tab of a PostgreSQL routine: the definition
+    // the server keeps, argument names and language included (it was
+    // rebuilt by hand: names lost, types out of order, "language plpgsql")
+    if (alive && m_pg && m_connection)
+    {
+        m_doing = "Schema Browser: Body of a PostgreSQL function";
+        const QString wanted = otherSession("select pg_get_functiondef(p.oid) || ';' from pg_proc p join pg_namespace n on n.oid = p.pronamespace"
+                                            " where n.nspname = 'public' and p.proname = 'emp_count'");
+        QString shown;
+        try
+        {
+            toConnectionSubLoan other(*m_connection);
+            toQuery body(other, toSQL::string("toBrowser:CodeBody", *m_connection), toQueryParams() << QString("public") << QString("emp_count"));
+            shown = body.eof() ? QString("(none)") : (QString) body.readValue();
+        }
+        catch (const QString &problem)
+        {
+            shown = "error: " + problem;
+        }
+        step(m_doing + ": the server's own definition", !wanted.startsWith("(none)") && shown == wanted
+             && shown.contains("dept integer") && shown.contains("LANGUAGE sql"),
+             shown.simplified().left(200));
     }
 
     // Keep idle sessions open (Firewall Mode, Preferences, Database): a
