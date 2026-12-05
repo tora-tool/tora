@@ -251,6 +251,13 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
     signals:
 
         /**
+         * The user stopped the statement with the Stop button shown over
+         * the grid while it waits. slotStop() itself is also called to clear
+         * the way for the next statement, which is no cancel by the user.
+         */
+        void stoppedByUser(void);
+
+        /**
          * Emitted when table's selection changes
          */
         void selectionChanged(void);

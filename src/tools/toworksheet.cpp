@@ -526,6 +526,7 @@ void toWorksheet::setup(bool autoLoad)
     Result->setErrorsToOwner(true);
     ResultTab->addTab(Result, tr("&Result"));
     connect(Result, &toResultTableView::done, this, &toWorksheet::slotQueryDone);
+    connect(Result, &toResultTableView::stoppedByUser, this, &toWorksheet::slotStoppedByUser);
     connect(Result,
             &toResultTableView::firstResult,
             this,
@@ -2570,6 +2571,28 @@ void toWorksheet::slotStop(void)
 {
     RefreshTimer.stop();
     Result->slotStop();
+    slotStoppedByUser();
+}
+
+// A statement stopped before it gave a result: its error is dropped on the
+// way (it is no failure), so nothing said what became of it. The list of
+// statements says "Cancelled.", as Run Script does.
+void toWorksheet::slotStoppedByUser(void)
+{
+    if (!stopAct->isEnabled() || m_FirstDataReceived)
+        return;
+    Poll.stop();
+    m_FirstDataReceived = true;
+    const QString said = tr("Cancelled.");
+    if (m_assistantDone)
+    {
+        const auto tell = std::move(m_assistantDone);
+        m_assistantDone = nullptr;
+        tell(true, said);
+    }
+    // the status line has the session's own words already (what was undone)
+    addLog(said, m_lastQuery.sql);
+    slotQueryDone();
 }
 
 void toWorksheet::slotChangeConnection(void)

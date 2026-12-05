@@ -461,6 +461,11 @@ bool toResultTableData::hasUncommitted() const
     return !Session.isNull();
 }
 
+bool toResultTableData::hasPending() const
+{
+    return hasUncommitted() || (Model && Model->changed());
+}
+
 void toResultTableData::showUncommitted()
 {
     const bool uncommitted = hasUncommitted();
@@ -474,7 +479,9 @@ void toResultTableData::showUncommitted()
     for (QObject *above = this; above && !tool; above = above->parent())
         tool = dynamic_cast<toToolWidget*>(above);
     if (tool)
-        toGlobalEventSingle::Instance().setNeedCommit(tool, tool->hasTransaction());
+        // a row still in edit counts: Commit posts it first, here as on the
+        // tab's own button, so the main window's Commit is not grey over it
+        toGlobalEventSingle::Instance().setNeedCommit(tool, tool->hasTransaction() || hasPending());
 }
 
 // The transaction is over: its session goes back to the others

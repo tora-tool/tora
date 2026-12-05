@@ -226,6 +226,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void slotSaveStatistics(void);
         void slotRefreshSetup(void);
         void slotStop(void);
+        void slotStoppedByUser(void);
         void slotLockConnection(bool);
         void slotEnableOutput(bool);
         void slotRefreshModel(toResultModel*);

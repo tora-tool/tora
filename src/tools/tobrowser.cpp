@@ -1472,7 +1472,10 @@ void toBrowser::slotWindowActivated(toToolWidget* widget)
             toGlobalEventSingle::Instance().addCustomMenu(ToolMenu);
         }
         // the Commit and Rollback of the main window are for this tool now
-        toGlobalEventSingle::Instance().setNeedCommit(this, hasTransaction());
+        bool pending = hasTransaction();
+        for (const toResultTableData *data : findChildren<toResultTableData*>())
+            pending = pending || data->hasPending();
+        toGlobalEventSingle::Instance().setNeedCommit(this, pending);
     }
     else
     {

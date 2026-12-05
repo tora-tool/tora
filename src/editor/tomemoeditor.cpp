@@ -142,7 +142,7 @@ toMemoEditor::toMemoEditor(QWidget *parent,
     else
     {
         Toolbar->addAction(toIcons::icon("filesave"),
-                           tr("Save changes"),
+                           tr("Save to file"),
                            this,
                            &toMemoEditor::saveFile);
         Toolbar->addSeparator();

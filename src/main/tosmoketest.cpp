@@ -1825,11 +1825,22 @@ void toSmokeTest::run()
             const bool usable = both(ownText, others);
             row = ownText.split(' ');
             const bool own = ownText.contains("cancel test");
-            step("SQL Editor: Stop ends a 30 s sleep within 2 s, says Cancelled, the change before it still uncommitted",
-                 changed && stopped && took <= 2000 && status.startsWith("Cancelled") && usable && own && others == "one" && sheet->hasTransaction(),
-                 QString("stopped in %1 ms; status \"%2\"; the worksheet reads \"%3\", another session \"%4\"%5")
+            // the list of statements names the stopped one, once
+            QStringList logged;
+            for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (tabs->tabText(i).remove('&') == "Messages")
+                        if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                            for (int j = 0; j < list->topLevelItemCount(); ++j)
+                                if (list->topLevelItem(j)->text(0).contains("sleep(30)"))
+                                    logged << list->topLevelItem(j)->text(1);
+            step("SQL Editor: Stop ends a 30 s sleep within 2 s, says Cancelled in the status line and in Messages, the change before it still uncommitted",
+                 changed && stopped && took <= 2000 && status.startsWith("Cancelled") && logged == QStringList("Cancelled.")
+                 && usable && own && others == "one" && sheet->hasTransaction(),
+                 QString("stopped in %1 ms; status \"%2\"; Messages \"%6\"; the worksheet reads \"%3\", another session \"%4\"%5")
                      .arg(took).arg(status.left(120)).arg(row.join(" | ")).arg(others)
-                     .arg(!changed ? QString("; the UPDATE left no transaction") : !stopped ? QString("; Stop was greyed") : QString()));
+                     .arg(!changed ? QString("; the UPDATE left no transaction") : !stopped ? QString("; Stop was greyed") : QString())
+                     .arg(logged.join(" / ")));
             if (sheet->hasTransaction())
                 sheet->rollbackChanges();
         }

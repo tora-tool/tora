@@ -130,7 +130,11 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
     Finished        = false;
 
     Working = new toWorkingWidget(this);
-    connect(Working, &toWorkingWidget::stop, this, &toResultTableView::slotStop);
+    connect(Working, &toWorkingWidget::stop, this, [this]()
+    {
+        slotStop();
+        emit stoppedByUser();
+    });
     Working->hide(); // hide by default
 
     displayAct   = new QAction(tr("&Display in editor..."), this);

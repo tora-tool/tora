@@ -90,6 +90,9 @@ class toResultTableData
 
         /** Whether rows were posted here that are not committed yet */
         bool hasUncommitted() const;
+        /** Whether Commit has something to do: rows posted and not
+         * committed, or a row still in edit (Commit posts it first) */
+        bool hasPending() const;
         /** Commit, or roll back, what was posted. As in Toad: posting writes
          * a row in this tab's session, where only this tab sees it; these
          * end the transaction. After a rollback the rows are read again. */

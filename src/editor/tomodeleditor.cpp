@@ -126,6 +126,17 @@ toModelEditor::toModelEditor(QWidget *parent,
 
     Editable = Model->flags(Current) & Qt::ItemIsEditable;
     Editor->setReadOnly(!Editable);
+    if (!Editable)
+    {
+        // why nothing can be typed here
+        setWindowTitle(tr("Memo Editor (read-only)"));
+        QLabel *hint = new QLabel(tr("Read-only: this value cannot be changed here. "
+                                     "The rows of a table are edited on the Data tab of the Schema Browser."), this);
+        hint->setObjectName("memoReadOnlyHint");
+        hint->setWordWrap(true);
+        hint->setContentsMargins(6, 4, 6, 4);
+        vbox->insertWidget(1, hint);
+    }
     Editor->installEventFilter(this);
     Editor->setFocus();
     Editor->setWordWrap(true);
@@ -169,8 +180,10 @@ toModelEditor::toModelEditor(QWidget *parent,
     }
     else
     {
+        // it writes the value to a file: "Save changes" promised an edit
+        // that a read-only value cannot have
         Toolbar->addAction(toIcons::icon("filesave"),
-                           tr("Save changes"),
+                           tr("Save to file"),
                            this,
                            &toModelEditor::saveFile);
         Toolbar->addSeparator();
