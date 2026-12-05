@@ -39,6 +39,7 @@
 #include "editor/tosqltext.h"
 #include "tools/toresultview.h"
 
+#include <QtWidgets/QLabel>
 #include <QtGui/QKeyEvent>
 #include <QVBoxLayout>
 #include <QDialogButtonBox>
@@ -85,6 +86,19 @@ toMemoEditor::toMemoEditor(QWidget *parent,
         Editor = new toMemoEditor::toMemoText(this);
     vbox->addWidget(Editor);
     Editor->setReadOnly(Row < 0 || Col < 0 || listView());
+    // a cell of a list that is not edited (the Columns tab of the Schema
+    // Browser); a text that is only shown (generated SQL) needs no word
+    if (Row >= 0 && Col >= 0 && listView())
+    {
+        // why nothing can be typed here
+        setWindowTitle(tr("Memo Editor (read-only)"));
+        QLabel *hint = new QLabel(tr("Read-only: this value comes from a list that cannot be edited. "
+                                     "The rows of a table are edited on the Data tab of the Schema Browser."), this);
+        hint->setObjectName("memoReadOnlyHint");
+        hint->setWordWrap(true);
+        hint->setContentsMargins(6, 4, 6, 4);
+        vbox->insertWidget(1, hint);
+    }
     Editor->installEventFilter(this);
     Editor->setFocus();
 

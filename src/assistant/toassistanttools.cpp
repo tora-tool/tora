@@ -3202,6 +3202,9 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
         { "run_current_saved_sql\\.",
           "it runs a saved statement as it is, without the checks of execute_statement and run_script; read it (the entry's "
           "text) and use run_query or execute_statement" },
+        { "helpreportbug",
+          "it opens the bug form in the user's browser, which is theirs to do; tell them of Help, Report a Bug, "
+          "or write up what they should report" },
         { "browsercompilecode",
           "compiling from the Schema Browser is not done for you; use compile_object, which keeps the previous source and reports the errors" },
         // the storage of the whole database: what the Storage Manager's buttons do at once

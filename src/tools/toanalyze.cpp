@@ -382,6 +382,8 @@ toAnalyze::toAnalyze(QWidget *main, toConnection &connection)
     toolbar->addWidget(Stop);
 
     Statistics = new toResultTableView(true, false, container);
+    // known by what it lists, not by its first column ("Type")
+    Statistics->setObjectName("statisticsObjects");
     Statistics->setSelectionMode(QAbstractItemView::ExtendedSelection);
     Statistics->setReadAll(true);
     box->addWidget(Statistics);

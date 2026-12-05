@@ -1291,6 +1291,14 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
 {
     // its kind may be corrected below
     toSyntaxAnalyzer::statement statement = given;
+    // nothing else runs in this worksheet while its script does: the session
+    // is the script's (an action triggered by the assistant is no key or
+    // click, and came through)
+    if (m_scriptProgress && execType != Direct)
+    {
+        Utils::toStatusMessage(tr("Run Script is still running in this worksheet"));
+        return;
+    }
     Result->slotStop();
     RefreshTimer.stop();
 
@@ -1443,12 +1451,28 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                             }
                         });
                         worker->start();
-                        running.exec();
+                        // The window comes up after half a second of a statement, and
+                        // with it its Cancel. Until then keys and clicks wait, as they
+                        // did while a statement froze the screen: the worksheet must
+                        // not be typed in or run again under the script
+                        if (!m_scriptProgress->isVisible())
+                        {
+                            QTimer::singleShot(500, &running, &QEventLoop::quit);
+                            running.exec(QEventLoop::ExcludeUserInputEvents);
+                            if (!worker->isFinished())
+                                m_scriptProgress->show();
+                        }
+                        if (!worker->isFinished())
+                            running.exec();
                         worker->wait();
                         delete worker;
                         disconnect(stopping);
                         if (failed)
                             throw failure;
+                        // stopped, though the statement came back without an error
+                        // (MySQL's SLEEP returns 1 when it is killed)
+                        if (m_scriptProgress->wasCanceled())
+                            buffer = tr("Cancelled.");
                     }
                     else
                     {
@@ -1910,7 +1934,8 @@ void toWorksheet::slotExecuteAll()
             start = start.left(70) + QString::fromUtf8("\xe2\x80\xa6");
         dialog.setLabelText(tr("Statement %1 of %2, line %3:\n%4").arg(++number).arg(statements.size()).arg(each.firstLine).arg(start));
         dialog.setValue(lineFrom);
-        qApp->processEvents();
+        // keys and clicks only once the window is up, which then takes them
+        qApp->processEvents(dialog.isVisible() ? QEventLoop::AllEvents : QEventLoop::ExcludeUserInputEvents);
         if (dialog.wasCanceled())
             break;
 

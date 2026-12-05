@@ -52,7 +52,9 @@ namespace
 
         void add(QAction *action, const QString &prefix, const QString &path)
         {
-            if (!action || action->isSeparator() || seen.contains(action))
+            // one that is hidden is not there for the user either (Compile in
+            // the Schema Browser of a database that has no such thing)
+            if (!action || action->isSeparator() || !action->isVisible() || seen.contains(action))
                 return;
             // a name says something: an action without text and tooltip is a spacer or a widget's own
             const QString says = plain(action->text()).isEmpty() ? plain(action->toolTip()) : plain(action->text());

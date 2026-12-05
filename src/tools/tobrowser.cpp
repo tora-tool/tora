@@ -1597,6 +1597,8 @@ void toBrowser::changeConnection(void)
         compileCodeAct->setVisible(connection().providerIs("Oracle"));
         // the PL/SQL Editor is Oracle's too
         loadCodeAct->setVisible(connection().providerIs("Oracle"));
+        // as is the page of database links
+        testDBLinkAct->setVisible(connection().providerIs("Oracle"));
 
         toToolWidget::setCaption(tr("Schema Browser"));
 
