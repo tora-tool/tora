@@ -46,6 +46,48 @@
 
 using namespace Views;
 
+namespace
+{
+struct TableAppearance
+{
+    qreal fontScale;
+    int rowPadding;
+};
+
+// Font scale 1.0 inherits the UI font. Row padding is the total extra height
+// in logical pixels, including space for the grid line.
+#if defined(Q_OS_MACOS)
+constexpr TableAppearance tableAppearance{1.0, 2};
+#elif defined(Q_OS_WIN)
+constexpr TableAppearance tableAppearance{1.0, 2};
+#elif defined(Q_OS_LINUX)
+constexpr TableAppearance tableAppearance{1.0, 2};
+#else
+constexpr TableAppearance tableAppearance{1.0, 2};
+#endif
+}
+
+void Views::setCompactTableRows(QTableView &view)
+{
+    if (tableAppearance.fontScale != 1.0)
+    {
+        QFont font = view.font();
+        if (font.pixelSize() > 0)
+            font.setPixelSize(qMax(1, qRound(font.pixelSize() * tableAppearance.fontScale)));
+        else
+            font.setPointSizeF(qMax(qreal(1), font.pointSizeF() * tableAppearance.fontScale));
+        view.setFont(font);
+    }
+
+    // Leave room for the grid line and a little space around the text.
+    const int rowHeight = view.fontMetrics().height() + tableAppearance.rowPadding;
+    auto *header = view.verticalHeader();
+    header->setMinimumSectionSize(rowHeight);
+    header->setMaximumSectionSize(rowHeight);
+    header->setDefaultSectionSize(rowHeight);
+    header->setSectionResizeMode(QHeaderView::Fixed);
+}
+
 toTableView::toTableView(QWidget *parent)
     : QTableView(parent)
 {
