@@ -43,7 +43,16 @@ Security Manager. So does MariaDB 10.11 or later (tested with 10.11 and
 of performance_schema switched off, Sessions and Server Tuning show
 less. The PostgreSQL provider is built but untested in 4.0.
 
-Report bugs through [GitHub issues](https://github.com/tora-tool/tora/issues).
+## Report bugs
+
+Use the [bug report form](https://github.com/tora-tool/tora/issues/new?template=bug_report.yml).
+Help > Report a Bug in TOra opens it in your browser with the versions of
+TOra, the operating system, Qt and the Oracle client filled in; TOra itself
+sends nothing. Ideas go in a
+[feature request](https://github.com/tora-tool/tora/issues/new?template=feature_request.yml).
+
+A security problem is reported privately, not as an issue: see
+[SECURITY.md](SECURITY.md).
 
 ## Getting it
 

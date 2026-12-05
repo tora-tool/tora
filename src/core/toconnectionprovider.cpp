@@ -63,6 +63,7 @@ void toConnectionProviderRegistry::load(toConnectionProviderFinder::ConnectionPr
     if ( pProvider->initialize())
     {
         m_registry.insert(providerName, pProvider.release());
+        m_loaded.insert(providerName, providerParams);
     }
 };
 

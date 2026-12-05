@@ -20,6 +20,9 @@
 #include "tools/toresulttableviewedit.h"
 #include "widgets/toresultmodeledit.h"
 #include "core/todatabaseconfig.h"
+#include "core/toconnectionprovider.h"
+#include "core/tobugreport.h"
+#include "core/toraversion.h"
 #include "core/tosql.h"
 #include "core/toquery.h"
 #include "core/toconnectionsubloan.h"
@@ -1541,6 +1544,19 @@ void toSmokeTest::run()
         step(m_doing + ": the server's own definition", !wanted.startsWith("(none)") && shown == wanted
              && shown.contains("dept integer") && shown.contains("LANGUAGE sql"),
              shown.simplified().left(200));
+    }
+
+    // Help, Report a Bug: the entry is there, and what it fills in is known
+    // (the Oracle client's version from the client TOra loaded). The
+    // browser is not opened here
+    if (alive)
+    {
+        QAction *report = m_window->findChild<QAction*>("helpReportBug");
+        const QString client = toConnectionProviderRegistrySing::Instance().loaded("Oracle").value("VERSION").toString();
+        const QUrl url = toBugReport::url(QString::fromLatin1(TORAVERSION), toBugReport::operatingSystem(), QString::fromLatin1(qVersion()), client);
+        const bool oracle = !m_pg && !m_mysql;
+        step("Help: Report a Bug is in the menu and fills in the versions", report && url.isValid() && (!oracle || !client.isEmpty()),
+             QString::fromLatin1(url.toEncoded()));
     }
 
     // Keep idle sessions open (Firewall Mode, Preferences, Database): a

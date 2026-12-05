@@ -283,6 +283,12 @@ target_link_libraries(scriptsplittest PRIVATE Qt6::Core)
 set_target_properties(scriptsplittest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME scriptsplit COMMAND scriptsplittest)
 
+add_executable(bugreporttest bugreporttest.cpp ${PROJECT_SOURCE_DIR}/src/core/tobugreport.cpp)
+target_include_directories(bugreporttest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(bugreporttest PRIVATE Qt6::Core)
+set_target_properties(bugreporttest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME bugreport COMMAND bugreporttest)
+
 # The words for what a statement did ("1320 rows deleted."), as Toad says it
 add_executable(rowsmessagetest rowsmessagetest.cpp ${PROJECT_SOURCE_DIR}/src/core/torowsmessage.cpp)
 target_include_directories(rowsmessagetest PRIVATE ${PROJECT_SOURCE_DIR}/src)

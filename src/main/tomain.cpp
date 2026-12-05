@@ -32,6 +32,8 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include <QtGui/QDesktopServices>
+#include "core/tobugreport.h"
 #include "widgets/toresultschema.h"
 #include <QtGui/QWheelEvent>
 #include <QtWidgets/QLabel>
@@ -226,6 +228,11 @@ void toMain::createActions()
 
     helpContentsAct = new QAction(tr("&Contents..."), this);
 
+    reportBugAct = new QAction(tr("&Report a Bug..."), this);
+    reportBugAct->setObjectName("helpReportBug");
+    reportBugAct->setToolTip(tr("Open the bug form of TOra on GitHub in your browser, with the versions of TOra, the operating system, Qt "
+                                "and the Oracle client filled in. TOra itself sends nothing."));
+
     aboutAct = new QAction(tr("&About TOra..."), this);
 
     aboutQtAct = new QAction(tr("About &Qt..."), this);
@@ -348,6 +355,9 @@ void toMain::createMenus()
 
     helpMenu->addAction(helpCurrentAct);
     helpMenu->addAction(helpContentsAct);
+	helpMenu->addSeparator();
+    helpMenu->addAction(reportBugAct);
+    helpMenu->setToolTipsVisible(true);
 	helpMenu->addSeparator();
     helpMenu->addAction(aboutAct);
     helpMenu->addAction(aboutQtAct);
@@ -793,6 +803,16 @@ void toMain::commandCallback(QAction *action)
         toHelp::displayHelp();
     else if (action == helpContentsAct)
         toHelp::displayHelp(QString::fromLatin1("toc.html"));
+    else if (action == reportBugAct)
+    {
+        // the client TOra loaded, if it loaded one
+        const QString client = toConnectionProviderRegistrySing::Instance().loaded("Oracle").value("VERSION").toString();
+        const QUrl url = toBugReport::url(QString::fromLatin1(TORAVERSION), toBugReport::operatingSystem(),
+                                          QString::fromLatin1(qVersion()), client);
+        // only the browser is opened: what is filled in is there to be read before it is sent
+        if (!QDesktopServices::openUrl(url))
+            Utils::toStatusMessage(tr("No browser could be opened. The bug form is at %1").arg(url.toString(QUrl::RemoveQuery)));
+    }
     else if (action == aboutAct)
     {
         toAbout about(this, "About TOra", true);

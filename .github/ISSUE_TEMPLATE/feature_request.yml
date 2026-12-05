@@ -1,0 +1,23 @@
+name: Feature request
+description: Something TOra should do, or do better
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: The task, and where TOra gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help
+      description: How it could work. If another tool does it well, say which.
+    validations:
+      required: true
+  - type: input
+    id: database
+    attributes:
+      label: Database
+      placeholder: Oracle, MySQL, MariaDB, PostgreSQL, or all

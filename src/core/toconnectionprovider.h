@@ -125,6 +125,13 @@ class toConnectionProviderRegistry
 
         QList<QString> providers() const;
 
+        /** What a loaded provider was loaded with (the client's "VERSION",
+         *  "PATH", ...); empty for one that is not loaded */
+        toConnectionProviderFinder::ConnectionProvirerParams loaded(QString const &provider) const
+        {
+            return m_loaded.value(provider);
+        }
+
     protected:
         /** only singleton @ref toConnectionProviderRegistrySing can create a instance of this class */
         friend class toConnectionProviderRegistrySing;
@@ -132,6 +139,7 @@ class toConnectionProviderRegistry
         toConnectionProviderRegistry() {};
     private:
         QMap<QString, toConnectionProvider*> m_registry;
+        QMap<QString, toConnectionProviderFinder::ConnectionProvirerParams> m_loaded;
 };
 
 class toConnectionProviderRegistrySing: public toSingleton<toConnectionProviderRegistry> {};

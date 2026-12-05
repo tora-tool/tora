@@ -1,0 +1,85 @@
+name: Bug report
+description: Something in TOra does not work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting. Help > Report a Bug in TOra opens this form with the version fields filled in.
+        Please leave out passwords, connection strings and data you would not want to be public.
+  - type: input
+    id: version
+    attributes:
+      label: TOra version
+      description: Help > About TOra, or `tora --version`
+      placeholder: 4.0.0-alpha.4
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11, macOS 26 (Apple silicon), Ubuntu 24.04, Fedora 45
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How TOra was installed
+      options:
+        - Windows MSI, for me only
+        - Windows MSI, for all users
+        - Windows zip
+        - Linux .deb
+        - Linux .rpm
+        - macOS zip
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: database
+    attributes:
+      label: Database and version
+      placeholder: Oracle 19c, MySQL 8.4, MariaDB 11.4, PostgreSQL 18
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Oracle client version
+      description: For Oracle connections. The connection dialog shows the client TOra found.
+      placeholder: Instant Client 23.26
+  - type: input
+    id: qt
+    attributes:
+      label: Qt version
+      description: Help > About Qt
+      placeholder: 6.8.3
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Run ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log excerpt
+      description: Optional. The text of an error message, or lines of the Logging panel.
+      render: text
