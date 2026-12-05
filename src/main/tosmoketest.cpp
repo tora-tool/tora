@@ -2735,7 +2735,36 @@ void toSmokeTest::editTypesTest(toBrowser *browser)
 
     // names that are a reserved word and have a space; a quote and a backslash
     const QString tricky = "it's a \\ test";
-    bool ok = set(0, "order", tricky) && set(0, "my col", "b c") && post();
+    // the main window's Commit: grey with nothing to commit, lit by a row
+    // in edit (Commit posts it first), and grey again after the commit, also
+    // once the File menu was opened (which lit it for any open connection)
+    QAction *mainCommit = nullptr;
+    QMenu *fileMenu = nullptr;
+    for (QWidget *widget : QApplication::allWidgets())
+        if (QMenu *menu = qobject_cast<QMenu*>(widget))
+            for (QAction *action : menu->actions())
+                if (action->text().remove('&') == "Commit Connection")
+                {
+                    mainCommit = action;
+                    fileMenu = menu;
+                }
+    const auto openFileMenu = [&]()
+    {
+        if (fileMenu)
+            emit fileMenu->aboutToShow();
+    };
+    openFileMenu();
+    const bool greyBefore = mainCommit && !mainCommit->isEnabled();
+    bool ok = set(0, "order", tricky) && set(0, "my col", "b c");
+    wait(300);
+    const bool litInEdit = mainCommit && mainCommit->isEnabled();
+    ok = ok && post();
+    openFileMenu();
+    const bool greyAfter = mainCommit && !mainCommit->isEnabled();
+    step("Data tab: the main window's Commit is grey with nothing to commit, lit while a row is in edit, grey after the commit",
+         greyBefore && litInEdit && greyAfter,
+         !mainCommit ? QString("no action named Commit Connection")
+         : QString("before: %1, in edit: %2, after: %3").arg(greyBefore ? "grey" : "lit", litInEdit ? "lit" : "grey", greyAfter ? "grey" : "lit"));
     step("edit types: columns named order and \"my col\"; a value with a quote and a backslash",
          ok && otherSession(one.arg(q("order"))) == tricky && otherSession(one.arg(q("my col"))) == "b c",
          QString("the database has: %1 | %2; %3").arg(otherSession(one.arg(q("order"))), otherSession(one.arg(q("my col"))), log()));

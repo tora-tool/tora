@@ -171,8 +171,15 @@ void toFileMenu::menuAboutToShow()
     closeConnAct->setEnabled(hasconnection);
     localIndexAct->setEnabled(hasconnection);
     //
-    commitAct  ->setEnabled(hasconnection);
-    rollbackAct->setEnabled(hasconnection);
+    // Commit and Rollback are lit by the main window while a tool of the
+    // connection holds uncommitted work (toMain::setNeedCommit). Opening
+    // this menu lit them whenever a connection was open, on the toolbar
+    // too, until the next change.
+    if (!hasconnection)
+    {
+        commitAct  ->setEnabled(false);
+        rollbackAct->setEnabled(false);
+    }
     currentAct ->setEnabled(hasconnection);
     stopAct->setDisabled(true);
     refreshAct ->setEnabled(hasconnection && toConfigurationNewSingle::Instance().option(ToConfiguration::Global::CacheDiskBool).toBool());
