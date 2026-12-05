@@ -1477,9 +1477,13 @@ void toSmokeTest::run()
         m_doing = "Run Script: Cancel during a long statement";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
         wait(300);
-        const QString sleep = m_pg ? QString("select pg_sleep(30);\nselect 'after';\n")
-                              : (m_mysql ? QString("select sleep(30);\nselect 'after';\n")
-                                 : QString("begin dbms_session.sleep(30); end;\n/\nselect 'after' from dual;\n"));
+        // the statement after the one stopped leaves a mark in the session: it must not run
+        const QString sleep = m_pg ? QString("select pg_sleep(30);\nselect set_config('tora.after_cancel', 'ran', false);\n")
+                              : (m_mysql ? QString("select sleep(30);\nset @tora_after_cancel = 'ran';\n")
+                                 : QString("begin dbms_session.sleep(30); end;\n/\nbegin dbms_application_info.set_client_info('ran'); end;\n/\n"));
+        const QString mark = m_pg ? QString("select coalesce(nullif(current_setting('tora.after_cancel', true), ''), 'not run')")
+                             : (m_mysql ? QString("select coalesce(@tora_after_cancel, 'not run')")
+                                : QString("select nvl(sys_context('userenv', 'client_info'), 'not run') from dual"));
         sheet->editor()->setText(sleep);
         bool shown = false, asked = false;
         QString title;
@@ -1512,10 +1516,18 @@ void toSmokeTest::run()
         const qint64 ended = clock.elapsed();
         look.stop();
         const qint64 afterCancel = canceledAt < 0 ? -1 : ended - canceledAt;
-        step(m_doing + ": the window shows, and Cancel stops the statement without asking",
-             shown && title == "Run Script" && width >= 480 && !asked && afterCancel >= 0 && afterCancel < 8000,
-             QString("shown %1, title \"%2\", width %3, asked %4, ended %5 ms after Cancel (%6 ms in all)")
-                 .arg(shown ? "yes" : "no", title).arg(width).arg(asked ? "yes" : "no").arg(afterCancel).arg(ended));
+        // in the worksheet's session, which the script ran in
+        QStringList row;
+        sheet->editor()->setText(mark);
+        sheet->editor()->setCursorPosition(0, 5);
+        sheet->editor()->setFocus();
+        wait(300);
+        trigger(sheet, "Execute current statement");
+        waitForRows(sheet, 10, &row);
+        step(m_doing + ": the window shows, Cancel stops the statement without asking, and the rest of the script is not run",
+             shown && title == "Run Script" && width >= 480 && !asked && afterCancel >= 0 && afterCancel < 8000 && row.value(0) == "not run",
+             QString("shown %1, title \"%2\", width %3, asked %4, ended %5 ms after Cancel (%6 ms in all), the next statement: %7")
+                 .arg(shown ? "yes" : "no", title).arg(width).arg(asked ? "yes" : "no").arg(afterCancel).arg(ended).arg(row.join(", ")));
         if (sheet->hasTransaction())
             sheet->rollbackChanges();
         sheet->editor()->setModified(false);
@@ -2809,6 +2821,13 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     step("edit: leaving an edited row posts it", typed && data->hasUncommitted() && !grid->editModel()->changed(),
          !typed ? QString("the cell took no value") : !data->hasUncommitted() ? QString("nothing waits for a commit") : QString());
     look("post on leaving a row");
+    // the assistant is told that the user has work waiting (it was asked of SQL Editors only)
+    {
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        const bool told = session->situation().uncommitted;
+        delete session;
+        step("edit: the assistant's get_context says the user has uncommitted changes", told);
+    }
     step("edit: another session does not see what is posted", otherSession(name + "1") == "one", "it sees: " + otherSession(name + "1"));
 
     // 2. read again: this tab sees its own posted row

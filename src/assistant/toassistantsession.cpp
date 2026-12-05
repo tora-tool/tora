@@ -137,11 +137,13 @@ void toAssistantSession::switchNow()
     }
     toConnection *before = m_connection;
     bool uncommitted = false;
+    // any tool of the connection that holds work: a SQL Editor, or the
+    // Schema Browser with rows posted on its Data tab
     for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
-        if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool); sheet && &sheet->connection() == before)
+        if (&tool->connection() == before)
             try
             {
-                uncommitted = uncommitted || sheet->hasTransaction();
+                uncommitted = uncommitted || tool->hasTransaction();
             }
             catch (...)
             {
@@ -879,6 +881,17 @@ toAssistantContext::Situation toAssistantSession::situation() const
         {
         }
     }
+    // and the other tools of the connection that hold work: the Schema
+    // Browser with rows posted on its Data tab waits for a commit too
+    for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+        if (&tool->connection() == m_connection && !qobject_cast<toWorksheet*>(tool))
+            try
+            {
+                now.uncommitted = now.uncommitted || tool->hasTransaction();
+            }
+            catch (...)
+            {
+            }
     // the PL/SQL Editor's tabs, each of its editors (a package's spec and
     // body are two): read_editor and write_editor reach the one in front
     for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
