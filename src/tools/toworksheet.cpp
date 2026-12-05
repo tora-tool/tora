@@ -1398,15 +1398,68 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                     // a script's statements are run the same either way (its
                     // other branch was never ported and threw "TODO")
                     QString buffer;
+                    if (m_scriptProgress)
+                    {
+                        // Run Script: the statement runs in a thread of its own and
+                        // the progress window stays live, so that its Cancel stops
+                        // the statement (the server's own cancel), and the window
+                        // can be moved and sized meanwhile
+                        const QSharedPointer<toConnectionSubLoan> loan = LockedConnection;
+                        const QString sql = statement.sql;
+                        QString failure;
+                        bool failed = false;
+                        QThread *worker = QThread::create([&] {
+                            try
+                            {
+                                toQuery query(*loan, sql, toQueryParams());
+                                query.eof();
+                                buffer = toRowsMessage(sql, query.rowsProcessed());
+                            }
+                            catch (const QString &problem)
+                            {
+                                failure = problem;
+                                failed = true;
+                            }
+                            catch (const std::exception &problem)
+                            {
+                                failure = QString::fromUtf8(problem.what());
+                                failed = true;
+                            }
+                            catch (...)
+                            {
+                                failure = tr("The statement failed");
+                                failed = true;
+                            }
+                        });
+                        QEventLoop running;
+                        connect(worker, &QThread::finished, &running, &QEventLoop::quit);
+                        const QMetaObject::Connection stopping = connect(m_scriptProgress.data(), &QProgressDialog::canceled, this, [loan] {
+                            try
+                            {
+                                (*loan)->cancel();
+                            }
+                            catch (...)
+                            {
+                            }
+                        });
+                        worker->start();
+                        running.exec();
+                        worker->wait();
+                        delete worker;
+                        disconnect(stopping);
+                        if (failed)
+                            throw failure;
+                    }
+                    else
                     {
                         toQuery query(*LockedConnection, statement.sql, toQueryParams());
                         // a toQuery runs its statement on the first read: without
                         // one, a script's INSERT, UPDATE or DELETE never ran at all
                         query.eof();
                         buffer = toRowsMessage(statement.sql, query.rowsProcessed());
-                        if (buffer.isEmpty())
-                            buffer = tr("Statement executed");
                     }
+                    if (buffer.isEmpty())
+                        buffer = tr("Statement executed");
 
                     slotFirstResult(statement.sql, toConnection::exception(buffer), false);
                     showMessages();
@@ -1424,6 +1477,12 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                     {
                         unlockConnection();
                         Utils::toStatusMessage(exc);
+                        throw BatchExecException();
+                    }
+                    // stopped by the Cancel of Run Script's window: the script ends there
+                    if (m_scriptProgress && m_scriptProgress->wasCanceled())
+                    {
+                        Utils::toStatusMessage(tr("Run Script stopped"), false, false);
                         throw BatchExecException();
                     }
                     // the progress window stays on top of a modal question: hidden while it
@@ -1830,6 +1889,14 @@ void toWorksheet::slotExecuteAll()
                            Editor->lines(),
                            this);
     dialog.setWindowTitle(tr("Run Script"));
+    // its title shows, it may be sized, and the worksheet waits for it: the
+    // statements run in the worksheet's session, nothing else may meanwhile
+    dialog.setWindowModality(Qt::WindowModal);
+    dialog.setMinimumWidth(480);
+    dialog.setSizeGripEnabled(true);
+    dialog.setAutoClose(false);
+    dialog.setAutoReset(false);
+    int number = 0;
     // the question after a failed statement is asked with this out of the way
     m_scriptProgress = &dialog;
     const auto forget = qScopeGuard([this] { m_scriptProgress = nullptr; });
@@ -1837,6 +1904,11 @@ void toWorksheet::slotExecuteAll()
     {
         // the editor counts its lines from 0
         const int lineFrom = each.firstLine - 1, lineTo = each.lastLine - 1;
+        // which statement runs, by its number and its start
+        QString start = each.sql.simplified();
+        if (start.size() > 70)
+            start = start.left(70) + QString::fromUtf8("\xe2\x80\xa6");
+        dialog.setLabelText(tr("Statement %1 of %2, line %3:\n%4").arg(++number).arg(statements.size()).arg(each.firstLine).arg(start));
         dialog.setValue(lineFrom);
         qApp->processEvents();
         if (dialog.wasCanceled())

@@ -135,6 +135,10 @@ void toSmokeTest::wait(int milliseconds)
 void toSmokeTest::watch()
 {
     QWidget *dialog = QApplication::activeModalWidget();
+    // Run Script's progress window is modal to its worksheet while the script
+    // runs: no question, and closing it would cancel the script
+    if (qobject_cast<QProgressDialog*>(dialog))
+        return;
     if (!dialog || dialog->property("smokeSeen").toBool())
         return;
     dialog->setProperty("smokeSeen", true);
@@ -1462,6 +1466,59 @@ void toSmokeTest::run()
         sheet->editor()->setModified(false);
     }
 
+    // Run Script's window during a long statement: it shows (title, size),
+    // and its Cancel stops the statement running, without the question
+    // whether to go on (it was frozen until the statement ended)
+    if (alive && sheet)
+    {
+        m_doing = "Run Script: Cancel during a long statement";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(300);
+        const QString sleep = m_pg ? QString("select pg_sleep(30);\nselect 'after';\n")
+                              : (m_mysql ? QString("select sleep(30);\nselect 'after';\n")
+                                 : QString("begin dbms_session.sleep(30); end;\n/\nselect 'after' from dual;\n"));
+        sheet->editor()->setText(sleep);
+        bool shown = false, asked = false;
+        QString title;
+        int width = 0;
+        QTimer look;
+        look.setInterval(250);
+        QElapsedTimer clock;
+        clock.start();
+        qint64 canceledAt = -1;
+        QObject::connect(&look, &QTimer::timeout, [&] {
+            if (qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+            {
+                asked = true;
+                QApplication::activeModalWidget()->close();
+                return;
+            }
+            for (QProgressDialog *progress : sheet->findChildren<QProgressDialog*>())
+                if (progress->isVisible() && canceledAt < 0)
+                {
+                    shown = true;
+                    title = progress->windowTitle();
+                    width = progress->width();
+                    canceledAt = clock.elapsed();
+                    progress->cancel();
+                    emit progress->canceled();
+                }
+        });
+        look.start();
+        QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+        const qint64 ended = clock.elapsed();
+        look.stop();
+        const qint64 afterCancel = canceledAt < 0 ? -1 : ended - canceledAt;
+        step(m_doing + ": the window shows, and Cancel stops the statement without asking",
+             shown && title == "Run Script" && width >= 480 && !asked && afterCancel >= 0 && afterCancel < 8000,
+             QString("shown %1, title \"%2\", width %3, asked %4, ended %5 ms after Cancel (%6 ms in all)")
+                 .arg(shown ? "yes" : "no", title).arg(width).arg(asked ? "yes" : "no").arg(afterCancel).arg(ended));
+        if (sheet->hasTransaction())
+            sheet->rollbackChanges();
+        sheet->editor()->setModified(false);
+        wait(500);
+    }
+
     // The Schema Browser's Body tab of a PostgreSQL routine: the definition
     // the server keeps, argument names and language included (it was
     // rebuilt by hand: names lost, types out of order, "language plpgsql")
@@ -1488,7 +1545,7 @@ void toSmokeTest::run()
 
     // Keep idle sessions open (Firewall Mode, Preferences, Database): a
     // session pinged within the server's idle timeout stays open. The
-    // timeout is made 5 seconds; idle 2, pinged, idle 4 more: 6 in all,
+    // timeout is made 7 seconds; idle 4, pinged, idle 5 more: 9 in all,
     // which without the ping closed it. Oracle: the ping changes nothing
     if (alive && sheet && m_connection)
     {
@@ -1512,18 +1569,20 @@ void toSmokeTest::run()
                     }
         };
         const QVariant before = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::FirewallModeBool);
-        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::FirewallModeBool, QVariant(true));
+        // the preference stays off: the round below is asked for directly, so
+        // that the connection's own minute timer cannot ping at another moment
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::FirewallModeBool, QVariant(false));
         m_seen.clear();
         if (m_pg)
         {
-            run("set idle_session_timeout = '5s'");
-            run("set idle_in_transaction_session_timeout = '5s'");
+            run("set idle_session_timeout = '7s'");
+            run("set idle_in_transaction_session_timeout = '7s'");
         }
         else if (m_mysql)
-            run("set session wait_timeout = 5");
+            run("set session wait_timeout = 7");
         const bool openBefore = sheet->hasTransaction();
-        wait(1000);
-        QMetaObject::invokeMethod(m_connection, "keepAlive");
+        wait(3000);
+        QMetaObject::invokeMethod(m_connection, "keepAliveNow");
         wait(4500);
         const bool openAfter = sheet->hasTransaction();
         QStringList row;

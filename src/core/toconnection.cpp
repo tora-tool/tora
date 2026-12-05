@@ -525,6 +525,11 @@ void toConnection::keepAlive()
     const qint64 interval = qMax(60, toConfigurationNewSingle::Instance().option(Database::ConnTestIntervalInt).toInt());
     if (LastKeepAlive.isValid() && LastKeepAlive.elapsed() < (interval - 30) * 1000)
         return;
+    keepAliveNow();
+}
+
+void toConnection::keepAliveNow()
+{
     // the last round still out (a server slow to answer)
     if (KeepAliveThread)
     {

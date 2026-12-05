@@ -45,6 +45,7 @@
 #include <QtCore/QDateTime>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QTimer>
+#include <QtCore/QPointer>
 #include <QtCore/QString>
 #include <QtCore/QSharedPointer>
 #include <QLabel>
@@ -322,7 +323,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         QTimer Poll;	// Periodically refresh duration timer "Started"
 
         QWidget *Current;
-        QProgressDialog *m_scriptProgress = nullptr; // Run Script's, while it runs
+        QPointer<QProgressDialog> m_scriptProgress; // Run Script's, while it runs
         std::map<int, QWidget *> History;
         int LastID;
 

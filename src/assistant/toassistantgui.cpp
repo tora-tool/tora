@@ -385,14 +385,16 @@ QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const Q
 namespace
 {
     // The column a list is known by: its first that shows with "name" in
-    // its heading (a list of the Statistics Manager starts with the type of
-    // each object), else its first that shows (not the row number)
+    // its heading, or that is headed by the object itself ("Table"), as a
+    // list of the Statistics Manager starts with the type of each object;
+    // else its first that shows (not the row number)
     int keyColumn(const QAbstractItemView *view)
     {
         const QAbstractItemModel *model = view->model();
         const QTableView *table = qobject_cast<const QTableView*>(view);
         const QTreeView *tree = qobject_cast<const QTreeView*>(view);
-        int first = -1, named = -1;
+        int first = -1;
+        QList<int> named;
         for (int column = 0; column < model->columnCount(); ++column)
         {
             if ((table && table->isColumnHidden(column)) || (tree && tree->isColumnHidden(column)))
@@ -400,25 +402,28 @@ namespace
             const QString heading = model->headerData(column, Qt::Horizontal).toString().trimmed();
             if (column == 0 && model->columnCount() > 1 && (heading == "#" || heading.isEmpty()))
                 continue;
-            if (named < 0 && heading.contains("name", Qt::CaseInsensitive))
-                named = column;
+            // or a heading that is the object itself ("Table" on PostgreSQL and MySQL)
+            static const QStringList objects { "Table", "Index", "View", "Object", "Role", "Account", "Routine", "Parameter", "Setting" };
+            if (heading.contains("name", Qt::CaseInsensitive) || objects.contains(heading, Qt::CaseInsensitive))
+                named << column;
             if (first < 0)
                 first = column;
         }
         // a name only where it tells the rows apart: the sessions of a list
-        // share their user name, and are known by their first column (SID)
-        if (named >= 0)
+        // share their user name, and are known by their first column (SID);
+        // the indexes of a list share their table, and are known by their name
+        for (int column : std::as_const(named))
         {
             QSet<QString> seen;
             bool unique = true;
             for (int row = 0; row < model->rowCount() && unique; ++row)
             {
-                const QString value = model->data(model->index(row, named), Qt::DisplayRole).toString().trimmed();
+                const QString value = model->data(model->index(row, column), Qt::DisplayRole).toString().trimmed();
                 unique = !seen.contains(value);
                 seen.insert(value);
             }
             if (unique)
-                return named;
+                return column;
         }
         return qMax(0, first);
     }

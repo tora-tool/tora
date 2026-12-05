@@ -363,6 +363,9 @@ class toConnection : public QObject
         /** Firewall Mode: pings the sessions of this connection that are
          *  idle, in a thread of their own */
         void keepAlive();
+        /** One round of pings at once, whatever the preference and the
+         *  time of the last round (the smoke test) */
+        void keepAliveNow();
 
     private:
         void startKeepAlive();

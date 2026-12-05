@@ -114,6 +114,22 @@ static toSQL SQLListObjectsPgSQL("toCodeModel:ListObjects",
                                  "0701",
                                  "QPSQL");
 
+// each name once (overloads are shown together in the Body tab), procedures
+// by prokind; aggregates have no definition to show
+static toSQL SQLListObjectsPgSQL11("toCodeModel:ListObjects",
+                                   "SELECT p.proname AS Object_Name,\n"
+                                   "       CASE WHEN bool_or ( p.prokind = 'p' ) THEN 'PROCEDURE' ELSE 'FUNCTION' END AS Object_Type,\n"
+                                   "       'VALID' AS Status\n"
+                                   "  FROM pg_proc p\n"
+                                   "  JOIN pg_namespace n ON n.oid = p.pronamespace\n"
+                                   " WHERE n.nspname = :f1\n"
+                                   "   AND p.prokind IN ( 'f', 'p', 'w' )\n"
+                                   " GROUP BY p.proname\n"
+                                   " ORDER BY 1",
+                                   "",
+                                   "1100",
+                                   "QPSQL");
+
 static toSQL SQLListObjectsMySQL("toCodeModel:ListObjects",
                                  "select r.routine_name object_name,\n"
                                  "       r.routine_type objec_type,\n"
@@ -431,14 +447,15 @@ void toCodeModel::refresh(toConnection &conn, const QString &owner)
     // the headings went with the root; those this database has are made anew
     packageItem = procItem = funcItem = macroItem = typeItem = NULL;
     rootItem = new toCodeModelItem(0, "Code");
-    if (!conn.providerIs("QMYSQL") && !conn.providerIs("Teradata"))
+    // MySQL and PostgreSQL have no packages; PostgreSQL's types are not code
+    if (!conn.providerIs("QMYSQL") && !conn.providerIs("QPSQL") && !conn.providerIs("Teradata"))
         packageItem = new toCodeModelItem(rootItem, tr("Package"));
     procItem = new toCodeModelItem(rootItem, tr("Procedure"));
     if (!conn.providerIs("Teradata"))
         funcItem = new toCodeModelItem(rootItem, tr("Function"));
     if (conn.providerIs("Teradata"))
         macroItem = new toCodeModelItem(rootItem, tr("Macro"));
-    if (!conn.providerIs("QMYSQL") && !conn.providerIs("Teradata"))
+    if (!conn.providerIs("QMYSQL") && !conn.providerIs("QPSQL") && !conn.providerIs("Teradata"))
         typeItem = new toCodeModelItem(rootItem, tr("Type"));
     endResetModel();
 
