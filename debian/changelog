@@ -1,4 +1,4 @@
-tora (4.0.0~alpha4-1) unstable; urgency=medium
+tora (4.0.0~alpha.4-1) unstable; urgency=medium
 
   * TOra 4.0.0-alpha.4, built with Qt 6.4 and later, so also for Ubuntu
     24.04. The Oracle client is still not in the package.
