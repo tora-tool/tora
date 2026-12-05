@@ -116,6 +116,21 @@ namespace
 
             void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
             {
+                if (element == CE_DockWidgetTitle && widget && baseStyle()->name() == QLatin1String("macos"))
+                {
+                    if (const auto *dock = qstyleoption_cast<const QStyleOptionDockWidget*>(option))
+                    {
+                        // Qt lays out dock titles with the widget font but Aqua paints
+                        // them with a smaller title font, which is hard to read when rotated.
+                        QStyleOptionDockWidget title(*dock);
+                        painter->save();
+                        painter->setFont(widget->font());
+                        title.fontMetrics = painter->fontMetrics();
+                        QProxyStyle::drawControl(element, &title, painter, widget);
+                        painter->restore();
+                        return;
+                    }
+                }
                 const QStyleOptionTab *tab = qstyleoption_cast<const QStyleOptionTab*>(option);
                 if (element == CE_TabBarTabShape && tab)
                 {
