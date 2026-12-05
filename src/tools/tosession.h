@@ -110,6 +110,14 @@ namespace ToConfiguration
 
 namespace Sessions
 {
+    class TableView : public Views::toTableView
+    {
+    public:
+        using Views::toTableView::toTableView;
+        int sizeHintForColumn(int column) const override;
+        void fitSessionColumns();
+    };
+
     struct Traits : public MVCTraits
     {
         static const bool AlternatingRowColorsEnabled = true;
@@ -120,7 +128,7 @@ namespace Sessions
         static const bool HideColumns = true;
         static const int  SelectionBehavior = QAbstractItemView::SelectRows;
 
-        typedef Views::toTableView View;
+        typedef TableView View;
     };
 
     class MVC

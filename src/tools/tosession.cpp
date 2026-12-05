@@ -679,6 +679,36 @@ static toSQL SQLConnectInfoMySQL(
     "QMYSQL");
 
 
+namespace
+{
+bool shouldFitSessionColumn(const QAbstractItemModel &model, int column)
+{
+    const auto header = model.headerData(column, Qt::Horizontal, Qt::UserRole)
+                            .value<toQueryAbstr::HeaderDesc>();
+    return header.name_orig.compare(QLatin1String("Server"), Qt::CaseInsensitive) == 0
+        || header.name_orig.compare(QLatin1String("Machine"), Qt::CaseInsensitive) == 0
+        || header.name_orig.compare(QLatin1String("Program"), Qt::CaseInsensitive) == 0
+        || header.name_orig.compare(QLatin1String("Event"), Qt::CaseInsensitive) == 0;
+}
+}
+
+int Sessions::TableView::sizeHintForColumn(int column) const
+{
+    if (model() && shouldFitSessionColumn(*model(), column))
+        return QTableView::sizeHintForColumn(column);
+
+    return Views::toTableView::sizeHintForColumn(column);
+}
+
+void Sessions::TableView::fitSessionColumns()
+{
+    for (int column = 0; column < model()->columnCount(); ++column)
+    {
+        if (!isColumnHidden(column) && shouldFitSessionColumn(*model(), column))
+            resizeColumnToContents(column);
+    }
+}
+
 toResultSessions::toResultSessions(QWidget *parent, const char *name)
     : Sessions::MVC(parent)
 {
@@ -686,6 +716,7 @@ toResultSessions::toResultSessions(QWidget *parent, const char *name)
 
 void toResultSessions::observeDone()
 {
+    view()->fitSessionColumns();
     emit queryDone();
 }
 
