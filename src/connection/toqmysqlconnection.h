@@ -130,6 +130,12 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         /** Notes what a statement about to run does to the transaction */
         void noteStatement(const QString &sql);
 
+        /** Whether the error says the server closed the session (2006 gone
+         *  away, 2013 and 2055 lost, 4031 idle longer than wait_timeout).
+         *  The session is then marked broken: the pool drops it, and it holds
+         *  no transaction any more */
+        bool gone(const QSqlError &error);
+
     private:
         bool Changed = false;  // changes wait to be committed
         bool Open = false;     // a statement has run since the transaction last ended

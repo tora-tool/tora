@@ -1414,6 +1414,52 @@ void toSmokeTest::run()
         sheet->editor()->setModified(false);
     }
 
+    // The server closes a session that was idle too long (MySQL's
+    // wait_timeout, 8 hours by default; PostgreSQL's idle timeouts): the
+    // next statement says so, the session is dropped with no transaction
+    // left (closing TOra was refused, its ROLLBACK failing), and the one
+    // after runs in a new session. Made to happen in 2 seconds here
+    if (alive && sheet && (m_mysql || m_pg))
+    {
+        m_doing = "SQL Editor: the server closes an idle session";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        QMainWindow *main = qobject_cast<QMainWindow*>(m_window);
+        auto run = [&](const QString &sql) {
+            sheet->editor()->setText(sql);
+            sheet->editor()->setCursorPosition(0, 2);
+            sheet->editor()->setFocus();
+            wait(300);
+            trigger(sheet, "Execute current statement");
+            wait(2500);
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (toMessage *message = qobject_cast<toMessage*>(top))
+                    if (message->isVisible())
+                    {
+                        m_seen += message->Message->text().simplified().left(200);
+                        message->Message->clear();
+                        message->hide();
+                    }
+        };
+        m_seen.clear();
+        run(m_pg ? "set idle_session_timeout = '2s'" : "set session wait_timeout = 2");
+        if (m_pg)
+            run("set idle_in_transaction_session_timeout = '2s'");
+        wait(4000);
+        run("select 1 as after_timeout");
+        const QString said = main && main->statusBar() ? main->statusBar()->currentMessage() : QString();
+        const bool told = said.contains("server closed this session");
+        const bool open = sheet->hasTransaction();
+        QStringList row;
+        run("select 2 as new_session");
+        const bool again = waitForRows(sheet, 10, &row) && row.value(0) == "2";
+        step(m_doing + ": the next statement says so, nothing is left open, the one after runs in a new session",
+             told && !open && again,
+             QString("said: %1; transaction left open: %2; next: %3%4").arg(said.left(160), open ? "yes" : "no", row.join(", "),
+                     m_seen.isEmpty() ? QString() : "; window: " + m_seen));
+        m_seen.clear();
+        sheet->editor()->setModified(false);
+    }
+
     // A statement that fails in the SQL Editor: its error shows in the
     // editor's Messages tab and the status bar, as a console would, not in
     // a window of warnings (it came twice)

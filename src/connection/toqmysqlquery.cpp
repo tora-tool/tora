@@ -269,6 +269,8 @@ void mysqlQuery::checkQuery(void) // Must *not* call while locked
         // Sessions screen. The statement is undone, the session stays open
         if (error.nativeErrorCode() == QLatin1String("1317"))
             msg = QString::fromLatin1("Cancelled.");
+        else if (Connection->gone(error))
+            msg = toQSqlConnectionSub::sessionGone() + QString::fromLatin1("\n\nERROR %1: %2").arg(error.nativeErrorCode(), msg);
         else if (!error.nativeErrorCode().isEmpty())
             msg = QString::fromLatin1("ERROR %1: %2").arg(error.nativeErrorCode(), msg);
         throw toConnection::exception(msg);

@@ -221,6 +221,13 @@ QString toQSqlConnectionSub::ErrorString(const QSqlError &err, const QString &sq
     return ret;
 }
 
+QString toQSqlConnectionSub::sessionGone()
+{
+    return QObject::tr("The server closed this session: it was idle for longer than the server allows, "
+                       "it was killed, or the server restarted. What it had not committed is lost. "
+                       "Run the statement again: TOra opens a new session.");
+}
+
 void toQSqlConnectionSub::throwError(const QString &sql)
 {
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);

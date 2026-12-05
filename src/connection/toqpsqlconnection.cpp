@@ -306,6 +306,8 @@ toQPSqlConnectionSub::Status toQPSqlConnectionSub::status()
 
 bool toQPSqlConnectionSub::hasTransaction()
 {
+    if (Broken)
+        return false;
     switch (status())
     {
         case Idle:
@@ -478,6 +480,25 @@ void toQPSqlConnectionSub::afterStatement(QSqlDatabase &db, bool failed, const Q
         Aborted = true;
 }
 
+bool toQPSqlConnectionSub::gone(const QSqlError &error)
+{
+    // 57P01 terminated, 57P02/57P03 server shutting down or starting,
+    // 57P05 idle_session_timeout, 25P03 idle_in_transaction_session_timeout,
+    // 08xxx connection exceptions
+    const QString state = error.nativeErrorCode();
+    bool lost = state.startsWith(QLatin1String("08")) || state == QLatin1String("57P01") || state == QLatin1String("57P02")
+                || state == QLatin1String("57P03") || state == QLatin1String("57P05") || state == QLatin1String("25P03");
+#ifdef TORA_HAVE_LIBPQ
+    if (PGconn *conn = handle())
+        lost = lost || PQstatus(conn) == CONNECTION_BAD;
+#endif
+    if (!lost)
+        return false;
+    Broken = true;
+    Open = Aborted = Savepoint = UserBegan = false;
+    return true;
+}
+
 void toQPSqlConnectionSub::commit()
 {
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
@@ -487,6 +508,8 @@ void toQPSqlConnectionSub::commit()
     if (!done)
     {
         ptr.unlock();
+        if (gone(query.lastError()))
+            throw sessionGone() + QObject::tr(" Nothing was committed.");
         throw ErrorString(query.lastError(), QString::fromLatin1("COMMIT"));
     }
 }
@@ -495,11 +518,19 @@ void toQPSqlConnectionSub::rollback()
 {
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
     QSqlQuery query(*ptr);
+    const bool changed = hasTransaction();
     const bool done = query.exec(QString::fromLatin1("ROLLBACK"));
     Open = Aborted = Savepoint = UserBegan = false;
     if (!done)
     {
         ptr.unlock();
+        // the server undid what was open when it closed the session
+        if (gone(query.lastError()))
+        {
+            if (changed)
+                throw sessionGone();
+            return;
+        }
         throw ErrorString(query.lastError(), QString::fromLatin1("ROLLBACK"));
     }
 }

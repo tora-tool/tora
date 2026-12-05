@@ -131,6 +131,11 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
          *  undone alone */
         void afterStatement(QSqlDatabase &db, bool failed, const QString &sql);
 
+        /** Whether the server closed the session (the connection is bad,
+         *  terminated, idle_session_timeout, idle_in_transaction_session_timeout).
+         *  The session is then marked broken and holds no transaction */
+        bool gone(const QSqlError &error);
+
     private:
         enum Status { Idle, Busy, InTransaction, Failed };
         /** Where the session stands: from libpq where TOra has it, else

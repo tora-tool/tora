@@ -156,6 +156,9 @@ class toQSqlConnectionSub: public toConnectionSub
         toQAdditionalDescriptions* decribe(toCache::ObjectRef const&) override;
 
         static QString ErrorString(const QSqlError &err, const QString &sql = QString());
+        /** What is said when the server has closed a session: idle for longer
+         *  than it allows, killed, or the server went down */
+        static QString sessionGone();
 
         QMutex Lock;
         QSqlDatabase Connection;

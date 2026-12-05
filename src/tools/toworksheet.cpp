@@ -1287,8 +1287,10 @@ void toWorksheet::query(QString const& text, execTypeEnum execType)
     query(stat, execType, DontSelectQueryEnum);
 }
 
-void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEnum execType, selectionModeEnum selectMode)
+void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum execType, selectionModeEnum selectMode)
 {
+    // its kind may be corrected below
+    toSyntaxAnalyzer::statement statement = given;
     Result->slotStop();
     RefreshTimer.stop();
 
@@ -1324,6 +1326,16 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
         //m_lastQuery = m_lastQuery.sql.trimmed().right(m_lastQuery.sql.length() - m_lastQuery.firstWord.length())
         //m_lastQuery = QString("BEGIN\n%1;\nEND;").arg(m_lastQuery);
         return;
+    }
+
+    // the editor's lexer takes SET for a command of SQL*Plus on every
+    // database: in MySQL and PostgreSQL it is SQL (wait_timeout, search_path).
+    // Their own clients' commands are what the splitter knows
+    if (statement.statementType == toSyntaxAnalyzer::SQLPLUS && !connection().providerIs("Oracle"))
+    {
+        const QList<toScriptSplit::Statement> split = toScriptSplit::split(statement.sql, scriptDialect(connection()));
+        if (!split.isEmpty() && !split.first().sqlplus)
+            statement.statementType = toSyntaxAnalyzer::OTHER;
     }
 
     if (statement.statementType == toSyntaxAnalyzer::SQLPLUS)
@@ -1405,6 +1417,15 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& statement, execTypeEn
                 {
                     // the script's statement that failed, not the last one run alone
                     addLog(exc, statement.sql);
+                    // the server closed the session: what the script did before is
+                    // lost, so the rest is not run in a new one. The next run takes
+                    // a new session
+                    if (LockedConnection && (*LockedConnection)->isBroken())
+                    {
+                        unlockConnection();
+                        Utils::toStatusMessage(exc);
+                        throw BatchExecException();
+                    }
                     // the progress window stays on top of a modal question: hidden while it
                     // is asked. One not shown yet would come up by itself during the
                     // question (Qt shows it once its minimum duration has passed, by a

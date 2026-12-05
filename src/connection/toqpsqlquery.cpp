@@ -261,6 +261,8 @@ void psqlQuery::checkQuery(void) // Must *not* call while locked
         QString msg = toQPSqlConnectionSub::ErrorString(error).trimmed();
         if (!error.nativeErrorCode().isEmpty() && !msg.contains(error.nativeErrorCode()))
             msg += QString::fromLatin1(" (SQLSTATE %1)").arg(error.nativeErrorCode());
+        if (Connection->gone(error))
+            msg = toQSqlConnectionSub::sessionGone() + QString::fromLatin1("\n\n") + msg;
         throw toConnection::exception(msg);
     }
 

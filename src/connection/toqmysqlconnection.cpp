@@ -193,6 +193,16 @@ void toQMySqlConnectionSub::cancel()
                            false, false);
 }
 
+bool toQMySqlConnectionSub::gone(const QSqlError &error)
+{
+    static const QSet<QString> codes = { "2006", "2013", "2055", "4031" };
+    if (!codes.contains(error.nativeErrorCode()))
+        return false;
+    Broken = true;
+    Changed = Open = Unsure = false;
+    return true;
+}
+
 void toQMySqlConnectionSub::commit()
 {
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
@@ -203,6 +213,8 @@ void toQMySqlConnectionSub::commit()
     if (!done)
     {
         ptr.unlock();
+        if (gone(query.lastError()))
+            throw sessionGone() + QObject::tr(" Nothing was committed.");
         throw ErrorString(query.lastError(), QString::fromLatin1("COMMIT"));
     }
 }
@@ -211,12 +223,21 @@ void toQMySqlConnectionSub::rollback()
 {
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
     QSqlQuery query(*ptr);
+    const bool changed = Changed;
     const bool done = query.exec(QString::fromLatin1("ROLLBACK"));
     Changed = false;
     Open = false;
     if (!done)
     {
         ptr.unlock();
+        // the server undid what was open when it closed the session: a
+        // rollback with nothing to undo has nothing to say
+        if (gone(query.lastError()))
+        {
+            if (changed)
+                throw sessionGone();
+            return;
+        }
         throw ErrorString(query.lastError(), QString::fromLatin1("ROLLBACK"));
     }
 }
@@ -280,6 +301,8 @@ void toQMySqlConnectionSub::noteStatement(const QString &sql)
 
 bool toQMySqlConnectionSub::hasTransaction()
 {
+    if (Broken)
+        return false;
     if (Unsure && InTransaction != 0)
     {
         try
