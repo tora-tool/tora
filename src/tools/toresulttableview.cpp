@@ -38,6 +38,7 @@
 #include "tools/toresulttableview.h"
 
 #include "widgets/toresultmodel.h"
+#include "widgets/totableview.h"
 #include "core/toeventquery.h"
 #include "core/utils.h"
 #include "core/toconfiguration.h"
@@ -172,6 +173,7 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
     setSelectionMode(QAbstractItemView::ContiguousSelection);
     setAlternatingRowColors(true);
 
+#if 0
     //QFont smallest = QFontDatabase::systemFont(QFontDatabase::SmallestReadableFont);
     QFont font;
     //QFont font("Segoe UI");        // Should be default ClearCase font in Windows
@@ -185,6 +187,8 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
     verticalHeader()->setDefaultSectionSize(QFontMetrics(font).height() + 4);
     verticalHeader()->setMaximumSectionSize(QFontMetrics(font).height() + 4);
     verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+#endif
+    Views::setCompactTableRows(*this);
     setWordWrap(false);
 
     connect(horizontalHeader(),
@@ -279,7 +283,9 @@ void toResultTableView::query(const QString &sql, toQueryParams const& param)
     }
 
     verticalHeader()->setVisible(false);
+#if 0
     verticalHeader()->setDefaultSectionSize(QFontMetrics(QFont()).height() + 4);
+#endif
 
     horizontalHeader()->setHighlightSections(false);
 
@@ -344,7 +350,9 @@ void toResultTableView::querySub(QSharedPointer<toConnectionSubLoan> &con, const
     }
 
     verticalHeader()->setVisible(false);
+#if 0
     verticalHeader()->setDefaultSectionSize(QFontMetrics(QFont()).height() + 4);
+#endif
 
     horizontalHeader()->setHighlightSections(false);
 

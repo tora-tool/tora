@@ -46,6 +46,8 @@ class QContextMenuEvent;
 namespace Views
 {
 
+void setCompactTableRows(QTableView &view);
+
 class toTableView : public QTableView
 {
     Q_OBJECT;
@@ -116,6 +118,7 @@ void DefaultTableViewPolicy<Traits>::setup(View* pView)
         pView->verticalHeader()->hide();
     pView->setWordWrap(false);
 
+#if 0 // Preserve the Qt 5 layout code while tuning Qt 6.
 #if 1
 
     //QFont smallest = QFontDatabase::systemFont(QFontDatabase::SmallestReadableFont);
@@ -134,6 +137,7 @@ void DefaultTableViewPolicy<Traits>::setup(View* pView)
     auto d1 = pView->verticalHeader()->defaultSectionSize();
 
     pView->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+#endif
 #endif
 
 #if 0
@@ -156,6 +160,8 @@ void DefaultTableViewPolicy<Traits>::setup(View* pView)
 		p2	9	int
 		d       19      int
 #endif
+    setCompactTableRows(*pView);
+    pView->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
 #if 1
     switch (Traits::ColumnResize)
     {
