@@ -728,8 +728,11 @@ void toMain::viewCallback(QAction *action)
     const bool placedBefore = restoreDockWidget(let);
     // Without a saved position for this panel nothing above shows it
     let->show();
-    if (!placedBefore && let->defaultWidth() > 0)
+    // its width for the first time it shows; after that it has the one it
+    // was left with, in this run as from one run to the next
+    if (!placedBefore && !let->property("placedOnce").toBool() && let->defaultWidth() > 0)
         resizeDocks({ let }, { let->defaultWidth() }, Qt::Horizontal);
+    let->setProperty("placedOnce", true);
     moveDocklet(let, dockWidgetArea(let));
 }
 

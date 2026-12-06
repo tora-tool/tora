@@ -59,6 +59,10 @@ class toAssistantDock : public toDocklet
             return false;
         }
 
+    protected:
+        /** Its width, the first time it shows on this computer */
+        void showEvent(QShowEvent *event) override;
+
     private slots:
         void start();
         /** @param now delete the session at once, not later: its connection is closing */

@@ -93,6 +93,7 @@
 #include <QtCore/QDir>
 #include <QtWidgets/QListWidget>
 #include <QtWidgets/QDockWidget>
+#include <QtWidgets/QMenuBar>
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QComboBox>
@@ -2786,6 +2787,49 @@ void toSmokeTest::run()
     const QString helpFolder = QString::fromLocal8Bit(qgetenv("TORA_HELP_PICTURES"));
     if (alive && !helpFolder.isEmpty())
         helpPictures(sheet, browser, helpFolder);
+
+    // The assistant's panel opens a third of the window wide and no wider
+    // than 450 pixels (it took more than half), and once sized by the user
+    // it comes back as it was left
+    if (alive)
+    {
+        m_doing = "assistant panel width";
+        toDocklet *panel = toDocklet::docklet(QStringLiteral("Assistant"));
+        QAction *view = nullptr;
+        for (QAction *top : m_window->menuBar()->actions())
+            if (panel && top->menu())
+                for (QAction *action : top->menu()->actions())
+                    if (!action->menu() && QString(action->text()).remove(QChar('&')) == panel->name())
+                        view = action;
+        if (panel && view)
+        {
+            const auto open = [&]()
+            {
+                panel->hide();
+                wait(300);
+                view->trigger();
+                wait(700);
+                return panel->isVisible() ? panel->width() : -1;
+            };
+            const int wanted = qMin(450, m_window->width() / 3);
+            // as on a computer where it never showed
+            QSettings().remove("Assistant/PanelPlaced");
+            const int first = open();
+            m_window->resizeDocks({ panel }, { first + 90 }, Qt::Horizontal);   // as the user drags its edge
+            wait(500);
+            const int sized = panel->width();
+            const int again = open();
+            panel->hide();
+            wait(300);
+            step("Assistant panel: it opens a third of the window wide, 450 pixels at most, and a width the user gave it is kept",
+                 first > 0 && qAbs(first - wanted) <= 20 && sized > first + 40 && qAbs(again - sized) <= 20,
+                 QString("window %1 wide; opened %2 wide (wanted %3), sized to %4, opened again %5")
+                 .arg(m_window->width()).arg(first).arg(wanted).arg(sized).arg(again));
+        }
+        else
+            step("Assistant panel: it opens a third of the window wide, 450 pixels at most, and a width the user gave it is kept",
+                 false, panel ? "no entry for it in the View menu" : "no such panel");
+    }
 
     // A schema chosen in one tool is that tool's: a SQL Editor opened after
     // it runs in the user's own (it ran in the other, without a word)

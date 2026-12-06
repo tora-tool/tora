@@ -40,6 +40,7 @@
 #include <QtCore/QSettings>
 #include <QtCore/QSignalBlocker>
 #include <QtCore/QStandardPaths>
+#include <QtCore/QTimer>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QFileDialog>
 #include <QtWidgets/QFormLayout>
@@ -505,9 +506,33 @@ Qt::DockWidgetArea toAssistantDock::defaultArea() const
     return Qt::RightDockWidgetArea;
 }
 
+// A third of the window, and no more than 450 pixels: beside it the tools
+// keep the room their toolbars need. Once the user has sized it the size
+// is the user's (toMain::viewCallback, and the window's saved state).
 int toAssistantDock::defaultWidth() const
 {
-    return 620;
+    const QWidget *window = parentWidget() ? parentWidget()->window() : nullptr;
+    return window ? qMin(450, window->width() / 3) : 450;
+}
+
+// However it comes to show (the View menu, a text sent to the assistant, a
+// window state without it): left to the layout it took the width its
+// widest row asks for, more than half of the window on Windows and macOS.
+// After the first time the window's saved state has the width, the
+// user's once it was sized.
+void toAssistantDock::showEvent(QShowEvent *event)
+{
+    toDocklet::showEvent(event);
+    setProperty("placedOnce", true);    // toMain::viewCallback leaves the width alone
+    if (QSettings().value("Assistant/PanelPlaced").toBool() || isFloating())
+        return;
+    QSettings().setValue("Assistant/PanelPlaced", true);
+    QTimer::singleShot(0, this, [this]()
+    {
+        if (QMainWindow *window = qobject_cast<QMainWindow*>(parentWidget()))
+            if (!isFloating() && isVisible())
+                window->resizeDocks({ this }, { defaultWidth() }, Qt::Horizontal);
+    });
 }
 
 QString toAssistantDock::name() const
