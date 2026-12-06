@@ -76,6 +76,20 @@ class toNewConnection : public QDialog
         // fills form with data from previous connection at param row
         void loadPrevious(const QModelIndex & current);
 
+        // The password of the login in the form: where the keychain keeps
+        // it, read when a saved connection is chosen, written after a login
+        QString passwordKey() const;
+        void readSavedPassword();
+        void waitForSavedPassword();
+        void saveShownPassword();
+        void forgetPassword(const toConnectionOptions &saved);
+        // each read of a saved password has a number: an answer to an
+        // earlier one, for a row left since, is dropped
+        int PasswordRead = 0;
+        bool PasswordPending = false;
+        // "Remember passwords" as it was when the dialog opened
+        bool Remembered = false;
+
         toConnection* makeConnection(bool savePrefs, bool test);
         toConnectionOptions makeConnectionOtions(bool test) const;
     protected:

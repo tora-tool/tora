@@ -7,6 +7,9 @@
 // executable aside from Oracle client libraries.
 
 #include "main/tosmoketest.h"
+#include "core/topasswordstore.h"
+#include "core/tosavedpasswords.h"
+#include "core/toglobalconfiguration.h"
 #include "main/tometadataindexdialog.h"
 #include "widgets/tohelp.h"
 #include "widgets/toabout.h"
@@ -506,6 +509,134 @@ void toSmokeTest::run()
                  atStart && narrowed && kept, name + ": " + said.join(", "));
         }
 #endif
+    }
+
+    // ---- Saved passwords are in the keychain of the system, never in the
+    // settings: saved from the connection dialog, read back when the saved
+    // connection is chosen, gone with it. By the store the program was
+    // given: in memory, or the real keychain with TORA_TEST_KEYCHAIN.
+    {
+        const QString doingBefore = m_doing;
+        m_doing = "saved passwords";
+        toPasswordStore &store = toPasswordStore::instance();
+        toMemoryPasswordStore *memory = dynamic_cast<toMemoryPasswordStore*>(&store);
+        const auto ask = [&](const QString &key)
+        {
+            toPasswordStore::Outcome got;
+            bool answered = false;
+            store.read(key, [&](const toPasswordStore::Outcome &outcome) { got = outcome; answered = true; });
+            waitUntil([&] { return answered; }, 60);
+            return got;
+        };
+        const auto inSettings = []()
+        {
+            QSettings settings;
+            QStringList found;
+            for (const QString &key : settings.allKeys())
+                if (key.contains("password", Qt::CaseInsensitive) && key.startsWith("connections/"))
+                    found << key;
+            return found;
+        };
+        const QVariant before = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::SavePasswordBool);
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::SavePasswordBool, true);
+        {
+            QSettings settings;
+            settings.remove("connections/history");
+        }
+        const QString secret = QString::fromUtf8("s3cret \xc3\xa9\xe8\xa1\xa8 \"'");
+        QString key, why;
+        QStringList said;
+        bool saved = false, noneInFile = false, late = false, readBack = false, greyed = true, unused = true, carried = true, forgotten = false;
+        if (!store.available(&why))
+            said << "no keychain: " + why;
+        else
+        {
+            // typed and saved
+            {
+                toNewConnection dialog(m_window);
+                dialog.show();
+                wait(200);
+                dialog.Host->setCurrentText("smoke.example.com");
+                dialog.Database->setCurrentText("smokedb");
+                dialog.Username->setText("tora_smoke_user");
+                dialog.Password->setText(secret);
+                key = toSavedPasswords::key(dialog.Provider->currentText(), dialog.Username->text(), dialog.Host->currentText(),
+                                            dialog.Port->value(), dialog.Database->currentText());
+                dialog.saveConnectionButton->click();
+                wait(200);
+                const toPasswordStore::Outcome kept = ask(key);
+                saved = kept.ok && kept.password == secret;
+                noneInFile = inSettings().isEmpty();
+                said << "saved as " + key << (saved ? "in the keychain" : "the keychain says: " + (kept.missing ? QString("no entry") : kept.error))
+                     << (noneInFile ? "none in the settings" : "in the settings: " + inSettings().join(", "));
+                dialog.reject();
+            }
+            // chosen again: the password comes from the keychain, later
+            {
+                toNewConnection dialog(m_window);
+                dialog.show();
+                wait(200);
+                dialog.Previous->setCurrentIndex(dialog.Previous->model()->index(0, 1));
+                late = dialog.Password->text().isEmpty();
+                waitUntil([&] { return !dialog.Password->text().isEmpty(); }, 60);
+                readBack = dialog.Password->text() == secret && dialog.Username->text() == "tora_smoke_user";
+                said << QString("chosen again: the field %1").arg(readBack ? "has it" : "has not got it");
+                dialog.reject();
+            }
+            if (memory)
+            {
+                // no keychain: the box greyed with the reason, nothing read; a
+                // password an earlier version left in the settings stays
+                // there through a rewrite of the list, and no other is added
+                memory->unavailable = "no keychain in this test";
+                {
+                    QSettings settings;
+                    settings.setValue("connections/history/0/password", Utils::toObfuscate("left by an earlier version"));
+                }
+                toNewConnection dialog(m_window);
+                dialog.show();
+                wait(200);
+                greyed = !dialog.checkBoxRememberPasswords->isEnabled() && !dialog.checkBoxRememberPasswords->isChecked()
+                         && dialog.checkBoxRememberPasswords->toolTip().contains("no keychain in this test");
+                dialog.Previous->setCurrentIndex(dialog.Previous->model()->index(0, 1));
+                wait(300);
+                unused = dialog.Password->text().isEmpty();
+                dialog.Password->setText("typed without a keychain");
+                dialog.saveConnectionButton->click();
+                wait(200);
+                const QStringList left = inSettings();
+                carried = left.size() == 1 && Utils::toUnobfuscate(QSettings().value(left.first()).toString()) == "left by an earlier version";
+                said << QString("without a keychain: box greyed %1, old password unused %2, in the settings after Save: %3")
+                        .arg(greyed ? "yes" : "no", unused ? "yes" : "no", left.isEmpty() ? QString("none") : left.join(", "));
+                dialog.reject();
+                memory->unavailable.clear();
+                QSettings settings;
+                toSavedPasswords::discard(settings);
+            }
+            // the saved connection deleted: its password leaves the keychain
+            {
+                toNewConnection dialog(m_window);
+                dialog.show();
+                wait(200);
+                dialog.Previous->setCurrentIndex(dialog.Previous->model()->index(0, 1));
+                waitUntil([&] { return !dialog.Password->text().isEmpty(); }, 60);
+                QMetaObject::invokeMethod(&dialog, "historyDelete");
+                wait(200);
+                const toPasswordStore::Outcome gone = ask(key);
+                forgotten = gone.missing && dialog.Previous->model()->rowCount() == 0;
+                said << (forgotten ? QString("deleted: gone from the keychain") : QString("deleted: the keychain still has it, or the row stayed"));
+                dialog.reject();
+            }
+        }
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::SavePasswordBool, before);
+        {
+            QSettings settings;
+            settings.remove("connections/history");
+        }
+        step("Saved passwords: kept in the keychain and not in the settings, read when the saved connection is chosen, "
+             "not saved without a keychain, gone with the saved connection",
+             saved && noneInFile && late && readBack && greyed && unused && carried && forgotten, said.join("; "));
+        m_doing = doingBefore;
     }
 
     // ---- connect, as the New Connection dialog does for the Instant Client

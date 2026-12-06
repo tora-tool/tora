@@ -40,6 +40,12 @@
 #include "core/tooracleconst.h"
 #include "core/utils.h"
 #include "core/toglobalevent.h"
+#include "core/toconfiguration.h"
+#include "core/toglobalconfiguration.h"
+#include "core/tosavedpasswords.h"
+
+#include <QtCore/QCoreApplication>
+#include <QtCore/QPointer>
 
 #include <QHeaderView>
 #include <QTableView>
@@ -141,21 +147,38 @@ void toViewConnections::handleActivated(const QModelIndex &index)
         catch (...) {}
     }
 
-    try
+    // with the password the keychain holds for it, which answers later (it
+    // may ask the user first); without one saved, as before, with none
+    QPointer<toViewConnections> self(this);
+    const auto connectWith = [self, provider, opt, host, database](const QString &password)
     {
-        toConnection *retCon = new toConnection(
-            provider,
-            opt.username,
-            opt.password,
-            host,
-            database,
-            opt.schema,
-            opt.color,
-            opt.options);
+        try
+        {
+            toConnection *retCon = new toConnection(
+                provider,
+                opt.username,
+                password,
+                host,
+                database,
+                opt.schema,
+                opt.color,
+                opt.options);
 
-        if (retCon)
-            toGlobalEventSingle::Instance().addConnection(retCon, true);
-        emit activated();
-    }
-    TOCATCH;
+            if (retCon)
+                toGlobalEventSingle::Instance().addConnection(retCon, true);
+            if (self)
+                emit self->activated();
+        }
+        TOCATCH;
+    };
+    if (toConfigurationNewSingle::Instance().option(ToConfiguration::Global::SavePasswordBool).toBool() && toSavedPasswords::possible())
+        toPasswordStore::instance().read(toSavedPasswords::key(opt.provider, opt.username, opt.host, opt.port, opt.database),
+                                         [connectWith](const toPasswordStore::Outcome &read)
+        {
+            if (!read.ok && !read.missing)
+                Utils::toStatusMessage(QCoreApplication::translate("toViewConnections", "The saved password could not be read from the keychain: %1").arg(read.error));
+            connectWith(read.ok ? read.password : QString());
+        });
+    else
+        connectWith(QString());
 }
