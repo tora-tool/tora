@@ -66,7 +66,11 @@ class toConnectionTraits
         */
         virtual QString quoteVarchar(const QString &value) const
         {
-            return QChar('\'') + value + ('\'');
+            // a quote in the text doubled, as every SQL database reads it:
+            // O'Brien ended the literal (the provider for ODBC uses this)
+            QString text(value);
+            text.replace(QChar('\''), QLatin1String("\'\'"));
+            return QChar('\'') + text + ('\'');
         };
 
         virtual QString formatDate(const QVariant &value) const
