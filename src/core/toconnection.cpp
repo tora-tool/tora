@@ -46,6 +46,8 @@
 #include "widgets/toworkspace.h"
 #include "core/todatabaseconfig.h"
 
+#include <QtCore/QCoreApplication>
+#include <QtCore/QThread>
 #include <QMenu>
 
 toConnection::toConnection(const QString &provider,
@@ -194,6 +196,19 @@ toConnection::~toConnection()
 
         pCache->writeDiskCache();
         delete pCache;
+    }
+
+    // A query that was running when its tool was closed gives its session
+    // back from its own thread, a moment after the tool is gone, and gives it
+    // back into this object: wait for that (not forever). Without it the
+    // session came back to a connection already deleted, now and then, and
+    // TOra went down on closing a connection with a query still open.
+    for (int waited = 0; LoanCnt.loadAcquire() != 0 && waited < 3000; waited += 10)
+    {
+        // the tools closed just now may be waiting to be deleted, their queries with them
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        if (LoanCnt.loadAcquire() != 0)
+            QThread::msleep(10);
     }
 
     Q_ASSERT_X( LoanCnt.loadAcquire() == 0 , qPrintable(__QHERE__), "toConnection deleted while BG query is running");
