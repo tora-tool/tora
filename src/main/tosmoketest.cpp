@@ -13,6 +13,8 @@
 #include "main/topreferences.h"
 #include "main/tonewconnection.h"
 
+#include "assistant/toassistantlog.h"
+#include "assistant/toassistantlogview.h"
 #include "assistant/toassistantgui.h"
 #include "assistant/toassistantsession.h"
 #include "assistant/toassistanttools.h"
@@ -96,6 +98,7 @@
 #include <QtWidgets/QMenuBar>
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QLineEdit>
+#include <QtWidgets/QCheckBox>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QPlainTextEdit>
@@ -2927,6 +2930,42 @@ void toSmokeTest::run()
         else
             step("Assistant panel: it opens a third of the window wide, 450 pixels at most, and a width the user gave it is kept",
                  false, panel ? "no entry for it in the View menu" : "no such panel");
+    }
+
+    // The window of what the assistant did: "Only what did something" leaves
+    // the lookups out, and unticked brings them back
+    if (alive)
+    {
+        m_doing = "assistant: the list of what it did";
+        toAssistantLog &log = toAssistantLog::instance();
+        log.end(log.begin("smoke test", "describe_table", QJsonObject { { "name", "TORA_SMOKE" } }), QJsonObject(), false);
+        log.end(log.begin("smoke test", "write_editor", QJsonObject { { "text", "select 1" } }), QJsonObject(), false);
+        toAssistantLogView view;
+        view.show();
+        wait(300);
+        QTableView *table = view.findChild<QTableView*>();
+        QCheckBox *only = view.findChild<QCheckBox*>();
+        const auto count = [&](bool acts)
+        {
+            int rows = 0;
+            for (int r = 0; table && r < table->model()->rowCount(); ++r)
+                if (table->model()->index(r, 0).data(Qt::UserRole).toBool() == acts)
+                    ++rows;
+            return rows;
+        };
+        const int lookups = count(false), acts = count(true);
+        if (only)
+            only->setChecked(true);
+        wait(300);
+        const int lookupsOnly = count(false), actsOnly = count(true);
+        if (only)
+            only->setChecked(false);
+        wait(300);
+        step("Assistant: \"Only what did something\" leaves the lookups out of the list of what it did, and unticked shows them again",
+             table && only && lookups >= 1 && acts >= 1 && lookupsOnly == 0 && actsOnly == acts && count(false) == lookups,
+             !table || !only ? QString("no list or no box in the window")
+             : QString("%1 lookups and %2 others; ticked %3 and %4; unticked %5 lookups").arg(lookups).arg(acts).arg(lookupsOnly).arg(actsOnly).arg(count(false)));
+        view.close();
     }
 
     // A schema chosen in one tool is that tool's: a SQL Editor opened after
