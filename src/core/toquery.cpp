@@ -142,6 +142,9 @@ toQValue toQueryAbstr::readValue(void)
 
 toQColumnDescriptionList toQueryAbstr::describe(void)
 {
+    // eof() has let go of a query that is read to its end
+    if (!m_Query)
+        return toQColumnDescriptionList();
     return m_Query->describe();
 }
 

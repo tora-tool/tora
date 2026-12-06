@@ -1823,6 +1823,42 @@ void toSmokeTest::run()
         step(m_doing, shown.startsWith("tora_trigger_test_t | CREATE TRIGGER"), shown.simplified().left(200));
     }
 
+    // MySQL, MariaDB, PostgreSQL: the statements behind a table's Triggers
+    // and Information panes in the Schema Browser run on this server
+    if (alive && (m_pg || m_mysql) && m_connection)
+    {
+        m_doing = "Schema Browser: a table's Triggers and Information statements";
+        const QString schema = m_pg ? QString("public") : otherSession("select database()");
+        const QString table = m_pg ? QString("departments") : qEnvironmentVariable("TORA_TEST_EDIT_TABLE", "TORA_EDIT_TEST");
+        QStringList said;
+        bool ok = true;
+        for (const char *name : { "toBrowser:TableTrigger", "toBrowser:TableInformation" })
+        {
+            try
+            {
+                toConnectionSubLoan other(*m_connection);
+                toQuery query(other, toSQL::string(name, *m_connection), toQueryParams() << schema << table);
+                const int columns = query.describe().size();
+                int values = 0;
+                while (!query.eof())
+                {
+                    query.readValue();
+                    ++values;
+                }
+                said << QString("%1: %2 columns, %3 values").arg(QLatin1String(name)).arg(columns).arg(values);
+                // a table has a row of information
+                if (QByteArray(name).endsWith("Information") && values == 0)
+                    ok = false;
+            }
+            catch (const QString &problem)
+            {
+                ok = false;
+                said << QString("%1: %2").arg(QLatin1String(name), problem.simplified().left(120));
+            }
+        }
+        step(m_doing, ok, said.join("; "));
+    }
+
     // Help, Report a Bug: the entry is there, and what it fills in is known
     // (the Oracle client's version from the client TOra loaded). The
     // browser is not opened here
