@@ -196,7 +196,7 @@ void toSmokeTest::watch()
         step(m_doing + ": asks to create its tables (answered no)", true, says);
     // the assistant's gate, which the step that wants it judges: seen, said no to
     else if (m_doing == "assistant: the Production gate" && dialog->property("assistantGate").toBool())
-        m_seen = dialog->windowTitle();
+        m_seen = says;   // macOS gives a message box no title: its text as well
     // the warning of a save that failed, which that step wants
     else if (m_doing == "save to a full disk" && says.contains("write data to file"))
         m_seen = says;
@@ -389,6 +389,14 @@ void toSmokeTest::run()
             GraphExporter exporter;
             const QString file = exporter.writeDot(&graph);
             const QFileDevice::Permissions rights = QFile::permissions(file);
+#ifdef Q_OS_WIN
+            // Windows: the folder for temporary files is the user's own by
+            // its access list, which these rights do not show, and it is
+            // not named by TMPDIR
+            const bool own = !file.isEmpty() && QFile::exists(file);
+            QFile::remove(file);
+            const QString none;
+#else
             const bool own = !file.isEmpty() && QFile::exists(file)
                              && !(rights & (QFileDevice::ReadGroup | QFileDevice::ReadOther | QFileDevice::WriteGroup | QFileDevice::WriteOther));
             QFile::remove(file);
@@ -399,6 +407,7 @@ void toSmokeTest::run()
                 qunsetenv("TMPDIR");
             else
                 qputenv("TMPDIR", folder);
+#endif
             step("Drawings: the file for the layout is its owner's alone, and no folder for it gives no file, not the end of TOra",
                  own && none.isEmpty(), QString("%1, rights %2; without a folder: \"%3\"").arg(file).arg(int(rights), 0, 16).arg(none));
         }
@@ -1150,7 +1159,8 @@ void toSmokeTest::run()
             sheet->rollbackChanges();
         step("Assistant on a Production connection: the statement is shown to the user first, and a no is a no",
              !shown.isEmpty() && got.declined && !got.ran,
-             shown.isEmpty() ? QString("no dialog came; the statement %1").arg(got.ran ? "ran" : "did not run")
+             shown.isEmpty() ? QString("no dialog came; the statement %1%2").arg(got.ran ? "ran" : "did not run",
+                     !answered ? QString(" and no answer came") : got.message.isEmpty() ? QString() : ": " + got.message)
              : QString("dialog \"%1\"; %2").arg(shown, got.declined ? QString("declined") : QString("not declined")));
     }
 
@@ -2745,10 +2755,24 @@ void toSmokeTest::run()
         const QString ownSchema = m_mysql ? m_connection->database() : m_pg ? QString("public") : m_connection->user().toUpper();
         const QString otherSchema = m_oracle ? QString("SYSTEM") : QString("information_schema");
         QString other;
+        // Room for the browser's toolbar: with the side panels the steps
+        // before opened (the assistant's is wide on Windows and macOS) what
+        // does not fit, the schema box at its end, is behind the arrow
+        for (const QToolBar *bar : browser->findChildren<QToolBar*>())
+            if (bar->isVisible() && bar->sizeHint().width() > bar->width())
+            {
+                m_window->resize(m_window->width() + bar->sizeHint().width() - bar->width() + 50, m_window->height());
+                wait(500);
+            }
         QStringList seenLists;  // for the report, if the schema is not found
         for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 1))
             if (control.kind == "drop-down")
                 seenLists << control.id + ": " + control.options.mid(0, 8).join(", ");
+        // and those that do not show, or hold nothing
+        for (const QComboBox *box : browser->findChildren<QComboBox*>())
+            if (!box->isVisible() || box->count() == 0)
+                seenLists << QString("%1 %2: %3 entries, %4 wide at %5").arg(box->objectName(), box->isVisible() ? "shows" : "hidden")
+                          .arg(box->count()).arg(box->width()).arg(box->x());
         for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 1))
             if (control.kind == "drop-down" && control.options.contains(ownSchema, Qt::CaseInsensitive))
                 for (const QString &option : control.options)
