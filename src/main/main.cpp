@@ -167,6 +167,10 @@ int main(int argc, char **argv)
         newSettings.remove("schema");
     }
 
+    // The settings hold the saved passwords: their owner's alone, those of
+    // an earlier version too, whose file anyone on the machine could read
+    toConfiguration::protectSettingsFiles();
+
 #pragma message WARN( "TODO/FIXME: hicolor theme is broken for Docklet icons. But we need to resolve X11 themes one day" )
     if (QIcon::themeName() == "hicolor")
         QIcon::setThemeName("oxygen");

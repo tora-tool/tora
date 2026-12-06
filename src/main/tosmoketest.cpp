@@ -434,6 +434,44 @@ void toSmokeTest::run()
              lost ? QString("%1 came back different, the first a generated one of %2 characters").arg(lost).arg(first.length())
              : sound != "tiger" ? QString("one stored by an earlier version came back different")
              : damaged != "uZdV2!43840!" ? QString("one stored damaged by an earlier version was not recovered") : QString());
+#ifndef Q_OS_WIN
+        // The file they are saved in is its owner's alone: from the start
+        // of TOra (on Linux it is made so), after rights that an earlier
+        // version left open, and after QSettings has written it anew
+        {
+            const QString name = QSettings().fileName();
+            const QFileDevice::Permissions owner = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
+            const QFileDevice::Permissions others = QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup
+                                                    | QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
+            const auto rights = [&name]() { return QString::number(int(QFile::permissions(name)), 16); };
+            const auto own = [&]() { return (QFile::permissions(name) & owner) == owner && !(QFile::permissions(name) & others); };
+            QStringList said;
+#ifdef Q_OS_LINUX
+            const bool atStart = QFile::exists(name) && own();
+            said << "at the start " + (QFile::exists(name) ? rights() : QString("no file"));
+#else
+            const bool atStart = true;
+#endif
+            {
+                QSettings settings;
+                settings.setValue("smoketest/rights", 1);
+                settings.sync();
+            }
+            QFile::setPermissions(name, owner | QFileDevice::ReadGroup | QFileDevice::ReadOther);
+            toConfiguration::protectSettingsFiles();
+            const bool narrowed = own();
+            said << "after rights for all " + rights();
+            {
+                QSettings settings;
+                settings.remove("smoketest");
+                settings.sync();
+            }
+            const bool kept = own();
+            said << "after it was written anew " + rights();
+            step("Saved passwords: the file of settings is its owner's alone, from the start, after an earlier version's rights, and when written anew",
+                 atStart && narrowed && kept, name + ": " + said.join(", "));
+        }
+#endif
     }
 
     // ---- connect, as the New Connection dialog does for the Instant Client

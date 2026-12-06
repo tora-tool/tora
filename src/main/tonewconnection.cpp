@@ -324,6 +324,9 @@ void toNewConnection::writeSettings(bool checkHistory)
     }
 
     connectionModel()->readConfig();
+    // the passwords are in the file now
+    Settings.sync();
+    toConfiguration::protectSettingsFiles();
 }
 
 

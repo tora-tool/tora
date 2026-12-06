@@ -95,6 +95,14 @@ public:
         QSettings constructor (maybe due the Loki lib?) */
     static void setQSettingsEnv();
 
+    /*! \brief The files of settings are their owner's alone.
+        They hold the saved passwords, which anyone on the machine could
+        read. Rights of files there are narrowed, and on Linux a file
+        that is not there yet is made so: QSettings keeps the rights of
+        the file it writes anew. Nothing to do on Windows, where the
+        user's folder is the user's own. */
+    static void protectSettingsFiles();
+
     // Application location paths
     static QString sharePath();
 protected:

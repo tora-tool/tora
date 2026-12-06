@@ -42,6 +42,8 @@
 #include <QtCore/QLocale>
 #include <QtCore/QSettings>
 #include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
 #include <QtCore/QDate>
 
 toConfiguration::toConfiguration(QObject *parent)
@@ -200,6 +202,7 @@ void toConfiguration::saveAll()
     }
     m_settings.endGroup();
     m_settings.sync();
+    protectSettingsFiles();
 }
 
 // a static one
@@ -211,6 +214,39 @@ void toConfiguration::setQSettingsEnv()
         QCoreApplication::setOrganizationDomain(TOORGDOMAIN);
     if (QCoreApplication::applicationName().isEmpty())
         QCoreApplication::setApplicationName(TOAPPNAME);
+}
+
+void toConfiguration::protectSettingsFiles()
+{
+#ifndef Q_OS_WIN
+    setQSettingsEnv();
+    // TOra's settings, and those TOra 2 left, whose connections were taken over
+    QStringList names;
+    names << QSettings().fileName() << QSettings(TOORGNAME, "TOra").fileName();
+    const QFileDevice::Permissions owner = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
+    for (const QString &name : std::as_const(names))
+    {
+        if (name.isEmpty())
+            continue;
+        QFileInfo info(name);
+#ifdef Q_OS_LINUX
+        // an empty file is a file of settings: made here, as the owner's
+        // alone, before the first password goes into it
+        if (!info.exists() && name == names.first() && QDir().mkpath(info.absolutePath()))
+        {
+            QFile file(name);
+            if (file.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+                file.close();
+            info.refresh();
+        }
+#endif
+        // (the rights of the user, which are the owner's seen from here, are not counted)
+        const QFileDevice::Permissions others = QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup
+                                                | QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
+        if (info.exists() && info.isFile() && (QFile::permissions(name) & others))
+            QFile::setPermissions(name, owner);
+    }
+#endif
 }
 
 QString toConfiguration::sharePath()
