@@ -52,6 +52,12 @@ breakpoint margin.
    target session is left as the code left it, and the debugger says whether
    it holds uncommitted changes, with Commit and Rollback offered as in the
    SQL Editor.
+5. **Everything the debugger does can be logged.** A "debugger" category of
+   `TLOG` records every request, every reply and every change of state of
+   the two threads, with a timestamp and the thread's id (see Logging).
+6. **While the target runs SQL it cannot be paused**, by either engine. The
+   debugger says so while it lasts and offers Stop, which cancels the
+   statement (see Long-running SQL).
 
 ## Checked on the test database (Oracle AI Database 26ai, 23.26.1)
 
@@ -216,6 +222,78 @@ deprecated; it is present and working in 26ai.
 
 Estimate: 1,500 lines with its tests, two weeks.
 
+## Logging
+
+A threaded debugger that talks to two sessions and a socket can only be
+diagnosed from a record of what happened in which order. `TLOG` gets a
+dedicated category for it: channel 3, which `core/tologger.h` already
+reserves for the debugger and which is disabled today.
+
+What is written, one line each, with a timestamp to the millisecond and the
+id of the thread that writes it:
+
+- every request an engine sends and every reply or event it receives:
+  for JDWP the command set and command by name, the packet id, the length
+  and the decoded fields (the reply names the request it answers and the
+  time it took); for `DBMS_DEBUG` the call, its arguments, the return code
+  by name and the `runtime_info` it filled in;
+- every change of state of the target thread and of the controller thread
+  (idle, connecting, running, paused with the reason, stopping, detached,
+  failed), with the state before;
+- every request the interface puts to the session object, when it was
+  queued and when it was taken up;
+- connection events: the listener's address and port, the accepted peer,
+  the handshake, a closed socket, `OCIBreak`, a timeout.
+
+Values of variables are logged as the engine returned them, cut to a fixed
+length. Bind values and source text are not logged; passwords never reach
+the debugger.
+
+The category is off by default. It is switched on in Preferences (with the
+other debugger settings) and in the Logging docklet, where its lines appear
+with those of the other channels, and it takes effect at once, without a
+restart: the switch is read when a line is about to be written, and a line
+that is not wanted costs one test. Today `TLOG` is compiled out of builds
+without `TORA_EXPERIMENTAL` and the Logging docklet exists only with it;
+for this category both have to work in a release build, since the reports
+that need the log come from users. That is part of step 2 (see Order of
+work), together with "Save to file" in the docklet, so that a log can be
+attached to a bug report.
+
+## Long-running SQL
+
+While the code under debug executes a SQL statement, the target is inside
+the SQL engine and no line of PL/SQL is reached: a query that runs for
+minutes, a DML statement waiting for a row lock that another session holds,
+`DBMS_LOCK.SLEEP`. Neither engine can pause there. JDWP's
+`VirtualMachine.Suspend` takes effect at the next line of PL/SQL, and
+`DBMS_DEBUG` has no pause at all. Without a word from the debugger this
+looks like a hang.
+
+- When a step or a run has not come back after two seconds, the status line
+  reads **"Running SQL in the debugged session (Ns)"**, N counting up each
+  second. With the JDWP engine the controller's second connection reads
+  `V$SESSION` for the target (`STATUS`, `SQL_ID`, `EVENT`,
+  `BLOCKING_SESSION`) where the login may, on its own thread, and the line
+  then names what it waits for, for example "waiting for a row lock held by
+  session 123". Where the login may not read it, or with `DBMS_DEBUG`
+  (whose controller is blocked in `CONTINUE`), the line says only that the
+  debugged session is running.
+- Pause is disabled meanwhile, and its tooltip says why: "The debugged
+  session is running SQL. It can be paused at the next line of PL/SQL."
+- Stop stays enabled, and before it acts it says what it will do: "The
+  debugged session is running a SQL statement. Stop cancels that statement
+  and ends the debug run. What the run changed so far stays uncommitted in
+  the debugged session." With Stop and Keep Waiting. Stop sends `OCIBreak`
+  on the target connection (from the UI thread, as the SQL Editor's cancel
+  does: it is the one call that does not block), the target call returns
+  with `ORA-01013`, the engine is detached and the run ends as "Stopped by
+  the user", not as an error of the user's code.
+- If the target does not return within the time limit after the break, the
+  session is abandoned as in the failure cases below.
+- The log (see Logging) carries the state change to "running SQL", each
+  look at `V$SESSION` and the break.
+
 ## Interface
 
 One tool, "PL/SQL Debugger", opened from the PL/SQL Editor and the Schema
@@ -289,6 +367,7 @@ explanation of the callback, for the help session to add.
 | A breakpoint cannot be set (line without code, unit without debug information) | shown on the breakpoint with the reason; the run goes on |
 | A step lands in a unit without debug information or without a readable source (wrapped) | the stack shows it; stepping out is offered; no empty editor |
 | A value cannot be read | "not available", with the engine's reason; never a wrong value |
+| The target runs a SQL statement for a long time, or waits for a lock another session holds | neither engine can pause it: the status line reads "Running SQL in the debugged session (Ns)", naming the wait where it can be read; Pause is disabled with the reason; Stop explains that it cancels the statement and ends the run, then sends `OCIBreak` on the target; the run ends as "Stopped by the user" (see Long-running SQL) |
 | Code under debug calls `COMMIT` | nothing special: it is the target session's own transaction; the debugger reports "transaction ended" after the step |
 | Debugging on a connection marked Production | allowed only after the same confirmation the assistant's changes need |
 | The database is older than the minimum | JDWP needs 11.1 for the package and 12.1 for the ACL statement above; the test says what it found |
@@ -299,13 +378,21 @@ explanation of the callback, for the help session to add.
    conversation for a procedure, a package, an anonymous block and a
    trigger; settle the unknowns; correct the estimates.
 2. Engine interface, session object, the two threads, with a fake engine and
-   tests. No database.
+   tests. No database. With it the "debugger" log category, switchable at
+   run time and present in release builds.
 3. `DBMS_DEBUG` engine (it needs nothing from a DBA, so it can be tested
    first and everywhere).
 4. The interface on the `DBMS_DEBUG` engine: first debugger a user can try.
 5. JDWP protocol layer with the scripted fake VM.
 6. JDWP engine, connection test and diagnostics, fallback.
-7. Help page, smoke-test steps for both engines, the Toad keys.
+7. Help page, smoke-test steps for both engines, the Toad keys. Among the
+   smoke-test steps, for each engine: another session locks a row of a
+   scratch table, the code under debug steps into an `UPDATE` of that row
+   and blocks, the status line is read ("Running SQL in the debugged
+   session"), Stop is given, and the run must end as stopped within the
+   time limit with the target session usable again; the other session then
+   rolls back. A second step checks that the log category, switched on,
+   holds the requests, replies and state changes of that run in order.
 
 About ten to eleven weeks in all on these estimates; step 1 can change that.
 
@@ -317,6 +404,11 @@ About ten to eleven weeks in all on these estimates; step 1 can change that.
   procedure, package, anonymous block and trigger are debugged with Oracle
   SQL Developer and the traffic captured, as the reference for unit names,
   line numbers and variable types. SQL Developer's code is not inspected.
+
+- Logging through a dedicated `TLOG` category, off by default, switchable
+  in Preferences and the Logging docklet (Ivan Brezina).
+- SQL running in the debugged session is shown as such, and Stop cancels
+  it with `OCIBreak` after saying so (Ivan Brezina).
 
 ## Open questions
 
