@@ -130,7 +130,10 @@ struct TROTL_EXPORT BindParRaw: public BindPar
 		{
 			tostream ret;
 //			ret << "0x";
-			for(unsigned i=row*value_sz; i<(row+1)*value_sz; ++i)
+			// a fetched value has its own length: the bytes behind
+			// it, up to the size of the column, are not part of it
+			const unsigned length = _bind_type == DEFINE_SELECT ? ((ub2*)rlenp)[row] : value_sz;
+			for(unsigned i=row*value_sz; i<row*value_sz+length; ++i)
 			{
 				char buffer[4];
 				snprintf(buffer, sizeof(buffer), "%.2X", ((unsigned char*)valuep)[i]);
