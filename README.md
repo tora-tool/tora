@@ -34,14 +34,31 @@ source.
 TOra 4.0 is an **alpha**. Use it against test and development databases,
 not production.
 
-Oracle is the focus of this release. MySQL 8.0.22 or later works too
-(tested with 8.4): the SQL Editor with code completion, explain plan and
-the formatter, the Schema Browser with editing on the Data tab, the
-assistant's tools, Sessions, Server Tuning, Statistics Manager and
-Security Manager. So does MariaDB 10.11 or later (tested with 10.11 and
-12.3), through the same MySQL connection type; with MariaDB's default
-of performance_schema switched off, Sessions and Server Tuning show
-less. The PostgreSQL provider is built but untested in 4.0.
+Oracle is the primary, complete target. MySQL, MariaDB and PostgreSQL
+support is new in 4.0: querying, editing, plans, completion and the DBA
+screens work, some panes of the Schema Browser are still empty for them,
+and they have had automated tests and test rounds, not long use.
+
+| | Oracle | MySQL | MariaDB | PostgreSQL |
+|---|---|---|---|---|
+| Versions | client 19c or later | 8.0.22 or later | 10.11 or later | tested with 18 only |
+| Tested with | 26ai | 8.4 | 10.11, 12.3 | 18 |
+| SQL Editor: run, Run Script, Stop, commit and rollback | yes | yes | yes | yes |
+| Explain plan | yes | yes | yes | yes |
+| Code completion, formatter | yes | yes | yes | yes |
+| Schema Browser | yes | partly: Triggers and Information panes empty | as MySQL | partly: Triggers and Information panes empty |
+| Editing rows on the Data tab | yes | tables with a primary key | tables with a primary key | tables with a primary key |
+| Editing and compiling stored code | yes (PL/SQL Editor) | no | no | no |
+| Sessions, Statistics Manager, Security Manager | yes | yes | yes | yes |
+| Server Tuning | yes | yes | yes, less with performance_schema off (its default) | yes |
+| Storage Manager, AWR, other Oracle tools | yes | does not apply | does not apply | does not apply |
+| Assistant tools | yes | yes | yes | yes |
+| Packages | Linux, Windows, macOS | Linux | Linux | Linux |
+
+Known limits: MySQL and MariaDB show a DATETIME(6) to the millisecond;
+after a CALL on MySQL TOra cannot tell whether the procedure committed.
+Not built yet for any database: a PL/SQL debugger, import from CSV or
+Excel.
 
 ## Report bugs
 
