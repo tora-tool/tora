@@ -24,6 +24,7 @@
 #include "core/tobugreport.h"
 #include "core/toraversion.h"
 #include "core/tosql.h"
+#include "core/utils.h"
 #include "core/toquery.h"
 #include "core/toconnectionsubloan.h"
 #include "core/toconnectionsub.h"
@@ -68,6 +69,7 @@
 #include <QtCore/QRegularExpression>
 #include <QtCore/QSettings>
 #include <QtCore/QTimer>
+#include <QtCore/QRandomGenerator>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QAbstractButton>
 #include <QtWidgets/QMenu>
@@ -302,6 +304,41 @@ void toSmokeTest::run()
         step("the bundled tunnel", toTunnelProcess::instance().listening(),
              toTunnelProcess::instance().listening() ? QString("listening after %1 s").arg(waited / 1000.0, 0, 'f', 1)
              : toTunnelProcess::instance().description() + " " + toTunnelProcess::instance().lastOutput().right(300));
+    }
+
+    // ---- saved passwords: what is stored reads back
+    {
+        // some thousand passwords: about one in 120 compresses to a text
+        // with the byte 0xff, which was stored as 00 and came back empty
+        QRandomGenerator random(20261206);
+        int lost = 0;
+        QString first;
+        for (int n = 0; n < 4000; ++n)
+        {
+            QString password;
+            const int length = 8 + random.bounded(9);
+            for (int i = 0; i < length; ++i)
+                password += QChar(33 + random.bounded(94));
+            // what is stored is the compressed text, byte for byte (a
+            // damaged one is recovered on reading, so reading back is not
+            // enough of a test)
+            const QString stored = Utils::toObfuscate(password);
+            if (Utils::toUnobfuscate(stored) != password || stored.mid(1).toLatin1() != qCompress(password.toUtf8()).toHex())
+            {
+                ++lost;
+                if (first.isEmpty())
+                    first = password;
+            }
+        }
+        // as earlier versions stored them: "tiger" right, and "uZdV2!43840!"
+        // with its byte 0xff as 00
+        const QString sound = Utils::toUnobfuscate(QString::fromLatin1("\002" "00000005789c2bc94c4f2d0200065e021c"));
+        const QString damaged = Utils::toUnobfuscate(QString::fromLatin1("\002" "0000000c789c2b8d4a0933523431b6303150040016000301"));
+        step("Saved passwords: each of 4,000 reads back as stored, and those of earlier versions too, the damaged included",
+             lost == 0 && sound == "tiger" && damaged == "uZdV2!43840!",
+             lost ? QString("%1 came back different, the first a generated one of %2 characters").arg(lost).arg(first.length())
+             : sound != "tiger" ? QString("one stored by an earlier version came back different")
+             : damaged != "uZdV2!43840!" ? QString("one stored damaged by an earlier version was not recovered") : QString());
     }
 
     // ---- connect, as the New Connection dialog does for the Instant Client

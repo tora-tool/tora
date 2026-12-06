@@ -660,7 +660,8 @@ namespace Utils
         char buf[100]; // Just to be on the safe side
         for (int i = 0; i < arr.size(); i++)
         {
-            sprintf(buf, "%02x", ((unsigned int)arr.at(i)) % 0xff);
+            // "& 0xff", not "% 0xff": the modulo wrote the byte 0xff as 00
+            sprintf(buf, "%02x", ((unsigned int)arr.at(i)) & 0xff);
             ret += buf;
         }
         return ret;
@@ -682,6 +683,28 @@ namespace Utils
         if (str.at(0) == '\002')
         {
             QByteArray ret = qUncompress(arr);
+            if (ret.isEmpty())
+            {
+                // Versions before 4.0.0-alpha.6 wrote every byte 0xff of the
+                // compressed text as 00. Such a value does not uncompress:
+                // put 0xff back in place of its zero bytes, in each
+                // combination, until zlib's checksum says the text is whole
+                // again. The first four bytes are the length, never 0xff here
+                const int length = (str.length() - 1) / 2;
+                QList<int> zeros;
+                for (int i = 4; i < length; i++)
+                    if (arr.at(i) == 0)
+                        zeros << i;
+                if (!zeros.isEmpty() && zeros.size() <= 12)
+                    for (int set = 1; set < (1 << zeros.size()) && ret.isEmpty(); set++)
+                    {
+                        QByteArray tried = arr;
+                        for (int bit = 0; bit < zeros.size(); bit++)
+                            if (set & (1 << bit))
+                                tried[zeros.at(bit)] = char(0xff);
+                        ret = qUncompress(tried);
+                    }
+            }
             return QString::fromUtf8(ret);
         }
         else
