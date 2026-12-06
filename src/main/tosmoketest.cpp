@@ -166,6 +166,20 @@ bool toSmokeTest::waitUntil(const std::function<bool()> &there, int seconds)
     return true;
 }
 
+// Until the tool runs no statement: its Stop is greyed. Called after the
+// time a step gave its statement, so that a slow line gets more and a fast
+// one no less.
+bool toSmokeTest::waitIdle(toToolWidget *tool, int seconds)
+{
+    return waitUntil([&]
+    {
+        for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, tool))
+            if (found.described.text == "Stop execution" && found.action->isEnabled())
+                return false;
+        return true;
+    }, seconds);
+}
+
 // A dialog runs a loop of its own, inside whatever the test is waiting in:
 // so dialogs are seen to from a timer, which goes on in that loop. One that
 // asks or tells something is noted against the step under way and backed
@@ -847,6 +861,7 @@ void toSmokeTest::run()
                             shown = true;
                         }
                 wait(4000);
+                waitIdle(browser, 30);
                 if (alive)
                     alive = look("the Data tab");
                 step("Schema Browser: the Data tab", shown && alive, shown ? QString() : QString("no tab named Data"));
@@ -1080,6 +1095,7 @@ void toSmokeTest::run()
         if (rollback)
             rollback->trigger();
         wait(1000);
+        waitUntil([&] { return !sheet->hasTransaction(); }, 15);
         const bool rolledBack = !sheet->hasTransaction();
         if (!rolledBack)
             sheet->rollbackChanges();
@@ -1751,6 +1767,7 @@ void toSmokeTest::run()
             wait(300);
             trigger(sheet, "Execute current statement");
             wait(2500);
+            waitIdle(sheet, 30);
             for (QWidget *top : QApplication::topLevelWidgets())
                 if (toMessage *message = qobject_cast<toMessage*>(top))
                     if (message->isVisible())
@@ -1991,6 +2008,7 @@ void toSmokeTest::run()
             wait(300);
             trigger(sheet, "Execute current statement");
             wait(1000);
+            waitIdle(sheet, 30);
             for (QWidget *top : QApplication::topLevelWidgets())
                 if (toMessage *message = qobject_cast<toMessage*>(top))
                     if (message->isVisible())
@@ -2060,6 +2078,7 @@ void toSmokeTest::run()
         wait(500);
         trigger(sheet, "Execute current statement");
         wait(3000);
+        waitIdle(sheet, 30);
         QStringList where;
         auto look = [&](const QString &text, const QString &place) {
             if (text.contains(secret) && !where.contains(place))
@@ -2166,6 +2185,7 @@ void toSmokeTest::run()
         wait(500);
         trigger(sheet, "Execute current statement");
         wait(3000);
+        waitIdle(sheet, 30);
         QString said;
         bool front = false;
         for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
@@ -2226,10 +2246,13 @@ void toSmokeTest::run()
             const QString mine = QString("select %1 from %2 where %3 = 4").arg(nameColumn, table, id);
             run(QString("insert into %1 (%2, %3) values (4, 'survivor')").arg(table, id, nameColumn));
             wait(2000);
+            waitIdle(sheet, 30);
             run("select 1/0 as broken" + dual);
             wait(2000);
+            waitIdle(sheet, 30);
             run(QString("insert into %1 (%2, %3) values (1, 'duplicate')").arg(table, id, nameColumn));
             wait(2000);
+            waitIdle(sheet, 30);
             QStringList row;
             const bool usable = run(mine) && waitForRows(sheet, 10, &row);
             const QString own = row.join(" ");
@@ -2237,6 +2260,7 @@ void toSmokeTest::run()
             const bool open = sheet->hasTransaction();
             sheet->commitChanges();
             wait(1500);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             const QString after = otherSession(count);
             step("SQL Editor: insert, then two failing statements: the insert is still there, uncommitted, and Commit saves it",
                  usable && own.contains("survivor") && before == "0" && open && after == "1" && !sheet->hasTransaction(),
@@ -2245,8 +2269,10 @@ void toSmokeTest::run()
             // the table as it was
             run(QString("delete from %1 where %2 = 4").arg(table, id));
             wait(1500);
+            waitIdle(sheet, 30);
             sheet->commitChanges();
             wait(1000);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             if (otherSession(count) != "0")
                 step("SQL Editor: the inserted row removed again", false, "another session still counts " + otherSession(count));
         }
@@ -2259,19 +2285,24 @@ void toSmokeTest::run()
             otherSession("drop table if exists tora_ddl_test");
             run("create table tora_ddl_test (x int)");
             wait(1500);
+            waitIdle(sheet, 30);
             const QString made = otherSession(exists);
             const bool none = !sheet->hasTransaction();
             run("begin");
             wait(1000);
+            waitIdle(sheet, 30);
             run("drop table tora_ddl_test");
             wait(1500);
+            waitIdle(sheet, 30);
             const QString waiting = otherSession(exists);
             const bool open = sheet->hasTransaction();
             sheet->rollbackChanges();
             wait(1000);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             const QString back = otherSession(exists);
             run("drop table tora_ddl_test");
             wait(1500);
+            waitIdle(sheet, 30);
             const QString gone = otherSession(exists);
             step("SQL Editor: CREATE TABLE is committed at once; after BEGIN a DROP waits, and Rollback brings the table back",
                  made == "1" && none && waiting == "1" && open && back == "1" && gone == "0" && !sheet->hasTransaction(),
@@ -2283,6 +2314,7 @@ void toSmokeTest::run()
         {
             run(QString("update %1 set %2 = 'cancel test' where %3 = 1").arg(table, nameColumn, id));
             wait(2000);
+            waitIdle(sheet, 30);
             const bool changed = sheet->hasTransaction();
             // 31: Run Script's step sleeps 30 and is in the same list
             run(m_pg ? "select pg_sleep(31)" : "select sleep(31)");
@@ -2337,6 +2369,7 @@ void toSmokeTest::run()
             wait(2000);
             const bool again = trigger(sheet, "Stop execution");
             wait(3000);
+            waitIdle(sheet, 30);
             QStringList alone;
             for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
                 for (int i = 0; i < tabs->count(); ++i)
@@ -2511,6 +2544,16 @@ void toSmokeTest::run()
         otherSession("create table \"Tora_Stat_Mixed\" (x number)");
         QMetaObject::invokeMethod(analyze, "slotRefresh");
         wait(3000);
+        waitUntil([&]
+        {
+            for (QAbstractItemView *view : analyze->findChildren<QAbstractItemView*>())
+                if (QAbstractItemModel *model = view->model())
+                    for (int r = 0; r < model->rowCount(); ++r)
+                        for (int c = 0; c < model->columnCount(); ++c)
+                            if (model->index(r, c).data().toString() == "Tora_Stat_Mixed")
+                                return true;
+            return false;
+        }, 30);
         bool chosen = false;
         for (QAbstractItemView *view : analyze->findChildren<QAbstractItemView*>())
         {
@@ -2988,6 +3031,13 @@ void toSmokeTest::run()
         };
         QString why = toAssistantGui::setControl(browser, "browserObjectType", "Tables");
         wait(1500);
+        waitUntil([&]
+        {
+            return !find([](const toAssistantContext::Control &c)
+            {
+                return c.kind == "list" && !c.options.isEmpty() && c.label.startsWith("Table Name", Qt::CaseInsensitive);
+            }).id.isEmpty();
+        }, 30);
         const toAssistantContext::Control list = find([](const toAssistantContext::Control &c)
         {
             return c.kind == "list" && !c.options.isEmpty() && c.label.startsWith("Table Name", Qt::CaseInsensitive);
@@ -2995,6 +3045,8 @@ void toSmokeTest::run()
         if (why.isEmpty())
             why = list.id.isEmpty() ? QString("no list of tables shows") : toAssistantGui::setControl(browser, list.id, list.options.value(0));
         wait(1500);
+        if (why.isEmpty())
+            waitUntil([&] { return !find([](const toAssistantContext::Control &c) { return c.kind == "tabs" && c.options.contains("DDL"); }).id.isEmpty(); }, 30);
         const toAssistantContext::Control tabs = find([](const toAssistantContext::Control &c) { return c.kind == "tabs" && c.options.contains("DDL"); });
         if (why.isEmpty())
             why = tabs.id.isEmpty() ? QString("no tabs with DDL show") : toAssistantGui::setControl(browser, tabs.id, "DDL");
@@ -3031,11 +3083,15 @@ void toSmokeTest::run()
             // packages (the branch the tree shows), not the kinds of code.
             why = toAssistantGui::setControl(browser, "browserObjectType", "Packages");
             wait(1500);
+            // a user with one package or none never has two: that much is waited for at most
+            waitUntil([&] { return !find([](const toAssistantContext::Control &c) { return c.kind == "list" && c.options.size() >= 2; }).id.isEmpty(); }, 10);
             const toAssistantContext::Control code = find([](const toAssistantContext::Control &c) { return c.kind == "list" && c.options.size() >= 2; });
             const bool packages = !code.options.isEmpty() && !code.options.contains("Procedure");
             if (why.isEmpty())
                 why = code.id.isEmpty() ? QString("no list of packages shows") : toAssistantGui::setControl(browser, code.id, code.options.value(0));
             wait(1500);
+            if (why.isEmpty())
+                waitUntil([&] { return !find([](const toAssistantContext::Control &c) { return c.kind == "tabs" && c.options.contains("Declaration"); }).id.isEmpty(); }, 30);
             const toAssistantContext::Control parts = find([](const toAssistantContext::Control &c) { return c.kind == "tabs" && c.options.contains("Declaration"); });
             if (why.isEmpty())
                 why = parts.id.isEmpty() ? QString("no Declaration tab shows") : toAssistantGui::setControl(browser, parts.id, "Declaration");
@@ -3043,6 +3099,8 @@ void toSmokeTest::run()
             if (why.isEmpty())
                 why = toAssistantGui::setControl(browser, code.id, code.options.value(1));
             wait(1500);
+            if (why.isEmpty() && code.options.size() >= 2)
+                waitUntil([&] { return find([&](const toAssistantContext::Control &c) { return c.id == code.id; }).current == code.options.value(1); }, 30);
             const QString second = find([&](const toAssistantContext::Control &c) { return c.id == code.id; }).current;
             if (code.id.isEmpty() || code.options.size() < 2)
                 step("Assistant: a package, its Declaration, then another package", true, "not tested: the user owns fewer than two packages");
@@ -3302,6 +3360,16 @@ bool toSmokeTest::openData(toBrowser *browser, const QString &table, toResultTab
     if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
         filter->setText(table);
     wait(1500);
+    // the list may still be read (a table made a moment ago, a refresh)
+    waitUntil([&]
+    {
+        for (QTableView *view : browser->findChildren<QTableView*>())
+            if (view->isVisible() && view->model() && !qobject_cast<toResultTableViewEdit*>(view))
+                for (int row = 0; row < view->model()->rowCount(); ++row)
+                    if (!view->isRowHidden(row) && view->model()->index(row, 1).data().toString() == table)
+                        return true;
+        return false;
+    }, 20);
     QTableView *list = nullptr;
     for (QTableView *view : browser->findChildren<QTableView*>())
         if (view->isVisible() && view->model() && !qobject_cast<toResultTableViewEdit*>(view) && !list)
@@ -3401,9 +3469,11 @@ void toSmokeTest::editTypesTest(toBrowser *browser)
     {
         data->save();
         wait(1000);
+        waitUntil([&] { return !grid->editModel()->changed(); }, 15);
         const bool posted = !grid->editModel()->changed();
         data->commitPosted();
         wait(800);
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
         return posted && !data->hasUncommitted();
     };
     const auto log = [&]()
@@ -3778,6 +3848,7 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     bool typed = type("1", "ONE edited");
     grid->setCurrentIndex(grid->editModel()->index(rowOf("2"), column("NAME")));
     wait(1500);
+    waitUntil([&] { return data->hasUncommitted() && !grid->editModel()->changed(); }, 15);
     step("edit: leaving an edited row posts it", typed && data->hasUncommitted() && !grid->editModel()->changed(),
          !typed ? QString("the cell took no value") : !data->hasUncommitted() ? QString("nothing waits for a commit") : QString());
     look("post on leaving a row");
@@ -3797,6 +3868,7 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     // 3. rollback
     data->rollbackPosted();
     wait(500);
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
     loaded();
     step("edit: Rollback takes it back and reads the table again", !data->hasUncommitted() && shown("1") == "one" && otherSession(name + "1") == "one",
          "the tab shows: " + shown("1"));
@@ -3806,9 +3878,11 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     typed = type("2", "TWO edited");
     data->save();
     wait(1000);
+    waitUntil([&] { return data->hasUncommitted() && !grid->editModel()->changed(); }, 15);
     const bool posted = data->hasUncommitted() && otherSession(name + "2") == "two";
     data->commitPosted();
     wait(500);
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
     loaded();
     step("edit: Post, then Commit: now the other session sees it", typed && posted && !data->hasUncommitted() && otherSession(name + "2") == "TWO edited",
          "posted and unseen: " + QString(posted ? "yes" : "no") + "; after the commit the other session sees: " + otherSession(name + "2"));
@@ -3818,6 +3892,7 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     typed = type("3", "THREE edited");
     data->save();
     wait(800);
+    waitUntil([&] { return data->hasUncommitted() && !grid->editModel()->changed(); }, 15);
     step("edit: a second post after a commit", typed && data->hasUncommitted() && !grid->editModel()->changed() && otherSession(name + "3") == "three",
          QString("waits for a commit: %1; still edited: %2; last statements: %3").arg(data->hasUncommitted() ? "yes" : "no", grid->editModel()->changed() ? "yes" : "no",
                  data->findChild<QPlainTextEdit*>("Logging") ? data->findChild<QPlainTextEdit*>("Logging")->toPlainText().right(400) : QString("?")));
@@ -3826,6 +3901,7 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     typed = type("3", "THREE twice");
     data->save();
     wait(800);
+    waitUntil([&] { return !grid->editModel()->changed(); }, 15);
     step("edit: a row posted is edited and posted again", typed && !grid->editModel()->changed() && otherSession(name + "3") == "three",
          QString("still edited: %1").arg(grid->editModel()->changed() ? "yes" : "no"));
     look("post twice");
@@ -3851,6 +3927,7 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     grid->revertChanges();
     data->rollbackPosted();
     wait(500);
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
     loaded();
     step("edit: after cancel and Rollback the table is as before that", shown("3") == "three" && shown("1") == "one" && otherSession(name + "3") == "three",
          "row 3 shows: " + shown("3"));
@@ -3870,6 +3947,7 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
         grid->editModel()->setData(grid->editModel()->index(fresh, column("NAME")), "four", Qt::EditRole);
         data->save();
         wait(1000);
+        waitUntil([&] { return data->hasUncommitted() && !grid->editModel()->changed(); }, 15);
     }
     step("edit: a new row is posted, and unseen by another session", added && data->hasUncommitted() && !grid->editModel()->changed() && otherSession(count) == "3",
          !added ? QString("no empty row was added") : QString("still edited: %1; the other session counts %2")
@@ -3882,12 +3960,14 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     grid->deleteRecord();
     data->save();
     wait(1000);
+    waitUntil([&] { return !grid->editModel()->changed(); }, 15);
     reread();
     step("edit: a deleted row is posted: gone here, still there for another session", rowOf("1") < 0 && grid->editModel()->rowCount() == 3 && otherSession(name + "1") == "one",
          QString("%1 rows here; the other session sees row 1 as: %2").arg(grid->editModel()->rowCount()).arg(otherSession(name + "1")));
     look("delete a row");
     data->rollbackPosted();
     wait(500);
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
     loaded();
     step("edit: Rollback brings the deleted row back and takes the new one away", rowOf("1") >= 0 && rowOf("4") < 0 && grid->editModel()->rowCount() == 3 && otherSession(count) == "3",
          QString("%1 rows").arg(grid->editModel()->rowCount()));
@@ -3896,8 +3976,10 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     type("2", "two");
     data->save();
     wait(800);
+    waitUntil([&] { return !grid->editModel()->changed(); }, 15);
     data->commitPosted();
     wait(500);
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
     loaded();
     step("edit: the table is left as it was found", otherSession(name + "2") == "two" && otherSession(count) == "3" && !data->hasUncommitted(),
          "row 2 is: " + otherSession(name + "2"));
