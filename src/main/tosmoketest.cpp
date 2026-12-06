@@ -46,6 +46,7 @@
 #include "editor/toworksheettext.h"
 #include "main/tomessage.h"
 #include "tools/tobrowser.h"
+#include "tools/toanalyze.h"
 #include "tools/tosecuritytreemodel.h"
 #include "tools/tobrowsercodewidget.h"
 #include "tools/tobrowserschemawidget.h"
@@ -2224,6 +2225,50 @@ void toSmokeTest::run()
                  : !problems.isEmpty() ? problems.join("; ")
                  : QString("session %1%2; rows: %3").arg(sid, history || m_pg ? QString() : QString(", no History tab (performance_schema off or not readable)"),
                                                          seen.join(", ")));
+        }
+    }
+
+    // Statistics Manager on Oracle
+    if (alive && m_oracle && !editTable.isEmpty())
+    {
+        toToolWidget *analyze = nullptr;
+        for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
+            if (QString(w->metaObject()->className()) == "toAnalyze")
+                analyze = w;
+        if (!analyze)
+            step("Statistics Manager: a table named in mixed case is named in quotes", false, "the tool did not open");
+        else
+        {
+            toWorkSpaceSingle::Instance().setCurrentTool(analyze);
+    // Oracle: a table named in mixed case is named in quotes in the
+    // statement (without them it is another table, the one in upper case)
+    {
+        m_doing = "Statistics Manager: a name in mixed case";
+        otherSession("drop table \"Tora_Stat_Mixed\"");
+        otherSession("create table \"Tora_Stat_Mixed\" (x number)");
+        QMetaObject::invokeMethod(analyze, "slotRefresh");
+        wait(3000);
+        bool chosen = false;
+        for (QAbstractItemView *view : analyze->findChildren<QAbstractItemView*>())
+        {
+            QAbstractItemModel *model = view->model();
+            if (!model || !view->selectionModel())
+                continue;
+            for (int r = 0; r < model->rowCount() && !chosen; ++r)
+                for (int c = 0; c < model->columnCount(); ++c)
+                    if (model->index(r, c).data().toString() == "Tora_Stat_Mixed")
+                    {
+                        view->selectionModel()->select(model->index(r, c), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                        chosen = true;
+                        break;
+                    }
+        }
+        const QStringList statements = chosen ? static_cast<toAnalyze*>(analyze)->getSQL() : QStringList();
+        otherSession("drop table \"Tora_Stat_Mixed\"");
+        step("Statistics Manager: a table named in mixed case is named in quotes",
+             chosen && statements.size() == 1 && statements.first().contains(".\"Tora_Stat_Mixed\" "),
+             !chosen ? QString("the table is not in the list") : statements.join(" | "));
+    }
         }
     }
 

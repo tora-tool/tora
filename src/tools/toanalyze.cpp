@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toanalyze.h"
+#include "core/toconnectiontraits.h"
 #include "core/toicons.h"
 #include "core/utils.h"
 #include "core/totool.h"
@@ -528,10 +529,13 @@ QStringList toAnalyze::getSQL(void)
                         sql += QString::fromLatin1("VALIDATE REF UPDATE");
                         break;
                 }
+                // the names quoted where they need it: SCOTT."Emp" went as
+                // SCOTT.Emp, which is the table EMP. In one step, so that a
+                // "%2" in a name is not a place to fill
                 ret.append(
-                    sql.arg(Statistics->model()->data((*it).row(), 2).toString())
-                    .arg(Statistics->model()->data((*it).row(), 3).toString())
-                    .arg(Statistics->model()->data((*it).row(), 1).toString()));
+                    sql.arg(connection().getTraits().quote(Statistics->model()->data((*it).row(), 2).toString()),
+                            connection().getTraits().quote(Statistics->model()->data((*it).row(), 3).toString()),
+                            Statistics->model()->data((*it).row(), 1).toString()));
 
             }
             else if (connection().providerIs("QPSQL"))
