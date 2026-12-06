@@ -16,7 +16,9 @@
 # the C++ workload and its CMake; and in the folder -Tools: git\ (MinGit),
 # jdk\ (Java 17 or later, for the ANTLR tool), Qt\<version>\msvc2022_64
 # (from aqtinstall). What is missing beyond that is fetched into -Tools once
-# and kept: vcpkg with the ANTLR runtime, the ANTLR tool, QScintilla.
+# and kept: vcpkg with the ANTLR runtime and the client libraries of
+# MySQL/MariaDB and PostgreSQL, the ANTLR tool, QScintilla, and the sources
+# of Qt's MySQL driver (see sqldrivers.ps1).
 #
 # The Oracle client is only read for its headers and import library; it is
 # not part of the package (TESTING.md in the zip says how to add one).
@@ -59,14 +61,15 @@ cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
 }
 $env:PATH = "$Tools\git\cmd;$Tools\jdk\bin;$Qt\bin;$env:PATH"
 
-# vcpkg with the ANTLR runtime
+# vcpkg with the ANTLR runtime, and the client libraries that go into the
+# package (libpq is also what TOra itself asks about a PostgreSQL session)
 $vcpkg = "$Tools\vcpkg"
 if (-not (Test-Path "$vcpkg\vcpkg.exe"))
 {
     if (-not (Test-Path $vcpkg)) { Run 'vcpkg: clone' { git clone --quiet https://github.com/microsoft/vcpkg.git $vcpkg } }
     Run 'vcpkg: bootstrap' { & "$vcpkg\bootstrap-vcpkg.bat" -disableMetrics }
 }
-Run 'ANTLR runtime' { & "$vcpkg\vcpkg.exe" install antlr4:x64-windows --disable-metrics }
+Run 'ANTLR runtime, MariaDB Connector/C, libpq' { & "$vcpkg\vcpkg.exe" install antlr4:x64-windows libmariadb:x64-windows libpq:x64-windows --disable-metrics }
 
 # The ANTLR tool
 $jar = "$Tools\antlr-$AntlrVersion-complete.jar"
@@ -126,6 +129,8 @@ foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')
 {
     if (-not (Test-Path "$package\tora\bin\$dll")) { throw "the package lacks $dll" }
 }
+# MySQL, MariaDB and PostgreSQL: Qt's drivers and their client libraries
+Run 'Database drivers' { & "$PSScriptRoot\sqldrivers.ps1" -Qt $Qt -Vcpkg $vcpkg -Work "$Tools\sqldrivers" -Package "$package\tora" }
 Copy-Item "$Source\README.md", "$Source\TESTING.md", "$Source\LICENSING-NOTES.md", "$Source\COPYING", "$Source\COPYING.GPL2", "$Source\COPYING.ORACLE-EXCEPTION" "$package\tora\"
 if (Get-ChildItem -Recurse $package -Include oci.dll, oraociei*.dll, orannzsbb*.dll, oraons.dll)
 {
@@ -143,6 +148,7 @@ Start-Sleep -Seconds 15
 $env:PATH = $saved
 if ($process.HasExited) { throw "the packaged tora.exe ended by itself with exit code $($process.ExitCode)" }
 Stop-Process -Id $process.Id -Force
+$process.WaitForExit()   # the file is the zip's to read only when the process is gone
 Write-Output '== the packaged program starts'
 
 $describe = (git -C $Source describe --tags --always).Trim()

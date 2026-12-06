@@ -110,21 +110,23 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: vcpkg-cache
-          key: vcpkg-${{ runner.os }}-antlr4-1
+          key: vcpkg-${{ runner.os }}-antlr4-libmariadb-libpq-1
 
-      - name: ANTLR runtime
+      # The ANTLR runtime, and the client libraries of MySQL/MariaDB and
+      # PostgreSQL that go into the package (see utils/windows/sqldrivers.ps1)
+      - name: ANTLR runtime, MariaDB Connector/C, libpq
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
-          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install antlr4
-          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" list antlr4
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install antlr4 libmariadb libpq
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" list
 
       - name: Save the vcpkg packages
         if: steps.vcpkg.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: vcpkg-cache
-          key: vcpkg-${{ runner.os }}-antlr4-1
+          key: vcpkg-${{ runner.os }}-antlr4-libmariadb-libpq-1
 
       # The ANTLR tool needs Java 11 or later
       - uses: actions/setup-java@v4
@@ -208,6 +210,26 @@ jobs:
           if (-not $crt) { throw "no C++ runtime under $env:VCToolsRedistDir\x64" }
           Copy-Item "$($crt.FullName)\*.dll" package\tora\bin\
           Copy-Item README.md, TESTING.md, LICENSING-NOTES.md, COPYING, COPYING.GPL2, COPYING.ORACLE-EXCEPTION package\tora\
+
+      # Qt's MySQL driver is not in Qt's packages for Windows: it is built
+      # from Qt's sources once for a version of Qt and kept.
+      - name: Cache of the MySQL driver
+        id: sqldrivers
+        uses: actions/cache/restore@v4
+        with:
+          path: sqldrivers
+          key: qsqlmysql-qt${{ env.QT_VERSION }}-msvc2022-libmariadb-1
+
+      - name: MySQL, MariaDB and PostgreSQL drivers
+        shell: pwsh
+        run: utils\windows\sqldrivers.ps1 -Qt "$env:QT_ROOT_DIR" -Vcpkg "$env:VCPKG_INSTALLATION_ROOT" -Work "$env:GITHUB_WORKSPACE\sqldrivers" -Package package\tora
+
+      - name: Save the MySQL driver
+        if: steps.sqldrivers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: sqldrivers
+          key: qsqlmysql-qt${{ env.QT_VERSION }}-msvc2022-libmariadb-1
 
       # Start what was packaged with nothing but Windows itself on the PATH, so
       # that a library missing from the package is noticed here. If it does
@@ -312,7 +334,7 @@ jobs:
       - name: Packages
         run: |
           brew update --quiet
-          brew install ninja qt qscintilla2 antlr antlr4-cpp-runtime
+          brew install ninja qt qt-mariadb qt-postgresql qscintilla2 antlr antlr4-cpp-runtime
 
       # QTermWidget, the terminal of the assistant dock: Homebrew has none,
       # so it is built from its source, with the build tools of LXQt it needs.
@@ -355,7 +377,7 @@ jobs:
           echo "OCI_ROOT=$RUNNER_TEMP/oracle/instantclient" >> "$GITHUB_ENV"
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_PREFIX_PATH="$PWD/deps"
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_PREFIX_PATH="$PWD/deps" -DPostgreSQL_ROOT="$(brew --prefix libpq)"
 
       - name: Build
         run: ninja -C build -k 0
@@ -380,7 +402,7 @@ jobs:
       - name: Start the packaged program
         run: |
           app=package/TOra.app
-          for binary in "$app"/Contents/MacOS/TOra "$app"/Contents/PlugIns/libporacle.so "$app"/Contents/PlugIns/libtrotl.dylib "$app"/Contents/Frameworks/*.dylib; do
+          for binary in "$app"/Contents/MacOS/TOra "$app"/Contents/PlugIns/libporacle.so "$app"/Contents/PlugIns/libtrotl.dylib "$app"/Contents/Frameworks/*.dylib "$app"/Contents/PlugIns/sqldrivers/*.dylib "$app"/Contents/PlugIns/mariadb/*.so; do
             if otool -L "$binary" | tail -n +2 | grep -E '/opt/homebrew|/usr/local/(Cellar|opt)'; then
               echo "$binary still names a library of the build machine"; exit 1
             fi
@@ -394,6 +416,9 @@ jobs:
           fi
           kill $pid
           [ -d "$app/Contents/Resources/kb-layouts" ] || { echo "the terminal's key bindings are not in the package"; exit 1; }
+          for driver in sqldrivers/libqsqlmysql.dylib sqldrivers/libqsqlpsql.dylib mariadb/caching_sha2_password.so; do
+            [ -f "$app/Contents/PlugIns/$driver" ] || { echo "$driver is not in the package: no MySQL, MariaDB or PostgreSQL"; exit 1; }
+          done
           [ -f "$app/Contents/PlugIns/imageformats/libqsvg.dylib" ] || { echo "the SVG image plugin is not in the package: no icons"; exit 1; }
           if grep 'cannot draw SVG icons' tora.err; then echo "TOra could not draw its icons"; exit 1; fi
           grep -q 'libporacle.so' tora.err || { echo "the Oracle provider was not loaded"; grep -v '^dyld\[' tora.err | tail -40; exit 1; }

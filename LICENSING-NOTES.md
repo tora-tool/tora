@@ -317,6 +317,37 @@ with TOra's GPL 3. The MIT question is not pursued further.
 
 Loki, dtl, Boost, the ANTLR 3 runtime and the ANTLR 3 grammars are no longer used or in the tree.
 
+## Database drivers in the Windows and macOS packages
+
+The Windows installers and zip and the macOS application carry what TOra
+needs to reach MySQL, MariaDB and PostgreSQL, so that all four databases
+work as installed. (The Linux packages depend on the distribution's Qt
+drivers instead; an Oracle client is never part of a release package.)
+
+| Component | License | In the package from |
+|---|---|---|
+| Qt's MySQL driver (`qsqlmysql`) | as Qt: LGPL-3.0-only or GPL-3.0-only | Windows: built from the sources of the same Qt by `utils/windows/sqldrivers.ps1` (Qt's own Windows packages do not carry it). macOS: Homebrew `qt-mariadb`. |
+| MariaDB Connector/C 3.4 (`libmariadb` and its plugins for logging in) | LGPL-2.1-or-later | Windows: vcpkg `libmariadb`. macOS: Homebrew `mariadb-connector-c`. |
+| Qt's PostgreSQL driver (`qsqlpsql`) | as Qt | Windows: Qt's own package. macOS: Homebrew `qt-postgresql`. |
+| libpq, PostgreSQL's client library | PostgreSQL License (BSD-like) | Windows: vcpkg `libpq`. macOS: Homebrew `libpq`. |
+| OpenSSL (used by libpq; on macOS by Connector/C too) | Apache-2.0 | vcpkg `openssl`, Homebrew `openssl` |
+| zlib (Windows) and Zstandard (macOS): compression, used by the two libraries | Zlib, BSD-3-Clause | vcpkg, Homebrew |
+| MIT Kerberos (macOS only, used by libpq) | MIT | Homebrew `krb5` |
+
+All of these may be combined with and distributed beside a GPL 3 program.
+
+The MySQL driver is built on MariaDB Connector/C on purpose, not on
+Oracle's MySQL client library (`libmysqlclient`, GPL-2.0-only with a FOSS
+exception): Connector/C is LGPL, speaks to MySQL and MariaDB servers
+alike, and is a separate library that the user may replace, as the LGPL
+asks. Homebrew's other MySQL driver for Qt, `qt-mysql`, is built on
+Oracle's library; a build of one's own may use it, the released
+application does not.
+
+The libraries are unmodified. On Windows their license texts are in the
+package's `licenses` folder, as vcpkg keeps them; on macOS in
+`TOra.app/Contents/Resources/licenses`.
+
 ## Open questions
 
 1. libermodel: may Gael de Chalendar's KGraphViewer code be used under "GPL

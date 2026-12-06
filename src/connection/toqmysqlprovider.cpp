@@ -39,6 +39,9 @@
 #include "connection/toqsqlprovider.h"
 #include "connection/toqmysqlconnection.h"
 
+#include <QtCore/QCoreApplication>
+#include <QtCore/QDir>
+
 #define QT_DRIVER_NAME "QMYSQL"
 
 QString toQMySqlProvider::m_name = QT_DRIVER_NAME;
@@ -50,6 +53,21 @@ toQMySqlProvider::toQMySqlProvider(toConnectionProviderFinder::ConnectionProvire
 
 bool toQMySqlProvider::initialize()
 {
+    // A package that carries Qt's MySQL driver (Windows, macOS) carries the
+    // plugins of MariaDB Connector/C beside the providers: the ways to log
+    // in other than the old native password, caching_sha2_password among
+    // them, which MySQL 8 uses for every account. The library looks for
+    // them where it was built; it is told where they are here, unless the
+    // user's environment says so already.
+#ifdef PROVIDERS_RELATIVE_PATH
+    if (qEnvironmentVariableIsEmpty("MARIADB_PLUGIN_DIR"))
+    {
+        const QString folder = QDir::cleanPath(QCoreApplication::applicationDirPath()
+                                               + QLatin1String("/" PROVIDERS_RELATIVE_PATH "/mariadb"));
+        if (QDir(folder).exists())
+            qputenv("MARIADB_PLUGIN_DIR", QDir::toNativeSeparators(folder).toLocal8Bit());
+    }
+#endif
     return true;
 }
 

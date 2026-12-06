@@ -232,12 +232,48 @@ if(APPLE)
         COMMAND cp -p ${TORA_BUNDLE_TUNNEL}/cloudflared ${TORA_BUNDLE_TUNNEL}/tunnel.env $<TARGET_BUNDLE_CONTENT_DIR:tora>/Resources/tunnel/)
       message(STATUS "TOra.app will carry the tunnel of ${TORA_BUNDLE_TUNNEL}")
     endif()
+    # Qt's MySQL driver (Homebrew: qt-mariadb) is built on MariaDB
+    # Connector/C, which loads the ways to log in as plugins of its own,
+    # caching_sha2_password among them: MySQL 8 uses it for every account.
+    # macdeployqt brings the driver and the library; the plugins are put
+    # into PlugIns/mariadb here, where TOra tells the library to look
+    # (connection/toqmysqlprovider.cpp), and macdeployqt sees to what they need.
+    set(_mariadb_copy "")
+    set(_mariadb_plugins "")
+    set(_mariadb_deploy "")
+    if(EXISTS ${_qt_plugins}/sqldrivers/libqsqlmysql.dylib)
+      execute_process(COMMAND otool -L ${_qt_plugins}/sqldrivers/libqsqlmysql.dylib OUTPUT_VARIABLE _mysql_links)
+      if(_mysql_links MATCHES "[\t ]([^\n]*)/libmariadb[^\n/]*\\.dylib")
+        file(REAL_PATH "${CMAKE_MATCH_1}" _mariadb_lib)
+        file(GLOB _mariadb_plugins ${_mariadb_lib}/mariadb/plugin/*.so)
+        foreach(_plugin IN LISTS _mariadb_plugins)
+          get_filename_component(_plugin_name ${_plugin} NAME)
+          list(APPEND _mariadb_copy COMMAND ${CMAKE_COMMAND} -E copy ${_plugin} $<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/mariadb/${_plugin_name})
+          list(APPEND _mariadb_deploy -executable=$<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/mariadb/${_plugin_name})
+        endforeach()
+        list(LENGTH _mariadb_plugins _mariadb_count)
+        message(STATUS "TOra.app will carry Qt's MySQL driver with ${_mariadb_count} plugins of MariaDB Connector/C from ${_mariadb_lib}/mariadb/plugin")
+      else()
+        message(STATUS "TOra.app will carry Qt's MySQL driver; it is not built on MariaDB Connector/C")
+      endif()
+    else()
+      message(STATUS "TOra.app will have no MySQL driver: Qt has none (Homebrew: qt-mariadb)")
+    endif()
+    if(NOT EXISTS ${_qt_plugins}/sqldrivers/libqsqlpsql.dylib)
+      message(STATUS "TOra.app will have no PostgreSQL driver: Qt has none (Homebrew: qt-postgresql)")
+    endif()
     add_custom_target(macdeploy
       ${_terminal_data}
+      COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/mariadb
+      COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/mariadb
+      ${_mariadb_copy}
       COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/imageformats
       COMMAND ${CMAKE_COMMAND} -E copy ${_svg_plugin} $<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/imageformats/libqsvg.dylib
-      COMMAND ${MACDEPLOYQT} $<TARGET_BUNDLE_DIR:tora> ${_deploy_plugins}
+      COMMAND ${MACDEPLOYQT} $<TARGET_BUNDLE_DIR:tora> ${_deploy_plugins} ${_mariadb_deploy}
               -executable=$<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/imageformats/libqsvg.dylib -verbose=1
+      # the license texts of the client libraries behind the two drivers
+      COMMAND ${PROJECT_SOURCE_DIR}/utils/mac/licenses.sh $<TARGET_BUNDLE_DIR:tora>
+              ${_qt_plugins}/sqldrivers/libqsqlmysql.dylib ${_qt_plugins}/sqldrivers/libqsqlpsql.dylib ${_mariadb_plugins}
       ${_bundle_client}
       ${_bundle_tunnel}
       COMMAND ${PROJECT_SOURCE_DIR}/utils/mac/sign-bundle.sh $<TARGET_BUNDLE_DIR:tora>

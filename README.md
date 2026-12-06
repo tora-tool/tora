@@ -36,8 +36,8 @@ not production.
 
 Oracle is the primary, complete target. MySQL, MariaDB and PostgreSQL
 support is new in 4.0: querying, editing, plans, completion and the DBA
-screens work, some panes of the Schema Browser are still empty for them,
-and they have had automated tests and test rounds, not long use.
+screens work, the Schema Browser shows less about an object for them than
+for Oracle, and they have had automated tests and test rounds, not long use.
 
 | | Oracle | MySQL | MariaDB | PostgreSQL |
 |---|---|---|---|---|
@@ -46,14 +46,14 @@ and they have had automated tests and test rounds, not long use.
 | SQL Editor: run, Run Script, Stop, commit and rollback | yes | yes | yes | yes |
 | Explain plan | yes | yes | yes | yes |
 | Code completion, formatter | yes | yes | yes | yes |
-| Schema Browser | yes | partly: Triggers and Information panes empty | as MySQL | partly: Triggers and Information panes empty |
+| Schema Browser | yes | tables (views are listed among them), indexes, code; fewer tabs for each than for Oracle | as MySQL | tables, views, indexes, sequences, code; fewer tabs for each than for Oracle |
 | Editing rows on the Data tab | yes | tables with a primary key | tables with a primary key | tables with a primary key |
 | Editing and compiling stored code | yes (PL/SQL Editor) | no | no | no |
 | Sessions, Statistics Manager, Security Manager | yes | yes | yes | yes |
 | Server Tuning | yes | yes | yes, less with performance_schema off (its default) | yes |
 | Storage Manager, AWR, other Oracle tools | yes | does not apply | does not apply | does not apply |
 | Assistant tools | yes | yes | yes | yes |
-| Packages | Linux, Windows, macOS | Linux | Linux | Linux |
+| Packages | Linux, Windows, macOS | Linux; Windows and macOS from 4.0.0-alpha.6 | as MySQL | as MySQL |
 
 Known limits: MySQL and MariaDB show a DATETIME(6) to the millisecond;
 after a CALL on MySQL TOra cannot tell whether the procedure committed.
@@ -167,7 +167,7 @@ To install under your home directory: `cmake --install build --prefix
 **macOS (Apple silicon)**
 
 ```sh
-brew install cmake ninja qt qt-mysql qt-postgresql qscintilla2 antlr antlr4-cpp-runtime graphviz
+brew install cmake ninja qt qt-mariadb qt-postgresql qscintilla2 antlr antlr4-cpp-runtime graphviz
 git clone -b tora4 https://github.com/tora-tool/tora.git
 cd tora
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
