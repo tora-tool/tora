@@ -176,6 +176,11 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
          * Export list as a string.
          */
         QString exportAsText(toExportSettings settings);
+        /**
+         * The table the rows are of, for an export as SQL. Known where one
+         * table is shown (toResultTableViewEdit); otherwise left as it is.
+         */
+        virtual void exportObject(QString &, QString &) const {}
         // ----- overrides toEditWidget
         /**
          * Perform a save on this widget.

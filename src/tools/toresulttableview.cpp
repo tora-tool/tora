@@ -1117,9 +1117,11 @@ QString toResultTableView::exportAsText(toExportSettings settings)
     }
 
     std::unique_ptr<toListViewFormatter> pFormatter(toListViewFormatterFactory::Instance().CreateObject(settings.type));
-    // TODO WTF? Owner and Table are now defined in the sub-class toResultTableViewEdit
-    //    settings.owner = Owner;
-    //    settings.objectName = Table;
+    // Owner and Table are defined in the sub-class toResultTableViewEdit
+    exportObject(settings.owner, settings.objectName);
+    for (int column = 1; column < model()->columnCount(); column++)
+        if (isColumnHidden(column))
+            settings.hiddenColumns.append(column);
     return pFormatter->getFormattedString(settings, model());
 }
 

@@ -74,6 +74,15 @@ class toConnectionTraits
         	return QString("'%1'").arg(value.toString());
         }
 
+        /** The formats this database's sessions show a date, a timestamp and
+         * a timestamp with a time zone in, when a literal has to name them
+         * to be read back (Oracle). Empty: the text is the literal. */
+        enum SessionFormat { DateFormat, TimestampFormat, TimestampTzFormat };
+        virtual QString sessionFormat(SessionFormat) const
+        {
+            return QString();
+        }
+
         /** Generate SQL statement for Schema switch
          * @param Schema/(Database) name
          * @return SQL statement

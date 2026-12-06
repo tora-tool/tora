@@ -28,6 +28,9 @@
 #include "core/toquery.h"
 #include "core/toconnectionsubloan.h"
 #include "core/toconnectionsub.h"
+#include "core/tolistviewformatter.h"
+#include "core/tolistviewformatteridentifier.h"
+#include "core/toscriptsplit.h"
 #include "core/tometadataindex.h"
 #include "core/tometadataindexer.h"
 #include "editor/tocomplpopup.h"
@@ -803,6 +806,8 @@ void toSmokeTest::run()
         editTest(browser, editTable);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         editTypesTest(browser);
+    if (alive && browser && !editTable.isEmpty())
+        exportSqlTest(browser);
 
     // The local index of the user's schema, built from the data dictionary
     // (MySQL: information_schema, PostgreSQL: pg_catalog), and completion in
@@ -2990,6 +2995,147 @@ void toSmokeTest::editTypesTest(toBrowser *browser)
         filter->clear();
     browser->refresh();
     wait(1500);
+}
+
+void toSmokeTest::exportSqlTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_export_test" : "TORA_EXPORT_TEST";
+    const QString stepName = "Export as SQL: a row of every kind of column, with quotes, semicolons and line ends, comes back the same from the script";
+    m_doing = "export " + table;
+    // what the text column holds
+    const QString nasty = QString::fromLatin1("it's; a \"test\"\nline two;\n\nlast & \\ %1 end");
+    // 300 bytes, every value among them
+    QByteArray bytes;
+    for (int i = 0; i < 300; ++i)
+        bytes.append(char((i * 7) % 256));
+    const QString hex = QString::fromLatin1(bytes.toHex());
+
+    QStringList setup;
+    QString print, empty;
+    if (m_oracle)
+    {
+        setup << "create table " + table + " (ID number primary key, TXT varchar2(200), D date, TS timestamp(6),"
+                 " TSTZ timestamp(6) with time zone, IYM interval year to month, IDS interval day to second,"
+                 " C clob, B blob, R raw(100), N number(10,2), \"my col\" varchar2(20))"
+              << "insert into " + table + " (ID, TXT, D, TS, TSTZ, IYM, IDS, C, B, R, N, \"my col\") values (1,"
+                 " 'it''s; a \"test\"' || chr(10) || 'line two;' || chr(10) || chr(10) || 'last & \\ %1 end',"
+                 " to_date('2026-01-02 03:04:05', 'YYYY-MM-DD HH24:MI:SS'),"
+                 " to_timestamp('2026-01-02 03:04:05.123456', 'YYYY-MM-DD HH24:MI:SS.FF6'),"
+                 " to_timestamp_tz('2026-01-02 03:04:05.123456 +02:00', 'YYYY-MM-DD HH24:MI:SS.FF6 TZH:TZM'),"
+                 " interval '1-2' year to month, interval '1 02:03:04.5' day to second,"
+                 " to_clob(rpad('a', 998, 'a')) || to_clob('it''s;' || chr(10) || ';' || chr(10)) || to_clob(rpad('b', 3000, 'b'))"
+                 " || to_clob(rpad('c', 3000, 'c')) || to_clob('''end'),"
+                 " hextoraw('" + hex + "'), hextoraw('00FF27275C0A3B'), -12.5, 'x''y')"
+              << "insert into " + table + " (ID) values (2)";
+        print = "select TXT || '|' || to_char(D, 'YYYY-MM-DD HH24:MI:SS') || '|' || to_char(TS, 'YYYY-MM-DD HH24:MI:SS.FF6') || '|'"
+                " || to_char(TSTZ, 'YYYY-MM-DD HH24:MI:SS.FF6 TZH:TZM') || '|' || to_char(IYM) || '|' || to_char(IDS) || '|'"
+                " || dbms_lob.getlength(C) || '|' || dbms_lob.substr(C, 40, 990) || '|' || dbms_lob.substr(C, 10, 7005) || '|'"
+                " || dbms_lob.getlength(B) || '|' || rawtohex(dbms_lob.substr(B, 300, 1)) || '|' || rawtohex(R) || '|' || to_char(N)"
+                " || '|' || \"my col\" from " + table + " where ID = 1";
+        empty = "select count(*) from " + table + " where ID = 2 and TXT is null and D is null and TS is null and TSTZ is null"
+                " and IYM is null and IDS is null and C is null and B is null and R is null and N is null and \"my col\" is null";
+    }
+    else if (m_pg)
+    {
+        setup << "create table " + table + " (id int primary key, txt varchar(200), d date, ts timestamp, tstz timestamptz, iv interval,"
+                 " c text, b bytea, n numeric(10,2), flag boolean, \"my col\" varchar(20))"
+              << "insert into " + table + " (id, txt, d, ts, tstz, iv, c, b, n, flag, \"my col\") values (1,"
+                 " E'it''s; a \"test\"\\nline two;\\n\\nlast & \\\\ %1 end', '2026-01-02', '2026-01-02 03:04:05.12',"
+                 " '2026-01-02 03:04:05.12+02', '1 day 02:03:04.5',"
+                 " repeat('a', 998) || E'it''s;\\n;\\n' || repeat('b', 6000) || '''end',"
+                 " decode('" + hex + "', 'hex'), -12.50, true, 'x''y')"
+              << "insert into " + table + " (id) values (2)";
+        print = "select concat_ws('|', txt, d, ts, tstz at time zone 'UTC', iv, length(c), md5(c), encode(b, 'hex'), n, flag, \"my col\")"
+                " from " + table + " where id = 1";
+        empty = "select count(*) from " + table + " where id = 2 and txt is null and d is null and ts is null and tstz is null"
+                " and iv is null and c is null and b is null and n is null and flag is null and \"my col\" is null";
+    }
+    else
+    {
+        setup << "create table " + table + " (id int primary key, txt varchar(200), d date, ts datetime(3), t time, c text, b blob,"
+                 " r varbinary(100), n decimal(10,2), `my col` varchar(20))"
+              << "insert into " + table + " (id, txt, d, ts, t, c, b, r, n, `my col`) values (1,"
+                 " 'it''s; a \"test\"\\nline two;\\n\\nlast & \\\\ %1 end', '2026-01-02', '2026-01-02 03:04:05.120', '03:04:05',"
+                 " concat(repeat('a', 998), 'it''s;\\n;\\n', repeat('b', 6000), '''end'),"
+                 " unhex('" + hex + "'), X'00FF27275C0A3B', -12.50, 'x''y')"
+              << "insert into " + table + " (id) values (2)";
+        print = "select concat_ws('|', txt, d, ts, t, length(c), md5(c), hex(b), hex(r), n, `my col`) from " + table + " where id = 1";
+        empty = "select count(*) from " + table + " where id = 2 and txt is null and d is null and ts is null and t is null"
+                " and c is null and b is null and r is null and n is null and `my col` is null";
+    }
+
+    // each list of statements in one session, committed: a session given back to the pool rolls back
+    const auto runAll = [&](const QStringList &statements)
+    {
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            for (const QString &sql : statements)
+            {
+                toQuery query(session, sql, toQueryParams());
+                query.eof();
+            }
+            session->commit();
+        }
+        catch (const QString &problem)
+        {
+            return problem;
+        }
+        return QString();
+    };
+    const auto drop = [&]() { otherSession("drop table " + table); };
+
+    drop();
+    QString problem = runAll(setup);
+    const QString before = otherSession(print);
+    if (!problem.isEmpty() || !before.startsWith(nasty + "|") || otherSession(empty) != "1")
+    {
+        step(stepName, false, "the table could not be made: " + problem + " " + before.left(200));
+        drop();
+        return;
+    }
+    browser->refresh();
+    wait(1500);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        drop();
+        return;
+    }
+    for (int i = 0; i < 20 && grid->editModel()->rowCount() < 2; ++i)
+        wait(250);
+
+    // as the dialog of Export does it: the rows shown, every column, with the names
+    toExportSettings settings(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::SQL,
+                              false, true, QString(), QString());
+    const QString script = grid->exportAsText(settings);
+
+    // the table emptied, and filled by the script, cut as Run Script cuts one
+    const toScriptSplit::Dialect dialect = m_oracle ? toScriptSplit::Oracle : m_pg ? toScriptSplit::Postgres : toScriptSplit::MySql;
+    QStringList statements;
+    statements << "delete from " + table;
+    for (const toScriptSplit::Statement &statement : toScriptSplit::split(script, dialect))
+        if (!statement.sqlplus)
+            statements << statement.sql;
+    problem = runAll(statements);
+    const QString after = otherSession(print);
+    const QString nulls = otherSession(empty);
+    const QString rows = otherSession("select count(*) from " + table);
+    const QString quoted = m_mysql ? "`my col`" : "\"my col\"";
+    const bool ok = problem.isEmpty() && statements.size() == 3 && after == before && nulls == "1" && rows == "2"
+                    && script.contains("." + table + " (ID, ", Qt::CaseInsensitive) && script.contains(quoted);
+    step(stepName, ok,
+         ok ? QString("%1 characters of script").arg(script.size())
+            : QString("%1 statements; %2; rows %3, the empty row %4; before [%5] after [%6]; the script: %7")
+              .arg(statements.size()).arg(problem.simplified().left(300), rows, nulls, before.left(150).simplified(),
+                   after.left(150).simplified(), script.left(1500)));
+    // leave the Data tab before its table goes
+    if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+        filter->clear();
+    drop();
+    browser->refresh();
+    wait(1000);
 }
 
 void toSmokeTest::editTest(toBrowser *browser, const QString &table)

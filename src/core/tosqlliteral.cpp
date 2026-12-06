@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+#include "core/tosqlliteral.h"
+
+#include <QtCore/QDate>
+#include <QtCore/QDateTime>
+#include <QtCore/QRegularExpression>
+#include <QtCore/QTime>
+
+namespace
+{
+    using namespace toSqlLiteral;
+
+    // 'it''s': the one rule every database shares
+    QString doubled(const QString &value)
+    {
+        QString copy = value;
+        copy.replace(QLatin1Char('\''), QLatin1String("''"));
+        return QLatin1Char('\'') + copy + QLatin1Char('\'');
+    }
+
+    // Oracle: one line for the statement, whatever the text holds. SQL*Plus
+    // ends a statement at an empty line and at a ";" that ends a line, inside
+    // a literal too, so a line end is written as CHR(10)
+    QString oracleText(const QString &value)
+    {
+        QStringList pieces;
+        QString piece;
+        auto close = [&]() {
+            if (!piece.isEmpty())
+                pieces << doubled(piece);
+            piece.clear();
+        };
+        for (const QChar c : value)
+        {
+            if (c == QLatin1Char('\n') || c == QLatin1Char('\r') || c.unicode() == 0)
+            {
+                close();
+                pieces << QString::fromLatin1("CHR(%1)").arg(int(c.unicode()));
+            }
+            else
+                piece += c;
+        }
+        close();
+        return pieces.isEmpty() ? QString::fromLatin1("''") : pieces.join(QLatin1String(" || "));
+    }
+
+    // MySQL: the backslash is its escape (unless the server runs with
+    // NO_BACKSLASH_ESCAPES, where "\\" is two of them: no way to write one
+    // text for both, and the quote at least is right in both as '')
+    QString mySqlText(const QString &value)
+    {
+        QString result = QString(QLatin1Char('\''));
+        for (const QChar c : value)
+        {
+            switch (c.unicode())
+            {
+                case 0:    result += QLatin1String("\\0"); break;
+                case '\n': result += QLatin1String("\\n"); break;
+                case '\r': result += QLatin1String("\\r"); break;
+                case 26:   result += QLatin1String("\\Z"); break;
+                case '\\': result += QLatin1String("\\\\"); break;
+                case '\'': result += QLatin1String("''"); break;
+                default:   result += c;
+            }
+        }
+        return result + QLatin1Char('\'');
+    }
+
+    // PostgreSQL: a plain literal takes everything but the quote as it is
+    // (standard_conforming_strings, on since 9.1). With a backslash or a
+    // line end in it the E'' form is written: it says how the backslash is
+    // meant whatever that setting is, and keeps the statement on one line
+    QString pgText(const QString &value)
+    {
+        if (!value.contains(QLatin1Char('\\')) && !value.contains(QLatin1Char('\n')) && !value.contains(QLatin1Char('\r')))
+            return doubled(value);
+        QString result = QStringLiteral("E'");
+        for (const QChar c : value)
+        {
+            switch (c.unicode())
+            {
+                case '\n': result += QLatin1String("\\n"); break;
+                case '\r': result += QLatin1String("\\r"); break;
+                case '\\': result += QLatin1String("\\\\"); break;
+                case '\'': result += QLatin1String("''"); break;
+                default:   result += c;
+            }
+        }
+        return result + QLatin1Char('\'');
+    }
+
+    bool isNumber(const QString &text)
+    {
+        static const QRegularExpression number(QStringLiteral(R"(^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$)"));
+        return number.match(text).hasMatch();
+    }
+
+    // the kind of column, from the name of its type
+    enum Kind { Number, Boolean, Date, Timestamp, TimestampTz, Time, IntervalYear, IntervalDay, Binary, LongText, Text };
+
+    Kind kindOf(const QString &type)
+    {
+        QString name = type.toUpper().trimmed();
+        // PostgreSQL's are the names of its type numbers: INT4OID, TIMESTAMPTZOID
+        if (name.endsWith(QLatin1String("OID")) && name != QLatin1String("OID"))
+            name.chop(3);
+        static const QRegularExpression number(QStringLiteral(
+            R"(^(NUMBER|NUMERIC|DEC|DECIMAL|INT|INTEGER|SMALLINT|TINYINT|MEDIUMINT|BIGINT|FLOAT|DOUBLE|DOUBLE PRECISION|REAL|BINARY_FLOAT|BINARY_DOUBLE|SERIAL|BIGSERIAL|SMALLSERIAL|INT2|INT4|INT8|FLOAT4|FLOAT8|OID|YEAR|LONGLONG|SHORT|TINY)\b(?!\s*RAW))"));
+        if (name.startsWith(QLatin1String("TIMESTAMP")) || name.startsWith(QLatin1String("DATETIME")))
+            return (name.contains(QLatin1String("WITH TIME ZONE")) || name.startsWith(QLatin1String("TIMESTAMPTZ"))) ? TimestampTz : Timestamp;
+        if (name.startsWith(QLatin1String("INTERVAL")))
+            return name.contains(QLatin1String("YEAR")) ? IntervalYear : IntervalDay;
+        if (name.startsWith(QLatin1String("DATE")))
+            return Date;
+        if (name.startsWith(QLatin1String("TIME")))   // TIME, TIMETZ
+            return Time;
+        if (name.startsWith(QLatin1String("BOOL")))
+            return Boolean;
+        if (name.contains(QLatin1String("RAW")) || name.contains(QLatin1String("BLOB")) || name.contains(QLatin1String("BINARY"))
+                || name.startsWith(QLatin1String("BYTEA")) || name.startsWith(QLatin1String("BFILE")))
+            return name.startsWith(QLatin1String("BINARY_")) ? Number : Binary;
+        if (name.contains(QLatin1String("CLOB")) || name == QLatin1String("LONG") || name.contains(QLatin1String("TEXT")))
+            return LongText;
+        if (number.match(name).hasMatch())
+            return Number;
+        return Text;
+    }
+}
+
+QString toSqlLiteral::text(Dialect dialect, const QString &value)
+{
+    switch (dialect)
+    {
+        case Oracle:     return oracleText(value);
+        case MySql:      return mySqlText(value);
+        case PostgreSql: return pgText(value);
+        default:         return doubled(value);
+    }
+}
+
+QString toSqlLiteral::longText(Dialect dialect, const QString &value)
+{
+    if (dialect != Oracle)
+        return text(dialect, value);
+    // 1,000 characters are at most 4,000 bytes, the most a literal may hold
+    QStringList pieces;
+    int from = 0;
+    while (from < value.size())
+    {
+        int length = qMin(1000, int(value.size()) - from);
+        // not between the two halves of a character outside the basic plane
+        if (from + length < value.size() && value.at(from + length - 1).isHighSurrogate())
+            --length;
+        pieces << QLatin1String("TO_CLOB(") + oracleText(value.mid(from, length)) + QLatin1Char(')');
+        from += length;
+    }
+    return pieces.isEmpty() ? QString::fromLatin1("EMPTY_CLOB()") : pieces.join(QLatin1String(" || "));
+}
+
+QString toSqlLiteral::binary(Dialect dialect, const QByteArray &bytes)
+{
+    const QString hex = QString::fromLatin1(bytes.toHex().toUpper());
+    switch (dialect)
+    {
+        case Oracle:
+            if (bytes.isEmpty())
+                return QString::fromLatin1("NULL");
+            if (bytes.size() > 2000)
+                return QString::fromLatin1("NULL /* %1 bytes: more than a literal can hold, not exported */").arg(bytes.size());
+            return QLatin1String("HEXTORAW('") + hex + QLatin1String("')");
+        case PostgreSql:
+            return QLatin1String("'\\x") + hex + QLatin1Char('\'');
+        default:
+            return bytes.isEmpty() ? QString::fromLatin1("''") : QLatin1String("X'") + hex + QLatin1Char('\'');
+    }
+}
+
+QString toSqlLiteral::value(Dialect dialect, const QString &type, const QVariant &value, const Formats &formats)
+{
+    if (!value.isValid() || value.isNull())
+        return QString::fromLatin1("NULL");
+
+    const Kind kind = kindOf(type);
+
+    // what a Qt driver hands over says what it is, whatever the column is called
+    switch (value.typeId())
+    {
+        case QMetaType::QByteArray:
+            // Qt's PostgreSQL driver hands over bytes for a bytea only, and
+            // no longer says what type a column is
+            if (kind == Binary || dialect == PostgreSql)
+                return binary(dialect, value.toByteArray());
+            break;
+        case QMetaType::Int:
+        case QMetaType::UInt:
+        case QMetaType::LongLong:
+        case QMetaType::ULongLong:
+        case QMetaType::Double:
+        {
+            // not a number: NaN, infinity
+            const QString number = value.toString();
+            return isNumber(number) ? number : text(dialect, number);
+        }
+        case QMetaType::Bool:
+            return QString::fromLatin1(value.toBool() ? "TRUE" : "FALSE");
+        case QMetaType::QDateTime:
+        {
+            QDateTime when = value.toDateTime();
+            // with a time zone: the instant, whatever zone the session reading it is in
+            if (kind == TimestampTz)
+            {
+                when = when.toUTC();
+                return doubled(when.toString(when.time().msec() ? QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz") : QStringLiteral("yyyy-MM-dd HH:mm:ss")) + QLatin1String("+00:00"));
+            }
+            const QString written = when.toString(when.time().msec() ? QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz") : QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+            return doubled(written);
+        }
+        case QMetaType::QDate:
+            return doubled(value.toDate().toString(Qt::ISODate));
+        case QMetaType::QTime:
+        {
+            const QTime time = value.toTime();
+            return doubled(time.toString(time.msec() ? QStringLiteral("HH:mm:ss.zzz") : QStringLiteral("HH:mm:ss")));
+        }
+        default:
+            break;
+    }
+
+    const QString written = value.toString();
+    // Oracle has no empty text: it is NULL there
+    if (dialect == Oracle && written.isEmpty())
+        return QString::fromLatin1("NULL");
+
+    switch (kind)
+    {
+        case Number:
+            // a number as the database wrote it; anything else (NaN, a
+            // decimal comma of the session) in quotes, for the database to read
+            return isNumber(written) ? written : text(dialect, written);
+        case Boolean:
+        {
+            const QString word = written.toLower();
+            if (word == QLatin1String("true") || word == QLatin1String("t") || word == QLatin1String("1"))
+                return QString::fromLatin1("TRUE");
+            if (word == QLatin1String("false") || word == QLatin1String("f") || word == QLatin1String("0"))
+                return QString::fromLatin1("FALSE");
+            return text(dialect, written);
+        }
+        case Date:
+            if (dialect == Oracle && !formats.date.isEmpty())
+                return QLatin1String("TO_DATE(") + doubled(written) + QLatin1String(", ") + doubled(formats.date) + QLatin1Char(')');
+            return text(dialect, written);
+        case Timestamp:
+            if (dialect == Oracle && !formats.timestamp.isEmpty())
+                return QLatin1String("TO_TIMESTAMP(") + doubled(written) + QLatin1String(", ") + doubled(formats.timestamp) + QLatin1Char(')');
+            return text(dialect, written);
+        case TimestampTz:
+            if (dialect == Oracle && !formats.timestampTz.isEmpty())
+                return QLatin1String("TO_TIMESTAMP_TZ(") + doubled(written) + QLatin1String(", ") + doubled(formats.timestampTz) + QLatin1Char(')');
+            return text(dialect, written);
+        case IntervalYear:
+            return dialect == Oracle ? QLatin1String("TO_YMINTERVAL(") + doubled(written) + QLatin1Char(')') : text(dialect, written);
+        case IntervalDay:
+            return dialect == Oracle ? QLatin1String("TO_DSINTERVAL(") + doubled(written) + QLatin1Char(')') : text(dialect, written);
+        case Binary:
+            // Oracle's RAW comes as its hexadecimal digits
+            if (dialect == Oracle)
+            {
+                static const QRegularExpression hex(QStringLiteral("^([0-9A-Fa-f]{2})+$"));
+                if (hex.match(written).hasMatch())
+                    return binary(dialect, QByteArray::fromHex(written.toLatin1()));
+            }
+            return text(dialect, written);
+        case LongText:
+            return longText(dialect, written);
+        default:
+            // over 4,000 bytes Oracle takes no literal
+            if (dialect == Oracle && written.toUtf8().size() > 4000)
+                return longText(dialect, written);
+            return text(dialect, written);
+    }
+}

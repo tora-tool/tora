@@ -59,6 +59,12 @@ class toSmokeTest : public QObject
          * tab: names that need backticks, quotes and backslashes, dates,
          * decimals, a value set to what it was, AUTO_INCREMENT */
         void editTypesTest(class toBrowser *browser);
+        /** With TORA_TEST_EDIT_TABLE set: a table of its own,
+         * TORA_EXPORT_TEST, made and dropped by the test, with a column of
+         * each kind and values that hold quotes, semicolons and line ends:
+         * exported as SQL from the Data tab, emptied, and filled again by
+         * running what was exported */
+        void exportSqlTest(class toBrowser *browser);
         /** The table chosen in the Schema Browser and its rows on the Data
          * tab; false (and a failed step) if it does not come */
         bool openData(class toBrowser *browser, const QString &table, class toResultTableData *&data, class toResultTableViewEdit *&grid);

@@ -53,6 +53,7 @@ class toOracleTraits: public toConnectionTraits
         QString quoteVarchar(const QString &name) const override;
 
         QString formatDate(const QVariant &value) const override;
+        QString sessionFormat(SessionFormat which) const override;
 
         /** Generate SQL statement for Schema switch
          * @param Schema/(Database) name

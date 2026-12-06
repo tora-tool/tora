@@ -83,6 +83,12 @@ class toResultTableViewEdit : public toResultTableView
         void queryIn(QSharedPointer<toConnectionSubLoan> &session, const QString &sql, toQueryParams const& param);
 
         toResultModelEdit* editModel();
+
+        void exportObject(QString &owner, QString &name) const override
+        {
+            owner = Owner;
+            name = Table;
+        }
     protected slots:
         // reimplemented
         virtual void slotHandleDoubleClick(const QModelIndex &);

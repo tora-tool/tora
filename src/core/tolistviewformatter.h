@@ -93,6 +93,9 @@ class toExportSettings
         QString objectName; // name of object data of which is being exported
 
         QModelIndexList selected;
+        // columns the grid keeps out of sight (the Data tab's row keys:
+        // ROWID, a copy of the primary key). Not part of an export as SQL
+        QList<int> hiddenColumns;
 
         toExportSettings(RowExport _rowsExport,
                          ColumnExport _columnsExport,

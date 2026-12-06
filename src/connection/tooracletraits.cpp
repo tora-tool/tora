@@ -121,6 +121,22 @@ QString toOracleTraits::formatDate(const QVariant &value) const
     return QString("TO_DATE('%1', '%2')").arg(value.toString()).arg(dateFormat);
 }
 
+// as toOracleConnectionImpl sets them when a session opens
+QString toOracleTraits::sessionFormat(SessionFormat which) const
+{
+    using namespace ToConfiguration;
+    switch (which)
+    {
+        case DateFormat:
+            return toConfigurationNewSingle::Instance().option(Oracle::ConfDateFormat).toString();
+        case TimestampFormat:
+            return toConfigurationNewSingle::Instance().option(Oracle::ConfTimestampFormat).toString();
+        case TimestampTzFormat:
+            return toConfigurationNewSingle::Instance().option(Oracle::ConfTimestampFormat).toString() + QLatin1String(" TZH:TZM");
+    }
+    return QString();
+}
+
 QString toOracleTraits::schemaSwitchSQL(QString const & schema) const
 {
     static const QString ALTER_SESSION("ALTER SESSION SET CURRENT_SCHEMA = \"%1\"");

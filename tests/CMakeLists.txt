@@ -296,6 +296,13 @@ target_link_libraries(passwordmasktest PRIVATE Qt6::Core)
 set_target_properties(passwordmasktest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME passwordmask COMMAND passwordmasktest)
 
+# Export as SQL: values as literals
+add_executable(sqlliteraltest sqlliteraltest.cpp ${PROJECT_SOURCE_DIR}/src/core/tosqlliteral.cpp)
+target_include_directories(sqlliteraltest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(sqlliteraltest PRIVATE Qt6::Core)
+set_target_properties(sqlliteraltest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME sqlliteral COMMAND sqlliteraltest)
+
 # The words for what a statement did ("1320 rows deleted."), as Toad says it
 add_executable(rowsmessagetest rowsmessagetest.cpp ${PROJECT_SOURCE_DIR}/src/core/torowsmessage.cpp)
 target_include_directories(rowsmessagetest PRIVATE ${PROJECT_SOURCE_DIR}/src)

@@ -45,6 +45,8 @@
 #include "core/tolistviewformatteridentifier.h"
 #include "core/toeditorconfiguration.h"
 #include "core/utils.h"
+#include "core/tosqlliteral.h"
+#include "core/toqvalue.h"
 #include "widgets/toresultmodel.h"
 
 namespace
@@ -83,6 +85,26 @@ QString toListViewFormatterSQL::getFormattedString(toExportSettings &settings,
     QString columnNames;
     QString output;
 
+    // the model of a result grid says what type each column is: without it
+    // a value cannot be written as SQL
+    const toResultModel *resultModel = qobject_cast<const toResultModel*>(model);
+    if (!resultModel)
+        return "-- cannot access data result. Maybe it's not a SQL export";
+    toResultModel::HeaderList hdr = resultModel->headers();
+
+    const toConnectionTraits &traits = conn.getTraits();
+    toSqlLiteral::Dialect dialect = toSqlLiteral::Other;
+    if (conn.providerIs("Oracle"))
+        dialect = toSqlLiteral::Oracle;
+    else if (conn.providerIs("QMYSQL"))
+        dialect = toSqlLiteral::MySql;
+    else if (conn.providerIs("QPSQL"))
+        dialect = toSqlLiteral::PostgreSql;
+    toSqlLiteral::Formats formats;
+    formats.date = traits.sessionFormat(toConnectionTraits::DateFormat);
+    formats.timestamp = traits.sessionFormat(toConnectionTraits::TimestampFormat);
+    formats.timestampTz = traits.sessionFormat(toConnectionTraits::TimestampTzFormat);
+
     if (toConfigurationNewSingle::Instance().option(Editor::KeywordUpperBool).toBool())
         sql = "INSERT INTO %1%2 VALUES (%3);";
     else
@@ -91,9 +113,9 @@ QString toListViewFormatterSQL::getFormattedString(toExportSettings &settings,
     if (!settings.objectName.isEmpty())
     {
         if (!settings.owner.isEmpty())
-            objectName = settings.owner + "." + settings.objectName;
+            objectName = traits.quote(settings.owner) + "." + traits.quote(settings.objectName);
         else
-            objectName = settings.objectName;
+            objectName = traits.quote(settings.objectName);
     }
     else
     {
@@ -109,21 +131,26 @@ QString toListViewFormatterSQL::getFormattedString(toExportSettings &settings,
         {
             if (settings.columnsExport == toExportSettings::ColumnsSelected && !clist.contains(j))
                 continue;
-            columnNames += model->headerData(
-                               j,
-                               Qt::Horizontal,
-                               Qt::DisplayRole).toString();
+            if (settings.hiddenColumns.contains(j))
+                continue;
+            // the name as the database has it, quoted where it has to be
+            const QString name = j < hdr.size() ? hdr.at(j).name_orig : QString();
+            columnNames += name.isEmpty()
+                           ? model->headerData(j, Qt::Horizontal, Qt::DisplayRole).toString()
+                           : traits.quote(name);
             columnNames += ", ";
         }
         columnNames = columnNames.left(columnNames.length() - 2) + ")";
     }
 
-    const toResultModel *resultModel = reinterpret_cast<const toResultModel*>(model);
-    if (!model)
-        return "-- cannot access data result. Maybe it's not a SQL export";
+    // SQL*Plus and Toad ask for a value at every "&" in a text
+    if (dialect == toSqlLiteral::Oracle)
+    {
+        output = "SET DEFINE OFF;";
+        endLine(output);
+    }
 
     QModelIndex mi;
-    toResultModel::HeaderList hdr = resultModel->headers();
     for (int row = 0; row < rows; row++)
     {
         if (settings.rowsExport == toExportSettings::RowsSelected && !rlist.contains(row))
@@ -134,31 +161,57 @@ QString toListViewFormatterSQL::getFormattedString(toExportSettings &settings,
         {
             if (settings.columnsExport == toExportSettings::ColumnsSelected && !clist.contains(i))
                 continue;
+            if (settings.hiddenColumns.contains(i))
+                continue;
 //             if (!settings.rowsHeader && i == 0)
 //                 continue;
 
             mi = model->index(row, i);
-            QVariant currVal(model->data(mi, Qt::EditRole));
+            // the value itself, not the text the grid shows for it
+            const QVariant currVal(model->data(mi, Qt::UserRole));
 
-            QString h(hdr.at(i).datatype.toUpper());
-            if (h.contains("DATE"))
+            if (currVal.canConvert<toQValue::complexType*>() && currVal.value<toQValue::complexType*>())
             {
-                if (currVal.toString().isEmpty())
-                    values += "NULL";
-                else
+                // a LOB: read whole
+                toQValue::complexType *lob = currVal.value<toQValue::complexType*>();
+                if (lob->isBinary())
                 {
-                    values += conn.getTraits().formatDate(currVal);
+                    // no more is read than a literal can hold
+                    const qsizetype most = dialect == toSqlLiteral::Oracle ? 2000 : -1;
+                    QByteArray bytes;
+                    bool whole = true;
+                    try
+                    {
+                        while (most < 0 || bytes.size() <= most)
+                        {
+                            const QByteArray piece = lob->read(bytes.size());
+                            if (piece.isEmpty())
+                                break;
+                            bytes += piece;
+                        }
+                    }
+                    catch (...)
+                    {
+                        whole = false;
+                    }
+                    if (!whole)
+                        values += QString::fromLatin1("NULL /* a LOB that could not be read, not exported */");
+                    else if (most >= 0 && bytes.size() > most)
+                        values += QString::fromLatin1("NULL /* a LOB of more than %1 bytes: more than a literal can hold, not exported */").arg(most);
+                    else
+                        values += toSqlLiteral::binary(dialect, bytes);
                 }
+                else
+                    values += toSqlLiteral::longText(dialect, lob->userData());
             }
-            else if (h.contains("CHAR"))
-            	values += currVal.toString().isEmpty() ? "NULL" : conn.getTraits().quoteVarchar(currVal.toString());
             else
-                values += currVal.toString().isEmpty() ? "NULL" : currVal.toString();
+                values += toSqlLiteral::value(dialect, i < hdr.size() ? hdr.at(i).datatype : QString(), currVal, formats);
 
             values += ", ";
         }
         values = values.left(values.length() - 2);
-        QString line(sql.arg(objectName).arg(columnNames).arg(values));
+        // in one step: a "%1" inside a value is not a place to fill
+        QString line(sql.arg(objectName, columnNames, values));
         endLine(line);
         output += line;
     }
