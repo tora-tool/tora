@@ -33,6 +33,8 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toqvalue.h"
+
+#include <cmath>
 #include "core/utils.h"
 #include "core/toconfiguration.h"
 #include "core/todatabaseconfig.h"
@@ -338,7 +340,9 @@ void toQValue::setNumberFormat(int format, int decimals)
 
 QString toQValue::formatNumber(double number)
 {
-    if (number == int(number))
+    // a whole number that an int holds; one that it does not hold was
+    // converted all the same, which is undefined
+    if (std::fabs(number) < 2147483648.0 && number == int(number))
         return QString::number(number);
     switch (NumberFormat)
     {
