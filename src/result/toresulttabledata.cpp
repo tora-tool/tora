@@ -346,7 +346,8 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
     SQL = "SELECT ";
     for (const QString &c : std::as_const(priKeys))
     {
-        SQL += c + ",";
+        // quoted where it has to be: a key column named "order" broke the statement
+        SQL += conn.getTraits().quote(c) + ",";
     }
     SQL = SQL + " t.* FROM %1.%2 t ";
     SQL = SQL.arg(conn.getTraits().quote(Owner), conn.getTraits().quote(Table));
@@ -370,7 +371,7 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
         // The key columns are the first of the select list, under their own names.
         QStringList keys;
         for (const QString &c : std::as_const(priKeys))
-            keys << (sortDescending->isChecked() ? c + " DESC" : c);
+            keys << (sortDescending->isChecked() ? conn.getTraits().quote(c) + " DESC" : conn.getTraits().quote(c));
         SQL += " ORDER BY " + keys.join(", ");
     }
 

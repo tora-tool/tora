@@ -67,10 +67,13 @@ QList<QString> toQMySqlTraits::primaryKeys(toConnection &conn, toCache::ObjectRe
     static QString cached_table_schema;
     static QString cached_table_name;
     static QList<QString> cached_pk;
+    // of which connection: two servers each have a table of that name
+    static const toConnection *cached_connection = nullptr;
 
-    if (obj.owner() == cached_table_schema && obj.name() == cached_table_name)
+    if (&conn == cached_connection && obj.owner() == cached_table_schema && obj.name() == cached_table_name)
         return cached_pk;
 
+    cached_connection = &conn;
     cached_table_schema = obj.owner();
     cached_table_name = obj.name();
     cached_pk.clear();

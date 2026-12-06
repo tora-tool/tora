@@ -441,7 +441,8 @@ QStringList mysqlQuery::queryParam(const QString &in, toQueryParams &params)
                 	str = *cpar;
                 	cpar++;
                 } else if (options.contains("backquote")) {
-                	str = '`' + *cpar + '`';
+                	// a backtick in the name doubled: it ended the name
+                	str = '`' + QString(*cpar).replace(QChar('`'), QLatin1String("``")) + '`';
                 	cpar++;
                 } else if (useBinds) {
                 	BindParams << name;
