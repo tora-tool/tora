@@ -49,7 +49,9 @@ if ($LASTEXITCODE -eq 0 -and $describe -match '-(\d+)-g[0-9a-f]+$') { $count = [
 if ($count -gt 65535) { throw "too many commits since the last tag for a version number: $count" }
 $productVersion = "$version.$count"
 $name = "TOra-$version$suffix" + $(if ($count) { ".$count" } else { '' })
-Write-Output "== version $productVersion ($name)"
+# What Windows lists it as, the alpha with it: every 4.0.0 has the version 4.0.0.x
+$shown = "TOra $version$suffix" + $(if ($count) { ".$count" } else { '' })
+Write-Output "== version $productVersion ($name), listed as $shown"
 
 # The license, shown before installing: COPYING as RTF
 $work = Join-Path ([IO.Path]::GetTempPath()) "tora-msi-$PID"
@@ -75,8 +77,8 @@ try
     New-Item -ItemType Directory -Force $Output | Out-Null
     $Output = (Resolve-Path $Output).Path
     foreach ($variant in @(
-        @{ Scope = 'perMachine'; ProductName = 'TOra'; File = "$name-windows-x64.msi" },
-        @{ Scope = 'perUserOrMachine'; ProductName = 'TOra (current user)'; File = "$name-windows-x64-user.msi" }))
+        @{ Scope = 'perMachine'; ProductName = $shown; File = "$name-windows-x64.msi" },
+        @{ Scope = 'perUserOrMachine'; ProductName = "$shown (current user)"; File = "$name-windows-x64-user.msi" }))
     {
         $msi = Join-Path $Output $variant.File
         & $Wix build "$PSScriptRoot\tora.wxs" -arch x64 -ext WixToolset.UI.wixext `
