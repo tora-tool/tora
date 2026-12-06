@@ -247,7 +247,10 @@ void toEventQuery::stop(void)
         return;
     Stopped = true;
 
-    if (Thread && Thread->isRunning())
+    // a statement that failed is over: its worker has closed and its thread
+    // is leaving, so nobody would answer, and the whole second was waited,
+    // in the main thread, for every statement that failed
+    if (Thread && Thread->isRunning() && !Failed)
     {
         Utils::toBusy busy;
         TLOG(7, toDecorator, __HERE__) << "toEventQuery stop Thread is running" << std::endl;

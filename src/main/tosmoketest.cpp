@@ -1783,8 +1783,18 @@ void toSmokeTest::run()
         sheet->editor()->setCursorPosition(0, 5);
         sheet->editor()->setFocus();
         wait(500);
+        // the longest time the window does not answer while the statement fails
+        QElapsedTimer beat;
+        qint64 stall = 0;
+        QTimer heart;
+        connect(&heart, &QTimer::timeout, this, [&]() { stall = qMax(stall, beat.restart()); });
+        beat.start();
+        heart.start(10);
         trigger(sheet, "Execute current statement");
         wait(3000);
+        heart.stop();
+        step("SQL Editor: a statement that fails does not freeze the window", stall < 500,
+             QString("the longest freeze was %1 ms").arg(stall));
         bool window = false;
         for (QWidget *top : QApplication::topLevelWidgets())
             if (toMessage *message = qobject_cast<toMessage*>(top))
