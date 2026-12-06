@@ -1094,7 +1094,8 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         QString name = target.owner + "." + target.name + "." + target.type + "." + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz") + ".sql";
         name.replace(QRegularExpression("[^A-Za-z0-9._$#-]"), "_");
         QFile file(QDir(folder).filePath(name));
-        if (file.open(QIODevice::WriteOnly) && file.write(source.toUtf8()) >= 0)
+        if (file.open(QIODevice::WriteOnly) && file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+                && file.write(source.toUtf8()) >= 0)
         {
             result->previousSavedAs = file.fileName();
             m_lastPrevious = file.fileName();

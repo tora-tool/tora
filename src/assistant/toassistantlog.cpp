@@ -146,6 +146,8 @@ void toAssistantLog::end(int call, const QJsonObject &result, bool failed)
     QFile file(m_folder + "/activity-" + entry.when.date().toString(Qt::ISODate) + ".log");
     if (!file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
         return;
+    // what was done in a database: its owner's alone
+    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     static const char *const states[] = { "running", "done", "failed", "declined" };
     const QJsonObject line
     {

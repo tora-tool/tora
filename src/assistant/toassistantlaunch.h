@@ -124,8 +124,14 @@ struct toAssistantLaunch
      * providers */
     static QStringList withoutApiSettings(const QStringList &environment);
 
+    /** The environment without the passwords of databases that the client
+     * libraries and TOra's own tests read from it (PGPASSWORD, MYSQL_PWD,
+     * TORA_TEST_*): an agent has no use for them. Every agent is started
+     * without them */
+    static QStringList withoutDatabasePasswords(const QStringList &environment);
+
     /** The environment Claude Code is started in: withoutApiSettings(),
-     * or all of it with providerSetup */
+     * or all of it with providerSetup; withoutDatabasePasswords() always */
     static QStringList claudeEnvironment(const QStringList &environment, bool providerSetup);
 
     /** What "claude auth status --json" printed: is somebody logged in, and

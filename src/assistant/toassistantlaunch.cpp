@@ -96,9 +96,21 @@ toAssistantLaunch toAssistantLaunch::claudeCode(const QString &claude, const QSt
     return launch;
 }
 
+QStringList toAssistantLaunch::withoutDatabasePasswords(const QStringList &environment)
+{
+    QStringList result;
+    for (const QString &entry : environment)
+    {
+        const QString name = entry.section('=', 0, 0).toUpper();
+        if (name != QLatin1String("PGPASSWORD") && name != QLatin1String("MYSQL_PWD") && !name.startsWith(QLatin1String("TORA_TEST_")))
+            result << entry;
+    }
+    return result;
+}
+
 QStringList toAssistantLaunch::claudeEnvironment(const QStringList &environment, bool providerSetup)
 {
-    return providerSetup ? environment : withoutApiSettings(environment);
+    return withoutDatabasePasswords(providerSetup ? environment : withoutApiSettings(environment));
 }
 
 bool toAssistantLaunch::loggedIn(const QByteArray &statusJson, QString &why, bool providerSetup)
@@ -228,7 +240,7 @@ namespace
     {
         QStringList environment;
         // Claude Code is kept from billing an API. What other agents bill is their own affair, and their settings stay.
-        for (const QString &entry : claude ? toAssistantLaunch::withoutApiSettings(systemEnvironment) : systemEnvironment)
+        for (const QString &entry : toAssistantLaunch::withoutDatabasePasswords(claude ? toAssistantLaunch::withoutApiSettings(systemEnvironment) : systemEnvironment))
             if (!entry.startsWith("TERM=") && !entry.startsWith("COLORTERM="))
                 environment << entry;
         return environment << "TERM=xterm-256color" << "COLORTERM=truecolor";
@@ -389,7 +401,7 @@ toAssistantLaunch toAssistantLaunch::chat(const toAssistantAgent &agent, const Q
     toAssistantLaunch launch;
     launch.program = program;
     launch.workingDirectory = workingDirectory;
-    launch.environment = systemEnvironment;
+    launch.environment = withoutDatabasePasswords(systemEnvironment);
     if (!agent.chat())
     {
         launch.problem = QCoreApplication::translate("toAssistantLaunch", "%1 has no chat window in TOra; use the terminal.").arg(agent.name);

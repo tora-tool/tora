@@ -97,6 +97,8 @@ bool toAssistantChatStore::save(Chat &chat)
     QSaveFile out(chat.file);
     if (!out.open(QIODevice::WriteOnly))
         return false;
+    // a conversation about a database: its owner's alone
+    out.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     out.write(QJsonDocument(object).toJson(QJsonDocument::Compact));
     return out.commit();
 }

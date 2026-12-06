@@ -1123,7 +1123,11 @@ bool toAssistantDock::openInSystemTerminal(const toAssistantLaunch &how)
         environment.insert(entry.section('=', 0, 0), entry.section('=', 1));
     window.setProcessEnvironment(environment);
     window.setWorkingDirectory(how.workingDirectory);
-    window.setProgram("wt.exe");
+    // by its full path: a bare name is looked for in the current folder first
+    const QString terminal = QStandardPaths::findExecutable("wt.exe");
+    if (terminal.isEmpty())
+        return false;
+    window.setProgram(terminal);
     window.setArguments(QStringList { "-d", QDir::toNativeSeparators(how.workingDirectory), "--", how.program } + how.arguments);
     return window.startDetached();
 #endif

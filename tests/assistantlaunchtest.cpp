@@ -40,7 +40,8 @@ int main(int argc, char **argv)
 
     const QStringList system { "HOME=/home/u", "PATH=/usr/bin", "TERM=dumb", "ANTHROPIC_API_KEY=sk-not-a-key", "anthropic_auth_token=t",
                                "CLAUDE_CODE_USE_BEDROCK=1", "ANTHROPIC_BASE_URL=https://gateway.example.com", "ANTHROPIC_MODEL=opus",
-                               "ODD=a=b" };
+                               "ODD=a=b", "PGPASSWORD=not-a-password", "MYSQL_PWD=not-a-password", "TORA_TEST_PASS=not-a-password",
+                               "tora_test_pg_pass=not-a-password" };
     const toAssistantLaunch launch = toAssistantLaunch::claudeCode("/usr/bin/claude", "/tmp/mcp.json", { "get_context", "run_query" }, false, false, "/tmp/work", system);
     check(launch.program == "/usr/bin/claude" && launch.workingDirectory == "/tmp/work", "program and directory");
 
@@ -65,6 +66,17 @@ int main(int argc, char **argv)
     check(environment.contains("\nHOME=/home/u\n") && environment.contains("\nPATH=/usr/bin\n") && environment.contains("\nANTHROPIC_MODEL=opus\n")
           && environment.contains("\nODD=a=b\n"), "the rest of the environment is kept");
     check(environment.contains("\nTERM=xterm-256color\n") && !environment.contains("TERM=dumb"), "the terminal is named");
+    // the passwords of databases that client libraries and TOra's tests read from the environment: no agent gets them
+    check(!environment.contains("not-a-password"), "no database password in Claude Code's environment");
+    check(!toAssistantLaunch::claudeEnvironment(system, true).join('\n').contains("not-a-password"),
+          "nor with a company or cloud provider setup, where the rest is passed whole");
+    QTemporaryDir elsewhere;
+    for (const char *id : { "codex", "copilot", "gemini", "grok" })
+        check(!toAssistantLaunch::terminal(toAssistantAgent::find(id), QString("/usr/bin/") + id, "/opt/tora/bin/tora", "SOCK", "/tmp/mcp.json",
+                                           { "get_context" }, false, false, elsewhere.path(), system)
+              .environment.join('\n').contains("not-a-password"), QString("no database password in the environment of %1").arg(id));
+    check(!toAssistantLaunch::chat(toAssistantAgent::find("copilot"), "/usr/bin/copilot", false, false, "/tmp/work", system)
+          .environment.join('\n').contains("not-a-password"), "no database password in the environment of a chat window's agent");
 
     const QJsonObject config = QJsonDocument::fromJson(toAssistantLaunch::mcpConfig("/opt/tora/bin/tora", "/run/user/1000/tora-assistant-x")).object();
     const QJsonObject server = config.value("mcpServers").toObject().value("tora").toObject();
