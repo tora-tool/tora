@@ -800,9 +800,12 @@ toLineChart *toLineChart::openCopy(QWidget *parent)
     toLineChart *newWin = new toLineChart(this,
                                           parent ? parent : toMainWindow::lookup(),
                                           NULL,
-                                          (toWFlags) (parent ? 0 : Qt::WA_DeleteOnClose));
+                                          parent ? toWFlags() : toWFlags(Qt::Window));
     if (!parent)
     {
+        // was passed as the window flags, where its number happened to
+        // make a window too: the copy was never deleted when closed
+        newWin->setAttribute(Qt::WA_DeleteOnClose);
         newWin->show();
         newWin->raise();
         newWin->setFocus();

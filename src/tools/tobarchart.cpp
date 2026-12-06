@@ -232,9 +232,11 @@ toLineChart *toBarChart::openCopy(QWidget *parent)
     toBarChart *newWin = new toBarChart(this,
                                         parent ? parent : toMainWindow::lookup(),
                                         NULL,
-                                        (Qt::WindowType) (parent ? 0 : Qt::WA_DeleteOnClose));
+                                        parent ? toWFlags() : toWFlags(Qt::Window));
     if (!parent)
     {
+        // see toLineChart::openCopy
+        newWin->setAttribute(Qt::WA_DeleteOnClose);
         newWin->show();
         newWin->raise();
         newWin->setFocus();
