@@ -143,10 +143,13 @@ QString toListViewFormatterSQL::getFormattedString(toExportSettings &settings,
         columnNames = columnNames.left(columnNames.length() - 2) + ")";
     }
 
-    // SQL*Plus and Toad ask for a value at every "&" in a text
+    // SQL*Plus and Toad ask for a value at every "&" in a text, and
+    // SQL*Plus ends a statement at a blank line, inside a text too
     if (dialect == toSqlLiteral::Oracle)
     {
         output = "SET DEFINE OFF;";
+        endLine(output);
+        output += "SET SQLBLANKLINES ON;";
         endLine(output);
     }
 

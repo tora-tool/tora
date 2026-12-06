@@ -337,6 +337,11 @@ QString toExtract::generateHeading(const QString &action, const QList<QPair<QStr
         }
     }
     str += QString::fromLatin1("\n");
+    // SQL*Plus ends a statement at a blank line, inside a text too: a comment
+    // on a table that has one was cut there, and what followed it ran as a
+    // statement of its own
+    if (Connection.providerIs("Oracle"))
+        str += QString::fromLatin1("SET SQLBLANKLINES ON\n\n");
     return str;
 }
 

@@ -45,6 +45,7 @@
 #include "core/totool.h"
 #include "editor/toworksheettext.h"
 #include "main/tomessage.h"
+#include "core/toextract.h"
 #include "tools/tobrowser.h"
 #include "tools/toanalyze.h"
 #include "tools/tosecuritytreemodel.h"
@@ -3535,6 +3536,36 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
             : QString("%1 statements; %2; rows %3, the empty row %4; before [%5] after [%6]; the script: %7")
               .arg(statements.size()).arg(problem.simplified().left(300), rows, nulls, before.left(150).simplified(),
                    after.left(150).simplified(), script.left(1500)));
+    // SQL*Plus ends a statement at a blank line unless told not to: scripts
+    // TOra writes for Oracle say so at their head (the text above has one)
+    if (m_oracle)
+    {
+        QString ddl, why;
+        try
+        {
+            toExtract extract(*m_connection, nullptr);
+            extract.setHeading(true);
+            extract.setPrompt(false);
+            QList<QPair<QString, toCache::ObjectRef> > objects;
+            const QString owner = m_connection->user().toUpper();
+            objects.append(QPair<QString, toCache::ObjectRef>("TABLE", toCache::ObjectRef(owner, table.toUpper(), owner)));
+            ddl = extract.create(objects);
+        }
+        catch (const QString &thrown)
+        {
+            why = thrown;
+        }
+        const auto first = [](const QString &text, const QString &set, const QString &statement)
+        {
+            const int at = text.indexOf(set);
+            return at >= 0 && at < text.indexOf(statement, 0, Qt::CaseInsensitive);
+        };
+        const bool inExport = first(script, "SET SQLBLANKLINES ON", "INSERT INTO");
+        const bool inDdl = first(ddl, "SET SQLBLANKLINES ON", "CREATE TABLE");
+        step("Scripts written for Oracle say SET SQLBLANKLINES ON before their first statement: Export as SQL, and a generated DDL script",
+             inExport && inDdl, QString("Export as SQL: %1; DDL: %2 %3").arg(inExport ? "yes" : "no", inDdl ? "yes" : "no",
+                     inDdl ? QString() : why.isEmpty() ? ddl.left(400).simplified() : why.simplified().left(300)));
+    }
     // leave the Data tab before its table goes
     if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
         filter->clear();
