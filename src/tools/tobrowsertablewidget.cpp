@@ -69,7 +69,7 @@ static toSQL SQLTableCreateMySQL("toBrowserTableWidget:CreateTable",
 
 static toSQL SQLTableCreatePg("toBrowserTableWidget:CreateTable",
     TO_PG_TABLE_DDL(":f1<char[101]>", ":f2<char[101]>"),
-    "DDL of a table, written from the catalog",
+    "",
     "1000",
     "QPSQL");
 

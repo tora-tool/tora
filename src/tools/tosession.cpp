@@ -266,14 +266,14 @@ static toSQL SQLLockedObjectPg(
     "  LEFT JOIN pg_namespace n ON n.oid = c.relnamespace\n"
     " WHERE l.pid = cast(:f1<char[101]> AS integer)\n"
     " ORDER BY l.granted, n.nspname, c.relname",
-    "The locks a PostgreSQL session holds or waits for",
+    "",
     "1000",
     "QPSQL");
 
 static toSQL SQLStatementPg(
     "toSession:MySQLStatement",
     "SELECT query FROM pg_stat_activity WHERE pid = cast(:f1<char[101]> AS integer)",
-    "The whole statement a PostgreSQL session runs, or ran last",
+    "",
     "1000",
     "QPSQL");
 
@@ -289,7 +289,7 @@ static toSQL SQLTransactionPg(
     "       wait_event AS \"Waiting for\"\n"
     "  FROM pg_stat_activity\n"
     " WHERE pid = cast(:f1<char[101]> AS integer)",
-    "The transaction of a PostgreSQL session",
+    "",
     "1000",
     "QPSQL");
 
@@ -306,7 +306,7 @@ static toSQL SQLLockWaitsPg(
     "  FROM pg_stat_activity s\n"
     "  JOIN pg_stat_activity o ON o.pid = ANY (pg_blocking_pids(s.pid)) OR s.pid = ANY (pg_blocking_pids(o.pid))\n"
     " WHERE s.pid = cast(:f1<char[101]> AS integer)",
-    "Lock waits a PostgreSQL session is in, waiting or blocking",
+    "",
     "1000",
     "QPSQL");
 
@@ -326,7 +326,7 @@ static toSQL SQLConnectInfoPg(
     "                            ('Process type', a.backend_type),\n"
     "                            ('SSL', CASE WHEN l.ssl THEN l.version || ' ' || l.cipher ELSE 'no' END)) v (name, value)\n"
     " WHERE a.pid = cast(:f1<char[101]> AS integer)",
-    "Where a PostgreSQL session comes from",
+    "",
     "1000",
     "QPSQL");
 

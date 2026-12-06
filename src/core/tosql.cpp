@@ -125,9 +125,11 @@ bool toSQL::updateSQL(char const *_name,
     	{
     		(*i).second.Description = description;
     		(*i).second.Modified = modified;
+    		// another provider's version that repeats the description is
+    		// no overwrite: only one that changes it is worth a word
+    		if (!modified)
+    			fprintf(stderr, "ERROR:Overwrite description of nonmodified (%s)\n", _name);
     	}
-    	if (!modified)
-    		fprintf(stderr, "ERROR:Overwrite description of nonmodified (%s)\n", _name);
     }
 
     std::list<version> &cl = (*i).second.Versions;
