@@ -271,12 +271,12 @@ void toResultStats::receiveStatisticValuesData(toEventQuery*)
         toQColumnDescriptionList::iterator i = description.begin();
         while (SessionIO->hasMore())
         {
-            addValue(Reset, id, (*i).Name, SessionIO->readValue().toDouble());
+            // the name of the value's column; the step to the next one came
+            // after the test for the end, so the end itself was read
+            addValue(Reset, id, i == description.end() ? QString() : (*i).Name, SessionIO->readValue().toDouble());
             id++;
-            if (i == description.end())
+            if (i != description.end() && ++i == description.end())
                 i = description.begin();
-            else
-                i++;
         }
     }
     catch (const QString &exc)
