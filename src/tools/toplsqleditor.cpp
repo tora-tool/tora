@@ -384,7 +384,7 @@ bool toPLSQLEditor::readData(toConnection &conn/*, toTreeWidget *Stack*/)
                 * unit type and actual name which causes irritations when saving code to code versioning systems
                  */
                 QString s = (QString)lines.readValue();
-                int pos;
+                int pos = -1; // of the name; none for a line that begins with something else
                 if (s.startsWith("PACKAGE BODY", Qt::CaseInsensitive))
                 {
                     pos = 13;
@@ -409,7 +409,7 @@ bool toPLSQLEditor::readData(toConnection &conn/*, toTreeWidget *Stack*/)
                 {
                     pos = 5;
                 }
-                while (s.at(pos) == ' ')
+                while (pos >= 0 && pos < s.length() && s.at(pos) == ' ')
                     s.remove(pos, 1); // remove all extra spaces between unit type and unit name
                 str += s;
                 firstLine = false;
