@@ -26,6 +26,7 @@
 #include "core/tosql.h"
 #include "core/utils.h"
 #include "core/toquery.h"
+#include "core/tolog.h"
 #include "core/toconnectionsubloan.h"
 #include "core/toconnectionsub.h"
 #include "core/tolistviewformatter.h"
@@ -1759,6 +1760,12 @@ void toSmokeTest::run()
                     message->Message->clear();
                     message->hide();
                 }
+        // the log (what the Logging docklet shows): a statement on one line, and over two
+        toLog::instance().append("execute: alter user tora_smoke identified by " + secret);
+        toLog::instance().append("ALTER USER tora_smoke IDENTIFIED BY");
+        toLog::instance().append("  \"" + secret + "\" ACCOUNT UNLOCK");
+        for (const QString &line : toLog::instance().lines())
+            look(line, "the log");
         step("A failed statement with a password: the password shows nowhere but in the editor",
              error.startsWith("error: ") && where.isEmpty(),
              !error.startsWith("error: ") ? QString("the statement did not fail: ") + error.left(100) : where.isEmpty() ? QString() : "it shows in: " + where.join(", "));

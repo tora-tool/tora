@@ -41,4 +41,5 @@ private:
     toLog() = default;
     mutable QMutex m_lock;
     QStringList m_lines;
+    QString m_before;  // the line before, if a password may follow it
 };
