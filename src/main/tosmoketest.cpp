@@ -42,6 +42,7 @@
 #include "editor/toworksheettext.h"
 #include "main/tomessage.h"
 #include "tools/tobrowser.h"
+#include "tools/tosecuritytreemodel.h"
 #include "tools/tobrowsercodewidget.h"
 #include "tools/tobrowserschemawidget.h"
 #include <QtWidgets/QTabWidget>
@@ -2202,6 +2203,61 @@ void toSmokeTest::run()
                      !operation ? QString("no Analyze in the operations") : !chosen ? QString("the table %1 is not in the list").arg(editTable)
                      : QString("analyze_count of %1: %2 before, %3 after%4").arg(editTable, before, after,
                                mayMaintain ? QString() : QString(" (the login may not maintain it: left out)")));
+            }
+        }
+    }
+
+    // Security Manager on Oracle: the statement for a privilege ticked on
+    // another schema's object names the object with its owner, in quotes
+    // (it named the object alone, and so one of the login's schema). The
+    // statement is read, never run
+    if (alive && m_oracle)
+    {
+        toToolWidget *security = nullptr;
+        for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
+            if (QString(w->metaObject()->className()) == "toSecurity")
+                security = w;
+        toSecurityTreeModel *model = security ? security->findChild<toSecurityTreeModel*>() : nullptr;
+        const QString name = "Security Manager: a grant on another schema's object names it as \"OWNER\".\"OBJECT\"";
+        if (!model)
+            step(name, false, security ? "no tree of object privileges in the tool" : "the tool did not open");
+        else
+        {
+            m_doing = "Security Manager, object privileges";
+            toWorkSpaceSingle::Instance().setCurrentTool(security);
+            QString problem;
+            try
+            {
+                model->setupModelData("TORA_SMOKE_NO_SUCH_USER");
+            }
+            catch (const QString &text)
+            {
+                problem = text;
+            }
+            // owner, kind, object, privilege: the first of each
+            QModelIndex owner, kind, object, right;
+            for (int row = 0; row < model->rowCount() && !right.isValid(); ++row)
+            {
+                owner = model->index(row, 0);
+                if (owner.data().toString() == m_connection->user().toUpper())
+                    continue;
+                kind = model->index(0, 0, owner);
+                object = model->index(0, 0, kind);
+                right = model->index(0, 0, object);
+            }
+            if (!problem.isEmpty())
+                step(name, true, "not tested: the login may not read the privileges (" + problem.simplified().left(80) + ")");
+            else if (!right.isValid())
+                step(name, true, "not tested: no object of another schema is in the cache of names");
+            else
+            {
+                model->setData(right, Qt::Checked, Qt::CheckStateRole);
+                const QList<QString> statements = model->sql("Tora%2Smoke");
+                const QString expected = "GRANT " + right.data().toString() + " ON \"" + owner.data().toString() + "\".\"" + object.data().toString() + "\" TO \"Tora%2Smoke\"";
+                step(name, statements.size() == 1 && statements.first() == expected,
+                     statements.isEmpty() ? QString("no statement") : statements.first() == expected ? expected : "it says: " + statements.first() + "; expected: " + expected);
+                // nothing left ticked
+                model->setupModelData("TORA_SMOKE_NO_SUCH_USER");
             }
         }
     }

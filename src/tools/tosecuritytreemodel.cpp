@@ -344,8 +344,13 @@ void toSecurityTreeModel::setupModelData(const QString & user)
 QList<QString> toSecurityTreeModel::sql(const QString &user)
 {
     QList<QString> retval;
-    QString grant("GRANT %1 ON %2 TO %3");
-    QString revoke("REVOKE %1 ON %2 FROM %3");
+    // The object with its owner, both in quotes, as the dictionary has them:
+    // the bare name was looked up in the schema of the login, so the grant
+    // went to another object of that name there, or to none. The grantee in
+    // quotes too, as in the other statements of this tool. One call of
+    // arg() for all three: a name with "%2" in it is not filled in again
+    QString grant("GRANT %1 ON \"%2\".\"%3\" TO \"%4\"");
+    QString revoke("REVOKE %1 ON \"%2\".\"%3\" FROM \"%4\"");
 
     for (const auto objectList = m_objectList; toSecurityTreeItem *i : objectList)
     {
@@ -361,10 +366,10 @@ QList<QString> toSecurityTreeModel::sql(const QString &user)
                 if (i->child(j)->isCheckable() && i->child(j)->state() == Qt::Checked)
                     addons += "\n" + i->child(j)->data();
             }
-            retval.append(grant.arg(i->data()).arg(i->name()).arg(user) + addons);
+            retval.append(grant.arg(i->data(), i->schema(), i->name(), user) + addons);
         }
         else
-            retval.append(revoke.arg(i->data()).arg(i->name()).arg(user));
+            retval.append(revoke.arg(i->data(), i->schema(), i->name(), user));
     }
     return retval;
 }
