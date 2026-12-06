@@ -61,6 +61,11 @@ QString toOracleTraits::quote(QString const &name) const
 
     bool mustBeQuoted = false;
 
+    // no name: nothing to quote (the Security Manager asks for the schema
+    // of an entry that has none). name.at(0) read past the end
+    if (name.isEmpty())
+        return name;
+
     // Do not quote already quoted string
     if (name.at(0).toLatin1() == '\"' && name.at(name.length() - 1).toLatin1() == '\"')
         return name;

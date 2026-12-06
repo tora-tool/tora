@@ -2274,6 +2274,39 @@ void toSmokeTest::run()
                 model->setupModelData("TORA_SMOKE_NO_SUCH_USER");
             }
         }
+        // the list of users and roles: its two headings and the first entry
+        // of each chosen. A heading has no schema: its empty name was read
+        // past its end when quoted (an abort in a build with assertions)
+        if (security)
+        {
+            m_doing = "Security Manager, users and roles";
+            QTreeWidget *list = nullptr;
+            for (QTreeWidget *tree : security->findChildren<QTreeWidget*>())
+                if (tree->headerItem() && tree->headerItem()->text(0) == "Users/Roles")
+                    list = tree;
+            int chosen = 0;
+            for (int i = 0; list && i < list->topLevelItemCount(); ++i)
+            {
+                QTreeWidgetItem *heading = list->topLevelItem(i);
+                list->clearSelection();
+                list->setCurrentItem(heading);
+                heading->setSelected(true);
+                wait(500);
+                ++chosen;
+                if (heading->childCount())
+                {
+                    list->clearSelection();
+                    list->setCurrentItem(heading->child(0));
+                    heading->child(0)->setSelected(true);
+                    wait(1000);
+                    ++chosen;
+                }
+            }
+            const QString none = m_connection->getTraits().quote(QString());
+            step("Security Manager: the headings Users and Roles and an entry of each chosen; an empty name quoted is empty",
+                 list && chosen >= 2 && none.isEmpty() && security->isVisible(),
+                 !list ? QString("no list of users and roles") : QString("%1 entries chosen; an empty name gave \"%2\"").arg(chosen).arg(none));
+        }
     }
 
     // Security Manager on PostgreSQL: the roles, the definition of the one
