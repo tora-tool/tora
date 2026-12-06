@@ -223,6 +223,8 @@ toSqlText::~toSqlText()
     m_parserThread->quit();
     m_parserThread->wait();
     delete m_parserThread;
+    // its thread is over, and nothing else ever deleted it
+    delete m_worker;
 }
 
 #define declareStyle(style,color, paper, font) styleNames[style] = tr(#style); \

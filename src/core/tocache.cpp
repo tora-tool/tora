@@ -413,10 +413,17 @@ void toCache::upsertSchemaEntries(QString const& schema, QString const& objType,
 {
     QWriteLocker lock(&cacheLock);
     CacheEntryType type = cacheEntryType(objType);
+    // the entries are the cache's from here on: not taken, they are deleted
     if (type == OTHER)
+    {
+        qDeleteAll(rows);
         throw QString("toCache: Unknown object type OTHER");
+    }
     if (type == ANY)
+    {
+        qDeleteAll(rows);
         throw QString("toCache: Unsupported object type ANY");
+    }
 
     // Clear whole schema
     QList<ObjectRef> objs = entryMap.keys(); // TODO there must be a better way of deleting from QMap
