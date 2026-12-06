@@ -53,24 +53,31 @@ QString GraphExporter::writeDot(const DotGraph* graph, const QString& fileName)
 
   QString actualFileName = fileName;
 
+  // TOra: the temporary file is written through the handle that made it
+  // (its own, readable by its owner only). It was removed here and a file of
+  // the same name opened anew: readable by all, and another user's to put in
+  // its place in between. It stays for the layout program to read; who asked
+  // for it removes it (DotGraph). No file: an empty name, where the whole
+  // program was ended with exit(2), unsaved work and all.
+  QTemporaryFile tempFile;
+  QFile namedFile(fileName);
+  QFile &f = fileName.isEmpty() ? static_cast<QFile&>(tempFile) : namedFile;
   if (fileName.isEmpty())
   {
-    QTemporaryFile tempFile;
     ///tempFile.setSuffix(".dot");
-    if (!tempFile.open()) 
+    tempFile.setAutoRemove(false);
+    if (!tempFile.open())
     {
       ///kError() << "Unable to open for temp file for writing " << tempFile.name() << Qt::endl;
-      exit(2);
+      return QString();
     }
     actualFileName = tempFile.fileName();
     ///kDebug() << "using " << actualFileName;
   }
-  
-  QFile f(actualFileName);
-  if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
+  else if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
   {
     ///kError() << "Unable to open file for writing " << fileName << Qt::endl;
-    exit(2);
+    return QString();
   }
   
   QTextStream stream(&f);

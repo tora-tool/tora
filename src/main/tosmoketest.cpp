@@ -71,6 +71,8 @@
 #include <QMainWindow>
 #include <QStatusBar>
 #include <functional>
+#include "dotgraph.h"
+#include "graphexporter.h"
 #include <QtCore/QTemporaryDir>
 #ifdef Q_OS_LINUX
 #include <sys/resource.h>
@@ -379,6 +381,27 @@ void toSmokeTest::run()
             m_doing = "connect";
         }
 #endif
+        // The file a drawing is laid out from (Query Model, ER diagram, plan
+        // drawing): its owner's alone, and none where the folder for
+        // temporary files takes none, which ended the program
+        {
+            DotGraph graph;
+            GraphExporter exporter;
+            const QString file = exporter.writeDot(&graph);
+            const QFileDevice::Permissions rights = QFile::permissions(file);
+            const bool own = !file.isEmpty() && QFile::exists(file)
+                             && !(rights & (QFileDevice::ReadGroup | QFileDevice::ReadOther | QFileDevice::WriteGroup | QFileDevice::WriteOther));
+            QFile::remove(file);
+            const QByteArray folder = qgetenv("TMPDIR");
+            qputenv("TMPDIR", "/tora-smoke-no-such-folder");
+            const QString none = exporter.writeDot(&graph);
+            if (folder.isEmpty())
+                qunsetenv("TMPDIR");
+            else
+                qputenv("TMPDIR", folder);
+            step("Drawings: the file for the layout is its owner's alone, and no folder for it gives no file, not the end of TOra",
+                 own && none.isEmpty(), QString("%1, rights %2; without a folder: \"%3\"").arg(file).arg(int(rights), 0, 16).arg(none));
+        }
         // a number of more digits than the 100 bytes it was printed into
         {
             const int format = toQValue::numberFormat(), decimals = toQValue::numberDecimals();

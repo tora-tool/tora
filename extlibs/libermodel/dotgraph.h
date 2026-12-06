@@ -147,6 +147,8 @@ private:
   QByteArray getDotResult(int exitCode, QProcess::ExitStatus exitStatus);
     
   QString m_dotFileName;
+  // TOra: the temporary file the layout program reads, removed when it is done
+  QString m_layoutInput;
   GraphSubgraphMap m_subgraphsMap;
   GraphNodeMap m_nodesMap;
   GraphEdgeMap m_edgesMap;

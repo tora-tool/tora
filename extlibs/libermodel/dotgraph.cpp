@@ -94,6 +94,9 @@ DotGraph::DotGraph(const QString& command, const QString& fileName) :
 
 DotGraph::~DotGraph()  
 {
+  // TOra: a layout still under way leaves its input file behind
+  if (!m_layoutInput.isEmpty())
+    QFile::remove(m_layoutInput);
   GraphNodeMap::iterator itn, itn_end;
   itn = m_nodesMap.begin(); itn_end = m_nodesMap.end();
   for (; itn != itn_end; itn++)
@@ -179,6 +182,13 @@ bool DotGraph::update()
   {
     ///kDebug() << "command";
     QString str = exporter.writeDot(this);
+    // TOra: no file could be written: no drawing
+    if (str.isEmpty())
+      return false;
+    // the file of the layout before, if its program never came back
+    if (!m_layoutInput.isEmpty())
+      QFile::remove(m_layoutInput);
+    m_layoutInput = str;
     return parseDot(str);
   }
 #ifdef GV_LIB
@@ -222,6 +232,12 @@ void DotGraph::slotDotRunningDone(int exitCode, QProcess::ExitStatus exitStatus)
   
   QByteArray result = getDotResult(exitCode, exitStatus);
   result.replace("\\\n","");
+  // TOra: the layout program has read its file
+  if (!m_layoutInput.isEmpty())
+  {
+    QFile::remove(m_layoutInput);
+    m_layoutInput.clear();
+  }
 
   loadXDotText(QString(result));
 }
@@ -286,6 +302,11 @@ void DotGraph::loadXDotText(QString const&text)
 void DotGraph::slotDotRunningError(QProcess::ProcessError error)
 {
   ///kError() << "DotGraph::slotDotRunningError" << error;
+  if (!m_layoutInput.isEmpty())
+  {
+    QFile::remove(m_layoutInput);
+    m_layoutInput.clear();
+  }
   switch (error)
   {
     case QProcess::FailedToStart:
