@@ -320,6 +320,21 @@ static toSQL SQLTableTriggerPG("toBrowser:TableTrigger",
                                "",
                                "",
                                "QPSQL");
+// pg_trigger.tgisconstraint went with PostgreSQL 9.0: the statement above
+// failed on every server since, and the pane stayed empty
+static toSQL SQLTableTriggerPG9("toBrowser:TableTrigger",
+                                " SELECT t.tgname AS \"Trigger Name\",\n"
+                                "        pg_catalog.pg_get_triggerdef ( t.oid ) AS \"Condition\"\n"
+                                "   FROM pg_catalog.pg_trigger t\n"
+                                "   JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid\n"
+                                "   JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace\n"
+                                "  WHERE n.nspname = :f1<char[101]>\n"
+                                "    AND c.relname = :f2<char[101]>\n"
+                                "    AND NOT t.tgisinternal\n"
+                                "  ORDER BY 1\n",
+                                "",
+                                "0900",
+                                "QPSQL");
 static toSQL SQLTableTriggerMysql("toBrowser:TableTrigger",
                                   "SELECT * FROM INFORMATION_SCHEMA.TRIGGERS\n"
                                   "   WHERE event_object_schema = :f1<char[101]>\n"

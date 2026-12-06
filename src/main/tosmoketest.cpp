@@ -1774,6 +1774,55 @@ void toSmokeTest::run()
              shown.simplified().left(200));
     }
 
+    // PostgreSQL: the triggers of a table (Schema Browser, Triggers). The
+    // statement read a column that went with 9.0 and failed on every server
+    // since. A table with one trigger is made and dropped.
+    if (alive && m_pg && m_connection)
+    {
+        m_doing = "Schema Browser: triggers of a PostgreSQL table";
+        // in one session: DDL is committed as it runs
+        const auto runAll = [&](toConnectionSubLoan &session, std::initializer_list<const char*> statements)
+        {
+            for (const char *sql : statements)
+            {
+                toQuery make(session, QString::fromLatin1(sql), toQueryParams());
+                make.eof();
+            }
+        };
+        const auto drop = [&]()
+        {
+            try
+            {
+                toConnectionSubLoan other(*m_connection);
+                runAll(other, { "drop table if exists tora_trigger_test", "drop function if exists tora_trigger_test_f()" });
+            }
+            catch (const QString &)
+            {
+            }
+        };
+        drop();
+        QString shown;
+        try
+        {
+            toConnectionSubLoan other(*m_connection);
+            runAll(other, { "create table tora_trigger_test (id int)",
+                            "create function tora_trigger_test_f() returns trigger language plpgsql as $$ begin return new; end $$",
+                            "create trigger tora_trigger_test_t before insert on tora_trigger_test "
+                            "for each row execute function tora_trigger_test_f()" });
+            toQuery triggers(other, toSQL::string("toBrowser:TableTrigger", *m_connection),
+                             toQueryParams() << QString("public") << QString("tora_trigger_test"));
+            shown = triggers.eof() ? QString("(none)") : (QString) triggers.readValue();
+            if (!triggers.eof())
+                shown += " | " + (QString) triggers.readValue();
+        }
+        catch (const QString &problem)
+        {
+            shown = "error: " + problem;
+        }
+        drop();
+        step(m_doing, shown.startsWith("tora_trigger_test_t | CREATE TRIGGER"), shown.simplified().left(200));
+    }
+
     // Help, Report a Bug: the entry is there, and what it fills in is known
     // (the Oracle client's version from the client TOra loaded). The
     // browser is not opened here
