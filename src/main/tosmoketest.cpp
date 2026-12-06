@@ -373,8 +373,7 @@ void toSmokeTest::run()
             setrlimit(RLIMIT_FSIZE, &before);
             signal(SIGXFSZ, SIG_DFL);
             QFile saved(file);
-            saved.open(QIODevice::ReadOnly);
-            const QByteArray content = saved.readAll();
+            const QByteArray content = saved.open(QIODevice::ReadOnly) ? saved.readAll() : QByteArray();
             step("Save: a write that fails leaves the file as it was and says so",
                  first && !second && content == script && !m_seen.isEmpty(),
                  QString("first save %1, the failing one reported %2, the file holds %3 bytes, the warning: %4")
@@ -1408,6 +1407,60 @@ void toSmokeTest::run()
              : m_pg ? "Values as PostgreSQL has them: numeric digits, timestamps to the microsecond, interval, JSON, Unicode, bytea, arrays, uuid, inet"
              : "Values as Oracle has them: NUMBER digits, timestamps, BINARY_*, BOOLEAN, JSON, VECTOR", wrong.isEmpty(),
              wrong.isEmpty() ? read.join(" | ") : wrong.join("; "));
+    }
+
+    // Sorting the grid by a click on a header. Rows with the same key keep
+    // their order ascending and turn around descending (as it always was);
+    // on Oracle a LOB column too: sorting on it took the LOBs out of the
+    // cells, which then read "deleted value(clone)".
+    if (alive && sheet)
+    {
+        m_doing = "sort the grid";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(300);
+        QStringList selects;
+        for (int n = 1; n <= 6; ++n)
+            selects << QString("select %1 n, %2 k, %3 c%4").arg(n).arg(n % 2)
+                       .arg(m_oracle ? QString("to_clob('text %1')").arg(n) : QString("'text %1'").arg(n), m_pg ? "" : " from dual");
+        sheet->editor()->setText(selects.join(" union all "));
+        sheet->editor()->setCursorPosition(0, 5);
+        sheet->editor()->setFocus();
+        wait(300);
+        const bool triggered = trigger(sheet, "Execute current statement");
+        QTableView *view = nullptr;
+        for (int waited = 0; triggered && !view && waited < 20000; waited += 200)
+        {
+            wait(200);
+            for (QTableView *candidate : sheet->findChildren<QTableView*>())
+                if (candidate->isVisible() && candidate->model() && candidate->model()->rowCount() == 6 && candidate->model()->columnCount() == 4)
+                    view = candidate;
+        }
+        QString up, down, lobs;
+        if (view)
+        {
+            const auto column = [&](int which)
+            {
+                QStringList cells;
+                for (int row = 0; row < view->model()->rowCount(); ++row)
+                    cells << view->model()->index(row, which).data().toString();
+                return cells.join(which == 1 ? "" : " | ");
+            };
+            view->sortByColumn(2, Qt::AscendingOrder);
+            wait(200);
+            up = column(1);
+            view->sortByColumn(2, Qt::DescendingOrder);
+            wait(200);
+            down = column(1);
+            view->sortByColumn(3, Qt::AscendingOrder);
+            wait(200);
+            view->sortByColumn(3, Qt::DescendingOrder);
+            wait(200);
+            lobs = column(3);
+        }
+        step("Grid: sorted by a column, rows with the same key in their order, a LOB column unharmed",
+             up == "246135" && down == "531642" && !lobs.contains("deleted value") && !lobs.isEmpty(),
+             !view ? QString("no grid with the six rows") : QString("ascending %1, descending %2, third column after sorting on it: %3").arg(up, down, lobs.left(120)));
+        alive = look("sort the grid");
     }
 
     // A LONG longer than one piece of the fetch (8 KB): the text of a view.

@@ -304,7 +304,6 @@ class toResultModel : public QAbstractTableModel
 
         // helpers for sort implementation
         toQueryAbstr::RowList mergesort(toQueryAbstr::RowList&, int, Qt::SortOrder);
-        toQueryAbstr::RowList merge(toQueryAbstr::RowList&, toQueryAbstr::RowList&, int, Qt::SortOrder);
 
         toEventQuery *Query;
 

@@ -33,6 +33,8 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "widgets/toresultmodel.h"
+
+#include <algorithm>
 #include <QtGui/QFont>
 #include "core/utils.h"
 #include "core/tologger.h"
@@ -818,6 +820,12 @@ void toResultModel::sort(int column, Qt::SortOrder order)
 }
 
 
+// Was a merge sort written out here that copied every row at each of its
+// levels (2.7 s for a million rows) and each key it compared: a copy of a
+// LOB takes the LOB away from the cell it was copied from, so sorting on
+// such a column left "deleted value" in the grid. The order is what that
+// one gave: ascending keeps rows with the same key as they were, descending
+// turns them around, so that one click on the header is the other's reverse.
 toQueryAbstr::RowList toResultModel::mergesort(toQueryAbstr::RowList &rows,
         int column,
         Qt::SortOrder order)
@@ -825,41 +833,22 @@ toQueryAbstr::RowList toResultModel::mergesort(toQueryAbstr::RowList &rows,
     if (rows.size() <= 1)
         return rows;
 
-    toQueryAbstr::RowList left, right;
-
-    int middle = (int) (rows.size() / 2);
-    left = rows.mid(0, middle);
-    right = rows.mid(middle);
-
-    left = mergesort(left, column, order);
-    right = mergesort(right, column, order);
-
-    return merge(left, right, column, order);
-}
-
-
-toQueryAbstr::RowList toResultModel::merge(toQueryAbstr::RowList &left,
-                                      toQueryAbstr::RowList &right,
-                                      int column,
-                                      Qt::SortOrder order)
-{
-    toQueryAbstr::RowList result;
-
-    while (left.size() > 0 && right.size() > 0)
+    toQueryAbstr::RowList result = rows;
+    // 0th column contains row description (including row number)
+    const auto before = [column](const toQueryAbstr::Row &left, const toQueryAbstr::Row &right)
     {
-        // 0th column contains row description (including row number)
-        toQValue lkey = column == 0 ? left.at(0).at(0).getRowDesc().key : left.at(0).at(column);
-        toQValue rkey = column == 0 ? right.at(0).at(0).getRowDesc().key : right.at(0).at(column);
-        if ((order == Qt::AscendingOrder && lkey <= rkey) || (order == Qt::DescendingOrder && lkey >= rkey))
-            result.append(left.takeAt(0));
-        else
-            result.append(right.takeAt(0));
+        if (column == 0)
+            return left.at(0).getRowDesc().key < right.at(0).getRowDesc().key;
+        return !(right.at(column) <= left.at(column));
+    };
+    if (order == Qt::AscendingOrder)
+        std::stable_sort(result.begin(), result.end(), before);
+    else
+    {
+        std::reverse(result.begin(), result.end());
+        std::stable_sort(result.begin(), result.end(),
+                         [&before](const toQueryAbstr::Row &left, const toQueryAbstr::Row &right) { return before(right, left); });
     }
-
-    if (left.size() > 0)
-        result << left;
-    if (right.size() > 0)
-        result << right;
     return result;
 }
 
