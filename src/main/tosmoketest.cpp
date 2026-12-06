@@ -2811,6 +2811,11 @@ void toSmokeTest::run()
                 wait(700);
                 return panel->isVisible() ? panel->width() : -1;
             };
+            // a window with room for it beside any tool (the SQL Editor
+            // for Oracle needs some 1,000 pixels for its toolbars)
+            const QSize before = m_window->size();
+            m_window->resize(1800, before.height());
+            wait(500);
             const int wanted = qMin(450, m_window->width() / 3);
             // as on a computer where it never showed
             QSettings().remove("Assistant/PanelPlaced");
@@ -2820,11 +2825,13 @@ void toSmokeTest::run()
             const int sized = panel->width();
             const int again = open();
             panel->hide();
+            const int in = m_window->width();
+            m_window->resize(before);
             wait(300);
             step("Assistant panel: it opens a third of the window wide, 450 pixels at most, and a width the user gave it is kept",
                  first > 0 && qAbs(first - wanted) <= 20 && sized > first + 40 && qAbs(again - sized) <= 20,
                  QString("window %1 wide; opened %2 wide (wanted %3), sized to %4, opened again %5")
-                 .arg(m_window->width()).arg(first).arg(wanted).arg(sized).arg(again));
+                 .arg(in).arg(first).arg(wanted).arg(sized).arg(again));
         }
         else
             step("Assistant panel: it opens a third of the window wide, 450 pixels at most, and a width the user gave it is kept",
