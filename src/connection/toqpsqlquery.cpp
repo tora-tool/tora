@@ -281,6 +281,18 @@ void psqlQuery::checkQuery(void) // Must *not* call while locked
 toQColumnDescriptionList psqlQuery::describe(QSqlRecord record)
 {
     ColumnDescriptions.clear();
+    // The number of each column's type is asked of libpq: Qt gave it as
+    // QSqlField::typeID() and no longer does (6.8, where it reads -1), so
+    // every type was "UNKNOWN(-1)"
+#ifdef TORA_HAVE_LIBPQ
+    const PGresult *result = nullptr;
+    if (Query && Query->result())
+    {
+        const QVariant handle = Query->result()->handle();
+        if (handle.isValid() && (QByteArray(handle.typeName()) == "pg_result*" || QByteArray(handle.typeName()) == "PGresult*"))
+            result = *static_cast<PGresult * const *>(handle.constData());
+    }
+#endif
     for (unsigned int i = 0; i < record.count(); i++)
     {
         toCache::ColumnDescription desc;
@@ -290,7 +302,17 @@ toQColumnDescriptionList psqlQuery::describe(QSqlRecord record)
 
         QSqlField info = record.field(desc.Name);
         desc.Datatype = QString::fromLatin1("TBD(DATATYPE)");
-        switch (info.typeID())
+        int type = -1;
+#ifdef TORA_HAVE_LIBPQ
+        if (result && int(i) < PQnfields(result))
+            type = int(PQftype(result, int(i)));
+#else
+        QT_WARNING_PUSH
+        QT_WARNING_DISABLE_DEPRECATED
+        type = info.typeID();   // what a Qt before 6.8 knows
+        QT_WARNING_POP
+#endif
+        switch (type)
         {
             case BOOLOID:
                 desc.Datatype = QString::fromLatin1("BOOLOID");
@@ -425,7 +447,7 @@ toQColumnDescriptionList psqlQuery::describe(QSqlRecord record)
                 desc.Datatype = QString::fromLatin1("REFCURSOROID");
                 break;
             default:
-                desc.Datatype = QString::fromLatin1("UNKNOWN(%1)").arg(info.typeID());
+                desc.Datatype = QString::fromLatin1("UNKNOWN(%1)").arg(type);
                 break;
         }
 

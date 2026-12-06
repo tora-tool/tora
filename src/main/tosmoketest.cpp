@@ -1409,6 +1409,28 @@ void toSmokeTest::run()
              wrong.isEmpty() ? read.join(" | ") : wrong.join("; "));
     }
 
+    // PostgreSQL: the type of each column of a result. Qt gave its number
+    // as QSqlField::typeID() and stopped (6.8): every column read "UNKNOWN".
+    if (alive && m_connection && m_pg)
+    {
+        QStringList types;
+        QString problem;
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            toQuery query(session, "select 1::int4, 'a'::text, now(), 1.5::numeric, true, '\\x00'::bytea", toQueryParams());
+            for (const toCache::ColumnDescription &column : query.describe())
+                types << column.Datatype.section(' ', 0, 0);   // without the size
+        }
+        catch (const QString &text)
+        {
+            problem = text;
+        }
+        step("PostgreSQL: a result's columns have their types", problem.isEmpty()
+             && types.join(" ") == "INT4OID TEXTOID TIMESTAMPTZOID NUMERICOID BOOLOID BYTEAOID",
+             problem.isEmpty() ? types.join(" ") : problem);
+    }
+
     // Sorting the grid by a click on a header. Rows with the same key keep
     // their order ascending and turn around descending (as it always was);
     // on Oracle a LOB column too: sorting on it took the LOBs out of the
