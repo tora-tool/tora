@@ -609,6 +609,12 @@ toConnection* toNewConnection::makeConnection(bool savePrefs, bool test)
 
         toConnection *retCon = new toConnection(opts);
 
+        // an expired password was changed while connecting (Oracle asks for
+        // the new one): that one is saved, not the one typed here, with
+        // which the next start failed to log in
+        if (retCon->password() != Password->text())
+            Password->setText(retCon->password());
+
         if (savePrefs)
             writeSettings(true);
 

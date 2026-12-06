@@ -35,6 +35,7 @@
 ///#include <kdebug.h>
 ///#include <KMessageBox>
 
+#include <QStandardPaths>
 #include <QtCore/QFile>
 #include <QtCore/QDir>
 #include <QtCore/QPair>
@@ -170,7 +171,16 @@ bool DotGraph::parseDot(const QString& str)
   m_dot = new QProcess();
   connect(m_dot,&QProcess::finished,this,&DotGraph::slotDotRunningDone);
   connect(m_dot,&QProcess::errorOccurred,this,&DotGraph::slotDotRunningError);
-  m_dot->start(s_layoutCommandPath + m_layoutCommand, options);
+  // by its full path where PATH has it: Windows looks for a bare name in
+  // the program's and the current folder first
+  QString program = s_layoutCommandPath + m_layoutCommand;
+  if (s_layoutCommandPath.isEmpty())
+  {
+    const QString found = QStandardPaths::findExecutable(m_layoutCommand);
+    if (!found.isEmpty())
+      program = found;
+  }
+  m_dot->start(program, options);
   ///kDebug() << "process started";
  return true;
 }
