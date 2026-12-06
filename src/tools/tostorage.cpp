@@ -352,10 +352,11 @@ std::list<QString> toStorageDatafile::sql(void)
         QString str;
         if (Filename->text() != FilenameOrig)
         {
+            // a quote in a file name doubled, as for a new file above
             str = QString::fromLatin1("RENAME FILE '");
-            str += FilenameOrig;
+            str += QString(FilenameOrig).replace(QChar('\''), QLatin1String("''"));
             str += QString::fromLatin1("' TO '");
-            str += Filename->text();
+            str += Filename->text().replace(QChar('\''), QLatin1String("''"));
             str += "'";
             Utils::toPush(ret, str);
         }
@@ -365,7 +366,7 @@ std::list<QString> toStorageDatafile::sql(void)
                 str = QString::fromLatin1("TEMPFILE '");
             else
                 str = QString::fromLatin1("DATAFILE '");
-            str += Filename->text();
+            str += Filename->text().replace(QChar('\''), QLatin1String("''"));
             str += QString::fromLatin1("' RESIZE ");
             str += InitialSize->sizeString();
             Utils::toPush(ret, str);
@@ -374,7 +375,7 @@ std::list<QString> toStorageDatafile::sql(void)
             str = QString::fromLatin1("TEMPFILE '");
         else
             str = QString::fromLatin1("DATAFILE '");
-        str += Filename->text();
+        str += Filename->text().replace(QChar('\''), QLatin1String("''"));
         str += QString::fromLatin1("' AUTOEXTEND ");
         if (AutoExtend->isChecked())
         {

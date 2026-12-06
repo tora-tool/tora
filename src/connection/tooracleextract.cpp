@@ -3567,7 +3567,7 @@ QString toOracleExtract::createDirectory(
     QString ret;
     if (PROMPT)
         ret += PROMPT_SIMPLE.arg(sql);
-    ret += QString("CREATE DIRECTORY %1 AS '%2';").arg(quote(dname)).arg(path);
+    ret += QString("CREATE DIRECTORY %1 AS '%2';").arg(quote(dname), prepareDB(path));
     return ret;
 }
 

@@ -658,6 +658,8 @@ void toCache::writeDiskCache()
 //TODO #warn "throw something here"
     if (!file.open(QIODevice::ReadWrite | QIODevice::Truncate))
         return;
+    // the names of every object the login can see: its owner's alone
+    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
 
     {
         QReadLocker lock(&cacheLock);
