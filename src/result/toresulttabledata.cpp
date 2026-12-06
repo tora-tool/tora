@@ -349,7 +349,7 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
         SQL += c + ",";
     }
     SQL = SQL + " t.* FROM %1.%2 t ";
-    SQL = SQL.arg(conn.getTraits().quote(Owner)).arg(conn.getTraits().quote(Table));
+    SQL = SQL.arg(conn.getTraits().quote(Owner), conn.getTraits().quote(Table));
 
     bool where = false;
     if (filter && !Criteria[FilterName].isEmpty())
@@ -943,12 +943,12 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
 
     // set new value in update statement
     if (change.newValue.isNull())
-        sqlValuePlaceHolders = ASSIGNMENT.arg(connTraits.quote(change.columnName)).arg("NULL");
+        sqlValuePlaceHolders = ASSIGNMENT.arg(connTraits.quote(change.columnName), QString("NULL"));
     else
         // as a text in quotes, like the values of the key below and of a new
         // row: the database turns it into the type of the column. It stood
         // there bare, which only a number survived.
-        sqlValuePlaceHolders = ASSIGNMENT.arg(connTraits.quote(change.columnName)).arg(connTraits.quoteVarchar(change.newValue.editData()));
+        sqlValuePlaceHolders = ASSIGNMENT.arg(connTraits.quote(change.columnName), connTraits.quoteVarchar(change.newValue.editData()));
 
     for (int i = 1; i < Model->getPriKeys().size() + 1; i++)
     {
@@ -956,11 +956,13 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
                                .arg(connTraits.quote(Model->headerData(
                                            i,
                                            Qt::Horizontal,
-                                           Qt::DisplayRole).toString()))
-                               .arg(connTraits.quoteVarchar(change.row[i].editData()));
+                                           Qt::DisplayRole).toString()),
+                                    connTraits.quoteVarchar(change.row[i].editData()));
     }
 
-    QString sql = UPDATE.arg(connTraits.quote(Owner)).arg(connTraits.quote(Table)).arg(sqlValuePlaceHolders).arg(sqlCondPlaceHolders);
+    // every place filled in one step: filled one after the other, a "%4" in
+    // the new value took the key's condition into the text
+    QString sql = UPDATE.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders, sqlCondPlaceHolders);
     Logging->appendPlainText(sql);
     {
         toQuery q(conn, sql, toQueryParams());
@@ -1048,7 +1050,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         }
     }
 
-    QString sql = INSERT.arg(connTraits.quote(Owner)).arg(connTraits.quote(Table)).arg(sqlColumns).arg(sqlValuePlaceHolders);
+    QString sql = INSERT.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlColumns, sqlValuePlaceHolders);
     Logging->appendPlainText(sql);
 
     {
@@ -1077,11 +1079,11 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, toResultMode
                                 .arg(connTraits.quote(Model->headerData(
                                             i,
                                             Qt::Horizontal,
-                                            Qt::DisplayRole).toString()))
-                                .arg(connTraits.quoteVarchar(change.row[i].editData()));
+                                            Qt::DisplayRole).toString()),
+                                     connTraits.quoteVarchar(change.row[i].editData()));
     }
 
-    QString sql = DELETESTAT.arg(connTraits.quote(Owner)).arg(connTraits.quote(Table)).arg(sqlValuePlaceHolders);
+    QString sql = DELETESTAT.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders);
     Logging->appendPlainText(sql);
 
     {

@@ -3129,6 +3129,12 @@ void toSmokeTest::editTypesTest(toBrowser *browser)
          && otherSession(one.arg("amount")) == "12.50",
          QString("the database has: %1 | %2 | %3; %4").arg(otherSession(one.arg("d")), otherSession(one.arg("ts")), otherSession(one.arg("amount")), log()));
 
+    // a value that looks like a place to fill: "50%4" took the key's condition into itself
+    ok = set(0, "my col", "50%4 of %1 %2 %3") && post();
+    step("edit types: a value with %4 and %1 in it is stored as typed",
+         ok && otherSession(one.arg(q("my col"))) == "50%4 of %1 %2 %3",
+         QString("the database has: %1; %2").arg(otherSession(one.arg(q("my col"))), log()));
+
     // text beyond Latin-1: typed into a cell, and handed to a statement as a value
     {
         const QString words = QString::fromUtf8("\xC5\x81\xC3\xB3\x64\xC5\xBA \xE2\x82\xAC \xE8\xA1\xA8 \xF0\x9F\x98\x80");  // Lodz with its accents, the euro sign, a Han character, an emoji
