@@ -11,6 +11,9 @@ Build-Depends: debhelper-compat (= 13),
                qt6-tools-dev-tools,
                qt6-l10n-tools,
                libqscintilla2-qt6-dev,
+# PostgreSQL's client library: transaction state, Stop and the server's
+# messages in PostgreSQL sessions
+               libpq-dev,
 # the assistant's embedded terminal; Ubuntu 24.04 has no Qt 6 qtermwidget, and
 # build-deb.sh builds there with the profile pkg.tora.noterminal
                libqtermwidget-dev <!pkg.tora.noterminal>,

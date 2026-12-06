@@ -38,6 +38,7 @@ BuildRequires:  qt6-qttools-devel
 BuildRequires:  qscintilla-qt6-devel
 BuildRequires:  qtermwidget-devel
 BuildRequires:  libxlsxwriter-devel
+BuildRequires:  libpq-devel
 BuildRequires:  antlr4
 BuildRequires:  antlr4-cpp-runtime-devel
 BuildRequires:  sqlite-devel

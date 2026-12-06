@@ -70,6 +70,11 @@ endif()
 # the server, and Stop cancels through the protocol; without it TOra keeps
 # count itself and stops a statement with pg_cancel_backend().
 find_package(PostgreSQL QUIET)
+if(PostgreSQL_FOUND)
+  message(STATUS "PostgreSQL client library (libpq): ${PostgreSQL_LIBRARIES}")
+else()
+  message(STATUS "PostgreSQL client library (libpq): not found, PostgreSQL sessions work without it in a reduced way")
+endif()
 # ANTLR 4: the tool generates the SQL lexers at build time, the runtime is linked in.
 # The tool is the antlr4 command of a distribution package (antlr with Homebrew) or, where there is
 # none, the jar from antlr.org run with Java. It has to be of the runtime's version.
