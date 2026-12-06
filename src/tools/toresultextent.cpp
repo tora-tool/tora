@@ -390,7 +390,12 @@ void toStorageExtent::paintEvent(QPaintEvent *)
     // prevent the crash when user wants it smaller (by splitter)
     setMinimumHeight(offset + 20);
 
-    double lineblocks = Total / (height() - offset - FileOffset.size() + 1);
+    // in floating point: as integers 1,000 blocks on 300 lines gave 3, not
+    // 3.33 (the map ran out below the widget), fewer blocks than lines gave
+    // 0 (a division by it below), and no line left for blocks divided by 0
+    double lineblocks = double(Total) / (height() - offset - int(FileOffset.size()) + 1);
+    if (!(lineblocks > 0))
+        return;
 
     paint.fillRect(0, 0, width(), offset, palette().window());
     paint.drawText(0, 0, width(), offset, Qt::AlignLeft | Qt::AlignTop, tr("Files: %1").arg(FileOffset.size()));
