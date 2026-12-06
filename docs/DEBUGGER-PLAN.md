@@ -83,7 +83,7 @@ DBA on the test database.
    stack, variables, watches,      toDebugSession (QObject, lives in the
    output, status                    session thread; owns the engine)
         |  queued signals   <------    toDebugEngine (interface)
-        |  queued requests  ------>      toDebugEngineJdwp
+        |  one request    ------>       toDebugEngineJdwp
                                          toDebugEngineDbmsDebug
                                     target thread      controller thread
                                     (connection 1)     (connection 2, or the
@@ -124,9 +124,13 @@ holds an OCI or JDWP handle.
 | Stop | `VirtualMachine.Dispose` or `Exit`, then cancel the target call (`OCIBreak`) if it has not returned | `CONTINUE` with `ABORT_EXECUTION`, then `DETACH_SESSION`; cancel the target call if it has not returned |
 
 Both worker threads are plain `QThread`s with an object living in them, as
-`toEventQueryWorker` is. Requests reach them as queued invocations; a request
-that arrives while the engine is busy is queued in the session object, not
-blocked on. `DBMS_DEBUG.SET_TIMEOUT` is set short (a few seconds) and
+`toEventQueryWorker` is. Requests reach them as queued invocations, so the
+caller never blocks, but **the session object holds no queue of requests**:
+it is either idle (paused, or nothing running) or busy with one request. A
+request that arrives while it is busy is refused at once, with a reason,
+and the refusal is logged; it is not kept for later (see One request at a
+time). Stop is the exception: it is taken in every state.
+`DBMS_DEBUG.SET_TIMEOUT` is set short (a few seconds) and
 `SYNCHRONIZE` retried in a loop, so that Stop and closing the window are
 noticed without waiting out Oracle's default of an hour.
 
@@ -240,8 +244,9 @@ id of the thread that writes it:
 - every change of state of the target thread and of the controller thread
   (idle, connecting, running, paused with the reason, stopping, detached,
   failed), with the state before;
-- every request the interface puts to the session object, when it was
-  queued and when it was taken up;
+- every request the interface puts to the session object and when it was
+  taken up, and every request refused because the engine was busy, with
+  the request it was busy with;
 - connection events: the listener's address and port, the accepted peer,
   the handshake, a closed socket, `OCIBreak`, a timeout.
 
@@ -260,6 +265,38 @@ that need the log come from users. That is part of step 2 (see Order of
 work), together with "Save to file" in the docklet, so that a log can be
 attached to a bug report.
 
+## One request at a time
+
+User actions are not queued while the engine is busy. A second Step Over
+clicked while the first is still out would otherwise run later, at a line
+the user has not seen: the debugger would move by itself.
+
+- As soon as Step Into, Step Over, Step Out, Resume or Run to Cursor is
+  given, all five are disabled: toolbar buttons, menu entries and keys
+  (the actions themselves are disabled, so a key does nothing and is not
+  remembered). They stay disabled until the engine reports the result:
+  `stopped`, `finished` or an error. Then they are enabled again as the new
+  state allows.
+- Meanwhile the status line shows the busy state: **"Waiting for the
+  database... (Ns)"**, N counting up each second from the click. After two
+  seconds without a result it changes to the wording of Long-running SQL
+  below, which keeps the count.
+- **Stop is enabled at all times** while a debug run exists, whatever the
+  engine is doing.
+- Pause (JDWP engine only) is an action for the running state and follows
+  its own rule (see Long-running SQL).
+- The session object enforces the same rule for every caller, not only the
+  buttons: a second request while it is busy is refused with "busy with
+  <request>", never queued, and written to the log. The same holds for
+  requests that only read (stack, variables, a watch): they are answered
+  when the target is paused and refused while it runs; the interface asks
+  again when `stopped` arrives.
+- Breakpoints may be set and cleared in the editor at any time. One changed
+  while the target runs is recorded by the interface and sent when the
+  engine next reports a result or, with JDWP, at once on the controller's
+  socket, which is not the busy path. That is state held by the interface,
+  not a queue of actions.
+
 ## Long-running SQL
 
 While the code under debug executes a SQL statement, the target is inside
@@ -271,7 +308,8 @@ minutes, a DML statement waiting for a row lock that another session holds,
 looks like a hang.
 
 - When a step or a run has not come back after two seconds, the status line
-  reads **"Running SQL in the debugged session (Ns)"**, N counting up each
+  changes from "Waiting for the database... (Ns)" (see One request at a
+  time) and reads **"Running SQL in the debugged session (Ns)"**, N counting up each
   second. With the JDWP engine the controller's second connection reads
   `V$SESSION` for the target (`STATUS`, `SQL_ID`, `EVENT`,
   `BLOCKING_SESSION`) where the login may, on its own thread, and the line
@@ -307,6 +345,9 @@ Browser (Debug on a procedure, function, package routine or trigger):
   Output (`DBMS_OUTPUT`);
 - a parameter dialog for the call, remembered per routine (the old
   `constructAnonymousBlock`, on the current parser);
+- Step Into, Step Over, Step Out, Resume and Run to Cursor disabled from
+  the click until the engine reports the result, Stop always enabled, and
+  the busy state in the status line (see One request at a time);
 - toolbar and keys as Toad's, with every difference named when the keys
   are assigned; the debugger's keys apply only in its window (F9 is taken
   in the editor);
@@ -366,6 +407,7 @@ explanation of the callback, for the help session to add.
 | The user closes the window, the connection or TOra while paused | Stop is sent, the target canceled, both threads joined with a time limit; nothing waits forever, and a session that does not answer is abandoned |
 | A breakpoint cannot be set (line without code, unit without debug information) | shown on the breakpoint with the reason; the run goes on |
 | A step lands in a unit without debug information or without a readable source (wrapped) | the stack shows it; stepping out is offered; no empty editor |
+| A step, Resume or Run to Cursor is given while the engine is still busy with the last one (a key pressed twice, a caller other than the buttons) | cannot come from the toolbar, menu or keys: those actions are disabled from the click until `stopped`, `finished` or an error, with "Waiting for the database... (Ns)" in the status line. A request that reaches the session object all the same is refused with "busy with <request>", not queued, and logged. Stop is always taken |
 | A value cannot be read | "not available", with the engine's reason; never a wrong value |
 | The target runs a SQL statement for a long time, or waits for a lock another session holds | neither engine can pause it: the status line reads "Running SQL in the debugged session (Ns)", naming the wait where it can be read; Pause is disabled with the reason; Stop explains that it cancels the statement and ends the run, then sends `OCIBreak` on the target; the run ends as "Stopped by the user" (see Long-running SQL) |
 | Code under debug calls `COMMIT` | nothing special: it is the target session's own transaction; the debugger reports "transaction ended" after the step |
@@ -407,6 +449,9 @@ About ten to eleven weeks in all on these estimates; step 1 can change that.
 
 - Logging through a dedicated `TLOG` category, off by default, switchable
   in Preferences and the Logging docklet (Ivan Brezina).
+- No queue of user actions: the stepping actions are disabled while the
+  engine is busy, a second request is refused and logged, Stop is always
+  enabled (Ivan Brezina).
 - SQL running in the debugged session is shown as such, and Stop cancels
   it with `OCIBreak` after saying so (Ivan Brezina).
 
