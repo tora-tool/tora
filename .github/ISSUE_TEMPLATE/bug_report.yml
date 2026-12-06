@@ -12,7 +12,7 @@ body:
     attributes:
       label: TOra version
       description: Help > About TOra, or `tora --version`
-      placeholder: 4.0.0-alpha.4
+      placeholder: 4.0.0-alpha.5
     validations:
       required: true
   - type: input

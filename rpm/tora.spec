@@ -6,9 +6,9 @@
 # later (Instant Client or a full client): it is not part of the package.
 
 %global tora_version 4.0.0
-%global tora_suffix  alpha.4
-# the pre-release in Release, as 0.alpha4, so that it sorts before 4.0.0-1
-%global tora_prerelease alpha4
+%global tora_suffix  alpha.5
+# the pre-release in Release, as 0.alpha5, so that it sorts before 4.0.0-1
+%global tora_prerelease alpha5
 %{!?oracle_home: %global oracle_home %{getenv:ORACLE_HOME}}
 
 # the Oracle client's libraries are the user's: not something a Fedora
@@ -85,6 +85,14 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %{_datadir}/icons/hicolor/scalable/apps/tora.svg
 
 %changelog
+* Sat Dec 05 2026 Mark Williams - 4.0.0-0.alpha5
+- PostgreSQL: Data tab editing, completion, explain plan, formatter,
+  Sessions, Server Tuning, Statistics and Security Manager
+- MySQL and MariaDB: Stop cancels a running statement; Columns tab
+- Run Script: its window can be sized, Cancel stops the running statement
+- Keep idle sessions open (Preferences, Database; off by default)
+- Help > Report a Bug
+
 * Thu Dec 03 2026 Mark Williams - 4.0.0-0.alpha4
 - First pre-release on tora-tool/tora
 - MySQL: port field honored, Schema Browser DDL tab and table list
