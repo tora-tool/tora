@@ -9,6 +9,7 @@
 #pragma once
 
 #include <QtCore/QObject>
+#include <functional>
 #include <QtCore/QStringList>
 
 class QMainWindow;
@@ -43,6 +44,7 @@ class toSmokeTest : public QObject
     private:
         void step(const QString &what, bool ok, const QString &detail = QString());
         void wait(int milliseconds);
+        bool waitUntil(const std::function<bool()> &there, int seconds);
         /** What stands in the way after a step: a dialog is noted and closed, a warning noted. False if TOra threw. */
         bool look(const QString &after);
         void picture(const QString &name);

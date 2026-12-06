@@ -150,6 +150,22 @@ void toSmokeTest::wait(int milliseconds)
     loop.exec();
 }
 
+// Waits for what a step is about to read, and no longer: a fixed wait is
+// too short on a slow line (a package body of 7,000 lines through a tunnel
+// took more than its three seconds) and too long everywhere else.
+bool toSmokeTest::waitUntil(const std::function<bool()> &there, int seconds)
+{
+    QElapsedTimer waited;
+    waited.start();
+    while (!there())
+    {
+        if (waited.elapsed() >= qint64(seconds) * 1000)
+            return false;
+        wait(50);
+    }
+    return true;
+}
+
 // A dialog runs a loop of its own, inside whatever the test is waiting in:
 // so dialogs are seen to from a timer, which goes on in that loop. One that
 // asks or tells something is noted against the step under way and backed
@@ -745,7 +761,17 @@ void toSmokeTest::run()
             {
                 list->setCurrentIndex(list->model()->index(0, 1));
                 list->selectRow(0);
-                wait(3000);
+                // until its columns are listed
+                waitUntil([&]
+                {
+                    for (toResultCols *cols : browser->findChildren<toResultCols*>("columnsWidget"))
+                        if (cols->isVisible())
+                            for (toResultTableView *view : cols->findChildren<toResultTableView*>())
+                                if (view->model() && view->model()->rowCount() > 0)
+                                    return true;
+                    return false;
+                }, 30);
+                wait(500);
                 alive = look("choose a table");
                 step("Schema Browser: choose a table", alive, list->model()->index(0, 1).data().toString());
                 // its Columns tab, in front after the choice: the columns of the
@@ -780,24 +806,33 @@ void toSmokeTest::run()
                                 there = true;
                             }
                     }
-                    wait(4000);
-                    alive = look("the Indexes tab");
                     int listed = -1, parameters = -1;
-                    // MySQL and PostgreSQL: one list of the indexes, no parameters
-                    if (!m_oracle)
-                        for (toResultTableView *view : browser->findChildren<toResultTableView*>("indexView"))
-                            if (view->isVisible() && view->model())
-                                listed = parameters = view->model()->rowCount() > 0 ? 100 : 0;
-                    for (toResultTableIndexes *indexes : browser->findChildren<toResultTableIndexes*>())
-                        if (indexes->isVisible())
-                            for (toResultTableView *view : indexes->findChildren<toResultTableView*>())
-                            {
-                                const int rows = view->model() ? view->model()->rowCount() : 0;
-                                if (view->objectName() == "tableIndexes")
-                                    listed = rows;
-                                else if (view->objectName() == "tableIndexParameters")
-                                    parameters = rows;
-                            }
+                    auto read = [&]
+                    {
+                        listed = parameters = -1;
+                        // MySQL and PostgreSQL: one list of the indexes, no parameters
+                        if (!m_oracle)
+                            for (toResultTableView *view : browser->findChildren<toResultTableView*>("indexView"))
+                                if (view->isVisible() && view->model())
+                                    listed = parameters = view->model()->rowCount() > 0 ? 100 : 0;
+                        for (toResultTableIndexes *indexes : browser->findChildren<toResultTableIndexes*>())
+                            if (indexes->isVisible())
+                                for (toResultTableView *view : indexes->findChildren<toResultTableView*>())
+                                {
+                                    const int rows = view->model() ? view->model()->rowCount() : 0;
+                                    if (view->objectName() == "tableIndexes")
+                                        listed = rows;
+                                    else if (view->objectName() == "tableIndexParameters")
+                                        parameters = rows;
+                                }
+                    };
+                    // a table without an index never lists one: that much is
+                    // waited for at most; with one, its parameters are
+                    waitUntil([&] { read(); return listed > 0; }, 4);
+                    if (listed > 0)
+                        waitUntil([&] { read(); return parameters > 20; }, 30);
+                    alive = look("the Indexes tab");
+                    read();
                     // a table without an index has nothing in either part; with one, the lower part is filled
                     step("Schema Browser: the Indexes tab", there && alive && listed >= 0 && (listed == 0 || parameters > 20),
                          QString("%1 index columns, %2 parameters of the first index").arg(listed).arg(parameters));
@@ -844,9 +879,11 @@ void toSmokeTest::run()
             };
             code->setCurrentIndex(toBrowserCodeWidget::BodyTab);
             code->changeParams(browser->schema(), package, "PACKAGE");
-            wait(3000);
+            // each waited for until its text is there: the body first, since
+            // the spec is asked for through the same session behind it
+            waitUntil([&] { return !shown("bodyView").isEmpty(); }, 60);
             code->setCurrentIndex(toBrowserCodeWidget::SpecTab);
-            wait(3000);
+            waitUntil([&] { return !shown("declarationView").isEmpty(); }, 60);
             const QString body = shown("bodyView"), spec = shown("declarationView");
             const bool ok = body.startsWith("PACKAGE BODY", Qt::CaseInsensitive)
                             && spec.startsWith("PACKAGE", Qt::CaseInsensitive) && !spec.startsWith("PACKAGE BODY", Qt::CaseInsensitive);
@@ -901,7 +938,17 @@ void toSmokeTest::run()
                 wait(2000);
                 picture("schema-browser-packages");
                 load->trigger();
-                wait(3000);
+                // until the editor it opens holds the package
+                waitUntil([&]
+                {
+                    for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+                        if (tool->metaObject()->className() == QByteArray("toPLSQL"))
+                            for (toSqlText *editor : tool->findChildren<toSqlText*>())
+                                if (editor->text().contains(package, Qt::CaseInsensitive))
+                                    return true;
+                    return false;
+                }, 30);
+                wait(500);
                 for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
                     if (tool->metaObject()->className() == QByteArray("toPLSQL"))
                     {
@@ -1009,7 +1056,8 @@ void toSmokeTest::run()
         wait(300);
         sheet->editor()->setText(QString("update %1 set name = name where id = 1;\nselect count(*) from %1;\n").arg(editTable));
         QMetaObject::invokeMethod(sheet, "slotExecuteAll");
-        wait(3000);
+        waitUntil([&] { return sheet->hasTransaction(); }, 30);
+        wait(1000);   // its second statement
         const bool kept = sheet->hasTransaction();
         step("Run Script: what it changed waits to be committed, in the worksheet's session", kept,
              kept ? QString() : QString("no transaction after the script: its UPDATE was rolled back or ran elsewhere"));
