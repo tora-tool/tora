@@ -23,7 +23,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       build-essential debhelper cmake ninja-build unzip ca-certificates \
       default-jre-headless \
       qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
-      libqscintilla2-qt6-dev libpq-dev ${TERMINAL} \
+      libqscintilla2-qt6-dev qtkeychain-qt6-dev libpq-dev ${TERMINAL} \
       pkgconf libxlsxwriter-dev zlib1g-dev libminizip-dev uuid-dev \
       $( [ "$ANTLR" = distro ] && echo libantlr4-runtime-dev curl ) \
  && rm -rf /var/lib/apt/lists/*

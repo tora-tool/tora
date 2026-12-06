@@ -36,6 +36,7 @@ BuildRequires:  ninja-build
 BuildRequires:  qt6-qtbase-devel
 BuildRequires:  qt6-qttools-devel
 BuildRequires:  qscintilla-qt6-devel
+BuildRequires:  qtkeychain-qt6-devel
 BuildRequires:  qtermwidget-devel
 BuildRequires:  libxlsxwriter-devel
 BuildRequires:  libpq-devel

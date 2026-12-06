@@ -11,6 +11,7 @@ Build-Depends: debhelper-compat (= 13),
                qt6-tools-dev-tools,
                qt6-l10n-tools,
                libqscintilla2-qt6-dev,
+               qtkeychain-qt6-dev,
 # PostgreSQL's client library: transaction state, Stop and the server's
 # messages in PostgreSQL sessions
                libpq-dev,

@@ -81,6 +81,9 @@ endif()
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network PrintSupport Sql Xml)
 find_package(Qt6 6.4 QUIET COMPONENTS LinguistTools)
 find_package(QScintilla REQUIRED)
+# Saved passwords go to the keychain of the system and nowhere else
+# (docs/KEYCHAIN-PLAN.md): 0.14 is the first with isAvailable()
+find_package(Qt6Keychain 0.14 REQUIRED)
 # The terminal of the assistant dock. Where there is none (Windows) the dock
 # opens the agent in a terminal window of the system instead.
 find_package(qtermwidget6 QUIET)
