@@ -122,9 +122,11 @@ bool toQueryAbstr::eof(void)
         catch (...)
         {
         }
-        m_rowsProcessed = m_Query->rowsProcessed();
         if (m_Query)
+        {
+            m_rowsProcessed = m_Query->rowsProcessed();
             delete m_Query;
+        }
         m_Query = NULL;
     }
 

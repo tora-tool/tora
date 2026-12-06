@@ -768,7 +768,10 @@ void toPLSQLWidget::applyResult(const QString & type,
         item = m_staticItem;
     }
     else
+    {
         TLOG(2, toDecorator, __HERE__) << "Unknown type " << type << " in toPLSQLWidget::applyResult";
+        return; // no item to add them to
+    }
 
     // add new items to the list
     QMultiMap<int, QString>::const_iterator i = values.constBegin();

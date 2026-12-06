@@ -976,9 +976,11 @@ void toSecuritySystem::changeUser(const QString &user)
                     {
                         chk = dynamic_cast<toResultViewCheck *>(item->firstChild());
                         if (chk)
+                        {
                             chk->setOn(true);
-                        if (chk->parent())
-                            chk->parent()->setOpen(true);
+                            if (chk->parent())
+                                chk->parent()->setOpen(true);
+                        }
                         item->firstChild()->setText(1, tr("ON"));
                     }
                     break;
