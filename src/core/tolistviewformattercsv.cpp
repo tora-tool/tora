@@ -88,7 +88,7 @@ QString toListViewFormatterCSV::getFormattedString(toExportSettings &settings,
     {
         for (int j = (settings.rowsHeader ? 0 : 1); j < columns; j++)
         {
-            if (settings.columnsExport == toExportSettings::ColumnsSelected && !clist.contains(j))
+            if (settings.skips(j, clist))
                 continue;
             output += QString::fromLatin1("%1%2%3%4").
                       arg(delimiter).
@@ -114,7 +114,7 @@ QString toListViewFormatterCSV::getFormattedString(toExportSettings &settings,
         QString line;
         for (int i = 0; i < columns; i++)
         {
-            if (settings.columnsExport == toExportSettings::ColumnsSelected && !clist.contains(i))
+            if (settings.skips(i, clist))
                 continue;
             if (!settings.rowsHeader && i == 0)
                 continue;

@@ -71,7 +71,7 @@ QString toListViewFormatterText::getFormattedString(toExportSettings &settings, 
     {
         if (settings.columnsHeader)
         {
-            if (settings.columnsExport == toExportSettings::ColumnsSelected && !clist.contains(i))
+            if (settings.skips(i, clist))
                 continue;
             sizes[i] = model->headerData(
                            i,
@@ -87,7 +87,7 @@ QString toListViewFormatterText::getFormattedString(toExportSettings &settings, 
     {
         for (int column = 0; column < columns - 1; column++)
         {
-            if (settings.columnsExport == toExportSettings::ColumnsSelected && !clist.contains(column))
+            if (settings.skips(column, clist))
                 continue;
             if (!settings.rowsHeader && column == 0)
                 continue;
@@ -107,7 +107,7 @@ QString toListViewFormatterText::getFormattedString(toExportSettings &settings, 
     {
         for (int column = 0; column < columns; column++)
         {
-            if (settings.columnsExport == toExportSettings::ColumnsSelected && !clist.contains(column))
+            if (settings.skips(column, clist))
                 continue;
             if (!settings.rowsHeader && column == 0)
                 continue;
@@ -125,7 +125,7 @@ QString toListViewFormatterText::getFormattedString(toExportSettings &settings, 
         // write ==== border
         for (int column = 0; column < columns; column++)
         {
-            if (settings.columnsExport == toExportSettings::ColumnsSelected && !clist.contains(column))
+            if (settings.skips(column, clist))
                 continue;
             if (!settings.rowsHeader && column == 0)
                 continue;
@@ -145,7 +145,7 @@ QString toListViewFormatterText::getFormattedString(toExportSettings &settings, 
 
         for (int column = 0; column < columns; column++)
         {
-            if (settings.columnsExport == toExportSettings::ColumnsSelected && !clist.contains(column))
+            if (settings.skips(column, clist))
                 continue;
             if (!settings.rowsHeader && column == 0)
                 continue;

@@ -3388,6 +3388,20 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
                               false, true, QString(), QString());
     const QString script = grid->exportAsText(settings);
 
+    // the same as CSV: the columns the grid shows, not the row's key it
+    // keeps out of sight (ROWID, a copy of the primary key), which the
+    // formats other than SQL all wrote out
+    {
+        toExportSettings csv(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
+                             false, true, ",", "\"");
+        const QString heading = grid->exportAsText(csv).section('\n', 0, 0).trimmed();
+        int shown = 0;
+        for (int column = 1; column < grid->model()->columnCount(); ++column)
+            shown += grid->isColumnHidden(column) ? 0 : 1;
+        step("Export as CSV: the columns the grid shows, without its hidden row key", heading.count(',') + 1 == shown && shown > 0,
+             QString("%1 columns shown, the heading: %2").arg(shown).arg(heading));
+    }
+
     // the table emptied, and filled by the script, cut as Run Script cuts one
     const toScriptSplit::Dialect dialect = m_oracle ? toScriptSplit::Oracle : m_pg ? toScriptSplit::Postgres : toScriptSplit::MySql;
     QStringList statements;

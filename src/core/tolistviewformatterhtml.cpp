@@ -83,7 +83,7 @@ QString toListViewFormatterHTML::getFormattedString(toExportSettings &settings, 
 
         for (int column = 0; column < columns; column++)
         {
-            if (settings.columnsExport == toExportSettings::ColumnsSelected && !clist.contains(column))
+            if (settings.skips(column, clist))
                 continue;
             if (!settings.rowsHeader && column == 0)
                 continue;
@@ -114,7 +114,7 @@ QString toListViewFormatterHTML::getFormattedString(toExportSettings &settings, 
 
         for (int i = 0; i < columns; i++)
         {
-            if (settings.columnsExport == toExportSettings::ColumnsSelected && !clist.contains(i))
+            if (settings.skips(i, clist))
                 continue;
             if (!settings.rowsHeader && i == 0)
                 continue;

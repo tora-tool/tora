@@ -89,7 +89,7 @@ QString toListViewFormatterXLSX::getFormattedString(toExportSettings &settings, 
     // the columns written: column 0, the row number, is left out of the rows
     int columnCount = 0;
     for (int column = 1; column < columns; column++)
-        if (settings.columnsExport != toExportSettings::ColumnsSelected || clist.contains(column))
+        if (!settings.skips(column, clist))
             columnCount++;
     int rowCount    = settings.rowsExport    == toExportSettings::RowsSelected    ? rlist.size()   : rows;
 
@@ -105,7 +105,7 @@ QString toListViewFormatterXLSX::getFormattedString(toExportSettings &settings, 
         // from column 1, as the rows: a spreadsheet numbers its rows itself
         for (int column = 1; column < columns; column++)
         {
-            if (settings.columnsExport == toExportSettings::ColumnsSelected && !clist.contains(column))
+            if (settings.skips(column, clist))
                 continue;
 
             output += ROW_LINE
@@ -127,7 +127,7 @@ QString toListViewFormatterXLSX::getFormattedString(toExportSettings &settings, 
         output += ROW_START;
         for (int column = 1; column < columns; column++)
         {
-            if (settings.columnsExport == toExportSettings::ColumnsSelected && !clist.contains(column))
+            if (settings.skips(column, clist))
                 continue;
 
             QVariant data = model->data(model->index(row, column), Qt::EditRole);
