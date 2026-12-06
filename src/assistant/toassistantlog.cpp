@@ -9,6 +9,7 @@
 #include "assistant/toassistantlog.h"
 
 #include <QtCore/QDir>
+#include "core/topasswordmask.h"
 #include <QtCore/QFile>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
@@ -98,13 +99,14 @@ int toAssistantLog::begin(const QString &connection, const QString &tool, const 
     entry.when = QDateTime::currentDateTime();
     entry.connection = connection;
     entry.tool = tool;
-    entry.what = summary(tool, input);
+    entry.what = toPasswordMask::mask(summary(tool, input));
     entry.acts = acts(tool);
-    entry.detail = QString::fromUtf8(QJsonDocument(input).toJson(QJsonDocument::Indented)).trimmed();
+    // the window of the log and its file: no password of a statement in them
+    entry.detail = toPasswordMask::mask(QString::fromUtf8(QJsonDocument(input).toJson(QJsonDocument::Indented)).trimmed());
     // statements as they are, not as one line of JSON with \n in it
     for (const char *key : { "sql", "statement", "script", "source" })
         if (input.value(QLatin1String(key)).isString())
-            entry.detail = input.value(QLatin1String(key)).toString().trimmed() + "\n\n-- " + tr("given as") + "\n" + entry.detail;
+            entry.detail = toPasswordMask::mask(input.value(QLatin1String(key)).toString().trimmed()) + "\n\n-- " + tr("given as") + "\n" + entry.detail;
 
     if (m_entries.size() >= Most)
     {
@@ -127,10 +129,11 @@ void toAssistantLog::end(int call, const QJsonObject &result, bool failed)
     if (row < 0)
         return;
     Entry &entry = m_entries[row];
-    entry.result = outcome(result, failed, entry.state);
+    entry.result = toPasswordMask::mask(outcome(result, failed, entry.state));
     QString answer = QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Indented)).trimmed();
     if (answer.size() > 6000)
         answer = answer.left(6000) + "\n" + tr("... (cut)");
+    answer = toPasswordMask::mask(answer);
     entry.detail += "\n\n-- " + tr("answer") + "\n" + answer;
     emit dataChanged(index(row, 0), index(row, Columns - 1));
 

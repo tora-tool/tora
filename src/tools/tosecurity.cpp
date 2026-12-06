@@ -35,6 +35,7 @@
 #include "tools/tosecurity.h"
 #include "tools/tomysqlsecurity.h"
 #include "tools/topgsecurity.h"
+#include "core/topasswordmask.h"
 #include "core/toicons.h"
 #include "core/totool.h"
 #include "ui_tosecurityuserui.h"
@@ -1352,7 +1353,7 @@ void toSecurity::displaySQL(void)
     if (res.isEmpty())
         Utils::toStatusMessage(tr("No changes made"));
     else
-        new toMemoEditor(this, res, -1, -1, true);
+        new toMemoEditor(this, toPasswordMask::mask(res), -1, -1, true);
 }
 
 QList<QString> toSecurity::sql(void)

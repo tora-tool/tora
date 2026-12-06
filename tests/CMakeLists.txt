@@ -289,6 +289,13 @@ target_link_libraries(bugreporttest PRIVATE Qt6::Core)
 set_target_properties(bugreporttest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME bugreport COMMAND bugreporttest)
 
+# No password in a message
+add_executable(passwordmasktest passwordmasktest.cpp ${PROJECT_SOURCE_DIR}/src/core/topasswordmask.cpp)
+target_include_directories(passwordmasktest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(passwordmasktest PRIVATE Qt6::Core)
+set_target_properties(passwordmasktest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME passwordmask COMMAND passwordmasktest)
+
 # The words for what a statement did ("1320 rows deleted."), as Toad says it
 add_executable(rowsmessagetest rowsmessagetest.cpp ${PROJECT_SOURCE_DIR}/src/core/torowsmessage.cpp)
 target_include_directories(rowsmessagetest PRIVATE ${PROJECT_SOURCE_DIR}/src)
@@ -361,7 +368,7 @@ add_test(NAME assistantmcp COMMAND assistantmcptest)
 
 # The log of what agents did through TOra's tools: lines, outcomes, the file of the day.
 qt_wrap_cpp(_log_moc ${PROJECT_SOURCE_DIR}/src/assistant/toassistantlog.h)
-add_executable(assistantlogtest assistantlogtest.cpp ${_log_moc} ${PROJECT_SOURCE_DIR}/src/assistant/toassistantlog.cpp)
+add_executable(assistantlogtest assistantlogtest.cpp ${_log_moc} ${PROJECT_SOURCE_DIR}/src/assistant/toassistantlog.cpp ${PROJECT_SOURCE_DIR}/src/core/topasswordmask.cpp)
 target_include_directories(assistantlogtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(assistantlogtest PRIVATE Qt6::Core)
 set_target_properties(assistantlogtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

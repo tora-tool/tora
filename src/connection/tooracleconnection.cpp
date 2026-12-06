@@ -43,6 +43,7 @@
 #include "connection/tooracleconnection.h"
 #include "connection/tooraclequery.h"
 
+#include "core/topasswordmask.h"
 #include "core/toconf.h"       // TOAPPNAME
 #include "core/toconfiguration.h"
 #include "core/toraversion.h"
@@ -63,7 +64,7 @@ _Noreturn void ReThrowException(const ::trotl::OciException &exc)
 {
     TLOG(5, toDecorator, __HERE__)
             << "Exception thrown, what:" << exc.what() << std::endl
-            << exc.get_sql() << std::endl
+            << toPasswordMask::mask(QString::fromUtf8(exc.get_sql())) << std::endl
             << "--------------------------------------------------------------------------------"
             << std::endl;
 

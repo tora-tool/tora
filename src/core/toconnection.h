@@ -36,6 +36,7 @@
 #define TOCONNECTION_H
 
 #include "core/tora_export.h"
+#include "core/topasswordmask.h"
 #include "core/toconfenum.h"
 #include "core/toconnectionoptions.h"
 
@@ -303,7 +304,7 @@ class toConnection : public QObject
 
                 /** Create an exception with a string description. */
                 inline exception(const QString &str, int offset = -1, int line = -1, int column = -1)
-                    : QString(str)
+                    : QString(toPasswordMask::mask(str)) // an error quotes its statement: no password in it
                     , Offset(offset)
                     , Line(line)
                     , Column(column)

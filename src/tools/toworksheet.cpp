@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toworksheet.h"
+#include "core/topasswordmask.h"
 #include "core/toscriptsplit.h"
 #include "core/torowsmessage.h"
 #include "core/toicons.h"
@@ -1933,7 +1934,7 @@ void toWorksheet::slotExecuteAll()
         QString start = each.sql.simplified();
         if (start.size() > 70)
             start = start.left(70) + QString::fromUtf8("\xe2\x80\xa6");
-        dialog.setLabelText(tr("Statement %1 of %2, line %3:\n%4").arg(++number).arg(statements.size()).arg(each.firstLine).arg(start));
+        dialog.setLabelText(tr("Statement %1 of %2, line %3:\n%4").arg(++number).arg(statements.size()).arg(each.firstLine).arg(toPasswordMask::mask(start)));
         dialog.setValue(lineFrom);
         // keys and clicks only once the window is up, which then takes them
         qApp->processEvents(dialog.isVisible() ? QEventLoop::AllEvents : QEventLoop::ExcludeUserInputEvents);
@@ -2750,10 +2751,11 @@ void toWorksheet::addLog(const QString &result, const QString &statement)
         item = new toResultViewMLine(Logging, LastLogItem);
 
     LastLogItem = item;
-    item->setText(0, sql);
+    // the list is read by whoever stands behind the user: no password in it
+    item->setText(0, toPasswordMask::mask(sql));
     // the error's own words: it starts with a line break, and the list shows
     // the first line, so a failed statement read "..."
-    item->setText(1, result.trimmed());
+    item->setText(1, toPasswordMask::mask(result.trimmed()));
     item->setText(2, now);
     item->setText(3, dur);
     if (toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::HistoryErrorBool).toBool())

@@ -76,6 +76,7 @@ set(TORA_HEADERS
   core/tooracletns.h
   core/totunnel.h
   core/tobugreport.h
+  core/topasswordmask.h
   core/topgpassword.h
   core/toxlsxwriter.h
   core/tosqlid.h
@@ -327,6 +328,7 @@ set(TORA_SOURCES
   core/tooracletns.cpp
   core/totunnel.cpp
   core/tobugreport.cpp
+  core/topasswordmask.cpp
   core/tooracletnsnow.cpp
   core/topgpassword.cpp
   core/toxlsxwriter.cpp

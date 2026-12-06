@@ -50,6 +50,8 @@
 #include "editor/tosqltext.h"
 #include "core/todocklet.h"
 #include <QPlainTextEdit>
+#include <QTextEdit>
+#include <QtWidgets/QAbstractItemView>
 #include "tools/toresulttableindexes.h"
 #include "tools/toresulttableview.h"
 #include "tools/toresultcols.h"
@@ -1688,6 +1690,70 @@ void toSmokeTest::run()
                  .arg(row.join(", "), said.left(120), openBefore ? "open" : "none", openAfter ? "open" : "none",
                       m_seen.isEmpty() ? QString() : "; window: " + m_seen));
         m_seen.clear();
+        sheet->editor()->setModified(false);
+    }
+
+    // A statement with a password in it that fails: the password is in
+    // nothing TOra shows about it (the error of Oracle quotes the whole
+    // statement), only in the editor where it was typed
+    if (alive && sheet)
+    {
+        m_doing = "A password in a failed statement";
+        const QString secret = "Tora5ecret7Word";
+        const QString statement = m_mysql ? "ALTER USER 'tora_smoke_no_such_user'@'nowhere' IDENTIFIED BY '" + secret + "'"
+                                  : m_pg ? "ALTER ROLE tora_smoke_no_such_user PASSWORD '" + secret + "'"
+                                  : "ALTER USER tora_smoke_no_such_user IDENTIFIED BY \"" + secret + "\"";
+        // as a tool runs it, and the error as a tool reports it
+        const QString error = otherSession(statement);
+        Utils::toStatusMessage(error);
+        // as the user runs it
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        sheet->editor()->setText(statement);
+        sheet->editor()->setCursorPosition(0, 5);
+        sheet->editor()->setFocus();
+        wait(500);
+        trigger(sheet, "Execute current statement");
+        wait(3000);
+        QStringList where;
+        auto look = [&](const QString &text, const QString &place) {
+            if (text.contains(secret) && !where.contains(place))
+                where << place;
+        };
+        look(error, "the error of a query");
+        look(m_window->statusBar()->currentMessage(), "the status line");
+        for (QWidget *widget : QApplication::allWidgets())
+        {
+            if (qobject_cast<QsciScintilla*>(widget))
+                continue;   // the editor has what was typed
+            const QString place = QString::fromLatin1(widget->metaObject()->className());
+            if (const QLabel *label = qobject_cast<const QLabel*>(widget))
+                look(label->text(), place);
+            if (const QPlainTextEdit *edit = qobject_cast<const QPlainTextEdit*>(widget))
+                look(edit->toPlainText(), place);
+            if (const QTextEdit *edit = qobject_cast<const QTextEdit*>(widget))
+                look(edit->toPlainText(), place);
+            if (const QTreeWidget *tree = qobject_cast<const QTreeWidget*>(widget))
+                for (int row = 0; row < qMin(tree->topLevelItemCount(), 500); ++row)
+                    for (int column = 0; column < tree->columnCount(); ++column)
+                        look(tree->topLevelItem(row)->text(column), place);
+            else if (const QAbstractItemView *view = qobject_cast<const QAbstractItemView*>(widget))
+                if (const QAbstractItemModel *model = view->model())
+                    for (int row = 0; row < qMin(model->rowCount(), 500); ++row)
+                        for (int column = 0; column < model->columnCount(); ++column)
+                            look(model->index(row, column).data().toString(), place);
+            for (const QAction *action : widget->actions())
+                look(action->text() + action->toolTip() + action->statusTip(), place + ", an action");
+        }
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    message->Message->clear();
+                    message->hide();
+                }
+        step("A failed statement with a password: the password shows nowhere but in the editor",
+             error.startsWith("error: ") && where.isEmpty(),
+             !error.startsWith("error: ") ? QString("the statement did not fail: ") + error.left(100) : where.isEmpty() ? QString() : "it shows in: " + where.join(", "));
         sheet->editor()->setModified(false);
     }
 

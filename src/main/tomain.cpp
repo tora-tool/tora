@@ -34,6 +34,7 @@
 
 #include <QtGui/QDesktopServices>
 #include "core/tobugreport.h"
+#include "core/topasswordmask.h"
 #include "widgets/toresultschema.h"
 #include <QtGui/QWheelEvent>
 #include <QtWidgets/QLabel>
@@ -1165,6 +1166,8 @@ toDockbar* toMain::dockbar(toDocklet *let)
 void toMain::showMessageImpl(QString str, bool save, bool log)
 {
     using namespace ToConfiguration;
+    // the status line, its history and the window of messages: no password
+    str = toPasswordMask::mask(str);
     if (!str.isEmpty())
     {
         int sec = toConfigurationNewSingle::Instance().option(Global::StatusMessageInt).toInt();
