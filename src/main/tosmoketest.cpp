@@ -1524,6 +1524,14 @@ void toSmokeTest::run()
         });
         look.start();
         QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+        // refused while the statement of the step before still reads its
+        // rows (a database across a slow link): it says so and returns at once
+        for (int again = 0; again < 10 && canceledAt < 0 && !asked && clock.elapsed() < 500; ++again)
+        {
+            wait(2000);
+            clock.restart();
+            QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+        }
         const qint64 ended = clock.elapsed();
         look.stop();
         const qint64 afterCancel = canceledAt < 0 ? -1 : ended - canceledAt;
