@@ -75,7 +75,10 @@ void toConnectionModel::readConfig()
         QString host     = Settings.value("host", "").toString();
         QString database = Settings.value("database", "").toString();
         QString username = Settings.value("username", "").toString();
-        QString password = Utils::toUnobfuscate(Settings.value("password", "").toString());
+        // in the keychain of the system, read when the connection is used
+        // (core/tosavedpasswords.h); one an earlier version left here waits
+        // to be moved there and is not used
+        QString password;
         QString schema   = Settings.value("schema", "").toString();
         QString color    = Settings.value("color", "").toString();
 
@@ -151,10 +154,6 @@ void toConnectionModel::saveConnection(toConnectionOptions const &opt)
 
     Settings.setValue("provider", opt.provider);
     Settings.setValue("username", opt.username);
-    if (toConfigurationNewSingle::Instance().option(ToConfiguration::Global::SavePasswordBool).toBool())
-    {
-        Settings.setValue("password", Utils::toObfuscate(opt.password));
-    }
     Settings.setValue("host",     opt.host);
     Settings.setValue("port",     opt.port);
     Settings.setValue("database", opt.database);

@@ -78,7 +78,8 @@ connection that was never saved.
 
 When a connection is made with "Remember passwords" ticked, the password is
 written after the login succeeded, not before: a mistyped password is not
-kept. When a saved connection is deleted from the list, its entry is
+kept. The dialog's Save button, which keeps a connection without logging
+in, saves the password typed as it is, as it always did. When a saved connection is deleted from the list, its entry is
 removed. When "Remember passwords" is unticked, the entries of the saved
 connections are removed, after a question that names how many.
 
@@ -95,6 +96,11 @@ At the first start of a version with the keychain, before the first window:
    next start.
 3. When all are moved, the user is told once: how many were moved and where
    they are now.
+   A value that does not read as a password at all (damaged beyond the
+   repair) is removed: it would never log in and would wait for ever.
+   Until a password is moved it is not used, and it stays in the settings
+   through every rewrite of the list of saved connections; no other
+   password is ever written there.
 4. The old reading code (`toUnobfuscate`, with the repair of passwords that
    alpha.5 and earlier saved damaged) stays for this and for the import from
    TOra 2 and 3. `toObfuscate` is no longer called by anything but the test

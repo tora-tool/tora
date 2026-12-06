@@ -46,9 +46,13 @@
 #include "core/toconfiguration.h"
 #include "core/tomainwindow.h"
 #include "core/toglobalconfiguration.h"
+#include "core/tosavedpasswords.h"
 
 
 #include <QtCore/QDir>
+#include <QtCore/QEventLoop>
+#include <QtCore/QPointer>
+#include <QtCore/QTimer>
 #include <QtWidgets/QLabel>
 #include <QMessageBox>
 #include <QHeaderView>
@@ -239,7 +243,14 @@ void toNewConnection::readSettings()
 
     int sortList = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::ConnectionModelSortColumnInt).toInt();
     Previous->sortByColumn((std::abs)(sortList), (sortList >= 0 ? Qt::AscendingOrder : Qt::DescendingOrder));
-    checkBoxRememberPasswords->setChecked(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::SavePasswordBool).toBool());
+    // Passwords are saved in the keychain of the system or not at all
+    QString why;
+    const bool possible = toSavedPasswords::possible(&why);
+    Remembered = possible && toConfigurationNewSingle::Instance().option(ToConfiguration::Global::SavePasswordBool).toBool();
+    checkBoxRememberPasswords->setChecked(Remembered);
+    checkBoxRememberPasswords->setEnabled(possible);
+    checkBoxRememberPasswords->setToolTip(possible ? tr("Saved in the keychain of the system, not in TOra's settings")
+                                          : tr("Passwords cannot be saved here: %1").arg(why));
 
     Previous->hideColumn(0);
 }
@@ -249,12 +260,46 @@ void toNewConnection::writeSettings(bool checkHistory)
 {
     int r = 0;
     Settings.setValue("geometry", saveGeometry());
-    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::SavePasswordBool,
-            checkBoxRememberPasswords->isChecked());
+    // not possible here: the box is greyed and says nothing of what the user wants
+    if (checkBoxRememberPasswords->isEnabled())
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::SavePasswordBool,
+                checkBoxRememberPasswords->isChecked());
+    // "Remember passwords" turned off: the saved ones go, if the user says so
+    if (Remembered && checkBoxRememberPasswords->isEnabled() && !checkBoxRememberPasswords->isChecked())
+    {
+        Remembered = false;
+        const QMap<int, toConnectionOptions> saved = connectionModel()->availableConnections();
+        if (!saved.isEmpty()
+                && TOMessageBox::question(this, tr("Saved passwords"),
+                                          tr("Remove the passwords of the %n saved connection(s) from the keychain as well?", nullptr, saved.size()),
+                                          QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes)
+            for (const toConnectionOptions &each : saved)
+                toPasswordStore::instance().remove(toSavedPasswords::key(each.provider, each.username, each.host, each.port, each.database), {});
+    }
+    else if (checkBoxRememberPasswords->isEnabled())
+        Remembered = checkBoxRememberPasswords->isChecked();
 
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::ConnectionModelSortColumnInt,
                                                    (Previous->horizontalHeader()->sortIndicatorOrder() == Qt:: AscendingOrder ? 1 : -1) * Previous->horizontalHeader()->sortIndicatorSection()
                                                    );
+    // The list is written anew. A password an earlier version left in it,
+    // which waits for a keychain to be moved to (core/tosavedpasswords.h),
+    // is carried over as it is; none is ever added
+    QHash<QString, QVariant> waiting;
+    Settings.beginGroup("history");
+    for (const auto groups = Settings.childGroups(); const QString &group : groups)
+        if (Settings.contains(group + "/password"))
+            waiting.insert(toSavedPasswords::key(Settings.value(group + "/provider").toString(), Settings.value(group + "/username").toString(),
+                                                 Settings.value(group + "/host").toString(), Settings.value(group + "/port", 0).toInt(),
+                                                 Settings.value(group + "/database").toString()),
+                           Settings.value(group + "/password"));
+    Settings.endGroup();
+    const auto carryOver = [&](const QString &provider, const QString &user, const QString &host, int port, const QString &database)
+    {
+        const QString key = toSavedPasswords::key(provider, user, host, port, database);
+        if (waiting.contains(key))
+            Settings.setValue("password", waiting.value(key));
+    };
     Settings.remove("history");
 
     if (!Provider->currentText().isEmpty() && checkHistory)
@@ -262,10 +307,7 @@ void toNewConnection::writeSettings(bool checkHistory)
         Settings.beginGroup("history/0");
         Settings.setValue("provider", Provider->currentText());
         Settings.setValue("username", Username->text());
-        if (toConfigurationNewSingle::Instance().option(ToConfiguration::Global::SavePasswordBool).toBool())
-        {
-            Settings.setValue("password", Utils::toObfuscate(Password->text()));
-        }
+        carryOver(Provider->currentText(), Username->text(), Host->currentText(), Port->value(), Database->currentText());
         Settings.setValue("host", Host->currentText());
         Settings.setValue("port", Port->value());
         Settings.setValue("database", Database->currentText());
@@ -310,10 +352,7 @@ void toNewConnection::writeSettings(bool checkHistory)
         Settings.setValue("schema", opt.schema);
         Settings.setValue("color", opt.color);
         Settings.setValue("port", opt.port);
-        if (toConfigurationNewSingle::Instance().option(ToConfiguration::Global::SavePasswordBool).toBool())
-        {
-            Settings.setValue("password", Utils::toObfuscate(opt.password));
-        }
+        carryOver(opt.provider, opt.username, opt.host, opt.port, opt.database);
         Settings.beginGroup("options");
         for (const auto optionsCopy = opt.options; const QString &s : optionsCopy)
             Settings.setValue(s, true);
@@ -324,9 +363,77 @@ void toNewConnection::writeSettings(bool checkHistory)
     }
 
     connectionModel()->readConfig();
-    // the passwords are in the file now
     Settings.sync();
     toConfiguration::protectSettingsFiles();
+}
+
+QString toNewConnection::passwordKey() const
+{
+    return toSavedPasswords::key(Provider->currentText(), Username->text(), Host->currentText(), Port->value(), Database->currentText());
+}
+
+// The password of the saved connection now in the form, from the keychain.
+// It comes later: a keychain may ask the user first.
+void toNewConnection::readSavedPassword()
+{
+    const int mine = ++PasswordRead;
+    PasswordPending = false;
+    Password->setPlaceholderText(QString());
+    if (!Remembered)
+        return;
+    PasswordPending = true;
+    Password->setPlaceholderText(tr("(saved: asking the keychain)"));
+    QPointer<toNewConnection> self(this);
+    toPasswordStore::instance().read(passwordKey(), [self, mine](const toPasswordStore::Outcome &read)
+    {
+        if (!self || mine != self->PasswordRead)
+            return;
+        self->PasswordPending = false;
+        self->Password->setPlaceholderText(QString());
+        // what the user typed meanwhile stays
+        if (read.ok && self->Password->text().isEmpty())
+            self->Password->setText(read.password);
+        else if (!read.ok && !read.missing)
+            Utils::toStatusMessage(tr("The saved password could not be read from the keychain: %1").arg(read.error));
+    });
+}
+
+// Connect or Test pressed (or a double click on a row) before the keychain
+// has answered: the login waits for the answer, the window stays alive
+void toNewConnection::waitForSavedPassword()
+{
+    if (!PasswordPending || !Password->text().isEmpty())
+        return;
+    QEventLoop loop;
+    QTimer watch;
+    connect(&watch, &QTimer::timeout, &loop, [&]() { if (!PasswordPending) loop.quit(); });
+    watch.start(20);
+    // a keychain that asks the user waits for the user; not for ever
+    QTimer::singleShot(120000, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
+// After a login, or Save: the password of the login in the form goes to the keychain
+void toNewConnection::saveShownPassword()
+{
+    if (!Remembered || Password->text().isEmpty())
+        return;
+    toPasswordStore::instance().write(passwordKey(), Password->text(), [](const toPasswordStore::Outcome &written)
+    {
+        if (!written.ok)
+            Utils::toStatusMessage(QCoreApplication::translate("toNewConnection", "The password was not saved: the keychain said: %1").arg(written.error));
+    });
+}
+
+// A saved connection leaves the list: its password leaves the keychain,
+// unless another saved connection is the same login
+void toNewConnection::forgetPassword(const toConnectionOptions &saved)
+{
+    const QString key = toSavedPasswords::key(saved.provider, saved.username, saved.host, saved.port, saved.database);
+    for (const toConnectionOptions &each : connectionModel()->availableConnections())
+        if (toSavedPasswords::key(each.provider, each.username, each.host, each.port, each.database) == key)
+            return;
+    toPasswordStore::instance().remove(key, {});
 }
 
 
@@ -379,9 +486,10 @@ void toNewConnection::loadPrevious(const QModelIndex & current)
     Host->lineEdit()->setText(opt.host);
     Database->lineEdit()->setText(opt.database);
     Username->setText(opt.username);
-    Password->setText(opt.password);
+    Password->clear();
     Port->setValue(opt.port);
     Schema->setText(opt.schema);
+    readSavedPassword();
     int ix = colorComboBox->findData(opt.color);
     // safe fallback routine for undefined colors...
     if (ix == -1)
@@ -434,6 +542,9 @@ void toNewConnection::changeProvider(int current)
         Host->clear();
         Username->clear();
         Password->clear();
+        ++PasswordRead;
+        PasswordPending = false;
+        Password->setPlaceholderText(QString());
         for (const auto hosts = ProviderRef.hosts(); QString const &host : hosts)
         {
             if (host.isEmpty())
@@ -568,6 +679,9 @@ void toNewConnection::importButton_clicked()
             continue;
 
         connectionModel()->append(opt);
+        // the password it brings goes to the keychain, as one typed here does
+        if (Remembered && !opt.password.isEmpty())
+            toPasswordStore::instance().write(toSavedPasswords::key(opt.provider, opt.username, opt.host, opt.port, opt.database), opt.password, {});
     }
     writeSettings(false);
 
@@ -595,12 +709,14 @@ void toNewConnection::testConnectionButton_clicked()
 void toNewConnection::saveConnectionButton_clicked()
 {
     writeSettings(true);
+    saveShownPassword();
 }
 
 toConnection* toNewConnection::makeConnection(bool savePrefs, bool test)
 {
     try
     {
+        waitForSavedPassword();
         toConnectionOptions opts = makeConnectionOtions(test);
 
         // checks for existing connection
@@ -619,7 +735,11 @@ toConnection* toNewConnection::makeConnection(bool savePrefs, bool test)
             Password->setText(retCon->password());
 
         if (savePrefs)
+        {
             writeSettings(true);
+            // after the login: a password that does not log in is not kept
+            saveShownPassword();
+        }
 
         return retCon;
     }
@@ -709,7 +829,9 @@ void toNewConnection::previousMenu(const QPoint &pos)
 void toNewConnection::historyDelete()
 {
     QModelIndex index = proxyModel()->mapToSource(Previous->currentIndex());
+    const toConnectionOptions gone = connectionModel()->availableConnection(connectionModel()->data(connectionModel()->index(index.row(), 0), Qt::DisplayRole).toInt());
     connectionModel()->removeRow(index.row(), QModelIndex());
+    forgetPassword(gone);
 
     writeSettings(false);
     readSettings();

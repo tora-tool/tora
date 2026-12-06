@@ -304,6 +304,14 @@ target_link_libraries(passwordstoretest PRIVATE Qt6::Core)
 set_target_properties(passwordstoretest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME passwordstore COMMAND passwordstoretest)
 
+# Saved passwords: the move from the settings into the keychain
+add_executable(savedpasswordstest savedpasswordstest.cpp ${PROJECT_SOURCE_DIR}/src/core/tosavedpasswords.cpp
+               ${PROJECT_SOURCE_DIR}/src/core/topasswordstore.cpp)
+target_include_directories(savedpasswordstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(savedpasswordstest PRIVATE Qt6::Core Qt6::Widgets)
+set_target_properties(savedpasswordstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME savedpasswords COMMAND savedpasswordstest)
+
 # Export as SQL: values as literals
 add_executable(sqlliteraltest sqlliteraltest.cpp ${PROJECT_SOURCE_DIR}/src/core/tosqlliteral.cpp)
 target_include_directories(sqlliteraltest PRIVATE ${PROJECT_SOURCE_DIR}/src)

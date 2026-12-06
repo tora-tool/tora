@@ -33,6 +33,8 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "main/tosmoketest.h"
+#include "core/topasswordkeychain.h"
+#include "core/tosavedpasswords.h"
 #include "core/toicons.h"
 #include "core/toconfiguration.h"
 #include "core/tooracletns.h"
@@ -170,6 +172,57 @@ int main(int argc, char **argv)
     // The settings hold the saved passwords: their owner's alone, those of
     // an earlier version too, whose file anyone on the machine could read
     toConfiguration::protectSettingsFiles();
+
+    // Saved passwords are in the keychain of the system (docs/KEYCHAIN-PLAN.md).
+    // The tests keep them in memory, and touch no keychain, unless
+    // TORA_TEST_KEYCHAIN asks for the real one: then under a name of
+    // their own, away from the user's entries.
+    QString movedPasswords;
+    {
+        const bool testing = QCoreApplication::arguments().contains("--smoke-test") || QCoreApplication::arguments().contains("--check-actions");
+        if (!testing)
+            toPasswordStore::use(new toKeychainPasswordStore);
+        else if (qEnvironmentVariableIsSet("TORA_TEST_KEYCHAIN"))
+            toPasswordStore::use(new toKeychainPasswordStore(QStringLiteral("TOra smoke test")));
+        else
+            toPasswordStore::use(new toMemoryPasswordStore);
+
+        // Those an earlier version kept in the settings move there now, before
+        // anything reads the list of saved connections. The keychain may
+        // ask the user to unlock it: that is waited for, the others are
+        // left for the next start.
+        QSettings settings;
+        if (!testing && toSavedPasswords::waiting(settings) > 0)
+        {
+            // what the move came to, shared with its answer: an answer after
+            // the wait was given up must not write into what is gone
+            struct Wait
+            {
+                QEventLoop loop;
+                bool over = false;
+                toSavedPasswords::Moved result;
+            };
+            const auto wait = std::make_shared<Wait>();
+            static QSettings moving;   // lives as long as an answer may come
+            toSavedPasswords::migrate(moving, [wait](const toSavedPasswords::Moved &moved)
+            {
+                wait->result = moved;
+                wait->over = true;
+                wait->loop.quit();
+            });
+            QTimer::singleShot(120000, &wait->loop, &QEventLoop::quit);
+            if (!wait->over)
+                wait->loop.exec();
+            const toSavedPasswords::Moved result = wait->result;
+            if (result.moved > 0)
+                movedPasswords = qApp->translate("main", "%n saved password(s) moved from TOra's settings into the keychain of the system. "
+                                                 "TOra keeps no password in its settings any more.", nullptr, result.moved);
+            if (result.left > 0)
+                movedPasswords += (movedPasswords.isEmpty() ? QString() : QString("\n\n"))
+                                  + qApp->translate("main", "%n password(s) saved by an earlier version could not be moved into a keychain and "
+                                                    "are not used: %1", nullptr, result.left).arg(result.problem);
+        }
+    }
 
 #pragma message WARN( "TODO/FIXME: hicolor theme is broken for Docklet icons. But we need to resolve X11 themes one day" )
     if (QIcon::themeName() == "hicolor")
@@ -451,6 +504,11 @@ int main(int argc, char **argv)
         qRegisterMetaType<toDictionary>("toDictionary");
 
         toMain *mainWindow = new toMain;
+        if (!movedPasswords.isEmpty())
+            QTimer::singleShot(0, mainWindow, [mainWindow, movedPasswords]()
+            {
+                QMessageBox::information(mainWindow, qApp->translate("main", "Saved passwords"), movedPasswords);
+            });
 
         // "tora --smoke-test": the program goes through itself against a
         // database, with the login from the environment (see tosmoketest.h)

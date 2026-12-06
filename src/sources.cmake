@@ -78,6 +78,7 @@ set(TORA_HEADERS
   core/tobugreport.h
   core/topasswordstore.h
   core/topasswordkeychain.h
+  core/tosavedpasswords.h
   core/topasswordmask.h
   core/tosqlliteral.h
   core/topgpassword.h
@@ -333,6 +334,7 @@ set(TORA_SOURCES
   core/tobugreport.cpp
   core/topasswordstore.cpp
   core/topasswordkeychain.cpp
+  core/tosavedpasswords.cpp
   core/topasswordmask.cpp
   core/tosqlliteral.cpp
   core/tooracletnsnow.cpp
