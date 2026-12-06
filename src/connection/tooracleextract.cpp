@@ -373,6 +373,9 @@ QString toOracleExtract::createContextPrefs(
         const QString &name,
         const QString &sql)
 {
+    // every value spliced into the script goes through prepareDB(): a stopword
+    // or attribute with a quote in it gave a script that did not compile, or
+    // one that ran what the value said
     QString prefs = "";
     if (PROMPT)
         prefs += PROMPT_SIMPLE.arg("CREATE CONTEXT");
@@ -423,13 +426,13 @@ QString toOracleExtract::createContextPrefs(
                     pre_name = QString("%1_%2").arg(name).arg(pre_obj);
                     pre_name.truncate(30);
                     tmp = QString("BEGIN\n  CTX_DDL.CREATE_PREFERENCE('%1','%2');\n")
-                          .arg(pre_name).arg(pre_obj);
+                          .arg(prepareDB(pre_name)).arg(prepareDB(pre_obj));
                     prefs += tmp;
                     parameters += QString("             %1 %2\n")
-                                  .arg(pre_class).arg(pre_name);
+                                  .arg(prepareDB(pre_class)).arg(prepareDB(pre_name));
                 }
                 tmp = QString("  CTX_DDL.SET_ATTRIBUTE('%1', '%2', '%3');\n")
-                      .arg(pre_name).arg(pre_attr).arg(pre_val);
+                      .arg(prepareDB(pre_name)).arg(prepareDB(pre_attr)).arg(prepareDB(pre_val));
                 prefs += tmp;
             }
             prefs += "END;\n\n";
@@ -447,10 +450,10 @@ QString toOracleExtract::createContextPrefs(
                 QString pre_obj = (QString)Utils::toShift(resultset);
                 pre_name = QString("%1_%2").arg(name).arg(pre_obj);
                 pre_name.truncate(30);
-                tmp = QString("BEGIN\n  CTX_DDL.CREATE_PREFERENCE('%1', '%2');\nEND;\n\n").arg(pre_name).arg(pre_obj);
+                tmp = QString("BEGIN\n  CTX_DDL.CREATE_PREFERENCE('%1', '%2');\nEND;\n\n").arg(prepareDB(pre_name)).arg(prepareDB(pre_obj));
                 prefs += tmp;
                 parameters += QString("             %1 %2\n")
-                              .arg(*it).arg(pre_name);
+                              .arg(*it).arg(prepareDB(pre_name));
             }
         }
     }
@@ -472,13 +475,13 @@ QString toOracleExtract::createContextPrefs(
             pre_name = QString("%1_STOPLIST").arg(name);
             pre_name.truncate(30);
             tmp = QString("BEGIN\n  CTX_DDL.CREATE_STOPLIST('%1');\n")
-                  .arg(pre_name);
+                  .arg(prepareDB(pre_name));
             prefs += tmp;
-            parameters += QString("             STOPLIST %1\n").arg(pre_name);
+            parameters += QString("             STOPLIST %1\n").arg(prepareDB(pre_name));
         }
         pre_attr.remove(4, 1);
         tmp = QString("  CTX_DDL.ADD_%1('%2', '%3');\n")
-              .arg(pre_attr).arg(pre_name).arg(pre_val);
+              .arg(prepareDB(pre_attr)).arg(prepareDB(pre_name)).arg(prepareDB(pre_val));
         prefs += tmp;
     }
     if (pre_name != "")
@@ -499,9 +502,9 @@ QString toOracleExtract::createContextPrefs(
             pre_name = QString("%1_%2").arg(name).arg(pre_obj);
             pre_name.truncate(30);
             tmp = QString("BEGIN\n  CTX_DDL.CREATE_STOPLIST('%1');\nEND;\n\n")
-                  .arg(pre_name);
+                  .arg(prepareDB(pre_name));
             prefs += tmp;
-            parameters += QString("             STOPLIST %1\n").arg(pre_name);
+            parameters += QString("             STOPLIST %1\n").arg(prepareDB(pre_name));
         }
     }
 
@@ -530,16 +533,16 @@ QString toOracleExtract::createContextPrefs(
             pre_name = QString("%1_SECTION_GROUP").arg(name);
             pre_name.truncate(30);
             tmp = QString("BEGIN\n  CTX_DDL.CREATE_SECTION_GROUP('%1', '%2');\n")
-                  .arg(pre_name).arg(pre_obj);
+                  .arg(prepareDB(pre_name)).arg(prepareDB(pre_obj));
             prefs += tmp;
-            parameters += QString("             SECTION GROUP %1\n").arg(pre_name);
+            parameters += QString("             SECTION GROUP %1\n").arg(prepareDB(pre_name));
         }
         if (pre_attr == "ZONE")
-            tmp = QString("  CTX_DDL.ADD_ZONE_SECTION('%1', '%2', '%3');\n").arg(pre_name).arg(pre_val1).arg(pre_val2);
+            tmp = QString("  CTX_DDL.ADD_ZONE_SECTION('%1', '%2', '%3');\n").arg(prepareDB(pre_name)).arg(prepareDB(pre_val1)).arg(prepareDB(pre_val2));
         else if (pre_attr == "FIELD")
-            tmp = QString("  CTX_DDL.ADD_FIELD_SECTION('%1', '%2', '%3', %4);\n").arg(pre_name).arg(pre_val1).arg(pre_val2).arg(pre_val4);
+            tmp = QString("  CTX_DDL.ADD_FIELD_SECTION('%1', '%2', '%3', %4);\n").arg(prepareDB(pre_name)).arg(prepareDB(pre_val1)).arg(prepareDB(pre_val2)).arg(prepareDB(pre_val4));
         else if (pre_attr == "SPECIAL")
-            tmp = QString("  CTX_DDL.ADD_SPECIAL_SECTION('%1', '%2');\n").arg(pre_name).arg(pre_val1);
+            tmp = QString("  CTX_DDL.ADD_SPECIAL_SECTION('%1', '%2');\n").arg(prepareDB(pre_name)).arg(prepareDB(pre_val1));
         prefs += tmp;
     }
     if (pre_name != "")
@@ -556,9 +559,9 @@ QString toOracleExtract::createContextPrefs(
             pre_name = QString("%1_%2").arg(name).arg(pre_obj);
             pre_name.truncate(30);
             tmp = QString("BEGIN\n  CTX_DDL.CREATE_SECTION_GROUP('%1', '%2');\nEND;\n\n").
-                  arg(pre_name).arg(pre_obj);
+                  arg(prepareDB(pre_name)).arg(prepareDB(pre_obj));
             prefs += tmp;
-            parameters += QString("             SECTION GROUP %1\n").arg(pre_name);
+            parameters += QString("             SECTION GROUP %1\n").arg(prepareDB(pre_name));
         }
     }
 
