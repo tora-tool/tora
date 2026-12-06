@@ -35,8 +35,15 @@ namespace
 
             void setOnlyActs(bool only)
             {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+                // invalidateFilter() is deprecated from Qt 6.13 on
+                beginFilterChange();
+                onlyActs = only;
+                endFilterChange(Direction::Rows);
+#else
                 onlyActs = only;
                 invalidateFilter();
+#endif
             }
 
         protected:
