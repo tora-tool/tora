@@ -2961,6 +2961,34 @@ void toSmokeTest::editTypesTest(toBrowser *browser)
          && otherSession(one.arg("amount")) == "12.50",
          QString("the database has: %1 | %2 | %3; %4").arg(otherSession(one.arg("d")), otherSession(one.arg("ts")), otherSession(one.arg("amount")), log()));
 
+    // text beyond Latin-1: typed into a cell, and handed to a statement as a value
+    {
+        const QString words = QString::fromUtf8("\xC5\x81\xC3\xB3\x64\xC5\xBA \xE2\x82\xAC \xE8\xA1\xA8 \xF0\x9F\x98\x80");  // Lodz with its accents, the euro sign, a Han character, an emoji
+        ok = set(0, "note", words) && post();
+        QString bound;
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            toQuery query(session, QString("select cast(:v<char[100]> as %1)").arg(m_pg ? "varchar(100)" : "char(100)"), toQueryParams() << words);
+            bound = (QString) query.readValue();
+        }
+        catch (const QString &problem)
+        {
+            bound = "error: " + problem;
+        }
+        const QString stored = otherSession(one.arg("note"));
+        const auto codes = [](const QString &text)
+        {
+            QStringList list;
+            for (const QChar c : text)
+                list << QString::number(c.unicode(), 16);
+            return list.join(' ');
+        };
+        step("edit types: text beyond Latin-1 typed into a cell and given to a statement as a value arrives as it is",
+             ok && stored == words && bound == words,
+             QString("wanted %1; the cell stored %2; the bound value came back %3; %4").arg(codes(words), codes(stored), codes(bound), log()));
+    }
+
     // PostgreSQL: a boolean and a jsonb, in a column named in mixed case
     if (m_pg)
     {

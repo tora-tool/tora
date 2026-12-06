@@ -85,7 +85,9 @@ class toQMySqlTraits: public toConnectionTraits
         	for (int j = 0; j < name.length(); j++)
         	{
         		QChar d = name.at(j);
-        		switch (d.toLatin1())
+        		// by its code: toLatin1() is 0 for every character beyond
+        		// Latin-1, which wrote each of them as a NUL
+        		switch (d.unicode())
         		{
         		case 0:
         			retval += QString::fromLatin1("\\0");
@@ -100,7 +102,9 @@ class toQMySqlTraits: public toConnectionTraits
         			retval += QString::fromLatin1("\\r");
         			break;
         		case '\'':
-        			retval += QString::fromLatin1("\\\'");
+        			// doubled: right with NO_BACKSLASH_ESCAPES too, where
+        			// a backslash before it would end the text
+        			retval += QString::fromLatin1("\'\'");
         			break;
         		case '\"':
         			retval += QString::fromLatin1("\\\"");
