@@ -614,7 +614,7 @@ QVariant toResultModel::headerData(int section, Qt::Orientation orientation, int
             return section + 1;
         else if (role == Qt::ForegroundRole)
         {
-            if (section < 0 || section > Rows.size())
+            if (section < 0 || section >= Rows.size())
                 return QVariant();
             toRowDesc rowDesc = Rows[section][0].getRowDesc();
             switch (rowDesc.status)

@@ -81,6 +81,7 @@ namespace SQLLexer
 		, _mLength(other._mLength)
 		, _mOrigType(other._mOrigType)
 		, _mBlockContext(other._mBlockContext)
+		, _mText(other._mText)
 		, _mTokenType(other._mTokenType)
 #ifdef TORA_EXPERIMENTAL
 		, _mOrigTypeText(other._mOrigTypeText)

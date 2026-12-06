@@ -1366,7 +1366,7 @@ void toSession::slotRefresh(void)
                     extra = "   AND a.SchemaName NOT IN ('SYS','SYSTEM')\n";
                     break;
                 default:
-                    extra = "   AND a.SchemaName = '" + Select->currentText() + "'\n";
+                    extra = "   AND a.SchemaName = '" + Select->currentText().replace(QChar('\''), QLatin1String("''")) + "'\n";
                     break;
             }
             sql = sql.arg(extra);
