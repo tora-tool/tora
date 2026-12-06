@@ -71,6 +71,11 @@
 #include <QMainWindow>
 #include <QStatusBar>
 #include <functional>
+#include <QtCore/QTemporaryDir>
+#ifdef Q_OS_LINUX
+#include <sys/resource.h>
+#include <csignal>
+#endif
 #include <QtCore/QEventLoop>
 #include <QtCore/QPointer>
 #include <QtCore/QRegularExpression>
@@ -189,6 +194,9 @@ void toSmokeTest::watch()
     // the assistant's gate, which the step that wants it judges: seen, said no to
     else if (m_doing == "assistant: the Production gate" && dialog->property("assistantGate").toBool())
         m_seen = dialog->windowTitle();
+    // the warning of a save that failed, which that step wants
+    else if (m_doing == "save to a full disk" && says.contains("write data to file"))
+        m_seen = says;
     else
         step(m_doing + ": a dialog opened", false, says);
     if (QDialog *asked = qobject_cast<QDialog*>(dialog))
@@ -341,6 +349,36 @@ void toSmokeTest::run()
         // with its byte 0xff as 00
         const QString sound = Utils::toUnobfuscate(QString::fromLatin1("\002" "00000005789c2bc94c4f2d0200065e021c"));
         const QString damaged = Utils::toUnobfuscate(QString::fromLatin1("\002" "0000000c789c2b8d4a0933523431b6303150040016000301"));
+#ifdef Q_OS_LINUX
+        // A file saved when the disk takes no more (here: a limit on the
+        // size of a file, for the moment of the write): the file stays as
+        // it was and the user is told
+        {
+            m_doing = "save to a full disk";
+            m_seen.clear();
+            QTemporaryDir folder;
+            const QString file = folder.filePath("script.sql");
+            const QByteArray script("select 1 from dual;");
+            const bool first = Utils::toWriteFile(file, script);
+            struct rlimit before;
+            getrlimit(RLIMIT_FSIZE, &before);
+            struct rlimit tiny = before;
+            tiny.rlim_cur = 8;
+            signal(SIGXFSZ, SIG_IGN);
+            setrlimit(RLIMIT_FSIZE, &tiny);
+            const bool second = Utils::toWriteFile(file, QByteArray(65536, 'x'));
+            setrlimit(RLIMIT_FSIZE, &before);
+            signal(SIGXFSZ, SIG_DFL);
+            QFile saved(file);
+            saved.open(QIODevice::ReadOnly);
+            const QByteArray content = saved.readAll();
+            step("Save: a write that fails leaves the file as it was and says so",
+                 first && !second && content == script && !m_seen.isEmpty(),
+                 QString("first save %1, the failing one reported %2, the file holds %3 bytes, the warning: %4")
+                 .arg(first ? "ok" : "failed", second ? "success" : "failure").arg(content.size()).arg(m_seen.isEmpty() ? QString("none") : m_seen));
+            m_doing = "connect";
+        }
+#endif
         // a number of more digits than the 100 bytes it was printed into
         {
             const int format = toQValue::numberFormat(), decimals = toQValue::numberDecimals();

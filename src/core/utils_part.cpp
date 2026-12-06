@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/utils.h"
+#include <QtCore/QSaveFile>
 #include <QtCore/QRegularExpression>
 #include "core/toconfiguration.h"
 #include "core/toglobalevent.h"
@@ -292,7 +293,12 @@ namespace Utils
     bool toWriteFile(const QString &filename, const QByteArray &data)
     {
         QString expanded = toExpandFile(filename);
-        QFile file(expanded);
+        // Written beside the file and put in its place when all of it is
+        // there: opening the file itself emptied it first, and a write that
+        // failed (a full disk, a share gone) left the user's script empty.
+        // Where the folder takes no new file the file is written directly.
+        QSaveFile file(expanded);
+        file.setDirectWriteFallback(true);
         if (!file.open(QIODevice::WriteOnly))
         {
             TOMessageBox::warning(
@@ -306,6 +312,7 @@ namespace Utils
         // Check if line end type should be changed to particular one
         // Note that line end type can be changed manually via menu
         QString lineEndSetting = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LineEnd).toString();
+        bool whole = false;
         if (lineEndSetting == "Linux" ||
                 lineEndSetting == "Windows" ||
                 lineEndSetting == "Mac")
@@ -317,12 +324,18 @@ namespace Utils
                 changeLineEnds(&ba, T_EOL_CRLF);
             else if (lineEndSetting == "Mac")
                 changeLineEnds(&ba, T_EOL_CR);
-            file.write(ba);
+            whole = file.write(ba) == ba.size();
         }
         else
-            file.write(data);
+            whole = file.write(data) == data.size();
 
-        if (file.error() != QFile::NoError)
+        // a write that took only a part is no error to Qt: the new file is
+        // given up, the old one stays
+        if (!whole)
+            file.cancelWriting();
+        // commit() writes what is still in the buffer: asked right after
+        // write(), the error of a full disk was not there yet
+        if (!file.commit())
         {
             TOMessageBox::warning(
                 toQMainWindow(),
