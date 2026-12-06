@@ -326,15 +326,13 @@ QString toQValue::formatNumber(double number)
     {
         case 1:
             {
-                char buf[100];
-                sprintf(buf, "%E", number);
-                return buf;
+                // not into a buffer of 100 bytes
+                return QString::number(number, 'E', 6);
             }
         case 2:
             {
-                char buf[100];
-                sprintf(buf, "%0.*f", NumberDecimals, number);
-                return buf;
+                // not into a buffer of 100 bytes: 1e120 has 121 digits
+                return QString::number(number, 'f', NumberDecimals);
             }
         default:
             return QString::number(number);

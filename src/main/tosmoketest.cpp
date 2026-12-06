@@ -341,6 +341,18 @@ void toSmokeTest::run()
         // with its byte 0xff as 00
         const QString sound = Utils::toUnobfuscate(QString::fromLatin1("\002" "00000005789c2bc94c4f2d0200065e021c"));
         const QString damaged = Utils::toUnobfuscate(QString::fromLatin1("\002" "0000000c789c2b8d4a0933523431b6303150040016000301"));
+        // a number of more digits than the 100 bytes it was printed into
+        {
+            const int format = toQValue::numberFormat(), decimals = toQValue::numberDecimals();
+            toQValue::setNumberFormat(2, 2);
+            const QString fixed = toQValue::formatNumber(1.5e120);
+            toQValue::setNumberFormat(1, 2);
+            const QString scientific = toQValue::formatNumber(1.5);
+            toQValue::setNumberFormat(format, decimals);
+            step("Number format: 1.5e120 with two decimals is written whole",
+                 fixed.size() == 124 && fixed.startsWith("15000") && fixed.endsWith(".00") && scientific == "1.500000E+00",
+                 QString("%1 characters: %2...; scientific: %3").arg(fixed.size()).arg(fixed.left(12), scientific));
+        }
         step("Saved passwords: each of 4,000 reads back as stored, and those of earlier versions too, the damaged included",
              lost == 0 && sound == "tiger" && damaged == "uZdV2!43840!",
              lost ? QString("%1 came back different, the first a generated one of %2 characters").arg(lost).arg(first.length())
