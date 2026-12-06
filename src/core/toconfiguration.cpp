@@ -87,6 +87,11 @@ void toConfiguration::unRegisterConfigObserver(toConfigOptionObserver *o)
 
 QVariant toConfiguration::option(int optionKey)
 {
+    // Options are loaded when first asked for, and threads ask too (the
+    // object cache for its folder, queries for their formats): two at once
+    // in the map crashed, seldom. Recursive: a default value may ask for
+    // another option
+    QMutexLocker lock(&m_lock);
     Q_ASSERT_X( m_configMap.contains(optionKey), qPrintable(__QHERE__), qPrintable(QString("Unknown enum: %1").arg(optionKey)));
     // If config option was not loaded yet load it
     ToConfiguration::ConfigContext const* ctx = NULL;
@@ -139,6 +144,7 @@ QVariant toConfiguration::option(QString const& o)
 
 void toConfiguration::saveAll()
 {
+    QMutexLocker lock(&m_lock);
     m_settings.beginGroup("preferences");
 
     for (const auto keys = m_optionToEnumMap.keys(); const QString &key : keys)
@@ -232,7 +238,10 @@ void toConfiguration::setOption <QVariant>(int option, QVariant const& newVal)
                .arg(newVal.typeName())
                                                                              ));
 #endif
-    m_configMap[option] = newVal;
+    {
+        QMutexLocker lock(&m_lock);
+        m_configMap[option] = newVal;
+    }
     notifyOservers(option, newVal);
 }
 
@@ -247,7 +256,10 @@ void toConfiguration::setOption <QString>(int option, QString const& newVal)
                .arg(val.typeName())
                                                                                 ));
 #endif
-    m_configMap[option] = QVariant(newVal);
+    {
+        QMutexLocker lock(&m_lock);
+        m_configMap[option] = QVariant(newVal);
+    }
     notifyOservers(option, newVal);
 }
 
@@ -262,7 +274,10 @@ void toConfiguration::setOption <int>(int option, int const&newVal)
                .arg(val.typeName())
                                                                              ));
 #endif
-    m_configMap[option] = QVariant(newVal);
+    {
+        QMutexLocker lock(&m_lock);
+        m_configMap[option] = QVariant(newVal);
+    }
     notifyOservers(option, newVal);
 }
 
@@ -277,7 +292,10 @@ void toConfiguration::setOption <bool>(int option, bool const&newVal)
                .arg(val.typeName())
                                                                               ));
 #endif
-    m_configMap[option] = QVariant(newVal);
+    {
+        QMutexLocker lock(&m_lock);
+        m_configMap[option] = QVariant(newVal);
+    }
     notifyOservers(option, newVal);
 }
 
@@ -292,7 +310,10 @@ void toConfiguration::setOption <QDate>(int option, QDate const&newVal)
                .arg(val.typeName())
                                                                               ));
 #endif
-    m_configMap[option] = QVariant(newVal);
+    {
+        QMutexLocker lock(&m_lock);
+        m_configMap[option] = QVariant(newVal);
+    }
     notifyOservers(option, newVal);
 }
 

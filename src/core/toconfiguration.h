@@ -39,6 +39,8 @@
 
 #include <QtCore/QStringList>
 #include <QtCore/QMap>
+#include <QtCore/QRecursiveMutex>
+#include <QtCore/QMutexLocker>
 #include <QtCore/QSet>
 #include <QtCore/QSettings>
 #include <QtCore/QVariant>
@@ -102,6 +104,7 @@ protected:
 private:
     void logUnknownOption(QString const&);
 
+    QRecursiveMutex m_lock;      // guards the maps below and m_settings
     QMap<unsigned, QVariant> m_configMap;
     QMap<unsigned, ToConfiguration::ConfigContext const*> m_configContextPtrMap;
     QMap<QString, QMetaEnum> m_contextMap;
