@@ -66,7 +66,7 @@ class toResultModelEdit : public toResultModel
         {
             ChangeKind         kind;         /* sql change mode */
             QString            columnName;   /* column name */
-            int                column;       /* the real column number
+            int                column = 0;   /* the real column number
                                           * after adjusting for
                                           * numbercolumn */
             toQValue           newValue;     /* data after the change */

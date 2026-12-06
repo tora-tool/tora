@@ -71,7 +71,7 @@ class toResultModel : public QAbstractTableModel
             QString           name;        /* column name */
             QString           name_orig;   /* original column name */
             QString           datatype;    /* data type from queryDescribe */
-            bool              nullAllowed; /* data can be null */
+            bool              nullAllowed = true; /* data can be null */
             Qt::Alignment     align;       /* alignment */
         };
 

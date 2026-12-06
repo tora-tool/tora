@@ -271,10 +271,10 @@ class TORA_EXPORT toCache : public QObject
             QString Datatype;
             /** If column can contain null values.
             */
-            bool Null;
+            bool Null = true;
             /** Preferred alignment of this kind of value.
             */
-            bool AlignRight;
+            bool AlignRight = false;
             /** Comment on column (Only filled out in column cache.
             */
             QString Comment;
