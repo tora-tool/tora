@@ -49,6 +49,7 @@ for Oracle, and they have had automated tests and test rounds, not long use.
 | Schema Browser | yes | tables (views are listed among them), indexes, code; fewer tabs for each than for Oracle | as MySQL | tables, views, indexes, sequences, code; fewer tabs for each than for Oracle |
 | Editing rows on the Data tab | yes | tables with a primary key | tables with a primary key | tables with a primary key |
 | Editing and compiling stored code | yes (PL/SQL Editor) | no | no | no |
+| PL/SQL debugger | in progress | does not apply | does not apply | does not apply |
 | Sessions, Statistics Manager, Security Manager | yes | yes | yes | yes |
 | Server Tuning | yes | yes | yes, less with performance_schema off (its default) | yes |
 | Storage Manager, AWR, other Oracle tools | yes | does not apply | does not apply | does not apply |

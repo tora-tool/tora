@@ -1,7 +1,9 @@
 # PL/SQL debugger: plan
 
-Status: plan only. No code has been written. Design input from Ivan Brezina
-(author of the TOra 2 debugger) and Mark Williams, December 2026.
+Status: approved by Mark Williams on 2026-12-06, with design input from Ivan
+Brezina (author of the TOra 2 debugger). Work starts with step 1 (the JDWP
+spike) and step 3 (the `DBMS_DEBUG` engine). The debugger is not part of the
+4.0 beta; the README's support table lists it as in progress.
 
 ## Goal
 
@@ -123,9 +125,21 @@ blocked on. `DBMS_DEBUG.SET_TIMEOUT` is set short (a few seconds) and
 noticed without waiting out Oracle's default of an hour.
 
 Compiling for debug (`ALTER ... COMPILE DEBUG`, or `PLSQL_OPTIMIZE_LEVEL = 1`
-with a normal compile) changes the stored unit. The debugger asks before it
-recompiles anything, names the units, and never does it on a connection
-marked Production without the same confirmation the assistant uses.
+with a normal compile) changes the stored unit, and on a shared database it
+reaches other people. The debugger never recompiles without asking, and the
+question says plainly, with the units named:
+
+- recompiling a package resets its state (package variables, open cursors)
+  for **every session that is using it**: the next call of each such session
+  fails with `ORA-04068` once, and whatever the package remembered is gone;
+- units that depend on a recompiled one are invalidated and recompile at
+  their next use;
+- the compile may wait on locks while another session is running the unit,
+  and others may wait on it;
+- on a database other people work on, do this only where that is acceptable.
+
+On a connection marked Production the same confirmation the assistant's
+changes need comes first.
 
 ## The JDWP engine
 
@@ -230,7 +244,7 @@ thread and reports each step with what to do about it:
 | Step | Failure | Shown as |
 |---|---|---|
 | Privileges | no `DEBUG CONNECT SESSION` | "The login may not debug: a DBA runs `GRANT DEBUG CONNECT SESSION TO <user>`" |
-| | unit of another schema without `DEBUG` on it or `DEBUG ANY PROCEDURE` | names the unit and the grant |
+| | unit of another schema without the `DEBUG` privilege on it | names the unit and `GRANT DEBUG ON <owner>.<unit> TO <user>`; `DEBUG ANY PROCEDURE` is mentioned only as the broad alternative, and called that |
 | Unit | not compiled with debug information | offers to recompile, names what changes |
 | Listener | port in use, or no permission to listen | names the port, offers another |
 | Callback | `ORA-24247` | "The database has no network ACL that lets <user> connect to <host>: a DBA runs the `DBMS_NETWORK_ACL_ADMIN.APPEND_HOST_ACE` statement below" (the statement is shown filled in and can be copied) |
@@ -251,8 +265,15 @@ BEGIN
 END;
 /
 GRANT DEBUG CONNECT SESSION TO <user>;
-GRANT DEBUG ANY PROCEDURE TO <user>;   -- or GRANT DEBUG ON <unit>
+-- for code in another schema, unit by unit (recommended):
+GRANT DEBUG ON <owner>.<unit> TO <user>;
 ```
+
+`GRANT DEBUG ANY PROCEDURE TO <user>` is the broad alternative: it lets the
+user debug, and so read the variables of, any PL/SQL in the database. The
+help page and the diagnostics recommend the grant on the unit first and
+name this one only as the alternative, flagged as broad. A user's own code
+needs neither.
 
 A help page ("Debugging PL/SQL: what the DBA grants") carries these with an
 explanation of the callback, for the help session to add.
@@ -288,10 +309,16 @@ explanation of the callback, for the help session to add.
 
 About ten to eleven weeks in all on these estimates; step 1 can change that.
 
+## Decided
+
+- The debugger is a tool window of its own.
+- It is not part of the 4.0 beta.
+- The JDWP spike observes what the database sends: the same scratch
+  procedure, package, anonymous block and trigger are debugged with Oracle
+  SQL Developer and the traffic captured, as the reference for unit names,
+  line numbers and variable types. SQL Developer's code is not inspected.
+
 ## Open questions
 
-- A DBA grant on the test database for step 1 (Mark).
-- Whether the debugger window is a tool of its own or a mode of the PL/SQL
-  Editor. The plan assumes a tool of its own, as in TOra 2 and Toad.
 - Debugging a session that is not TOra's own (JDWP allows it with
   `DEBUG CONNECT ANY`): left out of the first version.
