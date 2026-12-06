@@ -99,6 +99,24 @@ const toQValue &toQValue::operator = (const toQValue & copy)
     return *this;
 }
 
+toQValue::toQValue(toQValue &&other) noexcept
+    : Value(std::move(other.Value))
+{
+    other.Value.clear();
+}
+
+toQValue &toQValue::operator = (toQValue &&other) noexcept
+{
+    if (this != &other)
+    {
+        if (isComplexType())
+            delete Value.value<toQValue::complexType*>();
+        Value = std::move(other.Value);
+        other.Value.clear();
+    }
+    return *this;
+}
+
 toQValue::toQValue(const QString &str)
 {
     Value = str;

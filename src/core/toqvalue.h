@@ -128,6 +128,12 @@ class TORA_EXPORT toQValue
          */
         const toQValue &operator = (const toQValue &copy);
 
+        /** Take a value over: nothing is copied, and the other one is left
+         * empty. What a query hands on to the grid moves this way.
+         */
+        toQValue(toQValue &&other) noexcept;
+        toQValue &operator = (toQValue &&other) noexcept;
+
         /** Less than operator
          */
         bool operator<(const toQValue &other) const;
