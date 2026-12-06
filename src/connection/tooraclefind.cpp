@@ -57,7 +57,7 @@
 #   define PROVIDER_LIB "libporacle.so"
 #   define TROTL_LIB    "libtrotl.so"
 #elif defined(Q_OS_WIN32)
-#   define PROVIDER_LIB "poracle.dll"
+#   define PROVIDER_LIB "libporacle.dll"
 #   define TROTL_LIB    "trotl.dll"
 #elif defined(Q_OS_MAC)
 #   define PROVIDER_LIB "libporacle.so"
@@ -399,12 +399,12 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
         TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
 
     TLOG(5, toNoDecorator, __HERE__) << "loading " TROTL_LIB << std::endl;
-    Utils::toLibrary::LHandle hmoduleTrotl = Utils::toLibrary::loadLibrary(QFileInfo(TROTL_LIB));
+    Utils::toLibrary::LHandle hmoduleTrotl = Utils::toLibrary::loadLibrary(QFileInfo(QDir(QCoreApplication::applicationDirPath()), TROTL_LIB));
     if ( hmoduleTrotl)
         TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
 
     TLOG(5, toNoDecorator, __HERE__) << "loading " PROVIDER_LIB << std::endl;
-    Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(PROVIDER_LIB));
+    Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(Utils::toProvidersDir(), PROVIDER_LIB));
     if ( hmodulePOracle)
         TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
     else
@@ -693,12 +693,12 @@ void toOracleFinder::loadLib(ConnectionProvirerParams const &params)
         TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
 
     TLOG(5, toNoDecorator, __HERE__) << "loading " TROTL_LIB << std::endl;
-    Utils::toLibrary::LHandle hmoduleTrotl = Utils::toLibrary::loadLibrary(QFileInfo(TROTL_LIB));
+    Utils::toLibrary::LHandle hmoduleTrotl = Utils::toLibrary::loadLibrary(QFileInfo(QDir(QCoreApplication::applicationDirPath()), TROTL_LIB));
     if ( hmoduleTrotl)
         TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
 
     TLOG(5, toNoDecorator, __HERE__) << "loading " PROVIDER_LIB << std::endl;
-    Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(PROVIDER_LIB));
+    Utils::toLibrary::LHandle hmodulePOracle = Utils::toLibrary::loadLibrary(QFileInfo(Utils::toProvidersDir(), PROVIDER_LIB));
     if ( hmodulePOracle)
         TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;
     else
