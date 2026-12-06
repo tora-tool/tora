@@ -135,6 +135,17 @@ void toSmokeTest::wait(int milliseconds)
 // so dialogs are seen to from a timer, which goes on in that loop. One that
 // asks or tells something is noted against the step under way and backed
 // out of.
+
+// Run Script's question after a failed statement. By its words as well as
+// its title: a message box has no title on macOS.
+static bool isScriptQuestion(const QWidget *dialog)
+{
+    if (dialog->windowTitle() == "Direct Execute Error")
+        return true;
+    const QMessageBox *box = qobject_cast<const QMessageBox*>(dialog);
+    return box && box->text().contains("Stop execution ('No' to continue)?");
+}
+
 void toSmokeTest::watch()
 {
     QWidget *dialog = QApplication::activeModalWidget();
@@ -147,7 +158,7 @@ void toSmokeTest::watch()
     dialog->setProperty("smokeSeen", true);
     // the step that wants this question open looks at it and answers it itself
     if (m_doing == "Run Script: the progress window during the error question"
-            && dialog->windowTitle() == "Direct Execute Error")
+            && isScriptQuestion(dialog))
         return;
     QString says = dialog->windowTitle();
     if (const QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
@@ -951,7 +962,7 @@ void toSmokeTest::run()
             look.setInterval(250);
             QObject::connect(&look, &QTimer::timeout, [&] {
                 QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-                if (!box || box->windowTitle() != "Direct Execute Error")
+                if (!box || !isScriptQuestion(box))
                     return;
                 asked = true;
                 for (QProgressDialog *progress : sheet->findChildren<QProgressDialog*>())
