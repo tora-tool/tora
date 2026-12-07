@@ -551,9 +551,10 @@ void toSmokeTest::run()
         QString key, why, provider;
         QStringList said;
         bool saved = false, noneInFile = false, late = false, readBack = false, greyed = true, unused = true, carried = true, forgotten = false;
-        if (!store.available(&why))
+        if (!toSavedPasswords::possible(&why))
         {
-            // truly none (a session without one): the box is greyed with the
+            // truly none (a session without one), or switched off by the
+            // administrator of this machine: the box is greyed with the
             // reason, and Save keeps the connection without its password
             toNewConnection dialog(m_window);
             dialog.show();
@@ -568,7 +569,7 @@ void toSmokeTest::run()
             wait(200);
             const bool kept = QSettings().value("connections/history/0/username").toString() == "tora_smoke_user";
             saved = noneInFile = late = readBack = forgotten = box && kept && inSettings().isEmpty();
-            said << "no keychain here (" + why + "): the box greyed " + (box ? "yes" : "no") + ", the connection saved " + (kept ? "yes" : "no")
+            said << "passwords are not saved here (" + why + "): the box greyed " + (box ? "yes" : "no") + ", the connection saved " + (kept ? "yes" : "no")
                  + ", in the settings: " + (inSettings().isEmpty() ? QString("no password") : inSettings().join(", "));
             dialog.reject();
         }
@@ -633,6 +634,23 @@ void toSmokeTest::run()
                 said << QString("without a keychain: box greyed %1, old password unused %2, in the settings after Save: %3")
                         .arg(greyed ? "yes" : "no", unused ? "yes" : "no", left.isEmpty() ? QString("none") : left.join(", "));
                 dialog.reject();
+                // opened again: it says that one waits, and "Remove them now"
+                // takes it out of the settings
+                {
+                    toNewConnection again(m_window);
+                    again.show();
+                    wait(200);
+                    QLabel *label = again.findChild<QLabel*>("waitingPasswordsLabel");
+                    QPushButton *remove = again.findChild<QPushButton*>("removeWaitingPasswords");
+                    const bool told = label && remove && label->isVisible() && label->text().startsWith("1 ");
+                    if (remove)
+                        remove->click();
+                    wait(100);
+                    const bool removed = inSettings().isEmpty() && remove && !remove->isVisible();
+                    carried = carried && told && removed;
+                    said << QString("the waiting one named %1, removed by its button %2").arg(told ? "yes" : "no", removed ? "yes" : "no");
+                    again.reject();
+                }
                 memory->unavailable.clear();
                 QSettings settings;
                 toSavedPasswords::discard(settings);
