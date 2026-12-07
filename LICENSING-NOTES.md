@@ -317,6 +317,22 @@ with TOra's GPL 3. The MIT question is not pursued further.
 
 Loki, dtl, Boost, the ANTLR 3 runtime and the ANTLR 3 grammars are no longer used or in the tree.
 
+## Saved passwords: QtKeychain and OpenSSL
+
+TOra keeps saved passwords in the keychain of the system through
+QtKeychain, and encrypts the passwords in an exported connections file
+with OpenSSL's `libcrypto`. Both are linked by TOra itself on every
+platform.
+
+| Component | License | From |
+|---|---|---|
+| QtKeychain 0.14 or later | BSD-3-Clause | Linux: the distribution's package. macOS: Homebrew `qtkeychain`, copied into the app. Windows: built from its source (0.18.0) as a static library by `utils/windows/qtkeychain.ps1`. |
+| OpenSSL 3 or later (`libcrypto`) | Apache-2.0 | Linux: the distribution's package. macOS: Homebrew `openssl`. Windows: vcpkg `openssl`. |
+
+Both may be combined with and distributed beside a GPL 3 program. Their
+license texts are in the `licenses` folder of the Windows packages and in
+`TOra.app/Contents/Resources/licenses`.
+
 ## Database drivers in the Windows and macOS packages
 
 The Windows installers and zip and the macOS application carry what TOra

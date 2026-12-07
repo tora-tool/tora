@@ -61,6 +61,39 @@ after a CALL on MySQL TOra cannot tell whether the procedure committed.
 Not built yet for any database: a PL/SQL debugger, import from CSV or
 Excel.
 
+## Saved passwords
+
+With "Remember passwords" ticked in the connection dialog, TOra keeps the
+passwords of your saved connections in the keychain of the system:
+Credential Manager on Windows, the login keychain on macOS, and on Linux
+GNOME Keyring, KWallet or any other Secret Service provider (KeePassXC
+among them). They are never written to TOra's settings.
+
+- Passwords that an earlier version kept in the settings are moved into
+  the keychain at the first start and removed from the settings. An older
+  TOra started afterwards finds none: type them once there.
+- Where no keychain is running (a session over ssh, a container), TOra
+  does not save passwords and the connection dialog says why. It never
+  falls back to a file.
+- "Export Connections..." in the connection dialog writes the saved
+  connections to a file for another computer; "Import Connections...",
+  "TOra connections file" reads it. The file holds passwords only if you
+  give a primary password, which encrypts them (AES-256-GCM, key by
+  PBKDF2-HMAC-SHA-256). TOra does not keep the primary password.
+- macOS: until the app has a Developer ID signature, each new version is
+  a new program to the keychain, which asks once for each saved password
+  whether TOra may read it ("Always Allow").
+
+**For administrators.** Saving passwords can be switched off for everyone
+on a computer. Users cannot override it; passwords still in the settings
+from an earlier version are removed at the next start.
+
+| System | Where | Value |
+|---|---|---|
+| Windows | `HKEY_LOCAL_MACHINE\Software\Policies\TOra` | `DisablePasswordSaving` = 1 (DWORD) |
+| Linux | `/etc/tora/policy.conf` | `DisablePasswordSaving=true` |
+| macOS | `/Library/Managed Preferences/io.github.tora-tool.tora.plist`, else `/Library/Preferences/io.github.tora-tool.tora.plist` | `DisablePasswordSaving` = true |
+
 ## Report bugs
 
 Use the [bug report form](https://github.com/tora-tool/tora/issues/new?template=bug_report.yml).
