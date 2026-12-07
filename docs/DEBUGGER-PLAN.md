@@ -66,12 +66,11 @@ breakpoint margin.
 | `SYS.DBMS_DEBUG` exists, valid, executable by PUBLIC | yes |
 | `SYS.DBMS_DEBUG_JDWP` exists, valid, executable by PUBLIC | yes |
 | `DBMS_DEBUG` with two sessions: `INITIALIZE`, `DEBUG_ON`, `ATTACH_SESSION`, `SYNCHRONIZE`, `CONTINUE` with `BREAK_NEXT_LINE`, `GET_VALUE` | works: an anonymous block was stepped line by line (lines 1, 2, 3) and a local variable read (`n = 1`) |
-| `DBMS_DEBUG_JDWP.CONNECT_TCP` to a listener on the same machine | refused: `ORA-24247: network access denied by access control list (ACL)`. The login has `DEBUG CONNECT SESSION` but no `jdwp` ACL entry. This is the failure the fallback exists for. |
+| `DBMS_DEBUG_JDWP.CONNECT_TCP` to a listener on the same machine, without a `jdwp` ACL entry | refused: `ORA-24247: network access denied by access control list (ACL)`. This is the failure the fallback exists for. |
+| The same with the ACL entry | works: see "What the database sends" under The JDWP engine |
 
 Not yet checked: `DBMS_DEBUG` on stored units (breakpoints by line in a
-package body, step into another unit, variables of every type), and anything
-of the JDWP conversation itself, which needs the ACL entry below granted by a
-DBA on the test database.
+package body, step into another unit, variables of every type).
 
 ## Structure
 
@@ -121,7 +120,7 @@ holds an OCI or JDWP handle.
 | Controller (thread 2) | a TCP listener and one socket, driven by Qt's event loop in its own thread; speaks JDWP as the debugger. The second pooled connection is used for what JDWP does not give well: source of units not open in an editor, `ALL_ERRORS`, compiling with debug information | `ATTACH_SESSION(id)`, then one blocking call at a time: `SYNCHRONIZE`, `CONTINUE`, `GET_VALUE`, `SET_BREAKPOINT`, `PRINT_BACKTRACE`, ... |
 | What "paused" means | a `Breakpoint`, `SingleStep` or `Exception` event arrived; the VM's thread is suspended | `SYNCHRONIZE` / `CONTINUE` returned with a reason |
 | Pause while running | `VirtualMachine.Suspend` | not possible in `DBMS_DEBUG` (the controller is blocked in `CONTINUE`): the button is disabled and says why |
-| Stop | `VirtualMachine.Dispose` or `Exit`, then cancel the target call (`OCIBreak`) if it has not returned | `CONTINUE` with `ABORT_EXECUTION`, then `DETACH_SESSION`; cancel the target call if it has not returned |
+| Stop | cancel the target call (`OCIBreak`) first, then `VirtualMachine.Resume` if it is paused, so that the call returns with `ORA-01013`; then `DISCONNECT`. Not `Dispose` alone: measured, it detaches the debugger and the code **runs on to its end** | `CONTINUE` with `ABORT_EXECUTION`, then `DETACH_SESSION`; cancel the target call if it has not returned |
 
 Both worker threads are plain `QThread`s with an object living in them, as
 `toEventQueryWorker` is. Requests reach them as queued invocations, so the
@@ -188,15 +187,103 @@ Size estimate, C++ on Qt (QTcpServer, QDataStream-like reader):
 | Tests: a scripted fake VM over a local socket (as `tests/assistantacptest.cpp` does for ACP) | 900 | no database needed in `ctest` |
 | **Total** | **about 4,500** | three to four weeks of work before the UI |
 
-Unknowns to settle with a spike before anything else is built (two days,
-needs the ACL entry on the test database): how Oracle names units as classes
-and routines as methods, how PL/SQL types arrive (scalars, `%ROWTYPE`,
-collections, cursors, object types), whether line numbers are those of
-`ALL_SOURCE`, how an anonymous block appears, what the VM sends when the
-call ends, and whether `DBMS_DEBUG_JDWP_CUSTOM` hooks are needed. Oracle
-documents the package, not this mapping; SQL Developer's behavior is the
-reference, observed on the wire. The estimate above holds if the mapping is
-as regular as it is said to be; the spike says so or corrects it.
+### What the database sends (spike, 26ai 23.26.1)
+
+Measured with a scripted listener against a scratch procedure, package,
+trigger and anonymous block, and compared with a recording of Oracle SQL
+Developer debugging the same procedure (the wire only). Oracle documents
+the package, not this mapping, so every line here is an observation, to be
+checked again on each database version TOra supports (19c first).
+
+Connection
+
+- The database opens the connection and sends `JDWP-Handshake` first; the
+  debugger answers with the same 14 bytes. Then a `VMStart` event arrives
+  with suspend policy "all": the debugger must send `Resume` before
+  anything runs.
+- `Version`: "Oracle Multilanguage Debugger", JDWP 1.0. `IDSizes`: field,
+  method, object and reference type 4 bytes, frame 8. `Capabilities`
+  answers; `CapabilitiesNew` and a `VMDeath` request are not implemented
+  (error 99). One thread, id 1, named `main`.
+- `DBMS_DEBUG_JDWP.DISCONNECT` sends a `VMDeath` event and closes the
+  socket. Between two calls of the target session the connection stays
+  open and requests stay in force (a pending step carries over into the
+  next call).
+
+Units, lines, frames
+
+- A unit is a class: `$Oracle.Procedure.<OWNER>.<NAME>`, `.Function.`,
+  `.Package.`, `.PackageBody.`, `.Trigger.`, and `$Oracle.Block.<OWNER>.<hash
+  of the text>` for an anonymous block. Routines are its methods, by name;
+  an anonymous block's is `BLOCK`. `SourceFile` is `<NAME>.pls`.
+- `LineTable`: the code index of a location **is** the source line, counted
+  as `ALL_SOURCE` counts it (line 1 = the line after `CREATE OR REPLACE`).
+- A unit that is not yet loaded has no class. The debugger asks for
+  `ClassPrepare` events (suspend "all"; a `ClassMatch` pattern such as
+  `$Oracle.Trigger.<OWNER>.*` works) and sets its breakpoints, `Breakpoint`
+  with `LocationOnly`, when the unit's class arrives. SQL Developer does the
+  same.
+- Step: `SingleStep` with size "line" and depth into / over, cleared after
+  its event. Stepping follows a call into a private routine, a cursor (a
+  method named `<ROUTINE>$<CURSOR>`), through an `UPDATE` into its trigger,
+  and into an exception handler. `Exception` events give the place, the
+  exception (`$Oracle.Builtin.EXCEPTION_ORA_<n>`) and the handler's place
+  or none.
+- An anonymous block has a line table only when the target session ran
+  `ALTER SESSION SET PLSQL_DEBUG = TRUE` before it.
+
+Values
+
+- `VariableTable` gives slot, name, type and the lines a variable lives in:
+  arguments first, `_return` for a function's result, a loop variable with
+  its own range.
+- Every scalar is an object of a class `$Oracle.Builtin.<TYPE>` with a
+  string field `_value` (the null string for NULL; a `DATE` in the session's
+  NLS format, a `BOOLEAN` as `true` / `false`) and fields for its
+  constraint (`_precision`, `_scale`, `_maxLength`, `_canBeNull`).
+- A record is an object with a field per member (static `_type` =
+  `record`); `:NEW` and `:OLD` in a trigger are such records. An index-by
+  table has `_values`, an array of elements with `_key` and `_value`
+  (static `_type` = `indexed table`). Children are read on demand with
+  `ObjectReference.GetValues` and `ArrayReference.GetValues`.
+- Package state: static fields of the `PackageBody` class (private
+  variables) and of the `Package` class (the specification's).
+- A value is changed with `VirtualMachine.CreateString` and
+  `ObjectReference.SetValues` on `_value`; the code then runs with it.
+
+Pause, cancel, detach
+
+- `VirtualMachine.Suspend` while a PL/SQL loop runs: answered at once, with
+  the line and the variables readable. While the target is inside one
+  statement of the SQL engine or a built-in sleep, the **reply itself**
+  arrives only when that statement returns: no timeout may be put on it.
+- `OCIBreak` on the target while it waits for a row lock: `ORA-01013` at
+  once, the session usable, the debug connection still open. Given while
+  the target is halted at a breakpoint it takes effect when the debugger
+  sends `Resume`.
+- `VirtualMachine.Dispose` at a breakpoint detaches; the code runs to its
+  end.
+
+Two things to keep out of the engine, each found the hard way:
+
+- Only unit classes are asked for methods, line tables and fields. Asking
+  `Method.LineTable` of a collection type's class, or
+  `ReferenceType.Methods` of an array class, ended the database session
+  (`ORA-03114`, once `ORA-00600 [15419]`). The engine recognizes unit
+  classes by the name pattern above and treats every other class as data.
+- Classes are inspected only while the VM is suspended.
+
+Not measured, to be done as the engine is built: object types, nested
+tables and varrays, LOBs, cursor variables, wrapped units, step out, a
+database older than 26ai. Breakpoint conditions do not exist in what the
+database offers (no expression evaluation); TOra can offer a hit count
+(`Count`) and a comparison of one variable that it reads itself at the
+stop. `DBMS_DEBUG_JDWP_CUSTOM` is not needed.
+
+What this does to the estimate: the mapping is as regular as hoped, so the
+1,500 lines for it stand; of the commands listed about 30 are needed, and
+the fake VM for the tests can replay what was recorded. The total for this
+engine stays at about 4,500 lines and three to four weeks.
 
 Settings: callback host (default: the address the database session sees the
 client as, from `SYS_CONTEXT('USERENV','IP_ADDRESS')`, which is what the
@@ -303,7 +390,8 @@ While the code under debug executes a SQL statement, the target is inside
 the SQL engine and no line of PL/SQL is reached: a query that runs for
 minutes, a DML statement waiting for a row lock that another session holds,
 `DBMS_LOCK.SLEEP`. Neither engine can pause there. JDWP's
-`VirtualMachine.Suspend` takes effect at the next line of PL/SQL, and
+`VirtualMachine.Suspend` is answered only when the statement returns
+(measured; in a loop of plain PL/SQL it is answered at once), and
 `DBMS_DEBUG` has no pause at all. Without a word from the debugger this
 looks like a hang.
 
@@ -370,6 +458,7 @@ thread and reports each step with what to do about it:
 | | `ORA-30677` session is already connected to a debugger | "Another debugger holds this session" |
 | | `ORA-30683` / `ORA-12535` / timeout: failure establishing the connection | "The database server could not reach <host>:<port>. A firewall, NAT or VPN is in the way. Callback host and port can be set in Preferences; if the network does not allow it, use the DBMS_DEBUG engine" |
 | | handshake not received after connect | names what arrived |
+| | the listener sees no connection while the target call neither returns nor fails (a firewall on the PC that accepts the connection and holds it back, see below) | after the time limit: "The database connected, but a firewall on this computer kept the connection from TOra", with the platform's place to allow it; the target call is canceled |
 | Result | JDWP not usable | switches to `DBMS_DEBUG` for this connection after saying so, remembered per database until tested again |
 
 The JDWP ACL statement the help page and the dialog give (12c and later):
@@ -397,13 +486,48 @@ needs neither.
 A help page ("Debugging PL/SQL: what the DBA grants") carries these with an
 explanation of the callback, for the help session to add.
 
+### What a blocked callback looks like (measured)
+
+A listener on a Mac and on a Windows PC, the database on another machine
+calling `DBMS_DEBUG_JDWP.CONNECT_TCP`:
+
+| Case | What the listener sees | What the target call returns |
+|---|---|---|
+| Nothing listens on the port | - | `ORA-30683` with `ORA-30698: connection refused`, at once |
+| macOS, firewall on, the listening program signed with a Developer ID or by Apple ("automatically allow signed software" is the default) | the connection, no prompt | success |
+| macOS, firewall on, a program macOS does not know (a local build, signed ad hoc) | **nothing**: macOS accepts the connection itself and holds it back while its question "Do you want the application to accept incoming network connections?" is unanswered or denied | **does not return** while the program listens; `ORA-30683` with `ORA-12547: lost contact` when it stops listening |
+| The same, the target call canceled (`OCIBreak`) | nothing | `ORA-30683` with `ORA-01013`, but only some 25 seconds after the cancel |
+| Windows, Windows Firewall on, network profile Public, no rule for the program | nothing | `ORA-30683` with `ORA-30699: connection timed out` after 20 seconds |
+| Windows, over an interface whose own software admits the traffic (a VPN adapter was the case measured) | the connection | success |
+| The debugger closes the socket without resuming the VM | - | `ORA-30687: session terminated by debugger`: **the database session is gone** (`ORA-03114` on its next call) |
+
+What follows for the engine:
+
+- The released Mac app is signed and notarized, so its users are not asked;
+  someone running their own build is, once. On Windows the system asks
+  when TOra first listens ("Windows Defender Firewall has blocked some
+  features of this app"), and until the user allows it the callback times
+  out. The installers add no firewall rule: the per-user one could not, and
+  opening a port is the user's decision. Both questions appear only on the
+  desktop and were not seen in this test, which ran over a remote shell:
+  to be looked at when the engine first listens from the real application.
+- The wait for the handshake has TOra's own time limit (default 30
+  seconds, shown counting), since one platform gives no error at all. When
+  it passes, the target call is canceled and the diagnosis above is shown;
+  the cancel itself may take up to half a minute to come back, during
+  which the window stays usable and says so.
+- TOra never closes the debug socket on a suspended VM. Ending a run is
+  always: cancel, `Resume`, wait for the call to return, `DISCONNECT`. If
+  the socket is lost while suspended, the target session is treated as
+  gone, closed and not returned to the pool.
+
 ## Failure cases during a session
 
 | Case | Behavior |
 |---|---|
 | The target call ends (normally or with an unhandled exception) | `finished` with the error text and line; engine detached; both connections kept for the next run until the window closes |
 | The target session is killed, or the network drops | the target thread reports the error; the controller is told to stop; the window says the session is gone and offers to start a new one |
-| The controller connection or the JDWP socket drops while the target is paused | the target is canceled (`OCIBreak`); if it does not return, the session is abandoned (closed, not returned to the pool) |
+| The controller connection or the JDWP socket drops while the target is paused | `DBMS_DEBUG`: the target is canceled (`OCIBreak`); if it does not return, the session is abandoned (closed, not returned to the pool). JDWP: the database ends the target session itself (`ORA-30687`); it is closed and replaced |
 | The user closes the window, the connection or TOra while paused | Stop is sent, the target canceled, both threads joined with a time limit; nothing waits forever, and a session that does not answer is abandoned |
 | A breakpoint cannot be set (line without code, unit without debug information) | shown on the breakpoint with the reason; the run goes on |
 | A step lands in a unit without debug information or without a readable source (wrapped) | the stack shows it; stepping out is offered; no empty editor |
@@ -416,9 +540,10 @@ explanation of the callback, for the help session to add.
 
 ## Order of work
 
-1. JDWP spike against the test database (needs the ACL entry): record the
-   conversation for a procedure, a package, an anonymous block and a
-   trigger; settle the unknowns; correct the estimates.
+1. Done. JDWP spike against the test database: the conversation recorded
+   for a procedure, a package, an anonymous block and a trigger, and a
+   listener tried on Windows and macOS (see "What the database sends" and
+   "What a blocked callback looks like").
 2. Engine interface, session object, the two threads, with a fake engine and
    tests. No database. With it the "debugger" log category, switchable at
    run time and present in release builds.
@@ -436,7 +561,12 @@ explanation of the callback, for the help session to add.
    rolls back. A second step checks that the log category, switched on,
    holds the requests, replies and state changes of that run in order.
 
-About ten to eleven weeks in all on these estimates; step 1 can change that.
+About eleven weeks in all. Step 1 is done and left the figures for the two
+engines and the interface as they were: the JDWP mapping turned out regular,
+which was the risk. It added about half a week, in step 6, for the cases it
+found: the callback that is held back without an error, the session that
+dies with the socket, the classes that must not be asked about, and a pass
+over the oldest supported database (19c).
 
 ## Decided
 
