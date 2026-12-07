@@ -73,6 +73,11 @@ int main(int argc, char **argv)
         QList<Entry> back;
         bool has = true;
         check(read(file, &back, &has) == Read::Ok && !has && same(saved, back, false), "without a primary password: the connections, no passwords");
+        // the provider by its id, not the label of the dialog; a file that names the label is read as well
+        check(file.contains("\"oracle-tns\"") && !file.contains("Oracle (TNS)"), "the file names the provider by its id");
+        QByteArray labeled = file;
+        labeled.replace("\"oracle-tns\"", "\"Oracle (TNS)\"");
+        check(read(labeled, &back, &has) == Read::Ok && same(saved, back, false), "a file that names the label of the dialog is read the same");
         check(!file.contains("s3cret") && !file.contains("another one") && !file.contains("passwords"), "nothing of a password is in the file");
         check(open(file, "anything", &back) == Read::Ok && same(saved, back, false), "opening it with a password gives the connections");
     }
