@@ -118,6 +118,11 @@ target_link_libraries(tora PRIVATE
   pggrammar
   ${CMAKE_DL_LIBS})
 
+if(UNIX AND NOT APPLE)
+  target_link_libraries(tora PRIVATE Qt6::DBus)
+  target_compile_definitions(tora PRIVATE TORA_KEYCHAIN_DBUS)
+endif()
+
 if(XLSXWRITER_FOUND)
   target_link_libraries(tora PRIVATE PkgConfig::XLSXWRITER)
   target_compile_definitions(tora PRIVATE TORA_HAVE_XLSXWRITER)

@@ -12,6 +12,11 @@
 
 #include <qt6keychain/keychain.h>
 
+#ifdef TORA_KEYCHAIN_DBUS
+#include <QtDBus/QDBusConnection>
+#include <QtDBus/QDBusConnectionInterface>
+#endif
+
 namespace
 {
     QString noKeychain()
@@ -66,9 +71,33 @@ toKeychainPasswordStore::toKeychainPasswordStore(const QString &service)
 {
 }
 
+#ifdef TORA_KEYCHAIN_DBUS
+// Linux: QtKeychain says yes wherever its libraries load, also in a session
+// with no bus to reach a keychain through (ssh, a container), and fails
+// only when a password is written. So: is there a session bus, and on it
+// a Secret Service or a KWallet, running or to be started on demand?
+// Asking this starts nothing and asks the user nothing.
+static bool keychainOnBus()
+{
+    const QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || !bus.interface())
+        return false;
+    QStringList names = bus.interface()->registeredServiceNames().value();
+    names += bus.interface()->activatableServiceNames().value();
+    for (const char *service : { "org.freedesktop.secrets", "org.kde.kwalletd6", "org.kde.kwalletd5" })
+        if (names.contains(QLatin1String(service)))
+            return true;
+    return false;
+}
+#endif
+
 bool toKeychainPasswordStore::available(QString *why) const
 {
+#ifdef TORA_KEYCHAIN_DBUS
+    const bool there = QKeychain::isAvailable() && keychainOnBus();
+#else
     const bool there = QKeychain::isAvailable();
+#endif
     if (why)
         *why = there ? QString() : noKeychain();
     return there;

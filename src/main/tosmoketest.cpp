@@ -548,7 +548,26 @@ void toSmokeTest::run()
         QStringList said;
         bool saved = false, noneInFile = false, late = false, readBack = false, greyed = true, unused = true, carried = true, forgotten = false;
         if (!store.available(&why))
-            said << "no keychain: " + why;
+        {
+            // truly none (a session without one): the box is greyed with the
+            // reason, and Save keeps the connection without its password
+            toNewConnection dialog(m_window);
+            dialog.show();
+            wait(200);
+            const bool box = !dialog.checkBoxRememberPasswords->isEnabled() && !dialog.checkBoxRememberPasswords->isChecked()
+                             && dialog.checkBoxRememberPasswords->toolTip().contains(why);
+            dialog.Host->setCurrentText("smoke.example.com");
+            dialog.Database->setCurrentText("smokedb");
+            dialog.Username->setText("tora_smoke_user");
+            dialog.Password->setText(secret);
+            dialog.saveConnectionButton->click();
+            wait(200);
+            const bool kept = QSettings().value("connections/history/0/username").toString() == "tora_smoke_user";
+            saved = noneInFile = late = readBack = forgotten = box && kept && inSettings().isEmpty();
+            said << "no keychain here (" + why + "): the box greyed " + (box ? "yes" : "no") + ", the connection saved " + (kept ? "yes" : "no")
+                 + ", in the settings: " + (inSettings().isEmpty() ? QString("no password") : inSettings().join(", "));
+            dialog.reject();
+        }
         else
         {
             // typed and saved
