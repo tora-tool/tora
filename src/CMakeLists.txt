@@ -92,10 +92,18 @@ else()
   set(_providers_path "${_bin_to_prefix}/${CMAKE_INSTALL_LIBDIR}/tora")
   set(_share_path "${_bin_to_prefix}/${CMAKE_INSTALL_DATADIR}/tora")
 endif()
+# The PL/SQL debugger (docs/DEBUGGER-PLAN.md): so far the session object and
+# the engine interface, without an engine. Its log is read in the Logging
+# docklet, which is therefore in every build.
+target_sources(tora PRIVATE
+  debugger/todebugtypes.h
+  debugger/todebuglog.h debugger/todebuglog.cpp
+  debugger/todebugengine.h debugger/todebugengine.cpp
+  debugger/todebugsession.h debugger/todebugsession.cpp
+  docklets/tologging.h docklets/tologging.cpp)
 # Experimental docklets (TORA_EXPERIMENTAL, see the top CMakeLists.txt)
 if(TORA_BUILD_EXPERIMENTAL)
   target_sources(tora PRIVATE
-    docklets/tologging.h docklets/tologging.cpp
     docklets/tobindvars.h docklets/tobindvars.cpp)
 endif()
 

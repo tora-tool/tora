@@ -43,8 +43,10 @@ class QPlainTextEdit;
 
 /** The Logging docklet (View, Logging): the TLOG channels routed to it
  *  (core/tologger.h), through toLog - among them where the Oracle client
- *  was looked for and why a library was refused. Experimental, as in TOra
- *  3: built with TORA_EXPERIMENTAL or in Debug builds. */
+ *  was looked for and why a library was refused; those exist only in
+ *  builds with TORA_EXPERIMENTAL and in Debug builds. In every build: the
+ *  log of the PL/SQL debugger (debugger/todebuglog.h), switched on and off
+ *  here, and File, Save writes what is shown to a file. */
 class toLoggingDocklet : public toDocklet, public toEditWidget
 {
     Q_OBJECT;

@@ -51,6 +51,8 @@
 #include "main/tomain.h"
 #include "core/utils.h"
 #include "core/tologger.h"
+#include "core/tolog.h"
+#include "debugger/todebuglog.h"
 #include "core/toglobalconfiguration.h"
 #include "core/todatabaseconfig.h"
 #include "core/toupdater.h"
@@ -141,6 +143,11 @@ int main(int argc, char **argv)
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, smokeSettings.path());
         QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, smokeSettings.path());
     }
+
+    // The debugger's log goes where the Logging docklet reads; it is off
+    // unless switched on there
+    toDebugLog::setSink([](const QString &line) { toLog::instance().append(line); });
+    toDebugLog::setEnabled(QSettings().value(QStringLiteral("Debugger/Log"), false).toBool());
 
     /*! Try to transfer some config options from Tora 2.x */
     {
