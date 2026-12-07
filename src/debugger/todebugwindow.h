@@ -13,6 +13,7 @@
 #include "widgets/totoolwidget.h"
 
 #include <QtCore/QMap>
+#include <QtCore/QPoint>
 #include <QtCore/QTimer>
 
 #include <functional>
@@ -85,6 +86,8 @@ public slots:
 
 protected:
     void closeEvent(QCloseEvent *event) override;
+    /** A value's tooltip over a name in the source while halted */
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void makeActions();
@@ -162,4 +165,6 @@ private:
     QString m_readingNow;
     QMap<qint64, QTreeWidgetItem *> m_valueItems;
     QString m_lastStatus;
+    QString m_hoverName;   // asked for by a tooltip, answered by evaluated
+    QPoint m_hoverAt;
 };

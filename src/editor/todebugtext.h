@@ -117,6 +117,8 @@ class toDebugText : public toSqlText
         //! \brief Breakpoints of the PL/SQL debugger, on and off - margin
         int m_breakpointHandle;
         int m_breakpointOffHandle;
+        //! \brief The debugger's current line in the margin: defined last, so drawn over a breakpoint
+        int m_currentArrowHandle;
 };
 
 #endif
