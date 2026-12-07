@@ -483,6 +483,20 @@ target_link_libraries(debugsessiontest PRIVATE Qt6::Core)
 set_target_properties(debugsessiontest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME debugsession COMMAND debugsessiontest)
 
+# What the debugger finds declared at a line of a unit's source
+add_executable(debugscopetest debugscopetest.cpp ${PROJECT_SOURCE_DIR}/src/debugger/todebugscope.cpp)
+target_include_directories(debugscopetest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(debugscopetest PRIVATE Qt6::Core plsqlgrammar)
+set_target_properties(debugscopetest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME debugscope COMMAND debugscopetest)
+
+# What the DBMS_DEBUG engine knows of the package
+add_executable(debugdbmstest debugdbmstest.cpp ${PROJECT_SOURCE_DIR}/src/debugger/todebugdbms.cpp)
+target_include_directories(debugdbmstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(debugdbmstest PRIVATE Qt6::Core)
+set_target_properties(debugdbmstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME debugdbms COMMAND debugdbmstest)
+
 # Graphviz output: every <name>.xdot under dot is read as the QueryModel panel
 # reads what the layout program wrote, and the graph built from it compared
 # with <name>.dump. The <name>.txt files hold drawing operations, number lists
