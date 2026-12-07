@@ -75,11 +75,12 @@ among them). They are never written to TOra's settings.
 - Where no keychain is running (a session over ssh, a container), TOra
   does not save passwords and the connection dialog says why. It never
   falls back to a file.
-- "Export Connections..." in the connection dialog writes the saved
-  connections to a file for another computer; "Import Connections...",
-  "TOra connections file" reads it. The file holds passwords only if you
-  give a primary password, which encrypts them (AES-256-GCM, key by
-  PBKDF2-HMAC-SHA-256). TOra does not keep the primary password.
+- "Export Connections..." in the File menu and in the connection dialog
+  writes the saved connections to a file for another computer; "Import
+  Connections...", "TOra connections file" reads it. The file holds
+  passwords only if you give a primary password, which encrypts them
+  (AES-256-GCM, key by PBKDF2-HMAC-SHA-256). TOra does not keep the primary
+  password.
 - macOS: until the app has a Developer ID signature, each new version is
   a new program to the keychain, which asks once for each saved password
   whether TOra may read it ("Always Allow").

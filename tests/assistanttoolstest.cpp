@@ -1000,6 +1000,9 @@ int main(int argc, char **argv)
         check(actionRefused(action("x", "Tools", "Schema Browser")).isEmpty() && actionRefused(action("x", "Edit", "Search Replace")).isEmpty()
               && actionRefused(action("x", "File", "Stop All Queries")).isEmpty() && !actionRefused(action("x", "Tool", "Truncate table")).isEmpty()
               && !actionRefused(action("file.change_connection", "File", "Change")).isEmpty(), "the rules refuse by what an action says or is called, and not more");
+        check(!actionRefused(action("fileImportConnections", "File", "Import Connections...")).isEmpty()
+              && !actionRefused(action("fileExportConnections", "File", "Export Connections...")).isEmpty(),
+              "the saved connections are not read in or written out for the assistant");
         check(!actionRefused(action("security.lock_the_role_may_not_log_in_nologin", "Tool in front (Security Manager)",
                                     "Lock: the role may not log in (NOLOGIN)")).isEmpty()
               && !actionRefused(action("security.unlock_the_role_may_log_in_login", "Tool in front (Security Manager)",

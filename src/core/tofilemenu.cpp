@@ -64,6 +64,14 @@ toFileMenu::toFileMenu()
     localIndexAct = new QAction(tr("Local &Index..."), this);
     localIndexAct->setToolTip(tr("The local index of the connection's database: build, rebuild or delete it, choose its schemas"));
 
+    importConnAct = new QAction(tr("I&mport Connections..."), this);
+    importConnAct->setObjectName("fileImportConnections");
+    importConnAct->setToolTip(tr("Add saved connections from a file written by Export Connections, or from another tool"));
+
+    exportConnAct = new QAction(tr("E&xport Connections..."), this);
+    exportConnAct->setObjectName("fileExportConnections");
+    exportConnAct->setToolTip(tr("Write the saved connections to a file, with their passwords only under a primary password"));
+
     commitAct = new QAction(toIcons::icon("commit"), tr("&Commit Connection"), this);
     commitAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_C);
     commitAct->setIconText(tr("Commit"));
@@ -123,6 +131,10 @@ toFileMenu::toFileMenu()
     addAction(newConnAct);
     addAction(closeConnAct);
     addAction(localIndexAct);
+    addSeparator();
+
+    addAction(importConnAct);
+    addAction(exportConnAct);
     addSeparator();
 
     addAction(commitAct);

@@ -17,6 +17,8 @@
 #include "widgets/toabout.h"
 #include "main/topreferences.h"
 #include "main/tonewconnection.h"
+#include "core/tofilemenu.h"
+#include "core/toconnectionmodel.h"
 
 #include "assistant/toassistantlog.h"
 #include "assistant/toassistantlogview.h"
@@ -213,6 +215,9 @@ void toSmokeTest::watch()
     if (qobject_cast<QProgressDialog*>(dialog))
         return;
     if (!dialog || dialog->property("smokeSeen").toBool())
+        return;
+    // the step of the File menu's connection entries looks at what they open itself
+    if (m_doing == "File menu: connections")
         return;
     dialog->setProperty("smokeSeen", true);
     // the step that wants this question open looks at it and answers it itself
@@ -900,6 +905,64 @@ void toSmokeTest::run()
                      .arg(wrotePlain ? "yes" : "no", wroteSealed ? "yes" : "no", saidPlain.section('/', -1), saidSealed.section('/', -1), noSecret ? "yes" : "no",
                           owners ? "yes" : "no", came ? "yes" : "no").arg(asked).arg(saidBack, skipped ? "yes" : "no", plainBack ? "yes" : "no",
                                   noticed ? "refused" : "taken", dialogOk ? "ok" : "wrong"));
+            }
+            // File > Import Connections and Export Connections: what the
+            // dialog's buttons open, over the main window, and the settings
+            // of the dialog that is never shown stay as they were
+            {
+                toFileMenu &menu = toFileMenuSingle::Instance();
+                const auto opens = [this](QAction *action, QString *over)
+                {
+                    QString opened;
+                    QTimer look;
+                    look.setInterval(20);
+                    connect(&look, &QTimer::timeout, this, [&]()
+                    {
+                        QWidget *dialog = QApplication::activeModalWidget();
+                        if (!dialog || dialog->property("smokeSeen").toBool())
+                            return;
+                        dialog->setProperty("smokeSeen", true);   // this step's own: not for watch()
+                        opened = dialog->metaObject()->className();
+                        if (const QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
+                            opened += ": " + box->text();
+                        *over = dialog->parentWidget() ? QString(dialog->parentWidget()->window()->metaObject()->className()) : QString("nothing");
+                        if (QDialog *asked = qobject_cast<QDialog*>(dialog))
+                            asked->reject();
+                        else
+                            dialog->close();
+                    });
+                    look.start();
+                    action->trigger();
+                    look.stop();
+                    return opened;
+                };
+                QSettings settings;
+                settings.setValue("connections/geometry", QByteArray("as the dialog left it"));
+                const auto savedNow = [&settings]()
+                {
+                    settings.beginGroup("connections/history");
+                    const int count = settings.childGroups().size();
+                    settings.endGroup();
+                    return count;
+                };
+                const int savedBefore = savedNow();
+                const QString doingBefore = m_doing;
+                m_doing = "File menu: connections";
+                QString overImport, overExport;
+                const bool there = menu.actions().contains(menu.importConnAct) && menu.actions().contains(menu.exportConnAct)
+                                   && menu.importConnAct->isEnabled() && menu.exportConnAct->isEnabled();
+                const QString import = there ? opens(menu.importConnAct, &overImport) : QString();
+                const QString exported = there ? opens(menu.exportConnAct, &overExport) : QString();
+                m_doing = doingBefore;
+                settings.sync();
+                const bool untouched = settings.value("connections/geometry").toByteArray() == "as the dialog left it" && savedNow() == savedBefore;
+                settings.remove("connections/geometry");
+                step("File menu: Import Connections and Export Connections open what the connection dialog's buttons do, over the main window",
+                     there && import == "toConnectionImport" && overImport == "toMain"
+                     && (exported == "toConnectionExport" || exported.contains("no saved connections")) && overExport == "toMain" && untouched,
+                     QString("in the menu and enabled %1; Import opened %2 over %3; Export opened %4 over %5; saved connections and the dialog's settings as before %6")
+                     .arg(there ? "yes" : "no", import.isEmpty() ? "nothing" : import, overImport, exported.isEmpty() ? "nothing" : exported, overExport,
+                          untouched ? "yes" : "no"));
             }
             // the administrator's policy: the box greyed with who decided,
             // Save keeps the connection and no password anywhere, and
