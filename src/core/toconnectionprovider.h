@@ -186,6 +186,8 @@ class toConnectionProvider
         * "-" indicates a break should be made to separate the rest of the options from the previous
         * options. An option preceded by "*" means selected by default. The * shoul be stripped before
         * before passing it to the connection call.
+        * An option written "name=a|*b|c" is a choice among the values a, b and c, b by default:
+        * the connection carries "name=a" or "name=c" among its options, and nothing for the default.
         */
         virtual QList<QString> options() const = 0;
 
