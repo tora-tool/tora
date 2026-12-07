@@ -82,7 +82,13 @@ jobs:
     if: (github.event_name == 'workflow_dispatch' && (inputs.platforms == 'windows' || inputs.platforms == 'all'))
       || (github.event_name != 'workflow_dispatch' && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')))
     runs-on: windows-2022
+    # whether the signed files exist, for the job that attaches them
+    outputs:
+      signed: ${{ steps.tosign.outcome }}
     env:
+      # signing is skipped, not failed, where the token is not there (a
+      # fork, or a repository without SignPath)
+      SIGNPATH_TOKEN_SET: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
       QT_VERSION: 6.8.3
       QSCINTILLA_VERSION: 2.14.1
       ANTLR_VERSION: 4.13.2
@@ -338,7 +344,7 @@ jobs:
       # artifact of this run, and checks that this workflow built them.
       - name: What is to be signed
         id: tosign
-        if: startsWith(github.ref, 'refs/tags/') && vars.SIGNPATH_ORGANIZATION_ID != '' && (contains(github.ref_name, 'signtest') || vars.SIGNPATH_SIGNING_POLICY_SLUG != '')
+        if: startsWith(github.ref, 'refs/tags/') && env.SIGNPATH_TOKEN_SET == 'true' && vars.SIGNPATH_ORGANIZATION_ID != '' && (contains(github.ref_name, 'signtest') || vars.SIGNPATH_SIGNING_POLICY_SLUG != '')
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force to-sign | Out-Null
@@ -430,7 +436,7 @@ jobs:
   windows-release:
     name: Windows, signed files to the release
     needs: windows
-    if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, 'signtest') && vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_SIGNING_POLICY_SLUG != ''
+    if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, 'signtest') && needs.windows.outputs.signed == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
