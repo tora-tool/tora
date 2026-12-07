@@ -38,6 +38,8 @@
 #include <QTabWidget>
 #include <QToolBar>
 #include <QTreeWidget>
+#include <QToolTip>
+#include <QHelpEvent>
 #include <QVBoxLayout>
 #include <QtCore/QPointer>
 #include <QtCore/QSettings>
@@ -408,6 +410,13 @@ void toDebugger::makeSession()
     connect(m_session, &toDebugSession::evaluated, this, &toDebugger::showEvaluated);
     connect(m_session, &toDebugSession::valueSet, this, &toDebugger::showValueSet);
     connect(m_session, &toDebugSession::requestFailed, this, [this](const QString &request, const QString &why) {
+        if (!m_hoverName.isEmpty())
+        {
+            // A word under the mouse that is not a name the code knows: no tooltip, no message
+            m_hoverName.clear();
+            readDone();
+            return;
+        }
         setStatus(tr("%1 failed: %2").arg(request, why));
         readDone();
     });
@@ -648,6 +657,15 @@ void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line
             });
         return;
     }
+    // A package's breakpoints go in its body: opened with the specification, and shown
+    if (unit.type == QLatin1String("PACKAGE"))
+    {
+        const toDebugUnit body{unit.owner, unit.name, QStringLiteral("PACKAGE BODY")};
+        loadSource(unit, [this, body] { loadSource(body, [this, body] { editorFor(body, true); }); });
+        setStatus(tr("%1: set breakpoints in the margin, then Run (F11).").arg(titleOf(unit)));
+        updateActions();
+        return;
+    }
     loadSource(unit, [this, unit, line] {
         if (toDebugText *editor = editorFor(unit, true))
             if (line > 0)
@@ -784,6 +802,7 @@ void toDebugger::loadSource(const toDebugUnit &unit, std::function<void()> then)
                 editor->setReadOnly(true);
                 editor->setProperty("debugUnit", QVariant::fromValue(unit));
                 connect(editor, &toDebugText::breakpointClicked, this, [this, unit](int line) { editorClicked(unit, line); });
+                editor->viewport()->installEventFilter(this);
                 m_editorOf.insert(keyOf(unit), editor);
                 m_editors->addTab(editor, titleOf(unit));
                 markBreakpoints();
@@ -921,6 +940,17 @@ void toDebugger::halted(const toDebugStop &stop)
     setStatus(tr("%1 in %2, line %3").arg(why, stop.unit.name.isEmpty() ? tr("the anonymous block") : titleOf(stop.unit)).arg(stop.line));
     showLine(stop.unit, stop.line);
     m_frame = 0;
+    // Nothing of the last halt stays on show while this one's values are read
+    m_stack->clear();
+    m_variables->clear();
+    m_valueItems.clear();
+    for (int index = 0; index < m_watches->topLevelItemCount(); ++index)
+    {
+        QTreeWidgetItem *item = m_watches->topLevelItem(index);
+        qDeleteAll(item->takeChildren());
+        item->setText(1, QString());
+        item->setText(2, QString());
+    }
     readAfterHalt();
     updateActions();
 }
@@ -1036,6 +1066,14 @@ void toDebugger::showChildren(qint64 variable, const QList<toDebugValue> &values
 
 void toDebugger::showEvaluated(int, const QString &name, const toDebugValue &value)
 {
+    if (!m_hoverName.isEmpty() && name == m_hoverName)
+    {
+        m_hoverName.clear();
+        if (value.available)
+            QToolTip::showText(m_hoverAt, QStringLiteral("%1 = %2").arg(name, value.isNull ? QStringLiteral("NULL") : value.text), m_editors);
+        readDone();
+        return;
+    }
     for (int index = 0; index < m_watches->topLevelItemCount(); ++index)
     {
         QTreeWidgetItem *item = m_watches->topLevelItem(index);
@@ -1158,4 +1196,54 @@ void toDebugger::ended(const toDebugOutcome &outcome)
         m_panes->setCurrentWidget(m_output);
     setStatus(said);
     updateActions();
+}
+
+bool toDebugger::eventFilter(QObject *watched, QEvent *event)
+{
+    if (event->type() != QEvent::ToolTip)
+        return toToolWidget::eventFilter(watched, event);
+    auto *editor = qobject_cast<toDebugText *>(watched->parent());
+    auto *help = static_cast<QHelpEvent *>(event);
+    if (!editor || !m_session || m_session->state() != toDebugSession::Paused)
+        return false;
+    // The name under the mouse, with what is joined to it by dots (pkg.variable, record.field)
+    const long position = editor->SendScintilla(QsciScintillaBase::SCI_POSITIONFROMPOINTCLOSE, help->pos().x(), help->pos().y());
+    if (position < 0)
+    {
+        QToolTip::hideText();
+        return true;
+    }
+    int line = 0, index = 0;
+    editor->lineIndexFromPosition(int(position), &line, &index);
+    const QString text = editor->text(line);
+    auto isName = [](QChar c) { return c.isLetterOrNumber() || c == QLatin1Char('_') || c == QLatin1Char('$') || c == QLatin1Char('#') || c == QLatin1Char('.'); };
+    // index counts bytes of UTF-8: near enough for names, which are ASCII as a rule
+    int start = qMin(index, int(text.size()));
+    int end = start;
+    while (start > 0 && isName(text.at(start - 1)))
+        --start;
+    while (end < text.size() && isName(text.at(end)))
+        ++end;
+    const QString name = text.mid(start, end - start).trimmed();
+    if (name.isEmpty() || !name.at(0).isLetter())
+    {
+        QToolTip::hideText();
+        return true;
+    }
+    // A value the Variables tab already holds is shown at once
+    for (int item = 0; item < m_variables->topLevelItemCount(); ++item)
+        if (m_variables->topLevelItem(item)->text(0).compare(name, Qt::CaseInsensitive) == 0)
+        {
+            QToolTip::showText(help->globalPos(), QStringLiteral("%1 = %2").arg(name, m_variables->topLevelItem(item)->text(1)), editor);
+            return true;
+        }
+    // Else read, if the engine is free: one request at a time
+    if (m_session->busyWith().isEmpty() && m_readingNow.isEmpty() && name.compare(m_hoverName, Qt::CaseInsensitive) != 0)
+    {
+        m_hoverName = name;
+        m_hoverAt = help->globalPos();
+        m_reads.append([this, name] { return m_session->evaluate(m_frame, name); });
+        nextRead();
+    }
+    return true;
 }

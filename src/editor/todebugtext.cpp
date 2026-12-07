@@ -45,6 +45,7 @@ toDebugText::toDebugText(QWidget *parent, const char *name)
     , m_staticMarginHandle(QsciScintilla::markerDefine(QsciScintilla::Circle))
     , m_breakpointHandle(QsciScintilla::markerDefine(QsciScintilla::Circle))
     , m_breakpointOffHandle(QsciScintilla::markerDefine(QsciScintilla::Circle))
+    , m_currentArrowHandle(QsciScintilla::markerDefine(QsciScintilla::RightArrow))
 {
     connect(this, &QsciScintilla::cursorPositionChanged, this, &toDebugText::setStatusMessage);
     setMarkerBackgroundColor(QColor(0xd0, 0x20, 0x20), m_breakpointHandle);
@@ -169,11 +170,18 @@ void toDebugText::setStatusMessage(void)
 void toDebugText::setCurrentDebugLine(int current)
 {
     setCursorPosition (current, 0);
+    // The whole line in a color of its own, light or dark as the editor is
+    // (set here: the scheme may have changed since the editor was made)
+    const bool dark = paper().lightness() < 128;
+    setMarkerBackgroundColor(dark ? QColor(0x6a, 0x5a, 0x10) : QColor(0xff, 0xe8, 0x80), m_debugHandle);
+    setMarkerBackgroundColor(QColor(0xf0, 0xb0, 0x00), m_currentArrowHandle);
+    setMarkerForegroundColor(QColor(0x80, 0x50, 0x00), m_currentArrowHandle);
     markerDeleteAll(m_debugHandle);
     markerDeleteAll(m_debugMarginHandle);
+    markerDeleteAll(m_currentArrowHandle);
     if (current >= 0)
     {
         markerAdd(current, m_debugHandle);
-        markerAdd(current, m_debugMarginHandle);
+        markerAdd(current, m_currentArrowHandle);
     }
 }

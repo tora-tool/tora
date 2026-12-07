@@ -4451,6 +4451,34 @@ void toSmokeTest::debuggerTest()
     }
 
     delete session;
+
+    // A new debug session whose only breakpoint is in a package body: its
+    // first run halts there (the package not yet used in the target session)
+    {
+        auto *fresh = new toDebugSession(new toDebugEngineDbmsDebug(*m_connection));
+        fresh->setStopLimit(30000);
+        QList<toDebugStop> halts;
+        QList<toDebugOutcome> ends;
+        QStringList problems;
+        QObject::connect(fresh, &toDebugSession::stopped, fresh, [&](const toDebugStop &stop) { halts.append(stop); });
+        QObject::connect(fresh, &toDebugSession::finished, fresh, [&](const toDebugOutcome &outcome) { ends.append(outcome); });
+        QObject::connect(fresh, &toDebugSession::breakpointFailed, fresh, [&](int, const QString &why) { problems.append(why); });
+        fresh->setBreakpoint(package, 4);
+        fresh->start(call);
+        waitUntil([&] { return !halts.isEmpty() || !ends.isEmpty(); }, 60);
+        const bool there = !halts.isEmpty() && halts.first().unit.name == "TORA_DBG_SMOKE_PKG" && halts.first().line == 4;
+        step(name + ": a breakpoint in a package body halts the first run of a new session",
+             there,
+             halts.isEmpty() ? QString("no halt; %1 %2").arg(ends.isEmpty() ? QString("no end") : QString("outcome %1").arg(int(ends.first().kind)), problems.join(" | "))
+                             : QString("halted at %1 %2:%3 %4").arg(halts.first().unit.type, halts.first().unit.name).arg(halts.first().line).arg(problems.join(" | ")));
+        if (ends.isEmpty())
+        {
+            fresh->stop();
+            waitUntil([&] { return !ends.isEmpty(); }, 35);
+        }
+        delete fresh;
+    }
+
     debuggerWindowTest(owner);
     dropAll();
 }
@@ -4562,13 +4590,16 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
     };
     waitUntil([&] { return valueIn(variables, "L_COUNT") == "3"; }, 30);
     const bool atBreakpoint = statusText().startsWith("At a breakpoint") && statusText().endsWith("line 11");
+    // The current line: the breakpoint's dot, and the line's color and arrow over it
+    const unsigned markedNow = source->markersAtLine(10);
+    const bool lineShown = markedNow != 0 && (markedNow & (markedNow - 1)) != 0 && __builtin_popcount(markedNow) >= 3;
     const bool steppable = action("debuggerStepOver")->isEnabled() && action("debuggerStop")->isEnabled() && !action("debuggerRun")->isEnabled();
     step(name + ": Run asks for the parameters, halts at the breakpoint, and shows the stack, the values and the output so far",
-         asked.contains("call dialog") && atBreakpoint && stack && stack->topLevelItemCount() == 2 && valueIn(variables, "L_COUNT") == "3"
+         asked.contains("call dialog") && atBreakpoint && lineShown && stack && stack->topLevelItemCount() == 2 && valueIn(variables, "L_COUNT") == "3"
              && output && output->toPlainText().contains("loop over") && steppable,
-         QString("asked: %1; status: %2; frames %3; L_COUNT %4; output: %5; step over on %6")
+         QString("markers on the line %7; asked: %1; status: %2; frames %3; L_COUNT %4; output: %5; step over on %6")
              .arg(asked.join(" | "), statusText()).arg(stack ? stack->topLevelItemCount() : -1).arg(valueIn(variables, "L_COUNT"), output ? output->toPlainText().replace('\n', " / ") : QString())
-             .arg(steppable ? "yes" : "no"));
+             .arg(steppable ? "yes" : "no").arg(markedNow, 0, 2));
 
     // A watch, read at once, and again at the next halt
     QTreeWidget *watches = window->findChild<QTreeWidget*>("debuggerWatches");
