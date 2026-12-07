@@ -497,6 +497,13 @@ target_link_libraries(debugdbmstest PRIVATE Qt6::Core)
 set_target_properties(debugdbmstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME debugdbms COMMAND debugdbmstest)
 
+# The block a debug run executes and its binds
+add_executable(debugcalltest debugcalltest.cpp ${PROJECT_SOURCE_DIR}/src/debugger/todebugcall.cpp)
+target_include_directories(debugcalltest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(debugcalltest PRIVATE Qt6::Core)
+set_target_properties(debugcalltest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME debugcall COMMAND debugcalltest)
+
 # Graphviz output: every <name>.xdot under dot is read as the QueryModel panel
 # reads what the layout program wrote, and the graph built from it compared
 # with <name>.dump. The <name>.txt files hold drawing operations, number lists

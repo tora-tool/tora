@@ -39,6 +39,7 @@
 #include "debugger/todebugenginedbmsdebug.h"
 #include "debugger/todebuglog.h"
 #include "debugger/todebugsession.h"
+#include "debugger/todebugroutines.h"
 #include "core/toconnectionsubloan.h"
 #include "core/toconnectionsub.h"
 #include "core/tolistviewformatter.h"
@@ -4101,13 +4102,13 @@ void toSmokeTest::debuggerTest()
         "create or replace procedure tora_dbg_smoke(p_in in number, p_out out varchar2) is\n" // 1
         "  type t_list is table of number index by pls_integer;\n"                            // 2
         "  l_count number := 0;\n"                                                            // 3
-        "  l_list t_list;\n"                                                                  // 4
+        "  l_list t_list; l_nums sys.odcinumberlist := sys.odcinumberlist(7, 8);\n"           // 4
         "  l_name varchar2(30) := 'start';\n"                                                 // 5
         "begin\n"                                                                             // 6
         "  for i in 1 .. 3 loop\n"                                                            // 7
         "    l_list(i) := i * p_in;\n"                                                        // 8
         "    l_count := l_count + 1;\n"                                                       // 9
-        "  end loop;\n"                                                                       // 10
+        "  end loop; dbms_output.put_line('loop over');\n"                                    // 10
         "  l_name := 'loop done';\n"                                                          // 11
         "  tora_dbg_smoke_pkg.bump(l_count);\n"                                               // 12
         "  dbms_output.put_line('count ' || l_count || ' ' || l_name);\n"                     // 13
@@ -4125,23 +4126,33 @@ void toSmokeTest::debuggerTest()
         "    g_total := g_total + p_by;\n"                        // 4
         "  end;\n"                                                // 5
         "end;";
+    const QString function =
+        "create or replace function tora_dbg_smoke_fn(p_flag in boolean, p_when in out date, p_note out varchar2,\n"
+        "                                             p_skip in number default 5) return number is\n"
+        "begin\n"
+        "  p_when := p_when + 1;\n"
+        "  p_note := case when p_flag then 'yes' else 'no' end;\n"
+        "  return p_skip * 2;\n"
+        "end;";
     QStringList made;
-    for (const QString &sql : {specification, body, procedure,
+    for (const QString &sql : {specification, body, procedure, function,
                                QString("alter package tora_dbg_smoke_pkg compile debug"),
-                               QString("alter procedure tora_dbg_smoke compile debug")})
+                               QString("alter procedure tora_dbg_smoke compile debug"),
+                               QString("alter function tora_dbg_smoke_fn compile debug")})
     {
         const QString said = otherSession(sql);
         if (said.startsWith("error: "))
             made.append(said);
     }
-    const QString status = otherSession("select count(*) from user_objects where object_name in ('TORA_DBG_SMOKE', 'TORA_DBG_SMOKE_PKG') and status = 'VALID'");
+    const QString status = otherSession("select count(*) from user_objects where object_name in ('TORA_DBG_SMOKE', 'TORA_DBG_SMOKE_PKG', 'TORA_DBG_SMOKE_FN') and status = 'VALID'");
     auto dropAll = [&] {
         otherSession("drop procedure tora_dbg_smoke");
         otherSession("drop package tora_dbg_smoke_pkg");
+        otherSession("drop function tora_dbg_smoke_fn");
     };
-    if (!made.isEmpty() || status != "3")
+    if (!made.isEmpty() || status != "4")
     {
-        step(name + ": scratch units made and compiled for debugging", false, made.isEmpty() ? QString("valid units: %1 of 3").arg(status) : made.join(" | "));
+        step(name + ": scratch units made and compiled for debugging", false, made.isEmpty() ? QString("valid units: %1 of 4").arg(status) : made.join(" | "));
         dropAll();
         return;
     }
@@ -4200,11 +4211,15 @@ void toSmokeTest::debuggerTest()
     session->start(call, &why);
     const bool atBreakpoint = halted(1) && stops.first().reason == toDebugStop::Breakpoint && stops.first().line == 11
                               && stops.first().unit.name == "TORA_DBG_SMOKE" && stops.first().breakpoint == breakpoint;
+    const QStringList outputAtHalt = output;
     step(name + ": the run halts at a breakpoint in a stored procedure",
          atBreakpoint && set.contains(breakpoint),
          !why.isEmpty() ? why
          : stops.isEmpty() ? QString("no halt; %1").arg(outcomes.isEmpty() ? failures.join(" | ") : outcomes.first().error + " " + outcomes.first().hint)
          : QString("halted at %1:%2, reason %3, breakpoint %4; %5").arg(stops.first().unit.text()).arg(stops.first().line).arg(int(stops.first().reason)).arg(stops.first().breakpoint).arg(failures.join(" | ")));
+    step(name + ": what the run wrote with DBMS_OUTPUT before the halt is shown at the halt",
+         atBreakpoint && outputAtHalt == QStringList{"loop over"},
+         "output at the halt: " + outputAtHalt.join(" / "));
     if (!atBreakpoint)
     {
         session->stop();
@@ -4225,7 +4240,7 @@ void toSmokeTest::debuggerTest()
     const toDebugValue *list = valueOf(values, "L_LIST");
     step(name + ": the values at the breakpoint",
          shownAs(values, "L_COUNT") == "3" && shownAs(values, "L_NAME") == "start" && shownAs(values, "P_IN") == "2" && valueOf(values, "P_OUT") && valueOf(values, "P_OUT")->isNull
-             && list && list->hasChildren,
+             && list && list->hasChildren && shownAs(values, "L_NUMS") == "2 element(s)",
          listed(values) + " " + failures.join(" | "));
     if (list && list->hasChildren)
     {
@@ -4283,11 +4298,21 @@ void toSmokeTest::debuggerTest()
     step(name + ": step out, a value read by name and changed",
          out && evaluatedRight && changed,
          QString("back at %1:%2; l_name = %3; changed: %4 %5").arg(stops.last().unit.name).arg(stops.last().line).arg(evaluated.text).arg(changed ? "yes" : "no").arg(failures.join(" | ")));
+    if (out)
+    {
+        haveEvaluated = false;
+        evaluated = toDebugValue();
+        session->evaluate(0, "tora_dbg_smoke_pkg.g_total");
+        waitUntil([&] { return haveEvaluated || !failures.isEmpty(); }, 30);
+    }
+    step(name + ": a package's variable read by its name where the package is not the one halted in",
+         out && haveEvaluated && evaluated.text == "3",
+         QString("tora_dbg_smoke_pkg.g_total = %1 %2").arg(haveEvaluated ? (evaluated.isNull ? QString("(null)") : evaluated.text) : QString("(no answer)"), failures.join(" | ")));
 
     session->resume();
     waitUntil([&] { return !outcomes.isEmpty(); }, 60);
     step(name + ": the run completes with its output and the changed value",
-         outcomes.size() == 1 && outcomes.first().kind == toDebugOutcome::Completed && output.contains("count 3 changed"),
+         outcomes.size() == 1 && outcomes.first().kind == toDebugOutcome::Completed && output.contains("count 3 changed") && output.count("loop over") == 1,
          outcomes.isEmpty() ? QString("no end") : QString("outcome %1 %2; output: %3").arg(int(outcomes.first().kind)).arg(outcomes.first().error, output.join(" / ")));
 
     // Stop while halted, then a run in the same session
@@ -4314,6 +4339,49 @@ void toSmokeTest::debuggerTest()
     step(name + ": a run after a stop, without breakpoints, completes",
          stops.isEmpty() && outcomes.size() == 1 && outcomes.first().kind == toDebugOutcome::Completed && output.contains("count 3 loop done"),
          outcomes.isEmpty() ? QString("no end") : QString("%1 halt(s), outcome %2 %3; output: %4").arg(stops.size()).arg(int(outcomes.first().kind)).arg(outcomes.first().error, output.join(" / ")));
+
+    // A function called by the block made from its parameters: a BOOLEAN and
+    // a DATE given, a DATE given back, an OUT value, the function's value,
+    // and a parameter with a default left to it
+    QList<toDebugRoutine> routines;
+    QString readProblem;
+    try
+    {
+        toConnectionSubLoan other(*m_connection);
+        routines = toDebugRoutines(other, owner, QString(), "TORA_DBG_SMOKE_FN");
+    }
+    catch (const QString &problem)
+    {
+        readProblem = problem;
+    }
+    toDebugCall callFunction;
+    callFunction.unit = {owner, "TORA_DBG_SMOKE_FN", "FUNCTION"};
+    if (routines.size() == 1)
+        callFunction.text = toDebugCallBlock(routines.first(), {"P_SKIP"});
+    callFunction.values.insert(toDebugInBind(1), "true");
+    callFunction.values.insert(toDebugInBind(2), "2026-12-07 10:00:00");
+    outcomes.clear();
+    failures.clear();
+    if (!callFunction.text.isEmpty())
+    {
+        session->start(callFunction);
+        waitUntil([&] { return !outcomes.isEmpty(); }, 60);
+    }
+    QMap<QString, QString> results;
+    if (!outcomes.isEmpty())
+        for (const toDebugResult &result : outcomes.first().results)
+            results.insert(result.name, result.isNull ? QString("(null)") : result.text);
+    QStringList shownResults;
+    for (auto at = results.cbegin(); at != results.cend(); ++at)
+        shownResults.append(at.key() + "=" + at.value());
+    step(name + ": a function called with its parameters, the values it gives back read",
+         outcomes.size() == 1 && outcomes.first().kind == toDebugOutcome::Completed && results.value(toDebugOutBind(2)) == "2026-12-08 10:00:00"
+             && results.value(toDebugOutBind(3)) == "yes" && results.value(toDebugResultBind()) == "10",
+         QString("%1 overload(s) %2; %3; outcome %4 %5; %6")
+             .arg(routines.size())
+             .arg(readProblem, shownResults.join(", "))
+             .arg(outcomes.isEmpty() ? -1 : int(outcomes.first().kind))
+             .arg(outcomes.isEmpty() ? QString() : outcomes.first().error, callFunction.text.isEmpty() ? QString("no block") : failures.join(" | ")));
 
     delete session;
     dropAll();

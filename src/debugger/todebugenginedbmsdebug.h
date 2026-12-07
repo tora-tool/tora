@@ -129,7 +129,7 @@ private:
     };
 
     static void runTarget(const std::shared_ptr<Target> &target, const toDebugCall &call);
-    static bool callTarget(Target &target, const toDebugCall &call, QString *callError, QStringList *lines, bool *uncommitted);
+    static bool callTarget(Target &target, const toDebugCall &call, QString *callError, QStringList *lines, bool *uncommitted, QList<toDebugResult> *results);
 
     void finishRun(const toDebugOutcome &outcome, const QStringList &lines);
     void report(const toDebugOutcome &outcome, const QStringList &lines);
@@ -152,7 +152,9 @@ private:
     Held held(const std::shared_ptr<const toDebugScope> &scope, int frame, const QString &name, const QString &type, int declaredKind) const;
     QList<toDebugValue> show(const QList<Held> &list);
     QList<Read> readValues(int frame, const toDebugUnit &unit, int unitNamespace, const QStringList &expressions);
-    toDebugValue value(const Held &held, const Read &read);
+    toDebugValue value(const Held &given, const Read &read);
+    /** Elements of a collection, from GET_INDEXES; *result is its answer */
+    int countOf(const Held &held, int *result);
 
     toConnection &m_connection;
     std::shared_ptr<Target> m_target;
@@ -168,6 +170,8 @@ private:
     int m_flags = 0;           // CONTINUE's flags for the last command
     int m_next = -1;           // the flags of the CONTINUE the next poll sends; -1: SYNCHRONIZE
     bool m_sqlSaid = false;
+    bool m_offStarted = false;  // DEBUG_OFF has begun in the target
+    bool m_offDone = false;     // and ended: nothing more is debugged in this run
     QElapsedTimer m_since;
 
     QMap<int, toDebugBreakpoint> m_breakpoints;  // by TOra's id

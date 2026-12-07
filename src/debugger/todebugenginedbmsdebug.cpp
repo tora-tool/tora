@@ -16,6 +16,7 @@
 #include "core/toconnectionsubloan.h"
 #include "core/toquery.h"
 #include "core/tosql.h"
+#include "debugger/todebugcall.h"
 #include "debugger/todebugdbms.h"
 #include "debugger/todebuglog.h"
 
@@ -299,6 +300,37 @@ static toSQL SQLSource("toDebugDbms:Source",
                        " ORDER BY line",
                        "Debugger, DBMS_DEBUG: the source of a unit, for the names declared in it");
 
+// Run in the halted target by DBMS_DEBUG.EXECUTE (frame -1: its own
+// context): what it wrote with DBMS_OUTPUT so far. A row each; a first
+// character 31 marks an error of EXECUTE itself.
+static toSQL SQLHaltOutput("toDebugDbms:HaltOutput",
+                           "WITH FUNCTION tora_output RETURN SYS.ODCIVARCHAR2LIST IS\n"
+                           "  lines SYS.DBMS_DEBUG_VC2COLL := SYS.DBMS_DEBUG_VC2COLL();\n"
+                           "  problem VARCHAR2(4000);\n"
+                           "  result SYS.ODCIVARCHAR2LIST := SYS.ODCIVARCHAR2LIST();\n"
+                           "BEGIN\n"
+                           "  SYS.DBMS_DEBUG.EXECUTE(\n"
+                           "    'DECLARE line VARCHAR2(32767); status INTEGER; '\n"
+                           "    || 'lines SYS.DBMS_DEBUG_VC2COLL := SYS.DBMS_DEBUG_VC2COLL(); '\n"
+                           "    || 'BEGIN LOOP SYS.DBMS_OUTPUT.GET_LINE(line, status); '\n"
+                           "    || 'EXIT WHEN status <> 0 OR lines.COUNT >= 1000; '\n"
+                           "    || 'lines.EXTEND; lines(lines.COUNT) := SUBSTRB(line, 1, 1000); END LOOP; '\n"
+                           "    || ':1 := lines; END;',\n"
+                           "    -1, 1, lines, problem);\n"
+                           "  IF problem IS NOT NULL THEN\n"
+                           "    result.EXTEND;\n"
+                           "    result(1) := CHR(31) || SUBSTRB(problem, 1, 3990);\n"
+                           "    RETURN result;\n"
+                           "  END IF;\n"
+                           "  FOR i IN 1 .. lines.COUNT LOOP\n"
+                           "    result.EXTEND;\n"
+                           "    result(result.COUNT) := lines(i);\n"
+                           "  END LOOP;\n"
+                           "  RETURN result;\n"
+                           "END;\n"
+                           "SELECT column_value FROM TABLE(tora_output)",
+                           "Debugger, DBMS_DEBUG: what the halted target wrote with DBMS_OUTPUT");
+
 static toSQL SQLColumns("toDebugDbms:Columns",
                         "SELECT column_name, data_type FROM sys.all_tab_columns\n"
                         " WHERE owner = NVL(:owner<char[200]>, USER) AND table_name = :name<char[200]>\n"
@@ -409,6 +441,7 @@ void toDebugEngineDbmsDebug::runTarget(const std::shared_ptr<Target> &target, co
     QStringList lines;
     bool uncommitted = false;
     bool ran = false;
+    QList<toDebugResult> results;
     try
     {
         if (!target->loan)
@@ -441,7 +474,7 @@ void toDebugEngineDbmsDebug::runTarget(const std::shared_ptr<Target> &target, co
         if (!target->go)
             TODEBUGLOG(TargetThread, QStringLiteral("the call is not run"));
         else
-            ran = callTarget(*target, call, &callError, &lines, &uncommitted);
+            ran = callTarget(*target, call, &callError, &lines, &uncommitted, &results);
     }
     catch (const QString &error)
     {
@@ -473,7 +506,8 @@ void toDebugEngineDbmsDebug::runTarget(const std::shared_ptr<Target> &target, co
     }
     else if (!callError.isEmpty())
     {
-        if (target->stopped || callError.contains(QLatin1String("ORA-01013")))
+        // ORA-06543: aborted by a debugger (ABORT_EXECUTION), ours or not
+        if (target->stopped || callError.contains(QLatin1String("ORA-01013")) || callError.contains(QLatin1String("ORA-06543")))
             outcome.kind = toDebugOutcome::Stopped;
         else
         {
@@ -486,6 +520,8 @@ void toDebugEngineDbmsDebug::runTarget(const std::shared_ptr<Target> &target, co
     }
     else if (!ran)
         outcome.kind = toDebugOutcome::Stopped;
+    else
+        outcome.results = results;
     if (discard && target->loan)
     {
         // Its state is not known: never used again
@@ -508,7 +544,7 @@ void toDebugEngineDbmsDebug::runTarget(const std::shared_ptr<Target> &target, co
         Qt::QueuedConnection);
 }
 
-bool toDebugEngineDbmsDebug::callTarget(Target &target, const toDebugCall &call, QString *callError, QStringList *lines, bool *uncommitted)
+bool toDebugEngineDbmsDebug::callTarget(Target &target, const toDebugCall &call, QString *callError, QStringList *lines, bool *uncommitted, QList<toDebugResult> *results)
 {
     toConnectionSubLoan &loan = *target.loan;
     TODEBUGLOG(TargetThread, QStringLiteral("-> debug on"));
@@ -520,8 +556,32 @@ bool toDebugEngineDbmsDebug::callTarget(Target &target, const toDebugCall &call,
     TODEBUGLOG(TargetThread, QStringLiteral("-> the call"));
     try
     {
-        execute(loan, call.text);
-        TODEBUGLOG(TargetThread, QStringLiteral("<- the call returned"));
+        // The values of the binds that are read, in the order written; then
+        // those given back, in the same order
+        const QList<toDebugBindRef> binds = toDebugBinds(call.text);
+        toQueryParams params;
+        for (const toDebugBindRef &bind : binds)
+        {
+            if (!bind.in)
+                continue;
+            const QString value = call.values.value(bind.name);
+            params << (value.isNull() ? toQValue() : toQValue(value));
+        }
+        toQuery query(loan, call.text, params);
+        for (const toDebugBindRef &bind : binds)
+        {
+            if (!bind.out)
+                continue;
+            const toQValue value = query.readValue();
+            toDebugResult result;
+            result.name = bind.name;
+            result.isNull = value.isNull();
+            result.text = text(value);
+            results->append(result);
+        }
+        if (results->isEmpty())
+            query.eof();
+        TODEBUGLOG(TargetThread, QStringLiteral("<- the call returned, %1 value(s)").arg(results->size()));
     }
     catch (const QString &error)
     {
@@ -581,7 +641,7 @@ void toDebugEngineDbmsDebug::start(const toDebugCall &call, const QList<toDebugB
 {
     TODEBUGLOG(Controller, QStringLiteral("-> start run %1, %2 breakpoint(s)").arg(run()).arg(breakpoints.size()));
     m_call = call;
-    m_active = m_reported = m_halted = m_armed = m_sqlSaid = false;
+    m_active = m_reported = m_halted = m_armed = m_sqlSaid = m_offStarted = m_offDone = false;
     m_flags = Run;
     m_next = -1;
     m_breakpoints.clear();
@@ -792,6 +852,21 @@ void toDebugEngineDbmsDebug::poll()
             return;
         }
     }
+    if (m_offDone && m_next < 0)
+    {
+        // Only the end of the target thread is left to see
+        QMutexLocker locker(&m_target->lock);
+        if (m_target->phase != Target::Done)
+            m_target->wake.wait(&m_target->lock, 100);
+        if (m_target->phase == Target::Done)
+        {
+            m_active = false;
+            return;
+        }
+        locker.unlock();
+        schedulePoll();
+        return;
+    }
     const int flags = m_next;
     m_next = -1;
     if (flags >= 0)
@@ -858,6 +933,14 @@ void toDebugEngineDbmsDebug::handle(const Info &info)
         schedulePoll();
         return;
     }
+
+    // After the call the target runs DEBUG_OFF, which is debugged too: once
+    // that has ended nothing more will be, and the controller need not wait
+    // in SYNCHRONIZE (a second) to see the run end
+    if (phase == Target::Closing && info.reason == ReasonInterpreterStarting)
+        m_offStarted = true;
+    else if (phase == Target::Closing && m_offStarted && (info.reason == ReasonKnlExit || info.reason == ReasonExit))
+        m_offDone = true;
 
     // DEBUG_OFF is debugged too, and the end of the call is no place to stop
     if (phase != Target::Running || event == Event::Ending)
@@ -939,6 +1022,22 @@ void toDebugEngineDbmsDebug::handle(const Info &info)
     {
         QMutexLocker locker(&m_target->lock);
         m_target->halted = true;
+    }
+    // What it wrote so far, before the halt is shown (Toad shows output as it comes)
+    try
+    {
+        QStringList lines = rows(*m_controller, SQLHaltOutput);
+        if (!lines.isEmpty() && lines.first().startsWith(Field))
+        {
+            TODEBUGLOG(Controller, QStringLiteral("output not read: %1").arg(toDebugLog::cut(lines.first().mid(1))));
+            lines.clear();
+        }
+        if (!lines.isEmpty())
+            emit output(run(), lines);
+    }
+    catch (const QString &error)
+    {
+        TODEBUGLOG(Controller, QStringLiteral("output not read: %1").arg(toDebugLog::cut(error)));
     }
     TODEBUGLOG(Controller, QStringLiteral("<- halted at %1 %2:%3, reason %4").arg(stop.unit.type, stop.unit.text()).arg(stop.line).arg(int(stop.reason)));
     emit stopped(run(), stop);
@@ -1385,8 +1484,23 @@ QList<toDebugEngineDbmsDebug::Read> toDebugEngineDbmsDebug::readValues(int frame
     return result;
 }
 
-toDebugValue toDebugEngineDbmsDebug::value(const Held &held, const Read &read)
+int toDebugEngineDbmsDebug::countOf(const Held &held, int *result)
 {
+    const QStringList answer = rows(*m_controller, SQLIndexes,
+                                    toQueryParams() << toQValue(held.expression) << toQValue(held.frame) << toQValue(held.unitNamespace)
+                                                    << toQValue(held.unit.owner) << toQValue(held.unit.name) << toQValue(0));
+    const QString head = answer.value(0);
+    *result = head.isEmpty() ? int(ErrorOther) : head.section(Field, 0, 0).toInt();
+    return head.section(Field, 1, 1).toInt();
+}
+
+toDebugValue toDebugEngineDbmsDebug::value(const Held &given, const Read &read)
+{
+    Held held = given;
+    // A name of no known type that DBMS_DEBUG calls an indexed table: a
+    // collection, to be opened like one (as Ivan Brezina's debugger did)
+    if (held.kind == Held::Scalar && read.result == ErrorIndexedTable)
+        held.kind = Held::Collection;
     toDebugValue value;
     value.name = held.shown;
     value.type = held.type;
@@ -1398,9 +1512,26 @@ toDebugValue toDebugEngineDbmsDebug::value(const Held &held, const Read &read)
         value.text = tr("record");
         break;
     case Held::Collection:
-        value.hasChildren = true;
-        value.text = tr("collection");
+    {
+        int result = ErrorOther;
+        const int count = countOf(held, &result);
+        if (result == ErrorNullCollection)
+        {
+            value.isNull = true;
+            value.text = tr("null collection");
+        }
+        else if (result == Success)
+        {
+            value.hasChildren = count > 0;
+            value.text = tr("%n element(s)", nullptr, count);
+        }
+        else
+        {
+            value.hasChildren = true;
+            value.text = tr("collection");
+        }
         break;
+    }
     case Held::Unknown:
         value.available = false;
         value.text = tr("a record of a query: its fields are not known to DBMS_DEBUG");
@@ -1640,6 +1771,34 @@ void toDebugEngineDbmsDebug::evaluate(int frame, const QString &name)
     asked.shown = name;
     try
     {
+        // Not declared here and written pkg.var or owner.pkg.var: if the frame
+        // does not know it, a package's variable, of its body or its
+        // specification (as Ivan Brezina's debugger looked)
+        const QStringList parts = name.trimmed().split(QLatin1Char('.'));
+        if (!found && (parts.size() == 2 || parts.size() == 3))
+        {
+            const Read here = readValues(frame, toDebugUnit(), 0, {asked.expression}).value(0);
+            const bool known = here.result == Success || here.result == ErrorNullValue || here.result == ErrorIndexedTable || here.result == ErrorNullCollection;
+            if (!known)
+            {
+                toDebugUnit package;
+                package.owner = parts.size() == 3 ? toDebugNormalName(parts.at(0)) : (m_frames.size() > frame ? m_frames.at(frame).unit.owner : QString());
+                package.name = toDebugNormalName(parts.at(parts.size() - 2));
+                const QString variable = parts.last().trimmed();
+                for (const QString &type : {QStringLiteral("PACKAGE BODY"), QStringLiteral("PACKAGE")})
+                {
+                    package.type = type;
+                    const Read there = readValues(frame, package, unitNamespace(type), {variable}).value(0);
+                    if (there.result != ErrorNoSuchObject && there.result != ErrorBogusFrame && there.result != ErrorOther)
+                    {
+                        asked.unit = package;
+                        asked.unitNamespace = unitNamespace(type);
+                        asked.expression = variable;
+                        break;
+                    }
+                }
+            }
+        }
         const toDebugValue value = show({asked}).first();
         TODEBUGLOG(Controller, QStringLiteral("<- %1 = %2").arg(name, toDebugLog::cut(value.text)));
         emit evaluated(run(), frame, name, value);
