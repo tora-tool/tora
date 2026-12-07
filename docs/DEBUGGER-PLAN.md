@@ -565,7 +565,28 @@ What follows for the engine:
      and File, Save for the file. The switch in Preferences comes with the
      debugger's other settings in step 4.
 3. `DBMS_DEBUG` engine (it needs nothing from a DBA, so it can be tested
-   first and everywhere).
+   first and everywhere). Written, not yet run against a database
+   (`debugger/todebugenginedbmsdebug`; the smoke step "Debugger,
+   DBMS_DEBUG" waits for the test user). As written:
+   - The names a frame holds come from its source: `toDebugScopeAt`
+     (`debugger/todebugscope`) reads the unit with the PL/SQL grammar and
+     lists what is declared where the code stands, because `DBMS_DEBUG`
+     gives values only for names the client asks for. The package's codes
+     and the texts it returns are in `debugger/todebugdbms`.
+   - Values are read in batches: one statement for all the scalars of a
+     frame (a `WITH FUNCTION` query, a row each), records by their declared
+     fields or the table's columns for `%ROWTYPE`, collections by
+     `GET_INDEXES`, 500 elements at most. A record of a query (`FOR r IN
+     (SELECT ...)`) is shown as not available: its fields are not known.
+   - The target waits a day at a line before going on by itself; the
+     controller waits a second at a time, so Stop is seen between waits.
+     Stop while halted is `CONTINUE` with `ABORT_EXECUTION` after the
+     break. The two sessions stay for the next run and are closed, not
+     pooled, when the engine goes, or at once after a failure.
+   - DBMS_OUTPUT is read when the call has returned, not at each halt.
+   To check on the database: names in GET_VALUE as written or in capitals,
+   line numbers of triggers, what Step Out halts at, Stop on a target
+   waiting at a line, and the statements in `WITH FUNCTION` queries.
 4. The interface on the `DBMS_DEBUG` engine: first debugger a user can try.
 5. JDWP protocol layer with the scripted fake VM.
 6. JDWP engine, connection test and diagnostics, fallback.
