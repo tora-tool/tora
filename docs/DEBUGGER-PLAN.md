@@ -317,8 +317,9 @@ Estimate: 1,500 lines with its tests, two weeks.
 
 A threaded debugger that talks to two sessions and a socket can only be
 diagnosed from a record of what happened in which order. `TLOG` gets a
-dedicated category for it: channel 3, which `core/tologger.h` already
-reserves for the debugger and which is disabled today.
+dedicated category for it. (Planned as channel 3 of `TLOG`; built as
+`toDebugLog`, which writes to the same docklet and exists in release
+builds: see step 2 in Order of work.)
 
 What is written, one line each, with a timestamp to the millisecond and the
 id of the thread that writes it:
@@ -544,9 +545,25 @@ What follows for the engine:
    for a procedure, a package, an anonymous block and a trigger, and a
    listener tried on Windows and macOS (see "What the database sends" and
    "What a blocked callback looks like").
-2. Engine interface, session object, the two threads, with a fake engine and
-   tests. No database. With it the "debugger" log category, switchable at
-   run time and present in release builds.
+2. Done. Engine interface, session object, the two threads, with a fake
+   engine and tests (`src/debugger`, `tests/debugsessiontest.cpp`). No
+   database. With it the debugger's log, switchable at run time and
+   present in release builds. As built:
+   - `toDebugSession` is the object the interface talks to. It lives in
+     the UI thread, never blocks, and holds the rule of one request at a
+     time there, because a request already posted to another thread is in
+     a queue. The engine (`toDebugEngine`) lives in the controller thread
+     and makes the target thread itself.
+   - Stop sends the break from the caller's thread at once and then asks
+     the engine to end the run. If the run has not ended within the stop
+     limit (30 seconds), the target is abandoned and the session takes no
+     more requests. Closing a session waits two seconds at most.
+   - The log is `toDebugLog` (`debugger/todebuglog.h`), not a `TLOG`
+     channel: `TLOG` is compiled out of release builds. Its lines go to the
+     store the Logging docklet shows (`core/tolog`), which is in every
+     build now, with the switch "Log the PL/SQL debugger" in the docklet
+     and File, Save for the file. The switch in Preferences comes with the
+     debugger's other settings in step 4.
 3. `DBMS_DEBUG` engine (it needs nothing from a DBA, so it can be tested
    first and everywhere).
 4. The interface on the `DBMS_DEBUG` engine: first debugger a user can try.
