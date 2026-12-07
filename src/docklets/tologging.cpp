@@ -40,9 +40,12 @@
 #include "core/toconfiguration.h"
 #include "core/toeditorconfiguration.h"
 #include "widgets/tosearchreplace.h"
+#include "debugger/todebuglog.h"
 
 #include <QtCore/QFile>
 #include <QtCore/QTextStream>
+#include <QtCore/QSettings>
+#include <QCheckBox>
 #include <QPlainTextEdit>
 #include <QVBoxLayout>
 
@@ -70,6 +73,18 @@ toLoggingDocklet::toLoggingDocklet(QWidget *parent, toWFlags flags)
     QVBoxLayout *l = new QVBoxLayout();
     l->setSpacing(0);
     l->setContentsMargins(0, 0, 0, 0);
+    // The debugger's log is off unless wanted: the switch takes effect at
+    // once and is remembered
+    QCheckBox *debugger = new QCheckBox(tr("Log the PL/SQL debugger"), w);
+    debugger->setObjectName(QStringLiteral("debuggerLog"));
+    debugger->setToolTip(tr("Records every request, reply and change of state of the PL/SQL debugger here, with the time and the thread. "
+                            "File, Save writes the log to a file for a bug report."));
+    debugger->setChecked(toDebugLog::enabled());
+    connect(debugger, &QCheckBox::toggled, this, [](bool on) {
+        toDebugLog::setEnabled(on);
+        QSettings().setValue(QStringLiteral("Debugger/Log"), on);
+    });
+    l->addWidget(debugger);
     l->addWidget(log);
     w->setLayout(l);
     setWidget(w);

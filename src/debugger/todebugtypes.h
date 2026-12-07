@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+#pragma once
+
+#include <QtCore/QList>
+#include <QtCore/QMetaType>
+#include <QtCore/QString>
+#include <QtCore/QStringList>
+
+/** What crosses between the debugger's interface and an engine: plain data
+ * only. Nothing here holds a handle of OCI or of the JDWP connection, so
+ * every value may be copied to another thread. (docs/DEBUGGER-PLAN.md)
+ */
+
+/** A unit of PL/SQL as the dictionary names it */
+struct toDebugUnit
+{
+    QString owner;
+    QString name;
+    QString type;  // PROCEDURE, FUNCTION, PACKAGE BODY, TRIGGER, ... or empty for an anonymous block
+
+    bool operator==(const toDebugUnit &other) const = default;
+    QString text() const
+    {
+        return owner.isEmpty() ? name : owner + QLatin1Char('.') + name;
+    }
+};
+
+/** What a debug run executes: an anonymous block, which calls the routine
+ * with the arguments the user gave
+ */
+struct toDebugCall
+{
+    QString text;
+    toDebugUnit unit;  // the routine the block was written for, if any: for messages
+};
+
+struct toDebugBreakpoint
+{
+    int id = 0;  // given by toDebugSession, never 0 once set
+    toDebugUnit unit;
+    int line = 0;
+    bool enabled = true;
+    int hitCount = 0;  // stop at the n-th time only, 0 = every time
+};
+
+struct toDebugFrame
+{
+    int index = 0;  // 0 = where the code is now
+    toDebugUnit unit;
+    QString routine;
+    int line = 0;
+    bool hasSource = true;  // false: wrapped, or compiled without debug information
+};
+
+struct toDebugValue
+{
+    qint64 id = 0;  // the engine's name for it, valid until the target runs again
+    QString name;
+    QString type;
+    QString text;
+    bool isNull = false;
+    bool available = true;  // false: text says why it cannot be read
+    bool hasChildren = false;
+    bool changeable = false;
+};
+
+/** Why the target halted */
+struct toDebugStop
+{
+    enum Reason
+    {
+        Breakpoint,
+        Step,
+        Pause,
+        Exception
+    };
+    Reason reason = Step;
+    toDebugUnit unit;
+    int line = 0;
+    int frames = 0;
+    int breakpoint = 0;  // its id, with Breakpoint
+    QString exception;   // its text, with Exception
+};
+
+/** How a run ended */
+struct toDebugOutcome
+{
+    enum Kind
+    {
+        Completed,  // the call returned
+        Failed,     // the user's code raised an error that nothing handled
+        Stopped,    // by the user
+        EngineLost, // the engine or one of its connections failed; hint says what to do
+        Abandoned   // the target did not answer a stop in time: its session is given up
+    };
+    Kind kind = Completed;
+    QString error;  // Failed, EngineLost
+    QString hint;
+    toDebugUnit unit;  // where the error was raised, if known
+    int line = 0;
+    bool uncommitted = false;
+};
+
+Q_DECLARE_METATYPE(toDebugUnit)
+Q_DECLARE_METATYPE(toDebugCall)
+Q_DECLARE_METATYPE(toDebugBreakpoint)
+Q_DECLARE_METATYPE(toDebugFrame)
+Q_DECLARE_METATYPE(toDebugValue)
+Q_DECLARE_METATYPE(toDebugStop)
+Q_DECLARE_METATYPE(toDebugOutcome)
+
+/** Makes the types above known to queued connections; call once, from any thread */
+void toDebugRegisterTypes();

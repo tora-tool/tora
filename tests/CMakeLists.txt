@@ -472,6 +472,17 @@ target_link_libraries(assistantacptest PRIVATE Qt6::Core)
 set_target_properties(assistantacptest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME assistantacp COMMAND assistantacptest)
 
+# The debugger's session object on the scripted engine (no database)
+qt_wrap_cpp(_debug_moc ${PROJECT_SOURCE_DIR}/src/debugger/todebugengine.h ${PROJECT_SOURCE_DIR}/src/debugger/todebugenginefake.h
+  ${PROJECT_SOURCE_DIR}/src/debugger/todebugsession.h)
+add_executable(debugsessiontest debugsessiontest.cpp ${_debug_moc} ${PROJECT_SOURCE_DIR}/src/debugger/todebugengine.cpp
+  ${PROJECT_SOURCE_DIR}/src/debugger/todebugenginefake.cpp ${PROJECT_SOURCE_DIR}/src/debugger/todebugsession.cpp
+  ${PROJECT_SOURCE_DIR}/src/debugger/todebuglog.cpp)
+target_include_directories(debugsessiontest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(debugsessiontest PRIVATE Qt6::Core)
+set_target_properties(debugsessiontest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME debugsession COMMAND debugsessiontest)
+
 # Graphviz output: every <name>.xdot under dot is read as the QueryModel panel
 # reads what the layout program wrote, and the graph built from it compared
 # with <name>.dump. The <name>.txt files hold drawing operations, number lists
