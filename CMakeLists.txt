@@ -84,6 +84,12 @@ find_package(QScintilla REQUIRED)
 # Saved passwords go to the keychain of the system and nowhere else
 # (docs/KEYCHAIN-PLAN.md): 0.14 is the first with isAvailable()
 find_package(Qt6Keychain 0.14 REQUIRED)
+# As a static library (utils/windows/qtkeychain.ps1) its header must not
+# declare the classes as imported from a DLL
+get_target_property(_keychain_type Qt6Keychain::Qt6Keychain TYPE)
+if(_keychain_type STREQUAL "STATIC_LIBRARY")
+  add_compile_definitions(QT6KEYCHAIN_STATIC_DEFINE)
+endif()
 # The export of saved connections encrypts their passwords under a primary
 # password (src/core/toconnectionfile.h)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
