@@ -40,7 +40,8 @@ env:
 jobs:
   linux:
     name: Fedora 45
-    if: github.event_name != 'workflow_dispatch' || inputs.platforms == 'linux' || inputs.platforms == 'all'
+    # (a "signtest" tag only tries the signing of the Windows files)
+    if: (github.event_name != 'workflow_dispatch' || inputs.platforms == 'linux' || inputs.platforms == 'all') && !contains(github.ref_name, 'signtest')
     runs-on: ubuntu-24.04
     container: registry.fedoraproject.org/fedora:45
     steps:
@@ -281,32 +282,91 @@ jobs:
           path: installers\*.msi
           retention-days: 7
 
-      # SIGNING HOOK. The installers are not signed yet. To sign them with
-      # SignPath (free for open source projects), set the repository variables
-      # SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG and
-      # SIGNPATH_SIGNING_POLICY_SLUG and the secret SIGNPATH_API_TOKEN; the
-      # artifact configuration on SignPath's side should sign tora.exe and
-      # TOra's own DLLs inside each .msi, then the .msi itself. The signed
-      # installers come back as the artifact tora-windows-x64-installers-signed.
-      - name: Sign the installers (SignPath)
-        if: (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && vars.SIGNPATH_ORGANIZATION_ID != ''
-        uses: signpath/github-action-submit-signing-request@v2
+      # SIGNING, for a tag. SignPath (signpath.io; the certificate is SignPath
+      # Foundation's, free for open source projects) signs TOra's own three
+      # binaries, in the program folder and inside both installers, and the
+      # installers: see utils/windows/signpath-artifact-configuration.xml.
+      # A tag with "signtest" in its name is signed under the policy
+      # "test-signing" (a self-signed certificate, to try the process: no
+      # release); any other tag under the policy the repository variable
+      # SIGNPATH_SIGNING_POLICY_SLUG names, and not at all while it is empty.
+      # Also needed: the variable SIGNPATH_ORGANIZATION_ID and the secret
+      # SIGNPATH_API_TOKEN. SignPath takes the files only from a GitHub
+      # artifact of this run, and checks that this workflow built them.
+      - name: What is to be signed
+        id: tosign
+        if: startsWith(github.ref, 'refs/tags/') && vars.SIGNPATH_ORGANIZATION_ID != '' && (contains(github.ref_name, 'signtest') || vars.SIGNPATH_SIGNING_POLICY_SLUG != '')
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force to-sign | Out-Null
+          Copy-Item -Recurse package\tora to-sign\tora
+          Copy-Item installers\*.msi to-sign\
+          $cmake = Get-Content -Raw CMakeLists.txt
+          if ($cmake -notmatch '(?s)project\s*\(\s*\w+.*?VERSION\s+(\d+\.\d+\.\d+)') { throw 'no VERSION in CMakeLists.txt' }
+          $version = $matches[1]
+          if ($cmake -match 'set\s*\(\s*TORA_VERSION_SUFFIX\s+"([^"]*)"') { $version += $matches[1] }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Get-ChildItem to-sign | ForEach-Object { $_.Name }
+
+      - name: Hand over what is to be signed
+        id: unsigned
+        if: steps.tosign.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tora-windows-x64-unsigned
+          path: to-sign
+          retention-days: 7
+
+      - name: Sign (SignPath)
+        if: steps.tosign.outcome == 'success'
+        uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
-          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
-          github-artifact-id: ${{ steps.installers.outputs.artifact-id }}
+          project-slug: tora
+          signing-policy-slug: ${{ contains(github.ref_name, 'signtest') && 'test-signing' || vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: windows-release
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.tosign.outputs.version }}"
           wait-for-completion: true
-          output-artifact-directory: installers-signed
+          # a release is signed after a person at SignPath's side approved it
+          wait-for-completion-timeout-in-seconds: 14400
+          output-artifact-directory: signed
 
-      - name: Keep the signed installers
-        if: (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && vars.SIGNPATH_ORGANIZATION_ID != ''
+      # The files of a release: the two installers and the program folder as
+      # a zip file. Each of TOra's binaries and each installer has to carry
+      # a signature, and nothing else may have changed.
+      - name: The signed files
+        if: steps.tosign.outcome == 'success'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item signed\*.msi release\
+          $msi = Get-ChildItem release -Filter '*-windows-x64.msi' | Select-Object -First 1
+          if (-not $msi) { throw 'no installer came back' }
+          Compress-Archive -Path signed\tora -DestinationPath ("release\" + $msi.BaseName + '.zip')
+          $bad = 0
+          foreach ($file in @('signed\tora\bin\tora.exe', 'signed\tora\bin\trotl.dll', 'signed\tora\lib\tora\libporacle.dll') + (Get-ChildItem release -Filter *.msi | ForEach-Object { $_.FullName })) {
+            $signature = Get-AuthenticodeSignature $file
+            if (-not $signature.SignerCertificate) { Write-Output "NOT SIGNED: $file"; $bad++ }
+            else { Write-Output ("{0}: {1} ({2})" -f $file, $signature.SignerCertificate.Subject, $signature.Status) }
+          }
+          $before = Get-ChildItem -Recurse -File to-sign\tora | Where-Object { $_.Name -notin 'tora.exe', 'trotl.dll', 'libporacle.dll' }
+          foreach ($file in $before) {
+            $after = 'signed' + $file.FullName.Substring((Resolve-Path to-sign).Path.Length)
+            if (-not (Test-Path $after) -or (Get-FileHash $after).Hash -ne (Get-FileHash $file.FullName).Hash) { Write-Output "CHANGED: $after"; $bad++ }
+          }
+          if ($bad) { throw "$bad files are not as they should be" }
+          Get-ChildItem release | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
+
+      - name: Keep the signed files
+        if: steps.tosign.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: tora-windows-x64-installers-signed
-          path: installers-signed
-          retention-days: 7
+          name: tora-windows-x64-signed
+          path: release
+          retention-days: 14
 
       # For testers: a zip file with the program and the Qt libraries, kept
       # for 14 days. The Oracle client is not in it; TESTING.md, which is,
@@ -319,10 +379,41 @@ jobs:
           path: package
           retention-days: 7
 
+  # The signed Windows files go to the release of the tag. If there is none
+  # yet, a draft is made for them: publishing it stays a person's step. Not
+  # for a "signtest" tag, whose files carry a test certificate.
+  windows-release:
+    name: Windows, signed files to the release
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, 'signtest') && vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_SIGNING_POLICY_SLUG != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tora-windows-x64-signed
+          path: release
+      - name: Attach
+        run: |
+          ls -l release
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
+          else
+            case "$TAG" in *-*) pre=--prerelease ;; *) pre= ;; esac
+            gh release create "$TAG" release/* --draft $pre --verify-tag --title "TOra ${TAG#v}" \
+              --notes "Draft made by the build: the signed Windows files. Notes and the other files are still to come."
+          fi
+
   macos:
     name: macOS, Apple silicon
-    if: (github.event_name == 'workflow_dispatch' && (inputs.platforms == 'macos' || inputs.platforms == 'all'))
-      || (github.event_name != 'workflow_dispatch' && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')))
+    if: ((github.event_name == 'workflow_dispatch' && (inputs.platforms == 'macos' || inputs.platforms == 'all'))
+      || (github.event_name != 'workflow_dispatch' && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/'))))
+      && !contains(github.ref_name, 'signtest')
     runs-on: macos-15
     env:
       QTERMWIDGET_VERSION: 2.4.0
