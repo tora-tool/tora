@@ -84,6 +84,15 @@ installs for all users into Program Files and needs an administrator;
 installer replaces an older TOra installed the same way. The installers
 are not signed yet, so Windows SmartScreen may warn before the first start.
 
+On macOS (Apple silicon) unpack `TOra-<version>-macos-arm64.zip` and move
+TOra to Applications. From the release after 4.0.0-alpha.6 the application
+is signed with an Apple Developer ID and notarized by Apple, so it opens
+like any other downloaded application. Oracle connections need
+[Oracle Instant
+Client](https://www.oracle.com/database/technologies/instant-client/macos-arm64-downloads.html)
+(Basic or Basic Light); TOra finds it in `~/oracle/instantclient*` and
+other usual places, or in the folder set under Preferences.
+
 On Linux there are packages for Ubuntu 24.04 (`.deb`) and Fedora 45
 (`.rpm`). They take Qt and the other libraries from the distribution, so
 the package manager installs what is missing:
@@ -125,6 +134,12 @@ it is in place, signed releases carry: free code signing provided by
 
 Only installers built by this repository's GitHub Actions workflow from a
 tagged commit are signed, and each signing request is approved by hand.
+
+The macOS application is signed with an Apple Developer ID and notarized
+from the release after 4.0.0-alpha.6. It is built by the same workflow
+from the tagged commit and signed on a maintainer's Mac; the signing key is
+not stored on GitHub. [RELEASING.md](RELEASING.md) describes the steps for
+both platforms.
 
 Team roles:
 

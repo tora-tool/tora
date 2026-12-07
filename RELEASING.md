@@ -1,0 +1,144 @@
+# Releasing TOra
+
+How a release of TOra is made. It is written for the maintainers; users
+find what they need in [README.md](README.md).
+
+A release is a tag `v<version>` on branch `tora4` and a GitHub release of
+that tag with these files:
+
+| File | Built by | Signed |
+|---|---|---|
+| `TOra-<version>-windows-x64.msi`, `-user.msi`, `.zip` | GitHub Actions, from the tag | by SignPath, in the workflow |
+| `TOra-<version>-macos-arm64.zip` | GitHub Actions, from the tag | on a maintainer's Mac, after the build |
+| `tora_<version>-1_amd64.deb` (Ubuntu 24.04) | a maintainer, locally | no |
+| `tora-<version>.fc45.x86_64.rpm` (Fedora 45) | a maintainer, locally | no |
+| `SHA256SUMS` | a maintainer, over the files above | no |
+
+## 1. Before the tag
+
+- The version is `TORA_VERSION_SUFFIX` in [CMakeLists.txt](CMakeLists.txt),
+  with the same version in `debian/changelog` (`~alpha.N`, `~beta.N`,
+  `~rc.N`) and in [rpm/tora.spec](rpm/tora.spec).
+- `ctest` passes, and the smoke test (`tora --smoke-test`, see step 6)
+  passes against Oracle, MySQL, MariaDB and PostgreSQL.
+- The release notes are written.
+
+## 2. Tag
+
+Push the tag to `tora-tool/tora`. The workflow
+[`.github/workflows/build.yml`](.github/workflows/build.yml) builds
+Windows and macOS for a tag.
+
+## 3. Windows: built and signed by the workflow
+
+The Windows job builds TOra and both installers, hands `tora.exe`,
+`trotl.dll` and `libporacle.dll` (in the folder and inside both
+installers) and the installers themselves to
+[SignPath](https://about.signpath.io), checks that exactly those files came
+back signed and every other file unchanged, and makes the zip from the
+signed folder. The job `windows-release` attaches the three files to the
+tag's release, or makes a draft release if there is none yet.
+
+- What is signed is described by the artifact configuration
+  `windows-release` in SignPath; its copy is
+  [`utils/windows/signpath-artifact-configuration.xml`](utils/windows/signpath-artifact-configuration.xml).
+- A tag is signed when the repository variables
+  `SIGNPATH_ORGANIZATION_ID` and `SIGNPATH_SIGNING_POLICY_SLUG`
+  (`release-signing`) are set. The API token is the repository secret
+  `SIGNPATH_API_TOKEN`.
+- Every signing request waits for an approver in SignPath; the job waits
+  up to four hours.
+- A tag with `signtest` in its name builds Windows only, signs with the
+  policy `test-signing` (a self-signed test certificate) and makes no
+  release. Use it to try a change to the signing steps, and delete the tag
+  afterwards.
+
+## 4. macOS: built by the workflow, signed on a maintainer's Mac
+
+The macOS job builds `TOra.app`, signs it ad hoc and keeps it as the
+artifact `tora-macos-arm64`. It is not what is published. The application
+is signed with an Apple Developer ID and notarized by hand, on the Mac
+whose login keychain holds the Developer ID key:
+
+- The key stays on that Mac. No Apple signing identity, certificate or
+  notary password is stored in GitHub secrets, and the workflow has no
+  signing step for macOS.
+- `codesign` and `notarytool` read the login keychain, so they run in the
+  maintainer's logged-in desktop session (Terminal), not over a plain
+  `ssh` login.
+
+Once on that Mac, store the notary credentials under a profile name
+(it asks for an app-specific password of the Apple account):
+
+```sh
+xcrun notarytool store-credentials <profile> --apple-id <account> --team-id <TEAMID>
+```
+
+For each release:
+
+```sh
+# 1. The application the workflow built from the tag
+gh run download <run-id> -R tora-tool/tora -n tora-macos-arm64 -D mac
+ditto -x -k mac/TOra.app.zip mac
+
+# 2. Sign: hardened runtime, timestamp, utils/mac/tora.entitlements
+security find-identity -v -p codesigning      # shows the identity's name
+utils/mac/sign-bundle.sh mac/TOra.app "Developer ID Application: <name> (<TEAMID>)"
+
+# 3. Notarize, staple, and make the release's zip
+utils/mac/notarize.sh mac/TOra.app <profile> TOra-<version>-macos-arm64.zip
+
+# 4. Check what a user's Mac will say
+spctl --assess --type execute -vv mac/TOra.app  # accepted, source=Notarized Developer ID
+```
+
+The zip that `notarize.sh` writes holds the stapled application; that file
+is the one tested (step 6) and uploaded.
+
+A build made on the Mac itself is signed the same way: configure with
+`-DTORA_MAC_SIGN_IDENTITY="Developer ID Application: <name> (<TEAMID>)"`
+and `ninja -C build macdeploy` signs with it instead of ad hoc.
+
+Releases up to 4.0.0-alpha.6 carry an ad hoc signed Mac application; their
+files are left as they are.
+
+## 5. Linux packages: built locally
+
+```sh
+utils/debian/build-deb.sh -r noble -o <oracle home>      # Ubuntu 24.04
+```
+
+The rpm is built in a `fedora:45` container from a `git archive` of the
+tag with [rpm/tora.spec](rpm/tora.spec) (`dnf builddep`, then `rpmbuild
+--define "oracle_home <oracle home>"`). The Oracle home is read for the
+OCI headers only; nothing of Oracle's goes into a package.
+
+## 6. Test the files that will be published
+
+No release goes out before the actual files have been installed and run on
+each platform: both installers and the zip on Windows, the notarized zip on
+a Mac, the `.deb` and the `.rpm` in fresh containers. From the installed
+copy, not from a build tree, run the smoke test against Oracle, MySQL and
+PostgreSQL:
+
+```sh
+tora --smoke-test            # Oracle; logins are read from TORA_TEST_*
+tora --smoke-test mysql
+tora --smoke-test postgres
+```
+
+Also check an upgrade from the previous release's installer or package,
+the signatures of the Windows files (`Get-AuthenticodeSignature`) and, on
+the Mac, a copy unpacked from a downloaded zip, which carries the
+quarantine attribute.
+
+## 7. Publish
+
+```sh
+sha256sum TOra-* tora-* tora_* > SHA256SUMS
+gh release upload v<version> -R tora-tool/tora <files> SHA256SUMS
+```
+
+Add the notes, download the files again and verify them against
+`SHA256SUMS`, then publish the release (as a pre-release for alpha, beta
+and rc versions).
