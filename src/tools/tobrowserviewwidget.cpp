@@ -53,6 +53,17 @@ static toSQL SQLViewSQLPgSQL("toBrowser:ViewSQL",
                              "Display SQL of a specified view",
                              "0701",
                              "QPSQL");
+// The statement that makes the view, to run as it is: by the view's oid
+// (by name pg_get_viewdef finds only a view on the search path)
+static toSQL SQLViewSQLPgSQL84("toBrowser:ViewSQL",
+                               "SELECT 'CREATE OR REPLACE VIEW ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname)\n"
+                               "       || ' AS' || chr(10) || pg_get_viewdef(c.oid, true)\n"
+                               "  FROM pg_class c JOIN pg_namespace n ON c.relnamespace = n.oid\n"
+                               " WHERE n.nspname = :f1\n"
+                               "   AND c.relkind = 'v' AND c.relname = :f2",
+                               "",
+                               "0804",
+                               "QPSQL");
 static toSQL SQLViewSQL("toBrowser:ViewSQL",
                         "SELECT Text SQL\n"
                         "  FROM SYS.ALL_Views\n"
