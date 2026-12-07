@@ -39,7 +39,10 @@
 #include "migratetool/sqldeveloper.h"
 #include "migratetool/squirrelsql.h"
 #include "migratetool/tora3.h"
+#include "main/toconnectionexport.h"
 
+#include <QFileDialog>
+#include <QInputDialog>
 #include <QMessageBox>
 
 toConnectionImport::toConnectionImport(QWidget * parent)
@@ -48,6 +51,7 @@ toConnectionImport::toConnectionImport(QWidget * parent)
     setupUi(this);
     m_tool = toConnectionImport::None;
     toolComboBox->addItem("None", toConnectionImport::None);
+    toolComboBox->addItem(tr("TOra connections file"), toConnectionImport::ToraFile);
     toolComboBox->addItem("TOra (1.3.x)",
                           toConnectionImport::Tora3);
     toolComboBox->addItem("Oracle SQL Developer (1.5)",
@@ -75,6 +79,9 @@ void toConnectionImport::toolComboBox_changed(int ix)
         notificationLabel->setText(tr("Import connections from tool config directory."));
     else if (m_tool == toConnectionImport::Tora3)
         notificationLabel->setText(tr("Import connections from ~/.torarc"));
+    else if (m_tool == toConnectionImport::ToraFile)
+        notificationLabel->setText(tr("Import connections from a file written by Export Connections.\n"
+                                      "Its passwords come along if it was written with a primary password."));
     else
         notificationLabel->setText(tr("Select one of tools available.\n"
                                       "Connections could require manual changes after importing."));
@@ -94,6 +101,33 @@ void toConnectionImport::refreshAvailable()
         availableModel->setupData(MigrateTool::squirrelSql(this));
     else if (m_tool == toConnectionImport::Tora3)
         availableModel->setupData(MigrateTool::tora3(this));
+    else if (m_tool == toConnectionImport::ToraFile)
+    {
+        const QString fileName = QFileDialog::getOpenFileName(this, tr("Import Connections"), QString(), tr("TOra connections file (*.json);;All files (*)"));
+        if (fileName.isEmpty())
+            return;
+        QList<toConnectionOptions> found;
+        QString said;
+        const QString problem = toConnectionExport::read(fileName, [this](bool again)
+        {
+            return QInputDialog::getText(this, tr("Import Connections"),
+                                         again ? tr("That is not the primary password the file was written with.\n"
+                                                    "Primary password (leave empty to import without the passwords):")
+                                         : tr("The file holds passwords, encrypted with a primary password.\n"
+                                              "Primary password (leave empty to import without the passwords):"),
+                                         QLineEdit::Password);
+        }, &found, &said);
+        if (!problem.isEmpty())
+        {
+            QMessageBox::warning(this, tr("Import Connections"), problem);
+            return;
+        }
+        QMap<int, toConnectionOptions> list;
+        for (int i = 0; i < found.size(); ++i)
+            list.insert(i, found.at(i));
+        availableModel->setupData(list);
+        notificationLabel->setText(said);
+    }
 
     tableView->resizeColumnsToContents();
 }

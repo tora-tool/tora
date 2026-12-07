@@ -166,7 +166,7 @@ SDK (set `OCI_ROOT`). Nothing from Oracle is part of this repository.
 
 ```sh
 sudo dnf install git gcc-c++ cmake ninja-build \
-    qt6-qtbase-devel qt6-qtsvg qt6-qttools-devel qscintilla-qt6-devel qtkeychain-qt6-devel \
+    qt6-qtbase-devel qt6-qtsvg qt6-qttools-devel qscintilla-qt6-devel qtkeychain-qt6-devel openssl-devel \
     antlr4 antlr4-cpp-runtime-devel graphviz libpq-devel \
     qtermwidget-devel libxlsxwriter-devel     # the last two are optional
 git clone -b tora4 https://github.com/tora-tool/tora.git
@@ -183,7 +183,7 @@ To install under your home directory: `cmake --install build --prefix
 **macOS (Apple silicon)**
 
 ```sh
-brew install cmake ninja qt qt-mariadb qt-postgresql qscintilla2 qtkeychain antlr antlr4-cpp-runtime graphviz
+brew install cmake ninja qt qt-mariadb qt-postgresql qscintilla2 qtkeychain openssl antlr antlr4-cpp-runtime graphviz
 git clone -b tora4 https://github.com/tora-tool/tora.git
 cd tora
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo

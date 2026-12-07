@@ -37,6 +37,7 @@ BuildRequires:  qt6-qtbase-devel
 BuildRequires:  qt6-qttools-devel
 BuildRequires:  qscintilla-qt6-devel
 BuildRequires:  qtkeychain-qt6-devel
+BuildRequires:  openssl-devel
 BuildRequires:  qtermwidget-devel
 BuildRequires:  libxlsxwriter-devel
 BuildRequires:  libpq-devel

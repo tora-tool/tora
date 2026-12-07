@@ -55,7 +55,8 @@ class toConnectionImport : public QDialog, public Ui::toConnectionImport
             None = 0,
             OracleSQLDeveloper = 1,
             SquirrelSQL = 2,
-            Tora3 = 3
+            Tora3 = 3,
+            ToraFile = 4
         };
 
         //! \brief Send all imported connections to the caller
@@ -63,6 +64,12 @@ class toConnectionImport : public QDialog, public Ui::toConnectionImport
         {
             return availableModel->availableConnections();
         };
+
+        //! \brief Whether they come from a file of TOra's own export
+        bool fromToraFile() const
+        {
+            return m_tool == ToraFile;
+        }
 
     private:
         toConnectionModel * availableModel;
