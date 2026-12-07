@@ -115,14 +115,14 @@ Run 'Configure' {
         "-DCMAKE_PREFIX_PATH=$Qt;$keychain" "-DANTLR4_JAR=$jar" "-DQScintilla_ROOT=$qsci" "-DOCI_ROOT=$OciRoot"
 }
 Run 'Build' { ninja -C $Build }
-$env:PATH = "$qsci\bin;$keychain\bin;$env:PATH"
+$env:PATH = "$qsci\bin;$env:PATH"
 Run 'Test' { ctest --test-dir $Build --output-on-failure }
 
 # The package, as the CI job makes it
 $package = "$Build\package"
 if (Test-Path $package) { Remove-Item -Recurse -Force $package }
 New-Item -ItemType Directory -Force "$package\tora\bin" | Out-Null
-Copy-Item "$Build\bin\tora.exe", "$Build\bin\trotl.dll", "$Build\bin\antlr4-runtime.dll", "$qsci\bin\qscintilla2_qt6.dll", "$keychain\bin\qt6keychain.dll" "$package\tora\bin\"
+Copy-Item "$Build\bin\tora.exe", "$Build\bin\trotl.dll", "$Build\bin\antlr4-runtime.dll", "$qsci\bin\qscintilla2_qt6.dll" "$package\tora\bin\"
 Copy-Item -Recurse "$Build\lib" "$package\tora\"
 Get-ChildItem -Recurse "$package\tora\lib" -Include *.pdb, *.ilk, *.exp, *.lib | Remove-Item -Force
 # QScintilla is named too: it needs Qt libraries that tora.exe does not name
