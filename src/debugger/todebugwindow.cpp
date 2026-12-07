@@ -583,11 +583,14 @@ bool toDebugger::askCompileForDebug(QWidget *parent, toConnection &connection, c
                                   "On a database other people work on, do this only where that is acceptable.")
                                  .arg(titleOf(unit), named.isEmpty() ? QString() : tr(" (%1)").arg(named)),
                          QMessageBox::Ok | QMessageBox::Cancel, parent);
-    // Standard buttons, judged by the result: on macOS the box may be the
-    // system's own dialog, where only the result tells which was chosen
     question.button(QMessageBox::Ok)->setText(tr("Compile with Debug Information and Continue"));
     question.setDefaultButton(QMessageBox::Cancel);
     question.setObjectName(QStringLiteral("debuggerCompileQuestion"));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    // Qt's own box everywhere: macOS's dialog cannot be answered by the
+    // smoke test, and shows the list of consequences less clearly
+    question.setOption(QMessageBox::Option::DontUseNativeDialog);
+#endif
     return question.exec() == QMessageBox::Ok;
 }
 

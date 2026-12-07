@@ -4524,7 +4524,7 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
     const bool questioned = asked.size() == 1 && asked.first().startsWith("debuggerCompileQuestion") && asked.first().contains("ORA-04068");
     step(name + ": a unit without debug information: asked, naming what it changes, then compiled for debugging",
          before == "FALSE" && questioned && after == "TRUE",
-         QString("plsql_debug before %1, after %2; asked: %3; status: %4").arg(before, after, asked.join(" | "), statusText()));
+         QString("plsql_debug before %1, after %2; status: %3; asked: %4").arg(before, after, statusText(), QString(asked.join(" | ")).replace('\n', ' ')));
 
     // The procedure: its source, a breakpoint from the margin, the call
     asked.clear();
