@@ -348,6 +348,8 @@ void toNewConnection::writeSettings(bool checkHistory)
         QList<QCheckBox *> widgets = OptionGroup->findChildren<QCheckBox *>();
         for (QCheckBox *box : std::as_const(widgets))
         Settings.setValue(box->text(), box->isChecked());
+        for (const QString &chosen : chosenOptions())
+            Settings.setValue(chosen, true);
         Settings.endGroup(); // options
         Settings.endGroup(); // history/0
         ++r;
@@ -533,6 +535,27 @@ void toNewConnection::loadPrevious(const QModelIndex & current)
     QList<QCheckBox *> widgets = OptionGroup->findChildren<QCheckBox *>();
     for (QCheckBox *box : std::as_const(widgets))
     box->setChecked(opt.options.find(box->text()) != opt.options.end());
+    // the choices: what the connection was saved with, else the default
+    for (const auto choices = OptionGroup->findChildren<QComboBox *>(); QComboBox *choice : choices)
+    {
+        const QString name = choice->property("optionName").toString() + "=";
+        QString value = choice->property("optionDefault").toString();
+        for (const QString &option : opt.options)
+            if (option.startsWith(name) && choice->findText(option.mid(name.size())) >= 0)
+                value = option.mid(name.size());
+        choice->setCurrentText(value);
+    }
+}
+
+QStringList toNewConnection::chosenOptions() const
+{
+    // "name=value" for each choice that is not at its default: a connection
+    // saved before the choice was there is the same connection still
+    QStringList chosen;
+    for (const auto choices = OptionGroup->findChildren<QComboBox *>(); const QComboBox *choice : choices)
+        if (choice->currentText() != choice->property("optionDefault").toString())
+            chosen << choice->property("optionName").toString() + "=" + choice->currentText();
+    return chosen;
 }
 
 void toNewConnection::done(int r)
@@ -639,6 +662,34 @@ void toNewConnection::changeProvider(int current)
 
             if (option == "-")
                 continue;
+
+            // a choice, "name=a|*b|c" (core/toconnectionprovider.h): a list
+            // under its name. Label and list are the group's own children,
+            // as the boxes are: the loop above deletes every one of them
+            if (option.contains('='))
+            {
+                const QString name = option.section('=', 0, 0);
+                QLabel *label = new QLabel(name + ":", OptionGroup);
+                QComboBox *choice = new QComboBox(OptionGroup);
+                choice->setObjectName("option_" + name);
+                choice->setProperty("optionName", name);
+                for (QString value : option.section('=', 1).split('|'))
+                {
+                    if (value.startsWith("*"))
+                    {
+                        value = value.mid(1);
+                        choice->setProperty("optionDefault", value);
+                    }
+                    choice->addItem(value);
+                }
+                choice->setCurrentText(choice->property("optionDefault").toString());
+                label->setBuddy(choice);
+                OptionGroup->layout()->addWidget(label);
+                OptionGroup->layout()->addWidget(choice);
+                label->show();
+                choice->show();
+                continue;
+            }
 
             bool defOn = false;
             if (option.startsWith("*"))
@@ -875,6 +926,8 @@ toConnectionOptions toNewConnection::makeConnectionOtions(bool test) const
             options.insert(box->text().replace("&", ""));
         }
     }
+    for (const QString &chosen : chosenOptions())
+        options.insert(chosen);
 
     toConnectionOptions opts(getCurrentProvider()
                              , host

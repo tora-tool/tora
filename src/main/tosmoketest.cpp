@@ -1054,6 +1054,60 @@ void toSmokeTest::run()
         leave(1);
     }
 
+    // PostgreSQL's sslmode: a choice among the options of the connection
+    // dialog, which reaches libpq
+    if (m_pg)
+    {
+        m_doing = "sslmode";
+        bool offered = false, chosen = false;
+        QString shown;
+        {
+            toNewConnection dialog(m_window);
+            dialog.Provider->setCurrentIndex(dialog.Provider->findText(PGSQL_PROVIDER));
+            QComboBox *mode = dialog.OptionGroup->findChild<QComboBox*>("option_sslmode");
+            QStringList boxes;
+            for (const auto all = dialog.OptionGroup->findChildren<QCheckBox*>(); const QCheckBox *box : all)
+                boxes << box->text();
+            if (mode)
+            {
+                QStringList values;
+                for (int i = 0; i < mode->count(); ++i)
+                    values << mode->itemText(i);
+                shown = values.join(",") + ", shown " + mode->currentText();
+                // the default is no option at all: a connection saved before is the same one still
+                offered = values == QStringList({ "disable", "prefer", "require", "verify-full" }) && mode->currentText() == "prefer"
+                          && dialog.chosenOptions().isEmpty() && boxes.isEmpty();
+                mode->setCurrentText("require");
+                chosen = dialog.chosenOptions() == QStringList("sslmode=require");
+            }
+            if (!boxes.isEmpty())
+                shown += "; boxes " + boxes.join(",");
+        }
+        const QString host = dsn.section('/', 0, 0).section(':', 0, 0), database = dsn.section('/', 1);
+        const int port = dsn.section('/', 0, 0).section(':', 1).toInt();
+        // "t"/"f": whether the session made with that mode is encrypted; else why there is none
+        const auto encrypted = [&](const QString &mode) -> QString
+        {
+            try
+            {
+                toConnection other(toConnectionOptions(QString::fromLatin1("QPSQL"), host, database, user, password, QString(), QString(),
+                                                       port ? port : 5432, QSet<QString>({ "TEST", "sslmode=" + mode })));
+                toConnectionSubLoan session(other);
+                toQuery query(session, "select case when ssl then 't' else 'f' end from pg_stat_ssl where pid = pg_backend_pid()", toQueryParams());
+                return query.readValue().displayData();
+            }
+            catch (const QString &problem)
+            {
+                return problem.simplified().left(120);
+            }
+        };
+        const QString off = encrypted("disable"), required = encrypted("require");
+        // a server without SSL refuses "require"; one with it encrypts
+        step("PostgreSQL: sslmode is a choice of the connection dialog (prefer by default) and reaches the server login",
+             offered && chosen && off == "f" && (required == "t" || required.contains("SSL", Qt::CaseInsensitive)),
+             QString("offered %1; chosen as an option %2; disable: encrypted %3; require: %4").arg(shown.isEmpty() ? "nothing" : shown, chosen ? "yes" : "no", off, required));
+    }
+
     // Test in the connection dialog, for the login that is open: it makes a
     // session of its own, says so, and leaves the open connection alone
     {

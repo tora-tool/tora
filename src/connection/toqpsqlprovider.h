@@ -69,6 +69,9 @@ class toQPSqlProvider : public toQSqlProvider
         /** see: @ref toConnectionProvider::options() */
         virtual QList<QString> options();
 #endif
+        /** see: @ref toConnectionProvider::options() */
+        QList<QString> options() const override;
+
         /** see: @ref toConnectionProvider::configurationTab() */
         QWidget *configurationTab(QWidget *parent) override;
 

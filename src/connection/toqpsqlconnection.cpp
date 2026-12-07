@@ -144,7 +144,13 @@ static QSqlDatabase openSession(toConnection const &conn, QString const &name)
         db.setPort(host.mid(pos + 1).toInt());
     }
     // what the server's list of sessions shows for it
-    db.setConnectOptions(QString::fromLatin1("application_name=TOra"));
+    QString connect = QString::fromLatin1("application_name=TOra");
+    // the choice of the New Connection dialog (toQPSqlProvider::options);
+    // none among the options is "prefer", which libpq does by itself
+    for (const auto options = conn.options(); const QString &option : options)
+        if (option.startsWith("sslmode="))
+            connect += ";" + option;
+    db.setConnectOptions(connect);
 
     db.open(conn.user(), conn.password());
     if (!db.isOpen())

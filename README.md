@@ -81,9 +81,12 @@ among them). They are never written to TOra's settings.
   passwords only if you give a primary password, which encrypts them
   (AES-256-GCM, key by PBKDF2-HMAC-SHA-256). TOra does not keep the primary
   password.
-- macOS: until the app has a Developer ID signature, each new version is
-  a new program to the keychain, which asks once for each saved password
-  whether TOra may read it ("Always Allow").
+- macOS: the keychain asks once for each saved password whether TOra may
+  read it ("Always Allow"). The released application is signed with a
+  Developer ID from the release after 4.0.0-alpha.6 and is the same program
+  to the keychain from one version to the next; a TOra you build yourself,
+  or an earlier release, is a new program with each version and is asked
+  about again.
 
 **For administrators.** Saving passwords can be switched off for everyone
 on a computer. Users cannot override it; passwords still in the settings

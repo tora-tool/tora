@@ -57,6 +57,13 @@ QMap<QString,QString> toQPSqlProvider::defaultConnection() const
 	//return QMap<QString,QString>{{"HOST", "localhost"}, {"PORT", "5432"}, {"DB", "postgres"}, {"USER", "postgres"}}; Qt >= 5.2 only
 }
 
+QList<QString> toQPSqlProvider::options() const
+{
+    // libpq's sslmode: whether the session is encrypted, and whether the
+    // server's certificate is checked. "prefer" is libpq's own default.
+    return QList<QString>() << "sslmode=disable|*prefer|require|verify-full";
+}
+
 QWidget* toQPSqlProvider::configurationTab(QWidget *parent)
 {
 #ifdef Q_OS_WIN

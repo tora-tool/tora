@@ -111,6 +111,10 @@ class toNewConnection : public QDialog
             return NewConnection;
         }
 
+        /** The choices among the options that are not at their default, as
+         * "name=value" (toConnectionProvider::options) */
+        QStringList chosenOptions() const;
+
         /** Import and export of the saved connections without the dialog
          * on screen, for the File menu: what its Import and Export buttons
          * do. Their windows open over parent. */
