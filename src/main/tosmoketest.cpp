@@ -608,6 +608,60 @@ void toSmokeTest::run()
                 said << QString("chosen again: the field %1").arg(readBack ? "has it" : "has not got it");
                 dialog.reject();
             }
+            // "Remember passwords" unticked: no question, the saved password
+            // stays and is still read; one typed now is not saved
+            {
+                bool asked = false;
+                QTimer question;
+                connect(&question, &QTimer::timeout, this, [&asked]()
+                {
+                    QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                    if (box && box->windowTitle() == "Saved passwords")
+                    {
+                        asked = true;
+                        box->button(QMessageBox::No)->click();
+                    }
+                });
+                question.start(50);
+                bool stillRead = false, stillThere = false;
+                {
+                    toNewConnection dialog(m_window);
+                    dialog.show();
+                    wait(200);
+                    dialog.checkBoxRememberPasswords->setChecked(false);
+                    dialog.Previous->setCurrentIndex(dialog.Previous->model()->index(0, 1));
+                    waitUntil([&] { return !dialog.Password->text().isEmpty(); }, 60);
+                    stillRead = dialog.Password->text() == secret;
+                    dialog.Password->setText("typed with the box unticked");
+                    dialog.saveConnectionButton->click();
+                    wait(300);
+                    const toPasswordStore::Outcome kept = ask(key);
+                    stillThere = kept.ok && kept.password == secret;
+                    dialog.reject();
+                }
+                bool readLater = false;
+                {
+                    toNewConnection dialog(m_window);
+                    dialog.show();
+                    wait(200);
+                    const bool unticked = !dialog.checkBoxRememberPasswords->isChecked();
+                    dialog.Previous->setCurrentIndex(dialog.Previous->model()->index(0, 1));
+                    waitUntil([&] { return !dialog.Password->text().isEmpty(); }, 60);
+                    readLater = unticked && dialog.Password->text() == secret;
+                    // ticked again for the steps that follow
+                    dialog.checkBoxRememberPasswords->setChecked(true);
+                    dialog.Password->setText(secret);
+                    dialog.saveConnectionButton->click();
+                    wait(200);
+                    dialog.reject();
+                }
+                question.stop();
+                step("Saved passwords: unticking \"Remember passwords\" asks nothing and removes nothing; the saved password is still read, "
+                     "and one typed with the box unticked is not saved",
+                     !asked && stillRead && stillThere && readLater,
+                     QString("asked %1, read with the box unticked %2, the keychain's entry unchanged %3, read by the next dialog %4")
+                     .arg(asked ? "yes" : "no", stillRead ? "yes" : "no", stillThere ? "yes" : "no", readLater ? "yes" : "no"));
+            }
             if (memory)
             {
                 // no keychain: the box greyed with the reason, nothing read; a
@@ -935,6 +989,62 @@ void toSmokeTest::run()
     {
         printf("%d of %d steps failed\n", m_failed, m_steps);
         leave(1);
+    }
+
+    // Test in the connection dialog, for the login that is open: it makes a
+    // session of its own, says so, and leaves the open connection alone
+    {
+        m_doing = "Test in the connection dialog";
+        const QString address = QString(dsn).remove(QRegularExpression("^//"));
+        const QString host = address.section('/', 0, 0).section(':', 0, 0), database = address.section('/', 1);
+        const int port = address.section('/', 0, 0).section(':', 1).toInt();
+        QString answer;
+        QTimer boxes;
+        connect(&boxes, &QTimer::timeout, this, [&answer]()
+        {
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+            {
+                answer = box->text();
+                box->accept();
+            }
+        });
+        boxes.start(50);
+        const qsizetype before = toConnectionRegistrySing::Instance().connections().size();
+        bool filled = false;
+        {
+            toNewConnection dialog(m_window);
+            dialog.show();
+            wait(200);
+            const int entry = dialog.Provider->findData(m_connection->provider());
+            if (entry >= 0 && !host.isEmpty() && !database.isEmpty())
+            {
+                dialog.Provider->setCurrentIndex(entry);
+                wait(100);
+                dialog.Host->setCurrentText(host);
+                if (port)
+                    dialog.Port->setValue(port);
+                dialog.Database->setCurrentText(database);
+                dialog.Username->setText(user);
+                dialog.Password->setText(password);
+                filled = true;
+                dialog.testConnectionButton->click();
+                wait(300);
+            }
+            dialog.reject();
+        }
+        boxes.stop();
+        const QList<toConnection*> open = toConnectionRegistrySing::Instance().connections();
+        const bool kept = open.size() == before && open.contains(m_connection);
+        // a login given as a TNS alias cannot be typed into the form this way
+        step("Connection dialog: Test of the login that is open succeeds and leaves the open connection open",
+             kept && (!filled || answer == "Connection succeeded"),
+             filled ? QString("answer \"%1\", the open connection %2").arg(answer, kept ? "still there" : "GONE")
+                    : QString("not tried: the login is not host:port/database"));
+        if (!kept)
+        {
+            printf("%d of %d steps failed\n", m_failed, m_steps);
+            leave(1);
+        }
     }
 
     // Experimental builds: the Logging docklet shows where the Oracle client
