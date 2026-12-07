@@ -135,7 +135,25 @@ the signatures of the Windows files (`Get-AuthenticodeSignature`) and, on
 the Mac, a copy unpacked from a downloaded zip, which carries the
 quarantine attribute.
 
-## 7. Publish
+## 7. Release candidate (betas and 4.0.0)
+
+A beta and the final 4.0.0 are not published straight away: a candidate is
+given to the project's other maintainers to try for a few days first.
+Alphas skip this step.
+
+- **Beta:** the candidate is the beta itself, kept as a draft release.
+  Steps 1 to 6 are done for its tag and the files uploaded to the draft,
+  which only maintainers with write access to the repository can see. When
+  a few days have passed without a problem that stops it, it is published
+  (step 8). A problem found is fixed and released as the next beta number;
+  the draft of the faulty one is deleted.
+- **4.0.0:** candidates are tagged `v4.0.0-rc.<n>` and published as
+  pre-releases, the Debian version `4.0.0~rc.<n>`. When one has gone a few
+  days without a problem that stops it, `v4.0.0` is tagged on the same
+  commit, its files are built and step 6 is done again on them before they
+  are published.
+
+## 8. Publish
 
 ```sh
 sha256sum TOra-* tora-* tora_* > SHA256SUMS
