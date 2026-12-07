@@ -35,6 +35,7 @@
 #include "main/tosmoketest.h"
 #include "core/topasswordkeychain.h"
 #include "core/tosavedpasswords.h"
+#include "core/topolicy.h"
 #include "core/toicons.h"
 #include "core/toconfiguration.h"
 #include "core/tooracletns.h"
@@ -192,7 +193,15 @@ int main(int argc, char **argv)
         // ask the user to unlock it: that is waited for, the others are
         // left for the next start.
         QSettings settings;
-        if (!testing && toSavedPasswords::waiting(settings) > 0)
+        if (!testing && toPolicy::passwordSavingDisabled())
+        {
+            // not to be saved on this machine at all: those in the settings go
+            const int removed = toSavedPasswords::discard(settings);
+            if (removed > 0)
+                movedPasswords = qApp->translate("main", "Saving passwords is switched off by your administrator. %n password(s) saved by "
+                                                 "an earlier version were removed from TOra's settings.", nullptr, removed);
+        }
+        else if (!testing && toSavedPasswords::waiting(settings) > 0)
         {
             // what the move came to, shared with its answer: an answer after
             // the wait was given up must not write into what is gone

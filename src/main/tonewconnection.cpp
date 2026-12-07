@@ -47,6 +47,7 @@
 #include "core/tomainwindow.h"
 #include "core/toglobalconfiguration.h"
 #include "core/tosavedpasswords.h"
+#include "core/topolicy.h"
 
 
 #include <QtCore/QDir>
@@ -250,7 +251,7 @@ void toNewConnection::readSettings()
     checkBoxRememberPasswords->setChecked(Remembered);
     checkBoxRememberPasswords->setEnabled(possible);
     checkBoxRememberPasswords->setToolTip(possible ? tr("Saved in the keychain of the system, not in TOra's settings")
-                                          : tr("Passwords cannot be saved here: %1").arg(why));
+                                          : toPolicy::passwordSavingDisabled() ? why : tr("Passwords cannot be saved here: %1").arg(why));
 
     Previous->hideColumn(0);
 }
