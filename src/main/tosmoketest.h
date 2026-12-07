@@ -71,6 +71,7 @@ class toSmokeTest : public QObject
         /** The table chosen in the Schema Browser and its rows on the Data
          * tab; false (and a failed step) if it does not come */
         bool openData(class toBrowser *browser, const QString &table, class toResultTableData *&data, class toResultTableViewEdit *&grid);
+        void rollBack(class toWorksheet *sheet);
         QString otherSession(const QString &sql);
         /** TORA_HELP_PICTURES=<folder>: the pictures of the help manual, of
          * TORA_HELP_TABLE (EMPLOYEES if not given) */

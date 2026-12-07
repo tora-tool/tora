@@ -1728,7 +1728,7 @@ void toSmokeTest::run()
         waitUntil([&] { return !sheet->hasTransaction(); }, 15);
         const bool rolledBack = !sheet->hasTransaction();
         if (!rolledBack)
-            sheet->rollbackChanges();
+            rollBack(sheet);
         if (other)
             toWorkSpaceSingle::Instance().closeToolWidget(other);
         step("Rollback of the main window with another worksheet in front: no crash, the work rolled back",
@@ -1797,7 +1797,7 @@ void toSmokeTest::run()
                   : "Run Script: SET, DELIMITER around a statement with a semicolon and a # comment, each run whole",
              failed.isEmpty() && row == wanted, !failed.isEmpty() ? "the script stopped: " + failed : "the query read: " + row.join(", "));
         if (sheet->hasTransaction())
-            sheet->rollbackChanges();
+            rollBack(sheet);
         sheet->editor()->setModified(false);
         wait(500);
     }
@@ -1850,7 +1850,7 @@ void toSmokeTest::run()
         }
         step(m_doing, problems.isEmpty(), problems.isEmpty() ? QString("hidden in both cases") : problems.join("; "));
         if (sheet->hasTransaction())
-            sheet->rollbackChanges();
+            rollBack(sheet);
         sheet->editor()->setModified(false);
         wait(500);
     }
@@ -1895,7 +1895,7 @@ void toSmokeTest::run()
         }
         delete session.data();
         if (sheet->hasTransaction())
-            sheet->rollbackChanges();
+            rollBack(sheet);
         step("Assistant on a Production connection: the statement is shown to the user first, and a no is a no",
              !shown.isEmpty() && got.declined && !got.ran,
              shown.isEmpty() ? QString("no dialog came; the statement %1%2").arg(got.ran ? "ran" : "did not run",
@@ -2495,7 +2495,7 @@ void toSmokeTest::run()
              QString("shown %1, title \"%2\", width %3, asked %4, ended %5 ms after Cancel (%6 ms in all), the next statement: %7")
                  .arg(shown ? "yes" : "no", title).arg(width).arg(asked ? "yes" : "no").arg(afterCancel).arg(ended).arg(row.join(", ")));
         if (sheet->hasTransaction())
-            sheet->rollbackChanges();
+            rollBack(sheet);
         sheet->editor()->setModified(false);
         wait(500);
     }
@@ -2831,7 +2831,7 @@ void toSmokeTest::run()
         step("SQL Editor: a DELETE says \"0 rows deleted.\" in the Messages tab, in front", front && said == "0 rows deleted.",
              !front ? QString("the Messages tab is not in front") : QString("it says: ") + said);
         if (sheet->hasTransaction())
-            sheet->rollbackChanges();
+            rollBack(sheet);
         sheet->editor()->setModified(false);
     }
 
@@ -2926,7 +2926,7 @@ void toSmokeTest::run()
             waitIdle(sheet, 30);
             const QString waiting = otherSession(exists);
             const bool open = sheet->hasTransaction();
-            sheet->rollbackChanges();
+            rollBack(sheet);
             wait(1000);
             waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             const QString back = otherSession(exists);
@@ -2989,7 +2989,7 @@ void toSmokeTest::run()
                      .arg(!changed ? QString("; the UPDATE left no transaction") : !stopped ? QString("; Stop was greyed") : QString())
                      .arg(logged.join(" / ")));
             if (sheet->hasTransaction())
-                sheet->rollbackChanges();
+                rollBack(sheet);
             wait(1000);
 
             // the same with no transaction open, as a statement alone in a
@@ -4000,6 +4000,20 @@ void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QSt
 }
 
 // What a session of its own sees: the first value of the first row, "(none)" for no row
+void toSmokeTest::rollBack(toWorksheet *sheet)
+{
+    // the test's own tidying up: a rollback the server refuses is a failed
+    // step, not the end of the test
+    try
+    {
+        sheet->rollbackChanges();
+    }
+    catch (const QString &problem)
+    {
+        step(m_doing + ": rolling back what the step left", false, problem);
+    }
+}
+
 QString toSmokeTest::otherSession(const QString &sql)
 {
     try
