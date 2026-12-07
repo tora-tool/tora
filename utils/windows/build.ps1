@@ -125,6 +125,10 @@ New-Item -ItemType Directory -Force "$package\tora\bin" | Out-Null
 Copy-Item "$Build\bin\tora.exe", "$Build\bin\trotl.dll", "$Build\bin\antlr4-runtime.dll", "$qsci\bin\qscintilla2_qt6.dll" "$package\tora\bin\"
 Copy-Item -Recurse "$Build\lib" "$package\tora\"
 Get-ChildItem -Recurse "$package\tora\lib" -Include *.pdb, *.ilk, *.exp, *.lib | Remove-Item -Force
+# The debug symbols of TOra's own binaries are in no package: beside it, for a crash dump
+$symbols = "$Build\symbols"
+New-Item -ItemType Directory -Force $symbols | Out-Null
+Get-ChildItem -Recurse "$Build\bin", "$Build\lib" -Include tora.pdb, trotl.pdb, libporacle.pdb | Copy-Item -Destination $symbols
 # QScintilla is named too: it needs Qt libraries that tora.exe does not name
 Run 'windeployqt' { windeployqt --release --no-translations --no-compiler-runtime "$package\tora\bin\tora.exe" "$package\tora\bin\qscintilla2_qt6.dll" }
 # Microsoft's C++ runtime beside tora.exe ("app-local", which Microsoft's

@@ -224,6 +224,13 @@ jobs:
           Copy-Item build\bin\tora.exe, build\bin\trotl.dll, build\bin\antlr4-runtime.dll package\tora\bin\
           Copy-Item qscintilla\bin\qscintilla2_qt6.dll package\tora\bin\
           Copy-Item -Recurse build\lib package\tora\
+          # What the linker left beside the providers is not part of the
+          # program. The debug symbols go into a folder of their own, for a
+          # symbols file beside the release's.
+          Get-ChildItem -Recurse package\tora\lib -Include *.pdb, *.ilk, *.exp, *.lib | Remove-Item -Force
+          New-Item -ItemType Directory -Force symbols | Out-Null
+          Get-ChildItem -Recurse build\bin, build\lib -Include tora.pdb, trotl.pdb, libporacle.pdb | Copy-Item -Destination symbols
+          if (-not (Test-Path symbols\tora.pdb)) { throw 'no debug symbols of tora.exe' }
           # QScintilla is named too: it needs Qt libraries that tora.exe does not name
           windeployqt --release --no-translations --no-compiler-runtime package\tora\bin\tora.exe package\tora\bin\qscintilla2_qt6.dll
           # Microsoft's C++ runtime beside tora.exe, so that no administrator
@@ -273,8 +280,9 @@ jobs:
             exit 0
           }
           Write-Output "tora.exe ended by itself with exit code $($process.ExitCode)"
-          Copy-Item build\bin\tora.pdb, build\bin\trotl.pdb package\tora\bin\ -ErrorAction SilentlyContinue
-          Copy-Item build\lib\tora\*.pdb package\tora\lib\tora\ -ErrorAction SilentlyContinue
+          # the symbols beside the binaries, for the debugger alone: this run has failed
+          Copy-Item symbols\tora.pdb, symbols\trotl.pdb package\tora\bin\ -ErrorAction SilentlyContinue
+          Copy-Item symbols\*poracle*.pdb package\tora\lib\tora\ -ErrorAction SilentlyContinue
           $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
           if (Test-Path $cdb) {
             & $cdb -g -G -lines -c ".ecxr; kn 60; q" package\tora\bin\tora.exe 2>&1 | Select-Object -Last 120
@@ -305,6 +313,16 @@ jobs:
         with:
           name: tora-windows-x64-installers
           path: installers\*.msi
+          retention-days: 7
+
+      # The debug symbols of TOra's own binaries (.pdb), which are in no
+      # package: for reading a crash dump of this build
+      - name: Keep the symbols
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v4
+        with:
+          name: tora-windows-x64-symbols
+          path: symbols\*.pdb
           retention-days: 7
 
       # SIGNING, for a tag. SignPath (signpath.io; the certificate is SignPath
@@ -371,6 +389,8 @@ jobs:
           $msi = Get-ChildItem release -Filter '*-windows-x64.msi' | Select-Object -First 1
           if (-not $msi) { throw 'no installer came back' }
           Compress-Archive -Path signed\tora -DestinationPath ("release\" + $msi.BaseName + '.zip')
+          # signing leaves the symbols valid: they go to the release beside the program
+          Compress-Archive -Path symbols\*.pdb -DestinationPath ("release\" + $msi.BaseName + '-symbols.zip')
           $bad = 0
           foreach ($file in @('signed\tora\bin\tora.exe', 'signed\tora\bin\trotl.dll', 'signed\tora\lib\tora\libporacle.dll') + (Get-ChildItem release -Filter *.msi | ForEach-Object { $_.FullName })) {
             $signature = Get-AuthenticodeSignature $file
