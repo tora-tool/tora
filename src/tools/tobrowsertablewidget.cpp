@@ -362,6 +362,34 @@ static toSQL SQLTableInfoPgSQL("toBrowser:TableInformation",
                                "",
                                "0701",
                                "QPSQL");
+// What a person asks of a table, under names of its own, in place of the
+// row of pg_class as it is; a partitioned table is a table too
+static toSQL SQLTableInfoPgSQL95("toBrowser:TableInformation",
+                                 "SELECT pg_get_userbyid(c.relowner) AS \"Owner\",\n"
+                                 "       CASE c.relkind WHEN 'p' THEN 'partitioned table' ELSE 'table' END AS \"Kind\",\n"
+                                 "       CASE c.relpersistence WHEN 'u' THEN 'unlogged' WHEN 't' THEN 'temporary' ELSE 'permanent' END AS \"Persistence\",\n"
+                                 "       coalesce(t.spcname, 'default of the database') AS \"Tablespace\",\n"
+                                 "       CASE WHEN c.reltuples < 0 THEN NULL ELSE cast(c.reltuples AS bigint) END AS \"Rows (estimate)\",\n"
+                                 "       pg_size_pretty(pg_table_size(c.oid)) AS \"Table size\",\n"
+                                 "       pg_size_pretty(pg_indexes_size(c.oid)) AS \"Index size\",\n"
+                                 "       pg_size_pretty(pg_total_relation_size(c.oid)) AS \"Total size\",\n"
+                                 "       (SELECT count(*) FROM pg_index i WHERE i.indrelid = c.oid) AS \"Indexes\",\n"
+                                 "       CASE WHEN c.relhastriggers THEN 'yes' ELSE 'no' END AS \"Triggers\",\n"
+                                 "       CASE WHEN c.relrowsecurity THEN 'yes' ELSE 'no' END AS \"Row security\",\n"
+                                 "       s.last_analyze AS \"Last analyze\",\n"
+                                 "       s.last_autoanalyze AS \"Last autoanalyze\",\n"
+                                 "       s.last_vacuum AS \"Last vacuum\",\n"
+                                 "       s.last_autovacuum AS \"Last autovacuum\",\n"
+                                 "       obj_description(c.oid, 'pg_class') AS \"Comment\"\n"
+                                 "  FROM pg_class c JOIN pg_namespace n ON c.relnamespace = n.oid\n"
+                                 "       LEFT JOIN pg_tablespace t ON t.oid = c.reltablespace\n"
+                                 "       LEFT JOIN pg_stat_all_tables s ON s.relid = c.oid\n"
+                                 " WHERE n.nspname = :f1\n"
+                                 "   AND c.relkind IN ('r', 'p')\n"
+                                 "   AND c.relname = :f2",
+                                 "",
+                                 "0905",
+                                 "QPSQL");
 static toSQL SQLTableInfoSapDB("toBrowser:TableInformation",
                                "SELECT TABLENAME,PRIVILEGES,CREATEDATE,CREATETIME,UPDSTATDATE,UPDSTATTIME,ALTERDATE,ALTERTIME,TABLEID \n"
                                " FROM tables \n"

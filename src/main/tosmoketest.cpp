@@ -2588,7 +2588,8 @@ void toSmokeTest::run()
             {
                 toConnectionSubLoan other(*m_connection);
                 toQuery query(other, toSQL::string(name, *m_connection), toQueryParams() << schema << table);
-                const int columns = query.describe().size();
+                const toQColumnDescriptionList described = query.describe();
+                const int columns = described.size();
                 int values = 0;
                 while (!query.eof())
                 {
@@ -2596,6 +2597,18 @@ void toSmokeTest::run()
                     ++values;
                 }
                 said << QString("%1: %2 columns, %3 values").arg(QLatin1String(name)).arg(columns).arg(values);
+                // PostgreSQL: what a person asks of a table under names of its own, not the row of pg_class
+                if (m_pg && QByteArray(name).endsWith("Information"))
+                {
+                    QStringList names;
+                    for (const auto &column : described)
+                        names << column.Name;
+                    if (!names.contains("Owner") || !names.contains("Total size") || names.contains("relfilenode"))
+                    {
+                        ok = false;
+                        said << "its columns: " + names.join(",").left(150);
+                    }
+                }
                 // a table has a row of information
                 if (QByteArray(name).endsWith("Information") && values == 0)
                     ok = false;
@@ -2607,6 +2620,26 @@ void toSmokeTest::run()
             }
         }
         step(m_doing, ok, said.join("; "));
+    }
+
+    // a view's SQL tab on PostgreSQL: the statement that makes the view, not its query alone
+    if (alive && m_pg && m_connection)
+    {
+        m_doing = "Schema Browser: a view's SQL";
+        QString text;
+        try
+        {
+            toConnectionSubLoan other(*m_connection);
+            toQuery query(other, toSQL::string("toBrowser:ViewSQL", *m_connection), toQueryParams() << QString("public") << QString("emp_details"));
+            text = query.readValue().displayData();
+        }
+        catch (const QString &problem)
+        {
+            text = problem;
+        }
+        step("Schema Browser: a view's SQL is the statement that makes it (PostgreSQL)",
+             text.startsWith("CREATE OR REPLACE VIEW public.emp_details AS\n") && text.contains("SELECT", Qt::CaseInsensitive),
+             text.simplified().left(160));
     }
 
     // Help, Report a Bug: the entry is there, and what it fills in is known
