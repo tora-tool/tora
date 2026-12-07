@@ -11,9 +11,11 @@
 // into the keychain, here the store in memory.
 
 #include "core/tosavedpasswords.h"
+#include "core/topolicy.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
+#include <QtCore/QFile>
 #include <QtCore/QSettings>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTimer>
@@ -174,6 +176,35 @@ int main(int argc, char **argv)
         check(settings.value("connections/history/0/username") == "hr", "and leaves the connections");
     }
     check(passwordsIn(file) == 0 && memory->entries.isEmpty(), "discard: none in the file, none in the keychain");
+
+    // 6. the administrator's policy: read from its file; with it, saving is
+    // not possible whatever the keychain says, and the reason says who
+    {
+        const QString policy = folder.filePath("policy.conf");
+        toPolicy::readFromForTests(policy);
+        check(!toPolicy::passwordSavingDisabled() && toPolicy::source() == policy, "no policy file: not set");
+        const auto write = [&](const char *text)
+        {
+            QFile out(policy);
+            if (out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                out.write(text);
+            out.close();
+        };
+        write("DisablePasswordSaving=false\n");
+        check(!toPolicy::passwordSavingDisabled(), "DisablePasswordSaving=false: not set");
+        write("SomethingElse=true\n");
+        check(!toPolicy::passwordSavingDisabled(), "another policy alone: not set");
+        for (const char *yes : { "DisablePasswordSaving=true\n", "DisablePasswordSaving=1\n", "DisablePasswordSaving = Yes\n" })
+        {
+            write(yes);
+            check(toPolicy::passwordSavingDisabled(), "set", yes);
+        }
+        memory->unavailable.clear();
+        QString why;
+        check(!toSavedPasswords::possible(&why) && why.contains("administrator"), "with the policy saving is not possible, and it says who decided", why);
+        toPolicy::readFromForTests(QString());
+        check(toSavedPasswords::possible(), "without it, with a keychain, it is");
+    }
 
     delete toPasswordStore::use(nullptr);
     if (!failed)

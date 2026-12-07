@@ -9,6 +9,7 @@
 #include "main/tosmoketest.h"
 #include "core/topasswordstore.h"
 #include "core/tosavedpasswords.h"
+#include "core/topolicy.h"
 #include "core/toglobalconfiguration.h"
 #include "main/tometadataindexdialog.h"
 #include "widgets/tohelp.h"
@@ -645,6 +646,55 @@ void toSmokeTest::run()
                 forgotten = gone.missing && dialog.Previous->model()->rowCount() == 0;
                 said << (forgotten ? QString("deleted: gone from the keychain") : QString("deleted: the keychain still has it, or the row stayed"));
                 dialog.reject();
+            }
+            // the administrator's policy: the box greyed with who decided,
+            // Save keeps the connection and no password anywhere, and
+            // choosing the row asks the keychain for nothing
+            {
+                QTemporaryDir folder;
+                QFile policy(folder.filePath("policy.conf"));
+                if (policy.open(QIODevice::WriteOnly))
+                    policy.write("DisablePasswordSaving=true\n");
+                policy.close();
+                toPolicy::readFromForTests(policy.fileName());
+                bool box = false, kept = false, nowhere = false, notRead = false;
+                {
+                    toNewConnection dialog(m_window);
+                    dialog.show();
+                    wait(200);
+                    box = !dialog.checkBoxRememberPasswords->isEnabled() && !dialog.checkBoxRememberPasswords->isChecked()
+                          && dialog.checkBoxRememberPasswords->toolTip().contains("administrator");
+                    dialog.Host->setCurrentText("smoke.example.com");
+                    dialog.Database->setCurrentText("smokedb");
+                    dialog.Username->setText("tora_smoke_user");
+                    dialog.Password->setText(secret);
+                    dialog.saveConnectionButton->click();
+                    wait(200);
+                    kept = QSettings().value("connections/history/0/username").toString() == "tora_smoke_user";
+                    nowhere = inSettings().isEmpty() && ask(key).missing;
+                    dialog.reject();
+                }
+                {
+                    // an entry is there all the same (as from before the policy)
+                    bool written = false;
+                    store.write(key, secret, [&](const toPasswordStore::Outcome &) { written = true; });
+                    waitUntil([&] { return written; }, 60);
+                    toNewConnection dialog(m_window);
+                    dialog.show();
+                    wait(200);
+                    dialog.Previous->setCurrentIndex(dialog.Previous->model()->index(0, 1));
+                    wait(500);
+                    notRead = dialog.Password->text().isEmpty() && dialog.Username->text() == "tora_smoke_user";
+                    dialog.reject();
+                    bool removed = false;
+                    store.remove(key, [&](const toPasswordStore::Outcome &) { removed = true; });
+                    waitUntil([&] { return removed; }, 60);
+                }
+                toPolicy::readFromForTests(QString());
+                step("Saved passwords: switched off by the administrator's policy, the box says so, nothing is saved and nothing read",
+                     box && kept && nowhere && notRead,
+                     QString("box greyed with the reason %1, the connection saved %2, no password in the settings or the keychain %3, "
+                             "the saved one not read %4").arg(box ? "yes" : "no", kept ? "yes" : "no", nowhere ? "yes" : "no", notRead ? "yes" : "no"));
             }
         }
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::SavePasswordBool, before);

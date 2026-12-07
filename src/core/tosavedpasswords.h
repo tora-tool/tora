@@ -29,7 +29,8 @@ namespace toSavedPasswords
      * host or port of its own. */
     TORA_EXPORT QString key(const QString &provider, const QString &user, const QString &host, int port, const QString &database);
 
-    /** Whether passwords are saved here: a keychain is there.
+    /** Whether passwords are saved here: the administrator has not
+     * switched it off (core/topolicy.h) and a keychain is there.
      * @param why when not: the reason, for the user */
     TORA_EXPORT bool possible(QString *why = nullptr);
 

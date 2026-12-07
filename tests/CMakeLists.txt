@@ -306,7 +306,7 @@ add_test(NAME passwordstore COMMAND passwordstoretest)
 
 # Saved passwords: the move from the settings into the keychain
 add_executable(savedpasswordstest savedpasswordstest.cpp ${PROJECT_SOURCE_DIR}/src/core/tosavedpasswords.cpp
-               ${PROJECT_SOURCE_DIR}/src/core/topasswordstore.cpp)
+               ${PROJECT_SOURCE_DIR}/src/core/topasswordstore.cpp ${PROJECT_SOURCE_DIR}/src/core/topolicy.cpp)
 target_include_directories(savedpasswordstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(savedpasswordstest PRIVATE Qt6::Core Qt6::Widgets)
 set_target_properties(savedpasswordstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

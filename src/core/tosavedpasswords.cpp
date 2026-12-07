@@ -8,6 +8,7 @@
 
 #include "core/tosavedpasswords.h"
 
+#include "core/topolicy.h"
 #include "core/utils.h"
 
 #include <QtCore/QCoreApplication>
@@ -115,6 +116,13 @@ QString toSavedPasswords::key(const QString &provider, const QString &user, cons
 
 bool toSavedPasswords::possible(QString *why)
 {
+    // the administrator's word comes before the keychain's
+    if (toPolicy::passwordSavingDisabled())
+    {
+        if (why)
+            *why = QCoreApplication::translate("toSavedPasswords", "Saving passwords is switched off by your administrator.");
+        return false;
+    }
     return toPasswordStore::instance().available(why);
 }
 
