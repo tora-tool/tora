@@ -266,11 +266,21 @@ struct TROTL_EXPORT OciLogin : public OciHandle<OCISvcCtx>
 		oci_check_error(__TROTL_HERE__, _env._errh, res);
 	}
 
+	// A destructor must not throw: a session the server has already closed
+	// fails to end, and is gone all the same
 	~OciLogin()
 	{
-		disconnect();
+		try
+		{
+			disconnect();
+		}
+		catch (...)
+		{
+		}
 	}
 
+	// Ends the session and detaches from the server, the detach even when
+	// the end fails (that error is the one thrown)
 	void disconnect()
 	{
 		if (_connected)
@@ -279,11 +289,24 @@ struct TROTL_EXPORT OciLogin : public OciHandle<OCISvcCtx>
 			 * sword res = OCICALL(OCILogoff(_svchp, _env._errh));
 			 * _svchp = 0;
 			 */
-			sword res = OCICALL(OCISessionEnd(_handle, _env._errh, _session, OCI_DEFAULT));
-			oci_check_error(__TROTL_HERE__, _env._errh, res);
-
-			_server.detach();
 			_connected = false;
+			sword res = OCICALL(OCISessionEnd(_handle, _env._errh, _session, OCI_DEFAULT));
+			try
+			{
+				oci_check_error(__TROTL_HERE__, _env._errh, res);
+			}
+			catch (...)
+			{
+				try
+				{
+					_server.detach();
+				}
+				catch (...)
+				{
+				}
+				throw;
+			}
+			_server.detach();
 		}
 	}
 
@@ -374,7 +397,14 @@ struct TROTL_EXPORT OciConnection
 	//   	but ... - OCI Programmer's Guide should be trusted:)
 	~OciConnection()
 	{
-		rollback();
+		// A destructor must not throw (a session closed by the server)
+		try
+		{
+			rollback();
+		}
+		catch (...)
+		{
+		}
 	}
 
 #if 0

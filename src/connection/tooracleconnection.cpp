@@ -297,6 +297,10 @@ toOracleConnectionSub::toOracleConnectionSub(::trotl::OciConnection *conn, ::tro
 toOracleConnectionSub::~toOracleConnectionSub()
 {
     delete _hasTransactionStat;
+    // The session ends with the object: a session given up (broken, or one
+    // more than the pool keeps) stayed open on the server until TOra exited
+    delete _conn;
+    delete _login;
 }
 
 void toOracleConnectionSub::cancel()

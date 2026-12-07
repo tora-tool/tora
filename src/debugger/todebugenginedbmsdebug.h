@@ -169,6 +169,8 @@ private:
     bool m_halted = false;
     bool m_armed = false;      // the breakpoints are set in the target
     int m_flags = 0;           // CONTINUE's flags for the last command
+    int m_haltDepth = 0;       // stack depth at the last halt
+    int m_stepDepth = 0;       // depth a step over or out began at
     int m_next = -1;           // the flags of the CONTINUE the next poll sends; -1: SYNCHRONIZE
     bool m_sqlSaid = false;
     bool m_offStarted = false;  // DEBUG_OFF has begun in the target
