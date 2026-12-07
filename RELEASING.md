@@ -9,6 +9,7 @@ that tag with these files:
 | File | Built by | Signed |
 |---|---|---|
 | `TOra-<version>-windows-x64.msi`, `-user.msi`, `.zip` | GitHub Actions, from the tag | by SignPath, in the workflow |
+| `TOra-<version>-windows-x64-symbols.zip` (debug symbols, `.pdb`) | GitHub Actions, from the tag | no |
 | `TOra-<version>-macos-arm64.zip` | GitHub Actions, from the tag | on a maintainer's Mac, after the build |
 | `tora_<version>-1_amd64.deb` (Ubuntu 24.04) | a maintainer, locally | no |
 | `tora-<version>.fc45.x86_64.rpm` (Fedora 45) | a maintainer, locally | no |
@@ -36,8 +37,10 @@ The Windows job builds TOra and both installers, hands `tora.exe`,
 installers) and the installers themselves to
 [SignPath](https://about.signpath.io), checks that exactly those files came
 back signed and every other file unchanged, and makes the zip from the
-signed folder. The job `windows-release` attaches the three files to the
-tag's release, or makes a draft release if there is none yet.
+signed folder. The packages hold no debug files; the `.pdb` files of the
+three binaries go into `TOra-<version>-windows-x64-symbols.zip`. The job
+`windows-release` attaches the four files to the tag's release, or makes a
+draft release if there is none yet.
 
 - What is signed is described by the artifact configuration
   `windows-release` in SignPath; its copy is
