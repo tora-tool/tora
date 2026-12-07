@@ -4126,13 +4126,18 @@ void toSmokeTest::debuggerTest()
         "create or replace package tora_dbg_smoke_pkg is\n"
         "  g_total number := 0;\n"
         "  procedure bump(p_by in number);\n"
+        "  function twice(p in number) return number;\n"
         "end;";
     const QString body =
         "create or replace package body tora_dbg_smoke_pkg is\n"  // 1
         "  procedure bump(p_by in number) is\n"                   // 2
         "  begin\n"                                               // 3
-        "    g_total := g_total + p_by;\n"                        // 4
+        "    g_total := g_total + twice(p_by) - p_by;\n"         // 4
         "  end;\n"                                                // 5
+        "  function twice(p in number) return number is\n"       // 6
+        "  begin\n"                                               // 7
+        "    return p * 2;\n"                                     // 8
+        "  end;\n"                                                // 9
         "end;";
     const QString function =
         "create or replace function tora_dbg_smoke_fn(p_flag in boolean, p_when in out date, p_note out varchar2,\n"
@@ -4452,6 +4457,10 @@ void toSmokeTest::debuggerTest()
 
     delete session;
 
+    // This program's sessions before the next debug session, to see that
+    // closing it closes the two it opened (v$session may not be readable)
+    const QString mine = QString("select count(*) from v$session where username = user and process like '%1%%'").arg(QCoreApplication::applicationPid());
+    const QString sessionsBefore = otherSession(mine);
     // A new debug session whose only breakpoint is in a package body: its
     // first run halts there (the package not yet used in the target session)
     {
@@ -4471,12 +4480,59 @@ void toSmokeTest::debuggerTest()
              there,
              halts.isEmpty() ? QString("no halt; %1 %2").arg(ends.isEmpty() ? QString("no end") : QString("outcome %1").arg(int(ends.first().kind)), problems.join(" | "))
                              : QString("halted at %1 %2:%3 %4").arg(halts.first().unit.type, halts.first().unit.name).arg(halts.first().line).arg(problems.join(" | ")));
+        // From that line (it calls TWICE in an expression, lines 6-9): Step
+        // Over halts at the next line of the same routine, not in TWICE
+        auto nextHalt = [&](int count) { return waitUntil([&] { return halts.size() > count || !ends.isEmpty(); }, 30) && halts.size() > count; };
+        auto sameFrame = [&](int a, int b) { return halts.at(a).unit.name == halts.at(b).unit.name && halts.at(a).frames == halts.at(b).frames; };
+        bool over = false, inside = false, back = false;
+        if (there)
+        {
+            fresh->stepOver();
+            over = nextHalt(1) && sameFrame(1, 0) && halts.at(1).line == 5;
+        }
+        // Then a second run: Step Into enters TWICE and Step Out comes back
+        if (over)
+        {
+            while (ends.isEmpty())
+            {
+                const int count = halts.size();
+                fresh->resume();
+                if (!nextHalt(count) && ends.isEmpty())
+                    break;
+            }
+            const int first = halts.size();
+            ends.clear();
+            fresh->start(call);
+            if (nextHalt(first) && halts.at(first).line == 4)
+            {
+                fresh->stepInto();
+                inside = nextHalt(first + 1) && halts.at(first + 1).unit.name == "TORA_DBG_SMOKE_PKG" && (halts.at(first + 1).line == 7 || halts.at(first + 1).line == 8)
+                         && halts.at(first + 1).frames > halts.at(first).frames;
+                if (inside)
+                {
+                    fresh->stepOut();
+                    back = nextHalt(first + 2) && sameFrame(first + 2, first) && (halts.at(first + 2).line == 4 || halts.at(first + 2).line == 5);
+                }
+            }
+        }
+        QStringList at;
+        for (const toDebugStop &stop : std::as_const(halts))
+            at.append(QString("%1:%2 (%3)").arg(stop.unit.name).arg(stop.line).arg(stop.frames));
+        const QString seen = QString("halts: %1; %2").arg(at.join(", "), ends.isEmpty() ? QString() : QString("ended, outcome %1").arg(int(ends.first().kind)));
+        step(name + ": Step Over a line calling a function halts at the next line of the same routine", over, seen);
+        step(name + ": Step Into a function called in an expression halts in it, and Step Out returns", inside && back, seen);
         if (ends.isEmpty())
         {
             fresh->stop();
             waitUntil([&] { return !ends.isEmpty(); }, 35);
         }
         delete fresh;
+        const bool readable = sessionsBefore.toInt() > 0;
+        QString sessionsAfter;
+        waitUntil([&] { sessionsAfter = otherSession(mine); return !readable || sessionsAfter.toInt() <= sessionsBefore.toInt(); }, 10);
+        step(name + ": closing a debug session closes the database sessions it opened",
+             !readable || sessionsAfter.toInt() <= sessionsBefore.toInt(),
+             readable ? QString("this program's sessions: %1 before, %2 after").arg(sessionsBefore, sessionsAfter) : QString("v$session not readable: not checked"));
     }
 
     debuggerWindowTest(owner);

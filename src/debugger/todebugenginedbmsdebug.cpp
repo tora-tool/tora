@@ -969,6 +969,18 @@ void toDebugEngineDbmsDebug::handle(const Info &info)
     // A step into reports the entry of the routine before its first line:
     // not a line to show (measured on 26ai), the step goes on to the line.
     // A step out's "finish" is at the caller's next line already.
+    // BREAK_NEXT_LINE stops at the next line run, in a called routine too
+    // (measured on 26ai), and BREAK_ANY_RETURN at a return from any deeper
+    // call: a step over or out goes on until it is back at its own frame.
+    // Inside a deeper call it waits for that call's return, so the routine's
+    // lines are not stepped through one by one. A breakpoint stops anyway.
+    const bool deeper = (m_flags == StepOverFlags && info.depth > m_stepDepth) || (m_flags == StepOutFlags && info.depth >= m_stepDepth);
+    if (deeper && info.reason != ReasonBreakpoint)
+    {
+        m_next = BreakAnyReturn;
+        schedulePoll();
+        return;
+    }
     if (info.reason == ReasonEnter)
     {
         m_next = m_flags | BreakNextLine;
@@ -1009,6 +1021,7 @@ void toDebugEngineDbmsDebug::handle(const Info &info)
         m_runTo = 0;
     }
     m_halted = true;
+    m_haltDepth = info.depth;
     m_frames.clear();
     m_scopes.clear();
     m_values.clear();
@@ -1058,6 +1071,7 @@ void toDebugEngineDbmsDebug::go(int flags, const QString &request)
     m_values.clear();
     m_flags = flags;
     m_next = flags;
+    m_stepDepth = m_haltDepth;
     m_sqlSaid = false;
     m_since.restart();
     schedulePoll();
