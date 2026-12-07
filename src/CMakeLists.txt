@@ -174,6 +174,11 @@ if(APPLE)
   # Contents/Resources/instantclient, unchanged and with Oracle's license
   # files, and TOra uses it before any other (connection/tooraclefind.cpp).
   # Oracle's terms decide who such a build may be given to.
+  # For a release the whole is signed with a Developer ID instead:
+  # -DTORA_MAC_SIGN_IDENTITY="Developer ID Application: Name (TEAMID)", as
+  # "security find-identity -v -p codesigning" lists it. Apple's notary
+  # service then takes it (utils/mac/notarize.sh).
+  set(TORA_MAC_SIGN_IDENTITY "-" CACHE STRING "macOS: the identity TOra.app is signed with; - signs ad hoc")
   set(TORA_BUNDLE_INSTANTCLIENT "" CACHE PATH "macOS: the folder of an Oracle Instant Client to put into TOra.app (builds for testers)")
   get_target_property(_qmake Qt6::qmake IMPORTED_LOCATION)
   get_filename_component(_qt_bin ${_qmake} DIRECTORY)
@@ -278,7 +283,7 @@ if(APPLE)
               ${_qt_plugins}/sqldrivers/libqsqlmysql.dylib ${_qt_plugins}/sqldrivers/libqsqlpsql.dylib ${_mariadb_plugins}
       ${_bundle_client}
       ${_bundle_tunnel}
-      COMMAND ${PROJECT_SOURCE_DIR}/utils/mac/sign-bundle.sh $<TARGET_BUNDLE_DIR:tora>
+      COMMAND ${PROJECT_SOURCE_DIR}/utils/mac/sign-bundle.sh $<TARGET_BUNDLE_DIR:tora> ${TORA_MAC_SIGN_IDENTITY}
       DEPENDS tora ${_deploy_depends}
       COMMENT "Completing TOra.app with macdeployqt and signing it ad hoc"
       VERBATIM)
