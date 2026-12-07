@@ -9,6 +9,7 @@
 #pragma once
 
 #include <QtCore/QList>
+#include <QtCore/QMap>
 #include <QtCore/QMetaType>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
@@ -39,6 +40,18 @@ struct toDebugCall
 {
     QString text;
     toDebugUnit unit;  // the routine the block was written for, if any: for messages
+    /** Values of the block's bind variables that are read (in, inout), by
+     * name; a name missing or a null string is NULL
+     */
+    QMap<QString, QString> values;
+};
+
+/** What a bind variable of the call gave back (out, inout) */
+struct toDebugResult
+{
+    QString name;
+    QString text;
+    bool isNull = false;
 };
 
 struct toDebugBreakpoint
@@ -106,6 +119,7 @@ struct toDebugOutcome
     toDebugUnit unit;  // where the error was raised, if known
     int line = 0;
     bool uncommitted = false;
+    QList<toDebugResult> results;  // Completed: the call's out binds, in the order written
 };
 
 Q_DECLARE_METATYPE(toDebugUnit)
