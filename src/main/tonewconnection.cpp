@@ -301,19 +301,10 @@ void toNewConnection::writeSettings(bool checkHistory)
     if (checkBoxRememberPasswords->isEnabled())
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::SavePasswordBool,
                 checkBoxRememberPasswords->isChecked());
-    // "Remember passwords" turned off: the saved ones go, if the user says so
-    if (Remembered && checkBoxRememberPasswords->isEnabled() && !checkBoxRememberPasswords->isChecked())
-    {
-        Remembered = false;
-        const QMap<int, toConnectionOptions> saved = connectionModel()->availableConnections();
-        if (!saved.isEmpty()
-                && TOMessageBox::question(this, tr("Saved passwords"),
-                                          tr("Remove the passwords of the %n saved connection(s) from the keychain as well?", nullptr, saved.size()),
-                                          QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes)
-            for (const toConnectionOptions &each : saved)
-                toPasswordStore::instance().remove(toSavedPasswords::key(each.provider, each.username, each.host, each.port, each.database), {});
-    }
-    else if (checkBoxRememberPasswords->isEnabled())
+    // "Remember passwords" says whether the password of this login is saved,
+    // nothing more: unticked, those saved before stay in the keychain and are
+    // still read. A saved password goes with its saved connection.
+    if (checkBoxRememberPasswords->isEnabled())
         Remembered = checkBoxRememberPasswords->isChecked();
 
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::ConnectionModelSortColumnInt,
@@ -416,7 +407,8 @@ void toNewConnection::readSavedPassword()
     const int mine = ++PasswordRead;
     PasswordPending = false;
     Password->setPlaceholderText(QString());
-    if (!Remembered)
+    // read whether or not new ones are saved; not where there is no keychain
+    if (!checkBoxRememberPasswords->isEnabled())
         return;
     PasswordPending = true;
     Password->setPlaceholderText(tr("(saved: asking the keychain)"));
