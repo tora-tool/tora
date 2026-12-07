@@ -73,6 +73,14 @@ class toSmokeTest : public QObject
         bool openData(class toBrowser *browser, const QString &table, class toResultTableData *&data, class toResultTableViewEdit *&grid);
         void rollBack(class toWorksheet *sheet);
         QString otherSession(const QString &sql);
+        /** Oracle: the DBMS_DEBUG engine through a debug session, on a
+         * procedure and a package of its own (TORA_DBG_SMOKE*), made,
+         * compiled for debugging and dropped by the test: a breakpoint, the
+         * values there (a collection's elements too), steps into and out of
+         * the package, its variable, a changed value, output, Stop while
+         * halted, and a run after it in the same session. Skipped without
+         * DEBUG CONNECT SESSION. */
+        void debuggerTest();
         /** TORA_HELP_PICTURES=<folder>: the pictures of the help manual, of
          * TORA_HELP_TABLE (EMPLOYEES if not given) */
         void helpPictures(class toWorksheet *sheet, class toBrowser *browser, const QString &folder);

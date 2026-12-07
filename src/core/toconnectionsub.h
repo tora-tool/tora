@@ -113,6 +113,12 @@ class TORA_EXPORT toConnectionSub
             return Broken;
         }
 
+        /** The session is not to be lent again: it is closed when it is given back */
+        inline void setBroken()
+        {
+            Broken = true;
+        }
+
         inline bool isInitialized()
         {
             return Initialized;
