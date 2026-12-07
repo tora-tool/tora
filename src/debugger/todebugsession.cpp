@@ -107,6 +107,13 @@ toDebugSession::toDebugSession(toDebugEngine *engine, QObject *parent)
         emit breakpointFailed(id, reason);
     });
 
+    connect(m_engine, &toDebugEngine::transactionEnded, this, [this](bool commit, const QString &error) {
+        if (m_busyWith != QLatin1String("commit") && m_busyWith != QLatin1String("rollback"))
+            return;
+        answered(error.isEmpty() ? QStringLiteral("done") : QStringLiteral("failed: %1").arg(error));
+        emit transactionEnded(commit, error);
+    });
+
     m_thread->start();
     TODEBUGLOG(Who, QStringLiteral("made, engine %1").arg(m_engine->name()));
 }
@@ -269,6 +276,22 @@ bool toDebugSession::pause(QString *why)
     m_pauseAsked = true;
     TODEBUGLOG(Who, QStringLiteral("request pause taken"));
     QMetaObject::invokeMethod(m_engine, &toDebugEngine::pause, Qt::QueuedConnection);
+    return true;
+}
+
+bool toDebugSession::commit(QString *why)
+{
+    if (!take(QStringLiteral("commit"), NeedsIdle, Idle, why))
+        return false;
+    QMetaObject::invokeMethod(m_engine, [engine = m_engine]() { engine->endTransaction(true); }, Qt::QueuedConnection);
+    return true;
+}
+
+bool toDebugSession::rollback(QString *why)
+{
+    if (!take(QStringLiteral("rollback"), NeedsIdle, Idle, why))
+        return false;
+    QMetaObject::invokeMethod(m_engine, [engine = m_engine]() { engine->endTransaction(false); }, Qt::QueuedConnection);
     return true;
 }
 

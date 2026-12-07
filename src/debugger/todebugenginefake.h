@@ -96,6 +96,7 @@ public slots:
     void requestChildren(qint64 variable) override;
     void evaluate(int frame, const QString &name) override;
     void setValue(qint64 variable, const QString &text) override;
+    void endTransaction(bool commit) override;
     void shutdown() override;
 
 protected:

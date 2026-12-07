@@ -104,6 +104,12 @@ public slots:
     virtual void evaluate(int frame, const QString &name) = 0;
     virtual void setValue(qint64 variable, const QString &text) = 0;
 
+    /** Between runs only: ends the transaction the target session holds,
+     * committed or rolled back as the user chose. Answered by
+     * transactionEnded().
+     */
+    virtual void endTransaction(bool commit) = 0;
+
     /** The session is going away: ends the target thread, waiting no longer
      * than a few seconds for it. Blocks; the engine's thread ends after it.
      */
@@ -130,6 +136,8 @@ signals:
     void runningSql(quint64 run, const QString &what);
 
     void breakpointSet(quint64 run, int id, int line);
+    /** Answer to endTransaction(); error is empty when it was done */
+    void transactionEnded(bool commit, const QString &error);
     void breakpointFailed(quint64 run, int id, const QString &why);
 
 protected:

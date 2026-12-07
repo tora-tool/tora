@@ -1853,6 +1853,31 @@ void toDebugEngineDbmsDebug::setValue(qint64 variable, const QString &text)
     }
 }
 
+void toDebugEngineDbmsDebug::endTransaction(bool commit)
+{
+    TODEBUGLOG(Controller, commit ? QStringLiteral("-> commit") : QStringLiteral("-> rollback"));
+    QString error;
+    if (m_active || (m_thread && !m_thread->isFinished()))
+        error = tr("A debug run is not over.");
+    else if (m_target->loan)
+    {
+        // No run: the target thread has ended and nothing else uses the session
+        try
+        {
+            if (commit)
+                (*m_target->loan)->commit();
+            else
+                (*m_target->loan)->rollback();
+        }
+        catch (const QString &problem)
+        {
+            error = problem;
+        }
+    }
+    TODEBUGLOG(Controller, error.isEmpty() ? QStringLiteral("<- done") : QStringLiteral("<- failed: %1").arg(toDebugLog::cut(error)));
+    emit transactionEnded(commit, error);
+}
+
 void toDebugEngineDbmsDebug::shutdown()
 {
     TODEBUGLOG(Controller, QStringLiteral("-> shutdown"));
@@ -1914,6 +1939,15 @@ void toDebugEngineDbmsDebug::shutdown()
         QMutexLocker locker(&m_target->lock);
         if (m_target->loan && (!m_thread || m_thread->isFinished()))
         {
+            // What the user did not commit is not committed by the close
+            try
+            {
+                (*m_target->loan)->rollback();
+            }
+            catch (const QString &error)
+            {
+                TODEBUGLOG(Controller, QStringLiteral("rollback before the close failed: %1").arg(toDebugLog::cut(error)));
+            }
             (*m_target->loan)->setBroken();
             m_target->sub = nullptr;
             m_target->loan.reset();
