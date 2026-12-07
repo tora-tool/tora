@@ -78,7 +78,9 @@ static const int STATEMENT_MARGIN = 2;
 
 toSqlText::toSqlText(QWidget *parent, const char *name)
     : toScintilla(parent)
-    , highlighterType(QsciSql)
+    // The preference is the index of its combo box: 0 is QsciSQL, 1 is Native
+    , highlighterType(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::SyntaxHighlightingInt).toInt() == 1
+                      ? Oracle : QsciSql)
     // FIXME: disabled due repainting issues
     //, m_currentLineMarginHandle(QsciScintilla::markerDefine(QsciScintilla::RightArrow))
     , m_analyzerNL(NULL)
