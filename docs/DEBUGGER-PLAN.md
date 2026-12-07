@@ -602,9 +602,60 @@ What follows for the engine:
    - Breakpoints live in the target session across runs: each run removes
      those of the runs before.
    - `DBMS_DEBUG` works from `WITH FUNCTION` queries (stack, values).
-   Not yet checked: triggers, and Stop during a long SQL statement (plan
-   step 7's smoke step with a locked row).
+   Not yet checked: triggers.
 4. The interface on the `DBMS_DEBUG` engine: first debugger a user can try.
+   Built (`debugger/todebugwindow`, `todebugcalldialog`, `todebugcall`,
+   `todebugroutines`); the smoke steps "Debugger, DBMS_DEBUG" and "PL/SQL
+   Debugger window" pass on 26ai (23.26.1). As built:
+   - The tool "PL/SQL Debugger" (Database menu, after the PL/SQL Editor), one
+     window per connection. Debug in the PL/SQL Editor opens it at the
+     routine under the cursor; Debug on the Schema Browser's Code page opens
+     the procedure, function or package chosen (a package asks for its
+     routine at Run). Triggers have no entry yet: a trigger needs a block
+     that fires it, which the call dialog does not make.
+   - The call is made from `ALL_ARGUMENTS`: a variable of each parameter's
+     type, set from a bind holding the text the user typed (dates as
+     `YYYY-MM-DD HH24:MI:SS`, BOOLEAN as TRUE or FALSE, RAW in hex), named
+     notation, defaults left out unless the user unticks them, records,
+     collections and objects declared for the user to fill in the block,
+     OUT, IN OUT and the function's value read back through out binds and
+     listed under the parameter's name when the run ends. The block is
+     shown and may be changed; values, defaults and a changed block are
+     remembered per routine and overload.
+   - Before a unit is opened, `ALL_PLSQL_OBJECT_SETTINGS.PLSQL_DEBUG` says
+     whether it was compiled with debug information (measured: FALSE after
+     a plain compile, TRUE after `COMPILE DEBUG`). If not, the question of
+     "Compiling for debug" above is asked, with the dependent units named
+     (ten at most), and `ALTER PACKAGE ... COMPILE DEBUG` (specification and
+     body) or the unit's own `ALTER` runs if the user agrees. Debug in the
+     PL/SQL Editor on text that is not the compiled one asks the same and
+     compiles the editor's text with debug information (in the UI thread,
+     as the editor's Compile does).
+   - Output is read at every halt (`DBMS_DEBUG.EXECUTE` in the target), so
+     it appears as the code writes it. A collection that `GET_VALUE`
+     answers with error 18 shows its count. A name `pkg.variable` not
+     declared where the code halted is looked up in that package's body,
+     then its specification. `ORA-06543` ends a run as stopped. The end of
+     a run is seen at once (it came up to a second late).
+   - Reads after a halt (stack, the chosen frame's variables, each watch)
+     go one after the other, each when the one before is answered; the
+     stepping actions stay off meanwhile.
+   - After a run that left a transaction open in the target session, the
+     window says so and offers Commit and Rollback; closing the window asks
+     whether to commit, and the engine rolls back before it closes a
+     session, so nothing is committed by a close.
+   - Keys: F11 Run, F7 Step Into, F8 Step Over, Shift+F8 Step Out, F4 Run
+     to Cursor, F5 breakpoint, Ctrl+F5 watch, as Toad's debugger has them
+     to my knowledge (to be checked against Toad by Mark); Stop is
+     Shift+F5, which is TOra's own. They apply in the debugger's window
+     only.
+   - Stop while the code waits in SQL (a row lock another session holds)
+     ends the run as stopped in about 50 ms, and the next run in the same
+     session completes (smoke step).
+   Left for later: breakpoint conditions (only hit counts exist in the
+   engine interface), a Preferences page for the debugger (its one setting,
+   the log, is switched in the Logging docklet), an icon for Step Out, the
+   help page (asked of the help session).
 5. JDWP protocol layer with the scripted fake VM.
 6. JDWP engine, connection test and diagnostics, fallback.
 7. Help page, smoke-test steps for both engines, the Toad keys. Among the
