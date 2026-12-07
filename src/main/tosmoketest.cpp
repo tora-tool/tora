@@ -548,7 +548,7 @@ void toSmokeTest::run()
             settings.remove("connections/history");
         }
         const QString secret = QString::fromUtf8("s3cret \xc3\xa9\xe8\xa1\xa8 \"'");
-        QString key, why;
+        QString key, why, provider;
         QStringList said;
         bool saved = false, noneInFile = false, late = false, readBack = false, greyed = true, unused = true, carried = true, forgotten = false;
         if (!store.available(&why))
@@ -583,6 +583,7 @@ void toSmokeTest::run()
                 dialog.Database->setCurrentText("smokedb");
                 dialog.Username->setText("tora_smoke_user");
                 dialog.Password->setText(secret);
+                provider = dialog.Provider->currentText();
                 key = toSavedPasswords::key(dialog.Provider->currentText(), dialog.Username->text(), dialog.Host->currentText(),
                                             dialog.Port->value(), dialog.Database->currentText());
                 dialog.saveConnectionButton->click();
@@ -649,6 +650,85 @@ void toSmokeTest::run()
                 forgotten = gone.missing && dialog.Previous->model()->rowCount() == 0;
                 said << (forgotten ? QString("deleted: gone from the keychain") : QString("deleted: the keychain still has it, or the row stayed"));
                 dialog.reject();
+            }
+            // a profile as 4.0.0-alpha.6 left it: two saved connections with
+            // their passwords in the settings, one of them saved damaged by
+            // alpha.5. Moved as at the first start: both in the keychain as
+            // they were typed, none in the settings, and a second start
+            // finds nothing to do
+            {
+                const QStringList users = QStringList() << "tora_smoke_old1" << "tora_smoke_old2";
+                const QStringList stored = QStringList() << Utils::toObfuscate(QString::fromUtf8("tiger Ã©"))
+                                           << QString::fromLatin1("\002" "0000000c789c2b8d4a0933523431b6303150040016000301");
+                const QStringList typed = QStringList() << QString::fromUtf8("tiger Ã©") << "uZdV2!43840!";
+                QStringList keys;
+                {
+                    QSettings settings;
+                    settings.remove("connections/history");
+                    for (int i = 0; i < 2; ++i)
+                    {
+                        const QString group = QString("connections/history/%1/").arg(i);
+                        settings.setValue(group + "provider", provider);
+                        settings.setValue(group + "host", "smoke.example.com");
+                        settings.setValue(group + "port", 5432);
+                        settings.setValue(group + "database", "smokedb");
+                        settings.setValue(group + "username", users[i]);
+                        settings.setValue(group + "password", stored[i]);
+                        keys << toSavedPasswords::key(provider, users[i], "smoke.example.com", 5432, "smokedb");
+                    }
+                    settings.sync();
+                }
+                const auto move = [&]()
+                {
+                    QSettings settings;
+                    toSavedPasswords::Moved result;
+                    bool over = false;
+                    toSavedPasswords::migrate(settings, [&](const toSavedPasswords::Moved &moved) { result = moved; over = true; });
+                    waitUntil([&] { return over; }, 120);
+                    settings.sync();
+                    return result;
+                };
+                int waitingBefore = 0;
+                {
+                    QSettings settings;
+                    waitingBefore = toSavedPasswords::waiting(settings);
+                }
+                const toSavedPasswords::Moved first = move();
+                const toPasswordStore::Outcome one = ask(keys[0]), two = ask(keys[1]);
+                const bool inKeychain = one.ok && one.password == typed[0] && two.ok && two.password == typed[1];
+                const QStringList leftInFile = inSettings();
+                const bool rowsKept = QSettings().value("connections/history/1/username").toString() == users[1];
+                const toSavedPasswords::Moved second = move();
+                // and the dialog reads the moved one when its row is chosen
+                bool usable = false;
+                {
+                    toNewConnection dialog(m_window);
+                    dialog.show();
+                    wait(200);
+                    dialog.Previous->setCurrentIndex(dialog.Previous->model()->index(0, 1));
+                    waitUntil([&] { return !dialog.Password->text().isEmpty(); }, 60);
+                    usable = typed.contains(dialog.Password->text());
+                    dialog.reject();
+                }
+                for (const QString &each : keys)
+                {
+                    bool removed = false;
+                    store.remove(each, [&](const toPasswordStore::Outcome &) { removed = true; });
+                    waitUntil([&] { return removed; }, 60);
+                }
+                {
+                    QSettings settings;
+                    settings.remove("connections/history");
+                }
+                step("Saved passwords: those a 4.0.0-alpha.6 profile holds are moved into the keychain, the one saved damaged repaired, "
+                     "none left in the settings, a second start moves nothing",
+                     waitingBefore == 2 && first.moved == 2 && first.left == 0 && inKeychain && leftInFile.isEmpty() && rowsKept
+                     && second.moved == 0 && second.left == 0 && usable,
+                     QString("waiting %1, moved %2, left %3 %4, in the keychain as typed %5, in the settings after: %6, the saved connections kept %7, "
+                             "again: moved %8, the dialog reads one %9")
+                     .arg(waitingBefore).arg(first.moved).arg(first.left).arg(first.problem, inKeychain ? "yes" : "no",
+                             leftInFile.isEmpty() ? QString("none") : leftInFile.join(", "), rowsKept ? "yes" : "no")
+                     .arg(second.moved).arg(usable ? "yes" : "no"));
             }
             // export and import: the file holds no password without a primary
             // password; with one, the passwords come back from it, a wrong
