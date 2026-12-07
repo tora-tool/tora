@@ -65,6 +65,10 @@
 #include <QKeyEvent>
 
 #include "main/toconnectionimport.h"
+
+#include <QtWidgets/QPushButton>
+
+#include <QtWidgets/QHBoxLayout>
 #include "main/toconnectionexport.h"
 #include "widgets/tohelp.h"
 
@@ -255,6 +259,35 @@ void toNewConnection::readSettings()
     checkBoxRememberPasswords->setEnabled(possible);
     checkBoxRememberPasswords->setToolTip(possible ? tr("Saved in the keychain of the system, not in TOra's settings")
                                           : toPolicy::passwordSavingDisabled() ? why : tr("Passwords cannot be saved here: %1").arg(why));
+
+    // Passwords an earlier version left in the settings and no keychain has
+    // taken yet (core/tosavedpasswords.h): they are not used. Said here,
+    // with a way to be rid of them
+    QSettings all;
+    const int waiting = toSavedPasswords::waiting(all);
+    if (waiting > 0)
+    {
+        QWidget *row = new QWidget(this);
+        row->setObjectName("waitingPasswords");
+        QHBoxLayout *layout = new QHBoxLayout(row);
+        layout->setContentsMargins(0, 0, 0, 0);
+        QLabel *label = new QLabel(tr("%n password(s) saved by an earlier version wait to be moved to a keychain and are not used.", nullptr, waiting), row);
+        label->setObjectName("waitingPasswordsLabel");
+        label->setWordWrap(true);
+        QPushButton *remove = new QPushButton(tr("Remove them now"), row);
+        remove->setObjectName("removeWaitingPasswords");
+        remove->setToolTip(tr("Removes these passwords from TOra's settings. They are kept nowhere else."));
+        layout->addWidget(label, 1);
+        layout->addWidget(remove);
+        gridLayout->addWidget(row, gridLayout->rowCount(), 0, 1, gridLayout->columnCount());
+        connect(remove, &QAbstractButton::clicked, row, [row]()
+        {
+            QSettings settings;
+            toSavedPasswords::discard(settings);
+            settings.sync();
+            row->hide();
+        });
+    }
 
     Previous->hideColumn(0);
 }
