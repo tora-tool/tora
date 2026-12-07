@@ -4157,6 +4157,7 @@ void toSmokeTest::debuggerTest()
         otherSession("drop procedure tora_dbg_smoke");
         otherSession("drop package tora_dbg_smoke_pkg");
         otherSession("drop function tora_dbg_smoke_fn");
+        otherSession("drop table tora_dbg_smoke_lock purge");
     };
     if (!made.isEmpty() || status != "4")
     {
@@ -4390,6 +4391,64 @@ void toSmokeTest::debuggerTest()
              .arg(readProblem, shownResults.join(", "))
              .arg(outcomes.isEmpty() ? -1 : int(outcomes.first().kind))
              .arg(outcomes.isEmpty() ? QString() : outcomes.first().error, callFunction.text.isEmpty() ? QString("no block") : failures.join(" | ")));
+
+    // Stop while the debugged code waits for a row another session has
+    // locked: no line of PL/SQL comes, so only the break ends it
+    {
+        otherSession("create table tora_dbg_smoke_lock (id number primary key)");
+        QString held;
+        bool waited = false, stoppedInTime = false;
+        qint64 stopTook = -1;
+        toDebugSession::State waiting = toDebugSession::Idle;
+        int busyFor = 0;
+        try
+        {
+            toConnectionSubLoan holder(*m_connection);
+            {
+                toQuery insert(holder, "insert into tora_dbg_smoke_lock values (1)", toQueryParams());
+                insert.eof();
+                toQuery commit(holder, "commit", toQueryParams());
+                commit.eof();
+                toQuery lock(holder, "update tora_dbg_smoke_lock set id = id where id = 1", toQueryParams());
+                lock.eof();
+            }
+            toDebugCall blocked;
+            blocked.text = "begin\n  update tora_dbg_smoke_lock set id = id where id = 1;\nend;";
+            outcomes.clear();
+            failures.clear();
+            session->start(blocked);
+            // Still running after three seconds: it waits for the lock
+            waitUntil([&] { return !outcomes.isEmpty(); }, 3);
+            waiting = session->state();
+            busyFor = session->busySeconds();
+            waited = outcomes.isEmpty() && waiting == toDebugSession::Running;
+            QElapsedTimer stopping;
+            stopping.start();
+            session->stop();
+            stoppedInTime = waitUntil([&] { return !outcomes.isEmpty(); }, 35);
+            stopTook = stopping.elapsed();
+            holder->rollback();
+        }
+        catch (const QString &problem)
+        {
+            held = problem;
+        }
+        // The session goes on: a run after it completes
+        const bool stoppedRight = outcomes.size() == 1 && outcomes.first().kind == toDebugOutcome::Stopped;
+        const QString stoppedText = outcomes.isEmpty() ? QString("no end") : QString("outcome %1 %2").arg(int(outcomes.first().kind)).arg(outcomes.first().error);
+        outcomes.clear();
+        output.clear();
+        session->start(call);
+        waitUntil([&] { return !outcomes.isEmpty(); }, 60);
+        const bool after = outcomes.size() == 1 && outcomes.first().kind == toDebugOutcome::Completed;
+        step(name + ": Stop while the code waits for a row lock in SQL ends the run as stopped, and the next run completes",
+             held.isEmpty() && waited && stoppedInTime && stoppedRight && after,
+             QString("%1waiting: %2 (state %3, busy %4 s); stop took %5 ms, %6; next run %7")
+                 .arg(held.isEmpty() ? QString() : "lock: " + held + "; ")
+                 .arg(waited ? "yes" : "no").arg(int(waiting)).arg(busyFor).arg(stopTook).arg(stoppedText)
+                 .arg(outcomes.isEmpty() ? QString("no end") : QString::number(int(outcomes.first().kind))));
+        otherSession("drop table tora_dbg_smoke_lock purge");
+    }
 
     delete session;
     debuggerWindowTest(owner);
