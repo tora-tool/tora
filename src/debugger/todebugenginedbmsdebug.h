@@ -174,6 +174,7 @@ private:
     QMap<int, int> m_oracle;                     // TOra's id -> Oracle's number
     QMap<int, int> m_hits;
     int m_runTo = 0;  // Oracle's number of the breakpoint of Run to
+    QList<int> m_placed;  // Oracle's numbers of all set: they outlive a run in the target session
 
     QList<toDebugFrame> m_frames;  // read while halted, else empty
     QMap<int, std::shared_ptr<const toDebugScope>> m_scopes;

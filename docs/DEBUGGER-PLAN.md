@@ -565,9 +565,11 @@ What follows for the engine:
      and File, Save for the file. The switch in Preferences comes with the
      debugger's other settings in step 4.
 3. `DBMS_DEBUG` engine (it needs nothing from a DBA, so it can be tested
-   first and everywhere). Written, not yet run against a database
-   (`debugger/todebugenginedbmsdebug`; the smoke step "Debugger,
-   DBMS_DEBUG" waits for the test user). As written:
+   first and everywhere). Built (`debugger/todebugenginedbmsdebug`); the
+   smoke step "Debugger, DBMS_DEBUG" passes on 26ai (23.26.1): breakpoint,
+   stack, values, elements of a collection, steps into and out of a
+   package, its variable, a changed value, output, Stop while halted
+   (about 1 s), and a run after the stop. As built:
    - The names a frame holds come from its source: `toDebugScopeAt`
      (`debugger/todebugscope`) reads the unit with the PL/SQL grammar and
      lists what is declared where the code stands, because `DBMS_DEBUG`
@@ -584,9 +586,24 @@ What follows for the engine:
      break. The two sessions stay for the next run and are closed, not
      pooled, when the engine goes, or at once after a failure.
    - DBMS_OUTPUT is read when the call has returned, not at each halt.
-   To check on the database: names in GET_VALUE as written or in capitals,
-   line numbers of triggers, what Step Out halts at, Stop on a target
-   waiting at a line, and the statements in `WITH FUNCTION` queries.
+   Measured on the database, and built in:
+   - `SYNCHRONIZE` and `CONTINUE` give no unit type: the stack, read at
+     each halt, has it, and tells a package body from its specification.
+   - Step Into first reports "enter" (not shown: the step goes on to the
+     first line). The first call of a package halts in its specification,
+     where its variables get their values, before the routine. Step Out
+     halts at "finish", which is already the caller's next line.
+   - An event with no reason means the target is between two programs:
+     the controller waits (`SYNCHRONIZE`); `CONTINUE` would answer the
+     same at once, for ever.
+   - Stop on a halted target is `ABORT_EXECUTION` alone. The break ends the
+     call too, but the abort sent after it waits in the session and aborts
+     the next run. The break is for a running target only.
+   - Breakpoints live in the target session across runs: each run removes
+     those of the runs before.
+   - `DBMS_DEBUG` works from `WITH FUNCTION` queries (stack, values).
+   Not yet checked: triggers, and Stop during a long SQL statement (plan
+   step 7's smoke step with a locked row).
 4. The interface on the `DBMS_DEBUG` engine: first debugger a user can try.
 5. JDWP protocol layer with the scripted fake VM.
 6. JDWP engine, connection test and diagnostics, fallback.

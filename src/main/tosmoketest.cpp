@@ -1205,6 +1205,15 @@ void toSmokeTest::run()
     bool alive = look("connect");
     if (alive && m_oracle)
         debuggerTest();
+    // TORA_SMOKE_ONLY=debugger: the steps up to here and the debugger's,
+    // nothing that makes or changes other objects of the login
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("debugger"))
+    {
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
 
     // ---- every tool that has a menu entry and takes this connection
     toWorksheet *sheet = nullptr;
@@ -4081,6 +4090,12 @@ void toSmokeTest::debuggerTest()
         return;
     }
     const QString owner = otherSession("select user from dual");
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("debugger"))
+    {
+        // Run alone: the engine's log to the output, to read a failure from
+        toDebugLog::setSink([](const QString &line) { printf("log %s\n", qPrintable(line)); fflush(stdout); });
+        toDebugLog::setEnabled(true);
+    }
     // Line numbers below are those of the stored source: keep them in step
     const QString procedure =
         "create or replace procedure tora_dbg_smoke(p_in in number, p_out out varchar2) is\n" // 1
@@ -4224,8 +4239,17 @@ void toSmokeTest::debuggerTest()
     // Into the package and out again
     session->stepOver();
     const bool over = halted(2) && stops.at(1).line == 12;
-    session->stepInto();
-    const bool into = over && halted(3) && stops.at(2).unit.name == "TORA_DBG_SMOKE_PKG";
+    // The package's first call sets up its variables first: a line of its
+    // specification, then the routine's first line
+    bool into = false;
+    for (int tries = 0; over && !into && tries < 4; ++tries)
+    {
+        const int before = int(stops.size());
+        session->stepInto();
+        if (!halted(before + 1))
+            break;
+        into = stops.last().unit.name == "TORA_DBG_SMOKE_PKG" && stops.last().unit.type == "PACKAGE BODY" && stops.last().line == 4;
+    }
     haveValues = false;
     values.clear();
     if (into)
@@ -4242,8 +4266,9 @@ void toSmokeTest::debuggerTest()
              return at.join(", ");
          }(), listed(values), failures.join(" | ")));
 
+    const int beforeOut = int(stops.size());
     session->stepOut();
-    const bool out = into && halted(4) && stops.at(3).unit.name == "TORA_DBG_SMOKE";
+    const bool out = into && halted(beforeOut + 1) && stops.last().unit.name == "TORA_DBG_SMOKE" && stops.last().line == 13;
     if (out)
     {
         session->evaluate(0, "l_name");
@@ -4257,7 +4282,7 @@ void toSmokeTest::debuggerTest()
     }
     step(name + ": step out, a value read by name and changed",
          out && evaluatedRight && changed,
-         QString("back at %1:%2; l_name = %3; changed: %4 %5").arg(stops.value(3).unit.name).arg(stops.value(3).line).arg(evaluated.text).arg(changed ? "yes" : "no").arg(failures.join(" | ")));
+         QString("back at %1:%2; l_name = %3; changed: %4 %5").arg(stops.last().unit.name).arg(stops.last().line).arg(evaluated.text).arg(changed ? "yes" : "no").arg(failures.join(" | ")));
 
     session->resume();
     waitUntil([&] { return !outcomes.isEmpty(); }, 60);
