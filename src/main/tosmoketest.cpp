@@ -39,6 +39,11 @@
 #include "debugger/todebugenginedbmsdebug.h"
 #include "debugger/todebuglog.h"
 #include "debugger/todebugsession.h"
+#include "debugger/todebugcalldialog.h"
+#include <QInputDialog>
+#include <QTableWidget>
+#include "debugger/todebugwindow.h"
+#include "editor/todebugtext.h"
 #include "debugger/todebugroutines.h"
 #include "core/toconnectionsubloan.h"
 #include "core/toconnectionsub.h"
@@ -222,6 +227,9 @@ void toSmokeTest::watch()
         return;
     // the step of the File menu's connection entries looks at what they open itself
     if (m_doing == "File menu: connections")
+        return;
+    // as does the step of the debugger's window, which answers its own questions
+    if (m_doing.startsWith("PL/SQL Debugger window"))
         return;
     dialog->setProperty("smokeSeen", true);
     // the step that wants this question open looks at it and answers it itself
@@ -4384,7 +4392,148 @@ void toSmokeTest::debuggerTest()
              .arg(outcomes.isEmpty() ? QString() : outcomes.first().error, callFunction.text.isEmpty() ? QString("no block") : failures.join(" | ")));
 
     delete session;
+    debuggerWindowTest(owner);
     dropAll();
+}
+
+void toSmokeTest::debuggerWindowTest(const QString &owner)
+{
+    const QString name = "PL/SQL Debugger window";
+    m_doing = name;
+    // The dialogs of this step, answered here: the question to compile for
+    // debugging (yes), the call's parameters (P_IN = 2), a watch's name
+    QStringList asked;
+    QTimer answer;
+    answer.setInterval(20);
+    connect(&answer, &QTimer::timeout, this, [&]() {
+        QWidget *dialog = QApplication::activeModalWidget();
+        if (!dialog || dialog->property("smokeSeen").toBool())
+            return;
+        dialog->setProperty("smokeSeen", true);
+        if (QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
+        {
+            asked.append(box->objectName() + ": " + box->text());
+            for (QAbstractButton *button : box->buttons())
+                if (button->text() == "Compile with Debug Information and Continue")
+                {
+                    QTimer::singleShot(0, button, &QAbstractButton::click);
+                    return;
+                }
+            box->reject();
+        }
+        else if (auto *call = qobject_cast<toDebugCallDialog*>(dialog))
+        {
+            asked.append("call dialog");
+            if (QTableWidget *grid = call->findChild<QTableWidget*>("debugCallParameters"))
+                for (int row = 0; row < grid->rowCount(); ++row)
+                    if (grid->item(row, 0)->text() == "P_IN")
+                        grid->item(row, 3)->setText("2");
+            QTimer::singleShot(0, call, &QDialog::accept);
+        }
+        else if (auto *input = qobject_cast<QInputDialog*>(dialog))
+        {
+            asked.append("input: " + input->labelText());
+            input->setTextValue("l_name");
+            QTimer::singleShot(0, input, &QDialog::accept);
+        }
+        else if (QDialog *other = qobject_cast<QDialog*>(dialog))
+        {
+            asked.append(QString("other: ") + dialog->metaObject()->className());
+            other->reject();
+        }
+    });
+    answer.start();
+
+    toDebugger *window = toDebugger::of(*m_connection);
+    if (!window)
+    {
+        step(name + ": opened", false, "no window: the connection is not the current one");
+        return;
+    }
+    auto statusText = [&] {
+        QLabel *status = window->findChild<QLabel*>("debuggerStatus");
+        return status ? status->text() : QString();
+    };
+    auto action = [&](const char *objectName) { return window->findChild<QAction*>(objectName); };
+
+    // A unit compiled without debug information: the question, then the compile
+    otherSession("alter function tora_dbg_smoke_fn compile");
+    const QString before = otherSession("select plsql_debug from user_plsql_object_settings where name = 'TORA_DBG_SMOKE_FN'");
+    window->debug({owner, "TORA_DBG_SMOKE_FN", "FUNCTION"}, QString());
+    waitUntil([&] { return statusText().contains("compiled with debug information") || statusText().contains("failed"); }, 30);
+    const QString after = otherSession("select plsql_debug from user_plsql_object_settings where name = 'TORA_DBG_SMOKE_FN'");
+    const bool questioned = asked.size() == 1 && asked.first().startsWith("debuggerCompileQuestion") && asked.first().contains("ORA-04068");
+    step(name + ": a unit without debug information: asked, naming what it changes, then compiled for debugging",
+         before == "FALSE" && questioned && after == "TRUE",
+         QString("plsql_debug before %1, after %2; asked: %3; status: %4").arg(before, after, asked.join(" | "), statusText()));
+
+    // The procedure: its source, a breakpoint from the margin, the call
+    asked.clear();
+    window->debug({owner, "TORA_DBG_SMOKE", "PROCEDURE"}, QString());
+    toDebugText *source = nullptr;
+    waitUntil([&] {
+        for (toDebugText *editor : window->findChildren<toDebugText*>("debuggerSource"))
+            if (editor->property("debugUnit").value<toDebugUnit>().name == "TORA_DBG_SMOKE")
+                source = editor;
+        return source != nullptr;
+    }, 30);
+    if (!source)
+    {
+        step(name + ": the source of the unit is shown", false, "no editor; asked: " + asked.join(" | ") + "; status: " + statusText());
+        toWorkSpaceSingle::Instance().closeToolWidget(window);
+        return;
+    }
+    emit source->breakpointClicked(11);
+    QTreeWidget *breakpoints = window->findChild<QTreeWidget*>("debuggerBreakpoints");
+    const bool marked = source->markersAtLine(10) != 0 && breakpoints && breakpoints->topLevelItemCount() == 1;
+    step(name + ": the source is shown, without a question for a unit compiled for debugging, and a click in the margin sets a breakpoint",
+         asked.isEmpty() && source->text().contains("l_count") && marked,
+         QString("asked: %1; markers at line 11: %2; breakpoints listed: %3").arg(asked.join(" | ")).arg(source->markersAtLine(10)).arg(breakpoints ? breakpoints->topLevelItemCount() : -1));
+
+    action("debuggerRun")->trigger();
+    waitUntil([&] { return statusText().startsWith("At a breakpoint") || statusText().contains("ended") || statusText().contains("failed"); }, 60);
+    QTreeWidget *stack = window->findChild<QTreeWidget*>("debuggerStack");
+    QTreeWidget *variables = window->findChild<QTreeWidget*>("debuggerVariables");
+    QPlainTextEdit *output = window->findChild<QPlainTextEdit*>("debuggerOutput");
+    auto valueIn = [](QTreeWidget *tree, const QString &named) {
+        for (int index = 0; tree && index < tree->topLevelItemCount(); ++index)
+            if (tree->topLevelItem(index)->text(0) == named)
+                return tree->topLevelItem(index)->text(1);
+        return QString("(missing)");
+    };
+    waitUntil([&] { return valueIn(variables, "L_COUNT") == "3"; }, 30);
+    const bool atBreakpoint = statusText().startsWith("At a breakpoint") && statusText().endsWith("line 11");
+    const bool steppable = action("debuggerStepOver")->isEnabled() && action("debuggerStop")->isEnabled() && !action("debuggerRun")->isEnabled();
+    step(name + ": Run asks for the parameters, halts at the breakpoint, and shows the stack, the values and the output so far",
+         asked.contains("call dialog") && atBreakpoint && stack && stack->topLevelItemCount() == 2 && valueIn(variables, "L_COUNT") == "3"
+             && output && output->toPlainText().contains("loop over") && steppable,
+         QString("asked: %1; status: %2; frames %3; L_COUNT %4; output: %5; step over on %6")
+             .arg(asked.join(" | "), statusText()).arg(stack ? stack->topLevelItemCount() : -1).arg(valueIn(variables, "L_COUNT"), output ? output->toPlainText().replace('\n', " / ") : QString())
+             .arg(steppable ? "yes" : "no"));
+
+    // A watch, read at once, and again at the next halt
+    QTreeWidget *watches = window->findChild<QTreeWidget*>("debuggerWatches");
+    action("debuggerWatch")->trigger();
+    waitUntil([&] { return valueIn(watches, "l_name") == "start"; }, 30);
+    const QString watched = valueIn(watches, "l_name");
+    action("debuggerStepOver")->trigger();
+    waitUntil([&] { return statusText().endsWith("line 12") && valueIn(watches, "l_name") == "loop done"; }, 30);
+    step(name + ": a watch is read at once and at the next halt, after Step Over",
+         watched == "start" && statusText().endsWith("line 12") && valueIn(watches, "l_name") == "loop done",
+         QString("watch at the breakpoint %1, after the step %2; status: %3").arg(watched, valueIn(watches, "l_name"), statusText()));
+
+    // To the end: what the call gave back, by the parameter's name
+    action("debuggerResume")->trigger();
+    waitUntil([&] { return action("debuggerRun")->isEnabled(); }, 60);
+    const QString shown = output ? output->toPlainText() : QString();
+    step(name + ": Resume runs to the end, and the OUT value is shown by its parameter's name",
+         shown.contains("--- The run completed.") && shown.contains("P_OUT = loop done") && !action("debuggerStepOver")->isEnabled() && !action("debuggerStop")->isEnabled(),
+         QString("output: %1; status: %2").arg(QString(shown).replace('\n', " / "), statusText()));
+
+    answer.stop();
+    m_doing = name + ": closing";
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(500);
 }
 
 QString toSmokeTest::otherSession(const QString &sql)

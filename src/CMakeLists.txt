@@ -105,6 +105,8 @@ target_sources(tora PRIVATE
   debugger/todebugcall.h debugger/todebugcall.cpp
   debugger/todebugroutines.h debugger/todebugroutines.cpp
   debugger/todebugenginedbmsdebug.h debugger/todebugenginedbmsdebug.cpp
+  debugger/todebugcalldialog.h debugger/todebugcalldialog.cpp
+  debugger/todebugwindow.h debugger/todebugwindow.cpp
   docklets/tologging.h docklets/tologging.cpp)
 # Experimental docklets (TORA_EXPERIMENTAL, see the top CMakeLists.txt)
 if(TORA_BUILD_EXPERIMENTAL)

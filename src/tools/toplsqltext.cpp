@@ -57,6 +57,13 @@
 #include <QSplitter>
 #include <QToolButton>
 
+#include "assistant/toassistanttools.h"
+#include "debugger/todebugscope.h"
+#include "debugger/todebugwindow.h"
+#include "widgets/toworkspace.h"
+
+#include <QtCore/QRegularExpression>
+
 #include "todescribe.h"
 #include "toresultview.h"
 
@@ -201,6 +208,7 @@ toPLSQL::toPLSQL(QWidget *main, toConnection &connection)
     toolbar->addAction(newSheetAct);
     toolbar->addAction(compileAct);
     toolbar->addAction(compileWarnAct);
+    toolbar->addAction(debugAct);
     // only show static check button when static checker is specified
 // TODO
 //    if (!toConfigurationSingle::Instance().staticChecker().isEmpty())
@@ -313,6 +321,17 @@ void toPLSQL::createActions(void)
             &QAction::triggered,
             this,
             &toPLSQL::compileWarn,
+            Qt::QueuedConnection);
+
+    debugAct = new QAction(toIcons::icon("todebug"),
+                           tr("&Debug"),
+                           this);
+    debugAct->setObjectName("plsqlDebug");
+    debugAct->setToolTip(tr("Debug the routine under the cursor in the PL/SQL Debugger"));
+    connect(debugAct,
+            &QAction::triggered,
+            this,
+            &toPLSQL::debug,
             Qt::QueuedConnection);
 
     closeAct = new QAction(toIcons::icon("close"),
@@ -727,3 +746,70 @@ void toPLSQL::checkCode(void)
     currentEditor()->applyResult("STATIC", Observations);
     currentEditor()->resizeResults();
 } // checkCode
+
+void toPLSQL::debug(void)
+{
+    toPLSQLWidget *current = currentEditor();
+    if (!current)
+        return;
+    toPLSQLEditor *editor = current->editor();
+    const QString text = editor->text();
+    toAssistantContext::Unit unit;
+    int keywordLine = 0;
+    if (!toAssistantTools::compileTarget(text, unit, &keywordLine) || unit.type == "VIEW")
+    {
+        Utils::toStatusMessage(tr("The debugger runs a PACKAGE, PROCEDURE, FUNCTION, TYPE or TRIGGER: the editor holds none"));
+        return;
+    }
+    const QString owner = unit.owner.isEmpty() ? (editor->schema().isEmpty() ? schema() : editor->schema()) : unit.owner;
+    toDebugUnit debugged{owner.toUpper(), unit.name, unit.type};
+
+    // The line the cursor is on, as the stored source counts it
+    int line = 0, column = 0;
+    editor->getCursorPosition(&line, &column);
+    const int storedLine = line - keywordLine + 1;
+
+    // The routine under the cursor, in a package: by its stored form, which
+    // begins at the keyword
+    QString routine;
+    if (unit.type.startsWith("PACKAGE"))
+    {
+        QStringList lines = text.split('\n').mid(keywordLine);
+        static const QRegularExpression create("^\\s*CREATE\\s+(OR\\s+REPLACE\\s+)?((NON)?EDITIONABLE\\s+)?", QRegularExpression::CaseInsensitiveOption);
+        if (!lines.isEmpty())
+            lines[0].remove(create);
+        routine = toDebugScopeAt(lines.join('\n'), storedLine).routine;
+        if (unit.type == "PACKAGE BODY" && !routine.isEmpty())
+            routine = toDebugNormalName(routine);
+    }
+
+    auto open = [this, debugged, routine, storedLine](bool compiled) {
+        toDebugger *debugger = toDebugger::of(connection());
+        if (!debugger)
+            return;
+        debugger->debug(debugged, routine, storedLine > 0 ? storedLine : 0, !compiled);
+        toWorkSpaceSingle::Instance().setCurrentTool(debugger);
+    };
+    if (!editor->isModified())
+    {
+        open(false);
+        return;
+    }
+    // Item 10 of the plan: the lines shown must be those of the code that
+    // runs, so the editor's text is compiled first, if the user agrees
+    QPointer<toPLSQLEditor> guarded(editor);
+    toDebugger::readDependents(this, connection(), debugged, [this, guarded, debugged, open](const QStringList &dependents) {
+        if (!guarded || !toDebugger::askCompileForDebug(this, connection(), debugged, true, dependents))
+            return;
+        // As the editor's Compile does it (in this thread, as upstream's)
+        QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
+        const bool ok = guarded->compile(toPLSQLEditor::Debug);
+        QApplication::restoreOverrideCursor();
+        if (!ok || guarded->hasErrors())
+        {
+            Utils::toStatusMessage(tr("The code did not compile: the errors are shown in the editor"));
+            return;
+        }
+        open(true);
+    });
+}

@@ -235,12 +235,14 @@ bool toPLSQLEditor::compile(CompilationType t)
     // Oracle counts the lines of its errors from the line of the keyword
     ErrorLineOffset = keywordLine;
 
-    if (ret && t == toPLSQLEditor::Warning)
+    if (ret && (t == toPLSQLEditor::Warning || t == toPLSQLEditor::Debug))
     {
         try
         {
             const bool body = Type.endsWith(" BODY");
-            QString alter = QString("ALTER %1 \"%2\".\"%3\" COMPILE %4PLSQL_WARNINGS='ENABLE:ALL'")
+            QString alter = t == toPLSQLEditor::Debug
+                ? QString("ALTER %1 \"%2\".\"%3\" COMPILE DEBUG%4").arg(body ? Type.left(Type.length() - 5) : Type, Schema, Object, body ? QString(" BODY") : QString())
+                : QString("ALTER %1 \"%2\".\"%3\" COMPILE %4PLSQL_WARNINGS='ENABLE:ALL'")
                             .arg(body ? Type.left(Type.length() - 5) : Type, Schema, Object, body ? QString("BODY ") : QString());
             toConnectionSubLoan conn(toConnection::currentConnection(this));
             toQuery w(conn, alter, toQueryParams());

@@ -238,6 +238,7 @@ namespace
         { "Schema Browser", "" },
         { "SQL Editor", "" },
         { "PL/SQL Editor", "" },
+        { "PL/SQL Debugger", "" },
         { "Security Manager", "&Administer" },
         { "Storage Manager", "&Administer" },
         { "Rollback Segments", "&Administer" },
