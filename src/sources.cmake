@@ -80,6 +80,7 @@ set(TORA_HEADERS
   core/topasswordkeychain.h
   core/tosavedpasswords.h
   core/topolicy.h
+  core/toconnectionfile.h
   core/topasswordmask.h
   core/tosqlliteral.h
   core/topgpassword.h
@@ -146,6 +147,7 @@ set(TORA_HEADERS
   editor/tosyntaxanalyzerpostgresql.h
   editor/toworksheettext.h
   main/toconnectionimport.h
+  main/toconnectionexport.h
   main/tomain.h
   main/tomessage.h
   main/tosmoketest.h
@@ -337,6 +339,7 @@ set(TORA_SOURCES
   core/topasswordkeychain.cpp
   core/tosavedpasswords.cpp
   core/topolicy.cpp
+  core/toconnectionfile.cpp
   core/topasswordmask.cpp
   core/tosqlliteral.cpp
   core/tooracletnsnow.cpp
@@ -421,6 +424,7 @@ set(TORA_SOURCES
   editor/tosyntaxanalyzerpostgresql.cpp
   editor/toworksheettext.cpp
   main/toconnectionimport.cpp
+  main/toconnectionexport.cpp
   main/tomain.cpp
   main/tomessage.cpp
   main/tosmoketest.cpp

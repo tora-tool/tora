@@ -65,6 +65,7 @@
 #include <QKeyEvent>
 
 #include "main/toconnectionimport.h"
+#include "main/toconnectionexport.h"
 #include "widgets/tohelp.h"
 
 static toConnectionModel     *m_connectionModel = 0;
@@ -202,6 +203,8 @@ toNewConnection::toNewConnection(QWidget* parent, toWFlags fl)
 
     connect(ImportButton, &QAbstractButton::clicked,
             this, &toNewConnection::importButton_clicked);
+    connect(ExportButton, &QAbstractButton::clicked,
+            this, &toNewConnection::exportButton_clicked);
 
     connect(searchEdit, &QLineEdit::textEdited,
             this, &toNewConnection::searchEdit_textEdited);
@@ -674,19 +677,44 @@ void toNewConnection::importButton_clicked()
 
     Previous->setSortingEnabled(false);
 
+    int notKept = 0;
     for (const auto values = dia.availableConnections().values(); const toConnectionOptions &opt : values)
     {
-        if (connectionModel()->findConnection(opt) >= 0)
+        // one that is saved already is left as it is; from a file of TOra's
+        // own export it takes the password the file has for it
+        if (connectionModel()->findConnection(opt) < 0)
+            connectionModel()->append(opt);
+        else if (!dia.fromToraFile())
             continue;
-
-        connectionModel()->append(opt);
+        if (opt.password.isEmpty())
+            continue;
         // the password it brings goes to the keychain, as one typed here does
-        if (Remembered && !opt.password.isEmpty())
+        if (Remembered)
             toPasswordStore::instance().write(toSavedPasswords::key(opt.provider, opt.username, opt.host, opt.port, opt.database), opt.password, {});
+        else
+            ++notKept;
     }
     writeSettings(false);
 
     Previous->setSortingEnabled(true);
+    if (notKept > 0)
+        TOMessageBox::information(this, tr("Import Connections"),
+                                  tr("The connections were imported without the %n password(s) that came with them: "
+                                     "\"Remember passwords\" is not ticked.", nullptr, notKept));
+}
+
+void toNewConnection::exportButton_clicked()
+{
+    // what is saved now, the row being edited included
+    writeSettings(false);
+    const QMap<int, toConnectionOptions> saved = connectionModel()->availableConnections();
+    if (saved.isEmpty())
+    {
+        TOMessageBox::information(this, tr("Export Connections"), tr("There are no saved connections to export."));
+        return;
+    }
+    toConnectionExport dialog(saved.values(), this);
+    dialog.run();
 }
 
 void toNewConnection::searchEdit_textEdited(const QString & text)

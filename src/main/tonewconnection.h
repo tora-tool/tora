@@ -123,6 +123,7 @@ class toNewConnection : public QDialog
         void changeProvider(int current);
         void changeHost(void);
         void importButton_clicked(void);
+        void exportButton_clicked(void);
         void searchEdit_textEdited(const QString & text);
         void testConnectionButton_clicked();
         void saveConnectionButton_clicked();

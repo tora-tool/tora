@@ -1,6 +1,8 @@
 # Saved passwords in the system's keychain: plan
 
-Status: plan, nothing built. Audit finding 14.
+Status: steps 1 to 6 of the order of work are built on the local branch
+`keychain` (Linux). Left: Windows and macOS (7), README and notes (8).
+Audit finding 14.
 
 ## Goal
 
@@ -157,8 +159,10 @@ Whether to add those two now is a question below. The help gets a page
 
 ### Export and import of connections
 
-File > Export Connections and File > Import Connections (the existing
-import from other tools gets "TOra connections file" as one more source).
+As built: both are in the connection dialog, where the saved connections
+are: "Export Connections..." beside "Import Connections...", and the
+existing import from other tools has "TOra connections file" as one more
+source. (The plan had them in the File menu as well; say so if wanted.)
 
 - Format: one JSON file, `"format": "tora-connections", "version": 1`, a
   list of connections with provider, host, port, database, user, schema,
@@ -167,10 +171,15 @@ import from other tools gets "TOra connections file" as one more source).
   export dialog says so.
 - With a primary password the passwords are included, encrypted:
   key from the primary password by PBKDF2-HMAC-SHA-256 (600,000 rounds, a
-  random 16-byte salt for each file; Qt's `QPasswordDigestor`, already used
-  for PostgreSQL's SCRAM verifiers), then AES-256-GCM with a random nonce,
-  through OpenSSL's EVP interface. The rest of the file stays readable, and
-  is covered by the authentication tag, so a changed host is noticed.
+  random 16-byte salt for each file), then AES-256-GCM with a random nonce,
+  both through OpenSSL. The rest of the file stays readable, and is covered
+  by the authentication tag, so a changed host is noticed. A second key
+  from the same derivation signs a fixed text (`check`): that tells a wrong
+  primary password from a changed file. A file that asks for fewer than
+  100,000 rounds is refused.
+- A connection that is saved already is left as it is and takes the
+  password the file has for it. The file with passwords is written
+  readable by its owner alone.
 - OpenSSL is on every platform already: a system library on Linux, in the
   Windows packages with libpq and Connector/C, from Homebrew on the Mac.
   TOra would link `libcrypto` itself for the first time.

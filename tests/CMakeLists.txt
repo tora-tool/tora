@@ -312,6 +312,13 @@ target_link_libraries(savedpasswordstest PRIVATE Qt6::Core Qt6::Widgets)
 set_target_properties(savedpasswordstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME savedpasswords COMMAND savedpasswordstest)
 
+# The file saved connections are exported to and imported from
+add_executable(connectionfiletest connectionfiletest.cpp ${PROJECT_SOURCE_DIR}/src/core/toconnectionfile.cpp)
+target_include_directories(connectionfiletest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(connectionfiletest PRIVATE Qt6::Core OpenSSL::Crypto)
+set_target_properties(connectionfiletest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME connectionfile COMMAND connectionfiletest)
+
 # Export as SQL: values as literals
 add_executable(sqlliteraltest sqlliteraltest.cpp ${PROJECT_SOURCE_DIR}/src/core/tosqlliteral.cpp)
 target_include_directories(sqlliteraltest PRIVATE ${PROJECT_SOURCE_DIR}/src)

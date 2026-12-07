@@ -84,6 +84,9 @@ find_package(QScintilla REQUIRED)
 # Saved passwords go to the keychain of the system and nowhere else
 # (docs/KEYCHAIN-PLAN.md): 0.14 is the first with isAvailable()
 find_package(Qt6Keychain 0.14 REQUIRED)
+# The export of saved connections encrypts their passwords under a primary
+# password (src/core/toconnectionfile.h)
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 # Linux: whether a keychain can be reached is asked of the session bus
 if(UNIX AND NOT APPLE)
   find_package(Qt6 6.4 REQUIRED COMPONENTS DBus)

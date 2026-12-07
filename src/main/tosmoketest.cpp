@@ -10,6 +10,7 @@
 #include "core/topasswordstore.h"
 #include "core/tosavedpasswords.h"
 #include "core/topolicy.h"
+#include "main/toconnectionexport.h"
 #include "core/toglobalconfiguration.h"
 #include "main/tometadataindexdialog.h"
 #include "widgets/tohelp.h"
@@ -82,6 +83,8 @@
 #include "dotgraph.h"
 #include "graphexporter.h"
 #include <QtCore/QTemporaryDir>
+#include <QtWidgets/QPushButton>
+#include <QtWidgets/QDialogButtonBox>
 #ifdef Q_OS_LINUX
 #include <sys/resource.h>
 #include <csignal>
@@ -646,6 +649,100 @@ void toSmokeTest::run()
                 forgotten = gone.missing && dialog.Previous->model()->rowCount() == 0;
                 said << (forgotten ? QString("deleted: gone from the keychain") : QString("deleted: the keychain still has it, or the row stayed"));
                 dialog.reject();
+            }
+            // export and import: the file holds no password without a primary
+            // password; with one, the passwords come back from it, a wrong
+            // one is asked for again, and none given leaves them out
+            {
+                const QList<toConnectionOptions> two = QList<toConnectionOptions>()
+                        << toConnectionOptions("PostgreSQL", "smoke.example.com", "smokedb", "tora_smoke_a", QString(), "s", "#00ff00", 5432, QSet<QString>())
+                        << toConnectionOptions("MySQL", "smoke.example.com", "smokedb", "tora_smoke_b", QString(), QString(), QString(), 3306, QSet<QString>());
+                const QStringList secrets = QStringList() << secret << "the other one";
+                QStringList keys;
+                for (int i = 0; i < two.size(); ++i)
+                {
+                    keys << toSavedPasswords::key(two[i].provider, two[i].username, two[i].host, two[i].port, two[i].database);
+                    bool written = false;
+                    store.write(keys[i], secrets[i], [&](const toPasswordStore::Outcome &) { written = true; });
+                    waitUntil([&] { return written; }, 60);
+                }
+                QTemporaryDir folder;
+                const QString plainFile = folder.filePath("plain.json"), sealedFile = folder.filePath("sealed.json");
+                const auto content = [](const QString &name)
+                {
+                    QFile file(name);
+                    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+                };
+                QString saidPlain, saidSealed, saidBack;
+                const bool wrotePlain = toConnectionExport::write(plainFile, two, QString(), &saidPlain).isEmpty();
+                const bool wroteSealed = toConnectionExport::write(sealedFile, two, "primary of the smoke test", &saidSealed).isEmpty();
+                const QByteArray plain = content(plainFile), sealedText = content(sealedFile);
+                const bool noSecret = !plain.contains("passwords") && !plain.contains("the other one") && plain.contains("tora_smoke_a")
+                                      && !sealedText.contains("the other one") && !sealedText.contains("s3cret") && sealedText.contains("\"passwords\"");
+                const bool owners = QFile::permissions(sealedFile) == (QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadUser | QFileDevice::WriteUser);
+                // read back: a wrong primary password first, then the right one
+                QList<toConnectionOptions> back, without, fromPlain;
+                int asked = 0;
+                bool askedAgain = false;
+                const bool readSealed = toConnectionExport::read(sealedFile, [&](bool again)
+                {
+                    ++asked;
+                    askedAgain = askedAgain || again;
+                    return asked == 1 ? QString("not the one") : QString("primary of the smoke test");
+                }, &back, &saidBack).isEmpty();
+                const bool came = readSealed && asked == 2 && askedAgain && back.size() == 2 && back[0].password == secrets[0] && back[1].password == secrets[1]
+                                  && back[0].username == "tora_smoke_a" && back[0].schema == "s" && back[0].color == "#00ff00" && back[1].port == 3306;
+                const bool skipped = toConnectionExport::read(sealedFile, [](bool) { return QString(); }, &without, nullptr).isEmpty()
+                                     && without.size() == 2 && without[0].password.isEmpty() && without[1].password.isEmpty();
+                const bool plainBack = toConnectionExport::read(plainFile, [&](bool) { ++asked; return QString("x"); }, &fromPlain, nullptr).isEmpty()
+                                       && fromPlain.size() == 2 && fromPlain[0].password.isEmpty() && asked == 2;
+                // a host changed in the file: refused whole
+                QByteArray changed = sealedText;
+                changed.replace("smoke.example.com", "smoke.example.org");
+                const QString changedFile = folder.filePath("changed.json");
+                {
+                    QFile file(changedFile);
+                    if (file.open(QIODevice::WriteOnly))
+                        file.write(changed);
+                }
+                QList<toConnectionOptions> none;
+                const QString refusal = toConnectionExport::read(changedFile, [](bool) { return QString("primary of the smoke test"); }, &none, nullptr);
+                const bool noticed = !refusal.isEmpty() && none.isEmpty();
+                // the dialog: Export stays off until the two passwords match
+                bool dialogOk = false;
+                {
+                    toConnectionExport dialog(two, m_window);
+                    QCheckBox *include = dialog.findChild<QCheckBox*>("includePasswords");
+                    QLineEdit *first = dialog.findChild<QLineEdit*>("primaryPassword"), *again = dialog.findChild<QLineEdit*>("primaryPasswordAgain");
+                    QDialogButtonBox *buttons = dialog.findChild<QDialogButtonBox*>();
+                    if (include && first && again && buttons)
+                    {
+                        QPushButton *ok = buttons->button(QDialogButtonBox::Ok);
+                        const bool atFirst = include->isEnabled() && !include->isChecked() && ok->isEnabled() && !first->isEnabled();
+                        include->setChecked(true);
+                        const bool empty = !ok->isEnabled();
+                        first->setText("one");
+                        again->setText("two");
+                        const bool differ = !ok->isEnabled();
+                        again->setText("one");
+                        dialogOk = atFirst && empty && differ && ok->isEnabled();
+                    }
+                }
+                for (const QString &each : keys)
+                {
+                    bool removed = false;
+                    store.remove(each, [&](const toPasswordStore::Outcome &) { removed = true; });
+                    waitUntil([&] { return removed; }, 60);
+                }
+                step("Saved connections: exported without passwords unless a primary password is given, imported with them, "
+                     "a wrong primary password asked for again, a changed file refused",
+                     wrotePlain && wroteSealed && noSecret && owners && came && skipped && plainBack && noticed && dialogOk,
+                     QString("written %1/%2 (%3 | %4), no password readable in either %5, the file with passwords its owner's alone %6, "
+                             "read back with passwords %7 (asked %8 times; %9), without a primary password none %10, the plain file none %11, "
+                             "changed file: %12, the dialog %13")
+                     .arg(wrotePlain ? "yes" : "no", wroteSealed ? "yes" : "no", saidPlain.section('/', -1), saidSealed.section('/', -1), noSecret ? "yes" : "no",
+                          owners ? "yes" : "no", came ? "yes" : "no").arg(asked).arg(saidBack, skipped ? "yes" : "no", plainBack ? "yes" : "no",
+                                  noticed ? "refused" : "taken", dialogOk ? "ok" : "wrong"));
             }
             // the administrator's policy: the box greyed with who decided,
             // Save keeps the connection and no password anywhere, and
