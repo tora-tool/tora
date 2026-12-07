@@ -26,6 +26,7 @@ target_compile_definitions(trotl
   PRIVATE TROTL_MAKE_DLL
   PUBLIC EXPLICIT_EXPORT
   INTERFACE TROTL_DLL)
+tora_version_resource(trotl trotl.dll "TOra: trotl, the C++ wrapper over the Oracle Call Interface")
 if(UNIX AND NOT APPLE)
   # Linux: trotl works with the Oracle client that is there, of whatever
   # version (19 and later), not only with the one it was built against.

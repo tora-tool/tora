@@ -11,6 +11,32 @@ project(TOra
 set(TORA_VERSION_SUFFIX "-alpha.6")
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+# On Windows each of TOra's own binaries says what it is: product "TOra", the
+# version, a description (cmake/version.rc.in). The service that signs the
+# releases signs a file as TOra's only if it says so.
+function(tora_version_resource target file description)
+  if(NOT WIN32)
+    return()
+  endif()
+  get_target_property(_type ${target} TYPE)
+  if(_type STREQUAL "EXECUTABLE")
+    set(TORA_RC_FILETYPE VFT_APP)
+  else()
+    set(TORA_RC_FILETYPE VFT_DLL)
+  endif()
+  if(TORA_VERSION_SUFFIX)
+    set(TORA_RC_FILEFLAGS VS_FF_PRERELEASE)
+  else()
+    set(TORA_RC_FILEFLAGS 0)
+  endif()
+  set(TORA_RC_NAME ${target})
+  set(TORA_RC_FILE ${file})
+  set(TORA_RC_DESCRIPTION ${description})
+  configure_file(${PROJECT_SOURCE_DIR}/cmake/version.rc.in
+    ${PROJECT_BINARY_DIR}/version-${target}.rc @ONLY)
+  target_sources(${target} PRIVATE ${PROJECT_BINARY_DIR}/version-${target}.rc)
+endfunction()
 include(GNUInstallDirs)
 
 # The build tree is laid out like an installation, so that the executable finds

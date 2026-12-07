@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+//
+// The version resource of one of TOra's own Windows binaries (see
+// tora_version_resource in the top CMakeLists.txt): what Explorer shows
+// under Properties, Details, and what the signing service checks before it
+// signs a file as TOra's.
+
+#include <winver.h>
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+ PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS @TORA_RC_FILEFLAGS@
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE @TORA_RC_FILETYPE@
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "TOra\0"
+            VALUE "FileDescription", "@TORA_RC_DESCRIPTION@\0"
+            VALUE "FileVersion", "@PROJECT_VERSION@@TORA_VERSION_SUFFIX@\0"
+            VALUE "InternalName", "@TORA_RC_NAME@\0"
+            VALUE "LegalCopyright", "The TOra authors. GNU General Public License, version 3.\0"
+            VALUE "OriginalFilename", "@TORA_RC_FILE@\0"
+            VALUE "ProductName", "TOra\0"
+            VALUE "ProductVersion", "@PROJECT_VERSION@@TORA_VERSION_SUFFIX@\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

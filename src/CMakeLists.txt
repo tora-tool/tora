@@ -69,6 +69,7 @@ string(REGEX REPLACE "/$" "" _bin_to_prefix "${_bin_to_prefix}")
 if(WIN32)
   # the icon of tora.exe, as Explorer and the taskbar show it
   target_sources(tora PRIVATE tora.rc)
+  tora_version_resource(tora tora.exe "TOra, a database client")
 endif()
 if(APPLE)
   # On macOS TOra is an application bundle, TOra.app. The providers are in
@@ -157,6 +158,7 @@ if(TORA_ENABLE_ORACLE)
       BUILD_WITH_INSTALL_RPATH ON
       INSTALL_RPATH "@loader_path")
   endif()
+  tora_version_resource(poracle libporacle.dll "TOra: the Oracle connection provider")
   install(TARGETS poracle LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/tora)
 endif()
 
