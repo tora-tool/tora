@@ -17,8 +17,9 @@
 # jdk\ (Java 17 or later, for the ANTLR tool), Qt\<version>\msvc2022_64
 # (from aqtinstall). What is missing beyond that is fetched into -Tools once
 # and kept: vcpkg with the ANTLR runtime and the client libraries of
-# MySQL/MariaDB and PostgreSQL, the ANTLR tool, QScintilla, and the sources
-# of Qt's MySQL driver (see sqldrivers.ps1).
+# MySQL/MariaDB and PostgreSQL and OpenSSL, the ANTLR tool, QScintilla,
+# QtKeychain (see qtkeychain.ps1) and the sources of Qt's MySQL driver (see
+# sqldrivers.ps1).
 #
 # The Oracle client is only read for its headers and import library; it is
 # not part of the package (TESTING.md in the zip says how to add one).
@@ -69,7 +70,9 @@ if (-not (Test-Path "$vcpkg\vcpkg.exe"))
     if (-not (Test-Path $vcpkg)) { Run 'vcpkg: clone' { git clone --quiet https://github.com/microsoft/vcpkg.git $vcpkg } }
     Run 'vcpkg: bootstrap' { & "$vcpkg\bootstrap-vcpkg.bat" -disableMetrics }
 }
-Run 'ANTLR runtime, MariaDB Connector/C, libpq' { & "$vcpkg\vcpkg.exe" install antlr4:x64-windows libmariadb:x64-windows libpq:x64-windows --disable-metrics }
+# (OpenSSL comes with libpq; TOra links its libcrypto itself, for the export
+# of saved connections)
+Run 'ANTLR runtime, MariaDB Connector/C, libpq, OpenSSL' { & "$vcpkg\vcpkg.exe" install antlr4:x64-windows libmariadb:x64-windows libpq:x64-windows openssl:x64-windows --disable-metrics }
 
 # The ANTLR tool
 $jar = "$Tools\antlr-$AntlrVersion-complete.jar"
@@ -100,21 +103,26 @@ if (-not (Test-Path "$qsci\bin\qscintilla2_qt6.dll"))
     finally { Pop-Location }
 }
 
+# QtKeychain, built for this Qt: saved passwords go to the Credential Manager
+$keychain = "$Tools\qtkeychain-qt$QtVersion"
+Run 'QtKeychain' { & "$PSScriptRoot\qtkeychain.ps1" -Qt $Qt -Work $keychain }
+$keychain = "$keychain\install"
+
 # TOra
 Run 'Configure' {
     cmake -S $Source -B $Build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo `
         "-DCMAKE_TOOLCHAIN_FILE=$vcpkg\scripts\buildsystems\vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows `
-        "-DCMAKE_PREFIX_PATH=$Qt" "-DANTLR4_JAR=$jar" "-DQScintilla_ROOT=$qsci" "-DOCI_ROOT=$OciRoot"
+        "-DCMAKE_PREFIX_PATH=$Qt;$keychain" "-DANTLR4_JAR=$jar" "-DQScintilla_ROOT=$qsci" "-DOCI_ROOT=$OciRoot"
 }
 Run 'Build' { ninja -C $Build }
-$env:PATH = "$qsci\bin;$env:PATH"
+$env:PATH = "$qsci\bin;$keychain\bin;$env:PATH"
 Run 'Test' { ctest --test-dir $Build --output-on-failure }
 
 # The package, as the CI job makes it
 $package = "$Build\package"
 if (Test-Path $package) { Remove-Item -Recurse -Force $package }
 New-Item -ItemType Directory -Force "$package\tora\bin" | Out-Null
-Copy-Item "$Build\bin\tora.exe", "$Build\bin\trotl.dll", "$Build\bin\antlr4-runtime.dll", "$qsci\bin\qscintilla2_qt6.dll" "$package\tora\bin\"
+Copy-Item "$Build\bin\tora.exe", "$Build\bin\trotl.dll", "$Build\bin\antlr4-runtime.dll", "$qsci\bin\qscintilla2_qt6.dll", "$keychain\bin\qt6keychain.dll" "$package\tora\bin\"
 Copy-Item -Recurse "$Build\lib" "$package\tora\"
 Get-ChildItem -Recurse "$package\tora\lib" -Include *.pdb, *.ilk, *.exp, *.lib | Remove-Item -Force
 # QScintilla is named too: it needs Qt libraries that tora.exe does not name
@@ -131,6 +139,9 @@ foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')
 }
 # MySQL, MariaDB and PostgreSQL: Qt's drivers and their client libraries
 Run 'Database drivers' { & "$PSScriptRoot\sqldrivers.ps1" -Qt $Qt -Vcpkg $vcpkg -Work "$Tools\sqldrivers" -Package "$package\tora" }
+# (libpq brought OpenSSL's libcrypto, which tora.exe needs as well)
+if (-not (Get-ChildItem "$package\tora\bin" -Filter 'libcrypto-*.dll')) { throw 'the package lacks OpenSSL''s libcrypto' }
+Copy-Item "$keychain\qtkeychain-license.txt" "$package\tora\licenses\qtkeychain.txt"
 Copy-Item "$Source\README.md", "$Source\TESTING.md", "$Source\LICENSING-NOTES.md", "$Source\COPYING", "$Source\COPYING.GPL2", "$Source\COPYING.ORACLE-EXCEPTION" "$package\tora\"
 if (Get-ChildItem -Recurse $package -Include oci.dll, oraociei*.dll, orannzsbb*.dll, oraons.dll)
 {

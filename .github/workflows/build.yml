@@ -111,7 +111,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: vcpkg-cache
-          key: vcpkg-${{ runner.os }}-antlr4-libmariadb-libpq-1
+          key: vcpkg-${{ runner.os }}-antlr4-libmariadb-libpq-openssl-1
 
       # The ANTLR runtime, and the client libraries of MySQL/MariaDB and
       # PostgreSQL that go into the package (see utils/windows/sqldrivers.ps1)
@@ -119,7 +119,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
-          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install antlr4 libmariadb libpq
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install antlr4 libmariadb libpq openssl
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" list
 
       - name: Save the vcpkg packages
@@ -127,7 +127,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: vcpkg-cache
-          key: vcpkg-${{ runner.os }}-antlr4-libmariadb-libpq-1
+          key: vcpkg-${{ runner.os }}-antlr4-libmariadb-libpq-openssl-1
 
       # The ANTLR tool needs Java 11 or later
       - uses: actions/setup-java@v4
@@ -178,11 +178,32 @@ jobs:
           $root = (Get-ChildItem oracle -Directory -Filter 'instantclient_*' | Select-Object -First 1).FullName
           "OCI_ROOT=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
+      # QtKeychain (saved passwords in the Credential Manager) is built from
+      # its source against this Qt, once for a version of Qt, and kept.
+      - name: Cache of QtKeychain
+        id: qtkeychain
+        uses: actions/cache/restore@v4
+        with:
+          path: qtkeychain
+          key: qtkeychain-0.18.0-qt${{ env.QT_VERSION }}-msvc2022-1
+
+      - name: QtKeychain
+        shell: pwsh
+        run: utils\windows\qtkeychain.ps1 -Qt "$env:QT_ROOT_DIR" -Work "$env:GITHUB_WORKSPACE\qtkeychain"
+
+      - name: Save QtKeychain
+        if: steps.qtkeychain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: qtkeychain
+          key: qtkeychain-0.18.0-qt${{ env.QT_VERSION }}-msvc2022-1
+
       - name: Configure
         shell: pwsh
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
           "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake"
+          "-DCMAKE_PREFIX_PATH=$env:GITHUB_WORKSPACE\qtkeychain\install"
           "-DANTLR4_JAR=$env:GITHUB_WORKSPACE\antlr4.jar"
           "-DQScintilla_ROOT=$env:GITHUB_WORKSPACE\qscintilla"
 
@@ -193,7 +214,7 @@ jobs:
       - name: Test
         shell: pwsh
         run: |
-          $env:PATH = "$env:GITHUB_WORKSPACE\qscintilla\bin;$env:PATH"
+          $env:PATH = "$env:GITHUB_WORKSPACE\qscintilla\bin;$env:GITHUB_WORKSPACE\qtkeychain\install\bin;$env:PATH"
           ctest --test-dir build --output-on-failure
 
       - name: Package
@@ -202,6 +223,7 @@ jobs:
           New-Item -ItemType Directory -Force package\tora\bin | Out-Null
           Copy-Item build\bin\tora.exe, build\bin\trotl.dll, build\bin\antlr4-runtime.dll package\tora\bin\
           Copy-Item qscintilla\bin\qscintilla2_qt6.dll package\tora\bin\
+          Copy-Item qtkeychain\install\bin\qt6keychain.dll package\tora\bin\
           Copy-Item -Recurse build\lib package\tora\
           # QScintilla is named too: it needs Qt libraries that tora.exe does not name
           windeployqt --release --no-translations --no-compiler-runtime package\tora\bin\tora.exe package\tora\bin\qscintilla2_qt6.dll
@@ -223,7 +245,11 @@ jobs:
 
       - name: MySQL, MariaDB and PostgreSQL drivers
         shell: pwsh
-        run: utils\windows\sqldrivers.ps1 -Qt "$env:QT_ROOT_DIR" -Vcpkg "$env:VCPKG_INSTALLATION_ROOT" -Work "$env:GITHUB_WORKSPACE\sqldrivers" -Package package\tora
+        run: |
+          utils\windows\sqldrivers.ps1 -Qt "$env:QT_ROOT_DIR" -Vcpkg "$env:VCPKG_INSTALLATION_ROOT" -Work "$env:GITHUB_WORKSPACE\sqldrivers" -Package package\tora
+          # libpq brought OpenSSL's libcrypto, which tora.exe needs as well
+          if (-not (Get-ChildItem package\tora\bin -Filter 'libcrypto-*.dll')) { throw 'the package lacks OpenSSL''s libcrypto' }
+          Copy-Item qtkeychain\install\qtkeychain-license.txt package\tora\licenses\qtkeychain.txt
 
       - name: Save the MySQL driver
         if: steps.sqldrivers.outputs.cache-hit != 'true'
