@@ -124,7 +124,7 @@ static toSQL SQLDetach("toDebugDbms:Detach",
     "  :depth<int,out> := NVL(info.stackdepth, 0);\n" \
     "  :owner<char[200],out> := info.program.owner;\n" \
     "  :name<char[200],out> := info.program.name;\n" \
-    "  :unittype<int,out> := NVL(info.program.libunittype, -1);\n" \
+    "  :unittype<int,out> := NVL(CASE WHEN info.program.namespace = SYS.DBMS_DEBUG.namespace_pkg_body AND info.program.libunittype = SYS.DBMS_DEBUG.LibunitType_package THEN SYS.DBMS_DEBUG.LibunitType_package_body ELSE info.program.libunittype END, -1);\n" \
     "END;"
 
 #define TORA_DEBUG_INFO_FLAGS \
@@ -185,7 +185,10 @@ static toSQL SQLBacktrace("toDebugDbms:Backtrace",
                           "  WHILE i IS NOT NULL LOOP\n"
                           "    result.EXTEND;\n"
                           "    result(result.COUNT) := frames(i).owner || CHR(31) || frames(i).name || CHR(31)\n"
-                          "      || frames(i).libunittype || CHR(31) || frames(i).line# || CHR(31) || frames(i).entrypointname;\n"
+                          "      || CASE WHEN frames(i).namespace = SYS.DBMS_DEBUG.namespace_pkg_body\n"
+                          "              AND frames(i).libunittype = SYS.DBMS_DEBUG.LibunitType_package\n"
+                          "         THEN SYS.DBMS_DEBUG.LibunitType_package_body ELSE frames(i).libunittype END\n"
+                          "      || CHR(31) || frames(i).line# || CHR(31) || frames(i).entrypointname;\n"
                           "    i := frames.NEXT(i);\n"
                           "  END LOOP;\n"
                           "  RETURN result;\n"
@@ -376,13 +379,17 @@ struct toDebugEngineDbmsDebug::Target
     quint64 run = 0;
     Phase phase = Idle;
     bool go = false;        // the controller is attached: the call may run
+    bool halted = false;    // waits at a line for the debugger: Stop is ABORT_EXECUTION, not the break
     bool stopped = false;   // the run is to end
     QString failure;        // the controller failed: the run ends as EngineLost with it
     QString failureHint;
 
     void breakTarget()  // with the lock held
     {
-        if (sub && phase != Idle && phase != Done)
+        // A break given to a halted target ends its call, and the abort the
+        // controller sends then waits for the next run and aborts that
+        // (measured on 26ai)
+        if (sub && phase != Idle && phase != Done && !halted)
         {
             try
             {
@@ -622,6 +629,7 @@ void toDebugEngineDbmsDebug::start(const toDebugCall &call, const QList<toDebugB
         m_target->run = run();
         m_target->phase = Target::Preparing;
         m_target->go = false;
+        m_target->halted = false;
         m_target->stopped = stopRequested();
         m_target->failure.clear();
         m_target->failureHint.clear();
@@ -741,6 +749,7 @@ void toDebugEngineDbmsDebug::controllerLost(const QString &error)
     QMutexLocker locker(&m_target->lock);
     m_target->failure = tr("The debugger's own session failed: %1").arg(firstMessage(error));
     m_target->failureHint = tr("Start the run again; a new session is opened for it.");
+    m_target->halted = false;  // nobody can send it the abort now
     m_target->breakTarget();
     m_target->wake.wakeAll();
 }
@@ -785,6 +794,11 @@ void toDebugEngineDbmsDebug::poll()
     }
     const int flags = m_next;
     m_next = -1;
+    if (flags >= 0)
+    {
+        QMutexLocker locker(&m_target->lock);
+        m_target->halted = false;
+    }
     Info info;
     try
     {
@@ -833,7 +847,17 @@ void toDebugEngineDbmsDebug::handle(const Info &info)
         phase = m_target->phase;
     }
     const Event event = classify(info.reason, info.terminated);
-    TODEBUGLOG(Controller, QStringLiteral("<- %1 at %2:%3, depth %4").arg(reasonName(info.reason), info.unit.text()).arg(info.line).arg(info.depth));
+    TODEBUGLOG(Controller, QStringLiteral("<- %1 at %2 %3:%4, depth %5").arg(reasonName(info.reason), info.unit.type, info.unit.text()).arg(info.line).arg(info.depth));
+
+    // No event: the target is between two programs (the call has returned,
+    // the next block has not begun). CONTINUE would answer the same at once:
+    // wait for the next one instead.
+    if (info.reason == ReasonNone)
+    {
+        m_next = -1;
+        schedulePoll();
+        return;
+    }
 
     // DEBUG_OFF is debugged too, and the end of the call is no place to stop
     if (phase != Target::Running || event == Event::Ending)
@@ -856,6 +880,15 @@ void toDebugEngineDbmsDebug::handle(const Info &info)
     if (event == Event::GoOn)
     {
         m_next = m_flags;
+        schedulePoll();
+        return;
+    }
+    // A step into reports the entry of the routine before its first line:
+    // not a line to show (measured on 26ai), the step goes on to the line.
+    // A step out's "finish" is at the caller's next line already.
+    if (info.reason == ReasonEnter)
+    {
+        m_next = m_flags | BreakNextLine;
         schedulePoll();
         return;
     }
@@ -896,7 +929,18 @@ void toDebugEngineDbmsDebug::handle(const Info &info)
     m_frames.clear();
     m_scopes.clear();
     m_values.clear();
-    TODEBUGLOG(Controller, QStringLiteral("<- halted at %1:%2, reason %3").arg(stop.unit.text()).arg(stop.line).arg(int(stop.reason)));
+    // SYNCHRONIZE and CONTINUE give no unit type (measured on 26ai): the
+    // stack has it, and a package's body apart from its specification
+    QString why;
+    if (readStack(&why) && m_frames.first().unit.owner == stop.unit.owner && m_frames.first().unit.name == stop.unit.name)
+        stop.unit = m_frames.first().unit;
+    else if (!why.isEmpty())
+        TODEBUGLOG(Controller, QStringLiteral("stack not read: %1").arg(why));
+    {
+        QMutexLocker locker(&m_target->lock);
+        m_target->halted = true;
+    }
+    TODEBUGLOG(Controller, QStringLiteral("<- halted at %1 %2:%3, reason %4").arg(stop.unit.type, stop.unit.text()).arg(stop.line).arg(int(stop.reason)));
     emit stopped(run(), stop);
 }
 
@@ -1019,7 +1063,10 @@ int toDebugEngineDbmsDebug::placeBreakpoint(const toDebugBreakpoint &breakpoint,
         const int result = query.readValue().toInt();
         const int number = query.readValue().toInt();
         if (result == Success && number > 0)
+        {
+            m_placed.append(number);
             return number;
+        }
         switch (result)
         {
         case ErrorIllegalLine:
@@ -1044,6 +1091,7 @@ int toDebugEngineDbmsDebug::placeBreakpoint(const toDebugBreakpoint &breakpoint,
 
 void toDebugEngineDbmsDebug::removeBreakpoint(int oracle)
 {
+    m_placed.removeAll(oracle);
     try
     {
         toQuery query(*m_controller, SQLDeleteBreakpoint, toQueryParams() << toQValue(oracle));
@@ -1059,6 +1107,10 @@ void toDebugEngineDbmsDebug::removeBreakpoint(int oracle)
 
 void toDebugEngineDbmsDebug::armBreakpoints()
 {
+    // Those of the runs before are still in the target session
+    const QList<int> left = m_placed;
+    for (int number : left)
+        removeBreakpoint(number);
     for (const toDebugBreakpoint &breakpoint : std::as_const(m_breakpoints))
     {
         if (!breakpoint.enabled)
@@ -1645,8 +1697,32 @@ void toDebugEngineDbmsDebug::setValue(qint64 variable, const QString &text)
 void toDebugEngineDbmsDebug::shutdown()
 {
     TODEBUGLOG(Controller, QStringLiteral("-> shutdown"));
+    const bool wasHalted = m_halted;
     m_active = m_halted = false;
     interruptTarget();
+    if (wasHalted && m_controller)
+    {
+        try
+        {
+            TODEBUGLOG(Controller, QStringLiteral("-> continue, flags %1").arg(int(AbortExecution)));
+            {
+                QMutexLocker locker(&m_target->lock);
+                m_target->halted = false;
+            }
+            runtime(AbortExecution);
+        }
+        catch (const QString &error)
+        {
+            TODEBUGLOG(Controller, QStringLiteral("abort failed: %1").arg(toDebugLog::cut(error)));
+        }
+    }
+    if (m_thread && !m_thread->wait(1000))
+    {
+        // The abort did not end the call: the break does
+        QMutexLocker locker(&m_target->lock);
+        m_target->halted = false;
+        m_target->breakTarget();
+    }
     if (m_thread)
     {
         if (m_thread->wait(2000))
