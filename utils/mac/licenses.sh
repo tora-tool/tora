@@ -7,11 +7,15 @@
 # the requirements of the GNU GPL in regard to all of the software in the
 # executable aside from Oracle client libraries.
 
-# Puts the license texts of the libraries behind Qt's database drivers into
-# TOra.app: MariaDB Connector/C, libpq and what those two use.
+# Puts the license texts of the libraries that go into TOra.app beside Qt
+# into it: those behind Qt's database drivers (MariaDB Connector/C, libpq
+# and what those two use), and those TOra links itself (QtKeychain,
+# OpenSSL).
 #
-#   utils/mac/licenses.sh path/to/TOra.app driver.dylib...
+#   utils/mac/licenses.sh path/to/TOra.app driver.dylib... +library.dylib...
 #
+# A name with "+" in front is a library whose own texts are wanted as well
+# as those of what it names.
 # The drivers are named as they are on the build machine, before
 # macdeployqt copied them: from each, the libraries it names are followed
 # (not the system's, not Qt's), and for each one the texts at the top of
@@ -34,19 +38,35 @@ follow() {
         real=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$library")
         case " $seen " in *" $real "*) continue ;; esac
         seen="$seen $real"
-        # <prefix>/lib/libname.dylib: the texts are in <prefix>
-        prefix=$(dirname "$(dirname "$real")")
-        name=$(basename "$(dirname "$prefix")")
-        case "$name" in Cellar|opt|local|usr|"") name=$(basename "$prefix") ;; esac
-        for text in "$prefix"/COPYING* "$prefix"/COPYRIGHT* "$prefix"/LICENSE* "$prefix"/NOTICE*; do
-            [ -f "$text" ] || continue
-            mkdir -p "$out/$name"
-            cp "$text" "$out/$name/"
-        done
+        texts "$real"
         follow "$real"
     done
 }
+# the texts of the library $1, a real path
+texts() {
+    # <prefix>/lib/libname.dylib: the texts are in <prefix>
+    prefix=$(dirname "$(dirname "$1")")
+    name=$(basename "$(dirname "$prefix")")
+    case "$name" in Cellar|opt|local|usr|"") name=$(basename "$prefix") ;; esac
+    for text in "$prefix"/COPYING* "$prefix"/COPYRIGHT* "$prefix"/LICENSE* "$prefix"/NOTICE*; do
+        [ -f "$text" ] || continue
+        mkdir -p "$out/$name"
+        cp "$text" "$out/$name/"
+    done
+}
 for driver in "$@"; do
-    [ -e "$driver" ] && follow "$driver"
+    case "$driver" in
+        +*)
+            driver=${driver#+}
+            [ -e "$driver" ] || continue
+            real=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$driver")
+            seen="$seen $real"
+            texts "$real"
+            follow "$real"
+            ;;
+        *)
+            [ -e "$driver" ] && follow "$driver"
+            ;;
+    esac
 done
 echo "license texts in $out: $(ls "$out" | tr '\n' ' ')"
