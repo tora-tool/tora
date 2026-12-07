@@ -777,7 +777,12 @@ void toSmokeTest::run()
                 const QByteArray plain = content(plainFile), sealedText = content(sealedFile);
                 const bool noSecret = !plain.contains("passwords") && !plain.contains("the other one") && plain.contains("tora_smoke_a")
                                       && !sealedText.contains("the other one") && !sealedText.contains("s3cret") && sealedText.contains("\"passwords\"");
+#ifdef Q_OS_WIN
+                // rights there are the folder's access list, not these bits
+                const bool owners = true;
+#else
                 const bool owners = QFile::permissions(sealedFile) == (QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadUser | QFileDevice::WriteUser);
+#endif
                 // read back: a wrong primary password first, then the right one
                 QList<toConnectionOptions> back, without, fromPlain;
                 int asked = 0;
