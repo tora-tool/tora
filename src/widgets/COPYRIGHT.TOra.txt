@@ -1,4 +1,4 @@
-TOra - An Oracle Toolkit for DBA's and developers
+TOra - An Oracle Toolkit for DBAs and developers
 
 Shared/mixed copyright is held throughout files in this product
 
