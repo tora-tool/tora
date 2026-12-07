@@ -10,15 +10,15 @@ name: build
 
 # The free minutes are few, and Windows and macOS minutes count double and
 # tenfold. A push builds and tests on Linux only. Windows and macOS are built
-# for a tag and for a pull request to modernize. Started by hand, the workflow
+# for a tag and for a pull request to tora4. Started by hand, the workflow
 # builds the platforms chosen (Windows alone by default). From day to day
 # those platforms are checked on the project's own machines.
 on:
   push:
-    branches: [modernize, 'ci-*']
+    branches: [tora4, 'ci-*']
     tags: ['v*']
   pull_request:
-    branches: [modernize]
+    branches: [tora4]
   workflow_dispatch:
     inputs:
       platforms:
