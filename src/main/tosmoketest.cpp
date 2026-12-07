@@ -4472,12 +4472,12 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
         if (QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
         {
             asked.append(box->objectName() + ": " + box->text());
-            for (QAbstractButton *button : box->buttons())
-                if (button->text() == "Compile with Debug Information and Continue")
-                {
-                    QTimer::singleShot(0, button, &QAbstractButton::click);
-                    return;
-                }
+            if (box->objectName() == "debuggerCompileQuestion")
+            {
+                // By the result, as the system's own dialog on macOS gives it
+                QTimer::singleShot(0, box, [box] { box->done(QMessageBox::Ok); });
+                return;
+            }
             box->reject();
         }
         else if (auto *call = qobject_cast<toDebugCallDialog*>(dialog))

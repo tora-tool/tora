@@ -582,12 +582,13 @@ bool toDebugger::askCompileForDebug(QWidget *parent, toConnection &connection, c
                                   "- the compile waits while another session runs the unit, and others wait for it.\n\n"
                                   "On a database other people work on, do this only where that is acceptable.")
                                  .arg(titleOf(unit), named.isEmpty() ? QString() : tr(" (%1)").arg(named)),
-                         QMessageBox::NoButton, parent);
-    QPushButton *compile = question.addButton(tr("Compile with Debug Information and Continue"), QMessageBox::AcceptRole);
-    question.addButton(QMessageBox::Cancel);
+                         QMessageBox::Ok | QMessageBox::Cancel, parent);
+    // Standard buttons, judged by the result: on macOS the box may be the
+    // system's own dialog, where only the result tells which was chosen
+    question.button(QMessageBox::Ok)->setText(tr("Compile with Debug Information and Continue"));
+    question.setDefaultButton(QMessageBox::Cancel);
     question.setObjectName(QStringLiteral("debuggerCompileQuestion"));
-    question.exec();
-    return question.clickedButton() == compile;
+    return question.exec() == QMessageBox::Ok;
 }
 
 void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line, bool checkDebugInfo)
