@@ -8,6 +8,8 @@
 
 #include "core/toconnectionfile.h"
 
+#include "core/toproviderid.h"
+
 #include <QtCore/QCoreApplication>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
@@ -39,7 +41,8 @@ namespace
         for (const toConnectionFile::Entry &entry : entries)
         {
             QJsonObject one;
-            one["provider"] = entry.provider;
+            // by its id, not the label of the connection dialog, which may be reworded
+            one["provider"] = toProviderId::id(entry.provider);
             one["host"] = entry.host;
             one["port"] = entry.port;
             one["database"] = entry.database;
@@ -165,7 +168,8 @@ namespace
         {
             const QJsonObject one = value.toObject();
             toConnectionFile::Entry entry;
-            entry.provider = one.value("provider").toString();
+            // a file of before the ids names the label, which comes back as it is
+            entry.provider = toProviderId::label(one.value("provider").toString());
             entry.host = one.value("host").toString();
             entry.port = one.value("port").toInt();
             entry.database = one.value("database").toString();

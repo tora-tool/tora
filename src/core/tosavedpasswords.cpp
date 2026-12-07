@@ -9,10 +9,10 @@
 #include "core/tosavedpasswords.h"
 
 #include "core/topolicy.h"
+#include "core/toproviderid.h"
 #include "core/utils.h"
 
 #include <QtCore/QCoreApplication>
-#include <QtCore/QHash>
 #include <QtCore/QPair>
 #include <QtCore/QSettings>
 #include <QtCore/QTimer>
@@ -114,17 +114,7 @@ namespace
 
 QString toSavedPasswords::providerId(const QString &provider)
 {
-    // the labels of the connection dialog (core/tooracleconst.h,
-    // connection/toqsqlprovider.h), which the history holds too
-    static const QHash<QString, QString> ids =
-    {
-        { "Oracle (Instant Client)", "oracle" },
-        { "Oracle (TNS)", "oracle-tns" },
-        { "MySQL (QSql)", "mysql" },
-        { "PgSQL (QSql)", "postgresql" },
-        { "ODBC (QSql)", "odbc" },
-    };
-    return ids.value(provider, provider);
+    return toProviderId::id(provider);
 }
 
 QString toSavedPasswords::key(const QString &provider, const QString &user, const QString &host, int port, const QString &database)
