@@ -88,6 +88,10 @@ public:
     bool evaluate(int frame, const QString &name, QString *why = nullptr);
     bool setValue(qint64 variable, const QString &text, QString *why = nullptr);
 
+    /** Between runs: ends the debugged session's transaction; answered by transactionEnded() */
+    bool commit(QString *why = nullptr);
+    bool rollback(QString *why = nullptr);
+
     /** Taken whenever there is a run; false only without one */
     bool stop();
 
@@ -118,6 +122,7 @@ signals:
     void runningSql(const QString &what);
     void breakpointSet(int id, int line);
     void breakpointFailed(int id, const QString &why);
+    void transactionEnded(bool commit, const QString &error);
 
 private:
     enum Needs

@@ -644,6 +644,12 @@ void toDebugEngineFake::setValue(qint64 variable, const QString &text)
     emit valueSet(run(), variable, value);
 }
 
+void toDebugEngineFake::endTransaction(bool commit)
+{
+    TODEBUGLOG(Controller, commit ? QStringLiteral("-> commit") : QStringLiteral("-> rollback"));
+    emit transactionEnded(commit, QString());
+}
+
 void toDebugEngineFake::shutdown()
 {
     TODEBUGLOG(Controller, QStringLiteral("-> shutdown"));
