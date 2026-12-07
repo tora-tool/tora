@@ -107,12 +107,18 @@ int main(int argc, char **argv)
     const QString file = folder.filePath("TOra3.conf");
 
     // the name of an entry
-    check(toSavedPasswords::key("PostgreSQL", "hr", "db.example.com", 5432, "hr") == "PostgreSQL:hr@db.example.com:5432/hr", "key of a login with a host");
-    check(toSavedPasswords::key("Oracle (TNS)", "HR", "whatever", 1521, "FREEPDB1") == "Oracle (TNS):HR@:0/FREEPDB1", "a TNS login has no host or port of its own");
+    check(toSavedPasswords::key("PostgreSQL", "hr", "db.example.com", 5432, "hr") == "PostgreSQL:hr@db.example.com:5432/hr", "key of a login with a host; a provider not known keeps its name");
+    check(toSavedPasswords::key("Oracle (TNS)", "HR", "whatever", 1521, "FREEPDB1") == "oracle-tns:HR@:0/FREEPDB1", "a TNS login has no host or port of its own");
+    check(toSavedPasswords::key("Oracle (Instant Client)", "HR", "db.example.com", 1521, "FREEPDB1") == "oracle:HR@db.example.com:1521/FREEPDB1"
+          && toSavedPasswords::key("MySQL (QSql)", "hr", "db.example.com", 3306, "hr") == "mysql:hr@db.example.com:3306/hr"
+          && toSavedPasswords::key("PgSQL (QSql)", "hr", "db.example.com", 5432, "hr") == "postgresql:hr@db.example.com:5432/hr"
+          && toSavedPasswords::key("ODBC (QSql)", "hr", "", 0, "dsn") == "odbc:hr@:0/dsn", "the entries name the provider, not the label of the dialog");
+    check(toSavedPasswords::labelKey("PgSQL (QSql)", "hr", "db.example.com", 5432, "hr") == "PgSQL (QSql):hr@db.example.com:5432/hr"
+          && toSavedPasswords::labelKey("Oracle (TNS)", "HR", "whatever", 1521, "FREEPDB1") == "Oracle (TNS):HR@:0/FREEPDB1", "the names of before");
 
     toMemoryPasswordStore *memory = new toMemoryPasswordStore;
     toPasswordStore::use(memory);
-    const QString pg = "PostgreSQL:hr@db.example.com:5432/hr", tns = "Oracle (TNS):HR@:0/FREEPDB1";
+    const QString pg = "PostgreSQL:hr@db.example.com:5432/hr", tns = "oracle-tns:HR@:0/FREEPDB1";
 
     // 1. the move: into the keychain, out of the settings, the rest of the settings as it was
     {
@@ -204,6 +210,82 @@ int main(int argc, char **argv)
         check(!toSavedPasswords::possible(&why) && why.contains("administrator"), "with the policy saving is not possible, and it says who decided", why);
         toPolicy::readFromForTests(QString());
         check(toSavedPasswords::possible(), "without it, with a keychain, it is");
+    }
+
+    // 8. entries named after the labels of the dialog get the names of today, once
+    {
+        const auto rename = [](QSettings &settings)
+        {
+            toSavedPasswords::Moved result;
+            bool over = false;
+            QEventLoop loop;
+            toSavedPasswords::rename(settings, [&](const toSavedPasswords::Moved &moved) { result = moved; over = true; loop.quit(); });
+            QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+            if (!over)
+                loop.exec();
+            check(over, "the renaming answers");
+            return result;
+        };
+        const auto saved = [](QSettings &settings)
+        {
+            settings.clear();
+            const struct { const char *provider, *host, *database, *user; int port; } list[] =
+            {
+                { "PgSQL (QSql)", "db.example.com", "hr", "hr", 5432 },
+                { "Oracle (TNS)", "ignored", "FREEPDB1", "HR", 1521 },
+                { "MySQL (QSql)", "db.example.com", "hr", "nobody", 3306 },   // saved without a password
+                { "PgSQL (QSql)", "db.example.com", "hr", "hr", 5432 },       // the same login twice
+            };
+            int n = 0;
+            for (const auto &one : list)
+            {
+                const QString group = QString("connections/history/%1/").arg(n++);
+                settings.setValue(group + "provider", one.provider);
+                settings.setValue(group + "host", one.host);
+                settings.setValue(group + "port", one.port);
+                settings.setValue(group + "database", one.database);
+                settings.setValue(group + "username", one.user);
+            }
+            settings.sync();
+        };
+        const QString oldPg = "PgSQL (QSql):hr@db.example.com:5432/hr", newPg = "postgresql:hr@db.example.com:5432/hr",
+                      oldTns = "Oracle (TNS):HR@:0/FREEPDB1", newTns = "oracle-tns:HR@:0/FREEPDB1";
+        QSettings settings(file, QSettings::IniFormat);
+        saved(settings);
+        memory->entries.clear();
+        memory->entries.insert(oldPg, "one");
+        memory->entries.insert(oldTns, "two");
+        memory->entries.insert("somebody else's entry", "three");
+        check(toSavedPasswords::renamePending(settings), "a profile that was never looked at is to be looked at");
+
+        // a keychain that takes nothing: the old entries stay, and it is tried again
+        memory->failWrites = "The keychain is locked.";
+        toSavedPasswords::Moved result = rename(settings);
+        check(result.moved == 0 && result.left == 2 && result.problem == "The keychain is locked.", "a keychain that refuses: nothing renamed, and it says why",
+              QString("%1 renamed, %2 left").arg(result.moved).arg(result.left));
+        check(memory->entries.value(oldPg) == "one" && memory->entries.value(oldTns) == "two" && memory->entries.size() == 3, "the entries are as they were");
+        check(toSavedPasswords::renamePending(settings), "and it is tried again at the next start");
+        memory->failWrites.clear();
+
+        result = rename(settings);
+        check(result.moved == 2 && result.left == 0, "both entries renamed, the login saved twice counted once",
+              QString("%1 renamed, %2 left").arg(result.moved).arg(result.left));
+        check(memory->entries.value(newPg) == "one" && memory->entries.value(newTns) == "two", "the passwords are under the names of today");
+        check(!memory->entries.contains(oldPg) && !memory->entries.contains(oldTns), "and gone under the old ones");
+        check(memory->entries.value("somebody else's entry") == "three" && memory->entries.size() == 3, "an entry that is no saved connection's is not touched");
+        check(!toSavedPasswords::renamePending(settings), "done: not looked for again");
+
+        // without a keychain nothing is noted as done
+        saved(settings);
+        memory->unavailable = "No keychain here.";
+        result = rename(settings);
+        check(result.left > 0 && toSavedPasswords::renamePending(settings), "no keychain: asked again when there is one");
+        memory->unavailable.clear();
+
+        // a profile without saved connections is done at once
+        settings.clear();
+        result = rename(settings);
+        check(result.moved == 0 && result.left == 0 && !toSavedPasswords::renamePending(settings), "nothing saved: nothing to do, and noted");
     }
 
     delete toPasswordStore::use(nullptr);

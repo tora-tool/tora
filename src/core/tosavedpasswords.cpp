@@ -12,6 +12,8 @@
 #include "core/utils.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QHash>
+#include <QtCore/QPair>
 #include <QtCore/QSettings>
 #include <QtCore/QTimer>
 
@@ -20,6 +22,9 @@
 namespace
 {
     const QLatin1String TnsProvider("Oracle (TNS)");
+    // connections/keychainNames of the settings: the entries have the names of today
+    const QLatin1String NamesKey("connections/keychainNames");
+    const int NamesNow = 2;
 
     struct Waiting
     {
@@ -107,11 +112,142 @@ namespace
     }
 }
 
+QString toSavedPasswords::providerId(const QString &provider)
+{
+    // the labels of the connection dialog (core/tooracleconst.h,
+    // connection/toqsqlprovider.h), which the history holds too
+    static const QHash<QString, QString> ids =
+    {
+        { "Oracle (Instant Client)", "oracle" },
+        { "Oracle (TNS)", "oracle-tns" },
+        { "MySQL (QSql)", "mysql" },
+        { "PgSQL (QSql)", "postgresql" },
+        { "ODBC (QSql)", "odbc" },
+    };
+    return ids.value(provider, provider);
+}
+
 QString toSavedPasswords::key(const QString &provider, const QString &user, const QString &host, int port, const QString &database)
+{
+    if (provider == TnsProvider)
+        return toPasswordStore::key(providerId(provider), user, QString(), 0, database);
+    return toPasswordStore::key(providerId(provider), user, host, port, database);
+}
+
+QString toSavedPasswords::labelKey(const QString &provider, const QString &user, const QString &host, int port, const QString &database)
 {
     if (provider == TnsProvider)
         return toPasswordStore::key(provider, user, QString(), 0, database);
     return toPasswordStore::key(provider, user, host, port, database);
+}
+
+namespace
+{
+    struct Rename
+    {
+        QSettings *settings;
+        QList<QPair<QString, QString>> todo;   // old name, new name
+        toSavedPasswords::Moved result;
+        std::function<void(const toSavedPasswords::Moved &)> done;
+    };
+
+    void nextName(const std::shared_ptr<Rename> &work)
+    {
+        if (work->todo.isEmpty())
+        {
+            // one that failed is tried again at the next start
+            if (work->result.left == 0)
+            {
+                work->settings->setValue(NamesKey, NamesNow);
+                work->settings->sync();
+            }
+            if (work->done)
+                work->done(work->result);
+            return;
+        }
+        const QPair<QString, QString> one = work->todo.takeFirst();
+        const auto failed = [work](const QString &why)
+        {
+            ++work->result.left;
+            if (work->result.problem.isEmpty())
+                work->result.problem = why;
+            nextName(work);
+        };
+        toPasswordStore::instance().read(one.first, [work, one, failed](const toPasswordStore::Outcome &old)
+        {
+            if (old.missing)
+            {
+                nextName(work);
+                return;
+            }
+            if (!old.ok)
+            {
+                failed(old.error);
+                return;
+            }
+            const QString password = old.password;
+            toPasswordStore::instance().write(one.second, password, [work, one, failed, password](const toPasswordStore::Outcome &written)
+            {
+                if (!written.ok)
+                {
+                    failed(written.error);
+                    return;
+                }
+                toPasswordStore::instance().read(one.second, [work, one, failed, password](const toPasswordStore::Outcome &back)
+                {
+                    if (!back.ok || back.password != password)
+                    {
+                        failed(back.ok ? QCoreApplication::translate("toSavedPasswords", "The keychain gave back another password than it was given.")
+                                       : back.error);
+                        return;
+                    }
+                    // the old entry going wrong leaves a spare one, no loss
+                    toPasswordStore::instance().remove(one.first, [work](const toPasswordStore::Outcome &)
+                    {
+                        ++work->result.moved;
+                        nextName(work);
+                    });
+                });
+            });
+        });
+    }
+}
+
+bool toSavedPasswords::renamePending(QSettings &settings)
+{
+    return settings.value(NamesKey, 0).toInt() < NamesNow;
+}
+
+void toSavedPasswords::rename(QSettings &settings, const std::function<void(const Moved &)> &done)
+{
+    auto work = std::make_shared<Rename>();
+    work->settings = &settings;
+    work->done = done;
+    QString why;
+    if (!possible(&why))
+    {
+        // no keychain to look into: asked again when there is one
+        work->result.left = 1;
+        work->result.problem = why;
+        QTimer::singleShot(0, qApp, [work]()
+        {
+            if (work->done)
+                work->done(work->result);
+        });
+        return;
+    }
+    settings.beginGroup("connections/history");
+    for (const auto groups = settings.childGroups(); const QString &group : groups)
+    {
+        const QString provider = settings.value(group + "/provider").toString(), user = settings.value(group + "/username").toString(),
+                      host = settings.value(group + "/host").toString(), database = settings.value(group + "/database").toString();
+        const int port = settings.value(group + "/port", 0).toInt();
+        const QPair<QString, QString> one(labelKey(provider, user, host, port, database), key(provider, user, host, port, database));
+        if (one.first != one.second && !work->todo.contains(one))
+            work->todo << one;
+    }
+    settings.endGroup();
+    QTimer::singleShot(0, qApp, [work]() { nextName(work); });
 }
 
 bool toSavedPasswords::possible(QString *why)

@@ -24,10 +24,21 @@ class QSettings;
  * they were, connections/history/<n> of the settings. */
 namespace toSavedPasswords
 {
+    /** The name a provider has in the entries of the keychain. It is not
+     * the label the connection dialog shows for it, which may be reworded:
+     * "oracle", "oracle-tns", "mysql", "postgresql", "odbc". A provider
+     * that is not known here keeps its label.
+     * @param provider as the connection dialog and the history name it */
+    TORA_EXPORT QString providerId(const QString &provider);
+
     /** The entry of a saved connection, from what the history holds of it
      * (the provider as the connection dialog names it). A TNS login has no
      * host or port of its own. */
     TORA_EXPORT QString key(const QString &provider, const QString &user, const QString &host, int port, const QString &database);
+
+    /** The entry as it was named before the providers had names of their
+     * own in the keychain: with the dialog's label. */
+    TORA_EXPORT QString labelKey(const QString &provider, const QString &user, const QString &host, int port, const QString &database);
 
     /** Whether passwords are saved here: the administrator has not
      * switched it off (core/topolicy.h) and a keychain is there.
@@ -44,6 +55,19 @@ namespace toSavedPasswords
         /** Why, when some are left */
         QString problem;
     };
+
+    /** Whether the entries of the saved connections may still be under
+     * the names with the dialog's labels (see rename()) */
+    TORA_EXPORT bool renamePending(QSettings &settings);
+
+    /** Gives the entries of the saved connections their names of today:
+     * one found under the name with the dialog's label is written under
+     * the new name, read back and compared, and only then removed under
+     * the old one. When none failed the settings note that it is done, and
+     * it is not looked for again. Without a keychain nothing is touched.
+     * @param done called from the event loop when all are seen to; moved
+     *        counts those renamed, left those that failed */
+    TORA_EXPORT void rename(QSettings &settings, const std::function<void(const Moved &)> &done);
 
     /** How many saved connections still have a password in the settings */
     TORA_EXPORT int waiting(QSettings &settings);

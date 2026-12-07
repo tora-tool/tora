@@ -231,6 +231,27 @@ int main(int argc, char **argv)
                                   + qApp->translate("main", "%n password(s) saved by an earlier version could not be moved into a keychain and "
                                                     "are not used: %1", nullptr, result.left).arg(result.problem);
         }
+
+        // The entries of a build that named them after the labels of the
+        // connection dialog get the names of today, once
+        if (!testing && !toPolicy::passwordSavingDisabled() && toSavedPasswords::renamePending(settings))
+        {
+            struct Wait
+            {
+                QEventLoop loop;
+                bool over = false;
+            };
+            const auto wait = std::make_shared<Wait>();
+            static QSettings renaming;   // lives as long as an answer may come
+            toSavedPasswords::rename(renaming, [wait](const toSavedPasswords::Moved &)
+            {
+                wait->over = true;
+                wait->loop.quit();
+            });
+            QTimer::singleShot(120000, &wait->loop, &QEventLoop::quit);
+            if (!wait->over)
+                wait->loop.exec();
+        }
     }
 
 #pragma message WARN( "TODO/FIXME: hicolor theme is broken for Docklet icons. But we need to resolve X11 themes one day" )
