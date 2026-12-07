@@ -296,7 +296,9 @@ void toNewConnection::readSettings()
 void toNewConnection::writeSettings(bool checkHistory)
 {
     int r = 0;
-    Settings.setValue("geometry", saveGeometry());
+    // of the dialog on screen: for the File menu it is made and never shown
+    if (isVisible())
+        Settings.setValue("geometry", saveGeometry());
     // not possible here: the box is greyed and says nothing of what the user wants
     if (checkBoxRememberPasswords->isEnabled())
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::SavePasswordBool,
@@ -694,9 +696,32 @@ void toNewConnection::changeHost(void)
 }
 
 
+void toNewConnection::importSaved(QWidget *parent)
+{
+    // the dialog knows how the list is read and written; it is not shown
+    toNewConnection dialog(parent);
+    dialog.importOver(parent);
+}
+
+void toNewConnection::exportSaved(QWidget *parent)
+{
+    toNewConnection dialog(parent);
+    dialog.exportOver(parent);
+}
+
 void toNewConnection::importButton_clicked()
 {
-    toConnectionImport dia;
+    importOver(this);
+}
+
+void toNewConnection::exportButton_clicked()
+{
+    exportOver(this);
+}
+
+void toNewConnection::importOver(QWidget *over)
+{
+    toConnectionImport dia(over);
     if (!dia.exec())
         return;
 
@@ -723,22 +748,22 @@ void toNewConnection::importButton_clicked()
 
     Previous->setSortingEnabled(true);
     if (notKept > 0)
-        TOMessageBox::information(this, tr("Import Connections"),
+        TOMessageBox::information(over, tr("Import Connections"),
                                   tr("The connections were imported without the %n password(s) that came with them: "
                                      "\"Remember passwords\" is not ticked.", nullptr, notKept));
 }
 
-void toNewConnection::exportButton_clicked()
+void toNewConnection::exportOver(QWidget *over)
 {
     // what is saved now, the row being edited included
     writeSettings(false);
     const QMap<int, toConnectionOptions> saved = connectionModel()->availableConnections();
     if (saved.isEmpty())
     {
-        TOMessageBox::information(this, tr("Export Connections"), tr("There are no saved connections to export."));
+        TOMessageBox::information(over, tr("Export Connections"), tr("There are no saved connections to export."));
         return;
     }
-    toConnectionExport dialog(saved.values(), this);
+    toConnectionExport dialog(saved.values(), over);
     dialog.run();
 }
 

@@ -59,8 +59,12 @@ Service `TOra`. The key names the login, not the position in the history
 
     <provider>:<user>@<host>:<port>/<database>
 
-for example `Oracle (TNS):HR@:0/FREEPDB1` or
-`PostgreSQL:hr@db.example.com:5432/hr`. Two saved connections that differ
+for example `oracle-tns:HR@:0/FREEPDB1` or
+`postgresql:hr@db.example.com:5432/hr`. The provider is named by an id of
+its own (`oracle`, `oracle-tns`, `mysql`, `postgresql`, `odbc`), not by the
+label the connection dialog shows for it, so that rewording a label orphans
+no entry. Entries a build before that named after the labels are renamed
+once, at the first start (`toSavedPasswords::rename`). Two saved connections that differ
 only in schema, color or options are the same login and share the entry.
 The key holds no secret, so it can be shown in messages and in the log.
 
@@ -162,7 +166,8 @@ Whether to add those two now is a question below. The help gets a page
 As built: both are in the connection dialog, where the saved connections
 are: "Export Connections..." beside "Import Connections...", and the
 existing import from other tools has "TOra connections file" as one more
-source. (The plan had them in the File menu as well; say so if wanted.)
+source. The File menu has "Import Connections..." and "Export
+Connections..." too; they open the same windows.
 
 - Format: one JSON file, `"format": "tora-connections", "version": 1`, a
   list of connections with provider, host, port, database, user, schema,

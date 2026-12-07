@@ -252,6 +252,8 @@ void toMain::createMenus()
     connect(fileMenu.newConnAct, &QAction::triggered, this, &toMain::addConnection);
     connect(fileMenu.closeConnAct, &QAction::triggered, this, &toMain::delCurrentConnection);
     connect(fileMenu.localIndexAct, &QAction::triggered, this, &toMain::showLocalIndex);
+    connect(fileMenu.importConnAct, &QAction::triggered, this, [this]() { toNewConnection::importSaved(this); });
+    connect(fileMenu.exportConnAct, &QAction::triggered, this, [this]() { toNewConnection::exportSaved(this); });
 
     connect(&fileMenu,
             &QMenu::triggered,

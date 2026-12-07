@@ -90,6 +90,10 @@ class toNewConnection : public QDialog
         // "Remember passwords" as it was when the dialog opened
         bool Remembered = false;
 
+        // what the Import and Export buttons do, their windows over that one
+        void importOver(QWidget *over);
+        void exportOver(QWidget *over);
+
         toConnection* makeConnection(bool savePrefs, bool test);
         toConnectionOptions makeConnectionOtions(bool test) const;
     protected:
@@ -106,6 +110,12 @@ class toNewConnection : public QDialog
         {
             return NewConnection;
         }
+
+        /** Import and export of the saved connections without the dialog
+         * on screen, for the File menu: what its Import and Export buttons
+         * do. Their windows open over parent. */
+        static void importSaved(QWidget *parent);
+        static void exportSaved(QWidget *parent);
 
         static toConnectionModel* connectionModel(void);
         static QSortFilterProxyModel* proxyModel(void);
