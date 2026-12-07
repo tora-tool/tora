@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+
+#pragma once
+
+#include "debugger/todebugtypes.h"
+#include "widgets/totoolwidget.h"
+
+#include <QtCore/QMap>
+#include <QtCore/QTimer>
+
+#include <functional>
+
+class QAction;
+class QLabel;
+class QPlainTextEdit;
+class QTabWidget;
+class QTreeWidget;
+class QTreeWidgetItem;
+class toDebugSession;
+class toDebugText;
+
+/** The PL/SQL Debugger: a tool window of its own, one per connection.
+ * (docs/DEBUGGER-PLAN.md, "Interface")
+ *
+ * The source of each unit the run reaches is shown read-only, with the
+ * breakpoint margin and the current line; below are the Stack, Variables,
+ * Watches, Breakpoints and Output. Every database call is made off the UI
+ * thread: by the session's engine, or by a short-lived thread for reading
+ * source and parameters. While a request is out, the stepping actions are
+ * off and the status line counts the seconds; Stop is on while a run exists.
+ */
+class toDebugger : public toToolWidget
+{
+    Q_OBJECT
+
+public:
+    toDebugger(QWidget *parent, toConnection &connection);
+    ~toDebugger() override;
+
+    /** Opens the unit (PROCEDURE, FUNCTION, PACKAGE, PACKAGE BODY, TYPE BODY,
+     * TRIGGER) and asks how to call the routine: the unit itself, or one of
+     * the package's (named; empty: the user chooses one). Before that it
+     * checks the unit was compiled with debug information and offers to
+     * compile it so.
+     */
+    void debug(const toDebugUnit &unit, const QString &routine, int line = 0, bool checkDebugInfo = true);
+
+    /** Asks the user before the unit is compiled with debug information,
+     * naming what that changes for other sessions. text: the source to
+     * compile (the PL/SQL Editor's, not yet in the database), or empty for
+     * the stored one. Returns false if the user said no.
+     */
+    static bool askCompileForDebug(QWidget *parent, toConnection &connection, const toDebugUnit &unit, bool editorText, const QStringList &dependents);
+
+    /** What depends on the unit (named in that question), read off the UI
+     * thread; then() is called in the context's thread
+     */
+    static void readDependents(QObject *context, toConnection &connection, const toDebugUnit &unit, std::function<void(const QStringList &)> then);
+
+    /** The PL/SQL Debugger of the connection, made if there is none; null
+     * if one cannot be made (the connection is not the current one)
+     */
+    static toDebugger *of(toConnection &connection);
+
+    bool canHandle(const toConnection &) override
+    {
+        return false;
+    }
+
+    /** For tests: the session in use */
+    toDebugSession *session() const
+    {
+        return m_session;
+    }
+
+public slots:
+    void slotWindowActivated(toToolWidget *widget) override;
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
+
+private:
+    void makeActions();
+    void makeSession();
+    void updateActions();
+    void tick();
+    void setStatus(const QString &text);
+
+    void run();
+    void stopRun();
+    void toggleBreakpointAtCursor();
+    void runToCursor();
+    void addWatch();
+
+    toDebugText *editorFor(const toDebugUnit &unit, bool show);
+    void loadSource(const toDebugUnit &unit, std::function<void()> then = {});
+    void showLine(const toDebugUnit &unit, int line);
+    void clearCurrentLine();
+    void editorClicked(const toDebugUnit &unit, int line);
+    void markBreakpoints();
+    void fillBreakpointList();
+
+    /** Requests that read, one after the other when the target halts */
+    void readAfterHalt();
+    void nextRead();
+    void readDone();
+
+    void halted(const toDebugStop &stop);
+    void ended(const toDebugOutcome &outcome);
+    void showStack(const QList<toDebugFrame> &frames);
+    void showVariables(int frame, const QList<toDebugValue> &values);
+    void showChildren(qint64 variable, const QList<toDebugValue> &values);
+    void showEvaluated(int frame, const QString &name, const toDebugValue &value);
+    void showValueSet(qint64 variable, const toDebugValue &value);
+    void frameChosen();
+    void variableExpanded(QTreeWidgetItem *item);
+    void variableActivated(QTreeWidgetItem *item, int column);
+    QTreeWidgetItem *valueItem(const toDebugValue &value, QTreeWidgetItem *into, QTreeWidget *tree);
+
+    toDebugSession *m_session = nullptr;
+    toDebugUnit m_unit;       // what the window was opened for
+    QString m_routine;
+    QMap<QString, QString> m_resultNames;
+
+    QTabWidget *m_editors = nullptr;
+    QMap<QString, toDebugText *> m_editorOf;  // by owner.name.type
+    toDebugText *m_current = nullptr;          // the editor holding the current line
+    QTreeWidget *m_stack = nullptr;
+    QTreeWidget *m_variables = nullptr;
+    QTreeWidget *m_watches = nullptr;
+    QTreeWidget *m_breakpoints = nullptr;
+    QPlainTextEdit *m_output = nullptr;
+    QTabWidget *m_panes = nullptr;
+    QLabel *m_status = nullptr;
+    QLabel *m_engine = nullptr;
+
+    QAction *m_runAct = nullptr;
+    QAction *m_stepIntoAct = nullptr;
+    QAction *m_stepOverAct = nullptr;
+    QAction *m_stepOutAct = nullptr;
+    QAction *m_resumeAct = nullptr;
+    QAction *m_runToCursorAct = nullptr;
+    QAction *m_stopAct = nullptr;
+    QAction *m_breakpointAct = nullptr;
+    QAction *m_watchAct = nullptr;
+    QAction *m_commitAct = nullptr;
+    QAction *m_rollbackAct = nullptr;
+    bool m_uncommitted = false;  // the last run left a transaction open in the debugged session
+    bool m_closeAfter = false;   // close when the commit asked for at closing is done
+
+    QTimer m_tick;
+    QList<toDebugFrame> m_frames;
+    int m_frame = 0;
+    QList<std::function<bool()>> m_reads;  // the reads still to make at this halt
+    QString m_readingNow;
+    QMap<qint64, QTreeWidgetItem *> m_valueItems;
+    QString m_lastStatus;
+};

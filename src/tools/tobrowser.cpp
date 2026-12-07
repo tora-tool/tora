@@ -65,6 +65,7 @@
 #include "core/toquery.h"
 #include "core/totool.h"
 #include "tools/toplsqltext.h"
+#include "debugger/todebugwindow.h"
 #include "widgets/toworkspace.h"
 #include "core/toconfiguration.h"
 #include "toresultview.h"
@@ -1213,6 +1214,11 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     loadCodeAct->setToolTip(tr("Open the code chosen in the PL/SQL Editor, to change and compile it there (also by a double click)"));
     connect(loadCodeAct, &QAction::triggered, this, &toBrowser::loadCode);
     codeToolbar->addAction(loadCodeAct);
+    debugCodeAct = new QAction(toIcons::icon("todebug"), tr("Debug"), codeWidget);
+    debugCodeAct->setObjectName("browserDebugCode");
+    debugCodeAct->setToolTip(tr("Open the procedure, function or package chosen in the PL/SQL Debugger"));
+    connect(debugCodeAct, &QAction::triggered, this, &toBrowser::debugCode);
+    codeToolbar->addAction(debugCodeAct);
     codeView = new toBrowserSchemaCodeBrowser(codeWidget);
     codeLayout->addWidget(codeView);
 //     codeView->setReadAll(true);
@@ -1600,6 +1606,7 @@ void toBrowser::changeConnection(void)
         compileCodeAct->setVisible(connection().providerIs("Oracle"));
         // the PL/SQL Editor is Oracle's too
         loadCodeAct->setVisible(connection().providerIs("Oracle"));
+        debugCodeAct->setVisible(connection().providerIs("Oracle"));
         // as is the page of database links
         testDBLinkAct->setVisible(connection().providerIs("Oracle"));
 
@@ -1895,6 +1902,24 @@ void toBrowser::compileCode(void)
                               .arg(whole ? kind : type, owner, name),
                               QMessageBox::Open | QMessageBox::Close, QMessageBox::Open) == QMessageBox::Open)
         loadCode();
+}
+
+void toBrowser::debugCode(void)
+{
+    QString name, type;
+    bool whole = false;
+    if (!codeView->chosenCode(name, type, whole) || !connection().providerIs("Oracle"))
+        return;
+    if (type.startsWith("TYPE"))
+    {
+        Utils::toStatusMessage(tr("The debugger calls a procedure, function or package routine: open the code that uses the type"), false, false);
+        return;
+    }
+    toDebugger *debugger = toDebugger::of(connection());
+    if (!debugger)
+        return;
+    debugger->debug({connection().getTraits().unQuote(schema()), name, type}, QString());
+    toWorkSpaceSingle::Instance().setCurrentTool(debugger);
 }
 
 void toBrowser::loadCode(void)

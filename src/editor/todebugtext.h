@@ -76,6 +76,16 @@ class toDebugText : public toSqlText
          */
         void setErrors(const QMultiMap<int, QString> &errors, bool errorsGiven = true);
 
+        /** The PL/SQL debugger's marks: lines (counted from 1) with a
+         * breakpoint that is on, and with one that is off. Also makes the
+         * symbol margin answer clicks with breakpointClicked.
+         */
+        void setBreakpointLines(const QList<int> &enabled, const QList<int> &disabled);
+
+    signals:
+        /** A click in the symbol margin, at a line counted from 1 */
+        void breakpointClicked(int line);
+
     public slots:
         /** Go to next error.
          */
@@ -104,6 +114,9 @@ class toDebugText : public toSqlText
         int m_staticHandle;
         //! \brief A handler for static check observations - margin
         int m_staticMarginHandle;
+        //! \brief Breakpoints of the PL/SQL debugger, on and off - margin
+        int m_breakpointHandle;
+        int m_breakpointOffHandle;
 };
 
 #endif

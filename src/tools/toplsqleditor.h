@@ -69,7 +69,8 @@ public:
     enum CompilationType
     {
         Production,
-        Warning
+        Warning,
+        Debug  // with debug information, for the PL/SQL Debugger
     };
 
     void setData(const QString &schema, const QString &type, const QString &data);

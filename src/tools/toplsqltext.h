@@ -76,6 +76,7 @@ class toPLSQL : public toToolWidget
         QAction   *newSheetAct;
         QAction   *compileAct;
         QAction   *compileWarnAct;
+        QAction   *debugAct;
         QAction   *closeAct;
         QAction   *closeAllAct;
         QAction   *nextErrorAct;
@@ -130,6 +131,8 @@ class toPLSQL : public toToolWidget
     public slots:
         void compile(void);
         void compileWarn(void);
+        /** Opens the PL/SQL Debugger on the unit of the editor, at the routine under the cursor */
+        void debug(void);
         void changeSchema(int);
         void refresh(void);
         void changePackage(const QModelIndex &);

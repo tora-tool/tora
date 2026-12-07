@@ -43,8 +43,31 @@ toDebugText::toDebugText(QWidget *parent, const char *name)
     , m_errorMarginHandle(QsciScintilla::markerDefine(QsciScintilla::Circle))
     , m_staticHandle(QsciScintilla::markerDefine(QsciScintilla::Background))
     , m_staticMarginHandle(QsciScintilla::markerDefine(QsciScintilla::Circle))
+    , m_breakpointHandle(QsciScintilla::markerDefine(QsciScintilla::Circle))
+    , m_breakpointOffHandle(QsciScintilla::markerDefine(QsciScintilla::Circle))
 {
     connect(this, &QsciScintilla::cursorPositionChanged, this, &toDebugText::setStatusMessage);
+    setMarkerBackgroundColor(QColor(0xd0, 0x20, 0x20), m_breakpointHandle);
+    setMarkerForegroundColor(QColor(0x80, 0x10, 0x10), m_breakpointHandle);
+    setMarkerBackgroundColor(QColor(0xd8, 0xd8, 0xd8), m_breakpointOffHandle);
+    setMarkerForegroundColor(QColor(0x80, 0x80, 0x80), m_breakpointOffHandle);
+    connect(this, &QsciScintilla::marginClicked, this, [this](int margin, int line, Qt::KeyboardModifiers) {
+        if (margin == 1)
+            emit breakpointClicked(line + 1);
+    });
+}
+
+void toDebugText::setBreakpointLines(const QList<int> &enabled, const QList<int> &disabled)
+{
+    setMarginSensitivity(1, true);
+    markerDeleteAll(m_breakpointHandle);
+    markerDeleteAll(m_breakpointOffHandle);
+    for (int line : enabled)
+        if (line > 0)
+            markerAdd(line - 1, m_breakpointHandle);
+    for (int line : disabled)
+        if (line > 0)
+            markerAdd(line - 1, m_breakpointOffHandle);
 }
 
 toDebugText::~toDebugText()

@@ -1,0 +1,1157 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+
+#include "debugger/todebugwindow.h"
+
+#include "assistant/toassistantsession.h"
+#include "core/toconnection.h"
+#include "core/toconnectionregistry.h"
+#include "core/toconnectionsubloan.h"
+#include "core/toglobalevent.h"
+#include "core/toicons.h"
+#include "core/toquery.h"
+#include "core/tosql.h"
+#include "core/totool.h"
+#include "widgets/toworkspace.h"
+#include "core/utils.h"
+#include "debugger/todebugcalldialog.h"
+#include "debugger/todebugenginedbmsdebug.h"
+#include "debugger/todebugroutines.h"
+#include "debugger/todebugscope.h"
+#include "debugger/todebugsession.h"
+#include "editor/todebugtext.h"
+
+#include <QCloseEvent>
+#include <QHeaderView>
+#include <QInputDialog>
+#include <QLabel>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QSplitter>
+#include <QStatusBar>
+#include <QTabWidget>
+#include <QToolBar>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+#include <QtCore/QPointer>
+#include <QtCore/QSettings>
+#include <QtCore/QThread>
+
+#include <memory>
+
+namespace
+{
+class toDebuggerTool : public toTool
+{
+    const char *iconName() override
+    {
+        return "todebug";
+    }
+
+public:
+    toDebuggerTool()
+        : toTool(110, "PL/SQL Debugger")
+    {
+    }
+    const char *menuItem() override
+    {
+        return "PL/SQL Debugger";
+    }
+    toToolWidget *toolWindow(QWidget *parent, toConnection &connection) override
+    {
+        return new toDebugger(parent, connection);
+    }
+    void closeWindow(toConnection &) override
+    {
+    }
+    bool canHandle(const toConnection &connection) override
+    {
+        return connection.providerIs("Oracle");
+    }
+};
+
+toDebuggerTool DebuggerTool;
+
+toSQL SQLSource("toDebugger:Source",
+                "SELECT text FROM sys.all_source\n"
+                " WHERE owner = :owner<char[200]> AND name = :name<char[200]> AND type = :type<char[40]>\n"
+                " ORDER BY line",
+                "PL/SQL Debugger: the source of a unit");
+
+toSQL SQLPackageRoutines("toDebugger:PackageRoutines",
+                         "SELECT DISTINCT procedure_name FROM sys.all_procedures\n"
+                         " WHERE owner = :owner<char[200]> AND object_name = :name<char[200]> AND procedure_name IS NOT NULL\n"
+                         " ORDER BY 1",
+                         "PL/SQL Debugger: the routines of a package one may call");
+
+toSQL SQLWithoutDebug("toDebugger:WithoutDebug",
+                      "SELECT type FROM sys.all_plsql_object_settings\n"
+                      " WHERE owner = :owner<char[200]> AND name = :name<char[200]>\n"
+                      "   AND type IN ('PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE BODY', 'TYPE BODY', 'TRIGGER')\n"
+                      "   AND plsql_debug <> 'TRUE'",
+                      "PL/SQL Debugger: the parts of a unit compiled without debug information");
+
+toSQL SQLDependents("toDebugger:Dependents",
+                    "SELECT owner || '.' || name || ' (' || LOWER(type) || ')' FROM sys.all_dependencies\n"
+                    " WHERE referenced_owner = :owner<char[200]> AND referenced_name = :name<char[200]>\n"
+                    "   AND NOT (owner = :owner2<char[200]> AND name = :name2<char[200]>)\n"
+                    " ORDER BY 1\n"
+                    " FETCH FIRST 11 ROWS ONLY",
+                    "PL/SQL Debugger: what depends on a unit compiled for debugging");
+
+QString keyOf(const toDebugUnit &unit)
+{
+    return unit.owner + QLatin1Char('.') + unit.name + QLatin1Char('.') + unit.type;
+}
+
+QString titleOf(const toDebugUnit &unit)
+{
+    if (unit.name.isEmpty())
+        return toDebugger::tr("Anonymous block");
+    QString title = unit.text();
+    if (unit.type.endsWith(QLatin1String(" BODY")))
+        title += toDebugger::tr(" body");
+    return title;
+}
+
+/** Runs work on a thread of its own and done in the context's thread
+ * after it, unless the context is gone by then. work may throw a QString.
+ */
+template <typename T>
+void inBackground(QObject *context, std::function<T()> work, std::function<void(const T &, const QString &)> done)
+{
+    auto result = std::make_shared<T>();
+    auto problem = std::make_shared<QString>();
+    QThread *thread = QThread::create([work, result, problem] {
+        try
+        {
+            *result = work();
+        }
+        catch (const QString &text)
+        {
+            *problem = text;
+        }
+        catch (const std::exception &error)
+        {
+            *problem = QString::fromLocal8Bit(error.what());
+        }
+    });
+    QObject::connect(thread, &QThread::finished, context, [done, result, problem] { done(*result, *problem); });
+    QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    thread->start();
+}
+
+QStringList rows(toConnection &connection, const toSQL &sql, const toQueryParams &params)
+{
+    toConnectionSubLoan loan(connection);
+    toQuery query(loan, sql, params);
+    QStringList result;
+    while (!query.eof())
+    {
+        const toQValue value = query.readValue();
+        result.append(value.isNull() ? QString() : value.displayData());
+    }
+    return result;
+}
+
+/** The ALTER that compiles the unit with debug information */
+QString compileForDebug(const toDebugUnit &unit)
+{
+    QString type = unit.type;
+    QString body;
+    if (type.startsWith(QLatin1String("PACKAGE")))
+        type = QStringLiteral("PACKAGE");  // the specification and the body: variables are in both
+    else if (type.endsWith(QLatin1String(" BODY")))
+    {
+        type.chop(5);
+        body = QStringLiteral(" BODY");
+    }
+    return QStringLiteral("ALTER %1 %2.%3 COMPILE DEBUG%4").arg(type, toDebugSqlName(unit.owner), toDebugSqlName(unit.name), body);
+}
+}
+
+toDebugger *toDebugger::of(toConnection &connection)
+{
+    for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+    {
+        auto *each = qobject_cast<toDebugger *>(tool);
+        if (each && &each->connection() == &connection)
+            return each;
+    }
+    if (&toConnectionRegistrySing::Instance().currentConnection() != &connection)
+    {
+        Utils::toStatusMessage(tr("Make %1 the current connection first").arg(connection.description(false)));
+        return nullptr;
+    }
+    return qobject_cast<toDebugger *>(DebuggerTool.createWindow());
+}
+
+toDebugger::toDebugger(QWidget *parent, toConnection &connection)
+    : toToolWidget(DebuggerTool, "debugger.html", parent, connection, "toDebugger")
+{
+    toDebugRegisterTypes();
+    makeActions();
+
+    QToolBar *toolbar = Utils::toAllocBar(this, tr("PL/SQL Debugger"));
+    toolbar->setObjectName(QStringLiteral("debuggerToolbar"));
+    layout()->addWidget(toolbar);
+    toolbar->addAction(m_runAct);
+    toolbar->addSeparator();
+    toolbar->addAction(m_stepIntoAct);
+    toolbar->addAction(m_stepOverAct);
+    toolbar->addAction(m_stepOutAct);
+    toolbar->addAction(m_runToCursorAct);
+    toolbar->addAction(m_resumeAct);
+    toolbar->addAction(m_stopAct);
+    toolbar->addSeparator();
+    toolbar->addAction(m_breakpointAct);
+    toolbar->addAction(m_watchAct);
+    toolbar->addSeparator();
+    toolbar->addAction(m_commitAct);
+    toolbar->addAction(m_rollbackAct);
+    toolbar->addWidget(new Utils::toSpacer());
+
+    auto *splitter = new QSplitter(Qt::Vertical, this);
+    splitter->setObjectName(QStringLiteral("debuggerSplitter"));
+    layout()->addWidget(splitter);
+
+    m_editors = new QTabWidget(splitter);
+    m_editors->setObjectName(QStringLiteral("debuggerSources"));
+    m_editors->setTabsClosable(true);
+    connect(m_editors, &QTabWidget::tabCloseRequested, this, [this](int index) {
+        auto *editor = qobject_cast<toDebugText *>(m_editors->widget(index));
+        for (auto at = m_editorOf.begin(); at != m_editorOf.end(); ++at)
+            if (at.value() == editor)
+            {
+                m_editorOf.erase(at);
+                break;
+            }
+        if (m_current == editor)
+            m_current = nullptr;
+        m_editors->removeTab(index);
+        delete editor;
+    });
+
+    m_panes = new QTabWidget(splitter);
+    m_panes->setObjectName(QStringLiteral("debuggerPanes"));
+
+    m_stack = new QTreeWidget(m_panes);
+    m_stack->setObjectName(QStringLiteral("debuggerStack"));
+    m_stack->setHeaderLabels({tr("Routine"), tr("Line"), tr("Unit")});
+    m_stack->setRootIsDecorated(false);
+    connect(m_stack, &QTreeWidget::itemSelectionChanged, this, &toDebugger::frameChosen);
+    m_panes->addTab(m_stack, tr("Stack"));
+
+    m_variables = new QTreeWidget(m_panes);
+    m_variables->setObjectName(QStringLiteral("debuggerVariables"));
+    m_variables->setHeaderLabels({tr("Name"), tr("Value"), tr("Type")});
+    m_variables->setToolTip(tr("Double-click a value to change it"));
+    connect(m_variables, &QTreeWidget::itemExpanded, this, &toDebugger::variableExpanded);
+    connect(m_variables, &QTreeWidget::itemDoubleClicked, this, &toDebugger::variableActivated);
+    m_panes->addTab(m_variables, tr("Variables"));
+
+    m_watches = new QTreeWidget(m_panes);
+    m_watches->setObjectName(QStringLiteral("debuggerWatches"));
+    m_watches->setHeaderLabels({tr("Name"), tr("Value"), tr("Type")});
+    m_watches->setRootIsDecorated(false);
+    m_watches->setToolTip(tr("Names read at each halt, in the frame chosen in the Stack. Delete removes the one chosen."));
+    auto *removeWatch = new QAction(tr("Remove Watch"), m_watches);
+    removeWatch->setObjectName(QStringLiteral("debuggerRemoveWatch"));
+    removeWatch->setShortcut(QKeySequence::Delete);
+    removeWatch->setShortcutContext(Qt::WidgetShortcut);
+    connect(removeWatch, &QAction::triggered, this, [this] { delete m_watches->currentItem(); });
+    m_watches->addAction(removeWatch);
+    m_watches->setContextMenuPolicy(Qt::ActionsContextMenu);
+    m_panes->addTab(m_watches, tr("Watches"));
+
+    m_breakpoints = new QTreeWidget(m_panes);
+    m_breakpoints->setObjectName(QStringLiteral("debuggerBreakpoints"));
+    m_breakpoints->setHeaderLabels({tr("Unit"), tr("Line"), tr("State")});
+    m_breakpoints->setRootIsDecorated(false);
+    m_breakpoints->setToolTip(tr("Untick a breakpoint to switch it off; double-click shows its line"));
+    connect(m_breakpoints, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem *item, int column) {
+        if (column == 0 && m_session)
+            m_session->enableBreakpoint(item->data(0, Qt::UserRole).toInt(), item->checkState(0) == Qt::Checked);
+        markBreakpoints();
+    });
+    connect(m_breakpoints, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) {
+        for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
+            if (breakpoint.id == item->data(0, Qt::UserRole).toInt())
+                loadSource(breakpoint.unit, [this, breakpoint] {
+                    if (toDebugText *editor = editorFor(breakpoint.unit, true))
+                    {
+                        editor->setCursorPosition(breakpoint.line - 1, 0);
+                        editor->ensureLineVisible(breakpoint.line - 1);
+                    }
+                });
+    });
+    m_panes->addTab(m_breakpoints, tr("Breakpoints"));
+
+    m_output = new QPlainTextEdit(m_panes);
+    m_output->setObjectName(QStringLiteral("debuggerOutput"));
+    m_output->setReadOnly(true);
+    m_output->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    m_panes->addTab(m_output, tr("Output"));
+
+    auto *statusLine = new QWidget(this);
+    auto *statusLayout = new QHBoxLayout(statusLine);
+    statusLayout->setContentsMargins(4, 2, 4, 2);
+    m_status = new QLabel(statusLine);
+    m_status->setObjectName(QStringLiteral("debuggerStatus"));
+    m_engine = new QLabel(statusLine);
+    m_engine->setObjectName(QStringLiteral("debuggerEngine"));
+    statusLayout->addWidget(m_status, 1);
+    statusLayout->addWidget(m_engine);
+    layout()->addWidget(statusLine);
+
+    QSettings settings;
+    splitter->restoreState(settings.value(QStringLiteral("Debugger/splitter")).toByteArray());
+    connect(splitter, &QSplitter::splitterMoved, this, [splitter] { QSettings().setValue(QStringLiteral("Debugger/splitter"), splitter->saveState()); });
+
+    m_tick.setInterval(1000);
+    connect(&m_tick, &QTimer::timeout, this, &toDebugger::tick);
+
+    makeSession();
+    setStatus(tr("Open a routine to debug: Debug in the PL/SQL Editor or the Schema Browser, or Run here."));
+    updateActions();
+}
+
+toDebugger::~toDebugger()
+{
+    delete m_session;
+}
+
+void toDebugger::makeActions()
+{
+    auto make = [this](const char *icon, const QString &text, const char *name, const QKeySequence &key, const std::function<void()> &slot) {
+        auto *action = new QAction(icon ? toIcons::icon(icon) : QIcon(), text, this);
+        action->setObjectName(QLatin1String(name));
+        if (!key.isEmpty())
+        {
+            action->setShortcut(key);
+            action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+            action->setToolTip(QStringLiteral("%1 (%2)").arg(QString(text).remove(QLatin1Char('&')), key.toString(QKeySequence::NativeText)));
+        }
+        connect(action, &QAction::triggered, this, slot);
+        addAction(action);
+        return action;
+    };
+    auto step = [this](bool (toDebugSession::*request)(QString *)) -> std::function<void()> {
+        return [this, request] {
+            QString why;
+            if (m_session && !(m_session->*request)(&why))
+                setStatus(why);
+            clearCurrentLine();
+            updateActions();
+        };
+    };
+    // Toad's keys for its debugger, where it has one (as known to TOra's
+    // maintainers): F11 run, F7 step into, F8 step over, Shift+F8 step out,
+    // F4 run to cursor, F5 breakpoint, Ctrl+F5 watch. Stop has no key in
+    // Toad that does not clash: Shift+F5 here.
+    m_runAct = make("execute", tr("&Run..."), "debuggerRun", QKeySequence(Qt::Key_F11), [this] { run(); });
+    m_stepIntoAct = make("stepinto", tr("Step &Into"), "debuggerStepInto", QKeySequence(Qt::Key_F7), step(&toDebugSession::stepInto));
+    m_stepOverAct = make("stepover", tr("Step &Over"), "debuggerStepOver", QKeySequence(Qt::Key_F8), step(&toDebugSession::stepOver));
+    m_stepOutAct = make(nullptr, tr("Step O&ut"), "debuggerStepOut", QKeySequence(Qt::SHIFT | Qt::Key_F8), step(&toDebugSession::stepOut));
+    m_runToCursorAct = make("executestep", tr("Run to &Cursor"), "debuggerRunToCursor", QKeySequence(Qt::Key_F4), [this] { runToCursor(); });
+    m_resumeAct = make("executeall", tr("Re&sume"), "debuggerResume", QKeySequence(), step(&toDebugSession::resume));
+    m_stopAct = make("stop", tr("S&top"), "debuggerStop", QKeySequence(Qt::SHIFT | Qt::Key_F5), [this] { stopRun(); });
+    m_breakpointAct = make("togglebreak", tr("Toggle &Breakpoint"), "debuggerBreakpoint", QKeySequence(Qt::Key_F5), [this] { toggleBreakpointAtCursor(); });
+    m_watchAct = make("addwatch", tr("Add &Watch..."), "debuggerWatch", QKeySequence(Qt::CTRL | Qt::Key_F5), [this] { addWatch(); });
+    m_commitAct = make("commit", tr("Commit"), "debuggerCommit", QKeySequence(), [this] {
+        QString why;
+        if (m_session && !m_session->commit(&why))
+            setStatus(why);
+        updateActions();
+    });
+    m_rollbackAct = make("rollback", tr("Rollback"), "debuggerRollback", QKeySequence(), [this] {
+        QString why;
+        if (m_session && !m_session->rollback(&why))
+            setStatus(why);
+        updateActions();
+    });
+    m_commitAct->setToolTip(tr("Commit what the debug runs changed in the debugged session"));
+    m_rollbackAct->setToolTip(tr("Roll back what the debug runs changed in the debugged session"));
+    m_runAct->setToolTip(tr("Run the routine under the debugger, asking for its parameters (F11)"));
+    m_stopAct->setToolTip(tr("End the debug run (Shift+F5). What it changed stays uncommitted in the debugged session."));
+
+}
+
+void toDebugger::makeSession()
+{
+    m_session = new toDebugSession(new toDebugEngineDbmsDebug(connection()), this);
+    m_engine->setText(tr("Engine: %1").arg(m_session->engineName()));
+    m_engine->setToolTip(tr("DBMS_DEBUG: the database's own debugging package, run over two sessions of this connection. It needs DEBUG CONNECT SESSION."));
+    connect(m_session, &toDebugSession::stateChanged, this, [this](toDebugSession::State state, toDebugSession::State) {
+        if (state == toDebugSession::Running || state == toDebugSession::Starting || state == toDebugSession::Stopping)
+            m_tick.start();
+        else
+            m_tick.stop();
+        if (state == toDebugSession::Dead)
+            setStatus(tr("The debugged session did not answer and was given up. Run starts a new one."));
+        updateActions();
+    });
+    connect(m_session, &toDebugSession::refused, this, [this](const QString &request, const QString &why) {
+        setStatus(tr("%1: %2").arg(request, why));
+    });
+    connect(m_session, &toDebugSession::stopped, this, &toDebugger::halted);
+    connect(m_session, &toDebugSession::finished, this, &toDebugger::ended);
+    connect(m_session, &toDebugSession::stack, this, &toDebugger::showStack);
+    connect(m_session, &toDebugSession::variables, this, &toDebugger::showVariables);
+    connect(m_session, &toDebugSession::children, this, &toDebugger::showChildren);
+    connect(m_session, &toDebugSession::evaluated, this, &toDebugger::showEvaluated);
+    connect(m_session, &toDebugSession::valueSet, this, &toDebugger::showValueSet);
+    connect(m_session, &toDebugSession::requestFailed, this, [this](const QString &request, const QString &why) {
+        setStatus(tr("%1 failed: %2").arg(request, why));
+        readDone();
+    });
+    connect(m_session, &toDebugSession::output, this, [this](const QStringList &lines) {
+        for (const QString &line : lines)
+            m_output->appendPlainText(line);
+    });
+    connect(m_session, &toDebugSession::transactionEnded, this, [this](bool commit, const QString &error) {
+        if (error.isEmpty())
+        {
+            m_uncommitted = false;
+            setStatus(commit ? tr("Committed in the debugged session.") : tr("Rolled back in the debugged session."));
+        }
+        else
+            setStatus(tr("%1 failed: %2").arg(commit ? tr("Commit") : tr("Rollback"), error));
+        updateActions();
+        if (m_closeAfter)
+        {
+            m_closeAfter = false;
+            if (error.isEmpty())
+                QTimer::singleShot(0, this, [this] { close(); });
+        }
+    });
+    connect(m_session, &toDebugSession::runningSql, this, [this](const QString &what) { setStatus(what); });
+    connect(m_session, &toDebugSession::breakpointSet, this, [this](int, int) {
+        fillBreakpointList();
+        markBreakpoints();
+    });
+    connect(m_session, &toDebugSession::breakpointFailed, this, [this](int id, const QString &why) {
+        for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
+            if (breakpoint.id == id)
+                setStatus(tr("Breakpoint at %1 line %2: %3").arg(titleOf(breakpoint.unit)).arg(breakpoint.line).arg(why));
+        fillBreakpointList();
+    });
+}
+
+void toDebugger::updateActions()
+{
+    const toDebugSession::State state = m_session ? m_session->state() : toDebugSession::Dead;
+    const bool free = m_session && m_session->busyWith().isEmpty();
+    const bool paused = state == toDebugSession::Paused && free;
+    m_runAct->setEnabled(state == toDebugSession::Idle || state == toDebugSession::Dead);
+    for (QAction *action : {m_stepIntoAct, m_stepOverAct, m_stepOutAct, m_runToCursorAct, m_resumeAct})
+        action->setEnabled(paused);
+    m_stopAct->setEnabled(state == toDebugSession::Starting || state == toDebugSession::Running || state == toDebugSession::Paused
+                          || state == toDebugSession::Stopping);
+    m_breakpointAct->setEnabled(m_session != nullptr);
+    m_commitAct->setEnabled(state == toDebugSession::Idle && free && m_uncommitted);
+    m_rollbackAct->setEnabled(state == toDebugSession::Idle && free && m_uncommitted);
+}
+
+void toDebugger::setStatus(const QString &text)
+{
+    m_lastStatus = text;
+    m_status->setText(text);
+}
+
+void toDebugger::tick()
+{
+    if (!m_session)
+        return;
+    const int seconds = m_session->busySeconds();
+    switch (m_session->state())
+    {
+    case toDebugSession::Starting:
+    case toDebugSession::Running:
+        // Two seconds without an answer: the target is most likely in SQL,
+        // where no engine can halt it (docs/DEBUGGER-PLAN.md, "Long-running SQL")
+        m_status->setText(seconds < 2 ? tr("Waiting for the database... (%1 s)").arg(seconds)
+                                      : tr("Running SQL in the debugged session (%1 s)").arg(seconds));
+        break;
+    case toDebugSession::Stopping:
+        m_status->setText(tr("Stopping... (%1 s)").arg(seconds));
+        break;
+    default:
+        break;
+    }
+}
+
+void toDebugger::stopRun()
+{
+    if (!m_session)
+        return;
+    if (m_session->state() == toDebugSession::Running && m_session->busySeconds() >= 2)
+    {
+        QMessageBox question(QMessageBox::Question, tr("Stop"),
+                             tr("The debugged session is running a SQL statement. Stop cancels that statement and ends the debug run. "
+                                "What the run changed so far stays uncommitted in the debugged session."),
+                             QMessageBox::NoButton, this);
+        QPushButton *stop = question.addButton(tr("Stop"), QMessageBox::AcceptRole);
+        question.addButton(tr("Keep Waiting"), QMessageBox::RejectRole);
+        question.exec();
+        if (question.clickedButton() != stop)
+            return;
+    }
+    m_session->stop();
+    m_tick.start();
+    updateActions();
+}
+
+void toDebugger::slotWindowActivated(toToolWidget *)
+{
+}
+
+void toDebugger::closeEvent(QCloseEvent *event)
+{
+    if (m_session && m_session->state() != toDebugSession::Idle && m_session->state() != toDebugSession::Dead)
+    {
+        if (QMessageBox::question(this, tr("Close the PL/SQL Debugger"),
+                                  tr("A debug run is not over. Closing ends it, and what it changed is rolled back."),
+                                  QMessageBox::Close | QMessageBox::Cancel) != QMessageBox::Close)
+        {
+            event->ignore();
+            return;
+        }
+    }
+    else if (m_session && m_uncommitted)
+    {
+        const QMessageBox::StandardButton answer =
+            QMessageBox::question(this, tr("Close the PL/SQL Debugger"),
+                                  tr("The debugged session holds changes the debug runs made that are not committed. Commit them before closing?"),
+                                  QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (answer == QMessageBox::Cancel)
+        {
+            event->ignore();
+            return;
+        }
+        if (answer == QMessageBox::Yes)
+        {
+            // Closed when the commit is done; the close rolls back otherwise
+            QString why;
+            if (m_session->commit(&why))
+                m_closeAfter = true;
+            else
+                setStatus(why);
+            event->ignore();
+            return;
+        }
+    }
+    toToolWidget::closeEvent(event);
+}
+
+void toDebugger::readDependents(QObject *context, toConnection &connection, const toDebugUnit &unit, std::function<void(const QStringList &)> then)
+{
+    toConnection *on = &connection;
+    inBackground<QStringList>(
+        context, [on, unit] { return rows(*on, SQLDependents, toQueryParams() << toQValue(unit.owner) << toQValue(unit.name) << toQValue(unit.owner) << toQValue(unit.name)); },
+        [then](const QStringList &dependents, const QString &) { then(dependents); });
+}
+
+bool toDebugger::askCompileForDebug(QWidget *parent, toConnection &connection, const toDebugUnit &unit, bool editorText, const QStringList &dependents)
+{
+    if (toAssistantPermissions::of(connection).production())
+    {
+        if (QMessageBox::warning(parent, tr("Compile for debugging"),
+                                 tr("%1 is a connection marked Production. Compiling changes the stored unit for everybody who uses it. Go on?")
+                                     .arg(connection.description(false)),
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+            return false;
+    }
+    QString named = dependents.mid(0, 10).join(QStringLiteral(", "));
+    if (dependents.size() > 10)
+        named += tr(" and more");
+    const QString what = editorText ? tr("The text in the editor is not the one compiled in the database, so the lines the debugger shows would not match the code that runs.")
+                                    : tr("%1 was not compiled with debug information: the debugger cannot halt in it or read its variables.").arg(titleOf(unit));
+    QMessageBox question(QMessageBox::Warning, tr("Compile for debugging"),
+                         what + QStringLiteral("\n\n")
+                             + tr("Compiling %1 with debug information changes the stored unit:\n"
+                                  "- every session using it loses the state it holds (package variables, open cursors): "
+                                  "its next call fails once with ORA-04068;\n"
+                                  "- units that depend on it are invalidated and compile again at their next use%2;\n"
+                                  "- the compile waits while another session runs the unit, and others wait for it.\n\n"
+                                  "On a database other people work on, do this only where that is acceptable.")
+                                 .arg(titleOf(unit), named.isEmpty() ? QString() : tr(" (%1)").arg(named)),
+                         QMessageBox::NoButton, parent);
+    QPushButton *compile = question.addButton(tr("Compile with Debug Information and Continue"), QMessageBox::AcceptRole);
+    question.addButton(QMessageBox::Cancel);
+    question.setObjectName(QStringLiteral("debuggerCompileQuestion"));
+    question.exec();
+    return question.clickedButton() == compile;
+}
+
+void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line, bool checkDebugInfo)
+{
+    m_unit = unit;
+    m_routine = routine;
+    if (checkDebugInfo)
+    {
+        // Compiled with debug information? Asked off this thread, and the
+        // compile, if the user wants it, too
+        toConnection *connection = &this->connection();
+        inBackground<QStringList>(
+            this,
+            [connection, unit] {
+                QStringList found = rows(*connection, SQLWithoutDebug, toQueryParams() << toQValue(unit.owner) << toQValue(unit.name));
+                if (!found.isEmpty())
+                {
+                    // What depends on it, for the question: after a line that marks the start
+                    found.append(QString());
+                    found += rows(*connection, SQLDependents, toQueryParams() << toQValue(unit.owner) << toQValue(unit.name) << toQValue(unit.owner) << toQValue(unit.name));
+                }
+                return found;
+            },
+            [this, unit, routine, line, connection](const QStringList &found, const QString &problem) {
+                if (!problem.isEmpty() || found.isEmpty())
+                {
+                    debug(unit, routine, line, false);
+                    return;
+                }
+                const QStringList dependents = found.mid(found.indexOf(QString()) + 1);
+                if (!askCompileForDebug(this, *connection, unit, false, dependents))
+                {
+                    debug(unit, routine, line, false);
+                    setStatus(tr("%1 has no debug information: the debugger cannot halt in it or read its variables.").arg(titleOf(unit)));
+                    return;
+                }
+                setStatus(tr("Compiling %1 with debug information...").arg(titleOf(unit)));
+                inBackground<int>(
+                    this,
+                    [connection, unit] {
+                        toConnectionSubLoan loan(*connection);
+                        toQuery query(loan, compileForDebug(unit), toQueryParams());
+                        query.eof();
+                        return 0;
+                    },
+                    [this, unit, routine, line](const int &, const QString &problem) {
+                        debug(unit, routine, line, false);
+                        if (!problem.isEmpty())
+                            setStatus(problem.contains(QLatin1String("ORA-24344")) ? tr("%1 compiled with errors: fix them in the PL/SQL Editor first.").arg(titleOf(unit))
+                                                                                   : tr("The compile failed: %1").arg(problem));
+                        else
+                            setStatus(tr("%1 compiled with debug information. Set breakpoints in the margin, then Run (F11).").arg(titleOf(unit)));
+                    });
+            });
+        return;
+    }
+    loadSource(unit, [this, unit, line] {
+        if (toDebugText *editor = editorFor(unit, true))
+            if (line > 0)
+            {
+                editor->setCursorPosition(line - 1, 0);
+                editor->ensureLineVisible(line - 1);
+            }
+    });
+    setStatus(tr("%1: set breakpoints in the margin, then Run (F11).").arg(titleOf(unit)));
+    updateActions();
+}
+
+void toDebugger::run()
+{
+    if (m_unit.name.isEmpty())
+    {
+        setStatus(tr("Open a routine to debug first: Debug in the PL/SQL Editor or the Schema Browser."));
+        return;
+    }
+    if (!m_session || m_session->state() == toDebugSession::Dead)
+    {
+        // A new session, with the breakpoints the user had set
+        const QList<toDebugBreakpoint> kept = m_session ? m_session->breakpoints() : QList<toDebugBreakpoint>();
+        delete m_session;
+        makeSession();
+        for (const toDebugBreakpoint &breakpoint : kept)
+        {
+            const int id = m_session->setBreakpoint(breakpoint.unit, breakpoint.line, breakpoint.hitCount);
+            if (!breakpoint.enabled)
+                m_session->enableBreakpoint(id, false);
+        }
+        fillBreakpointList();
+        markBreakpoints();
+    }
+    m_runAct->setEnabled(false);
+    setStatus(tr("Reading the parameters of %1...").arg(m_routine.isEmpty() ? titleOf(m_unit) : m_routine));
+    const toDebugUnit unit = m_unit;
+    const QString wanted = m_routine;
+    QPointer<toDebugger> self(this);
+    toConnection *connection = &this->connection();
+    const bool packaged = unit.type.startsWith(QLatin1String("PACKAGE"));
+    // The package's routines when none was named, else the routine's overloads
+    inBackground<QPair<QStringList, QList<toDebugRoutine>>>(
+        this,
+        [connection, unit, wanted, packaged] {
+            QPair<QStringList, QList<toDebugRoutine>> found;
+            if (packaged)
+                found.first = rows(*connection, SQLPackageRoutines, toQueryParams() << toQValue(unit.owner) << toQValue(unit.name));
+            // A routine the package does not offer (one nested in another) is not called
+            if (!packaged || found.first.contains(wanted))
+            {
+                toConnectionSubLoan loan(*connection);
+                found.second = toDebugRoutines(loan, unit.owner, packaged ? unit.name : QString(), packaged ? wanted : unit.name);
+            }
+            return found;
+        },
+        [this, unit, packaged](const QPair<QStringList, QList<toDebugRoutine>> &found, const QString &problem) {
+            updateActions();
+            if (!problem.isEmpty())
+            {
+                setStatus(tr("The parameters could not be read: %1").arg(problem));
+                return;
+            }
+            if (packaged && !found.first.contains(m_routine))
+                m_routine.clear();
+            if (packaged && m_routine.isEmpty())
+            {
+                if (found.first.isEmpty())
+                {
+                    setStatus(tr("%1 has no routine to call.").arg(titleOf(unit)));
+                    return;
+                }
+                bool chosen = false;
+                const QString routine = QInputDialog::getItem(this, tr("Debug"), tr("Routine of %1 to call:").arg(unit.text()), found.first, 0, false, &chosen);
+                if (!chosen)
+                    return;
+                m_routine = routine;
+                run();
+                return;
+            }
+            toDebugCallDialog dialog(found.second, this);
+            if (dialog.exec() != QDialog::Accepted)
+            {
+                setStatus(QString());
+                return;
+            }
+            m_resultNames = dialog.resultNames();
+            m_output->appendPlainText(tr("--- Debug run of %1").arg(toDebugCallDialog::routineText(found.second.value(0))));
+            m_frames.clear();
+            m_stack->clear();
+            m_variables->clear();
+            m_valueItems.clear();
+            QString why;
+            if (!m_session->start(dialog.call(), &why))
+                setStatus(why);
+            else
+                setStatus(tr("Waiting for the database... (0 s)"));
+            m_tick.start();
+            updateActions();
+        });
+}
+
+toDebugText *toDebugger::editorFor(const toDebugUnit &unit, bool show)
+{
+    toDebugText *editor = m_editorOf.value(keyOf(unit));
+    if (editor && show)
+        m_editors->setCurrentWidget(editor);
+    return editor;
+}
+
+void toDebugger::loadSource(const toDebugUnit &unit, std::function<void()> then)
+{
+    if (unit.name.isEmpty() || unit.type.isEmpty())
+    {
+        if (then)
+            then();
+        return;
+    }
+    if (m_editorOf.contains(keyOf(unit)))
+    {
+        if (then)
+            then();
+        return;
+    }
+    toConnection *connection = &this->connection();
+    inBackground<QStringList>(
+        this, [connection, unit] { return rows(*connection, SQLSource, toQueryParams() << toQValue(unit.owner) << toQValue(unit.name) << toQValue(unit.type)); },
+        [this, unit, then](const QStringList &lines, const QString &problem) {
+            if (!m_editorOf.contains(keyOf(unit)))
+            {
+                auto *editor = new toDebugText(m_editors);
+                editor->setObjectName(QStringLiteral("debuggerSource"));
+                editor->setText(problem.isEmpty() ? lines.join(QString()) : tr("-- The source could not be read: %1").arg(problem));
+                editor->setReadOnly(true);
+                editor->setProperty("debugUnit", QVariant::fromValue(unit));
+                connect(editor, &toDebugText::breakpointClicked, this, [this, unit](int line) { editorClicked(unit, line); });
+                m_editorOf.insert(keyOf(unit), editor);
+                m_editors->addTab(editor, titleOf(unit));
+                markBreakpoints();
+            }
+            if (then)
+                then();
+        });
+}
+
+void toDebugger::clearCurrentLine()
+{
+    if (m_current)
+        m_current->setCurrentDebugLine(-1);
+    m_current = nullptr;
+}
+
+void toDebugger::showLine(const toDebugUnit &unit, int line)
+{
+    loadSource(unit, [this, unit, line] {
+        clearCurrentLine();
+        if (toDebugText *editor = editorFor(unit, true))
+        {
+            editor->setCurrentDebugLine(line - 1);
+            editor->ensureLineVisible(line - 1);
+            m_current = editor;
+        }
+    });
+}
+
+void toDebugger::editorClicked(const toDebugUnit &unit, int line)
+{
+    if (!m_session)
+        return;
+    for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
+        if (breakpoint.unit == unit && breakpoint.line == line)
+        {
+            m_session->clearBreakpoint(breakpoint.id);
+            fillBreakpointList();
+            markBreakpoints();
+            return;
+        }
+    m_session->setBreakpoint(unit, line);
+    fillBreakpointList();
+    markBreakpoints();
+}
+
+void toDebugger::toggleBreakpointAtCursor()
+{
+    auto *editor = qobject_cast<toDebugText *>(m_editors->currentWidget());
+    if (!editor)
+        return;
+    int line = 0, column = 0;
+    editor->getCursorPosition(&line, &column);
+    editorClicked(editor->property("debugUnit").value<toDebugUnit>(), line + 1);
+}
+
+void toDebugger::runToCursor()
+{
+    auto *editor = qobject_cast<toDebugText *>(m_editors->currentWidget());
+    if (!editor || !m_session)
+        return;
+    int line = 0, column = 0;
+    editor->getCursorPosition(&line, &column);
+    QString why;
+    if (!m_session->runTo(editor->property("debugUnit").value<toDebugUnit>(), line + 1, &why))
+        setStatus(why);
+    clearCurrentLine();
+    updateActions();
+}
+
+void toDebugger::markBreakpoints()
+{
+    QMap<QString, QPair<QList<int>, QList<int>>> marks;
+    if (m_session)
+        for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
+        {
+            auto &lines = marks[keyOf(breakpoint.unit)];
+            (breakpoint.enabled ? lines.first : lines.second).append(breakpoint.line);
+        }
+    for (auto at = m_editorOf.cbegin(); at != m_editorOf.cend(); ++at)
+        at.value()->setBreakpointLines(marks.value(at.key()).first, marks.value(at.key()).second);
+}
+
+void toDebugger::fillBreakpointList()
+{
+    QSignalBlocker quiet(m_breakpoints);
+    m_breakpoints->clear();
+    if (!m_session)
+        return;
+    for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
+    {
+        auto *item = new QTreeWidgetItem(m_breakpoints, {titleOf(breakpoint.unit), QString::number(breakpoint.line), QString()});
+        item->setData(0, Qt::UserRole, breakpoint.id);
+        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+        item->setCheckState(0, breakpoint.enabled ? Qt::Checked : Qt::Unchecked);
+        item->setText(2, breakpoint.enabled ? tr("on") : tr("off"));
+    }
+}
+
+void toDebugger::addWatch()
+{
+    QString name;
+    if (auto *editor = qobject_cast<toDebugText *>(m_editors->currentWidget()))
+        name = editor->hasSelectedText() ? editor->selectedText() : editor->wordAtPosition(editor->SendScintilla(QsciScintillaBase::SCI_GETCURRENTPOS));
+    bool given = false;
+    name = QInputDialog::getText(this, tr("Add Watch"), tr("Name to read at each halt (a variable, parameter, record field or package.variable):"), QLineEdit::Normal, name.trimmed(), &given);
+    if (!given || name.trimmed().isEmpty())
+        return;
+    auto *item = new QTreeWidgetItem(m_watches, {name.trimmed(), QString(), QString()});
+    item->setData(0, Qt::UserRole, name.trimmed());
+    m_panes->setCurrentWidget(m_watches);
+    if (m_session && m_session->state() == toDebugSession::Paused && m_session->busyWith().isEmpty())
+        readAfterHalt();
+}
+
+void toDebugger::halted(const toDebugStop &stop)
+{
+    m_tick.stop();
+    QString why;
+    switch (stop.reason)
+    {
+    case toDebugStop::Breakpoint:
+        why = tr("At a breakpoint");
+        break;
+    case toDebugStop::Exception:
+        why = tr("Exception: %1").arg(stop.exception);
+        break;
+    case toDebugStop::Pause:
+        why = tr("Paused");
+        break;
+    case toDebugStop::Step:
+        why = tr("Halted");
+        break;
+    }
+    setStatus(tr("%1 in %2, line %3").arg(why, stop.unit.name.isEmpty() ? tr("the anonymous block") : titleOf(stop.unit)).arg(stop.line));
+    showLine(stop.unit, stop.line);
+    m_frame = 0;
+    readAfterHalt();
+    updateActions();
+}
+
+void toDebugger::readAfterHalt()
+{
+    // One request at a time: each read is sent when the one before is answered
+    m_reads.clear();
+    m_reads.append([this] { return m_session->requestStack(); });
+    m_reads.append([this] { return m_session->requestVariables(m_frame); });
+    for (int index = 0; index < m_watches->topLevelItemCount(); ++index)
+    {
+        const QString name = m_watches->topLevelItem(index)->data(0, Qt::UserRole).toString();
+        m_reads.append([this, name] { return m_session->evaluate(m_frame, name); });
+    }
+    if (m_readingNow.isEmpty())
+        nextRead();
+}
+
+void toDebugger::nextRead()
+{
+    m_readingNow.clear();
+    while (!m_reads.isEmpty() && m_session && m_session->state() == toDebugSession::Paused)
+    {
+        const std::function<bool()> read = m_reads.takeFirst();
+        if (read())
+        {
+            m_readingNow = m_session->busyWith();
+            break;
+        }
+    }
+    updateActions();
+}
+
+void toDebugger::readDone()
+{
+    if (!m_readingNow.isEmpty())
+        nextRead();
+    else
+        updateActions();
+}
+
+void toDebugger::showStack(const QList<toDebugFrame> &frames)
+{
+    m_frames = frames;
+    QSignalBlocker quiet(m_stack);
+    m_stack->clear();
+    for (const toDebugFrame &frame : frames)
+    {
+        auto *item = new QTreeWidgetItem(m_stack, {frame.routine.isEmpty() ? titleOf(frame.unit) : frame.routine, QString::number(frame.line),
+                                                   frame.unit.name.isEmpty() ? tr("anonymous block") : titleOf(frame.unit)});
+        item->setData(0, Qt::UserRole, frame.index);
+        if (!frame.hasSource)
+            item->setToolTip(0, tr("No source: wrapped, or compiled without debug information"));
+        if (frame.index == m_frame)
+            item->setSelected(true);
+    }
+    readDone();
+}
+
+QTreeWidgetItem *toDebugger::valueItem(const toDebugValue &value, QTreeWidgetItem *into, QTreeWidget *tree)
+{
+    auto *item = into ? new QTreeWidgetItem(into) : new QTreeWidgetItem(tree);
+    item->setText(0, value.name);
+    item->setText(1, value.isNull ? QStringLiteral("NULL") : value.text);
+    item->setText(2, value.type);
+    item->setData(0, Qt::UserRole + 1, value.id);
+    item->setData(0, Qt::UserRole + 2, value.changeable);
+    if (value.isNull || !value.available)
+    {
+        QFont font = item->font(1);
+        font.setItalic(true);
+        item->setFont(1, font);
+        item->setForeground(1, tree->palette().color(QPalette::Disabled, QPalette::Text));
+    }
+    if (value.hasChildren)
+    {
+        item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
+        item->setData(0, Qt::UserRole + 3, true);  // its children are not read yet
+    }
+    if (value.changeable)
+        item->setToolTip(1, tr("Double-click to change"));
+    m_valueItems.insert(value.id, item);
+    return item;
+}
+
+void toDebugger::showVariables(int frame, const QList<toDebugValue> &values)
+{
+    if (frame == m_frame)
+    {
+        m_variables->clear();
+        m_valueItems.clear();
+        for (const toDebugValue &value : values)
+            valueItem(value, nullptr, m_variables);
+        m_variables->resizeColumnToContents(0);
+    }
+    readDone();
+}
+
+void toDebugger::showChildren(qint64 variable, const QList<toDebugValue> &values)
+{
+    if (QTreeWidgetItem *item = m_valueItems.value(variable))
+    {
+        qDeleteAll(item->takeChildren());
+        item->setData(0, Qt::UserRole + 3, false);
+        for (const toDebugValue &value : values)
+            valueItem(value, item, item->treeWidget());
+        if (values.isEmpty())
+            item->setChildIndicatorPolicy(QTreeWidgetItem::DontShowIndicator);
+    }
+    readDone();
+}
+
+void toDebugger::showEvaluated(int, const QString &name, const toDebugValue &value)
+{
+    for (int index = 0; index < m_watches->topLevelItemCount(); ++index)
+    {
+        QTreeWidgetItem *item = m_watches->topLevelItem(index);
+        if (item->data(0, Qt::UserRole).toString() != name)
+            continue;
+        qDeleteAll(item->takeChildren());
+        item->setText(1, value.isNull ? QStringLiteral("NULL") : value.text);
+        item->setText(2, value.type);
+        item->setData(0, Qt::UserRole + 1, value.id);
+        item->setData(0, Qt::UserRole + 2, value.changeable);
+        item->setToolTip(1, value.available ? QString() : value.text);
+        if (value.hasChildren)
+        {
+            item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
+            item->setData(0, Qt::UserRole + 3, true);
+            m_watches->setRootIsDecorated(true);
+        }
+        m_valueItems.insert(value.id, item);
+    }
+    readDone();
+}
+
+void toDebugger::showValueSet(qint64 variable, const toDebugValue &value)
+{
+    if (QTreeWidgetItem *item = m_valueItems.value(variable))
+        item->setText(1, value.isNull ? QStringLiteral("NULL") : value.text);
+    readDone();
+}
+
+void toDebugger::frameChosen()
+{
+    const QList<QTreeWidgetItem *> chosen = m_stack->selectedItems();
+    if (chosen.isEmpty())
+        return;
+    const int frame = chosen.first()->data(0, Qt::UserRole).toInt();
+    for (const toDebugFrame &each : std::as_const(m_frames))
+        if (each.index == frame && !each.unit.name.isEmpty())
+            loadSource(each.unit, [this, each] {
+                if (toDebugText *editor = editorFor(each.unit, true))
+                {
+                    editor->setCursorPosition(each.line - 1, 0);
+                    editor->ensureLineVisible(each.line - 1);
+                }
+            });
+    if (frame == m_frame)
+        return;
+    m_frame = frame;
+    m_reads.clear();
+    m_reads.append([this] { return m_session->requestVariables(m_frame); });
+    for (int index = 0; index < m_watches->topLevelItemCount(); ++index)
+    {
+        const QString name = m_watches->topLevelItem(index)->data(0, Qt::UserRole).toString();
+        m_reads.append([this, name] { return m_session->evaluate(m_frame, name); });
+    }
+    if (m_readingNow.isEmpty())
+        nextRead();
+}
+
+void toDebugger::variableExpanded(QTreeWidgetItem *item)
+{
+    if (!item->data(0, Qt::UserRole + 3).toBool() || !m_session)
+        return;
+    const qint64 id = item->data(0, Qt::UserRole + 1).toLongLong();
+    m_reads.append([this, id] { return m_session->requestChildren(id); });
+    if (m_readingNow.isEmpty())
+        nextRead();
+}
+
+void toDebugger::variableActivated(QTreeWidgetItem *item, int)
+{
+    if (!item->data(0, Qt::UserRole + 2).toBool() || !m_session || m_session->state() != toDebugSession::Paused)
+        return;
+    bool given = false;
+    const QString text = QInputDialog::getText(this, tr("Change Value"), tr("New value of %1 (as PL/SQL writes a literal: 'text', 12.5, TRUE, NULL):").arg(item->text(0)),
+                                               QLineEdit::Normal, item->text(1) == QLatin1String("NULL") ? QString() : item->text(1), &given);
+    if (!given)
+        return;
+    const qint64 id = item->data(0, Qt::UserRole + 1).toLongLong();
+    m_reads.append([this, id, text] { return m_session->setValue(id, text); });
+    if (m_readingNow.isEmpty())
+        nextRead();
+}
+
+void toDebugger::ended(const toDebugOutcome &outcome)
+{
+    m_tick.stop();
+    m_reads.clear();
+    m_readingNow.clear();
+    clearCurrentLine();
+    m_uncommitted = outcome.uncommitted;
+    QString said;
+    switch (outcome.kind)
+    {
+    case toDebugOutcome::Completed:
+        said = tr("The run completed.");
+        break;
+    case toDebugOutcome::Failed:
+        said = tr("The run ended with an error: %1").arg(outcome.error);
+        if (!outcome.unit.name.isEmpty() && outcome.line > 0)
+            showLine(outcome.unit, outcome.line);
+        break;
+    case toDebugOutcome::Stopped:
+        said = tr("Stopped by the user.");
+        break;
+    case toDebugOutcome::EngineLost:
+        said = tr("The debugger lost its connection: %1").arg(outcome.error);
+        break;
+    case toDebugOutcome::Abandoned:
+        said = tr("The debugged session did not answer and was given up.");
+        break;
+    }
+    if (!outcome.hint.isEmpty())
+        said += QLatin1Char(' ') + outcome.hint;
+    if (m_uncommitted)
+        said += QLatin1Char(' ') + tr("The debugged session holds uncommitted changes: Commit or Rollback.");
+    m_output->appendPlainText(QStringLiteral("--- ") + said);
+    for (const toDebugResult &result : outcome.results)
+        m_output->appendPlainText(QStringLiteral("    %1 = %2").arg(m_resultNames.value(result.name, result.name), result.isNull ? QStringLiteral("NULL") : result.text));
+    if (outcome.kind == toDebugOutcome::Completed && !outcome.results.isEmpty())
+        m_panes->setCurrentWidget(m_output);
+    setStatus(said);
+    updateActions();
+}
