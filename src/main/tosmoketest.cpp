@@ -36,6 +36,7 @@
 #include "core/utils.h"
 #include "core/toquery.h"
 #include "core/tolog.h"
+#include "debugger/todebuglog.h"
 #include "core/toconnectionsubloan.h"
 #include "core/toconnectionsub.h"
 #include "core/tolistviewformatter.h"
@@ -1164,19 +1165,38 @@ void toSmokeTest::run()
         }
     }
 
-    // Experimental builds: the Logging docklet shows where the Oracle client
-    // was looked for (TLOG channel 5), whichever database is tested
+    // The Logging docklet. Experimental builds: it shows where the Oracle
+    // client was looked for (TLOG channel 5), whichever database is tested.
+    // Every build: the PL/SQL debugger's log, which is off until switched on
+    // there.
     if (toDocklet *logging = toDocklet::docklet(QStringLiteral("Logging")))
     {
         logging->show();
         wait(1000);
         const QPlainTextEdit *text = logging->findChild<QPlainTextEdit *>();
+#ifdef TORA_EXPERIMENTAL
         const QStringList lines = text ? text->toPlainText().split('\n', Qt::SkipEmptyParts) : QStringList();
         const QStringList searched = lines.filter(QRegularExpression(QStringLiteral("^(searching|found|skipping) ")));
         step("Logging docklet: where the Oracle client was looked for",
              !searched.isEmpty(),
              searched.isEmpty() ? QString("%1 lines, none about the client search").arg(lines.size())
                                 : QString("%1 lines, e.g. %2").arg(searched.size()).arg(searched.filter(QRegularExpression("^skipping ")).value(0, searched.filter(QRegularExpression("^found ")).value(0, searched.first()))));
+#endif
+        QCheckBox *debugger = logging->findChild<QCheckBox *>(QStringLiteral("debuggerLog"));
+        const bool offAtFirst = debugger && !debugger->isChecked() && !toDebugLog::enabled();
+        TODEBUGLOG(QStringLiteral("smoke test"), QStringLiteral("a line while switched off"));
+        if (debugger)
+            debugger->setChecked(true);
+        TODEBUGLOG(QStringLiteral("smoke test"), QStringLiteral("a line while switched on"));
+        if (debugger)
+            debugger->setChecked(false);
+        TODEBUGLOG(QStringLiteral("smoke test"), QStringLiteral("a line after switching off"));
+        wait(500);
+        const QString shown = text ? text->toPlainText() : QString();
+        const bool right = shown.contains("debugger smoke test: a line while switched on") && !shown.contains("a line while switched off") && !shown.contains("a line after switching off");
+        step("Logging docklet: the debugger's log is off until switched on there, and then shows its lines",
+             offAtFirst && right,
+             !debugger ? QString("no switch in the docklet") : !offAtFirst ? QString("it was on at the start") : right ? QString() : QString("the docklet shows: ") + shown.right(300));
         logging->hide();
     }
     wait(1500);
