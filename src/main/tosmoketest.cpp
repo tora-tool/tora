@@ -1196,6 +1196,25 @@ void toSmokeTest::run()
     {
         logging->show();
         wait(1000);
+        // It can be docked under the tools as well as at a side, and comes
+        // back to the side it was at
+        if (QMainWindow *window = m_window)
+        {
+            const Qt::DockWidgetArea before = window->dockWidgetArea(logging);
+            const bool allowed = logging->isAreaAllowed(Qt::BottomDockWidgetArea);
+            window->addDockWidget(Qt::BottomDockWidgetArea, logging);
+            wait(300);
+            const Qt::DockWidgetArea under = window->dockWidgetArea(logging);
+            const QSize there = logging->size();
+            const bool wide = there.width() > there.height();
+            window->addDockWidget(before, logging);
+            wait(300);
+            step("Logging docklet: it can be docked under the tools",
+                 allowed && under == Qt::BottomDockWidgetArea && wide && window->dockWidgetArea(logging) == before,
+                 QString("bottom allowed %1, area there %2, %3 by %4, back at area %5 (was %6)")
+                 .arg(allowed).arg(int(under)).arg(there.width()).arg(there.height())
+                 .arg(int(window->dockWidgetArea(logging))).arg(int(before)));
+        }
         const QPlainTextEdit *text = logging->findChild<QPlainTextEdit *>();
 #ifdef TORA_EXPERIMENTAL
         const QStringList lines = text ? text->toPlainText().split('\n', Qt::SkipEmptyParts) : QStringList();

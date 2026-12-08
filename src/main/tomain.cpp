@@ -759,6 +759,13 @@ void toMain::moveDocklet(toDocklet *let, Qt::DockWidgetArea area)
         leftDockbar->removeDocklet(let);
         rightDockbar->addDocklet(let);
     }
+
+    if (area == Qt::BottomDockWidgetArea)
+    {
+        // the side bars hold only what is docked at their side
+        leftDockbar->removeDocklet(let);
+        rightDockbar->removeDocklet(let);
+    }
 }
 
 

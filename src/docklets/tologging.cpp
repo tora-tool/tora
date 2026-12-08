@@ -68,6 +68,9 @@ toLoggingDocklet::toLoggingDocklet(QWidget *parent, toWFlags flags)
     log->setPlainText(toLog::instance().lines().join(QLatin1Char('\n')));
     connect(&toLog::instance(), &toLog::lineAdded, log, &QPlainTextEdit::appendPlainText, Qt::QueuedConnection);
     setFocusProxy(log);
+    // A log reads best in a wide, low window: this docklet may also sit
+    // under the tools, where it has no tab on a side bar (View, Logging)
+    setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea | Qt::BottomDockWidgetArea);
 
     QWidget *w = new QWidget(this);
     QVBoxLayout *l = new QVBoxLayout();
