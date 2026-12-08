@@ -25,6 +25,7 @@
 #include <QtCore/QThread>
 #include <QtCore/QTimer>
 #include <QtCore/QWaitCondition>
+#include <atomic>
 
 using namespace toDebugDbms;
 
@@ -33,11 +34,14 @@ namespace
 const QString Controller = QStringLiteral("dbms_debug controller");
 const QString TargetThread = QStringLiteral("dbms_debug target");
 
-// How long the target waits for the debugger at a line before it goes on
-// by itself (DBMS_DEBUG's timeout behavior "continue"): long, since the
-// user may sit at a breakpoint. A run that is given up is ended by the
-// break, not by this.
-const int TargetTimeout = 86400;
+// How long the target waits at a halt for the debugger's next command
+// before it ends the run by itself (timeout behavior abort_on_timeout; by
+// default it would run the rest of the code with no one watching). Only
+// matters when TOra is gone: with a day here a session left halted waited
+// on its pipe that long, holding its locks. A user may sit at a breakpoint
+// for up to this long. A run the user gives up is ended by the break, not
+// by this. Tests set it lower.
+std::atomic<int> TargetTimeout{3600};
 // How long one SYNCHRONIZE or CONTINUE of the controller waits
 const int ControllerTimeout = 1;
 // How long start() waits for the target session to be ready
@@ -63,8 +67,9 @@ static toSQL SQLInitialize("toDebugDbms:Initialize",
                            "  SYS.DBMS_OUTPUT.ENABLE(NULL);\n"
                            "  :id<char[200],out> := SYS.DBMS_DEBUG.INITIALIZE(NULL, 0);\n"
                            "  timeout := SYS.DBMS_DEBUG.SET_TIMEOUT(:timeout<int,in>);\n"
+                           "  SYS.DBMS_DEBUG.SET_TIMEOUT_BEHAVIOUR(SYS.DBMS_DEBUG.ABORT_ON_TIMEOUT);\n"
                            "END;",
-                           "Debugger, DBMS_DEBUG: make the target session debuggable and give its id");
+                           "Debugger, DBMS_DEBUG: make the target session debuggable, end its run when no debugger has answered for the timeout, and give its id");
 
 static toSQL SQLDebugOn("toDebugDbms:DebugOn",
                         "BEGIN\n"
@@ -457,7 +462,7 @@ void toDebugEngineDbmsDebug::runTarget(const std::shared_ptr<Target> &target, co
         {
             TODEBUGLOG(TargetThread, QStringLiteral("-> initialize"));
             execute(loan, SQLOptimize);
-            toQuery query(loan, SQLInitialize, toQueryParams() << toQValue(TargetTimeout));
+            toQuery query(loan, SQLInitialize, toQueryParams() << toQValue(TargetTimeout.load()));
             const QString id = text(query.readValue());
             TODEBUGLOG(TargetThread, QStringLiteral("<- debug id %1").arg(id));
             QMutexLocker locker(&target->lock);
@@ -620,6 +625,11 @@ toDebugEngineDbmsDebug::toDebugEngineDbmsDebug(toConnection &connection)
     , m_target(std::make_shared<Target>(connection))
 {
     m_target->engine = this;
+}
+
+void toDebugEngineDbmsDebug::setTargetTimeoutForTests(int seconds)
+{
+    TargetTimeout = seconds;
 }
 
 toDebugEngineDbmsDebug::~toDebugEngineDbmsDebug()
