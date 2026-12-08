@@ -924,6 +924,9 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
                              tr("Update from DB"),
                              this);
     refreshAct->setShortcut(QKeySequence::Refresh);
+    // Toad's Refresh: named so, for the assistant and the tooltip
+    refreshAct->setObjectName(QStringLiteral("browserRefresh"));
+    refreshAct->setToolTip(tr("Refresh: read the lists and the object shown again from the database"));
     connect(refreshAct, &QAction::triggered, this, &toBrowser::refresh);
     toolbar->addAction(refreshAct);
 

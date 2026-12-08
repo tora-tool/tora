@@ -1270,6 +1270,19 @@ void toSmokeTest::run()
         }
     }
 
+    // The Schema Browser's Refresh is in the assistant's list of actions by that name
+    if (alive && browser)
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        wait(300);
+        QString found;
+        for (const toAssistantGui::Found &each : toAssistantGui::actions(m_window, browser))
+            if (each.action && each.action->objectName() == "browserRefresh")
+                found = each.described.id + " / " + each.described.tooltip;
+        step("Schema Browser: Refresh is listed for the assistant as browserRefresh", found.startsWith("browserrefresh") || found.startsWith("browserRefresh"),
+             found.isEmpty() ? QString("not listed") : found);
+    }
+
     // ---- a query in the SQL Editor, and its plan
     if (alive && sheet)
     {
