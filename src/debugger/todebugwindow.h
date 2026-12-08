@@ -100,6 +100,7 @@ private:
     void run();
     void stopRun();
     void toggleBreakpointAtCursor();
+    QString routineAtCursor() const;
     void restoreBreakpoints(const QList<toDebugBreakpoint> &kept);
     static QHash<QString, QList<toDebugBreakpoint>> &keptBreakpoints();
     void runToCursor();
@@ -133,6 +134,7 @@ private:
     toDebugSession *m_session = nullptr;
     toDebugUnit m_unit;       // what the window was opened for
     QString m_routine;
+    bool m_routineGiven = false;  // m_routine was named by Debug (editor, browser) or the chooser for the next Run
     QMap<QString, QString> m_resultNames;
 
     QTabWidget *m_editors = nullptr;

@@ -648,6 +648,7 @@ void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line
 {
     m_unit = unit;
     m_routine = routine;
+    m_routineGiven = !routine.isEmpty();
     if (checkDebugInfo)
     {
         // Compiled with debug information? Asked off this thread, and the
@@ -737,10 +738,22 @@ void toDebugger::run()
     m_runAct->setEnabled(false);
     setStatus(tr("Reading the parameters of %1...").arg(m_routine.isEmpty() ? titleOf(m_unit) : m_routine));
     const toDebugUnit unit = m_unit;
-    const QString wanted = m_routine;
     QPointer<toDebugger> self(this);
     toConnection *connection = &this->connection();
     const bool packaged = unit.type.startsWith(QLatin1String("PACKAGE"));
+    // Run in the window asks which routine of a package to call (Toad), the
+    // one the cursor is in offered first, else the last one called; a routine
+    // named by Debug in the editor or the browser is called at once
+    QString offered;
+    if (packaged && !m_routineGiven)
+    {
+        offered = routineAtCursor();
+        if (offered.isEmpty())
+            offered = m_routine;
+        m_routine.clear();
+    }
+    m_routineGiven = false;
+    const QString wanted = m_routine;
     // The package's routines when none was named, else the routine's overloads
     inBackground<QPair<QStringList, QList<toDebugRoutine>>>(
         this,
@@ -756,7 +769,7 @@ void toDebugger::run()
             }
             return found;
         },
-        [this, unit, packaged](const QPair<QStringList, QList<toDebugRoutine>> &found, const QString &problem) {
+        [this, unit, packaged, offered](const QPair<QStringList, QList<toDebugRoutine>> &found, const QString &problem) {
             updateActions();
             if (!problem.isEmpty())
             {
@@ -772,11 +785,20 @@ void toDebugger::run()
                     setStatus(tr("%1 has no routine to call.").arg(titleOf(unit)));
                     return;
                 }
-                bool chosen = false;
-                const QString routine = QInputDialog::getItem(this, tr("Debug"), tr("Routine of %1 to call:").arg(unit.text()), found.first, 0, false, &chosen);
-                if (!chosen)
+                QInputDialog chooser(this);
+                chooser.setObjectName(QStringLiteral("debuggerRoutineChooser"));
+                chooser.setWindowTitle(tr("Debug %1").arg(unit.text()));
+                chooser.setLabelText(tr("Routine of %1 to call:").arg(unit.text()));
+                chooser.setComboBoxItems(found.first);
+                chooser.setComboBoxEditable(false);
+                chooser.setTextValue(found.first.contains(offered) ? offered : found.first.first());
+                if (chooser.exec() != QDialog::Accepted)
+                {
+                    setStatus(QString());
                     return;
-                m_routine = routine;
+                }
+                m_routine = chooser.textValue();
+                m_routineGiven = true;
                 run();
                 return;
             }
@@ -891,6 +913,21 @@ void toDebugger::toggleBreakpointAtCursor()
     int line = 0, column = 0;
     editor->getCursorPosition(&line, &column);
     editorClicked(editor->property("debugUnit").value<toDebugUnit>(), line + 1);
+}
+
+QString toDebugger::routineAtCursor() const
+{
+    // The routine of the package the cursor of the source in front is in
+    auto *editor = qobject_cast<toDebugText *>(m_editors->currentWidget());
+    if (!editor)
+        return QString();
+    const toDebugUnit unit = editor->property("debugUnit").value<toDebugUnit>();
+    if (unit.owner != m_unit.owner || unit.name != m_unit.name)
+        return QString();
+    int line = 0, column = 0;
+    editor->getCursorPosition(&line, &column);
+    const QString routine = toDebugScopeAt(editor->text(), line + 1).routine;
+    return routine.isEmpty() ? QString() : toDebugNormalName(routine);
 }
 
 void toDebugger::runToCursor()
