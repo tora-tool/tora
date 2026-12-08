@@ -577,3 +577,15 @@ target_include_directories(jdwpprotocoltest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(jdwpprotocoltest PRIVATE Qt6::Core)
 set_target_properties(jdwpprotocoltest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME jdwpprotocol COMMAND jdwpprotocoltest)
+
+# The JDWP engine's connection against a scripted VM on the loopback interface
+qt_wrap_cpp(_jdwp_moc ${PROJECT_SOURCE_DIR}/src/debugger/todebugjdwpconnection.h)
+add_executable(jdwpconnectiontest jdwpconnectiontest.cpp ${_jdwp_moc}
+  ${PROJECT_SOURCE_DIR}/src/debugger/todebugjdwpwire.cpp
+  ${PROJECT_SOURCE_DIR}/src/debugger/todebugjdwpprotocol.cpp
+  ${PROJECT_SOURCE_DIR}/src/debugger/todebugjdwpconnection.cpp
+  ${PROJECT_SOURCE_DIR}/src/debugger/todebuglog.cpp)
+target_include_directories(jdwpconnectiontest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(jdwpconnectiontest PRIVATE Qt6::Core Qt6::Network)
+set_target_properties(jdwpconnectiontest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME jdwpconnection COMMAND jdwpconnectiontest)
