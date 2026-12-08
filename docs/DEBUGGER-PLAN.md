@@ -674,7 +674,7 @@ What follows for the engine:
    requests and can show wrong values, and is given nothing to run. The
    engine listens on the callback address when that is one of this
    computer's, and on every interface only when it is not (NAT, VPN).
-6. JDWP engine, connection test and diagnostics, fallback. The engine is
+6. Done. JDWP engine, connection test and diagnostics, fallback. The engine is
    built (`todebugenginejdwp`) and was run against a 26ai database: a debug
    connection for each run; breakpoints set when a unit's class is
    prepared, on the line asked for or the next that has code; step into,
@@ -691,16 +691,66 @@ What follows for the engine:
    the target's buffer); an exception is named by its number without the
    message; a CLOB is shown whole; a pause that catches the code in the
    call's own block steps on to the next line of a unit.
-   Left: choosing the engine in the window with the fallback, the Pause
-   action, the callback settings, the connection test, smoke-test steps.
-7. Help page, smoke-test steps for both engines, the Toad keys. Among the
-   smoke-test steps, for each engine: another session locks a row of a
-   scratch table, the code under debug steps into an `UPDATE` of that row
-   and blocks, the status line is read ("Running SQL in the debugged
-   session"), Stop is given, and the run must end as stopped within the
-   time limit with the target session usable again; the other session then
-   rolls back. A second step checks that the log category, switched on,
-   holds the requests, replies and state changes of that run in order.
+   A step into the first call of a package in a session halts in the
+   package's initialization first (the specification's, then the body's:
+   the database calls both `<clinit>`); the stack shows that frame as
+   "<PACKAGE> (initialization)".
+   The window (`todebugwindow`, `todebugsettings`, `todebugtest`), as built:
+   - Engine, in Preferences, PL/SQL Debugger: Automatic (the default), JDWP
+     only, DBMS_DEBUG only. The engine in use is at the right of the status
+     line, with the reason in its tooltip when it is the fallback.
+   - Fallback under Automatic. The engine marks a run that failed because
+     the database could not connect back (`toDebugOutcome::callbackFailed`:
+     ORA-24247, ORA-30683, ORA-30699, DBMS_DEBUG_JDWP not usable, no port to
+     listen on) and whether the user's call had been sent
+     (`toDebugOutcome::callRan`). Only a run whose call was **never sent** is
+     started again with DBMS_DEBUG by itself; that is said in the status
+     line and the Output tab and remembered for the connection until a test
+     passes. A debug connection lost **after** the call was sent starts
+     nothing: a dialog says the routine may have run in part or whole, what
+     became of its changes, and offers "Run Again with DBMS_DEBUG", which
+     then holds for that window until Test Debugging is run.
+   - Callback: address and port range in Preferences, PL/SQL Debugger; Test
+     Debugging can set them for one connection. Empty address: the one the
+     database session sees the client as. The listener binds that address
+     when it is one of this computer's, otherwise every interface.
+   - Test Debugging (toolbar): a run of `begin null; end;` on JDWP, then on
+     DBMS_DEBUG, each reported with the error and what to do about it; for
+     ORA-24247 the `APPEND_HOST_ACE` statement with host and user filled in.
+     No answer in 30 seconds is said to be most likely a firewall holding
+     the connection back, and the attempt is ended. A JDWP test that passes
+     clears the remembered fallback; one that fails sets it.
+   - Pause (JDWP only) and Break on Exceptions as toolbar actions.
+   Not built from the table under "Connection test and diagnostics", and
+   left for when a case asks for it: the test in Preferences as well as in
+   the window (it needs a connection); a separate check of `DEBUG` on a unit
+   of another schema before the run; offering another port when the one
+   set is in use (the error names the Preferences page); telling "handshake
+   not received" from other failures; the platform's own place to allow the
+   program through its firewall. The fallback is remembered per connection
+   (login and database as TOra names it), not per database.
+   Still different from DBMS_DEBUG and open: DBMS_OUTPUT at each halt; the
+   message of an exception beside its number; long CLOBs cut.
+7. Help page, smoke-test steps for both engines, the Toad keys.
+   Done: the keys, in one table (`toDebugger::keys()`), listed in
+   Preferences, PL/SQL Debugger: F11 Run, F7 Step Into, F8 Step Over,
+   Shift+F8 Step Out, F4 Run to Cursor, F5 Toggle Breakpoint, Ctrl+F5 Add
+   Watch (Toad's, as known to the maintainers); Shift+F5 Stop, Shift+F11
+   Pause and Ctrl+Alt+X Break on Exceptions are TOra's own. All of them act
+   only while the keyboard is in the debugger window
+   (`Qt::WidgetWithChildrenShortcut`): F4, F5 and F8 are Describe and
+   Execute in the SQL editors. Resume, Commit, Rollback and Test Debugging
+   have no key.
+   Done: smoke-test steps (`tora --smoke-test`, Oracle, on units the test
+   makes and drops): the DBMS_DEBUG engine and its window; the JDWP engine
+   (skipped where the database may not connect back); the engine choice,
+   a forced fallback, one INSERT through that fallback leaving one row,
+   Test Debugging, Pause in the window; the keys pressed in a SQL Editor and
+   in the debugger with no ambiguous shortcut; Stop in a wait for a row
+   lock, for each engine; the log category.
+   Left: the help page (the text is with the help session); the runs on
+   Windows and macOS; the firewall prompts of both, which only show with
+   the program on the desktop.
 
 About eleven weeks in all. Step 1 is done and left the figures for the two
 engines and the interface as they were: the JDWP mapping turned out regular,
@@ -749,6 +799,17 @@ over the oldest supported database (19c).
     a breakpoint on an error's neither); `SET_OER_BREAKPOINT` for the
     breakpoints on errors; `break_handler` after a halt for an exception,
     whose `reason_handler` comes at the handler's `WHEN` line (measured).
+
+- Engine and keys (Mark, 2026-12-08):
+  - JDWP first, DBMS_DEBUG where the database cannot connect back. The run
+    is started again by itself only if the callback failed before any of
+    the user's code could have run; otherwise TOra stops, says what
+    happened and offers "Run Again with DBMS_DEBUG".
+  - A package's initialization is shown when a step lands in it, labeled as
+    such in the stack.
+  - Pause: Shift+F11, a two-bar icon in both icon sets. Test Debugging:
+    the connect icon, no key. Stop stays Shift+F5. Ctrl+Alt+X switches
+    Break on Exceptions. Debugger keys only in the debugger window.
 
 ## Open questions
 
