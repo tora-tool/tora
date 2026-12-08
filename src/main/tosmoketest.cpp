@@ -38,6 +38,8 @@
 #include "core/tolog.h"
 #include "debugger/todebugenginedbmsdebug.h"
 #include "debugger/todebuglog.h"
+#include "tools/toplsqltext.h"
+#include "widgets/toresultschema.h"
 #include "debugger/todebugsession.h"
 #include "debugger/todebugcalldialog.h"
 #include <QInputDialog>
@@ -4568,6 +4570,34 @@ void toSmokeTest::debuggerTest()
         }
         delete lone;
         toDebugEngineDbmsDebug::setTargetTimeoutForTests(3600);
+    }
+
+    // The PL/SQL Editor's object list follows to the schema of code opened
+    // from elsewhere (Toad): SYS.DBMS_OUTPUT, whose specification anyone reads
+    {
+        m_doing = "PL/SQL Editor: the schema of the code opened";
+        toPLSQL *editor = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "PL/SQL Editor")
+                editor = qobject_cast<toPLSQL*>(tool->createWindow());
+        auto *combo = editor ? editor->findChild<toResultSchema*>("PLSQLEditorSchemaCombo") : nullptr;
+        QString before, after;
+        if (editor && combo)
+        {
+            waitUntil([&] { return combo->count() > 0; }, 20);
+            before = combo->currentText();
+            editor->openObject("SYS", "DBMS_OUTPUT", "PACKAGE", false);
+            QApplication::processEvents();
+            after = combo->currentText();
+        }
+        step("PL/SQL Editor: the object list switches to the schema of the code opened",
+             combo && before != "SYS" && after == "SYS" && combo->selected() == "SYS",
+             combo ? QString("schema before %1, after %2 (selected %3)").arg(before, after, combo->selected()) : QString("no PL/SQL Editor or schema list"));
+        if (editor)
+        {
+            toWorkSpaceSingle::Instance().closeToolWidget(editor);
+            wait(500);
+        }
     }
 
     debuggerWindowTest(owner);

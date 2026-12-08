@@ -163,6 +163,15 @@ bool toPLSQL::viewSource(const QString &schema, const QString &name, const QStri
             editor->editor()->readData(connection()/*, StackTrace*/);
             Editors->setTabText(Editors->indexOf(editor), editorName(editor));
             editor->setObjectName(editorName(editor));
+            // The object list follows to the schema of the code opened (Toad)
+            if (!schema.isEmpty() && schema != Schema->selected())
+            {
+                Schema->setSelected(schema);
+                const int at = Schema->findText(schema);
+                if (at >= 0)
+                    Schema->setCurrentIndex(at);
+                CodeModel->refresh(connection(), schema);
+            }
             //TODO
 //            if (editor->editor()->hasErrors())
 //                Editors->setTabIcon(Editors->indexOf(editor),
