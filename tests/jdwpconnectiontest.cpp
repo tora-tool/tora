@@ -355,7 +355,7 @@ void askingAndWaiting()
           QStringLiteral("what came with the event is taken in its order while the event's handler waits: ") + order.join(QStringLiteral(", ")));
 
     // The database goes while an answer is waited for
-    vm.post([](toJdwpFakeVm &it) { it.onCommand = [&it](const Packet &) { it.hangUp(); }; });
+    vm.postAndWait([](toJdwpFakeVm &it) { it.onCommand = [&it](const Packet &) { it.hangUp(); }; });
     QElapsedTimer timer;
     timer.start();
     check(ask(Cmd::Version) == QByteArrayLiteral("lost") && timer.elapsed() < 3000 && watch.closed == 1,
