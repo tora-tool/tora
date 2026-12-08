@@ -568,3 +568,12 @@ if(TORA_ENABLE_ORACLE)
         -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
   endforeach()
 endif()
+
+# The JDWP engine's commands, replies and events
+add_executable(jdwpprotocoltest jdwpprotocoltest.cpp
+  ${PROJECT_SOURCE_DIR}/src/debugger/todebugjdwpwire.cpp
+  ${PROJECT_SOURCE_DIR}/src/debugger/todebugjdwpprotocol.cpp)
+target_include_directories(jdwpprotocoltest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(jdwpprotocoltest PRIVATE Qt6::Core)
+set_target_properties(jdwpprotocoltest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME jdwpprotocol COMMAND jdwpprotocoltest)
