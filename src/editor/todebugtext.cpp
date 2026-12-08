@@ -33,6 +33,9 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "editor/todebugtext.h"
+
+#include <QContextMenuEvent>
+#include <QMenu>
 #include "core/tologger.h"
 
 toDebugText::toDebugText(QWidget *parent, const char *name)
@@ -52,15 +55,43 @@ toDebugText::toDebugText(QWidget *parent, const char *name)
     setMarkerForegroundColor(QColor(0x80, 0x10, 0x10), m_breakpointHandle);
     setMarkerBackgroundColor(QColor(0xd8, 0xd8, 0xd8), m_breakpointOffHandle);
     setMarkerForegroundColor(QColor(0x80, 0x80, 0x80), m_breakpointOffHandle);
-    connect(this, &QsciScintilla::marginClicked, this, [this](int margin, int line, Qt::KeyboardModifiers) {
-        if (margin == 1)
+    // Any margin: the line numbers are where a click is expected (Toad)
+    connect(this, &QsciScintilla::marginClicked, this, [this](int, int line, Qt::KeyboardModifiers) {
+        if (m_breakpoints)
             emit breakpointClicked(line + 1);
     });
 }
 
+void toDebugText::contextMenuEvent(QContextMenuEvent *event)
+{
+    // The line under the mouse, the margins' too
+    const long position = SendScintilla(SCI_POSITIONFROMPOINT, event->pos().x(), event->pos().y());
+    m_menuLine = position >= 0 ? int(SendScintilla(SCI_LINEFROMPOSITION, position)) : -1;
+    if (m_menuLine < 0)
+    {
+        int column = 0;
+        getCursorPosition(&m_menuLine, &column);
+    }
+    super::contextMenuEvent(event);
+}
+
+void toDebugText::populateContextMenu(QMenu *popup)
+{
+    if (m_breakpoints && m_menuLine >= 0)
+    {
+        const int line = m_menuLine + 1;
+        QAction *toggle = popup->addAction(tr("Toggle &Breakpoint"), this, [this, line] { emit breakpointClicked(line); });
+        toggle->setObjectName(QStringLiteral("debuggerMenuBreakpoint"));
+        popup->addSeparator();
+    }
+    super::populateContextMenu(popup);
+}
+
 void toDebugText::setBreakpointLines(const QList<int> &enabled, const QList<int> &disabled)
 {
-    setMarginSensitivity(1, true);
+    m_breakpoints = true;
+    for (int margin = 0; margin < 3; ++margin)
+        setMarginSensitivity(margin, true);
     markerDeleteAll(m_breakpointHandle);
     markerDeleteAll(m_breakpointOffHandle);
     for (int line : enabled)

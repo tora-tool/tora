@@ -42,6 +42,10 @@
 #include "debugger/todebugcalldialog.h"
 #include <QInputDialog>
 #include <QTableWidget>
+#include <QContextMenuEvent>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QTimer>
 #include "debugger/todebugwindow.h"
 #include "editor/todebugtext.h"
 #include "debugger/todebugroutines.h"
@@ -4535,6 +4539,37 @@ void toSmokeTest::debuggerTest()
              readable ? QString("this program's sessions: %1 before, %2 after").arg(sessionsBefore, sessionsAfter) : QString("v$session not readable: not checked"));
     }
 
+    // A session halted with no debugger answering (TOra gone) ends its run
+    // by itself after the timeout instead of waiting on its pipe for good
+    {
+        toDebugEngineDbmsDebug::setTargetTimeoutForTests(5);
+        auto *lone = new toDebugSession(new toDebugEngineDbmsDebug(*m_connection));
+        lone->setStopLimit(30000);
+        QList<toDebugStop> halts;
+        QList<toDebugOutcome> ends;
+        QObject::connect(lone, &toDebugSession::stopped, lone, [&](const toDebugStop &stop) { halts.append(stop); });
+        QObject::connect(lone, &toDebugSession::finished, lone, [&](const toDebugOutcome &outcome) { ends.append(outcome); });
+        lone->setBreakpoint(package, 4);
+        lone->start(call);
+        const bool halted = waitUntil([&] { return !halts.isEmpty() || !ends.isEmpty(); }, 60) && !halts.isEmpty();
+        // Nothing is sent to it from here on
+        QElapsedTimer waited;
+        waited.start();
+        const bool ended = halted && waitUntil([&] { return !ends.isEmpty(); }, 45);
+        step(name + ": a halted session with no debugger answering ends its run by itself after the timeout, without running the rest",
+             ended && ends.first().kind != toDebugOutcome::Completed,
+             QString("%1; %2").arg(halted ? QString("halted") : QString("no halt"),
+                                   ended ? QString("ended after %1 s, outcome %2 %3").arg(waited.elapsed() / 1000).arg(int(ends.first().kind)).arg(toDebugLog::cut(ends.first().error))
+                                         : QString("still waiting after %1 s").arg(waited.elapsed() / 1000)));
+        if (ends.isEmpty())
+        {
+            lone->stop();
+            waitUntil([&] { return !ends.isEmpty(); }, 35);
+        }
+        delete lone;
+        toDebugEngineDbmsDebug::setTargetTimeoutForTests(3600);
+    }
+
     debuggerWindowTest(owner);
     dropAll();
 }
@@ -4556,6 +4591,16 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
         if (QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
         {
             asked.append(box->objectName() + ": " + box->text());
+            if (box->objectName() == "debuggerCloseRunning" || box->objectName() == "debuggerCloseUncommitted")
+            {
+                // End the run / roll back, and close
+                for (QAbstractButton *button : box->buttons())
+                    if (box->buttonRole(button) == QMessageBox::AcceptRole && box->objectName() == "debuggerCloseRunning")
+                        QTimer::singleShot(0, button, &QAbstractButton::click);
+                    else if (box->buttonRole(button) == QMessageBox::DestructiveRole)
+                        QTimer::singleShot(0, button, &QAbstractButton::click);
+                return;
+            }
             if (box->objectName() == "debuggerCompileQuestion")
             {
                 // By the result, as the system's own dialog on macOS gives it
@@ -4626,12 +4671,63 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
         toWorkSpaceSingle::Instance().closeToolWidget(window);
         return;
     }
-    emit source->breakpointClicked(11);
+    // A real click on the line number of line 11 (Toad: the gutter toggles)
     QTreeWidget *breakpoints = window->findChild<QTreeWidget*>("debuggerBreakpoints");
-    const bool marked = source->markersAtLine(10) != 0 && breakpoints && breakpoints->topLevelItemCount() == 1;
-    step(name + ": the source is shown, without a question for a unit compiled for debugging, and a click in the margin sets a breakpoint",
+    // The point of a line: the editor says which line is under each height
+    auto pointOf = [source](int line) {
+        // Off screen the editor may show two or three lines: that line on top
+        source->setFirstVisibleLine(line - 1);
+        QApplication::processEvents();
+        const long x = source->marginWidth(0) + source->marginWidth(1) + source->marginWidth(2) + 8;
+        for (int y = 1; y < source->viewport()->height(); ++y)
+        {
+            const long position = source->SendScintilla(QsciScintilla::SCI_POSITIONFROMPOINT, x, long(y));
+            if (position >= 0 && source->SendScintilla(QsciScintilla::SCI_LINEFROMPOSITION, position) == line - 1)
+                return QPoint(3, y + 2);
+        }
+        return QPoint(-1, -1);
+    };
+    auto clickMargin = [&](int line) {
+        const QPoint at = pointOf(line);
+        QMouseEvent press(QEvent::MouseButtonPress, at, source->viewport()->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(source->viewport(), &press);
+        QMouseEvent release(QEvent::MouseButtonRelease, at, source->viewport()->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(source->viewport(), &release);
+        QApplication::processEvents();
+    };
+    auto listed = [&] { return breakpoints ? breakpoints->topLevelItemCount() : -1; };
+    clickMargin(11);
+    const bool marked = source->markersAtLine(10) != 0 && listed() == 1;
+    step(name + ": the source is shown, without a question for a unit compiled for debugging, and a click on a line number sets a breakpoint",
          asked.isEmpty() && source->text().contains("l_count") && marked,
-         QString("asked: %1; markers at line 11: %2; breakpoints listed: %3").arg(asked.join(" | ")).arg(source->markersAtLine(10)).arg(breakpoints ? breakpoints->topLevelItemCount() : -1));
+         QString("asked: %1; markers at line 11: %2; breakpoints listed: %3").arg(asked.join(" | ")).arg(source->markersAtLine(10)).arg(listed()));
+
+    // Toggle Breakpoint in the context menu of that line clears it; a click sets it again
+    {
+        bool found = false;
+        QTimer::singleShot(300, [&found] {
+            if (auto *menu = qobject_cast<QMenu*>(QApplication::activePopupWidget()))
+            {
+                for (QAction *entry : menu->actions())
+                    if (entry->objectName() == "debuggerMenuBreakpoint")
+                    {
+                        found = true;
+                        entry->trigger();
+                    }
+                menu->close();
+            }
+        });
+        const QPoint at = pointOf(11) + QPoint(source->marginWidth(0) + source->marginWidth(1) + source->marginWidth(2) + 20, 0);
+        QContextMenuEvent menuEvent(QContextMenuEvent::Mouse, at, source->viewport()->mapToGlobal(at));
+        QApplication::sendEvent(source->viewport(), &menuEvent);
+        QApplication::processEvents();
+        const int afterMenu = listed();
+        const bool cleared = found && afterMenu == 0 && source->markersAtLine(10) == 0;
+        clickMargin(11);
+        step(name + ": Toggle Breakpoint in the context menu clears it, and a click sets it again",
+             cleared && listed() == 1,
+             QString("menu entry: %1; listed after the menu: %2, after the click: %3").arg(found ? "found" : "missing").arg(afterMenu).arg(listed()));
+    }
 
     action("debuggerRun")->trigger();
     waitUntil([&] { return statusText().startsWith("At a breakpoint") || statusText().contains("ended") || statusText().contains("failed"); }, 60);
@@ -4676,10 +4772,30 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
          shown.contains("--- The run completed.") && shown.contains("P_OUT = loop done") && !action("debuggerStepOver")->isEnabled() && !action("debuggerStop")->isEnabled(),
          QString("output: %1; status: %2").arg(QString(shown).replace('\n', " / "), statusText()));
 
-    answer.stop();
+    // A run a failed step left halted is ended first; a question on closing is answered
     m_doing = name + ": closing";
+    if (action("debuggerStop")->isEnabled())
+    {
+        action("debuggerStop")->trigger();
+        waitUntil([&] { return action("debuggerRun")->isEnabled(); }, 40);
+    }
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(500);
+    answer.stop();
+
+    // The next debugger window of the connection has the breakpoint again (Toad)
+    m_doing = name + ": opened again";
+    toDebugger *again = toDebugger::of(*m_connection);
+    QTreeWidget *keptList = again ? again->findChild<QTreeWidget*>("debuggerBreakpoints") : nullptr;
+    const bool kept = keptList && keptList->topLevelItemCount() == 1 && keptList->topLevelItem(0)->text(1) == "11";
+    step(name + ": the breakpoints are there again in the next debugger window",
+         kept,
+         keptList ? QString("listed: %1").arg(keptList->topLevelItemCount()) : QString("no window"));
+    if (again)
+    {
+        toWorkSpaceSingle::Instance().closeToolWidget(again);
+        wait(500);
+    }
 }
 
 QString toSmokeTest::otherSession(const QString &sql)
