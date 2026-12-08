@@ -175,7 +175,8 @@ Write-Output "== $zip"
 
 # The installers, when the WiX Toolset is at hand (in -Tools: dotnet\ from
 # dotnet-install.ps1, wix\ from "dotnet tool install wix --version 6.0.2
-# --tool-path wix", and "wix extension add -g WixToolset.UI.wixext/6.0.2")
+# --tool-path wix", and "wix extension add -g" of WixToolset.UI.wixext/6.0.2
+# and WixToolset.Firewall.wixext/6.0.2)
 $wix = "$Tools\wix\wix.exe"
 if (Test-Path $wix)
 {

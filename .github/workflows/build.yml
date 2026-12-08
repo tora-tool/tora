@@ -306,6 +306,7 @@ jobs:
         run: |
           dotnet tool install --global wix --version 6.0.2
           wix extension add -g WixToolset.UI.wixext/6.0.2
+          wix extension add -g WixToolset.Firewall.wixext/6.0.2
 
       - name: Installers
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')

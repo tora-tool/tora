@@ -15,8 +15,13 @@
 #   TOra-<version>-windows-x64-user.msi  for the current user, no administrator
 #
 # Needs the WiX Toolset 6 as a .NET tool (dotnet tool install wix --version
-# 6.0.2) with its UI extension (wix extension add -g WixToolset.UI.wixext/6.0.2);
-# -Wix names wix.exe when it is not on the PATH. The installers are not signed.
+# 6.0.2) with its UI and Firewall extensions (wix extension add -g
+# WixToolset.UI.wixext/6.0.2 and WixToolset.Firewall.wixext/6.0.2); -Wix names
+# wix.exe when it is not on the PATH. The installers are not signed.
+#
+# The installer for all users adds a Windows Firewall rule for the PL/SQL
+# debugger (Domain and Private networks) unless its check box is unticked or
+# it is run with TORA_FIREWALL_RULE=0; see tora.wxs.
 #
 # The version is the project's (CMakeLists.txt), with the number of commits
 # since the last tag as the fourth part: Windows compares only the first three,
@@ -81,7 +86,7 @@ try
         @{ Scope = 'perUserOrMachine'; ProductName = "$shown (current user)"; File = "$name-windows-x64-user.msi" }))
     {
         $msi = Join-Path $Output $variant.File
-        & $Wix build "$PSScriptRoot\tora.wxs" -arch x64 -ext WixToolset.UI.wixext `
+        & $Wix build "$PSScriptRoot\tora.wxs" -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Firewall.wixext `
             -d "Scope=$($variant.Scope)" -d "ProductName=$($variant.ProductName)" -d "ProductVersion=$productVersion" `
             -d "PackageDir=$Package" -d "SourceDir=$Source" -d "LicenseRtf=$work\license.rtf" `
             -intermediatefolder "$work\obj-$($variant.Scope)" -o $msi
