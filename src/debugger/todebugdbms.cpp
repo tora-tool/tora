@@ -328,6 +328,10 @@ QString toDebugDbms::runError(const QString &error)
         if (!trimmed.isEmpty() && !trimmed.startsWith(QLatin1String("Help: ")))
             kept.append(trimmed);
     }
+    // The last frame is TOra's own block around the call: not the user's code
+    static const QRegularExpression wrapper(QStringLiteral("^ORA-06512: at line \\d+$"));
+    if (kept.size() > 2 && wrapper.match(kept.last()).hasMatch())
+        kept.removeLast();
     return kept.isEmpty() ? error.trimmed() : kept.join(QLatin1Char('\n'));
 }
 
