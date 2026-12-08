@@ -4217,6 +4217,9 @@ void toSmokeTest::debuggerTest()
         otherSession("drop procedure tora_dbg_smoke_exc");
         otherSession("drop procedure tora_dbg_smoke_ndf");
         otherSession("drop table tora_dbg_smoke_lock purge");
+        otherSession("drop package tora_dbg_smoke_init");
+        otherSession("drop procedure tora_dbg_smoke_ins");
+        otherSession("drop table tora_dbg_smoke_rows purge");
     };
     if (!made.isEmpty() || status != "6")
     {
@@ -4866,6 +4869,34 @@ void toSmokeTest::debuggerEngineTest(const QString &owner, bool jdwpWorks)
              && label() == "Engine: DBMS_DEBUG (the database cannot connect back)" && !remembered.isEmpty() && !action("debuggerPause")->isVisible(),
          QString("engine first: %1, then: %2; remembered: %3; %4; output: %5").arg(first, label(), remembered, why, output().replace('\n', " / ").right(700)));
 
+    // The same through a routine that changes data: the run that could not
+    // connect back ran nothing, so one row is there, not two
+    {
+        otherSession("create table tora_dbg_smoke_rows (id number)");
+        otherSession("create or replace procedure tora_dbg_smoke_ins is\nbegin\n  insert into tora_dbg_smoke_rows values (1);\nend;");
+        otherSession("alter procedure tora_dbg_smoke_ins compile debug");
+        toDebugSettings::setFallback(*m_connection, QString());
+        toDebugCall inserting;
+        inserting.text = "begin\n  tora_dbg_smoke_ins;\nend;";
+        inserting.unit = {owner, "TORA_DBG_SMOKE_INS", "PROCEDURE"};
+        const int length = output().size();
+        const QString engineBefore = toDebugSettings::usesJdwp(*m_connection) ? "JDWP" : "DBMS_DEBUG";
+        window->start(inserting, &why);
+        waitUntil([&] { return output().mid(length).contains("--- The run completed.") || output().mid(length).contains("lost its connection"); }, 120);
+        waitUntil(idle, 10);
+        const bool fellBack = output().mid(length).contains("could not connect back to TOra") && label().startsWith("Engine: DBMS_DEBUG");
+        const bool pending = action("debuggerCommit")->isEnabled();
+        action("debuggerCommit")->trigger();
+        waitUntil([&] { return !action("debuggerCommit")->isEnabled() && idle(); }, 30);
+        const QString rows = otherSession("select count(*) from tora_dbg_smoke_rows");
+        step(name + ": a routine that inserts one row, run through the fallback, has inserted exactly one row",
+             engineBefore == "JDWP" && fellBack && pending && rows == "1",
+             QString("engine asked first: %1; fell back: %2; uncommitted after the run: %3; rows after Commit: %4; %5")
+                 .arg(engineBefore, fellBack ? "yes" : "no", pending ? "yes" : "no", rows, why));
+        otherSession("drop procedure tora_dbg_smoke_ins");
+        otherSession("drop table tora_dbg_smoke_rows purge");
+    }
+
     // Test Debugging, with the address as the database sees it again
     toDebugSettings::setOwnCallback(*m_connection, false);
     {
@@ -5128,6 +5159,49 @@ bool toSmokeTest::debuggerJdwpTest(const QString &owner)
              to && run.outcomes.size() == 1 && run.outcomes.first().kind == toDebugOutcome::Completed && run.output == QStringList({"loop over", "count 5 loop done"}),
              run.halts() + "; " + run.end() + "; output " + run.output.join(" / "));
         finish(run);
+    }
+
+    // A package's initialization, of the specification and of the body,
+    // is named as that in the stack
+    {
+        otherSession("create or replace package tora_dbg_smoke_init is\n  g_seen number := 1;\n  procedure touch;\nend;");
+        otherSession("create or replace package body tora_dbg_smoke_init is\n"  // 1
+                     "  g_ready number;\n"                                       // 2
+                     "  procedure touch is\n"                                    // 3
+                     "  begin\n"                                                 // 4
+                     "    g_seen := g_seen + 1;\n"                               // 5
+                     "  end;\n"                                                  // 6
+                     "begin\n"                                                   // 7
+                     "  g_ready := 1;\n"                                         // 8
+                     "end;");
+        otherSession("alter package tora_dbg_smoke_init compile debug");
+        Run run;
+        make(run);
+        run.session->setBreakpoint({owner, "TORA_DBG_SMOKE_INIT", "PACKAGE"}, 2);
+        run.session->setBreakpoint({owner, "TORA_DBG_SMOKE_INIT", "PACKAGE BODY"}, 8);
+        run.session->setBreakpoint({owner, "TORA_DBG_SMOKE_INIT", "PACKAGE BODY"}, 5);
+        toDebugCall touching;
+        touching.text = "begin\n  tora_dbg_smoke_init.touch;\nend;";
+        run.session->start(touching);
+        QStringList tops;
+        for (int i = 0; i < 3; ++i)
+        {
+            if (!halted(run, i + 1))
+                break;
+            run.haveFrames = false;
+            run.session->requestStack();
+            waitUntil([&] { return run.haveFrames; }, 30);
+            tops.append(QString("%1 %2:%3 [%4]").arg(run.frames.value(0).unit.type, run.frames.value(0).unit.name).arg(run.frames.value(0).line).arg(run.frames.value(0).routine));
+            run.session->resume();
+        }
+        ended(run);
+        step(name + ": the initialization of a package's specification and body is named as that in the stack, a procedure by its name",
+             tops == QStringList({"PACKAGE TORA_DBG_SMOKE_INIT:2 [TORA_DBG_SMOKE_INIT (initialization)]",
+                                  "PACKAGE BODY TORA_DBG_SMOKE_INIT:8 [TORA_DBG_SMOKE_INIT (initialization)]",
+                                  "PACKAGE BODY TORA_DBG_SMOKE_INIT:5 [TOUCH]"}),
+             tops.join(" | ") + "; " + run.halts() + "; " + run.end() + " " + run.failures.join(" | "));
+        finish(run);
+        otherSession("drop package tora_dbg_smoke_init");
     }
 
     // Exceptions: the same halts and controls as the other engine

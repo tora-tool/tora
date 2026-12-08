@@ -173,6 +173,9 @@ private:
     QAction *m_pauseAct = nullptr;
     QAction *m_testAct = nullptr;
     bool m_jdwp = false;     // the session's engine
+    bool m_dbmsChosen = false;  // the user took DBMS_DEBUG after a debug connection was lost; until Test Debugging
+    /** The debug connection went away while the call ran: said, and DBMS_DEBUG offered for a run the user starts */
+    void lostWhileRunning(const toDebugOutcome &outcome);
     QString m_callback;      // where that engine tells the database to connect to
     /** The settings name another engine or address than the idle session was made with */
     bool sessionOutdated() const;
