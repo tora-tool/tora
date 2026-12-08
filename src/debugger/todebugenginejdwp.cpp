@@ -110,13 +110,12 @@ QStringList rows(toConnectionSubLoan &loan, const toSQL &sql)
 }
 
 /** What to do about an error of the target before the call ran */
-QString hintFor(const QString &error, const QString &host, int port)
+QString hintFor(const QString &error, const QString &host, int port, const QString &user)
 {
     if (error.contains(QLatin1String("ORA-24247")))
-        return toDebugEngineJdwp::tr("The database does not let this login open a network connection to %1. A DBA allows it with an access "
-                                     "control entry for the privilege 'jdwp' (DBMS_NETWORK_ACL_ADMIN.APPEND_HOST_ACE).")
-            .arg(host);
-    if (error.contains(QLatin1String("ORA-30683")))
+        return toDebugEngineJdwp::tr("The database does not let this login open a network connection to %1. A DBA allows it with:\n%2")
+            .arg(host, toDebugEngineJdwp::aclStatement(host, user));
+    if (error.contains(QLatin1String("ORA-30683")) || error.contains(QLatin1String("ORA-30699")))
         return toDebugEngineJdwp::tr("The database server could not reach TOra at %1 port %2: a firewall is in the way, or that is not an "
                                      "address the server can reach.")
             .arg(host)
@@ -126,6 +125,13 @@ QString hintFor(const QString &error, const QString &host, int port)
     if (error.contains(QLatin1String("DBMS_DEBUG_JDWP")) && (error.contains(QLatin1String("PLS-00201")) || error.contains(QLatin1String("ORA-06550"))))
         return toDebugEngineJdwp::tr("SYS.DBMS_DEBUG_JDWP cannot be used by this login.");
     return QString();
+}
+
+/** Whether the error says the database could not come back to TOra */
+bool callbackError(const QString &error)
+{
+    return error.contains(QLatin1String("ORA-24247")) || error.contains(QLatin1String("ORA-30683")) || error.contains(QLatin1String("ORA-30699"))
+           || (error.contains(QLatin1String("DBMS_DEBUG_JDWP")) && (error.contains(QLatin1String("PLS-00201")) || error.contains(QLatin1String("ORA-06550"))));
 }
 
 QString errorText(int error)
@@ -342,6 +348,7 @@ void toDebugEngineJdwp::runTarget(const std::shared_ptr<Target> &target, const t
         outcome.kind = toDebugOutcome::EngineLost;
         outcome.error = target->failure;
         outcome.hint = target->failureHint;
+        outcome.callbackFailed = !ran;
         discard = ran;
     }
     else if (!setupError.isEmpty())
@@ -352,7 +359,8 @@ void toDebugEngineJdwp::runTarget(const std::shared_ptr<Target> &target, const t
         {
             outcome.kind = toDebugOutcome::EngineLost;
             outcome.error = toDebugDbms::firstMessage(setupError);
-            outcome.hint = hintFor(setupError, host, port);
+            outcome.hint = hintFor(setupError, host, port, target->connection->user());
+            outcome.callbackFailed = callbackError(setupError);
         }
         // The session itself is as it was when CONNECT_TCP was refused
         discard = ran || setupError.contains(QLatin1String("ORA-03113")) || setupError.contains(QLatin1String("ORA-03114"));
@@ -469,6 +477,20 @@ toDebugEngineJdwp::toDebugEngineJdwp(toConnection &connection, const Callback &c
     , m_target(std::make_shared<Target>(connection))
 {
     m_target->engine = this;
+}
+
+QString toDebugEngineJdwp::aclStatement(const QString &host, const QString &user)
+{
+    auto quoted = [](QString text) { return QLatin1Char('\'') + text.replace(QLatin1Char('\''), QLatin1String("''")) + QLatin1Char('\''); };
+    return QStringLiteral("BEGIN\n"
+                          "  DBMS_NETWORK_ACL_ADMIN.APPEND_HOST_ACE(\n"
+                          "    host => %1,\n"
+                          "    ace  => XS$ACE_TYPE(privilege_list => XS$NAME_LIST('jdwp'),\n"
+                          "                        principal_name => %2,\n"
+                          "                        principal_type => XS_ACL.PTYPE_DB));\n"
+                          "END;\n"
+                          "/")
+        .arg(quoted(host), quoted(user));
 }
 
 toDebugEngineJdwp::~toDebugEngineJdwp()

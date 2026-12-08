@@ -124,6 +124,9 @@ struct toDebugOutcome
     Kind kind = Completed;
     QString error;  // Failed, EngineLost
     QString hint;
+    // EngineLost before the call ran, because the database could not connect
+    // back to TOra: an engine that needs no such connection may still work
+    bool callbackFailed = false;
     toDebugUnit unit;  // where the error was raised, if known
     int line = 0;
     bool uncommitted = false;

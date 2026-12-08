@@ -38,6 +38,8 @@
 #include "core/tolog.h"
 #include "debugger/todebugenginedbmsdebug.h"
 #include "debugger/todebugenginejdwp.h"
+#include "debugger/todebugsettings.h"
+#include "debugger/todebugtest.h"
 #include "debugger/todebuglog.h"
 #include "tools/toplsqltext.h"
 #include "core/tosettingtab.h"
@@ -4808,15 +4810,126 @@ void toSmokeTest::debuggerTest()
         }
     }
 
-    debuggerJdwpTest(owner);
+    const bool jdwpWorks = debuggerJdwpTest(owner);
+    // The window's steps were written to what DBMS_DEBUG shows (the output at each halt)
+    toDebugSettings::setEngine(toDebugSettings::DbmsDebug);
     debuggerWindowTest(owner);
+    toDebugSettings::setEngine(toDebugSettings::Automatic);
+    debuggerEngineTest(owner, jdwpWorks);
     dropAll();
+}
+
+// Which engine the window uses: JDWP, DBMS_DEBUG where the database cannot
+// connect back (found in a run, remembered, and undone by a test that
+// passes), and what Preferences say
+void toSmokeTest::debuggerEngineTest(const QString &owner, bool jdwpWorks)
+{
+    const QString name = "PL/SQL Debugger engine";
+    m_doing = name;
+    toDebugger *window = toDebugger::of(*m_connection);
+    if (!window)
+    {
+        step(name + ": opened", false, "no window");
+        return;
+    }
+    auto label = [&] {
+        QLabel *engine = window->findChild<QLabel*>("debuggerEngine");
+        return engine ? engine->text() : QString("(no label)");
+    };
+    auto action = [&](const char *objectName) { return window->findChild<QAction*>(objectName); };
+    auto output = [&] {
+        QPlainTextEdit *text = window->findChild<QPlainTextEdit*>("debuggerOutput");
+        return text ? text->toPlainText() : QString();
+    };
+    auto idle = [&] { return window->session() && window->session()->state() == toDebugSession::Idle && action("debuggerRun")->isEnabled(); };
+    toDebugCall call;
+    call.text = "declare\n  l_out varchar2(100);\nbegin\n  tora_dbg_smoke(2, l_out);\nend;";
+    call.unit = {owner, "TORA_DBG_SMOKE", "PROCEDURE"};
+    const QString first = label();
+
+    // An address the database may not connect to (192.0.2.1 is reserved
+    // for documentation): the run goes on with DBMS_DEBUG
+    toDebugEngineJdwp::Callback nowhere;
+    nowhere.host = "192.0.2.1";
+    toDebugSettings::setOwnCallback(*m_connection, true, nowhere);
+    toDebugSettings::setFallback(*m_connection, QString());
+    QString why;
+    // The breakpoints the window before it left are not wanted here
+    for (const toDebugBreakpoint &breakpoint : window->session()->breakpoints())
+        window->session()->clearBreakpoint(breakpoint.id);
+    window->start(call, &why);
+    waitUntil([&] { return output().contains("--- The run completed.") || output().contains("lost its connection"); }, 120);
+    waitUntil(idle, 10);
+    const QString remembered = toDebugSettings::fallback(*m_connection);
+    step(name + ": where the database cannot connect back, the run goes on with DBMS_DEBUG, which is said and remembered",
+         first == "Engine: JDWP" && output().contains("could not connect back to TOra") && output().contains("--- The run completed.")
+             && label() == "Engine: DBMS_DEBUG (the database cannot connect back)" && !remembered.isEmpty() && !action("debuggerPause")->isVisible(),
+         QString("engine first: %1, then: %2; remembered: %3; %4; output: %5").arg(first, label(), remembered, why, output().replace('\n', " / ").right(700)));
+
+    // Test Debugging, with the address as the database sees it again
+    toDebugSettings::setOwnCallback(*m_connection, false);
+    {
+        toDebugTestDialog dialog(*m_connection, m_window);
+        dialog.test();
+        waitUntil([&] { return dialog.idle(); }, 120);
+        QPlainTextEdit *result = dialog.findChild<QPlainTextEdit*>("debugTestResult");
+        const QString said = result ? result->toPlainText() : QString();
+        if (jdwpWorks)
+            step(name + ": Test Debugging finds both engines working, and the debugger uses JDWP again",
+                 dialog.jdwpWorks() && dialog.dbmsDebugWorks() && toDebugSettings::fallback(*m_connection).isEmpty() && said.contains("The debugger uses JDWP"),
+                 QString(said).replace('\n', " / "));
+        else
+            step(name + ": Test Debugging says what JDWP is missing, with the statement for a DBA, and that DBMS_DEBUG works",
+                 !dialog.jdwpWorks() && dialog.dbmsDebugWorks() && said.contains("APPEND_HOST_ACE") && said.contains("The debugger uses DBMS_DEBUG")
+                     && !toDebugSettings::fallback(*m_connection).isEmpty(),
+                 QString(said).replace('\n', " / "));
+    }
+
+    if (jdwpWorks)
+    {
+        // The next run is on JDWP: Pause halts a loop, Stop ends it
+        toDebugCall busy;
+        busy.text = "begin\n  for i in 1 .. 100000000 loop\n    tora_dbg_smoke_pkg.bump(1);\n  end loop;\nend;";
+        window->start(busy, &why);
+        waitUntil([&] { return window->session() && window->session()->state() == toDebugSession::Running; }, 30);
+        wait(700);
+        const bool offered = action("debuggerPause")->isVisible() && action("debuggerPause")->isEnabled();
+        const QString during = label();
+        action("debuggerPause")->trigger();
+        QLabel *status = window->findChild<QLabel*>("debuggerStatus");
+        waitUntil([&] { return window->session()->state() == toDebugSession::Paused && status && status->text().startsWith("Paused"); }, 60);
+        const QString at = status ? status->text() : QString();
+        const bool paused = window->session()->state() == toDebugSession::Paused;
+        action("debuggerStop")->trigger();
+        waitUntil(idle, 40);
+        step(name + ": on JDWP the window offers Pause, which halts running code at a line; Stop ends the run",
+             during == "Engine: JDWP" && offered && paused && at.startsWith("Paused") && idle(),
+             QString("engine: %1; Pause offered: %2; status at the halt: %3; %4").arg(during, offered ? "yes" : "no", at, why));
+    }
+
+    // Preferences name the engine: the next run uses it
+    toDebugSettings::setEngine(toDebugSettings::DbmsDebug);
+    const int length = output().size();
+    window->start(call, &why);
+    waitUntil([&] { return output().mid(length).contains("--- The run completed.") || output().mid(length).contains("lost its connection"); }, 60);
+    waitUntil(idle, 10);
+    const QString forced = label();
+    toDebugSettings::setEngine(toDebugSettings::Automatic);
+    step(name + ": the engine set in Preferences is the one the next run uses",
+         forced == "Engine: DBMS_DEBUG" && !action("debuggerPause")->isVisible(), QString("engine: %1; %2").arg(forced, why));
+    if (action("debuggerStop")->isEnabled())
+    {
+        action("debuggerStop")->trigger();
+        waitUntil(idle, 40);
+    }
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(500);
 }
 
 // The JDWP engine on the units debuggerTest() made: the database connects
 // back to this program. Skipped where the database may not (no 'jdwp'
 // access control entry for the login).
-void toSmokeTest::debuggerJdwpTest(const QString &owner)
+bool toSmokeTest::debuggerJdwpTest(const QString &owner)
 {
     const QString name = "Debugger, JDWP";
     m_doing = name;
@@ -4921,11 +5034,11 @@ void toSmokeTest::debuggerJdwpTest(const QString &owner)
         if (refused)
         {
             step(name + ": skipped", true, "the database may not connect back for this login; the engine says: " + said);
-            return;
+            return false;
         }
         step(name + ": the database connects back to TOra and a call runs to its end", works, said);
         if (!works)
-            return;
+            return false;
     }
 
     toDebugCall call;
@@ -4942,7 +5055,7 @@ void toSmokeTest::debuggerJdwpTest(const QString &owner)
         if (!at)
         {
             finish(run);
-            return;
+            return true;
         }
         run.session->requestStack();
         waitUntil([&] { return run.haveFrames; }, 30);
@@ -5135,6 +5248,7 @@ void toSmokeTest::debuggerJdwpTest(const QString &owner)
         finish(run);
         otherSession("drop table tora_dbg_smoke_lock purge");
     }
+    return true;
 }
 
 void toSmokeTest::debuggerWindowTest(const QString &owner)
