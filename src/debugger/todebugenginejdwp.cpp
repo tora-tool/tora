@@ -131,7 +131,7 @@ QString errorText(int error)
     return QStringLiteral("ORA-%1").arg(error, 5, 10, QLatin1Char('0'));
 }
 
-QString show(const Location &location)
+QString placeText(const Location &location)
 {
     return QStringLiteral("class %1 method %2 line %3").arg(location.classId).arg(location.methodId).arg(location.index);
 }
@@ -497,6 +497,9 @@ void toDebugEngineJdwp::start(const toDebugCall &call, const QList<toDebugBreakp
     m_passed = 0;
     m_events.clear();
     m_classes.clear();
+    m_bySignature.clear();
+    m_fields.clear();
+    m_values.clear();
     m_breakpoints.clear();
     for (const toDebugBreakpoint &breakpoint : breakpoints)
     {
@@ -771,6 +774,7 @@ toDebugEngineJdwp::Class *toDebugEngineJdwp::known(quint64 id, quint8 tag, const
         if (tag == 1 && !made.unit.name.isEmpty())
             made.kind = made.unit.type.isEmpty() ? Class::Block : Class::Unit;
         found = m_classes.insert(id, made);
+        m_bySignature.insert(signature, id);
     }
     return &*found;
 }
@@ -1140,6 +1144,7 @@ void toDebugEngineJdwp::halt(toDebugStop stop)
     QString why;
     m_frames.clear();
     m_places.clear();
+    m_values.clear();
     if (!readFrames(&why))
     {
         TODEBUGLOG(Controller, QStringLiteral("stack not read: %1").arg(why));
@@ -1187,7 +1192,7 @@ bool toDebugEngineJdwp::readFrames(QString *why)
         }
         if (!in || in->kind == Class::Data)
         {
-            TODEBUGLOG(Controller, QStringLiteral("frame left out: %1").arg(show(frame.location)));
+            TODEBUGLOG(Controller, QStringLiteral("frame left out: %1").arg(placeText(frame.location)));
             continue;
         }
         toDebugFrame shown;
@@ -1221,6 +1226,7 @@ void toDebugEngineJdwp::resume()
     m_halted = false;
     m_frames.clear();
     m_places.clear();
+    m_values.clear();
     if (!m_raised.isEmpty() && m_caughtAt)
         emit handled(run(), m_raised, m_caughtIn, m_caughtAt);
     m_raised.clear();
@@ -1379,30 +1385,543 @@ void toDebugEngineJdwp::requestStack()
     emit stack(run(), m_frames);
 }
 
+// The most elements of a collection shown
+static const int MostElements = 500;
+
+static QString lastName(const QString &signature)
+{
+    QString name = signature;
+    if (name.endsWith(QLatin1Char(';')))
+        name.chop(1);
+    return name.mid(name.lastIndexOf(QLatin1Char('/')) + 1);
+}
+
+const QList<FieldInfo> *toDebugEngineJdwp::fieldsOf(Class *of)
+{
+    auto found = m_fields.find(of->id);
+    if (found == m_fields.end())
+    {
+        QByteArray reply;
+        QList<FieldInfo> fields;
+        if (!ask(Cmd::RefFields, requestOfType(m_wire->sizes(), of->id), &reply) || !parseFields(reply, m_wire->sizes(), &fields))
+            return nullptr;
+        found = m_fields.insert(of->id, fields);
+    }
+    return &*found;
+}
+
+toDebugEngineJdwp::Class *toDebugEngineJdwp::classOfObject(quint64 object, const QString &declared)
+{
+    // A PL/SQL value is of its declared type, and the classes of the
+    // built-in types are known from the start: one question less a value
+    const auto found = m_bySignature.constFind(declared);
+    if (found != m_bySignature.constEnd())
+        return &m_classes[*found];
+    QByteArray reply;
+    TypedId type;
+    if (!ask(Cmd::ObjReferenceType, requestOfObject(m_wire->sizes(), object), &reply) || !parseTypedId(reply, m_wire->sizes(), &type))
+        return nullptr;
+    return classOf(type.typeId);
+}
+
+bool toDebugEngineJdwp::statics(Class *of, const QString &prefix, QList<Named> *names)
+{
+    const QList<FieldInfo> *fields = fieldsOf(of);
+    if (!fields)
+        return false;
+    QList<quint64> ids;
+    QList<Named> found;
+    for (const FieldInfo &field : *fields)
+        if (field.isStatic() && !field.name.startsWith(QLatin1Char('_')))
+        {
+            ids.append(field.id);
+            Named named;
+            named.name = prefix + field.name;
+            named.signature = field.signature;
+            found.append(named);
+        }
+    if (ids.isEmpty())
+        return true;
+    QByteArray reply;
+    QList<Value> values;
+    if (!ask(Cmd::RefGetValues, requestStaticValues(m_wire->sizes(), of->id, ids), &reply) || !parseValues(reply, m_wire->sizes(), &values)
+        || values.size() != found.size())
+        return false;
+    for (int i = 0; i < found.size(); ++i)
+    {
+        found[i].value = values.at(i);
+        names->append(found.at(i));
+    }
+    return true;
+}
+
+bool toDebugEngineJdwp::members(quint64 object, Class *of, QList<Named> *names)
+{
+    const QList<FieldInfo> *fields = fieldsOf(of);
+    if (!fields)
+        return false;
+    QList<quint64> ids;
+    QList<Named> found;
+    for (const FieldInfo &field : *fields)
+        if (!field.isStatic())
+        {
+            ids.append(field.id);
+            Named named;
+            named.name = field.name;
+            named.signature = field.signature;
+            found.append(named);
+        }
+    if (ids.isEmpty())
+        return true;
+    QByteArray reply;
+    QList<Value> values;
+    if (!ask(Cmd::ObjGetValues, requestObjectValues(m_wire->sizes(), object, ids), &reply) || !parseValues(reply, m_wire->sizes(), &values)
+        || values.size() != found.size())
+        return false;
+    for (int i = 0; i < found.size(); ++i)
+    {
+        found[i].value = values.at(i);
+        names->append(found.at(i));
+    }
+    return true;
+}
+
+bool toDebugEngineJdwp::namesIn(int frame, QList<Named> *names, QString *why)
+{
+    if (!m_halted || frame < 0 || frame >= m_places.size())
+    {
+        *why = tr("The debugged code is not halted.");
+        return false;
+    }
+    const Place place = m_places.at(frame);
+    Class *in = classOf(place.location.classId);
+    Method *method = methodOf(in, place.location.methodId);
+    if (!method)
+    {
+        *why = tr("The routine of this frame cannot be read.");
+        return false;
+    }
+    if (!method->variablesRead)
+    {
+        QByteArray reply;
+        quint16 error = 0;
+        if (ask(Cmd::MethodVariableTable, requestOfMethod(m_wire->sizes(), in->id, method->id), &reply, &error))
+            parseVariableTable(reply, &method->variables);
+        else if (!error)
+        {
+            *why = tr("The debug connection is gone.");
+            return false;
+        }
+        method->variablesRead = true;
+    }
+    // Those alive at the line
+    QList<SlotRequest> wanted;
+    QList<Named> locals;
+    for (const VariableTable::Slot &slot : std::as_const(method->variables.variables))
+    {
+        if (place.location.index < slot.codeIndex || place.location.index >= slot.codeIndex + slot.length)
+            continue;
+        if (slot.name.startsWith(QLatin1Char('_')))
+            continue;  // the database's own, as a function's result to be
+        SlotRequest request;
+        request.slot = slot.slot;
+        request.tag = 'L';
+        wanted.append(request);
+        Named named;
+        named.name = slot.name;
+        named.signature = slot.signature;
+        locals.append(named);
+    }
+    if (!wanted.isEmpty())
+    {
+        QByteArray reply;
+        quint16 error = 0;
+        QList<Value> values;
+        if (!ask(Cmd::FrameGetValues, requestFrameValues(m_wire->sizes(), m_threadId, place.frame, wanted), &reply, &error)
+            || !parseValues(reply, m_wire->sizes(), &values) || values.size() != locals.size())
+        {
+            *why = error ? tr("The database does not give the variables of this frame (%1).").arg(errorName(error))
+                         : tr("The variables of this frame cannot be read.");
+            return false;
+        }
+        for (int i = 0; i < locals.size(); ++i)
+            locals[i].value = values.at(i);
+    }
+    *names += locals;
+    // A package's own variables, the body's before the specification's
+    if (in->kind == Class::Unit && in->unit.type.startsWith(QLatin1String("PACKAGE")))
+    {
+        const QString prefix = in->unit.name + QLatin1Char('.');
+        statics(in, prefix, names);
+        if (in->unit.type == QLatin1String("PACKAGE BODY"))
+            if (Class *specification = loaded({in->unit.owner, in->unit.name, QStringLiteral("PACKAGE")}))
+                statics(specification, prefix, names);
+    }
+    return true;
+}
+
+QString toDebugEngineJdwp::textOf(const Value &value, bool *isNull, bool *ok)
+{
+    *isNull = false;
+    *ok = true;
+    if (!value.isObject())
+        return value.tag == 'Z' ? (value.bits ? QStringLiteral("TRUE") : QStringLiteral("FALSE")) : QString::number(qint64(value.bits));
+    if (value.bits == 0)
+    {
+        *isNull = true;
+        return QString();
+    }
+    QByteArray reply;
+    QString text;
+    if (value.tag != 's' || !ask(Cmd::StringValue, requestOfObject(m_wire->sizes(), value.bits), &reply) || !parseString(reply, &text))
+        *ok = false;
+    return text;
+}
+
+toDebugValue toDebugEngineJdwp::show(const Named &named)
+{
+    toDebugValue value;
+    value.name = named.name;
+    value.type = lastName(named.signature);
+    Held held;
+    held.name = named.name;
+    held.signature = named.signature;
+    held.object = named.value.isObject() ? named.value.bits : 0;
+    const auto keep = [&]() {
+        m_values.append(held);
+        value.id = m_values.size();
+        return value;
+    };
+    if (!named.value.isObject())
+    {
+        // Not seen from a database; shown as it is
+        bool isNull = false, ok = true;
+        value.text = textOf(named.value, &isNull, &ok);
+        return keep();
+    }
+    static const QString Builtin = QStringLiteral("L$Oracle/Builtin/");
+    const bool scalarType = named.signature.startsWith(Builtin);
+    if (held.object == 0)
+    {
+        value.isNull = true;
+        value.changeable = false;  // there is no object to put a value in
+        if (!scalarType)
+            value.text = tr("null");
+        return keep();
+    }
+    Class *of = classOfObject(held.object, named.signature);
+    QList<Named> parts;
+    if (!of || !members(held.object, of, &parts))
+    {
+        value.available = false;
+        value.text = tr("It cannot be read.");
+        return keep();
+    }
+    value.type = lastName(of->signature);
+    const Named *content = nullptr;
+    const Named *elements = nullptr;
+    qint64 precision = 0, scale = 0, length = 0;
+    for (const Named &part : std::as_const(parts))
+    {
+        if (part.name == QLatin1String("_value"))
+            content = &part;
+        else if (part.name == QLatin1String("_values"))
+            elements = &part;
+        else if (part.name == QLatin1String("_precision"))
+            precision = qint32(part.value.bits);
+        else if (part.name == QLatin1String("_scale"))
+            scale = qint32(part.value.bits);
+        else if (part.name == QLatin1String("_maxLength"))
+            length = qint32(part.value.bits);
+    }
+    if (content)
+    {
+        bool ok = true;
+        value.text = textOf(content->value, &value.isNull, &ok);
+        if (!ok)
+        {
+            value.available = false;
+            value.text = tr("It cannot be read.");
+            return keep();
+        }
+        if (value.type == QLatin1String("BOOLEAN"))
+            value.text = value.text.toUpper();
+        if (precision > 0)
+            value.type += scale ? QStringLiteral("(%1,%2)").arg(precision).arg(scale) : QStringLiteral("(%1)").arg(precision);
+        else if (length > 0)
+            value.type += QStringLiteral("(%1)").arg(length);
+        value.changeable = true;
+        return keep();
+    }
+    if (elements)
+    {
+        qint32 count = 0;
+        QByteArray reply;
+        if (elements->value.bits == 0)
+        {
+            value.isNull = true;
+            value.text = tr("null collection");
+        }
+        else if (ask(Cmd::ArrayLength, requestOfObject(m_wire->sizes(), elements->value.bits), &reply) && parseInt(reply, &count))
+        {
+            value.hasChildren = count > 0;
+            value.text = tr("%n element(s)", nullptr, count);
+        }
+        else
+        {
+            value.hasChildren = true;
+            value.text = tr("collection");
+        }
+        return keep();
+    }
+    value.hasChildren = !parts.isEmpty();
+    value.text = tr("record");
+    return keep();
+}
+
 void toDebugEngineJdwp::requestVariables(int frame)
 {
-    Q_UNUSED(frame);
-    emit requestFailed(run(), QStringLiteral("variables"), tr("Not built yet."));
+    TODEBUGLOG(Controller, QStringLiteral("-> variables of frame %1").arg(frame));
+    QList<Named> names;
+    QString why;
+    if (!namesIn(frame, &names, &why))
+    {
+        TODEBUGLOG(Controller, QStringLiteral("<- variables failed: %1").arg(why));
+        emit requestFailed(run(), QStringLiteral("variables"), why);
+        return;
+    }
+    QList<toDebugValue> values;
+    for (const Named &named : std::as_const(names))
+    {
+        values.append(show(named));
+        if (!m_wire || !m_halted)
+        {
+            emit requestFailed(run(), QStringLiteral("variables"), tr("The debug connection is gone."));
+            return;
+        }
+    }
+    TODEBUGLOG(Controller, QStringLiteral("<- variables, %1").arg(values.size()));
+    emit variables(run(), frame, values);
 }
 
 void toDebugEngineJdwp::requestChildren(qint64 variable)
 {
-    Q_UNUSED(variable);
-    emit requestFailed(run(), QStringLiteral("children"), tr("Not built yet."));
+    TODEBUGLOG(Controller, QStringLiteral("-> children of %1").arg(variable));
+    if (!m_halted || variable < 1 || variable > m_values.size())
+    {
+        emit requestFailed(run(), QStringLiteral("children"), tr("The value is gone: the code ran on since it was read."));
+        return;
+    }
+    const Held parent = m_values.at(variable - 1);
+    Class *of = parent.object ? classOfObject(parent.object, parent.signature) : nullptr;
+    QList<Named> parts;
+    if (!of || !members(parent.object, of, &parts))
+    {
+        emit requestFailed(run(), QStringLiteral("children"), tr("This value has no parts to show."));
+        return;
+    }
+    QList<toDebugValue> values;
+    const Named *elements = nullptr;
+    for (const Named &part : std::as_const(parts))
+        if (part.name == QLatin1String("_values"))
+            elements = &part;
+    if (!elements)
+    {
+        // A record: its fields
+        for (const Named &part : std::as_const(parts))
+            if (!part.name.startsWith(QLatin1Char('_')))
+                values.append(show(part));
+        if (values.isEmpty())
+        {
+            emit requestFailed(run(), QStringLiteral("children"), tr("This value has no parts to show."));
+            return;
+        }
+        emit children(run(), variable, values);
+        return;
+    }
+    // A collection: an array of elements, each a key and a value
+    qint32 count = 0;
+    QByteArray reply;
+    QList<Value> list;
+    if (elements->value.bits == 0 || !ask(Cmd::ArrayLength, requestOfObject(m_wire->sizes(), elements->value.bits), &reply) || !parseInt(reply, &count)
+        || count < 0)
+    {
+        emit requestFailed(run(), QStringLiteral("children"), tr("The elements cannot be read."));
+        return;
+    }
+    const qint32 shown = std::min(count, MostElements);
+    if (shown > 0
+        && (!ask(Cmd::ArrayGetValues, requestArrayValues(m_wire->sizes(), elements->value.bits, 0, shown), &reply)
+            || !parseArrayValues(reply, m_wire->sizes(), &list)))
+    {
+        emit requestFailed(run(), QStringLiteral("children"), tr("The elements cannot be read."));
+        return;
+    }
+    QString elementSignature = elements->signature;  // "[L...$element;"
+    if (elementSignature.startsWith(QLatin1Char('[')))
+        elementSignature.remove(0, 1);
+    for (int i = 0; i < list.size(); ++i)
+    {
+        Named element;
+        element.name = QStringLiteral("(%1)").arg(i + 1);
+        element.signature = elementSignature;
+        element.value = list.at(i);
+        // An element with a key and a value is shown as the value, named by the key
+        Class *type = element.value.isObject() && element.value.bits ? classOfObject(element.value.bits, elementSignature) : nullptr;
+        QList<Named> inner;
+        if (type && members(element.value.bits, type, &inner))
+        {
+            const Named *key = nullptr;
+            const Named *content = nullptr;
+            for (const Named &part : std::as_const(inner))
+            {
+                if (part.name == QLatin1String("_key"))
+                    key = &part;
+                else if (part.name == QLatin1String("_value"))
+                    content = &part;
+            }
+            if (key && content)
+            {
+                Named keyed = *key;
+                const toDebugValue shownKey = show(keyed);
+                m_values.removeLast();  // the key itself is not a value to open
+                element.name = QLatin1Char('(') + shownKey.text + QLatin1Char(')');
+                element.signature = content->signature;
+                element.value = content->value;
+            }
+        }
+        values.append(show(element));
+        if (!m_wire || !m_halted)
+        {
+            emit requestFailed(run(), QStringLiteral("children"), tr("The debug connection is gone."));
+            return;
+        }
+    }
+    if (count > list.size())
+    {
+        toDebugValue more;
+        more.name = QStringLiteral("...");
+        more.available = false;
+        more.text = tr("%1 more elements not shown").arg(count - list.size());
+        values.append(more);
+    }
+    emit children(run(), variable, values);
 }
 
 void toDebugEngineJdwp::evaluate(int frame, const QString &name)
 {
-    Q_UNUSED(frame);
-    Q_UNUSED(name);
-    emit requestFailed(run(), QStringLiteral("evaluate"), tr("Not built yet."));
+    TODEBUGLOG(Controller, QStringLiteral("-> evaluate in frame %1").arg(frame));
+    QList<Named> names;
+    QString why;
+    if (!namesIn(frame, &names, &why))
+    {
+        emit requestFailed(run(), QStringLiteral("evaluate"), why);
+        return;
+    }
+    // The longest name that begins what was asked for; what is left names
+    // fields of a record, one after the other. A package's variable is
+    // known with and without the package's name.
+    const QString asked = name.trimmed();
+    const QStringList parts = asked.split(QLatin1Char('.'));
+    const Named *found = nullptr;
+    int used = 0;
+    for (const Named &named : std::as_const(names))
+    {
+        const QStringList own = named.name.split(QLatin1Char('.'));
+        for (int skip = 0; skip < own.size(); ++skip)
+        {
+            const QStringList tail = own.mid(skip);
+            if (tail.size() > parts.size() || tail.size() <= used)
+                continue;
+            bool same = true;
+            for (int i = 0; i < tail.size() && same; ++i)
+                same = tail.at(i).compare(parts.at(i).trimmed(), Qt::CaseInsensitive) == 0;
+            if (same)
+            {
+                found = &named;
+                used = int(tail.size());
+            }
+        }
+    }
+    if (!found)
+    {
+        emit requestFailed(run(), QStringLiteral("evaluate"), tr("%1 is not a variable that can be read here.").arg(asked));
+        return;
+    }
+    Named at = *found;
+    for (int i = used; i < parts.size(); ++i)
+    {
+        Class *of = at.value.isObject() && at.value.bits ? classOfObject(at.value.bits, at.signature) : nullptr;
+        QList<Named> inner;
+        const Named *next = nullptr;
+        if (of && members(at.value.bits, of, &inner))
+            for (const Named &part : std::as_const(inner))
+                if (!part.name.startsWith(QLatin1Char('_')) && part.name.compare(parts.at(i).trimmed(), Qt::CaseInsensitive) == 0)
+                    next = &part;
+        if (!next)
+        {
+            emit requestFailed(run(), QStringLiteral("evaluate"), tr("%1 has no field %2.").arg(parts.mid(0, i).join(QLatin1Char('.')), parts.at(i).trimmed()));
+            return;
+        }
+        at = *next;
+    }
+    at.name = asked;
+    emit evaluated(run(), frame, name, show(at));
 }
 
 void toDebugEngineJdwp::setValue(qint64 variable, const QString &text)
 {
-    Q_UNUSED(variable);
-    Q_UNUSED(text);
-    emit requestFailed(run(), QStringLiteral("set value"), tr("Not built yet."));
+    TODEBUGLOG(Controller, QStringLiteral("-> set value of %1").arg(variable));
+    if (!m_halted || variable < 1 || variable > m_values.size())
+    {
+        emit requestFailed(run(), QStringLiteral("set value"), tr("The value is gone: the code ran on since it was read."));
+        return;
+    }
+    const Held which = m_values.at(variable - 1);
+    Class *of = which.object ? classOfObject(which.object, which.signature) : nullptr;
+    const QList<FieldInfo> *fields = of ? fieldsOf(of) : nullptr;
+    quint64 content = 0;
+    bool scalar = false;
+    if (fields)
+        for (const FieldInfo &field : *fields)
+            if (!field.isStatic() && field.name == QLatin1String("_value"))
+            {
+                content = field.id;
+                scalar = true;
+            }
+    if (!scalar)
+    {
+        emit requestFailed(run(), QStringLiteral("set value"), tr("Only a single value can be changed, not a record, a collection or a cursor."));
+        return;
+    }
+    Value given;
+    given.tag = 's';
+    QByteArray reply;
+    quint16 error = 0;
+    if (!text.isNull())
+    {
+        if (!ask(Cmd::CreateString, requestCreateString(m_wire->sizes(), text), &reply, &error) || !parseObjectId(reply, m_wire->sizes(), &given.bits))
+        {
+            emit requestFailed(run(), QStringLiteral("set value"), error ? errorName(error) : tr("The debug connection is gone."));
+            return;
+        }
+    }
+    if (!ask(Cmd::ObjSetValues, requestObjectSetValue(m_wire->sizes(), which.object, content, given), &reply, &error))
+    {
+        emit requestFailed(run(), QStringLiteral("set value"),
+                           error ? tr("The database did not take the value (%1).").arg(errorName(error)) : tr("The debug connection is gone."));
+        return;
+    }
+    Named again;
+    again.name = which.name;
+    again.signature = which.signature;
+    again.value.tag = 'L';
+    again.value.bits = which.object;
+    toDebugValue value = show(again);
+    m_values.removeLast();  // it is the one it was
+    value.id = variable;
+    TODEBUGLOG(Controller, QStringLiteral("<- value set"));
+    emit valueSet(run(), variable, value);
 }
 
 void toDebugEngineJdwp::endTransaction(bool commit)

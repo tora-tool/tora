@@ -112,6 +112,8 @@ private:
         QString name;
         bool linesRead = false;
         toJdwp::LineTable lines;
+        bool variablesRead = false;
+        toJdwp::VariableTable variables;
     };
     /** A class of the VM: a unit, an anonymous block, or the type of a value */
     struct Class
@@ -129,6 +131,20 @@ private:
         toDebugUnit unit;
         bool inspected = false;
         QList<Method> methods;  // of units and blocks only: other classes are never asked
+    };
+    /** A value shown to the user: the VM's object, to read it again, its parts, or to change it */
+    struct Held
+    {
+        quint64 object = 0;  // 0: null
+        QString name;
+        QString signature;  // of its declared type
+    };
+    /** Something that has a value: a variable, a field, an element */
+    struct Named
+    {
+        QString name;
+        QString signature;
+        toJdwp::Value value;
     };
     /** A frame as the VM has it; m_frames holds those shown */
     struct Place
@@ -172,6 +188,15 @@ private:
     bool readFrames(QString *why);
     void step(qint32 depth, const QString &request);
 
+    const QList<toJdwp::FieldInfo> *fieldsOf(Class *of);
+    Class *classOfObject(quint64 object, const QString &declared);
+    /** The variables alive at the frame's line, then its package's; false with *why */
+    bool namesIn(int frame, QList<Named> *names, QString *why);
+    bool statics(Class *of, const QString &prefix, QList<Named> *names);
+    bool members(quint64 object, Class *of, QList<Named> *names);
+    QString textOf(const toJdwp::Value &value, bool *isNull, bool *ok);
+    toDebugValue show(const Named &named);
+
     toConnection &m_connection;
     Callback m_callback;
     std::shared_ptr<Target> m_target;
@@ -208,4 +233,7 @@ private:
 
     QList<toDebugFrame> m_frames;  // read while halted, else empty
     QList<Place> m_places;         // the VM's frame of each of m_frames
+    QList<Held> m_values;          // id - 1 -> the value; valid while halted
+    QHash<quint64, QList<toJdwp::FieldInfo>> m_fields;  // of a class, once asked
+    QHash<QString, quint64> m_bySignature;
 };
