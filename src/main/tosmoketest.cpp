@@ -37,6 +37,7 @@
 #include "core/toquery.h"
 #include "core/tolog.h"
 #include "debugger/todebugenginedbmsdebug.h"
+#include "debugger/todebugenginejdwp.h"
 #include "debugger/todebuglog.h"
 #include "tools/toplsqltext.h"
 #include "core/tosettingtab.h"
@@ -4807,8 +4808,333 @@ void toSmokeTest::debuggerTest()
         }
     }
 
+    debuggerJdwpTest(owner);
     debuggerWindowTest(owner);
     dropAll();
+}
+
+// The JDWP engine on the units debuggerTest() made: the database connects
+// back to this program. Skipped where the database may not (no 'jdwp'
+// access control entry for the login).
+void toSmokeTest::debuggerJdwpTest(const QString &owner)
+{
+    const QString name = "Debugger, JDWP";
+    m_doing = name;
+    const toDebugUnit unit{owner, "TORA_DBG_SMOKE", "PROCEDURE"};
+    const toDebugUnit package{owner, "TORA_DBG_SMOKE_PKG", "PACKAGE BODY"};
+
+    // One run: what it halted at and how it ended
+    struct Run
+    {
+        toDebugSession *session = nullptr;
+        QList<toDebugStop> stops;
+        QList<toDebugOutcome> outcomes;
+        QStringList output, failures, handled;
+        QList<toDebugFrame> frames;
+        QList<toDebugValue> values, parts;
+        toDebugValue evaluated, changed;
+        QList<int> set;
+        bool haveFrames = false, haveValues = false, haveParts = false, haveEvaluated = false, haveChanged = false, sql = false;
+        QString end() const
+        {
+            return outcomes.isEmpty() ? QString("no end") : QString("outcome %1 %2 %3").arg(int(outcomes.first().kind)).arg(QString(outcomes.first().error).replace('\n', " / "), outcomes.first().hint);
+        }
+        QString halts() const
+        {
+            QStringList seen;
+            for (const toDebugStop &stop : stops)
+                seen.append(QString("%1:%2 r%3 bp%4 %5").arg(stop.unit.name).arg(stop.line).arg(int(stop.reason)).arg(stop.breakpoint).arg(stop.exception));
+            return seen.join(" | ");
+        }
+    };
+    auto make = [&](Run &run) {
+        run.session = new toDebugSession(new toDebugEngineJdwp(*m_connection));
+        run.session->setStopLimit(30000);
+        toDebugSession *session = run.session;
+        Run *to = &run;
+        QObject::connect(session, &toDebugSession::stopped, session, [to](const toDebugStop &stop) { to->stops.append(stop); });
+        QObject::connect(session, &toDebugSession::finished, session, [to](const toDebugOutcome &outcome) { to->outcomes.append(outcome); });
+        QObject::connect(session, &toDebugSession::output, session, [to](const QStringList &lines) { to->output += lines; });
+        QObject::connect(session, &toDebugSession::requestFailed, session, [to](const QString &request, const QString &why) { to->failures.append(request + ": " + why); });
+        QObject::connect(session, &toDebugSession::breakpointFailed, session, [to](int id, const QString &why) { to->failures.append(QString("breakpoint %1: %2").arg(id).arg(why)); });
+        QObject::connect(session, &toDebugSession::breakpointSet, session, [to](int id, int) { to->set.append(id); });
+        QObject::connect(session, &toDebugSession::handled, session, [to](const QString &error, const toDebugUnit &, int line) { to->handled.append(QString("%1 at %2").arg(error).arg(line)); });
+        QObject::connect(session, &toDebugSession::runningSql, session, [to](const QString &) { to->sql = true; });
+        QObject::connect(session, &toDebugSession::stack, session, [to](const QList<toDebugFrame> &list) { to->frames = list; to->haveFrames = true; });
+        QObject::connect(session, &toDebugSession::variables, session, [to](int, const QList<toDebugValue> &list) { to->values = list; to->haveValues = true; });
+        QObject::connect(session, &toDebugSession::children, session, [to](qint64, const QList<toDebugValue> &list) { to->parts = list; to->haveParts = true; });
+        QObject::connect(session, &toDebugSession::evaluated, session, [to](int, const QString &, const toDebugValue &value) { to->evaluated = value; to->haveEvaluated = true; });
+        QObject::connect(session, &toDebugSession::valueSet, session, [to](qint64, const toDebugValue &value) { to->changed = value; to->haveChanged = true; });
+    };
+    auto halted = [&](Run &run, int count) {
+        return waitUntil([&] { return run.stops.size() >= count || !run.outcomes.isEmpty(); }, 60) && run.stops.size() >= count;
+    };
+    auto ended = [&](Run &run, int seconds = 60) { return waitUntil([&] { return !run.outcomes.isEmpty(); }, seconds); };
+    auto finish = [&](Run &run) {
+        if (run.outcomes.isEmpty() && run.session->state() != toDebugSession::Idle)
+        {
+            run.session->stop();
+            ended(run, 35);
+        }
+        delete run.session;
+        run.session = nullptr;
+    };
+    auto shown = [](const QList<toDebugValue> &list, const QString &named) {
+        for (const toDebugValue &value : list)
+            if (value.name == named)
+                return value.isNull ? QString("(null)") : value.text;
+        return QString("(missing)");
+    };
+    auto idOf = [](const QList<toDebugValue> &list, const QString &named) {
+        for (const toDebugValue &value : list)
+            if (value.name == named)
+                return value.id;
+        return qint64(0);
+    };
+    auto listed = [](const QList<toDebugValue> &list) {
+        QStringList all;
+        for (const toDebugValue &value : list)
+            all.append(value.name + "=" + (value.isNull ? QString("(null)") : value.text));
+        return all.join(", ");
+    };
+    auto variables = [&](Run &run, int frame) {
+        run.haveValues = false;
+        run.values.clear();
+        const int failed = run.failures.size();
+        run.session->requestVariables(frame);
+        waitUntil([&] { return run.haveValues || run.failures.size() > failed; }, 30);
+    };
+
+    // Whether the database can connect back at all
+    {
+        Run probe;
+        make(probe);
+        toDebugCall nothing;
+        nothing.text = "begin\n  null;\nend;";
+        probe.session->start(nothing);
+        ended(probe);
+        const bool works = probe.outcomes.size() == 1 && probe.outcomes.first().kind == toDebugOutcome::Completed;
+        const bool refused = probe.outcomes.size() == 1 && probe.outcomes.first().kind == toDebugOutcome::EngineLost
+                             && probe.outcomes.first().error.contains("ORA-24247") && !probe.outcomes.first().hint.isEmpty();
+        const QString said = probe.end();
+        finish(probe);
+        if (refused)
+        {
+            step(name + ": skipped", true, "the database may not connect back for this login; the engine says: " + said);
+            return;
+        }
+        step(name + ": the database connects back to TOra and a call runs to its end", works, said);
+        if (!works)
+            return;
+    }
+
+    toDebugCall call;
+    call.text = "declare\n  l_out varchar2(100);\nbegin\n  tora_dbg_smoke(2, l_out);\nend;";
+    call.unit = unit;
+    {
+        Run run;
+        make(run);
+        const int breakpoint = run.session->setBreakpoint(unit, 11);
+        run.session->start(call);
+        const bool at = halted(run, 1) && run.stops.first().reason == toDebugStop::Breakpoint && run.stops.first().line == 11
+                        && run.stops.first().unit == unit && run.stops.first().breakpoint == breakpoint && run.set.contains(breakpoint);
+        step(name + ": the run halts at a breakpoint in a stored procedure", at, run.halts() + "; " + run.end() + " " + run.failures.join(" | "));
+        if (!at)
+        {
+            finish(run);
+            return;
+        }
+        run.session->requestStack();
+        waitUntil([&] { return run.haveFrames; }, 30);
+        step(name + ": the stack names the procedure over the anonymous call",
+             run.frames.size() == 2 && run.frames.at(0).unit == unit && run.frames.at(0).line == 11 && run.frames.at(0).routine == "TORA_DBG_SMOKE"
+                 && run.frames.at(1).unit.name.isEmpty() && run.frames.at(1).line == 4,
+             QString("%1 frame(s): %2:%3 %4 / line %5").arg(run.frames.size()).arg(run.frames.value(0).unit.text()).arg(run.frames.value(0).line).arg(run.frames.value(0).routine).arg(run.frames.value(1).line));
+
+        variables(run, 0);
+        step(name + ": the variables at the halt, with their types",
+             shown(run.values, "P_IN") == "2" && shown(run.values, "L_COUNT") == "3" && shown(run.values, "L_NAME") == "start"
+                 && shown(run.values, "P_OUT") == "(null)" && shown(run.values, "L_LIST") == "3 element(s)",
+             listed(run.values) + " " + run.failures.join(" | "));
+        const qint64 list = idOf(run.values, "L_LIST");
+        const qint64 count = idOf(run.values, "L_COUNT");
+        run.session->requestChildren(list);
+        waitUntil([&] { return run.haveParts || !run.failures.isEmpty(); }, 30);
+        step(name + ": the elements of an index-by table, named by their keys",
+             listed(run.parts) == "(1)=2, (2)=4, (3)=6", listed(run.parts) + " " + run.failures.join(" | "));
+        run.session->evaluate(0, "l_name");
+        waitUntil([&] { return run.haveEvaluated || !run.failures.isEmpty(); }, 30);
+        step(name + ": a watch reads a variable by its name",
+             run.haveEvaluated && run.evaluated.text == "start" && run.evaluated.type.startsWith("VARCHAR2"),
+             run.evaluated.type + " " + run.evaluated.text + " " + run.failures.join(" | "));
+        run.session->setValue(count, "5");
+        waitUntil([&] { return run.haveChanged || !run.failures.isEmpty(); }, 30);
+        const bool set = run.haveChanged && run.changed.text == "5";
+        const int before = run.failures.size();
+        run.session->setValue(count, "five");
+        waitUntil([&] { return run.failures.size() > before; }, 30);
+        step(name + ": a value is changed, and one the type cannot hold is refused",
+             set && run.failures.size() == before + 1, QString("set to %1; %2").arg(run.changed.text, run.failures.join(" | ")));
+        run.failures.clear();
+
+        // Over to the call of the package, into it, and out again
+        run.session->stepOver();
+        const bool over = halted(run, 2) && run.stops.at(1).reason == toDebugStop::Step && run.stops.at(1).line == 12 && run.stops.at(1).unit == unit;
+        // The first call of a package in a session runs the package's own
+        // initialization first: a step into it halts there, in the
+        // specification, before the procedure
+        run.session->stepInto();
+        bool into = halted(run, 3);
+        const bool initialization = into && run.stops.last().unit.type == "PACKAGE";
+        for (int i = 0; i < 3 && into && run.stops.last().unit.type == "PACKAGE"; ++i)
+        {
+            const int count = run.stops.size();
+            run.session->stepInto();
+            into = halted(run, count + 1);
+        }
+        into = into && run.stops.last().unit == package && run.stops.last().frames == 3;
+        QString inside;
+        if (into)
+        {
+            variables(run, 0);
+            inside = listed(run.values);
+        }
+        step(name + ": step over, then into a package's procedure, by way of the package's initialization; its variables and the package's own are read",
+             over && initialization && into && shown(run.values, "P_BY") == "5" && shown(run.values, "TORA_DBG_SMOKE_PKG.G_TOTAL") != "(missing)",
+             run.halts() + "; " + inside + " " + run.failures.join(" | "));
+        int halts = run.stops.size();
+        run.session->stepOut();
+        const bool out = halted(run, halts + 1) && run.stops.last().unit == unit && (run.stops.last().line == 12 || run.stops.last().line == 13) && run.stops.last().frames == 2;
+        step(name + ": step out comes back to the caller", out, run.halts());
+        halts = run.stops.size();
+        run.session->runTo(unit, 14);
+        const bool to = halted(run, halts + 1) && run.stops.last().unit == unit && run.stops.last().line == 14;
+        run.session->resume();
+        ended(run);
+        step(name + ": run to a line, then to the end: the call completes with the changed value in its output",
+             to && run.outcomes.size() == 1 && run.outcomes.first().kind == toDebugOutcome::Completed && run.output == QStringList({"loop over", "count 5 loop done"}),
+             run.halts() + "; " + run.end() + "; output " + run.output.join(" / "));
+        finish(run);
+    }
+
+    // Exceptions: the same halts and controls as the other engine
+    const QString failing = "begin\n  tora_dbg_smoke_exc(1);\nend;";
+    auto exceptions = [&](Run &run, bool breakOn, const QList<int> &ignored, int onError) {
+        make(run);
+        if (onError)
+            run.session->setErrorBreakpoint(onError);
+        toDebugCall raising;
+        raising.text = failing;
+        raising.unit = {owner, "TORA_DBG_SMOKE_EXC", "PROCEDURE"};
+        raising.breakOnExceptions = breakOn;
+        raising.ignoredErrors = ignored;
+        run.session->start(raising);
+        for (int i = 0; i < 6 && run.outcomes.isEmpty(); ++i)
+        {
+            const int count = run.stops.size();
+            waitUntil([&] { return run.stops.size() > count || !run.outcomes.isEmpty(); }, 60);
+            if (!run.outcomes.isEmpty() || run.stops.size() <= count)
+                break;
+            run.session->resume();
+        }
+        ended(run);
+    };
+    {
+        Run both;
+        exceptions(both, true, {}, 0);
+        step(name + ": an exception halts on the line that raises it, handled or not; the handler's line is told; the unhandled one ends the run",
+             both.stops.size() == 2 && both.stops.at(0).reason == toDebugStop::Exception && both.stops.at(0).line == 6 && both.stops.at(0).exception.startsWith("ORA-01476")
+                 && both.stops.at(1).line == 11 && both.stops.at(1).exception.startsWith("ORA-06502") && both.handled == QStringList{"ORA-01476 at 8"}
+                 && both.outcomes.size() == 1 && both.outcomes.first().kind == toDebugOutcome::Failed && both.outcomes.first().error.startsWith("ORA-06502"),
+             both.halts() + "; handled " + both.handled.join(", ") + "; " + both.end());
+        finish(both);
+        Run ignoring, off, onError;
+        exceptions(ignoring, true, {1476}, 0);
+        exceptions(off, false, {}, 0);
+        exceptions(onError, false, {}, 1476);
+        step(name + ": an ignored error goes on, the switch off halts for none, a breakpoint on an error halts for that one",
+             ignoring.stops.size() == 1 && ignoring.stops.first().line == 11 && off.stops.isEmpty() && onError.stops.size() == 1
+                 && onError.stops.first().line == 6 && onError.stops.first().breakpoint != 0,
+             QString("ignoring 1476: %1; off: %2; on 1476: %3").arg(ignoring.halts(), off.halts(), onError.halts()));
+        finish(ignoring);
+        finish(off);
+        finish(onError);
+    }
+
+    // Pause halts running code; Stop ends it from the halt
+    {
+        Run run;
+        make(run);
+        toDebugCall busy;
+        busy.text = "begin\n  for i in 1 .. 100000000 loop\n    tora_dbg_smoke_pkg.bump(1);\n  end loop;\nend;";
+        run.session->start(busy);
+        waitUntil([&] { return run.session->state() == toDebugSession::Running; }, 30);
+        wait(700);
+        run.session->pause();
+        const bool paused = halted(run, 1) && run.stops.first().reason == toDebugStop::Pause && run.stops.first().unit == package;
+        QElapsedTimer stopping;
+        stopping.start();
+        run.session->stop();
+        ended(run, 35);
+        step(name + ": Pause halts running code at a line of a unit, and Stop ends the run from there",
+             paused && run.outcomes.size() == 1 && run.outcomes.first().kind == toDebugOutcome::Stopped,
+             run.halts() + "; " + run.end() + QString("; stop took %1 ms").arg(stopping.elapsed()));
+        finish(run);
+    }
+
+    // Stop while the code waits for a row another session has locked, and
+    // a pause that cannot be answered until then
+    {
+        otherSession("create table tora_dbg_smoke_lock (id number primary key)");
+        QString held;
+        bool waited = false, stoppedInTime = false;
+        qint64 stopTook = -1;
+        Run run;
+        make(run);
+        try
+        {
+            toConnectionSubLoan holder(*m_connection);
+            {
+                toQuery insert(holder, "insert into tora_dbg_smoke_lock values (1)", toQueryParams());
+                insert.eof();
+                toQuery commit(holder, "commit", toQueryParams());
+                commit.eof();
+                toQuery lock(holder, "update tora_dbg_smoke_lock set id = id where id = 1", toQueryParams());
+                lock.eof();
+            }
+            toDebugCall blocked;
+            blocked.text = "begin\n  update tora_dbg_smoke_lock set id = id where id = 1;\nend;";
+            run.session->start(blocked);
+            waitUntil([&] { return !run.outcomes.isEmpty(); }, 2);
+            run.session->pause();
+            waitUntil([&] { return run.sql || !run.outcomes.isEmpty(); }, 5);
+            waited = run.outcomes.isEmpty() && run.stops.isEmpty();
+            QElapsedTimer stopping;
+            stopping.start();
+            run.session->stop();
+            stoppedInTime = ended(run, 35);
+            stopTook = stopping.elapsed();
+            holder->rollback();
+        }
+        catch (const QString &problem)
+        {
+            held = problem;
+        }
+        const bool stoppedRight = run.outcomes.size() == 1 && run.outcomes.first().kind == toDebugOutcome::Stopped;
+        const QString stoppedText = run.end();
+        const bool said = run.sql;
+        // The session goes on: a run after it completes
+        run.outcomes.clear();
+        run.session->start(call);
+        ended(run);
+        const bool after = run.outcomes.size() == 1 && run.outcomes.first().kind == toDebugOutcome::Completed;
+        step(name + ": in a wait for a row lock Pause says that SQL runs, Stop ends the run as stopped, and the next run completes",
+             held.isEmpty() && waited && said && stoppedInTime && stoppedRight && after,
+             QString("%1waiting: %2; said SQL runs: %3; stop took %4 ms, %5; next run %6")
+                 .arg(held.isEmpty() ? QString() : "lock: " + held + "; ").arg(waited ? "yes" : "no").arg(said ? "yes" : "no").arg(stopTook).arg(stoppedText, run.end()));
+        finish(run);
+        otherSession("drop table tora_dbg_smoke_lock purge");
+    }
 }
 
 void toSmokeTest::debuggerWindowTest(const QString &owner)
