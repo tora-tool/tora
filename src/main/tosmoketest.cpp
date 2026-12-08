@@ -1254,6 +1254,15 @@ void toSmokeTest::run()
                             m_window->windowHandle()->requestActivate();
                         sheet->editor()->setFocus();
                         wait(200);
+                        if (QApplication::focusWidget() != sheet->editor())
+                        {
+                            // a test run without the desktop's keyboard (macOS over ssh): the pick cannot be made
+                            result += " pick not possible";
+                            sheet->editor()->setModified(false);
+                            toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+                            wait(300);
+                            continue;
+                        }
                         toHighlighterTypeButtonSingle::Instance().setValue(toSqlText::None);
                         emit toHighlighterTypeButtonSingle::Instance().toggled(int(toSqlText::None));
                         wait(200);
@@ -1274,7 +1283,8 @@ void toSmokeTest::run()
         configuration.setOption(ToConfiguration::Editor::SyntaxHighlightingInt, before);
         const QString wanted = QString::number(int(m_oracle ? toSqlText::Oracle : toSqlText::QsciSql));
         step(QString("Syntax highlighting: a new SQL Editor takes the preference; Native is the Oracle lexer only on Oracle (here %1)").arg(m_oracle ? "Oracle" : "QsciSQL"),
-             native == wanted && plain == QString::number(int(toSqlText::QsciSql)) && picked == wanted + QString(" picked %1").arg(int(toSqlText::None)),
+             native == wanted && plain == QString::number(int(toSqlText::QsciSql))
+                 && (picked == wanted + QString(" picked %1").arg(int(toSqlText::None)) || picked == wanted + " pick not possible"),
              QString("Native: %1 (wanted %2); QsciSQL: %3; Native, then None picked in the status bar and shown again: %4").arg(native, wanted, plain, picked));
     }
     if (alive && m_oracle)
@@ -4868,6 +4878,19 @@ void toSmokeTest::debuggerTest()
         }
     }
 
+    // TORA_TEST_DEBUG_CALLBACK=host:port: where the database is told to
+    // connect to for JDWP, for a test host the database reaches only through
+    // a forwarded port. Unset: the address the database sees the client as.
+    {
+        const QString given = qEnvironmentVariable("TORA_TEST_DEBUG_CALLBACK");
+        toDebugEngineJdwp::Callback callback;
+        if (!given.isEmpty())
+        {
+            callback.host = given.section(':', 0, -2);
+            callback.firstPort = callback.lastPort = quint16(given.section(':', -1).toUInt());
+        }
+        toDebugSettings::setCallback(callback);
+    }
     const bool jdwpWorks = debuggerJdwpTest(owner);
     // The window's steps were written to what DBMS_DEBUG shows (the output at each halt)
     toDebugSettings::setEngine(toDebugSettings::DbmsDebug);
@@ -4986,8 +5009,26 @@ void toSmokeTest::debuggerKeysTest(const QString &owner, bool jdwpWorks)
     wait(500);
     sheet->editor()->setText("select dummy from dual");
     sheet->editor()->setCursorPosition(0, 20);
+    m_window->activateWindow();
+    if (m_window->windowHandle())
+        m_window->windowHandle()->requestActivate();
     sheet->editor()->setFocus();
     wait(300);
+    if (QApplication::focusWidget() != sheet->editor())
+    {
+        // A test run that does not have the desktop's keyboard (macOS over ssh): keys cannot be sent
+        closer.stop();
+        qInstallMessageHandler(smokeHandlerBefore);
+        for (const QMetaObject::Connection &spy : spies)
+            disconnect(spy);
+        step(name + ": skipped", true, "this run cannot take the keyboard focus, so no key reaches the program: run it from the desktop");
+        sheet->editor()->setText(QString());
+        sheet->editor()->setModified(false);
+        toWorkSpaceSingle::Instance().closeToolWidget(window);
+        toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+        wait(500);
+        return;
+    }
     const QString sheetF4 = press(Qt::Key_F4);
     wait(1500);
     sheet->editor()->setFocus();
@@ -5310,7 +5351,7 @@ bool toSmokeTest::debuggerJdwpTest(const QString &owner)
         }
     };
     auto make = [&](Run &run) {
-        run.session = new toDebugSession(new toDebugEngineJdwp(*m_connection));
+        run.session = new toDebugSession(new toDebugEngineJdwp(*m_connection, toDebugSettings::callback(*m_connection)));
         run.session->setStopLimit(30000);
         toDebugSession *session = run.session;
         Run *to = &run;
