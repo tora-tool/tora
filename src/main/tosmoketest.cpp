@@ -4880,7 +4880,8 @@ void toSmokeTest::debuggerTest()
 
 // Keys as the keyboard sends them, through Qt's shortcut handling (what
 // QTest's key functions call)
-Q_GUI_EXPORT bool qt_handleKeyEvent(QWindow *window, QEvent::Type type, int key, Qt::KeyboardModifiers modifiers, const QString &text, bool autorepeat,
+// (declared as Qt's qtestkeyboard.h declares it: MSVC has the return type in the symbol)
+Q_GUI_EXPORT void qt_handleKeyEvent(QWindow *window, QEvent::Type type, int key, Qt::KeyboardModifiers modifiers, const QString &text, bool autorepeat,
                                     ushort count);
 
 namespace
