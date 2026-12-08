@@ -107,6 +107,7 @@ target_sources(tora PRIVATE
   debugger/todebugenginedbmsdebug.h debugger/todebugenginedbmsdebug.cpp
   debugger/todebugjdwpwire.h debugger/todebugjdwpwire.cpp
   debugger/todebugjdwpprotocol.h debugger/todebugjdwpprotocol.cpp
+  debugger/todebugjdwpconnection.h debugger/todebugjdwpconnection.cpp
   debugger/todebugcalldialog.h debugger/todebugcalldialog.cpp
   debugger/todebugwindow.h debugger/todebugwindow.cpp
   docklets/tologging.h docklets/tologging.cpp)
