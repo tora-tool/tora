@@ -1209,9 +1209,39 @@ void toSmokeTest::run()
             const bool wide = there.width() > there.height();
             window->addDockWidget(before, logging);
             wait(300);
+            // ... and by hand: dragged by its title to the lower edge of
+            // the tools
+            QString dragged;
+            bool draggedThere = false;
+            {
+                const auto mouse = [logging](QEvent::Type type, const QPoint &global, Qt::MouseButtons held) {
+                    QMouseEvent event(type, logging->mapFromGlobal(global), global,
+                                      type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, held, Qt::NoModifier);
+                    QApplication::sendEvent(logging, &event);
+                    QCoreApplication::processEvents();
+                };
+                const QRect tools = window->centralWidget()->rect();
+                const QPoint from = logging->mapToGlobal(QPoint(logging->width() / 2, 8));
+                const QPoint to = window->centralWidget()->mapToGlobal(QPoint(tools.center().x(), tools.bottom() - 20));
+                mouse(QEvent::MouseButtonPress, from, Qt::LeftButton);
+                for (int i = 1; i <= 20; i++)
+                {
+                    mouse(QEvent::MouseMove, from + (to - from) * i / 20, Qt::LeftButton);
+                    wait(30);
+                }
+                wait(300);
+                mouse(QEvent::MouseButtonRelease, to, Qt::NoButton);
+                wait(500);
+                draggedThere = window->dockWidgetArea(logging) == Qt::BottomDockWidgetArea && !logging->isFloating();
+                dragged = QString("after a drag by its title to the lower edge: area %1, floating %2")
+                          .arg(int(window->dockWidgetArea(logging))).arg(logging->isFloating());
+                logging->setFloating(false);
+                window->addDockWidget(before, logging);
+                wait(300);
+            }
             step("Logging docklet: it can be docked under the tools",
-                 allowed && under == Qt::BottomDockWidgetArea && wide && window->dockWidgetArea(logging) == before,
-                 QString("bottom allowed %1, area there %2, %3 by %4, back at area %5 (was %6)")
+                 allowed && under == Qt::BottomDockWidgetArea && wide && draggedThere && window->dockWidgetArea(logging) == before,
+                 dragged + QString("; bottom allowed %1, area there %2, %3 by %4, back at area %5 (was %6)")
                  .arg(allowed).arg(int(under)).arg(there.width()).arg(there.height())
                  .arg(int(window->dockWidgetArea(logging))).arg(int(before)));
         }
