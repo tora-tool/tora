@@ -497,6 +497,13 @@ target_link_libraries(debugdbmstest PRIVATE Qt6::Core)
 set_target_properties(debugdbmstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME debugdbms COMMAND debugdbmstest)
 
+# The JDWP engine's bytes: handshake, packets, bounds-checked readers
+add_executable(jdwpwiretest jdwpwiretest.cpp ${PROJECT_SOURCE_DIR}/src/debugger/todebugjdwpwire.cpp)
+target_include_directories(jdwpwiretest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(jdwpwiretest PRIVATE Qt6::Core)
+set_target_properties(jdwpwiretest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME jdwpwire COMMAND jdwpwiretest)
+
 # The block a debug run executes and its binds
 add_executable(debugcalltest debugcalltest.cpp ${PROJECT_SOURCE_DIR}/src/debugger/todebugcall.cpp)
 target_include_directories(debugcalltest PRIVATE ${PROJECT_SOURCE_DIR}/src)
