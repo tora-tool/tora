@@ -4800,6 +4800,20 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
          watched == "start" && statusText().endsWith("line 12") && valueIn(watches, "l_name") == "loop done",
          QString("watch at the breakpoint %1, after the step %2; status: %3").arg(watched, valueIn(watches, "l_name"), statusText()));
 
+    // The assistant may not run or step code in the debugger: refused by name, with a reason
+    {
+        QStringList refused, allowed;
+        for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, window))
+        {
+            for (const char *name : {"debuggerRun", "debuggerStepInto", "debuggerStepOver", "debuggerStepOut", "debuggerRunToCursor", "debuggerResume"})
+                if (found.action && found.action->objectName() == QLatin1String(name))
+                    (toAssistantTools::actionRefused(found.described).contains("PL/SQL Debugger") ? refused : allowed).append(name);
+        }
+        step(name + ": the assistant is refused Run, Run to Cursor, Resume and the steps, with the reason",
+             refused.size() == 6 && allowed.isEmpty(),
+             QString("refused: %1; not refused: %2").arg(refused.join(", "), allowed.join(", ")));
+    }
+
     // To the end: what the call gave back, by the parameter's name
     action("debuggerResume")->trigger();
     waitUntil([&] { return action("debuggerRun")->isEnabled(); }, 60);
