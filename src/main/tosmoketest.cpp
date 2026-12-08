@@ -41,6 +41,7 @@
 #include "debugger/todebugsettings.h"
 #include "debugger/todebugtest.h"
 #include <QWindow>
+#include <bit>
 #include "debugger/todebuglog.h"
 #include "tools/toplsqltext.h"
 #include "core/tosettingtab.h"
@@ -5823,7 +5824,7 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
     const bool atBreakpoint = statusText().startsWith("At a breakpoint") && statusText().endsWith("line 11");
     // The current line: the breakpoint's dot, and the line's color and arrow over it
     const unsigned markedNow = source->markersAtLine(10);
-    const bool lineShown = markedNow != 0 && (markedNow & (markedNow - 1)) != 0 && __builtin_popcount(markedNow) >= 3;
+    const bool lineShown = markedNow != 0 && (markedNow & (markedNow - 1)) != 0 && std::popcount(markedNow) >= 3;
     const bool steppable = action("debuggerStepOver")->isEnabled() && action("debuggerStop")->isEnabled() && !action("debuggerRun")->isEnabled();
     step(name + ": Run asks for the parameters, halts at the breakpoint, and shows the stack, the values and the output so far",
          asked.contains("call dialog") && atBreakpoint && lineShown && stack && stack->topLevelItemCount() == 2 && valueIn(variables, "L_COUNT") == "3"
