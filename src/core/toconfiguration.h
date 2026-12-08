@@ -103,6 +103,10 @@ public:
         user's folder is the user's own. */
     static void protectSettingsFiles();
 
+    /*! \brief Where the options are kept: a file, or on Windows the
+        registry key. */
+    QString settingsFileName();
+
     // Application location paths
     static QString sharePath();
 protected:
@@ -119,7 +123,8 @@ private:
     QMap<QString, ToConfiguration::ConfigContext const*> m_contextSetPtrMap;
     QMap<QString, int> m_optionToEnumMap;
     QMap<int, QString> m_enumToOptionMap;
-    QSettings m_settings;
+    QScopedPointer<QSettings> m_settings;
+    QSettings &settings();
 
     void notifyOservers(int option, QVariant const&) const;
     QMap<int, QSet<toConfigOptionObserver*> > m_observers;
