@@ -48,13 +48,32 @@
 
 toConfiguration::toConfiguration(QObject *parent)
     : QObject(parent)
-    , m_settings(TOORGNAME, TOAPPNAME)
 {
     setQSettingsEnv();
 }
 
 toConfiguration::~toConfiguration()
 {
+}
+
+// The settings are opened when first read or written, not with this object:
+// it is made before main() runs (the option contexts register themselves
+// from static initializers), where neither the application nor a format or
+// folder chosen in main() (the smoke test's own) is known yet.
+QSettings &toConfiguration::settings()
+{
+    if (!m_settings)
+    {
+        setQSettingsEnv();
+        m_settings.reset(new QSettings(TOORGNAME, TOAPPNAME));
+    }
+    return *m_settings;
+}
+
+QString toConfiguration::settingsFileName()
+{
+    QMutexLocker lock(&m_lock);
+    return settings().fileName();
 }
 
 void toConfiguration::registerConfigContext(QString const& contextName, QMetaEnum const& fields, ToConfiguration::ConfigContext const* context)
@@ -103,10 +122,10 @@ QVariant toConfiguration::option(int optionKey)
         ctx = m_configContextPtrMap.value(optionKey);
         defaultValue = ctx->defaultValue(optionKey);	// defaultValue also determines datatype
         {
-            m_settings.beginGroup("preferences");
-            m_settings.beginGroup(ctx->name());
+            settings().beginGroup("preferences");
+            settings().beginGroup(ctx->name());
 
-            QVariant prefValue = m_settings.value(m_enumToOptionMap.value(optionKey));
+            QVariant prefValue = settings().value(m_enumToOptionMap.value(optionKey));
             if (!prefValue.isNull() && prefValue.canConvert(defaultValue.metaType()) && prefValue.convert(defaultValue.metaType()))
             {
                 m_configMap[optionKey] = prefValue;
@@ -115,13 +134,13 @@ QVariant toConfiguration::option(int optionKey)
             else if (defaultValue.typeId() >= QMetaType::User)
             {
                 QVariant v;
-                m_settings.beginGroup(m_enumToOptionMap.value(optionKey));
-                ctx->loadUserType(m_settings, v, optionKey);
-                m_settings.endGroup();
+                settings().beginGroup(m_enumToOptionMap.value(optionKey));
+                ctx->loadUserType(settings(), v, optionKey);
+                settings().endGroup();
                 m_configMap[optionKey] = v;
             }
-            m_settings.endGroup();
-            m_settings.endGroup();
+            settings().endGroup();
+            settings().endGroup();
         }
     }
     // If config option was not loaded yet load it (use either Tora 2.x value or defaultValue)
@@ -147,14 +166,14 @@ QVariant toConfiguration::option(QString const& o)
 void toConfiguration::saveAll()
 {
     QMutexLocker lock(&m_lock);
-    m_settings.beginGroup("preferences");
+    settings().beginGroup("preferences");
 
     for (const auto keys = m_optionToEnumMap.keys(); const QString &key : keys)
     {
         int optionKey = m_optionToEnumMap.value(key);
         ToConfiguration::ConfigContext const* ctx = m_configContextPtrMap.value(optionKey);
         QVariant defaultValue = ctx->defaultValue(optionKey);	// defaultValue also determines datatype
-        QVariant prefValue = m_settings.value(key);
+        QVariant prefValue = settings().value(key);
         QVariant currValue = m_configMap.value(optionKey);
 
         // Let's pretend for a while that defaultValue's type is a String (while it is a date)
@@ -169,39 +188,39 @@ void toConfiguration::saveAll()
         // Store new value
         if (!currValue.isNull() && currValue.canConvert(defaultValue.metaType()) && currValue.convert(defaultValue.metaType()) && currValue != defaultValue)
         {
-            m_settings.beginGroup(ctx->name());
-            m_settings.setValue(key, currValue);
-            m_settings.endGroup();
+            settings().beginGroup(ctx->name());
+            settings().setValue(key, currValue);
+            settings().endGroup();
             continue;
         }
         // New value equals to defaltValue (remove it from registry);
         else if (!currValue.isNull() && currValue.canConvert(defaultValue.metaType()) && currValue.convert(defaultValue.metaType()) && currValue == defaultValue)
         {
-            m_settings.beginGroup(ctx->name());
-            m_settings.remove(key);
-            m_settings.endGroup();
+            settings().beginGroup(ctx->name());
+            settings().remove(key);
+            settings().endGroup();
             continue;
         }
         else if ( !currValue.isNull() && currValue.typeId() >= QMetaType::User)
         {
-            m_settings.beginGroup(ctx->name());
-            m_settings.beginGroup(m_enumToOptionMap.value(optionKey));
-            ctx->saveUserType(m_settings, currValue, optionKey);
-            m_settings.endGroup();
-            m_settings.endGroup();
+            settings().beginGroup(ctx->name());
+            settings().beginGroup(m_enumToOptionMap.value(optionKey));
+            ctx->saveUserType(settings(), currValue, optionKey);
+            settings().endGroup();
+            settings().endGroup();
             continue;
         }
         if (!prefValue.isNull() && prefValue.canConvert(defaultValue.metaType()) && prefValue.convert(defaultValue.metaType()) && prefValue != defaultValue)
         {
-            m_settings.beginGroup(ctx->name());
-            m_settings.setValue(key, prefValue);
+            settings().beginGroup(ctx->name());
+            settings().setValue(key, prefValue);
             m_configMap[optionKey] = prefValue;
-            m_settings.endGroup();
+            settings().endGroup();
             continue;
         }
     }
-    m_settings.endGroup();
-    m_settings.sync();
+    settings().endGroup();
+    settings().sync();
     protectSettingsFiles();
 }
 

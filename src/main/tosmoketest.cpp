@@ -376,6 +376,16 @@ void toSmokeTest::run()
     if (m_window)
         m_window->resize(1400, 900);
 
+    // The test's settings are its own, the preferences included: nothing
+    // is read from the user's, and nothing written there (main.cpp)
+    {
+        const QString own = QFileInfo(QSettings().fileName()).absolutePath();
+        const QString options = toConfigurationNewSingle::Instance().settingsFileName();
+        step("Settings: the test reads and writes its own, not the user's",
+             !own.isEmpty() && QFileInfo(options).absolutePath() == own && own.startsWith(QDir::tempPath()),
+             QString("preferences in %1, the rest in %2").arg(options, own));
+    }
+
     QTimer *watcher = new QTimer(this);
     connect(watcher, &QTimer::timeout, this, &toSmokeTest::watch);
     watcher->start(300);
@@ -1200,7 +1210,10 @@ void toSmokeTest::run()
         // back to the side it was at
         if (QMainWindow *window = m_window)
         {
-            const Qt::DockWidgetArea before = window->dockWidgetArea(logging);
+            // from a side, whatever the layout had
+            const Qt::DockWidgetArea before = window->dockWidgetArea(logging) == Qt::LeftDockWidgetArea ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea;
+            window->addDockWidget(before, logging);
+            wait(300);
             const bool allowed = logging->isAreaAllowed(Qt::BottomDockWidgetArea);
             window->addDockWidget(Qt::BottomDockWidgetArea, logging);
             wait(300);
