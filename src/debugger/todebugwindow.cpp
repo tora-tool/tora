@@ -45,6 +45,8 @@
 #include <QtCore/QSettings>
 #include <QtCore/QThread>
 
+#include <QtWidgets/QPushButton>
+
 #include <memory>
 
 namespace
@@ -320,13 +322,36 @@ toDebugger::toDebugger(QWidget *parent, toConnection &connection)
     connect(&m_tick, &QTimer::timeout, this, &toDebugger::tick);
 
     makeSession();
+    // The breakpoints of the last debugger window of this connection (Toad
+    // keeps them for the program's run)
+    restoreBreakpoints(keptBreakpoints().value(this->connection().description(false)));
     setStatus(tr("Open a routine to debug: Debug in the PL/SQL Editor or the Schema Browser, or Run here."));
     updateActions();
 }
 
 toDebugger::~toDebugger()
 {
+    if (m_session)
+        keptBreakpoints().insert(connection().description(false), m_session->breakpoints());
     delete m_session;
+}
+
+QHash<QString, QList<toDebugBreakpoint>> &toDebugger::keptBreakpoints()
+{
+    static QHash<QString, QList<toDebugBreakpoint>> kept;
+    return kept;
+}
+
+void toDebugger::restoreBreakpoints(const QList<toDebugBreakpoint> &kept)
+{
+    for (const toDebugBreakpoint &breakpoint : kept)
+    {
+        const int id = m_session->setBreakpoint(breakpoint.unit, breakpoint.line, breakpoint.hitCount);
+        if (!breakpoint.enabled)
+            m_session->enableBreakpoint(id, false);
+    }
+    fillBreakpointList();
+    markBreakpoints();
 }
 
 void toDebugger::makeActions()
@@ -523,11 +548,24 @@ void toDebugger::slotWindowActivated(toToolWidget *)
 
 void toDebugger::closeEvent(QCloseEvent *event)
 {
+    // Own boxes with names (the smoke test answers them), never the system's
+    // (macOS): the buttons say what they do
+    auto ask = [this](const char *name, const QString &text) {
+        auto *box = new QMessageBox(QMessageBox::Question, tr("Close the PL/SQL Debugger"), text, QMessageBox::NoButton, this);
+        box->setObjectName(QLatin1String(name));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+        box->setOptions(QMessageBox::Option::DontUseNativeDialog);
+#endif
+        return box;
+    };
     if (m_session && m_session->state() != toDebugSession::Idle && m_session->state() != toDebugSession::Dead)
     {
-        if (QMessageBox::question(this, tr("Close the PL/SQL Debugger"),
-                                  tr("A debug run is not over. Closing ends it, and what it changed is rolled back."),
-                                  QMessageBox::Close | QMessageBox::Cancel) != QMessageBox::Close)
+        std::unique_ptr<QMessageBox> box(ask("debuggerCloseRunning", tr("A debug run is not over. Closing ends it, and what it changed is rolled back.")));
+        QPushButton *close = box->addButton(tr("End the Run and Close"), QMessageBox::AcceptRole);
+        box->addButton(QMessageBox::Cancel);
+        box->setDefaultButton(QMessageBox::Cancel);
+        box->exec();
+        if (box->clickedButton() != close)
         {
             event->ignore();
             return;
@@ -535,18 +573,15 @@ void toDebugger::closeEvent(QCloseEvent *event)
     }
     else if (m_session && m_uncommitted)
     {
-        const QMessageBox::StandardButton answer =
-            QMessageBox::question(this, tr("Close the PL/SQL Debugger"),
-                                  tr("The debugged session holds changes the debug runs made that are not committed. Commit them before closing?"),
-                                  QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Cancel);
-        if (answer == QMessageBox::Cancel)
+        std::unique_ptr<QMessageBox> box(ask("debuggerCloseUncommitted", tr("The debug runs made changes in the debugged session that are not committed. Commit them, or roll them back, before closing?")));
+        QPushButton *commit = box->addButton(tr("Commit"), QMessageBox::AcceptRole);
+        QPushButton *rollback = box->addButton(tr("Roll Back"), QMessageBox::DestructiveRole);
+        box->addButton(QMessageBox::Cancel);
+        box->setDefaultButton(QMessageBox::Cancel);
+        box->exec();
+        if (box->clickedButton() == commit)
         {
-            event->ignore();
-            return;
-        }
-        if (answer == QMessageBox::Yes)
-        {
-            // Closed when the commit is done; the close rolls back otherwise
+            // Closed when the commit is done
             QString why;
             if (m_session->commit(&why))
                 m_closeAfter = true;
@@ -555,6 +590,12 @@ void toDebugger::closeEvent(QCloseEvent *event)
             event->ignore();
             return;
         }
+        if (box->clickedButton() != rollback)
+        {
+            event->ignore();
+            return;
+        }
+        // Rolled back by the close (the engine's shutdown)
     }
     toToolWidget::closeEvent(event);
 }
@@ -691,14 +732,7 @@ void toDebugger::run()
         const QList<toDebugBreakpoint> kept = m_session ? m_session->breakpoints() : QList<toDebugBreakpoint>();
         delete m_session;
         makeSession();
-        for (const toDebugBreakpoint &breakpoint : kept)
-        {
-            const int id = m_session->setBreakpoint(breakpoint.unit, breakpoint.line, breakpoint.hitCount);
-            if (!breakpoint.enabled)
-                m_session->enableBreakpoint(id, false);
-        }
-        fillBreakpointList();
-        markBreakpoints();
+        restoreBreakpoints(kept);
     }
     m_runAct->setEnabled(false);
     setStatus(tr("Reading the parameters of %1...").arg(m_routine.isEmpty() ? titleOf(m_unit) : m_routine));

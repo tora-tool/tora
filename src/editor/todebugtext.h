@@ -77,13 +77,14 @@ class toDebugText : public toSqlText
         void setErrors(const QMultiMap<int, QString> &errors, bool errorsGiven = true);
 
         /** The PL/SQL debugger's marks: lines (counted from 1) with a
-         * breakpoint that is on, and with one that is off. Also makes the
-         * symbol margin answer clicks with breakpointClicked.
+         * breakpoint that is on, and with one that is off. Also makes a
+         * click in any margin, and Toggle Breakpoint in the context menu,
+         * answer with breakpointClicked.
          */
         void setBreakpointLines(const QList<int> &enabled, const QList<int> &disabled);
 
     signals:
-        /** A click in the symbol margin, at a line counted from 1 */
+        /** A click in a margin, or Toggle Breakpoint in the context menu, at a line counted from 1 */
         void breakpointClicked(int line);
 
     public slots:
@@ -93,6 +94,10 @@ class toDebugText : public toSqlText
         /** Go to previous error.
          */
         void previousError(void);
+
+    protected:
+        void contextMenuEvent(QContextMenuEvent *event) override;
+        void populateContextMenu(QMenu *popup) override;
 
     private slots:
         void setStatusMessage(void);
@@ -119,6 +124,9 @@ class toDebugText : public toSqlText
         int m_breakpointOffHandle;
         //! \brief The debugger's current line in the margin: defined last, so drawn over a breakpoint
         int m_currentArrowHandle;
+        //! \brief Breakpoints are set here (the debugger's editor), and the line the context menu is for
+        bool m_breakpoints = false;
+        int m_menuLine = -1;
 };
 
 #endif

@@ -12,6 +12,7 @@
 #include "debugger/todebugtypes.h"
 #include "widgets/totoolwidget.h"
 
+#include <QtCore/QHash>
 #include <QtCore/QMap>
 #include <QtCore/QPoint>
 #include <QtCore/QTimer>
@@ -99,6 +100,8 @@ private:
     void run();
     void stopRun();
     void toggleBreakpointAtCursor();
+    void restoreBreakpoints(const QList<toDebugBreakpoint> &kept);
+    static QHash<QString, QList<toDebugBreakpoint>> &keptBreakpoints();
     void runToCursor();
     void addWatch();
 
