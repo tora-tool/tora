@@ -78,6 +78,11 @@ toDebugCallDialog::toDebugCallDialog(const QList<toDebugRoutine> &routines, QWid
     setWindowTitle(tr("Debug %1").arg(routines.isEmpty() ? QString() : routineText(routines.first())));
     auto *layout = new QVBoxLayout(this);
 
+    // The routine named in the dialog too, not only in its title bar
+    auto *called = new QLabel(tr("Parameters of <b>%1</b>").arg((routines.isEmpty() ? QString() : routineText(routines.first())).toHtmlEscaped()), this);
+    called->setObjectName(QStringLiteral("debugCallRoutine"));
+    layout->addWidget(called);
+
     m_overloads = new QComboBox(this);
     m_overloads->setObjectName(QStringLiteral("debugCallOverload"));
     for (int i = 0; i < m_routines.size(); ++i)

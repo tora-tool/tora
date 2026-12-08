@@ -4618,6 +4618,12 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
                         grid->item(row, 3)->setText("2");
             QTimer::singleShot(0, call, &QDialog::accept);
         }
+        else if (auto *chooser = qobject_cast<QInputDialog*>(dialog); chooser && chooser->objectName() == "debuggerRoutineChooser")
+        {
+            // Which routine Run offers: noted, and not run
+            asked.append("routine offered: " + chooser->textValue() + " of " + chooser->comboBoxItems().join(","));
+            QTimer::singleShot(0, chooser, &QDialog::reject);
+        }
         else if (auto *input = qobject_cast<QInputDialog*>(dialog))
         {
             asked.append("input: " + input->labelText());
@@ -4781,7 +4787,6 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
     }
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(500);
-    answer.stop();
 
     // The next debugger window of the connection has the breakpoint again (Toad)
     m_doing = name + ": opened again";
@@ -4791,11 +4796,41 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
     step(name + ": the breakpoints are there again in the next debugger window",
          kept,
          keptList ? QString("listed: %1").arg(keptList->topLevelItemCount()) : QString("no window"));
+    // Run on a package asks which routine to call, offering the one the
+    // cursor is in (TWICE, body lines 6-9), and again at the next Run
     if (again)
     {
+        m_doing = name + ": a package's routine";
+        again->debug({owner, "TORA_DBG_SMOKE_PKG", "PACKAGE"}, QString(), 0, false);
+        toDebugText *body = nullptr;
+        waitUntil([&] {
+            for (toDebugText *editor : again->findChildren<toDebugText*>("debuggerSource"))
+                if (editor->property("debugUnit").value<toDebugUnit>().type == "PACKAGE BODY" && editor->text().contains("twice"))
+                    body = editor;
+            return body != nullptr;
+        }, 30);
+        QStringList offers;
+        if (body)
+        {
+            if (auto *tabs = qobject_cast<QTabWidget*>(body->parentWidget() ? body->parentWidget()->parentWidget() : nullptr))
+                tabs->setCurrentWidget(body);
+            body->setCursorPosition(7, 4);
+            for (int round = 0; round < 2; ++round)
+            {
+                asked.clear();
+                again->findChild<QAction*>("debuggerRun")->trigger();
+                waitUntil([&] { return !asked.isEmpty(); }, 30);
+                offers.append(asked.join(" | "));
+                waitUntil([&] { return again->findChild<QAction*>("debuggerRun")->isEnabled(); }, 10);
+            }
+        }
+        step(name + ": Run on a package asks which routine to call, offering the one the cursor is in, each time",
+             offers.size() == 2 && offers.at(0).startsWith("routine offered: TWICE of ") && offers.at(0).contains("BUMP") && offers.at(1).startsWith("routine offered: TWICE"),
+             body ? offers.join(" // ") : QString("the body is not shown"));
         toWorkSpaceSingle::Instance().closeToolWidget(again);
         wait(500);
     }
+    answer.stop();
 }
 
 QString toSmokeTest::otherSession(const QString &sql)
