@@ -60,6 +60,13 @@ public:
     toDebugEngineJdwp(toConnection &connection, const Callback &callback);
     ~toDebugEngineJdwp() override;
 
+    /** What to do about an error of the database's attempt to connect
+     * back (ORA-24247, ORA-30683, ORA-30699, ORA-01031); empty for others
+     */
+    static QString hintFor(const QString &error, const QString &host, int port, const QString &user);
+    /** Where this computer's own firewall is told to let TOra be reached */
+    static QString firewallHint();
+
     /** The statement a DBA runs so that the user's sessions may connect to host for debugging */
     static QString aclStatement(const QString &host, const QString &user);
 

@@ -109,24 +109,6 @@ QStringList rows(toConnectionSubLoan &loan, const toSQL &sql)
     return result;
 }
 
-/** What to do about an error of the target before the call ran */
-QString hintFor(const QString &error, const QString &host, int port, const QString &user)
-{
-    if (error.contains(QLatin1String("ORA-24247")))
-        return toDebugEngineJdwp::tr("The database does not let this login open a network connection to %1. A DBA allows it with:\n%2")
-            .arg(host, toDebugEngineJdwp::aclStatement(host, user));
-    if (error.contains(QLatin1String("ORA-30683")) || error.contains(QLatin1String("ORA-30699")))
-        return toDebugEngineJdwp::tr("The database server could not reach TOra at %1 port %2: a firewall is in the way, or that is not an "
-                                     "address the server can reach.")
-            .arg(host)
-            .arg(port);
-    if (error.contains(QLatin1String("ORA-01031")))
-        return toDebugEngineJdwp::tr("The login needs the privilege DEBUG CONNECT SESSION. A DBA gives it with: GRANT DEBUG CONNECT SESSION TO <user>");
-    if (error.contains(QLatin1String("DBMS_DEBUG_JDWP")) && (error.contains(QLatin1String("PLS-00201")) || error.contains(QLatin1String("ORA-06550"))))
-        return toDebugEngineJdwp::tr("SYS.DBMS_DEBUG_JDWP cannot be used by this login.");
-    return QString();
-}
-
 /** Whether the error says the database could not come back to TOra */
 bool callbackError(const QString &error)
 {
@@ -360,7 +342,7 @@ void toDebugEngineJdwp::runTarget(const std::shared_ptr<Target> &target, const t
         {
             outcome.kind = toDebugOutcome::EngineLost;
             outcome.error = toDebugDbms::firstMessage(setupError);
-            outcome.hint = hintFor(setupError, host, port, target->connection->user());
+            outcome.hint = toDebugEngineJdwp::hintFor(setupError, host, port, target->connection->user());
             // Only before the call was sent: after it, nothing may be run again unasked
             outcome.callbackFailed = !ran && callbackError(setupError);
         }
@@ -479,6 +461,42 @@ toDebugEngineJdwp::toDebugEngineJdwp(toConnection &connection, const Callback &c
     , m_target(std::make_shared<Target>(connection))
 {
     m_target->engine = this;
+}
+
+// As seen on Windows 11 (2026-12): the first connection from the database
+// on a Public network is dropped, Windows adds rules that block TOra, and
+// only then asks; Allow turns them into rules that allow it. On a private
+// network or a VPN's interface it may not ask at all.
+QString toDebugEngineJdwp::firewallHint()
+{
+#if defined(Q_OS_WIN)
+    return tr("Windows Firewall blocks the first connection before it asks. If it has just asked whether to allow TOra, click Allow there (it "
+              "needs an administrator), then try again. If it did not ask, or the question was canceled: Windows Security > Firewall & network "
+              "protection > Allow an app through firewall, find TOra and tick the box of the network in use (Private or Public).");
+#elif defined(Q_OS_MACOS)
+    return tr("If the firewall of this Mac is on: System Settings > Network > Firewall > Options, and allow incoming connections for TOra; "
+              "then try again.");
+#else
+    return tr("If this computer runs a firewall (firewalld, ufw), it has to let the port in: set a port range in Preferences, PL/SQL "
+              "Debugger, and open that range for TCP; then try again.");
+#endif
+}
+
+QString toDebugEngineJdwp::hintFor(const QString &error, const QString &host, int port, const QString &user)
+{
+    if (error.contains(QLatin1String("ORA-24247")))
+        return tr("The database does not let this login open a network connection to %1. A DBA allows it with:\n%2").arg(host, aclStatement(host, user));
+    if (error.contains(QLatin1String("ORA-30683")) || error.contains(QLatin1String("ORA-30699")))
+        return tr("The database server could not reach TOra at %1 port %2.\n%3\nOtherwise a firewall on the way is blocking it, or that is "
+                  "not an address the server can reach: Test Debugging sets another.")
+            .arg(host)
+            .arg(port)
+            .arg(firewallHint());
+    if (error.contains(QLatin1String("ORA-01031")))
+        return tr("The login needs the privilege DEBUG CONNECT SESSION. A DBA gives it with: GRANT DEBUG CONNECT SESSION TO <user>");
+    if (error.contains(QLatin1String("DBMS_DEBUG_JDWP")) && (error.contains(QLatin1String("PLS-00201")) || error.contains(QLatin1String("ORA-06550"))))
+        return tr("SYS.DBMS_DEBUG_JDWP cannot be used by this login.");
+    return QString();
 }
 
 QString toDebugEngineJdwp::aclStatement(const QString &host, const QString &user)

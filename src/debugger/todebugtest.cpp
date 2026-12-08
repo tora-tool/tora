@@ -101,7 +101,8 @@ toDebugTestDialog::toDebugTestDialog(toConnection &connection, QWidget *parent)
         if (!m_probe)
             return;
         say(tr("    No answer after 30 seconds: the database is still trying to connect. A firewall on this computer or on the way "
-               "is most likely holding the connection back without refusing it. Ending the attempt..."));
+               "is most likely holding the connection back without refusing it. Ending the attempt...\n    %1")
+                .arg(toDebugEngineJdwp::firewallHint()));
         m_probe->stop();
     });
 

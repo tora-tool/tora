@@ -26,7 +26,7 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "CompanyName", "TOra\0"
+            VALUE "CompanyName", "TOra Project\0"
             VALUE "FileDescription", "@TORA_RC_DESCRIPTION@\0"
             VALUE "FileVersion", "@PROJECT_VERSION@@TORA_VERSION_SUFFIX@\0"
             VALUE "InternalName", "@TORA_RC_NAME@\0"
