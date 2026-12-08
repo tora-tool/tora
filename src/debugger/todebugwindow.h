@@ -79,6 +79,9 @@ public:
         return false;
     }
 
+    /** For tests: runs the call as Run does once the parameters are given */
+    bool start(const toDebugCall &call, QString *why = nullptr);
+
     /** For tests: the session in use */
     toDebugSession *session() const
     {
@@ -102,6 +105,12 @@ private:
 
     void run();
     void stopRun();
+    void pauseRun();
+    void testDebugging();
+    /** A new session on the engine the settings say, with the breakpoints of the old one */
+    void remakeSession();
+    /** The database could not connect back: the same call again on DBMS_DEBUG */
+    void fallBack(const toDebugOutcome &outcome);
     void toggleBreakpointAtCursor();
     void addErrorBreakpoint();
     QString routineAtCursor() const;
@@ -161,6 +170,13 @@ private:
     QAction *m_resumeAct = nullptr;
     QAction *m_runToCursorAct = nullptr;
     QAction *m_stopAct = nullptr;
+    QAction *m_pauseAct = nullptr;
+    QAction *m_testAct = nullptr;
+    bool m_jdwp = false;     // the session's engine
+    QString m_callback;      // where that engine tells the database to connect to
+    /** The settings name another engine or address than the idle session was made with */
+    bool sessionOutdated() const;
+    toDebugCall m_lastCall;  // what the run in progress was started with
     QAction *m_breakpointAct = nullptr;
     QAction *m_watchAct = nullptr;
     QAction *m_commitAct = nullptr;

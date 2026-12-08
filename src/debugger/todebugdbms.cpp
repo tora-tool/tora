@@ -302,7 +302,8 @@ toDebugDbms::Place toDebugDbms::raisedAt(const QString &error)
 
 QString toDebugDbms::firstMessage(const QString &error)
 {
-    return error.section(QLatin1Char('\n'), 0, 0).trimmed();
+    // An error of the client begins with an empty line
+    return error.trimmed().section(QLatin1Char('\n'), 0, 0).trimmed();
 }
 
 QString toDebugDbms::lobText(const QString &value)

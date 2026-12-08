@@ -22,6 +22,12 @@
 #include "core/utils.h"
 #include "debugger/todebugcalldialog.h"
 #include "debugger/todebugenginedbmsdebug.h"
+#include "debugger/todebugenginejdwp.h"
+#include "debugger/todebugsettings.h"
+#include "debugger/todebugtest.h"
+#include <QComboBox>
+#include <QFormLayout>
+#include <QSpinBox>
 #include "debugger/todebugroutines.h"
 #include "debugger/todebugscope.h"
 #include "debugger/todebugsession.h"
@@ -139,6 +145,41 @@ public:
     {
         setObjectName(QStringLiteral("toDebuggerSetting"));
         auto *layout = new QVBoxLayout(this);
+        auto *form = new QFormLayout;
+        m_engine = new QComboBox(this);
+        m_engine->setObjectName(QStringLiteral("debuggerEngineChoice"));
+        m_engine->addItem(tr("Automatic: JDWP, or DBMS_DEBUG where the database cannot connect back"), int(toDebugSettings::Automatic));
+        m_engine->addItem(tr("JDWP only"), int(toDebugSettings::Jdwp));
+        m_engine->addItem(tr("DBMS_DEBUG only"), int(toDebugSettings::DbmsDebug));
+        m_engine->setCurrentIndex(m_engine->findData(int(toDebugSettings::engine())));
+        form->addRow(tr("Engine:"), m_engine);
+        const toDebugEngineJdwp::Callback callback = toDebugSettings::callback();
+        m_host = new QLineEdit(callback.host, this);
+        m_host->setObjectName(QStringLiteral("debuggerCallbackHost"));
+        m_host->setPlaceholderText(tr("the address the database sees this computer as"));
+        m_host->setToolTip(tr("JDWP: the address or name of this computer as the database server reaches it. Leave empty unless a VPN, a "
+                              "tunnel or address translation is in between. Test Debugging in the debugger sets one for a single connection."));
+        form->addRow(tr("Address the database connects to:"), m_host);
+        auto *ports = new QHBoxLayout;
+        m_firstPort = new QSpinBox(this);
+        m_firstPort->setObjectName(QStringLiteral("debuggerCallbackFirstPort"));
+        m_lastPort = new QSpinBox(this);
+        m_lastPort->setObjectName(QStringLiteral("debuggerCallbackLastPort"));
+        for (QSpinBox *port : {m_firstPort, m_lastPort})
+        {
+            port->setRange(0, 65535);
+            port->setSpecialValueText(tr("any free"));
+            port->setToolTip(tr("JDWP: the port TOra listens on for the database. A range lets several debug sessions run at once; a "
+                                "firewall needs to let exactly these in."));
+        }
+        m_firstPort->setValue(callback.firstPort);
+        m_lastPort->setValue(callback.lastPort);
+        ports->addWidget(m_firstPort);
+        ports->addWidget(new QLabel(tr("to"), this));
+        ports->addWidget(m_lastPort);
+        ports->addStretch(1);
+        form->addRow(tr("Ports:"), ports);
+        layout->addLayout(form);
         m_break = new QCheckBox(tr("Break on exceptions"), this);
         m_break->setObjectName(QStringLiteral("debuggerBreakOnExceptions"));
         m_break->setToolTip(tr("Halt on the line that raises an exception, handled or not, while its values can still be read (as Toad)"));
@@ -185,6 +226,12 @@ public:
         for (int row = 0; row < m_ignored->count(); ++row)
             errors.append(QString::number(oraNumber(m_ignored->item(row)->text())));
         settings.setValue(IgnoredErrorsKey, errors);
+        toDebugSettings::setEngine(toDebugSettings::Engine(m_engine->currentData().toInt()));
+        toDebugEngineJdwp::Callback callback;
+        callback.host = m_host->text().trimmed();
+        callback.firstPort = quint16(m_firstPort->value());
+        callback.lastPort = quint16(qMax(m_firstPort->value(), m_lastPort->value()));
+        toDebugSettings::setCallback(callback);
     }
 
 private:
@@ -197,6 +244,10 @@ private:
         return true;
     }
 
+    QComboBox *m_engine = nullptr;
+    QLineEdit *m_host = nullptr;
+    QSpinBox *m_firstPort = nullptr;
+    QSpinBox *m_lastPort = nullptr;
     QCheckBox *m_break = nullptr;
     QListWidget *m_ignored = nullptr;
     QLineEdit *m_number = nullptr;
@@ -347,6 +398,7 @@ toDebugger::toDebugger(QWidget *parent, toConnection &connection)
     toolbar->addAction(m_stepOutAct);
     toolbar->addAction(m_runToCursorAct);
     toolbar->addAction(m_resumeAct);
+    toolbar->addAction(m_pauseAct);
     toolbar->addAction(m_stopAct);
     toolbar->addSeparator();
     toolbar->addAction(m_breakpointAct);
@@ -354,6 +406,8 @@ toDebugger::toDebugger(QWidget *parent, toConnection &connection)
     toolbar->addSeparator();
     toolbar->addAction(m_commitAct);
     toolbar->addAction(m_rollbackAct);
+    toolbar->addSeparator();
+    toolbar->addAction(m_testAct);
     toolbar->addWidget(new Utils::toSpacer());
 
     auto *splitter = new QSplitter(Qt::Vertical, this);
@@ -522,6 +576,14 @@ void toDebugger::restoreBreakpoints(const QList<toDebugBreakpoint> &kept)
     markBreakpoints();
 }
 
+namespace
+{
+QString callbackText(const toDebugEngineJdwp::Callback &callback)
+{
+    return QStringLiteral("%1:%2-%3").arg(callback.host).arg(callback.firstPort).arg(callback.lastPort);
+}
+}
+
 void toDebugger::makeActions()
 {
     auto make = [this](const char *icon, const QString &text, const char *name, const QKeySequence &key, const std::function<void()> &slot) {
@@ -571,6 +633,10 @@ void toDebugger::makeActions()
             setStatus(why);
         updateActions();
     });
+    m_pauseAct = make(nullptr, tr("&Pause"), "debuggerPause", QKeySequence(), [this] { pauseRun(); });
+    m_pauseAct->setToolTip(tr("Halt the running code at its next line. Code that waits in a SQL statement halts when the statement is done."));
+    m_testAct = make(nullptr, tr("Test Debugging..."), "debuggerTest", QKeySequence(), [this] { testDebugging(); });
+    m_testAct->setToolTip(tr("Test whether the database can debug this connection, say what is missing, and set where it connects back to"));
     m_commitAct->setToolTip(tr("Commit what the debug runs changed in the debugged session"));
     m_rollbackAct->setToolTip(tr("Roll back what the debug runs changed in the debugged session"));
     m_runAct->setToolTip(tr("Run the routine under the debugger, asking for its parameters (F11)"));
@@ -580,9 +646,27 @@ void toDebugger::makeActions()
 
 void toDebugger::makeSession()
 {
-    m_session = new toDebugSession(new toDebugEngineDbmsDebug(connection()), this);
-    m_engine->setText(tr("Engine: %1").arg(m_session->engineName()));
-    m_engine->setToolTip(tr("DBMS_DEBUG: the database's own debugging package, run over two sessions of this connection. It needs DEBUG CONNECT SESSION."));
+    m_jdwp = toDebugSettings::usesJdwp(connection());
+    const QString fallback = toDebugSettings::engine() == toDebugSettings::Automatic ? toDebugSettings::fallback(connection()) : QString();
+    m_callback = callbackText(toDebugSettings::callback(connection()));
+    if (m_jdwp)
+    {
+        m_session = new toDebugSession(new toDebugEngineJdwp(connection(), toDebugSettings::callback(connection())), this);
+        m_engine->setText(tr("Engine: JDWP"));
+        m_engine->setToolTip(tr("JDWP: the database connects back to TOra for the debug run. It needs DEBUG CONNECT SESSION and a network "
+                                "access control entry for 'jdwp'; Test Debugging says what is missing."));
+    }
+    else
+    {
+        m_session = new toDebugSession(new toDebugEngineDbmsDebug(connection()), this);
+        m_engine->setText(fallback.isEmpty() ? tr("Engine: DBMS_DEBUG") : tr("Engine: DBMS_DEBUG (the database cannot connect back)"));
+        m_engine->setToolTip(fallback.isEmpty()
+                                 ? tr("DBMS_DEBUG: the database's own debugging package, run over two sessions of this connection. It needs DEBUG "
+                                      "CONNECT SESSION.")
+                                 : tr("DBMS_DEBUG is used because the database could not connect back to TOra for JDWP:\n%1\nTest Debugging "
+                                      "says what is missing; a test that passes makes the debugger use JDWP again.")
+                                       .arg(fallback));
+    }
     connect(m_session, &toDebugSession::stateChanged, this, [this](toDebugSession::State state, toDebugSession::State) {
         if (state == toDebugSession::Running || state == toDebugSession::Starting || state == toDebugSession::Stopping)
             m_tick.start();
@@ -661,6 +745,10 @@ void toDebugger::updateActions()
     m_runAct->setEnabled(state == toDebugSession::Idle || state == toDebugSession::Dead);
     for (QAction *action : {m_stepIntoAct, m_stepOverAct, m_stepOutAct, m_runToCursorAct, m_resumeAct})
         action->setEnabled(paused);
+    // The run itself is the request in progress: Pause is not held back by it
+    m_pauseAct->setEnabled(state == toDebugSession::Running && m_session->canPause());
+    m_pauseAct->setVisible(m_session && m_session->canPause());
+    m_testAct->setEnabled(state == toDebugSession::Idle || state == toDebugSession::Dead);
     m_stopAct->setEnabled(state == toDebugSession::Starting || state == toDebugSession::Running || state == toDebugSession::Paused
                           || state == toDebugSession::Stopping);
     m_breakpointAct->setEnabled(m_session != nullptr);
@@ -697,6 +785,81 @@ void toDebugger::tick()
     default:
         break;
     }
+}
+
+void toDebugger::pauseRun()
+{
+    QString why;
+    if (m_session && !m_session->pause(&why))
+        setStatus(why);
+    else
+        setStatus(tr("Pausing at the next line..."));
+    updateActions();
+}
+
+void toDebugger::remakeSession()
+{
+    const QList<toDebugBreakpoint> kept = m_session ? m_session->breakpoints() : QList<toDebugBreakpoint>();
+    delete m_session;
+    m_session = nullptr;
+    makeSession();
+    restoreBreakpoints(kept);
+    updateActions();
+}
+
+void toDebugger::testDebugging()
+{
+    if (m_session && m_session->state() != toDebugSession::Idle && m_session->state() != toDebugSession::Dead)
+        return;
+    toDebugTestDialog dialog(connection(), this);
+    dialog.exec();
+    // What the test found, or a changed address, is used from the next run on
+    if (!m_session || m_session->state() == toDebugSession::Idle || m_session->state() == toDebugSession::Dead)
+        if (!m_uncommitted)
+            remakeSession();
+}
+
+bool toDebugger::sessionOutdated() const
+{
+    if (!m_session || m_session->state() != toDebugSession::Idle || m_uncommitted)
+        return false;
+    const bool jdwp = toDebugSettings::usesJdwp(connection());
+    return jdwp != m_jdwp || (jdwp && m_callback != callbackText(toDebugSettings::callback(connection())));
+}
+
+bool toDebugger::start(const toDebugCall &call, QString *why)
+{
+    if (!m_session || m_session->state() == toDebugSession::Dead || sessionOutdated())
+        remakeSession();
+    m_lastCall = call;
+    QString refused;
+    const bool started = m_session->start(call, &refused);
+    if (!started)
+        setStatus(refused);
+    else
+        setStatus(tr("Waiting for the database... (0 s)"));
+    if (why)
+        *why = refused;
+    m_tick.start();
+    updateActions();
+    return started;
+}
+
+void toDebugger::fallBack(const toDebugOutcome &outcome)
+{
+    QString error = outcome.error.trimmed().section(QLatin1Char('\n'), 0, 0).trimmed();
+    if (error.isEmpty())
+        error = tr("the database could not connect back to TOra");
+    toDebugSettings::setFallback(connection(), error);
+    m_output->appendPlainText(tr("--- The database could not connect back to TOra for JDWP: %1").arg(outcome.error.trimmed()));
+    if (!outcome.hint.isEmpty())
+        m_output->appendPlainText(outcome.hint);
+    m_output->appendPlainText(tr("--- The run goes on with DBMS_DEBUG. Test Debugging tests the connection again."));
+    remakeSession();
+    QString why;
+    if (start(m_lastCall, &why))
+        setStatus(tr("The database could not connect back to TOra (%1): running with DBMS_DEBUG. Test Debugging says what is missing.")
+                      .arg(error.section(QLatin1Char(':'), 0, 0)));
 }
 
 void toDebugger::stopRun()
@@ -905,14 +1068,10 @@ void toDebugger::run()
         setStatus(tr("Open a routine to debug first: Debug in the PL/SQL Editor or the Schema Browser."));
         return;
     }
-    if (!m_session || m_session->state() == toDebugSession::Dead)
-    {
-        // A new session, with the breakpoints the user had set
-        const QList<toDebugBreakpoint> kept = m_session ? m_session->breakpoints() : QList<toDebugBreakpoint>();
-        delete m_session;
-        makeSession();
-        restoreBreakpoints(kept);
-    }
+    // A new session, with the breakpoints the user had set: after one was
+    // given up, and when Preferences now name the other engine
+    if (!m_session || m_session->state() == toDebugSession::Dead || sessionOutdated())
+        remakeSession();
     m_runAct->setEnabled(false);
     setStatus(tr("Reading the parameters of %1...").arg(m_routine.isEmpty() ? titleOf(m_unit) : m_routine));
     const toDebugUnit unit = m_unit;
@@ -996,12 +1155,7 @@ void toDebugger::run()
             toDebugCall call = dialog.call();
             call.breakOnExceptions = breakOnExceptions();
             call.ignoredErrors = ignoredErrors();
-            if (!m_session->start(call, &why))
-                setStatus(why);
-            else
-                setStatus(tr("Waiting for the database... (0 s)"));
-            m_tick.start();
-            updateActions();
+            start(call, &why);
         });
 }
 
@@ -1445,6 +1599,18 @@ void toDebugger::ended(const toDebugOutcome &outcome)
     m_readingNow.clear();
     clearCurrentLine();
     m_uncommitted = outcome.uncommitted;
+    if (outcome.kind == toDebugOutcome::EngineLost && outcome.callbackFailed && m_jdwp && toDebugSettings::engine() == toDebugSettings::Automatic)
+    {
+        // The call has not run. Not from inside the session's own signal:
+        // the session is replaced
+        setStatus(tr("The database could not connect back to TOra: starting the run with DBMS_DEBUG..."));
+        QPointer<toDebugger> self(this);
+        QTimer::singleShot(0, this, [self, outcome] {
+            if (self)
+                self->fallBack(outcome);
+        });
+        return;
+    }
     QString said;
     switch (outcome.kind)
     {

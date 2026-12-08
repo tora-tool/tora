@@ -60,6 +60,9 @@ public:
     toDebugEngineJdwp(toConnection &connection, const Callback &callback);
     ~toDebugEngineJdwp() override;
 
+    /** The statement a DBA runs so that the user's sessions may connect to host for debugging */
+    static QString aclStatement(const QString &host, const QString &user);
+
     QString name() const override;
     bool canPause() const override
     {
