@@ -35,6 +35,8 @@ const QString TargetThread = QStringLiteral("jdwp target");
 // How long a read at a halt waits for its answer. The VM is suspended
 // then and answers in milliseconds; one that does not is given up.
 const int AskMs = 30000;
+// How many lines of TOra's own block a pause steps over to reach a unit
+const int MostSeeking = 200;
 // After this long without the answer to a Suspend the user is told that
 // the target is inside a SQL statement
 const int SqlSaidMs = 1000;
@@ -489,6 +491,7 @@ void toDebugEngineJdwp::start(const toDebugCall &call, const QList<toDebugBreakp
     m_call = call;
     m_active = m_reported = m_halted = m_setUp = m_pausing = m_taking = false;
     m_suspended = 0;
+    m_seeking = 0;
     m_threadId = 0;
     m_ignored = QSet<int>(call.ignoredErrors.cbegin(), call.ignoredErrors.cend());
     m_onExceptions = call.breakOnExceptions;
@@ -1153,13 +1156,33 @@ void toDebugEngineJdwp::halt(toDebugStop stop)
     }
     if (m_frames.isEmpty() || m_frames.first().unit.name.isEmpty())
     {
-        // In TOra's own block around the call: a step out of the routine,
-        // or a pause before it is in it. The run goes on.
-        TODEBUGLOG(Controller, QStringLiteral("halted outside of any unit: goes on"));
+        // In TOra's own block around the call. A step out of the routine
+        // ends there and the run goes on; a pause that caught the code
+        // there steps on to the next line of a unit, for a while.
         m_frames.clear();
         m_places.clear();
+        const bool seek = (stop.reason == toDebugStop::Pause || m_seeking > 0) && m_seeking < MostSeeking;
+        QByteArray reply;
+        qint32 id = 0;
+        if (seek && ask(Cmd::EventSet, requestEventSet(m_wire->sizes(), SingleStep, SuspendAll, {Modifier::step(m_threadId, StepLine, StepInto)}), &reply)
+            && parseInt(reply, &id))
+        {
+            ++m_seeking;
+            m_stepRequest = id;
+            TODEBUGLOG(Controller, QStringLiteral("paused outside of any unit: steps on to the next line of one (%1)").arg(m_seeking));
+        }
+        else
+        {
+            m_seeking = 0;
+            TODEBUGLOG(Controller, QStringLiteral("halted outside of any unit: goes on"));
+        }
         resumeVm();
         return;
+    }
+    if (m_seeking > 0)
+    {
+        m_seeking = 0;
+        stop.reason = toDebugStop::Pause;
     }
     m_halted = true;
     m_pausing = false;

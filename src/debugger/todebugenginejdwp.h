@@ -210,6 +210,7 @@ private:
     bool m_halted = false;
     bool m_setUp = false;     // VMStart was seen and answered
     bool m_pausing = false;   // a Suspend is on its way
+    int m_seeking = 0;        // a pause caught the code outside of any unit: steps made since to reach one
     int m_suspended = 0;      // how many times the VM is suspended: as many Resumes are owed
     quint64 m_threadId = 0;
     QSet<int> m_ignored;
