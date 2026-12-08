@@ -247,7 +247,10 @@ void toDebugJdwpConnection::promote(QTcpSocket *socket, const QList<Packet> &pac
     const QPointer<toDebugJdwpConnection> self(this);
     emit opened();
     if (self && m_state == Open)
-        take(packets);
+    {
+        m_inbox += packets;
+        drain();
+    }
 }
 
 void toDebugJdwpConnection::setSizes(const IdSizes &sizes)
@@ -302,9 +305,9 @@ void toDebugJdwpConnection::read()
 {
     if (m_state != Open || !m_socket)
         return;
-    const QList<Packet> packets = m_framer.feed(m_socket->readAll());
+    m_inbox += m_framer.feed(m_socket->readAll());
     const QPointer<toDebugJdwpConnection> self(this);
-    take(packets);
+    drain();
     if (self && m_state == Open && m_framer.state() == Framer::Failed)
     {
         TODEBUGLOG(Who, QStringLiteral("the stream cannot be read: %1").arg(m_framer.failure()));
@@ -312,13 +315,37 @@ void toDebugJdwpConnection::read()
     }
 }
 
-void toDebugJdwpConnection::take(const QList<Packet> &packets)
+bool toDebugJdwpConnection::pump(int milliseconds)
 {
+    if (m_state != Open || !m_socket)
+        return false;
     const QPointer<toDebugJdwpConnection> self(this);
-    for (const Packet &packet : packets)
+    if (m_socket->bytesAvailable() == 0)
+        m_socket->waitForReadyRead(milliseconds);
+    if (!self)
+        return false;
+    // Not left to the socket's signal: it is not given inside itself, and
+    // this may be called from what a packet started
+    if (m_state == Open && m_socket && m_socket->state() != QAbstractSocket::ConnectedState)
     {
-        if (!self || m_state != Open)
-            return;
+        read();
+        if (self && m_state == Open)
+            finish(tr("The database closed the debug connection."));
+    }
+    else
+        read();
+    return self && m_state == Open;
+}
+
+void toDebugJdwpConnection::drain()
+{
+    // One list for all: when what a packet starts reads more (pump()), the
+    // packets that came with it are taken there, in their order, and not
+    // after the later ones
+    const QPointer<toDebugJdwpConnection> self(this);
+    while (self && m_state == Open && !m_inbox.isEmpty())
+    {
+        const Packet packet = m_inbox.takeFirst();
         if (packet.reply)
         {
             auto found = m_pending.find(packet.id);
@@ -406,6 +433,7 @@ void toDebugJdwpConnection::finish(const QString &why)
         m_socket = nullptr;
     }
     m_held.clear();
+    m_inbox.clear();
 
     // Taken out before any is called: a reply may send again
     const QHash<quint32, Pending> owed = m_pending;
