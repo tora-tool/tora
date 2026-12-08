@@ -342,6 +342,7 @@ void toDebugEngineJdwp::runTarget(const std::shared_ptr<Target> &target, const t
     QMutexLocker locker(&target->lock);
     toDebugOutcome outcome;
     outcome.uncommitted = uncommitted;
+    outcome.callRan = ran;
     bool discard = false;
     if (!target->failure.isEmpty())
     {
@@ -360,7 +361,8 @@ void toDebugEngineJdwp::runTarget(const std::shared_ptr<Target> &target, const t
             outcome.kind = toDebugOutcome::EngineLost;
             outcome.error = toDebugDbms::firstMessage(setupError);
             outcome.hint = hintFor(setupError, host, port, target->connection->user());
-            outcome.callbackFailed = callbackError(setupError);
+            // Only before the call was sent: after it, nothing may be run again unasked
+            outcome.callbackFailed = !ran && callbackError(setupError);
         }
         // The session itself is as it was when CONNECT_TCP was refused
         discard = ran || setupError.contains(QLatin1String("ORA-03113")) || setupError.contains(QLatin1String("ORA-03114"));
@@ -1248,8 +1250,11 @@ bool toDebugEngineJdwp::readFrames(QString *why)
         shown.line = int(frame.location.index);
         if (const Method *method = methodOf(in, frame.location.methodId))
         {
+            // The code that sets up a package the first time a session uses
+            // it (the database calls it <clinit>): said, so that a halt on
+            // the package's own lines is not taken for a wrong place
             if (in->kind == Class::Unit)
-                shown.routine = method->name;
+                shown.routine = method->name == QLatin1String("<clinit>") ? tr("%1 (initialization)").arg(in->unit.name) : method->name;
             shown.hasSource = !method->lines.lines.isEmpty();
         }
         m_frames.append(shown);

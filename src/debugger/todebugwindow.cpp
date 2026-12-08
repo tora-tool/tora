@@ -646,7 +646,7 @@ void toDebugger::makeActions()
 
 void toDebugger::makeSession()
 {
-    m_jdwp = toDebugSettings::usesJdwp(connection());
+    m_jdwp = toDebugSettings::usesJdwp(connection()) && !(m_dbmsChosen && toDebugSettings::engine() == toDebugSettings::Automatic);
     const QString fallback = toDebugSettings::engine() == toDebugSettings::Automatic ? toDebugSettings::fallback(connection()) : QString();
     m_callback = callbackText(toDebugSettings::callback(connection()));
     if (m_jdwp)
@@ -659,7 +659,9 @@ void toDebugger::makeSession()
     else
     {
         m_session = new toDebugSession(new toDebugEngineDbmsDebug(connection()), this);
-        m_engine->setText(fallback.isEmpty() ? tr("Engine: DBMS_DEBUG") : tr("Engine: DBMS_DEBUG (the database cannot connect back)"));
+        m_engine->setText(!fallback.isEmpty() ? tr("Engine: DBMS_DEBUG (the database cannot connect back)")
+                          : m_dbmsChosen && toDebugSettings::engine() == toDebugSettings::Automatic ? tr("Engine: DBMS_DEBUG (chosen after a lost debug connection)")
+                                                                                                    : tr("Engine: DBMS_DEBUG"));
         m_engine->setToolTip(fallback.isEmpty()
                                  ? tr("DBMS_DEBUG: the database's own debugging package, run over two sessions of this connection. It needs DEBUG "
                                       "CONNECT SESSION.")
@@ -813,6 +815,7 @@ void toDebugger::testDebugging()
         return;
     toDebugTestDialog dialog(connection(), this);
     dialog.exec();
+    m_dbmsChosen = false;
     // What the test found, or a changed address, is used from the next run on
     if (!m_session || m_session->state() == toDebugSession::Idle || m_session->state() == toDebugSession::Dead)
         if (!m_uncommitted)
@@ -823,7 +826,7 @@ bool toDebugger::sessionOutdated() const
 {
     if (!m_session || m_session->state() != toDebugSession::Idle || m_uncommitted)
         return false;
-    const bool jdwp = toDebugSettings::usesJdwp(connection());
+    const bool jdwp = toDebugSettings::usesJdwp(connection()) && !(m_dbmsChosen && toDebugSettings::engine() == toDebugSettings::Automatic);
     return jdwp != m_jdwp || (jdwp && m_callback != callbackText(toDebugSettings::callback(connection())));
 }
 
@@ -1599,7 +1602,10 @@ void toDebugger::ended(const toDebugOutcome &outcome)
     m_readingNow.clear();
     clearCurrentLine();
     m_uncommitted = outcome.uncommitted;
-    if (outcome.kind == toDebugOutcome::EngineLost && outcome.callbackFailed && m_jdwp && toDebugSettings::engine() == toDebugSettings::Automatic)
+    // Started again by itself only when the call was never sent: code that
+    // may have run, in part or whole, is run again by the user alone
+    if (outcome.kind == toDebugOutcome::EngineLost && outcome.callbackFailed && !outcome.callRan && m_jdwp
+        && toDebugSettings::engine() == toDebugSettings::Automatic)
     {
         // The call has not run. Not from inside the session's own signal:
         // the session is replaced
@@ -1655,6 +1661,44 @@ void toDebugger::ended(const toDebugOutcome &outcome)
         m_panes->setCurrentWidget(m_output);
     setStatus(said);
     updateActions();
+    if (outcome.kind == toDebugOutcome::EngineLost && outcome.callRan && m_jdwp)
+    {
+        QPointer<toDebugger> self(this);
+        QTimer::singleShot(0, this, [self, outcome] {
+            if (self)
+                self->lostWhileRunning(outcome);
+        });
+    }
+}
+
+void toDebugger::lostWhileRunning(const toDebugOutcome &outcome)
+{
+    const bool offer = toDebugSettings::engine() == toDebugSettings::Automatic;
+    QMessageBox question(QMessageBox::Warning, tr("PL/SQL Debugger"),
+                         tr("The debug connection to the database was lost while the routine was running:\n%1\n\n"
+                            "The routine may have run in part or to its end. %2\n\n"
+                            "Nothing is run again by itself.%3")
+                             .arg(outcome.error.trimmed(),
+                                  outcome.uncommitted ? tr("What it changed is still uncommitted in the debugged session: Commit or Rollback.")
+                                                      : tr("The debugged session was closed: what the routine had changed and not committed itself is rolled back."),
+                                  offer ? tr(" DBMS_DEBUG needs no connection back from the database, and is then used in this window until Test Debugging is run.")
+                                        : QString()),
+                         QMessageBox::NoButton, this);
+    question.setObjectName(QStringLiteral("debuggerLostQuestion"));
+    QPushButton *again = offer ? question.addButton(tr("Run Again with DBMS_DEBUG"), QMessageBox::AcceptRole) : nullptr;
+    question.addButton(QMessageBox::Close);
+    question.setDefaultButton(QMessageBox::Close);
+    question.exec();
+    if (!again || question.clickedButton() != again)
+        return;
+    if (!m_session || (m_session->state() != toDebugSession::Idle && m_session->state() != toDebugSession::Dead) || m_uncommitted)
+    {
+        setStatus(tr("Commit or roll back what the run changed first, then Run."));
+        return;
+    }
+    m_dbmsChosen = true;
+    remakeSession();
+    start(m_lastCall);
 }
 
 bool toDebugger::eventFilter(QObject *watched, QEvent *event)
