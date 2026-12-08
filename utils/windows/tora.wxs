@@ -163,8 +163,11 @@
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
       </Dialog>
+      <!-- Of a button's NewDialog events whose conditions hold, Windows
+           Installer follows the last: these come after the stock set's
+           (orders 4 and 1) and so replace them for a first installation. -->
       <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="ToraFirewallDlg" Order="5"
-               Condition="WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID = &quot;1&quot;" />
+               Condition="NOT Installed" />
       <Publish Dialog="ToraFirewallDlg" Control="Back" Event="NewDialog" Value="InstallDirDlg" />
       <Publish Dialog="ToraFirewallDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
       <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ToraFirewallDlg" Order="5"
