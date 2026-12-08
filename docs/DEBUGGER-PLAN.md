@@ -273,9 +273,11 @@ Two things to keep out of the engine, each found the hard way:
   classes by the name pattern above and treats every other class as data.
 - Classes are inspected only while the VM is suspended.
 
-Not measured, to be done as the engine is built: object types, nested
-tables and varrays, LOBs, cursor variables, wrapped units, step out, a
-database older than 26ai. Breakpoint conditions do not exist in what the
+Measured since, with the engine: step out works (`SingleStep` with depth
+"out"); a CLOB variable is a scalar whose `_value` is its text; a wrapped
+unit (`SYS.DBMS_SESSION`) is a class whose routines have no line table, and
+a pause can halt in it. Not measured yet: object types, nested tables and
+varrays, cursor variables, a database older than 26ai. Breakpoint conditions do not exist in what the
 database offers (no expression evaluation); TOra can offer a hit count
 (`Count`) and a comparison of one variable that it reads itself at the
 stop. `DBMS_DEBUG_JDWP_CUSTOM` is not needed.
@@ -656,8 +658,41 @@ What follows for the engine:
    engine interface), a Preferences page for the debugger (its one setting,
    the log, is switched in the Logging docklet), an icon for Step Out, the
    help page (asked of the help session).
-5. JDWP protocol layer with the scripted fake VM.
-6. JDWP engine, connection test and diagnostics, fallback.
+5. Done. JDWP protocol layer: `todebugjdwpwire` (handshake, packets,
+   readers that never pass the end of what they were given),
+   `todebugjdwpprotocol` (the commands, replies and events),
+   `todebugjdwpconnection` (the listener, reply matching, events), with
+   tests `jdwpwire`, `jdwpprotocol` and `jdwpconnection`, the last against a
+   scripted VM on the loopback interface (`tests/jdwpfakevm.h`). The
+   parsers read every packet of the spike's recordings (3,862 from the
+   database) as the spike's script had.
+   What the port is open to: only what sends the handshake becomes the
+   connection; anything else that reaches the port is dropped without a
+   byte from TOra and the listener goes on waiting; the listener closes
+   once the database is in. A program that speaks the protocol as a
+   database would cannot be told from one: it learns the names in the
+   requests and can show wrong values, and is given nothing to run. The
+   engine listens on the callback address when that is one of this
+   computer's, and on every interface only when it is not (NAT, VPN).
+6. JDWP engine, connection test and diagnostics, fallback. The engine is
+   built (`todebugenginejdwp`) and was run against a 26ai database: a debug
+   connection for each run; breakpoints set when a unit's class is
+   prepared, on the line asked for or the next that has code; step into,
+   over and **out** (the database does step out); run to a line; pause,
+   which halts at once in PL/SQL and when the statement returns in SQL; stop
+   by the break with the VM resumed (27 ms out of a sleep); the same halts
+   on exceptions and the same controls as the other engine, with the
+   handler's line known at the halt; variables of every frame, a package's
+   own, records, index-by tables, watches, and changing a scalar (a text
+   the database cannot take is refused with `ILLEGAL_ARGUMENT`; NULL is set
+   with the null string).
+   Differences from the DBMS_DEBUG engine, as built: DBMS_OUTPUT is shown
+   at the end of the run, not at each halt (another session cannot read
+   the target's buffer); an exception is named by its number without the
+   message; a CLOB is shown whole; a pause that catches the code in the
+   call's own block steps on to the next line of a unit.
+   Left: choosing the engine in the window with the fallback, the Pause
+   action, the callback settings, the connection test, smoke-test steps.
 7. Help page, smoke-test steps for both engines, the Toad keys. Among the
    smoke-test steps, for each engine: another session locks a row of a
    scratch table, the code under debug steps into an `UPDATE` of that row
