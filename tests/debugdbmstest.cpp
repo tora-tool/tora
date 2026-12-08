@@ -67,6 +67,16 @@ void texts()
     check(cursorText(QStringLiteral("flags:3, rowcount:1")) == QLatin1String("open, last fetch found a row, 1 row(s) fetched"), QStringLiteral("found: ") + cursorText(QStringLiteral("flags:3, rowcount:1")));
     check(cursorText(QStringLiteral("flags:5, rowcount:7, knlflags:0")).contains(QLatin1String("found nothing")), QStringLiteral("not found"));
     check(cursorText(QStringLiteral("flags:0, rowcount:0, knlflags:0")) == QLatin1String("closed"), QStringLiteral("closed"));
+
+    check(lobText(QStringLiteral("open=F, temp=T, length=100, chunksize=16300, data=xxxx")) == QLatin1String("xxxx... (100 characters)"),
+          QStringLiteral("a LOB cut: ") + lobText(QStringLiteral("open=F, temp=T, length=100, chunksize=16300, data=xxxx")));
+    check(lobText(QStringLiteral("open=T, temp=F, length=3, chunksize=8132, data=abc")) == QLatin1String("abc (3 characters)"), QStringLiteral("a LOB whole"));
+    check(lobText(QStringLiteral("open=F, temp=T")) == QLatin1String("open=F, temp=T"), QStringLiteral("other text as it is"));
+    const QString raw = QStringLiteral("\nORA-06502: PL/SQL: value or conversion error\nORA-06512: at \"HR.P\", line 28\nORA-06512: at line 2\n"
+                                       "Help: https://docs.oracle.com/error-help/db/ora-06502/\nerror at SQL position 0 [1.1]:\nBEGIN\n^\n"
+                                       "last SQL statement: BEGIN HR.P; END;");
+    check(runError(raw) == QLatin1String("ORA-06502: PL/SQL: value or conversion error\nORA-06512: at \"HR.P\", line 28\nORA-06512: at line 2"),
+          QStringLiteral("a run's error without the driver's lines: ") + runError(raw));
     check(cursorText(QStringLiteral("flags:32, rowcount:0")) == QLatin1String("not initialized, closed"), QStringLiteral("an uninitialized ref cursor"));
     check(cursorText(QStringLiteral("something else")) == QLatin1String("something else"), QStringLiteral("text not in the format stays as it is"));
 

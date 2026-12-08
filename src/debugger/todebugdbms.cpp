@@ -305,6 +305,32 @@ QString toDebugDbms::firstMessage(const QString &error)
     return error.section(QLatin1Char('\n'), 0, 0).trimmed();
 }
 
+QString toDebugDbms::lobText(const QString &value)
+{
+    static const QRegularExpression lob(QStringLiteral("^open=[TF], temp=[TF], length=(\\d+), chunksize=\\d+, data=(.*)$"),
+                                        QRegularExpression::DotMatchesEverythingOption);
+    const QRegularExpressionMatch match = lob.match(value);
+    if (!match.hasMatch())
+        return value;
+    const qint64 length = match.captured(1).toLongLong();
+    const QString data = match.captured(2);
+    return length > data.size() ? tr("%1... (%2 characters)").arg(data).arg(length) : tr("%1 (%2 characters)").arg(data).arg(length);
+}
+
+QString toDebugDbms::runError(const QString &error)
+{
+    QStringList kept;
+    for (const QString &line : error.split(QLatin1Char('\n')))
+    {
+        const QString trimmed = line.trimmed();
+        if (trimmed.startsWith(QLatin1String("error at SQL position"), Qt::CaseInsensitive) || trimmed.startsWith(QLatin1String("last SQL statement"), Qt::CaseInsensitive))
+            break;
+        if (!trimmed.isEmpty() && !trimmed.startsWith(QLatin1String("Help: ")))
+            kept.append(trimmed);
+    }
+    return kept.isEmpty() ? error.trimmed() : kept.join(QLatin1Char('\n'));
+}
+
 bool toDebugDbms::assignment(const QString &target, const QString &type, const QString &text, QString *statement, QString *why)
 {
     const QString kind = type.trimmed().toUpper();

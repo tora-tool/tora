@@ -308,6 +308,9 @@ toDebugger::toDebugger(QWidget *parent, toConnection &connection)
     statusLayout->setContentsMargins(4, 2, 4, 2);
     m_status = new QLabel(statusLine);
     m_status->setObjectName(QStringLiteral("debuggerStatus"));
+    m_status->setWordWrap(false);
+    m_status->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_status->setMinimumWidth(1);  // a long line is cut, not widening the window
     m_engine = new QLabel(statusLine);
     m_engine->setObjectName(QStringLiteral("debuggerEngine"));
     statusLayout->addWidget(m_status, 1);
@@ -495,8 +498,11 @@ void toDebugger::updateActions()
 
 void toDebugger::setStatus(const QString &text)
 {
+    // One line: the whole text is in the tooltip (and errors in the Output tab)
     m_lastStatus = text;
-    m_status->setText(text);
+    const QString line = text.section(QLatin1Char('\n'), 0, 0).trimmed();
+    m_status->setText(line);
+    m_status->setToolTip(line == text.trimmed() ? QString() : text.trimmed());
 }
 
 void toDebugger::tick()
@@ -1117,6 +1123,7 @@ void toDebugger::showVariables(int frame, const QList<toDebugValue> &values)
         for (const toDebugValue &value : values)
             valueItem(value, nullptr, m_variables);
         m_variables->resizeColumnToContents(0);
+        m_variables->resizeColumnToContents(1);
     }
     readDone();
 }
@@ -1242,10 +1249,18 @@ void toDebugger::ended(const toDebugOutcome &outcome)
         said = tr("The run completed.");
         break;
     case toDebugOutcome::Failed:
-        said = tr("The run ended with an error: %1").arg(outcome.error);
+    {
+        // The error whole in the Output tab, where it can be copied; one line here
+        const QString error = outcome.error.trimmed();
+        const QString code = error.section(QLatin1Char('\n'), 0, 0).section(QLatin1Char(':'), 0, 0).trimmed();
+        said = outcome.line > 0 ? tr("The run ended with %1 at line %2.").arg(code).arg(outcome.line) : tr("The run ended with %1.").arg(code);
+        m_output->appendPlainText(QStringLiteral("--- ") + said);
+        m_output->appendPlainText(error);
+        m_panes->setCurrentWidget(m_output);
         if (!outcome.unit.name.isEmpty() && outcome.line > 0)
             showLine(outcome.unit, outcome.line);
         break;
+    }
     case toDebugOutcome::Stopped:
         said = tr("Stopped by the user.");
         break;
@@ -1260,7 +1275,8 @@ void toDebugger::ended(const toDebugOutcome &outcome)
         said += QLatin1Char(' ') + outcome.hint;
     if (m_uncommitted)
         said += QLatin1Char(' ') + tr("The debugged session holds uncommitted changes: Commit or Rollback.");
-    m_output->appendPlainText(QStringLiteral("--- ") + said);
+    if (outcome.kind != toDebugOutcome::Failed)
+        m_output->appendPlainText(QStringLiteral("--- ") + said);
     for (const toDebugResult &result : outcome.results)
         m_output->appendPlainText(QStringLiteral("    %1 = %2").arg(m_resultNames.value(result.name, result.name), result.isNull ? QStringLiteral("NULL") : result.text));
     if (outcome.kind == toDebugOutcome::Completed && !outcome.results.isEmpty())

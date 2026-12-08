@@ -4153,8 +4153,23 @@ void toSmokeTest::debuggerTest()
         "  p_note := case when p_flag then 'yes' else 'no' end;\n"
         "  return p_skip * 2;\n"
         "end;";
+    // A handled exception (line 6), then an unhandled one (line 11) when p_mode = 1; a CLOB of 100 characters
+    const QString raising =
+        "create or replace procedure tora_dbg_smoke_exc(p_mode in number) is\n"   // 1
+        "  l_num number := 1;\n"                                                  // 2
+        "  l_text clob := rpad('x', 100, 'x');\n"                                 // 3
+        "begin\n"                                                                 // 4
+        "  begin\n"                                                               // 5
+        "    l_num := l_num / 0;\n"                                               // 6
+        "  exception\n"                                                           // 7
+        "    when zero_divide then\n"                                             // 8
+        "      l_num := -1;\n"                                                    // 9
+        "  end;\n"                                                                // 10
+        "  if p_mode = 1 then l_num := to_number('abc'); end if;\n"               // 11
+        "end;";
     QStringList made;
-    for (const QString &sql : {specification, body, procedure, function,
+    for (const QString &sql : {specification, body, procedure, function, raising,
+                               QString("alter procedure tora_dbg_smoke_exc compile debug"),
                                QString("alter package tora_dbg_smoke_pkg compile debug"),
                                QString("alter procedure tora_dbg_smoke compile debug"),
                                QString("alter function tora_dbg_smoke_fn compile debug")})
@@ -4163,16 +4178,17 @@ void toSmokeTest::debuggerTest()
         if (said.startsWith("error: "))
             made.append(said);
     }
-    const QString status = otherSession("select count(*) from user_objects where object_name in ('TORA_DBG_SMOKE', 'TORA_DBG_SMOKE_PKG', 'TORA_DBG_SMOKE_FN') and status = 'VALID'");
+    const QString status = otherSession("select count(*) from user_objects where object_name in ('TORA_DBG_SMOKE', 'TORA_DBG_SMOKE_PKG', 'TORA_DBG_SMOKE_FN', 'TORA_DBG_SMOKE_EXC') and status = 'VALID'");
     auto dropAll = [&] {
         otherSession("drop procedure tora_dbg_smoke");
         otherSession("drop package tora_dbg_smoke_pkg");
         otherSession("drop function tora_dbg_smoke_fn");
+        otherSession("drop procedure tora_dbg_smoke_exc");
         otherSession("drop table tora_dbg_smoke_lock purge");
     };
-    if (!made.isEmpty() || status != "4")
+    if (!made.isEmpty() || status != "5")
     {
-        step(name + ": scratch units made and compiled for debugging", false, made.isEmpty() ? QString("valid units: %1 of 4").arg(status) : made.join(" | "));
+        step(name + ": scratch units made and compiled for debugging", false, made.isEmpty() ? QString("valid units: %1 of 5").arg(status) : made.join(" | "));
         dropAll();
         return;
     }
@@ -4539,6 +4555,55 @@ void toSmokeTest::debuggerTest()
         step(name + ": closing a debug session closes the database sessions it opened",
              !readable || sessionsAfter.toInt() <= sessionsBefore.toInt(),
              readable ? QString("this program's sessions: %1 before, %2 after").arg(sessionsBefore, sessionsAfter) : QString("v$session not readable: not checked"));
+    }
+
+    // An exception halts on the line that raises it, handled or not, with
+    // its error; the unhandled one then ends the run with the ORA- lines
+    // only. A CLOB shows its text and length
+    {
+        auto *probe = new toDebugSession(new toDebugEngineDbmsDebug(*m_connection));
+        probe->setStopLimit(30000);
+        QList<toDebugStop> halts;
+        QList<toDebugOutcome> ends;
+        QList<toDebugValue> seenValues;
+        bool readValues = false;
+        QObject::connect(probe, &toDebugSession::stopped, probe, [&](const toDebugStop &stop) { halts.append(stop); });
+        QObject::connect(probe, &toDebugSession::finished, probe, [&](const toDebugOutcome &outcome) { ends.append(outcome); });
+        QObject::connect(probe, &toDebugSession::variables, probe, [&](int, const QList<toDebugValue> &list) { seenValues = list; readValues = true; });
+        toDebugCall raise;
+        raise.text = "begin\n  tora_dbg_smoke_exc(1);\nend;";
+        raise.unit = {owner, "TORA_DBG_SMOKE_EXC", "PROCEDURE"};
+        probe->start(raise);
+        QString clob;
+        for (int i = 0; i < 6 && ends.isEmpty(); ++i)
+        {
+            const int count = halts.size();
+            waitUntil([&] { return halts.size() > count || !ends.isEmpty(); }, 30);
+            if (!ends.isEmpty() || halts.size() <= count)
+                break;
+            if (halts.size() == 1)
+            {
+                probe->requestVariables(0);
+                waitUntil([&] { return readValues; }, 30);
+                clob = shownAs(seenValues, "L_TEXT");
+            }
+            probe->resume();
+        }
+        QStringList seen;
+        for (const toDebugStop &stop : std::as_const(halts))
+            seen.append(QString("%1:%2 %3 %4").arg(stop.unit.name).arg(stop.line).arg(int(stop.reason)).arg(stop.exception));
+        const QString ended = ends.isEmpty() ? QString("no end") : QString("outcome %1 at %2: %3").arg(int(ends.first().kind)).arg(ends.first().line).arg(QString(ends.first().error).replace('\n', " / "));
+        const bool both = halts.size() == 2
+                          && halts.at(0).reason == toDebugStop::Exception && halts.at(0).line == 6 && halts.at(0).exception.startsWith("ORA-01476")
+                          && halts.at(1).reason == toDebugStop::Exception && halts.at(1).line == 11 && halts.at(1).exception.startsWith("ORA-06502");
+        step(name + ": an exception halts on the line that raises it, handled or not, naming the error",
+             both, seen.join(" | ") + "; " + ended);
+        const bool clean = ends.size() == 1 && ends.first().kind == toDebugOutcome::Failed && ends.first().line == 11
+                           && ends.first().error.startsWith("ORA-06502") && !ends.first().error.contains("SQL position") && !ends.first().error.contains("last SQL statement");
+        step(name + ": the unhandled one ends the run with its ORA- lines and the line, without the driver's", clean, ended);
+        step(name + ": a CLOB shows its text and its length", clob == QString(100, 'x') + " (100 characters)" || clob.endsWith("... (100 characters)"), clob.isEmpty() ? QString("not read") : clob);
+        if (ends.isEmpty()) { probe->stop(); waitUntil([&] { return !ends.isEmpty(); }, 35); }
+        delete probe;
     }
 
     // A session halted with no debugger answering (TOra gone) ends its run

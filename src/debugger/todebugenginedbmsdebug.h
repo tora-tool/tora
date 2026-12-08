@@ -98,6 +98,8 @@ private:
         int breakpoint = 0;  // Oracle's number
         int depth = 0;
         toDebugUnit unit;
+        int oer = 0;         // the error of an exception event
+        QString oerText;     // and its message
     };
 
     /** A value shown to the user: how to read it again */

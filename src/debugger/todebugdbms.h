@@ -141,6 +141,15 @@ Place raisedAt(const QString &error);
 /** The first line of an error message stack, without the line end */
 QString firstMessage(const QString &error);
 
+/** What GET_VALUE gives for a LOB ("open=F, temp=T, length=100,
+ * chunksize=16300, data=xxxx..."): its text and length; other text as it is */
+QString lobText(const QString &value);
+
+/** An error of a run without what the database driver adds about TOra's
+ * own block around the call ("error at SQL position ...", "last SQL
+ * statement ..."): the ORA- lines */
+QString runError(const QString &error);
+
 /** The assignment SET_VALUE executes to give a variable of a type a value
  * typed by the user. Characters and dates are quoted; numbers, booleans and
  * NULL go as they are, after a check. False and why if the text is not a
