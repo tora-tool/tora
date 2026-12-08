@@ -58,8 +58,7 @@ for Oracle, and they have had automated tests and test rounds, not long use.
 
 Known limits: MySQL and MariaDB show a DATETIME(6) to the millisecond;
 after a CALL on MySQL TOra cannot tell whether the procedure committed.
-Not built yet for any database: a PL/SQL debugger, import from CSV or
-Excel.
+Not built yet for any database: import from CSV or Excel.
 
 ## Saved passwords
 
@@ -83,7 +82,7 @@ among them). They are never written to TOra's settings.
   password.
 - macOS: the keychain asks once for each saved password whether TOra may
   read it ("Always Allow"). The released application is signed with a
-  Developer ID from the release after 4.0.0-alpha.6 and is the same program
+  Developer ID from 4.0.0-alpha.7 and is the same program
   to the keychain from one version to the next; a TOra you build yourself,
   or an earlier release, is a new program with each version and is asked
   about again.
@@ -122,7 +121,7 @@ installer replaces an older TOra installed the same way. The installers
 are not signed yet, so Windows SmartScreen may warn before the first start.
 
 On macOS (Apple silicon) unpack `TOra-<version>-macos-arm64.zip` and move
-TOra to Applications. From the release after 4.0.0-alpha.6 the application
+TOra to Applications. From 4.0.0-alpha.7 the application
 is signed with an Apple Developer ID and notarized by Apple, so it opens
 like any other downloaded application. Oracle connections need
 [Oracle Instant
@@ -173,7 +172,7 @@ Only installers built by this repository's GitHub Actions workflow from a
 tagged commit are signed, and each signing request is approved by hand.
 
 The macOS application is signed with an Apple Developer ID and notarized
-from the release after 4.0.0-alpha.6. It is built by the same workflow
+from 4.0.0-alpha.7. It is built by the same workflow
 from the tagged commit and signed on a maintainer's Mac; the signing key is
 not stored on GitHub. [RELEASING.md](RELEASING.md) describes the steps for
 both platforms.

@@ -6,9 +6,9 @@
 # later (Instant Client or a full client): it is not part of the package.
 
 %global tora_version 4.0.0
-%global tora_suffix  alpha.6
-# the pre-release in Release, as 0.alpha6, so that it sorts before 4.0.0-1
-%global tora_prerelease alpha6
+%global tora_suffix  alpha.7
+# the pre-release in Release, as 0.alpha7, so that it sorts before 4.0.0-1
+%global tora_prerelease alpha7
 %{!?oracle_home: %global oracle_home %{getenv:ORACLE_HOME}}
 
 # the Oracle client's libraries are the user's: not something a Fedora
@@ -88,6 +88,13 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %{_datadir}/icons/hicolor/scalable/apps/tora.svg
 
 %changelog
+* Tue Dec 08 2026 Mark Williams - 4.0.0-0.alpha7
+- PL/SQL debugger for Oracle (in progress): DBMS_DEBUG_JDWP, with DBMS_DEBUG
+  where the database cannot connect back
+- Saved passwords in the system's keychain; export and import of connections
+- PostgreSQL: sslmode in the connection dialog
+- The Logging panel can be docked at the bottom
+
 * Sun Dec 06 2026 Mark Williams - 4.0.0-0.alpha6
 - Fixes from a review of the inherited code: saved passwords, passwords in
   messages and the log, Export as SQL, text beyond Latin-1 on MySQL and

@@ -1,3 +1,15 @@
+tora (4.0.0~alpha.7-1) unstable; urgency=medium
+
+  * TOra 4.0.0-alpha.7. PL/SQL debugger for Oracle (in progress):
+    DBMS_DEBUG_JDWP, with DBMS_DEBUG where the database cannot connect
+    back.
+  * Saved passwords in the system's keychain; export and import of
+    connections.
+  * PostgreSQL: sslmode in the connection dialog.
+  * The Logging panel can be docked at the bottom.
+
+ -- Mark <166924096+mark97753@users.noreply.github.com>  Tue, 08 Dec 2026 12:00:00 -0800
+
 tora (4.0.0~alpha.6-1) unstable; urgency=medium
 
   * TOra 4.0.0-alpha.6. Fixes from a review of the inherited code: saved
