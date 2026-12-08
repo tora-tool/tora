@@ -27,11 +27,23 @@
   Both keep the upgrade code of TOra 3's installers, so that each replaces an
   earlier TOra installed the same way (Windows upgrades within one scope only:
   a per-user and a per-machine TOra can be installed side by side).
+
+  The installer for all users also lets the PL/SQL debugger through Windows
+  Firewall: with the JDWP engine the database server connects back to TOra,
+  and Windows blocks the first such connection before it asks, which needs an
+  administrator to answer. The rule allows incoming TCP connections to the
+  installed tora.exe on Domain and Private networks, not on Public ones, and
+  goes when TOra is uninstalled. A check box in the installer (ticked) and the
+  property TORA_FIREWALL_RULE (1 or 0, for installs without the dialogs)
+  decide; an upgrade keeps what the installation before it chose. The
+  installer for the current user cannot add a rule: that takes an
+  administrator.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
-     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall">
   <Package Name="$(var.ProductName)"
-           Manufacturer="TOra"
+           Manufacturer="TOra Project"
            Version="$(var.ProductVersion)"
            UpgradeCode="BAAA2F25-E626-4CC5-BC37-86477A2409AC"
            Scope="$(var.Scope)"
@@ -77,9 +89,50 @@
       </Component>
     </StandardDirectory>
 
+<?if $(var.Scope) = perMachine ?>
+    <!-- The firewall rule. TORA_FIREWALL_RULE is set (1) or not: 0 on the
+         command line unsets it, and with nothing said it is set unless the
+         installation being replaced had declined the rule. Both actions run
+         once, with the dialogs when there are any, so that a box unticked
+         there is not ticked again when the installation itself starts. -->
+    <Property Id="TORA_FIREWALL_RULE" Secure="yes" />
+    <Property Id="TORA_FIREWALL_DECLINED" Secure="yes">
+      <RegistrySearch Id="FirewallDeclined" Root="HKLM" Key="Software\TOra\TOra"
+                      Name="FirewallRuleDeclined" Type="raw" Bitness="always64" />
+    </Property>
+    <SetProperty Action="ToraFirewallDefault" Id="TORA_FIREWALL_RULE" Value="1"
+                 After="AppSearch" Sequence="first"
+                 Condition="NOT TORA_FIREWALL_RULE AND NOT TORA_FIREWALL_DECLINED AND NOT Installed" />
+    <SetProperty Action="ToraFirewallOff" Id="TORA_FIREWALL_RULE" Value="{}"
+                 After="ToraFirewallDefault" Sequence="first"
+                 Condition="TORA_FIREWALL_RULE = &quot;0&quot;" />
+    <!-- Domain (1) and Private (2), not Public (4) -->
+    <Property Id="TORA_FIREWALL_PROFILES" Value="3" />
+
+    <Component Id="FirewallRule" Directory="INSTALLFOLDER" Condition="TORA_FIREWALL_RULE AND TORA_FIREWALL_RULE &lt;&gt; &quot;0&quot;">
+      <RegistryValue Root="HKLM" Key="Software\TOra\TOra" Name="FirewallRule"
+                     Type="integer" Value="1" KeyPath="yes" />
+      <fw:FirewallException Id="ToraDebugger"
+                            Name="TOra PL/SQL debugger"
+                            Description="Lets the database server connect back to TOra's PL/SQL debugger (Domain and Private networks)."
+                            Program="[INSTALLFOLDER]bin\tora.exe"
+                            Protocol="tcp"
+                            Profile="[TORA_FIREWALL_PROFILES]"
+                            Scope="any" />
+    </Component>
+    <Component Id="FirewallDeclined" Directory="INSTALLFOLDER" Condition="NOT TORA_FIREWALL_RULE OR TORA_FIREWALL_RULE = &quot;0&quot;">
+      <RegistryValue Root="HKLM" Key="Software\TOra\TOra" Name="FirewallRuleDeclined"
+                     Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+<?endif?>
+
     <Feature Id="Main" Title="TOra">
       <ComponentGroupRef Id="Program" />
       <ComponentRef Id="StartMenuShortcut" />
+<?if $(var.Scope) = perMachine ?>
+      <ComponentRef Id="FirewallRule" />
+      <ComponentRef Id="FirewallDeclined" />
+<?endif?>
     </Feature>
 
     <!-- License, folder, install: the folder can be changed -->
@@ -87,5 +140,36 @@
     <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
     <WixVariable Id="WixUIBannerBmp" Value="$(var.SourceDir)\utils\windows\banner.bmp" />
     <WixVariable Id="WixUIDialogBmp" Value="$(var.SourceDir)\utils\windows\dialog.bmp" />
+
+<?if $(var.Scope) = perMachine ?>
+    <!-- One more page between the folder and the summary -->
+    <UI>
+      <Dialog Id="ToraFirewallDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="Firewall" Type="CheckBox" X="20" Y="62" Width="330" Height="17"
+                 Property="TORA_FIREWALL_RULE" CheckBoxValue="1"
+                 Text="&amp;Allow the PL/SQL debugger through Windows Firewall" />
+        <Control Id="Explain" Type="Text" X="32" Y="84" Width="318" Height="90" NoPrefix="yes"
+                 Text="When a PL/SQL routine is debugged, the database server connects back to TOra. Windows Firewall blocks that connection until an administrator allows it.&#13;&#10;&#13;&#10;With this ticked, Setup adds a rule that allows incoming connections to TOra on Domain and Private networks. Public networks are not included. The rule is removed when TOra is uninstalled." />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes"
+                 Text="{\WixUI_Font_Title}PL/SQL debugger" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes"
+                 Text="Whether the database server may connect back to TOra." />
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+      </Dialog>
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="ToraFirewallDlg" Order="5"
+               Condition="WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID = &quot;1&quot;" />
+      <Publish Dialog="ToraFirewallDlg" Control="Back" Event="NewDialog" Value="InstallDirDlg" />
+      <Publish Dialog="ToraFirewallDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ToraFirewallDlg" Order="5"
+               Condition="NOT Installed" />
+    </UI>
+<?endif?>
   </Package>
 </Wix>
