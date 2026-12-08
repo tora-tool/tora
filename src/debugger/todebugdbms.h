@@ -147,7 +147,8 @@ QString lobText(const QString &value);
 
 /** An error of a run without what the database driver adds about TOra's
  * own block around the call ("error at SQL position ...", "last SQL
- * statement ..."): the ORA- lines */
+ * statement ..."), nor the last frame when it is TOra's block ("ORA-06512:
+ * at line 2" after a stored unit's frame): the ORA- lines */
 QString runError(const QString &error);
 
 /** The assignment SET_VALUE executes to give a variable of a type a value

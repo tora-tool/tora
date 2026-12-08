@@ -4615,7 +4615,8 @@ void toSmokeTest::debuggerTest()
         step(name + ": an exception halts on the line that raises it, handled or not, naming the error",
              both, seen.join(" | ") + "; " + ended);
         const bool clean = ends.size() == 1 && ends.first().kind == toDebugOutcome::Failed && ends.first().line == 11
-                           && ends.first().error.startsWith("ORA-06502") && !ends.first().error.contains("SQL position") && !ends.first().error.contains("last SQL statement");
+                           && ends.first().error.startsWith("ORA-06502") && !ends.first().error.contains("SQL position") && !ends.first().error.contains("last SQL statement")
+                           && !ends.first().error.contains("ORA-06512: at line ");  // TOra's own block is not shown
         step(name + ": the unhandled one ends the run with its ORA- lines and the line, without the driver's", clean, ended);
         step(name + ": a CLOB shows its text and its length", clob == QString(100, 'x') + " (100 characters)" || clob.endsWith("... (100 characters)"), clob.isEmpty() ? QString("not read") : clob);
         if (ends.isEmpty()) { probe->stop(); waitUntil([&] { return !ends.isEmpty(); }, 35); }
@@ -5052,6 +5053,21 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
             for (int row = 0; row < keptList->topLevelItemCount(); ++row)
                 rows.append(keptList->topLevelItem(row)->text(0));
         const bool listed = rows.contains("Break on ORA-01476");
+        // the button's text whole, the unit column as wide as its names
+        auto *button = again->findChild<QPushButton*>("debuggerErrorBreakpoint");
+        // laid out only when its tab is in front
+        if (keptList)
+            for (QWidget *up = keptList->parentWidget(); up; up = up->parentWidget())
+                if (auto *tabs = qobject_cast<QTabWidget*>(up))
+                {
+                    tabs->setCurrentWidget(keptList->parentWidget());
+                    break;
+                }
+        QApplication::processEvents();
+        bool wide = button && button->width() >= button->sizeHint().width();
+        if (keptList)
+            for (int row = 0; row < keptList->topLevelItemCount(); ++row)
+                wide = wide && keptList->columnWidth(0) >= keptList->fontMetrics().horizontalAdvance(keptList->topLevelItem(row)->text(0));
         // and removed again with the list's Remove Breakpoint
         if (listed)
         {
@@ -5060,8 +5076,9 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
                 remove->trigger();
         }
         const bool removed = keptList && keptList->findItems("Break on ORA-01476", Qt::MatchExactly).isEmpty();
-        step(name + ": Break on ORA-... asks for the number, lists the breakpoint by it, and Remove takes it away",
-             listed && removed, QString("asked: %1; listed: %2; removed: %3").arg(asked.join(" | "), rows.join(", ")).arg(removed ? "yes" : "no"));
+        step(name + ": Break on ORA-... asks for the number, lists the breakpoint by it, and Remove takes it away; button and names not cut",
+             listed && removed && wide, QString("asked: %1; listed: %2; removed: %3; widths %4 (button %5 of %6, column %7, page %8)").arg(asked.join(" | "), rows.join(", ")).arg(removed ? "yes" : "no").arg(wide ? "ok" : "cut")
+                 .arg(button ? button->width() : -1).arg(button ? button->sizeHint().width() : -1).arg(keptList ? keptList->columnWidth(0) : -1).arg(keptList ? keptList->width() : -1));
     }
 
     // Run on a package asks which routine to call, offering the one the

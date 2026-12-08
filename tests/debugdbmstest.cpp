@@ -75,7 +75,7 @@ void texts()
     const QString raw = QStringLiteral("\nORA-06502: PL/SQL: value or conversion error\nORA-06512: at \"HR.P\", line 28\nORA-06512: at line 2\n"
                                        "Help: https://docs.oracle.com/error-help/db/ora-06502/\nerror at SQL position 0 [1.1]:\nBEGIN\n^\n"
                                        "last SQL statement: BEGIN HR.P; END;");
-    check(runError(raw) == QLatin1String("ORA-06502: PL/SQL: value or conversion error\nORA-06512: at \"HR.P\", line 28\nORA-06512: at line 2"),
+    check(runError(raw) == QLatin1String("ORA-06502: PL/SQL: value or conversion error\nORA-06512: at \"HR.P\", line 28"),
           QStringLiteral("a run's error without the driver's lines: ") + runError(raw));
     check(cursorText(QStringLiteral("flags:32, rowcount:0")) == QLatin1String("not initialized, closed"), QStringLiteral("an uninitialized ref cursor"));
     check(cursorText(QStringLiteral("something else")) == QLatin1String("something else"), QStringLiteral("text not in the format stays as it is"));

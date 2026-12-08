@@ -455,6 +455,7 @@ toDebugger::toDebugger(QWidget *parent, toConnection &connection)
     connect(onError, &QPushButton::clicked, this, [this] { addErrorBreakpoint(); });
     auto *errorNote = new QLabel(tr("Two user-defined exceptions mapped to the same number (PRAGMA EXCEPTION_INIT) cannot be told apart."), breakpointPage);
     errorNote->setWordWrap(true);
+    onError->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);  // its text whole beside the note
     errorRow->addWidget(onError);
     errorRow->addWidget(errorNote, 1);
     breakpointLayout->addLayout(errorRow);
@@ -1152,6 +1153,8 @@ void toDebugger::fillBreakpointList()
         item->setCheckState(0, breakpoint.enabled ? Qt::Checked : Qt::Unchecked);
         item->setText(2, breakpoint.enabled ? tr("on") : tr("off"));
     }
+    m_breakpoints->resizeColumnToContents(0);
+    m_breakpoints->resizeColumnToContents(1);
 }
 
 void toDebugger::addErrorBreakpoint()
