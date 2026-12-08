@@ -131,10 +131,12 @@ static toSQL SQLDetach("toDebugDbms:Detach",
     "  :owner<char[200],out> := info.program.owner;\n" \
     "  :name<char[200],out> := info.program.name;\n" \
     "  :unittype<int,out> := NVL(CASE WHEN info.program.namespace = SYS.DBMS_DEBUG.namespace_pkg_body AND info.program.libunittype = SYS.DBMS_DEBUG.LibunitType_package THEN SYS.DBMS_DEBUG.LibunitType_package_body ELSE info.program.libunittype END, -1);\n" \
+    "  :oer<int,out> := NVL(info.oer, 0);\n" \
+    "  :oertext<char[600],out> := CASE WHEN info.oer IS NOT NULL AND info.oer <> 0 THEN SUBSTR(SQLERRM(-ABS(info.oer)), 1, 600) END;\n" \
     "END;"
 
 #define TORA_DEBUG_INFO_FLAGS \
-    "SYS.DBMS_DEBUG.info_getStackDepth + SYS.DBMS_DEBUG.info_getBreakpoint + SYS.DBMS_DEBUG.info_getLineinfo"
+    "SYS.DBMS_DEBUG.info_getStackDepth + SYS.DBMS_DEBUG.info_getBreakpoint + SYS.DBMS_DEBUG.info_getLineinfo + SYS.DBMS_DEBUG.info_getOerInfo"
 
 static toSQL SQLSynchronize("toDebugDbms:Synchronize",
                             "DECLARE\n"
@@ -517,7 +519,7 @@ void toDebugEngineDbmsDebug::runTarget(const std::shared_ptr<Target> &target, co
         else
         {
             outcome.kind = toDebugOutcome::Failed;
-            outcome.error = callError;
+            outcome.error = runError(callError);
             const Place place = raisedAt(callError);
             outcome.unit = place.unit;
             outcome.line = place.line;
@@ -652,7 +654,7 @@ void toDebugEngineDbmsDebug::start(const toDebugCall &call, const QList<toDebugB
     TODEBUGLOG(Controller, QStringLiteral("-> start run %1, %2 breakpoint(s)").arg(run()).arg(breakpoints.size()));
     m_call = call;
     m_active = m_reported = m_halted = m_armed = m_sqlSaid = m_offStarted = m_offDone = false;
-    m_flags = Run;
+    m_flags = Run | BreakException;
     m_next = -1;
     m_breakpoints.clear();
     for (const toDebugBreakpoint &breakpoint : breakpoints)
@@ -846,6 +848,8 @@ toDebugEngineDbmsDebug::Info toDebugEngineDbmsDebug::runtime(int flags)
     info.unit.owner = text(query.readValue());
     info.unit.name = text(query.readValue());
     info.unit.type = unitType(query.readValue().toInt());
+    info.oer = query.readValue().toInt();
+    info.oerText = text(query.readValue());
     return info;
 }
 
@@ -932,7 +936,8 @@ void toDebugEngineDbmsDebug::handle(const Info &info)
         phase = m_target->phase;
     }
     const Event event = classify(info.reason, info.terminated);
-    TODEBUGLOG(Controller, QStringLiteral("<- %1 at %2 %3:%4, depth %5").arg(reasonName(info.reason), info.unit.type, info.unit.text()).arg(info.line).arg(info.depth));
+    TODEBUGLOG(Controller, QStringLiteral("<- %1 at %2 %3:%4, depth %5%6").arg(reasonName(info.reason), info.unit.type, info.unit.text()).arg(info.line).arg(info.depth)
+                               .arg(info.oer ? QStringLiteral(", oer %1: %2").arg(info.oer).arg(toDebugLog::cut(info.oerText)) : QString()));
 
     // No event: the target is between two programs (the call has returned,
     // the next block has not begun). CONTINUE would answer the same at once:
@@ -984,10 +989,20 @@ void toDebugEngineDbmsDebug::handle(const Info &info)
     // call: a step over or out goes on until it is back at its own frame.
     // Inside a deeper call it waits for that call's return, so the routine's
     // lines are not stepped through one by one. A breakpoint stops anyway.
-    const bool deeper = (m_flags == StepOverFlags && info.depth > m_stepDepth) || (m_flags == StepOutFlags && info.depth >= m_stepDepth);
+    const int way = m_flags & ~BreakException;
+    const bool deeper = (way == StepOverFlags && info.depth > m_stepDepth) || (way == StepOutFlags && info.depth >= m_stepDepth);
     if (deeper && info.reason != ReasonBreakpoint)
     {
         m_next = BreakAnyReturn;
+        schedulePoll();
+        return;
+    }
+    // An exception halts on the line that raises it (Toad's "break on
+    // exception"), while its values are there; not one in TOra's own block
+    // around the call, nor the cancel of a Stop
+    if (info.reason == ReasonException && (info.unit.name.isEmpty() || info.oer == 1013))
+    {
+        m_next = m_flags;
         schedulePoll();
         return;
     }
@@ -1003,6 +1018,8 @@ void toDebugEngineDbmsDebug::handle(const Info &info)
     stop.unit = info.unit;
     stop.line = info.line;
     stop.frames = info.depth;
+    if (info.reason == ReasonException)
+        stop.exception = info.oerText.isEmpty() ? QStringLiteral("ORA-%1").arg(info.oer, 5, 10, QLatin1Char('0')) : info.oerText;
     if (info.reason == ReasonBreakpoint)
     {
         if (m_runTo && info.breakpoint == m_runTo)
@@ -1079,6 +1096,8 @@ void toDebugEngineDbmsDebug::go(int flags, const QString &request)
     m_frames.clear();
     m_scopes.clear();
     m_values.clear();
+    // Every way on halts where an exception is raised
+    flags |= BreakException;
     m_flags = flags;
     m_next = flags;
     m_stepDepth = m_haltDepth;
@@ -1564,10 +1583,12 @@ toDebugValue toDebugEngineDbmsDebug::value(const Held &given, const Read &read)
     case Held::Scalar:
         if (read.result == Success)
         {
-            value.text = held.kind == Held::Cursor ? cursorText(read.text) : read.text;
-            if (read.length > read.text.size() && held.kind == Held::Scalar)
+            value.text = held.kind == Held::Cursor ? cursorText(read.text) : lobText(read.text);
+            // a LOB says its length in the text, and is not changed from here
+            const bool lob = held.kind == Held::Scalar && value.text != read.text;
+            if (!lob && read.length > read.text.size() && held.kind == Held::Scalar)
                 value.text += tr("... (%1 characters)").arg(read.length);
-            value.changeable = held.kind == Held::Scalar && read.length <= read.text.size();
+            value.changeable = held.kind == Held::Scalar && !lob && read.length <= read.text.size();
         }
         else if (read.result == ErrorNullValue)
         {
