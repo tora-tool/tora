@@ -99,6 +99,8 @@ public:
      * once when it can take it, else when the target next halts.
      */
     int setBreakpoint(const toDebugUnit &unit, int line, int hitCount = 0);
+    /** A breakpoint on an error (an ORA number, as 1476): halts where it is raised */
+    int setErrorBreakpoint(int error);
     void enableBreakpoint(int id, bool on);
     void clearBreakpoint(int id);
     QList<toDebugBreakpoint> breakpoints() const
@@ -119,6 +121,8 @@ signals:
     void valueSet(qint64 variable, const toDebugValue &value);
     void requestFailed(const QString &request, const QString &why);
     void output(const QStringList &lines);
+    /** The exception of the last halt was caught by a handler at this line */
+    void handled(const QString &error, const toDebugUnit &unit, int line);
     void runningSql(const QString &what);
     void breakpointSet(int id, int line);
     void breakpointFailed(int id, const QString &why);

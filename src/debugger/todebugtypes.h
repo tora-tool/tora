@@ -44,6 +44,12 @@ struct toDebugCall
      * name; a name missing or a null string is NULL
      */
     QMap<QString, QString> values;
+    /** Halt where an exception is raised (Toad's default), except for the
+     * errors listed (ORA numbers, as 1403): those go on without a halt.
+     * A breakpoint on an error halts for it either way
+     */
+    bool breakOnExceptions = true;
+    QList<int> ignoredErrors;
 };
 
 /** What a bind variable of the call gave back (out, inout) */
@@ -61,6 +67,8 @@ struct toDebugBreakpoint
     int line = 0;
     bool enabled = true;
     int hitCount = 0;  // stop at the n-th time only, 0 = every time
+    /** Not a line: halt where this error (an ORA number, as 1476) is raised; unit and line are empty */
+    int error = 0;
 };
 
 struct toDebugFrame

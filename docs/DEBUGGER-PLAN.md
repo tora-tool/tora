@@ -690,6 +690,30 @@ over the oldest supported database (19c).
   enabled (Ivan Brezina).
 - SQL running in the debugged session is shown as such, and Stop cancels
   it with `OCIBreak` after saying so (Ivan Brezina).
+- Exceptions (Mark, 2026-12-08), the same on both engines:
+  - The run halts on the line that raises an exception, handled or not,
+    while its values can be read (Toad's "break on exception"). This is the
+    default; Preferences, PL/SQL Debugger has "Break on exceptions" to turn
+    it off.
+  - Errors on an ignore list (ORA numbers; empty by default, NO_DATA_FOUND
+    offered as a one-click add) go on without a halt. Each still costs a
+    round trip: 10,000 NO_DATA_FOUNDs took 1.85 s with ORA-01403 ignored
+    against 0.10 s with exception events off (DBMS_DEBUG, local 26ai).
+  - A breakpoint on an error ("Break on ORA-nnnnn" in the Breakpoints tab)
+    halts wherever that error is raised, also with the switch off.
+    Two user-defined exceptions mapped to the same number cannot be told
+    apart, and the tab says so.
+  - After a halt for an exception, the handler that takes it is said in the
+    status line and in Output ("ORA-01476 handled at line 8").
+  - "Halt only on unhandled exceptions, at the line that raised them" is not
+    offered: DBMS_DEBUG cannot know at the raise whether a handler will take
+    it. The JDWP engine keeps the same behavior and controls, although its
+    `Exception` event names the handler's place (or none).
+  - DBMS_DEBUG: `break_exception` in every `CONTINUE` when the switch is on
+    or a breakpoint on an error is set (without it no exception event comes,
+    a breakpoint on an error's neither); `SET_OER_BREAKPOINT` for the
+    breakpoints on errors; `break_handler` after a halt for an exception,
+    whose `reason_handler` comes at the handler's `WHEN` line (measured).
 
 ## Open questions
 
