@@ -194,6 +194,13 @@ public:
         QMetaObject::invokeMethod(m_vm, [vm = m_vm, what]() { what(*vm); }, Qt::QueuedConnection);
     }
 
+    /** The same, and done when this returns: for what the VM has to know
+        before the debugger's next packet reaches it */
+    void postAndWait(const std::function<void(toJdwpFakeVm &)> &what)
+    {
+        QMetaObject::invokeMethod(m_vm, [vm = m_vm, what]() { what(*vm); }, Qt::BlockingQueuedConnection);
+    }
+
 private:
     QThread *m_thread = nullptr;
     toJdwpFakeVm *m_vm = nullptr;
