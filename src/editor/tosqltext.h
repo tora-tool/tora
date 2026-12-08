@@ -127,6 +127,11 @@ class toSqlText : public toScintilla
         virtual ~toSqlText();
 
         virtual void setHighlighter(toSqlText::HighlighterTypeEnum);
+        /** The highlighter in use */
+        HighlighterTypeEnum highlighter() const
+        {
+            return highlighterType;
+        }
 
         /** Apply the colors, font, line spacing and brace matching of the editor theme and options */
         void applyTheme();
@@ -179,6 +184,8 @@ class toSqlText : public toScintilla
 
         void focusInEvent(QFocusEvent *e) override;
         void focusOutEvent(QFocusEvent *e) override;
+        /** At its first show the editor is in its tool window: the highlighter of the preference is applied */
+        void showEvent(QShowEvent *e) override;
 
         //void contextMenuEvent(QContextMenuEvent *) override;
 
@@ -191,6 +198,12 @@ class toSqlText : public toScintilla
 #endif
     private:
         HighlighterTypeEnum highlighterType;
+        /** What the "Syntax highlighting" preference means for this
+         * editor: its Native choice is the Oracle lexer, the only native
+         * one, and only in a window of an Oracle connection
+         */
+        HighlighterTypeEnum preferredHighlighter() const;
+        bool m_highlighterSet = false;  // chosen once: by the preference at the first show, or by the user
 
         toSyntaxAnalyzer *m_analyzerNL, *m_analyzerOracle, *m_analyzerMySQL, *m_analyzerPostgreSQL, *m_currentAnalyzer;
         QMap<int,QString> styleNames;

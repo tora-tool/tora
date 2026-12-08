@@ -1223,6 +1223,59 @@ void toSmokeTest::run()
     }
     wait(1500);
     bool alive = look("connect");
+    // Issue 29: a new SQL Editor takes its highlighter from the preference,
+    // whose Native choice is the Oracle lexer on an Oracle connection only
+    if (alive)
+    {
+        m_doing = "Syntax highlighting preference";
+        toConfiguration &configuration = toConfigurationNewSingle::Instance();
+        const QVariant before = configuration.option(ToConfiguration::Editor::SyntaxHighlightingInt);
+        auto opened = [&](int preference, bool pick) {
+            configuration.setOption(ToConfiguration::Editor::SyntaxHighlightingInt, QVariant(preference));
+            QSet<toToolWidget*> known;
+            for (toToolWidget *window : toWorkSpaceSingle::Instance().toolWindowList())
+                known.insert(window);
+            for (toTool *tool : ToolsRegistrySing::Instance())
+                if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                    tool->createWindow();
+            wait(1000);
+            QString result = "no editor";
+            for (toToolWidget *window : toWorkSpaceSingle::Instance().toolWindowList())
+                if (toWorksheet *sheet = qobject_cast<toWorksheet*>(window); sheet && !known.contains(window))
+                {
+                    result = QString::number(int(sheet->editor()->highlighter()));
+                    if (pick)
+                    {
+                        // The user's own choice in the status bar, then the editor hidden and shown again
+                        // (off screen nothing makes the window the active one by itself)
+                        m_window->activateWindow();
+                        if (m_window->windowHandle())
+                            m_window->windowHandle()->requestActivate();
+                        sheet->editor()->setFocus();
+                        wait(200);
+                        toHighlighterTypeButtonSingle::Instance().setValue(toSqlText::None);
+                        emit toHighlighterTypeButtonSingle::Instance().toggled(int(toSqlText::None));
+                        wait(200);
+                        sheet->editor()->hide();
+                        sheet->editor()->show();
+                        wait(200);
+                        result += QString(" picked %1").arg(int(sheet->editor()->highlighter()));
+                    }
+                    sheet->editor()->setModified(false);
+                    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+                    wait(300);
+                }
+            return result;
+        };
+        const QString native = opened(1, false);
+        const QString plain = opened(0, false);
+        const QString picked = opened(1, true);
+        configuration.setOption(ToConfiguration::Editor::SyntaxHighlightingInt, before);
+        const QString wanted = QString::number(int(m_oracle ? toSqlText::Oracle : toSqlText::QsciSql));
+        step(QString("Syntax highlighting: a new SQL Editor takes the preference; Native is the Oracle lexer only on Oracle (here %1)").arg(m_oracle ? "Oracle" : "QsciSQL"),
+             native == wanted && plain == QString::number(int(toSqlText::QsciSql)) && picked == wanted + QString(" picked %1").arg(int(toSqlText::None)),
+             QString("Native: %1 (wanted %2); QsciSQL: %3; Native, then None picked in the status bar and shown again: %4").arg(native, wanted, plain, picked));
+    }
     if (alive && m_oracle)
         debuggerTest();
     // TORA_SMOKE_ONLY=debugger: the steps up to here and the debugger's,

@@ -536,12 +536,51 @@ void toSqlText::highlightBindVariables()
     }
 }
 
+// Issue 29 (the preference was never read; found and first fixed by
+// jay23606 in pull request 171). The preference is the index of its combo
+// box: 0 is QsciSQL, 1 is Native. The only native lexer is Oracle's, so
+// Native means it in a window of an Oracle connection and QsciSQL anywhere
+// else: MySQL, PostgreSQL, ODBC, and an editor that is in no connection's window.
+toSqlText::HighlighterTypeEnum toSqlText::preferredHighlighter() const
+{
+    using namespace ToConfiguration;
+    if (toConfigurationNewSingle::Instance().option(Editor::SyntaxHighlightingInt).toInt() != 1)
+        return QsciSql;
+    try
+    {
+        return toConnection::currentConnection(const_cast<toSqlText *>(this)).providerIs("Oracle") ? Oracle : QsciSql;
+    }
+    catch (...)
+    {
+        return QsciSql;
+    }
+}
+
+// Not in the constructor: there the editor is not yet in its tool window,
+// which is where its connection is found, and a subclass's setHighlighter
+// could not be reached
+void toSqlText::showEvent(QShowEvent *e)
+{
+    if (!m_highlighterSet)
+    {
+        m_highlighterSet = true;
+        const HighlighterTypeEnum wanted = preferredHighlighter();
+        if (wanted != highlighterType)
+            setHighlighter(wanted);
+    }
+    super::showEvent(e);
+}
+
 void toSqlText::setHighlighter(int h) // slot
 {
     QWidget *focus = qApp->focusWidget();
 
     if (focus == this)
+    {
+        // What the user picks for an editor stays, whatever the preference says
+        m_highlighterSet = true;
         setHighlighter((HighlighterTypeEnum)h);
+    }
     TLOG(9, toDecorator, __HERE__) << " for: " << (focus ? focus->metaObject()->className() : QString("NULL")) << std::endl;
 }
 
