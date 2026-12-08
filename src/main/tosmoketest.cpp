@@ -5256,6 +5256,29 @@ void toSmokeTest::debuggerEngineTest(const QString &owner, bool jdwpWorks)
         otherSession("drop table tora_dbg_smoke_rows purge");
     }
 
+    // What a user is told when this computer's firewall kept the database
+    // out: the place to allow TOra, by this platform's names
+    {
+        const QString hint = toDebugEngineJdwp::hintFor("ORA-30683: failure establishing connection to debugger", "192.0.2.10", 4000, "HR");
+#if defined(Q_OS_WIN)
+        const QStringList words{"192.0.2.10 port 4000", "Windows Firewall blocks the first connection before it asks", "click Allow", "administrator",
+                                "Allow an app through firewall", "Private or Public", "Test Debugging"};
+#elif defined(Q_OS_MACOS)
+        const QStringList words{"192.0.2.10 port 4000", "System Settings > Network > Firewall", "incoming connections for TOra", "Test Debugging"};
+#else
+        const QStringList words{"192.0.2.10 port 4000", "firewalld, ufw", "port range in Preferences, PL/SQL Debugger", "Test Debugging"};
+#endif
+        QStringList missing;
+        for (const QString &word : words)
+            if (!hint.contains(word))
+                missing.append(word);
+        const QString other = toDebugEngineJdwp::hintFor("ORA-24247: network access denied by access control list (ACL)", "192.0.2.10", 4000, "HR");
+        step(name + ": a callback the firewall kept out is answered with where this system lets TOra in, and an ACL refusal is not",
+             missing.isEmpty() && hint.contains(toDebugEngineJdwp::firewallHint()) && !other.contains(toDebugEngineJdwp::firewallHint())
+                 && other.contains("APPEND_HOST_ACE"),
+             missing.isEmpty() ? QString(hint).replace('\n', " / ") : "missing: " + missing.join(" | "));
+    }
+
     // Test Debugging, with the address as the database sees it again
     toDebugSettings::setOwnCallback(*m_connection, false);
     {
