@@ -18,6 +18,7 @@
 #include <QtNetwork/QTcpServer>
 
 #include <iostream>
+#include <memory>
 
 namespace
 {
@@ -292,6 +293,76 @@ void eventsArrive()
     check(pair.connection.state() == toDebugJdwpConnection::Open, QStringLiteral("the connection stays open for the engine to resume"));
 }
 
+void askingAndWaiting()
+{
+    // The VM in a thread of its own: the debugger waits without its event loop
+    toDebugJdwpConnection connection;
+    Watch watch(&connection);
+    connection.listen(Loopback);
+    toJdwpFakeVmThread vm(connection.port(), [](toJdwpFakeVm &it) {
+        it.onCommand = [&it](const Packet &packet) {
+            if (packet.command != 8)  // the Suspend is answered later
+                it.reply(packet.id, QByteArray::number(packet.command));
+        };
+    });
+    check(jdwpWaitFor([&]() { return watch.opened == 1; }), QStringLiteral("opened"));
+    connection.setSizes(toJdwpFakeVm::oracleSizes());
+
+    QStringList order;
+    const auto ask = [&](Command command) {
+        auto got = std::make_shared<QByteArray>();
+        auto done = std::make_shared<bool>(false);
+        connection.send(command, QByteArray(), [got, done](const Answer &answer) {
+            *got = answer.lost ? QByteArrayLiteral("lost") : answer.data;
+            *done = true;
+        });
+        QElapsedTimer timer;
+        timer.start();
+        while (!*done && timer.elapsed() < 5000)
+            if (!connection.pump(100))
+                break;
+        return *done ? *got : QByteArrayLiteral("never");
+    };
+    check(ask(Cmd::Version) == QByteArrayLiteral("1") && ask(Cmd::AllThreads) == QByteArrayLiteral("4"),
+          QStringLiteral("a question is answered while its asker waits, the event loop not running"));
+
+    // From inside what an event started, with more behind the event in the
+    // same read: nothing overtakes anything
+    QObject::connect(&connection, &toDebugJdwpConnection::event, &connection, [&](const Composite &composite, bool) {
+        const int request = composite.events.value(0).requestId;
+        order.append(QStringLiteral("event %1").arg(request));
+        if (request == 1)
+            order.append(QStringLiteral("asked ") + QString::fromLatin1(ask(Cmd::AllClasses)));
+    });
+    const quint32 suspend = connection.send(Cmd::Suspend, QByteArray(), [&](const Answer &) { order.append(QStringLiteral("suspend")); });
+    const auto step = [](int request) {
+        Packet packet;
+        packet.id = 100 + request;
+        packet.commandSet = 64;
+        packet.command = 100;
+        packet.data = QByteArray::fromHex("0200000001" "01") + QByteArray::fromHex(QByteArray::number(request).rightJustified(8, '0'))
+            + QByteArray::fromHex("00000001" "01" "00000021" "00000007" "0000000000000005");
+        return encode(packet);
+    };
+    Packet late;
+    late.id = suspend;
+    late.reply = true;
+    const QByteArray together = step(1) + encode(late) + step(2);
+    jdwpWaitFor([]() { return false; }, 100);  // the Suspend is with the VM
+    vm.post([together](toJdwpFakeVm &it) { it.raw(together); });
+    check(jdwpWaitFor([&]() { return order.size() == 4; }), QStringLiteral("all four came"));
+    check(order == QStringList({QStringLiteral("event 1"), QStringLiteral("suspend"), QStringLiteral("event 2"), QStringLiteral("asked 3")}),
+          QStringLiteral("what came with the event is taken in its order while the event's handler waits: ") + order.join(QStringLiteral(", ")));
+
+    // The database goes while an answer is waited for
+    vm.post([](toJdwpFakeVm &it) { it.onCommand = [&it](const Packet &) { it.hangUp(); }; });
+    QElapsedTimer timer;
+    timer.start();
+    check(ask(Cmd::Version) == QByteArrayLiteral("lost") && timer.elapsed() < 3000 && watch.closed == 1,
+          QStringLiteral("the wait ends when the database goes: the answer is lost"));
+    check(!connection.pump(10), QStringLiteral("nothing to wait for on a closed connection"));
+}
+
 void endings()
 {
     {
@@ -474,6 +545,7 @@ int main(int argc, char **argv)
     firstEventWaitsForTheSizes();
     repliesFindTheirQuestions();
     eventsArrive();
+    askingAndWaiting();
     endings();
     logged();
     if (failures)

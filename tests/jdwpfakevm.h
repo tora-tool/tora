@@ -17,6 +17,9 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
 #include <QtNetwork/QHostAddress>
+#include <QtCore/QEventLoop>
+#include <QtCore/QSemaphore>
+#include <QtCore/QThread>
 #include <QtNetwork/QTcpSocket>
 
 #include <functional>
@@ -152,4 +155,48 @@ private:
     qsizetype m_received = 0;
     quint32 m_eventId = 0;
     QList<toJdwp::Packet> m_commands;
+};
+
+/** A VM in a thread of its own, for a debugger that asks and waits without
+ * running its event loop. What is given to the constructor and to post()
+ * runs in that thread.
+ */
+class toJdwpFakeVmThread
+{
+public:
+    toJdwpFakeVmThread(quint16 port, const std::function<void(toJdwpFakeVm &)> &setup, bool handshake = true)
+    {
+        m_thread = QThread::create([this, port, setup, handshake]() {
+            toJdwpFakeVm vm;
+            QEventLoop loop;
+            m_vm = &vm;
+            m_loop = &loop;
+            if (setup)
+                setup(vm);
+            vm.connectTo(port, handshake);
+            m_ready.release();
+            loop.exec();
+            m_vm = nullptr;
+        });
+        m_thread->start();
+        m_ready.acquire();
+    }
+    ~toJdwpFakeVmThread()
+    {
+        QMetaObject::invokeMethod(m_loop, [loop = m_loop]() { loop->quit(); }, Qt::QueuedConnection);
+        m_thread->wait();
+        delete m_thread;
+    }
+
+    /** Runs in the VM's thread, after what it is doing */
+    void post(const std::function<void(toJdwpFakeVm &)> &what)
+    {
+        QMetaObject::invokeMethod(m_vm, [vm = m_vm, what]() { what(*vm); }, Qt::QueuedConnection);
+    }
+
+private:
+    QThread *m_thread = nullptr;
+    toJdwpFakeVm *m_vm = nullptr;
+    QEventLoop *m_loop = nullptr;
+    QSemaphore m_ready;
 };

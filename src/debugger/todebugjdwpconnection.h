@@ -124,6 +124,12 @@ public:
      */
     quint32 send(toJdwp::Command command, const QByteArray &data = QByteArray(), Reply reply = Reply());
 
+    /** For asking and waiting in one place: waits up to so long for bytes
+     * and takes them (replies are given, events announced) without running
+     * the event loop. False when the connection is not open (any more).
+     */
+    bool pump(int milliseconds);
+
     /** Ends it: the socket and the listener are closed, every reply owed is
      * given as lost, closed() is emitted. Not while the VM is suspended,
      * unless the database session is to die (ORA-30687).
@@ -160,7 +166,7 @@ private:
     void dropCandidates();
     void promote(QTcpSocket *socket, const QList<toJdwp::Packet> &packets);
     void read();
-    void take(const QList<toJdwp::Packet> &packets);
+    void drain();
     void takeEvent(const toJdwp::Packet &packet);
     void stray(const QString &what);
     void finish(const QString &why);
@@ -176,6 +182,7 @@ private:
     toJdwp::IdSizes m_sizes;
     bool m_sizesKnown = false;
     QList<toJdwp::Packet> m_held;
+    QList<toJdwp::Packet> m_inbox;
     quint32 m_nextId = 0;
     QHash<quint32, Pending> m_pending;
     int m_strays = 0;
