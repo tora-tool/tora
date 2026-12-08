@@ -40,6 +40,7 @@
 #include "debugger/todebugenginejdwp.h"
 #include "debugger/todebugsettings.h"
 #include "debugger/todebugtest.h"
+#include <QWindow>
 #include "debugger/todebuglog.h"
 #include "tools/toplsqltext.h"
 #include "core/tosettingtab.h"
@@ -239,7 +240,7 @@ void toSmokeTest::watch()
     if (m_doing == "File menu: connections")
         return;
     // as does the step of the debugger's window, which answers its own questions
-    if (m_doing.startsWith("PL/SQL Debugger window"))
+    if (m_doing.startsWith("PL/SQL Debugger window") || m_doing.startsWith("PL/SQL Debugger keys"))
         return;
     dialog->setProperty("smokeSeen", true);
     // the step that wants this question open looks at it and answers it itself
@@ -4819,7 +4820,269 @@ void toSmokeTest::debuggerTest()
     debuggerWindowTest(owner);
     toDebugSettings::setEngine(toDebugSettings::Automatic);
     debuggerEngineTest(owner, jdwpWorks);
+    debuggerKeysTest(owner, jdwpWorks);
     dropAll();
+}
+
+// Keys as the keyboard sends them, through Qt's shortcut handling (what
+// QTest's key functions call)
+Q_GUI_EXPORT bool qt_handleKeyEvent(QWindow *window, QEvent::Type type, int key, Qt::KeyboardModifiers modifiers, const QString &text, bool autorepeat,
+                                    ushort count);
+
+namespace
+{
+QStringList smokeAmbiguous;
+QtMessageHandler smokeHandlerBefore = nullptr;
+void smokeKeyMessages(QtMsgType type, const QMessageLogContext &context, const QString &message)
+{
+    if (message.contains(QLatin1String("Ambiguous shortcut"), Qt::CaseInsensitive))
+        smokeAmbiguous.append(message);
+    if (smokeHandlerBefore)
+        smokeHandlerBefore(type, context, message);
+}
+}
+
+// F4, F5 and F8 are Describe and Execute in a SQL Editor and Run to Cursor,
+// Toggle Breakpoint and Step Over in the debugger: each key reaches the
+// action of the window the keyboard is in, and only that one
+void toSmokeTest::debuggerKeysTest(const QString &owner, bool jdwpWorks)
+{
+    const QString name = "PL/SQL Debugger keys";
+    m_doing = name;
+    toDebugSettings::setEngine(jdwpWorks ? toDebugSettings::Automatic : toDebugSettings::DbmsDebug);
+
+    // A SQL Editor and the debugger, both open
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+        {
+            tool->createWindow();
+            wait(1000);
+        }
+    for (toToolWidget *window : toWorkSpaceSingle::Instance().toolWindowList())
+        if (toWorksheet *found = qobject_cast<toWorksheet*>(window))
+            sheet = found;
+    toDebugger *window = toDebugger::of(*m_connection);
+    if (!sheet || !window)
+    {
+        step(name + ": a SQL Editor and the debugger are open", false, QString("SQL Editor: %1, debugger: %2").arg(sheet ? "yes" : "no", window ? "yes" : "no"));
+        return;
+    }
+
+    // Every action of the program that fires is noted, with the window it is in
+    QStringList fired;
+    QList<QMetaObject::Connection> spies;
+    for (QAction *action : m_window->findChildren<QAction*>())
+    {
+        QString in = "main";
+        for (QObject *up = action->parent(); up; up = up->parent())
+            if (up == sheet)
+                in = "SQL Editor";
+            else if (up == window)
+                in = "debugger";
+        const QString label = in + ": " + (action->objectName().isEmpty() ? QString(action->text()).remove('&') : action->objectName());
+        spies.append(connect(action, &QAction::triggered, this, [&fired, label] { fired.append(label); }));
+    }
+    smokeAmbiguous.clear();
+    smokeHandlerBefore = qInstallMessageHandler(smokeKeyMessages);
+    // The dialogs a key opens are closed again: the key's action is what is looked at
+    QStringList dialogs;
+    QTimer closer;
+    closer.setInterval(20);
+    connect(&closer, &QTimer::timeout, this, [&dialogs] {
+        if (QWidget *dialog = QApplication::activeModalWidget(); dialog && !dialog->property("smokeSeen").toBool())
+        {
+            dialog->setProperty("smokeSeen", true);
+            dialogs.append(dialog->metaObject()->className());
+            if (QDialog *box = qobject_cast<QDialog*>(dialog))
+                QTimer::singleShot(0, box, &QDialog::reject);
+        }
+    });
+    closer.start();
+    QString focusNote;
+    auto press = [&](int key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+        fired.clear();
+        QWindow *native = m_window->windowHandle();
+        // Off screen nothing makes the window the active one by itself
+        if (QApplication::activeWindow() != m_window)
+        {
+            m_window->activateWindow();
+            if (native)
+                native->requestActivate();
+            QApplication::processEvents();
+        }
+        focusNote = QString("active window: %1; focus: %2; focus window: %3")
+                        .arg(QApplication::activeWindow() ? QApplication::activeWindow()->metaObject()->className() : "none",
+                             QApplication::focusWidget() ? QApplication::focusWidget()->metaObject()->className() : "none",
+                             QGuiApplication::focusWindow() ? "yes" : "no");
+        qt_handleKeyEvent(native, QEvent::KeyPress, key, modifiers, QString(), false, 1);
+        qt_handleKeyEvent(native, QEvent::KeyRelease, key, modifiers, QString(), false, 1);
+        wait(300);
+        return fired.join(", ");
+    };
+    QStringList wrong;
+    auto expect = [&](const QString &what, const QString &got, const QString &wanted) {
+        if (got != wanted)
+            wrong.append(QString("%1: fired [%2], expected [%3]").arg(what, got, wanted));
+    };
+
+    // ---- in the SQL Editor
+    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    wait(500);
+    sheet->editor()->setText("select dummy from dual");
+    sheet->editor()->setCursorPosition(0, 20);
+    sheet->editor()->setFocus();
+    wait(300);
+    const QString sheetF4 = press(Qt::Key_F4);
+    wait(1500);
+    sheet->editor()->setFocus();
+    const QString sheetF5 = press(Qt::Key_F5);
+    wait(2000);
+    sheet->editor()->setFocus();
+    const QString sheetF8 = press(Qt::Key_F8);
+    wait(2000);
+    const bool sheetRight = sheetF4.startsWith("SQL Editor: ") && sheetF5.startsWith("SQL Editor: ") && sheetF8.startsWith("SQL Editor: ")
+                            && !(sheetF4 + sheetF5 + sheetF8).contains("debugger") && !sheetF4.contains(", ") && !sheetF5.contains(", ")
+                            && !sheetF8.contains(", ");
+    step(name + ": in a SQL Editor F4, F5 and F8 fire the editor's own actions, one each, and none of the debugger's",
+         sheetRight && smokeAmbiguous.isEmpty(),
+         QString("F4 [%1]; F5 [%2]; F8 [%3]; ambiguous: %4; %5").arg(sheetF4, sheetF5, sheetF8, smokeAmbiguous.join(" | "), focusNote));
+
+    // ---- in the debugger, halted at a breakpoint
+    toWorkSpaceSingle::Instance().setCurrentTool(window);
+    wait(500);
+    window->debug({owner, "TORA_DBG_SMOKE", "PROCEDURE"}, QString(), 0, false);
+    toDebugText *source = nullptr;
+    waitUntil([&] {
+        for (toDebugText *editor : window->findChildren<toDebugText*>("debuggerSource"))
+            if (editor->property("debugUnit").value<toDebugUnit>().name == "TORA_DBG_SMOKE")
+                source = editor;
+        return source != nullptr;
+    }, 30);
+    auto state = [&] { return window->session() ? window->session()->state() : toDebugSession::Dead; };
+    auto idle = [&] { return state() == toDebugSession::Idle; };
+    auto paused = [&] { return state() == toDebugSession::Paused && window->session()->busyWith().isEmpty(); };
+    QLabel *status = window->findChild<QLabel*>("debuggerStatus");
+    auto at = [&](int line) { return paused() && status && status->text().endsWith(QString("line %1").arg(line)); };
+    if (source)
+    {
+        for (const toDebugBreakpoint &breakpoint : window->session()->breakpoints())
+            window->session()->clearBreakpoint(breakpoint.id);
+        window->session()->setBreakpoint({owner, "TORA_DBG_SMOKE", "PROCEDURE"}, 11);
+        toDebugCall call;
+        call.text = "declare\n  l_out varchar2(100);\nbegin\n  tora_dbg_smoke(2, l_out);\nend;";
+        call.unit = {owner, "TORA_DBG_SMOKE", "PROCEDURE"};
+        window->start(call);
+        waitUntil([&] { return at(11); }, 60);
+        source->setFocus();
+        wait(300);
+        expect("F8 at the breakpoint", press(Qt::Key_F8), "debugger: debuggerStepOver");
+        waitUntil([&] { return at(12); }, 30);
+        const bool over = at(12);
+        expect("F7", press(Qt::Key_F7), "debugger: debuggerStepInto");
+        waitUntil([&] { return paused() && !at(12); }, 30);
+        // out of the package (and of its initialization, where this is its first call)
+        for (int i = 0; i < 4 && paused() && !(status && status->text().contains("TORA_DBG_SMOKE,")) && !at(12) && !at(13); ++i)
+        {
+            expect("Shift+F8", press(Qt::Key_F8, Qt::ShiftModifier), "debugger: debuggerStepOut");
+            waitUntil([&] { return paused(); }, 30);
+            if (status && !status->text().contains("TORA_DBG_SMOKE_PKG"))
+                break;
+        }
+        const QString afterOut = status ? status->text() : QString();
+        source->setFocus();
+        source->setCursorPosition(13, 0);
+        const int listedBefore = window->session()->breakpoints().size();
+        expect("F5", press(Qt::Key_F5), "debugger: debuggerBreakpoint");
+        const int listedAfter = window->session()->breakpoints().size();
+        expect("F5 again", press(Qt::Key_F5), "debugger: debuggerBreakpoint");
+        expect("Ctrl+F5", press(Qt::Key_F5, Qt::ControlModifier), "debugger: debuggerWatch");
+        waitUntil([&] { return QApplication::activeModalWidget() == nullptr; }, 10);
+        source->setFocus();
+        source->setCursorPosition(13, 0);
+        expect("F4", press(Qt::Key_F4), "debugger: debuggerRunToCursor");
+        waitUntil([&] { return at(14); }, 30);
+        const bool toCursor = at(14);
+        expect("Shift+F5", press(Qt::Key_F5, Qt::ShiftModifier), "debugger: debuggerStop");
+        waitUntil(idle, 40);
+        const bool stopped = idle();
+        const bool before = toDebugger::breakOnExceptions();
+        expect("Ctrl+Alt+X", press(Qt::Key_X, Qt::ControlModifier | Qt::AltModifier), "debugger: debuggerBreakExceptions");
+        const bool toggled = toDebugger::breakOnExceptions() != before;
+        expect("Ctrl+Alt+X again", press(Qt::Key_X, Qt::ControlModifier | Qt::AltModifier), "debugger: debuggerBreakExceptions");
+        const bool back = toDebugger::breakOnExceptions() == before;
+        bool pausedByKey = true;
+        if (jdwpWorks)
+        {
+            toDebugCall busy;
+            busy.text = "begin\n  for i in 1 .. 100000000 loop\n    tora_dbg_smoke_pkg.bump(1);\n  end loop;\nend;";
+            window->start(busy);
+            waitUntil([&] { return state() == toDebugSession::Running; }, 30);
+            wait(700);
+            source->setFocus();
+            expect("Shift+F11", press(Qt::Key_F11, Qt::ShiftModifier), "debugger: debuggerPause");
+            waitUntil(paused, 60);
+            pausedByKey = paused();
+            expect("Shift+F5 at the pause", press(Qt::Key_F5, Qt::ShiftModifier), "debugger: debuggerStop");
+            waitUntil(idle, 40);
+        }
+        source->setFocus();
+        dialogs.clear();
+        expect("F11", press(Qt::Key_F11), "debugger: debuggerRun");
+        waitUntil([&] { return !dialogs.isEmpty(); }, 30);
+        waitUntil([&] { return QApplication::activeModalWidget() == nullptr && window->findChild<QAction*>("debuggerRun")->isEnabled(); }, 20);
+        step(name + ": in the debugger each key fires its own action and none of a SQL Editor's: F8, F7, Shift+F8, F5, Ctrl+F5, F4, Shift+F5, Ctrl+Alt+X, Shift+F11, F11",
+             wrong.isEmpty() && over && toCursor && stopped && listedAfter == listedBefore + 1 && toggled && back && pausedByKey && dialogs.contains("toDebugCallDialog"),
+             QString("%1; step over to 12: %2; after step out: %3; breakpoints %4 -> %5; run to cursor 14: %6; stopped: %7; exceptions toggled: %8, back: %9; paused by key: %10; F11 opened: %11")
+                 .arg(wrong.isEmpty() ? QString("all as expected") : wrong.join(" | "), over ? "yes" : "no", afterOut).arg(listedBefore).arg(listedAfter)
+                 .arg(toCursor ? "yes" : "no", stopped ? "yes" : "no", toggled ? "yes" : "no", back ? "yes" : "no", pausedByKey ? "yes" : "no", dialogs.join(",")));
+    }
+    else
+        step(name + ": the source of the unit is shown", false, status ? status->text() : QString());
+
+    // The same keys back in the SQL Editor, with the debugger still open
+    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    wait(500);
+    sheet->editor()->setFocus();
+    wait(300);
+    const QString againF4 = press(Qt::Key_F4);
+    wait(1500);
+    closer.stop();
+    qInstallMessageHandler(smokeHandlerBefore);
+    for (const QMetaObject::Connection &spy : spies)
+        disconnect(spy);
+    step(name + ": no key was ambiguous, and with the debugger open F4 in the SQL Editor is still the editor's",
+         smokeAmbiguous.isEmpty() && againF4 == sheetF4 && againF4.startsWith("SQL Editor: "),
+         QString("ambiguous: %1; F4 [%2]").arg(smokeAmbiguous.isEmpty() ? QString("none") : smokeAmbiguous.join(" | "), againF4));
+
+    // The keys are listed in Preferences, PL/SQL Debugger
+    {
+        QString listed;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (QWidget *page = tool->configurationTab(m_window))
+            {
+                if (QLabel *keys = page->findChild<QLabel*>("debuggerKeys"))
+                    listed = keys->text();
+                delete page;
+            }
+        QStringList missing;
+        for (const toDebugger::Key &key : toDebugger::keys())
+            if (!listed.contains(key.key.toString(QKeySequence::NativeText).toHtmlEscaped()))
+                missing.append(key.key.toString());
+        step(name + ": Preferences, PL/SQL Debugger lists every key of the debugger", !listed.isEmpty() && missing.isEmpty() && toDebugger::keys().size() == 10,
+             listed.isEmpty() ? QString("no list") : QString("missing: %1").arg(missing.join(", ")));
+    }
+    if (!idle() && window->findChild<QAction*>("debuggerStop")->isEnabled())
+    {
+        window->findChild<QAction*>("debuggerStop")->trigger();
+        waitUntil(idle, 40);
+    }
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(300);
+    sheet->editor()->setText(QString());
+    sheet->editor()->setModified(false);
+    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+    wait(500);
 }
 
 // Which engine the window uses: JDWP, DBMS_DEBUG where the database cannot

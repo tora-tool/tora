@@ -138,6 +138,7 @@ namespace
         { "sql", QT_TRANSLATE_NOOP("toToolbarLabels", "Show SQL") },
         { "stepinto", QT_TRANSLATE_NOOP("toToolbarLabels", "Step into") },
         { "stepover", QT_TRANSLATE_NOOP("toToolbarLabels", "Step over") },
+        { "pause", QT_TRANSLATE_NOOP("toToolbarLabels", "Pause") },
         { "stop", QT_TRANSLATE_NOOP("toToolbarLabels", "Stop") },
         { "storageextents", QT_TRANSLATE_NOOP("toToolbarLabels", "Extents") },
         { "synonym", QT_TRANSLATE_NOOP("toToolbarLabels", "Synonym") },

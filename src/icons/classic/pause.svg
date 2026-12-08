@@ -1,0 +1,6 @@
+<!-- TOra icon "pause", drawn for TOra 4 in the manner of the classic set; it has no bitmap original -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<rect x="3.5" y="2.5" width="3" height="11" fill="#0000C0" stroke="#000000" stroke-width="1" stroke-linejoin="miter"/>
+<rect x="9.5" y="2.5" width="3" height="11" fill="#0000C0" stroke="#000000" stroke-width="1" stroke-linejoin="miter"/>
+<path d="M4.5 3.5 V12.5 M10.5 3.5 V12.5" fill="none" stroke="#8080FF" stroke-width="1"/>
+</svg>
