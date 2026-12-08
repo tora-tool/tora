@@ -207,6 +207,17 @@ public:
         auto *note = new QLabel(tr("Each error that goes on still takes a round trip to the database: a loop raising thousands of them runs slower under the debugger."), this);
         note->setWordWrap(true);
         layout->addWidget(note);
+        QStringList keys;
+        for (const toDebugger::Key &key : toDebugger::keys())
+            keys.append(QStringLiteral("<tr><td><b>%1</b>&nbsp;&nbsp;</td><td>%2</td></tr>").arg(key.key.toString(QKeySequence::NativeText).toHtmlEscaped(), key.does.toHtmlEscaped()));
+        auto *keyList = new QLabel(tr("Keys in the debugger window (they act only while the keyboard is in it; in the SQL editors F4, F5 and F8 "
+                                      "keep their own meaning):")
+                                       + QStringLiteral("<table>") + keys.join(QString()) + QStringLiteral("</table>"),
+                                   this);
+        keyList->setObjectName(QStringLiteral("debuggerKeys"));
+        keyList->setTextFormat(Qt::RichText);
+        keyList->setWordWrap(true);
+        layout->addWidget(keyList);
         connect(add, &QPushButton::clicked, this, [this] {
             if (addError(oraNumber(m_number->text())))
                 m_number->clear();
@@ -403,6 +414,7 @@ toDebugger::toDebugger(QWidget *parent, toConnection &connection)
     toolbar->addSeparator();
     toolbar->addAction(m_breakpointAct);
     toolbar->addAction(m_watchAct);
+    toolbar->addAction(m_breakExceptionsAct);
     toolbar->addSeparator();
     toolbar->addAction(m_commitAct);
     toolbar->addAction(m_rollbackAct);
@@ -584,11 +596,39 @@ QString callbackText(const toDebugEngineJdwp::Callback &callback)
 }
 }
 
+// Toad's keys for its debugger, where it has one (as known to TOra's
+// maintainers): F11 run, F7 step into, F8 step over, Shift+F8 step out, F4
+// run to cursor, F5 breakpoint, Ctrl+F5 watch. Stop and Pause have no key
+// in Toad that does not clash: Shift+F5 and Shift+F11 here.
+QList<toDebugger::Key> toDebugger::keys()
+{
+    return {
+        {"debuggerRun", tr("Run the routine, asking for its parameters"), QKeySequence(Qt::Key_F11)},
+        {"debuggerStepInto", tr("Step into"), QKeySequence(Qt::Key_F7)},
+        {"debuggerStepOver", tr("Step over"), QKeySequence(Qt::Key_F8)},
+        {"debuggerStepOut", tr("Step out"), QKeySequence(Qt::SHIFT | Qt::Key_F8)},
+        {"debuggerRunToCursor", tr("Run to the cursor"), QKeySequence(Qt::Key_F4)},
+        {"debuggerPause", tr("Pause running code (JDWP)"), QKeySequence(Qt::SHIFT | Qt::Key_F11)},
+        {"debuggerStop", tr("Stop the run"), QKeySequence(Qt::SHIFT | Qt::Key_F5)},
+        {"debuggerBreakpoint", tr("Set or clear a breakpoint on the line"), QKeySequence(Qt::Key_F5)},
+        {"debuggerWatch", tr("Add a watch"), QKeySequence(Qt::CTRL | Qt::Key_F5)},
+        {"debuggerBreakExceptions", tr("Break on exceptions, on or off"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_X)},
+    };
+}
+
 void toDebugger::makeActions()
 {
-    auto make = [this](const char *icon, const QString &text, const char *name, const QKeySequence &key, const std::function<void()> &slot) {
+    const QList<Key> known = keys();
+    // The key is the one keys() lists for the action. All of them act only
+    // while the keyboard is in this window (Qt::WidgetWithChildrenShortcut):
+    // F4, F5 and F8 are Describe and Execute in the SQL editors.
+    auto make = [this, known](const char *icon, const QString &text, const char *name, const std::function<void()> &slot) {
         auto *action = new QAction(icon ? toIcons::icon(icon) : QIcon(), text, this);
         action->setObjectName(QLatin1String(name));
+        QKeySequence key;
+        for (const Key &each : known)
+            if (qstrcmp(each.action, name) == 0)
+                key = each.key;
         if (!key.isEmpty())
         {
             action->setShortcut(key);
@@ -608,34 +648,42 @@ void toDebugger::makeActions()
             updateActions();
         };
     };
-    // Toad's keys for its debugger, where it has one (as known to TOra's
-    // maintainers): F11 run, F7 step into, F8 step over, Shift+F8 step out,
-    // F4 run to cursor, F5 breakpoint, Ctrl+F5 watch. Stop has no key in
-    // Toad that does not clash: Shift+F5 here.
-    m_runAct = make("execute", tr("&Run..."), "debuggerRun", QKeySequence(Qt::Key_F11), [this] { run(); });
-    m_stepIntoAct = make("stepinto", tr("Step &Into"), "debuggerStepInto", QKeySequence(Qt::Key_F7), step(&toDebugSession::stepInto));
-    m_stepOverAct = make("stepover", tr("Step &Over"), "debuggerStepOver", QKeySequence(Qt::Key_F8), step(&toDebugSession::stepOver));
-    m_stepOutAct = make(nullptr, tr("Step O&ut"), "debuggerStepOut", QKeySequence(Qt::SHIFT | Qt::Key_F8), step(&toDebugSession::stepOut));
-    m_runToCursorAct = make("executestep", tr("Run to &Cursor"), "debuggerRunToCursor", QKeySequence(Qt::Key_F4), [this] { runToCursor(); });
-    m_resumeAct = make("executeall", tr("Re&sume"), "debuggerResume", QKeySequence(), step(&toDebugSession::resume));
-    m_stopAct = make("stop", tr("S&top"), "debuggerStop", QKeySequence(Qt::SHIFT | Qt::Key_F5), [this] { stopRun(); });
-    m_breakpointAct = make("togglebreak", tr("Toggle &Breakpoint"), "debuggerBreakpoint", QKeySequence(Qt::Key_F5), [this] { toggleBreakpointAtCursor(); });
-    m_watchAct = make("addwatch", tr("Add &Watch..."), "debuggerWatch", QKeySequence(Qt::CTRL | Qt::Key_F5), [this] { addWatch(); });
-    m_commitAct = make("commit", tr("Commit"), "debuggerCommit", QKeySequence(), [this] {
+    m_runAct = make("execute", tr("&Run..."), "debuggerRun", [this] { run(); });
+    m_stepIntoAct = make("stepinto", tr("Step &Into"), "debuggerStepInto", step(&toDebugSession::stepInto));
+    m_stepOverAct = make("stepover", tr("Step &Over"), "debuggerStepOver", step(&toDebugSession::stepOver));
+    m_stepOutAct = make(nullptr, tr("Step O&ut"), "debuggerStepOut", step(&toDebugSession::stepOut));
+    m_runToCursorAct = make("executestep", tr("Run to &Cursor"), "debuggerRunToCursor", [this] { runToCursor(); });
+    m_resumeAct = make("executeall", tr("Re&sume"), "debuggerResume", step(&toDebugSession::resume));
+    m_stopAct = make("stop", tr("S&top"), "debuggerStop", [this] { stopRun(); });
+    m_breakpointAct = make("togglebreak", tr("Toggle &Breakpoint"), "debuggerBreakpoint", [this] { toggleBreakpointAtCursor(); });
+    m_watchAct = make("addwatch", tr("Add &Watch..."), "debuggerWatch", [this] { addWatch(); });
+    m_commitAct = make("commit", tr("Commit"), "debuggerCommit", [this] {
         QString why;
         if (m_session && !m_session->commit(&why))
             setStatus(why);
         updateActions();
     });
-    m_rollbackAct = make("rollback", tr("Rollback"), "debuggerRollback", QKeySequence(), [this] {
+    m_rollbackAct = make("rollback", tr("Rollback"), "debuggerRollback", [this] {
         QString why;
         if (m_session && !m_session->rollback(&why))
             setStatus(why);
         updateActions();
     });
-    m_pauseAct = make(nullptr, tr("&Pause"), "debuggerPause", QKeySequence(), [this] { pauseRun(); });
-    m_pauseAct->setToolTip(tr("Halt the running code at its next line. Code that waits in a SQL statement halts when the statement is done."));
-    m_testAct = make(nullptr, tr("Test Debugging..."), "debuggerTest", QKeySequence(), [this] { testDebugging(); });
+    m_pauseAct = make("pause", tr("&Pause"), "debuggerPause", [this] { pauseRun(); });
+    m_pauseAct->setToolTip(tr("Halt the running code at its next line (Shift+F11). Code that waits in a SQL statement halts when the statement is done."));
+    m_breakExceptionsAct = make(nullptr, tr("Break on &Exceptions"), "debuggerBreakExceptions", [this] {
+        QSettings().setValue(BreakOnExceptionsKey, m_breakExceptionsAct->isChecked());
+        const toDebugSession::State state = m_session ? m_session->state() : toDebugSession::Idle;
+        const bool running = state != toDebugSession::Idle && state != toDebugSession::Dead;
+        setStatus(m_breakExceptionsAct->isChecked()
+                      ? (running ? tr("Break on exceptions is on, from the next run.") : tr("Break on exceptions is on."))
+                      : (running ? tr("Break on exceptions is off, from the next run.") : tr("Break on exceptions is off.")));
+    });
+    m_breakExceptionsAct->setCheckable(true);
+    m_breakExceptionsAct->setChecked(breakOnExceptionsSetting());
+    m_breakExceptionsAct->setToolTip(tr("Halt on the line that raises an exception, handled or not (Ctrl+Alt+X). A change applies from the next run; "
+                                        "the errors that never halt are in Preferences, PL/SQL Debugger."));
+    m_testAct = make("connect", tr("Test Debugging..."), "debuggerTest", [this] { testDebugging(); });
     m_testAct->setToolTip(tr("Test whether the database can debug this connection, say what is missing, and set where it connects back to"));
     m_commitAct->setToolTip(tr("Commit what the debug runs changed in the debugged session"));
     m_rollbackAct->setToolTip(tr("Roll back what the debug runs changed in the debugged session"));
@@ -750,6 +798,12 @@ void toDebugger::updateActions()
     // The run itself is the request in progress: Pause is not held back by it
     m_pauseAct->setEnabled(state == toDebugSession::Running && m_session->canPause());
     m_pauseAct->setVisible(m_session && m_session->canPause());
+    // Preferences may have changed it
+    if (m_breakExceptionsAct->isChecked() != breakOnExceptionsSetting())
+    {
+        const QSignalBlocker quiet(m_breakExceptionsAct);
+        m_breakExceptionsAct->setChecked(breakOnExceptionsSetting());
+    }
     m_testAct->setEnabled(state == toDebugSession::Idle || state == toDebugSession::Dead);
     m_stopAct->setEnabled(state == toDebugSession::Starting || state == toDebugSession::Running || state == toDebugSession::Paused
                           || state == toDebugSession::Stopping);

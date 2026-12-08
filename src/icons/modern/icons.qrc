@@ -118,6 +118,7 @@
         <file>sqlid.svg</file>
         <file>stepinto.svg</file>
         <file>stepover.svg</file>
+        <file>pause.svg</file>
         <file>stop.svg</file>
         <file>storageextents.svg</file>
         <file>synonym.svg</file>
@@ -269,6 +270,7 @@
         <file>16/sqlid.svg</file>
         <file>16/stepinto.svg</file>
         <file>16/stepover.svg</file>
+        <file>16/pause.svg</file>
         <file>16/stop.svg</file>
         <file>16/storageextents.svg</file>
         <file>16/synonym.svg</file>

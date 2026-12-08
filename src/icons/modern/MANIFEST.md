@@ -153,6 +153,7 @@ batch at 16 and 24 pixels on both backgrounds, made by
 | `sql.svg` | `16/sql.svg` | original | GPL-2.0-or-later | 4 | Display SQL: the code page of `toworksheet.svg` with an eye badge. |
 | `sqlid.svg` | `16/sqlid.svg` | original | GPL-2.0-or-later | 2 | SQL ID: a card with the letters ID. |
 | `stepinto.svg` | `16/stepinto.svg` | original | GPL-2.0-or-later | 6 | Step into: a green arrow going down into a statement. Not used by the code today (TOra no longer has a debugger); kept as in the classic set. |
+| `pause.svg` | `16/pause.svg` | original | GPL-2.0-or-later | 2 | Pause in the PL/SQL Debugger: two blue bars. |
 | `stepover.svg` | `16/stepover.svg` | original | GPL-2.0-or-later | 6 | Step over: a green arrow arching over a statement. Not used by the code today (TOra no longer has a debugger); kept as in the classic set. |
 | `stop.svg` | `16/stop.svg` | original | GPL-2.0-or-later | 2 | Stop: a red octagon with a white bar. |
 | `storageextents.svg` | `16/storageextents.svg` | original | GPL-2.0-or-later | 5 | Show extent view: the drums under the magnifier of `search.svg`. |

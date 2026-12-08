@@ -823,6 +823,15 @@ def stop(style, S):
     return [(octagon, vgrad(RED_L, RED)), (ring(octagon), RED_D, 0.4), (bar, WHITE)]
 
 
+def pause(style, S):
+    if S == 24:
+        left, right = rect(5, 3, 5, 18, 1), rect(14, 3, 5, 18, 1)
+    else:
+        left, right = rect(3, 2, 4, 12, 0.75), rect(9, 2, 4, 12, 0.75)
+    bars = union(left, right)
+    return [(bars, vgrad(BLUE_L, BLUE)), (union(ring(left), ring(right)), BLUE_D, 0.4)]
+
+
 def tooutput(style, S):
     if S == 24:
         win = rect(1, 3, 22, 18, 2)
@@ -2419,6 +2428,7 @@ ICONS = [
     ("savelast", savelast),
     ("sqlid", sqlid),
     ("stop", stop),
+    ("pause", pause),
     ("tooutput", tooutput),
     # batch 3: the Tools toolbar
     ("awrtool", awrtool),

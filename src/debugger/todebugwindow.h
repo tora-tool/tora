@@ -12,6 +12,7 @@
 #include "debugger/todebugtypes.h"
 #include "widgets/totoolwidget.h"
 
+#include <QKeySequence>
 #include <QtCore/QHash>
 #include <QtCore/QMap>
 #include <QtCore/QPoint>
@@ -46,6 +47,17 @@ public:
     toDebugger(QWidget *parent, toConnection &connection);
     /** Preferences, PL/SQL Debugger: halt where an exception is raised, and the errors that never halt */
     static bool breakOnExceptions();
+    /** The keys of the debugger window, each with what it does, in the
+     * toolbar's order. They act only while the keyboard is in the debugger
+     * window: the SQL editors use some of them for other things.
+     */
+    struct Key
+    {
+        const char *action;  // the action's object name
+        QString does;
+        QKeySequence key;
+    };
+    static QList<Key> keys();
     static QList<int> ignoredErrors();
     ~toDebugger() override;
 
@@ -171,6 +183,7 @@ private:
     QAction *m_runToCursorAct = nullptr;
     QAction *m_stopAct = nullptr;
     QAction *m_pauseAct = nullptr;
+    QAction *m_breakExceptionsAct = nullptr;
     QAction *m_testAct = nullptr;
     bool m_jdwp = false;     // the session's engine
     bool m_dbmsChosen = false;  // the user took DBMS_DEBUG after a debug connection was lost; until Test Debugging

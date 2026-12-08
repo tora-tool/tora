@@ -83,6 +83,7 @@ class toSmokeTest : public QObject
         void debuggerTest();
         bool debuggerJdwpTest(const QString &owner);
         void debuggerEngineTest(const QString &owner, bool jdwpWorks);
+        void debuggerKeysTest(const QString &owner, bool jdwpWorks);
         void debuggerWindowTest(const QString &owner);
         /** TORA_HELP_PICTURES=<folder>: the pictures of the help manual, of
          * TORA_HELP_TABLE (EMPLOYEES if not given) */

@@ -133,6 +133,7 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `sql.svg` | `sql.xpm` | `16/sql.xpm` | 3 | The letters SQL, the bowl of the Q a magnifying lens. |
 | `sqlid.svg` | `describe.xpm (shared)` | the SVG | 1 | No original of its own: the action used describe.xpm. Card with "ID" and the lens of describe.xpm, so it differs from describe. |
 | `stepinto.svg` | `stepinto.xpm` | `16/stepinto.xpm` | 5 |  |
+| `pause.svg` | none: drawn for 4.x | the SVG | 3 | Pause in the PL/SQL Debugger: two blue bars. No bitmap original. |
 | `stepover.svg` | `stepover.xpm` | `16/stepover.xpm` | 5 |  |
 | `stop.svg` | `stop.xpm` | `16/stop.xpm` | 1 |  |
 | `storageextents.svg` | `storageextents.xpm` | `16/storageextents.xpm` | 4 | tobrowser.xpm with a drum in place of the bucket. |
