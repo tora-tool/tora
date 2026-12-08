@@ -81,6 +81,7 @@ class toSmokeTest : public QObject
          * halted, and a run after it in the same session. Skipped without
          * DEBUG CONNECT SESSION. */
         void debuggerTest();
+        void debuggerJdwpTest(const QString &owner);
         void debuggerWindowTest(const QString &owner);
         /** TORA_HELP_PICTURES=<folder>: the pictures of the help manual, of
          * TORA_HELP_TABLE (EMPLOYEES if not given) */
