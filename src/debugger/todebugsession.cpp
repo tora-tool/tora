@@ -92,6 +92,10 @@ toDebugSession::toDebugSession(toDebugEngine *engine, QObject *parent)
         if (current(run, "output", true))
             emit output(lines);
     });
+    connect(m_engine, &toDebugEngine::handled, this, [this](quint64 run, const QString &error, const toDebugUnit &unit, int line) {
+        if (current(run, "handled", true))
+            emit handled(error, unit, line);
+    });
     connect(m_engine, &toDebugEngine::runningSql, this, [this](quint64 run, const QString &what) {
         if (!current(run, "running SQL") || m_state != Running)
             return;
@@ -432,6 +436,20 @@ int toDebugSession::setBreakpoint(const toDebugUnit &unit, int line, int hitCoun
     m_breakpoints.insert(breakpoint.id, breakpoint);
     TODEBUGLOG(Who, QStringLiteral("breakpoint %1 at %2").arg(breakpoint.id).arg(place(unit, line)));
     // Without a run there is nothing to tell: start() hands all of them over
+    if (m_state == Paused || ((m_state == Running || m_state == Starting) && m_engine->breakpointsWhileRunning()))
+        sendBreakpoint(breakpoint);
+    else if (m_state == Running || m_state == Starting)
+        m_pendingBreakpoints.append(breakpoint.id);
+    return breakpoint.id;
+}
+
+int toDebugSession::setErrorBreakpoint(int error)
+{
+    toDebugBreakpoint breakpoint;
+    breakpoint.id = m_nextBreakpoint++;
+    breakpoint.error = error;
+    m_breakpoints.insert(breakpoint.id, breakpoint);
+    TODEBUGLOG(Who, QStringLiteral("breakpoint %1 on ORA-%2").arg(breakpoint.id).arg(error, 5, 10, QLatin1Char('0')));
     if (m_state == Paused || ((m_state == Running || m_state == Starting) && m_engine->breakpointsWhileRunning()))
         sendBreakpoint(breakpoint);
     else if (m_state == Running || m_state == Starting)

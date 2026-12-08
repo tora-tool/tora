@@ -44,6 +44,9 @@ class toDebugger : public toToolWidget
 
 public:
     toDebugger(QWidget *parent, toConnection &connection);
+    /** Preferences, PL/SQL Debugger: halt where an exception is raised, and the errors that never halt */
+    static bool breakOnExceptions();
+    static QList<int> ignoredErrors();
     ~toDebugger() override;
 
     /** Opens the unit (PROCEDURE, FUNCTION, PACKAGE, PACKAGE BODY, TYPE BODY,
@@ -100,6 +103,7 @@ private:
     void run();
     void stopRun();
     void toggleBreakpointAtCursor();
+    void addErrorBreakpoint();
     QString routineAtCursor() const;
     void restoreBreakpoints(const QList<toDebugBreakpoint> &kept);
     static QHash<QString, QList<toDebugBreakpoint>> &keptBreakpoints();
@@ -134,6 +138,7 @@ private:
     toDebugSession *m_session = nullptr;
     toDebugUnit m_unit;       // what the window was opened for
     QString m_routine;
+    QString m_handled;  // "ORA-01476 handled at line 8": said with the next halt or end
     bool m_routineGiven = false;  // m_routine was named by Debug (editor, browser) or the chooser for the next Run
     QMap<QString, QString> m_resultNames;
 

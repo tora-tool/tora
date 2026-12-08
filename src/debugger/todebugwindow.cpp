@@ -27,6 +27,13 @@
 #include "debugger/todebugsession.h"
 #include "editor/todebugtext.h"
 
+#include <QCheckBox>
+#include <QListWidget>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QHBoxLayout>
+#include <QSettings>
+#include "core/tosettingtab.h"
 #include <QCloseEvent>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -78,9 +85,127 @@ public:
     {
         return connection.providerIs("Oracle");
     }
+    QWidget *configurationTab(QWidget *parent) override;
 };
 
 toDebuggerTool DebuggerTool;
+
+// ---- Preferences, PL/SQL Debugger ----
+
+namespace
+{
+const QString BreakOnExceptionsKey = QStringLiteral("Debugger/BreakOnExceptions");
+const QString IgnoredErrorsKey = QStringLiteral("Debugger/IgnoredErrors");
+
+QString oraText(int error)
+{
+    return QStringLiteral("ORA-%1").arg(error, 5, 10, QLatin1Char('0'));
+}
+
+/** "ORA-01403", "1403", "-1403", "01403" -> 1403; 0 if it is none */
+int oraNumber(const QString &text)
+{
+    QString digits = text.trimmed().toUpper();
+    if (digits.startsWith(QLatin1String("ORA-")))
+        digits = digits.mid(4);
+    if (digits.startsWith(QLatin1Char('-')))
+        digits = digits.mid(1);
+    bool ok = false;
+    const int number = digits.toInt(&ok);
+    return ok && number > 0 && number < 100000 ? number : 0;
+}
+}
+
+bool breakOnExceptionsSetting()
+{
+    return QSettings().value(BreakOnExceptionsKey, true).toBool();
+}
+
+QList<int> ignoredErrorsSetting()
+{
+    QList<int> errors;
+    for (const QString &text : QSettings().value(IgnoredErrorsKey).toStringList())
+        if (const int number = oraNumber(text))
+            errors.append(number);
+    return errors;
+}
+
+class toDebuggerSetting : public QWidget, public toSettingTab
+{
+public:
+    explicit toDebuggerSetting(QWidget *parent)
+        : QWidget(parent)
+        , toSettingTab("debugger.html")
+    {
+        setObjectName(QStringLiteral("toDebuggerSetting"));
+        auto *layout = new QVBoxLayout(this);
+        m_break = new QCheckBox(tr("Break on exceptions"), this);
+        m_break->setObjectName(QStringLiteral("debuggerBreakOnExceptions"));
+        m_break->setToolTip(tr("Halt on the line that raises an exception, handled or not, while its values can still be read (as Toad)"));
+        m_break->setChecked(breakOnExceptionsSetting());
+        layout->addWidget(m_break);
+        layout->addWidget(new QLabel(tr("Errors that never halt (the run goes on without showing them):"), this));
+        m_ignored = new QListWidget(this);
+        m_ignored->setObjectName(QStringLiteral("debuggerIgnoredErrors"));
+        for (int error : ignoredErrorsSetting())
+            m_ignored->addItem(oraText(error));
+        layout->addWidget(m_ignored, 1);
+        auto *row = new QHBoxLayout;
+        m_number = new QLineEdit(this);
+        m_number->setObjectName(QStringLiteral("debuggerIgnoredNumber"));
+        m_number->setPlaceholderText(tr("ORA number, as 1476"));
+        auto *add = new QPushButton(tr("Add"), this);
+        auto *notFound = new QPushButton(tr("Add NO_DATA_FOUND (ORA-01403)"), this);
+        notFound->setObjectName(QStringLiteral("debuggerIgnoreNoDataFound"));
+        auto *remove = new QPushButton(tr("Remove"), this);
+        row->addWidget(m_number, 1);
+        row->addWidget(add);
+        row->addWidget(notFound);
+        row->addWidget(remove);
+        layout->addLayout(row);
+        auto *note = new QLabel(tr("Each error that goes on still takes a round trip to the database: a loop raising thousands of them runs slower under the debugger."), this);
+        note->setWordWrap(true);
+        layout->addWidget(note);
+        connect(add, &QPushButton::clicked, this, [this] {
+            if (addError(oraNumber(m_number->text())))
+                m_number->clear();
+        });
+        connect(m_number, &QLineEdit::returnPressed, add, &QPushButton::click);
+        connect(notFound, &QPushButton::clicked, this, [this] { addError(1403); });
+        connect(remove, &QPushButton::clicked, this, [this] { delete m_ignored->currentItem(); });
+        connect(m_break, &QCheckBox::toggled, this, [this](bool on) { m_ignored->setEnabled(on); });
+        m_ignored->setEnabled(m_break->isChecked());
+    }
+
+    void saveSetting() override
+    {
+        QSettings settings;
+        settings.setValue(BreakOnExceptionsKey, m_break->isChecked());
+        QStringList errors;
+        for (int row = 0; row < m_ignored->count(); ++row)
+            errors.append(QString::number(oraNumber(m_ignored->item(row)->text())));
+        settings.setValue(IgnoredErrorsKey, errors);
+    }
+
+private:
+    bool addError(int number)
+    {
+        if (!number)
+            return false;
+        if (m_ignored->findItems(oraText(number), Qt::MatchExactly).isEmpty())
+            m_ignored->addItem(oraText(number));
+        return true;
+    }
+
+    QCheckBox *m_break = nullptr;
+    QListWidget *m_ignored = nullptr;
+    QLineEdit *m_number = nullptr;
+};
+
+QWidget *toDebuggerTool::configurationTab(QWidget *parent)
+{
+    return new toDebuggerSetting(parent);
+}
 
 toSQL SQLSource("toDebugger:Source",
                 "SELECT text FROM sys.all_source\n"
@@ -180,6 +305,16 @@ QString compileForDebug(const toDebugUnit &unit)
 }
 }
 
+bool toDebugger::breakOnExceptions()
+{
+    return breakOnExceptionsSetting();
+}
+
+QList<int> toDebugger::ignoredErrors()
+{
+    return ignoredErrorsSetting();
+}
+
 toDebugger *toDebugger::of(toConnection &connection)
 {
     for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
@@ -274,7 +409,10 @@ toDebugger::toDebugger(QWidget *parent, toConnection &connection)
     m_watches->setContextMenuPolicy(Qt::ActionsContextMenu);
     m_panes->addTab(m_watches, tr("Watches"));
 
-    m_breakpoints = new QTreeWidget(m_panes);
+    auto *breakpointPage = new QWidget(m_panes);
+    auto *breakpointLayout = new QVBoxLayout(breakpointPage);
+    breakpointLayout->setContentsMargins(0, 0, 0, 0);
+    m_breakpoints = new QTreeWidget(breakpointPage);
     m_breakpoints->setObjectName(QStringLiteral("debuggerBreakpoints"));
     m_breakpoints->setHeaderLabels({tr("Unit"), tr("Line"), tr("State")});
     m_breakpoints->setRootIsDecorated(false);
@@ -286,7 +424,7 @@ toDebugger::toDebugger(QWidget *parent, toConnection &connection)
     });
     connect(m_breakpoints, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) {
         for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
-            if (breakpoint.id == item->data(0, Qt::UserRole).toInt())
+            if (breakpoint.id == item->data(0, Qt::UserRole).toInt() && breakpoint.error == 0)
                 loadSource(breakpoint.unit, [this, breakpoint] {
                     if (toDebugText *editor = editorFor(breakpoint.unit, true))
                     {
@@ -295,7 +433,32 @@ toDebugger::toDebugger(QWidget *parent, toConnection &connection)
                     }
                 });
     });
-    m_panes->addTab(m_breakpoints, tr("Breakpoints"));
+    auto *removeBreakpoint = new QAction(tr("Remove Breakpoint"), m_breakpoints);
+    removeBreakpoint->setObjectName(QStringLiteral("debuggerRemoveBreakpoint"));
+    removeBreakpoint->setShortcut(QKeySequence::Delete);
+    removeBreakpoint->setShortcutContext(Qt::WidgetShortcut);
+    connect(removeBreakpoint, &QAction::triggered, this, [this] {
+        if (QTreeWidgetItem *item = m_breakpoints->currentItem(); item && m_session)
+        {
+            m_session->clearBreakpoint(item->data(0, Qt::UserRole).toInt());
+            fillBreakpointList();
+            markBreakpoints();
+        }
+    });
+    m_breakpoints->addAction(removeBreakpoint);
+    m_breakpoints->setContextMenuPolicy(Qt::ActionsContextMenu);
+    breakpointLayout->addWidget(m_breakpoints, 1);
+    auto *errorRow = new QHBoxLayout;
+    auto *onError = new QPushButton(tr("Break on ORA-..."), breakpointPage);
+    onError->setObjectName(QStringLiteral("debuggerErrorBreakpoint"));
+    onError->setToolTip(tr("Halt wherever this error is raised, also with Break on exceptions off"));
+    connect(onError, &QPushButton::clicked, this, [this] { addErrorBreakpoint(); });
+    auto *errorNote = new QLabel(tr("Two user-defined exceptions mapped to the same number (PRAGMA EXCEPTION_INIT) cannot be told apart."), breakpointPage);
+    errorNote->setWordWrap(true);
+    errorRow->addWidget(onError);
+    errorRow->addWidget(errorNote, 1);
+    breakpointLayout->addLayout(errorRow);
+    m_panes->addTab(breakpointPage, tr("Breakpoints"));
 
     m_output = new QPlainTextEdit(m_panes);
     m_output->setObjectName(QStringLiteral("debuggerOutput"));
@@ -349,7 +512,8 @@ void toDebugger::restoreBreakpoints(const QList<toDebugBreakpoint> &kept)
 {
     for (const toDebugBreakpoint &breakpoint : kept)
     {
-        const int id = m_session->setBreakpoint(breakpoint.unit, breakpoint.line, breakpoint.hitCount);
+        const int id = breakpoint.error > 0 ? m_session->setErrorBreakpoint(breakpoint.error)
+                                            : m_session->setBreakpoint(breakpoint.unit, breakpoint.line, breakpoint.hitCount);
         if (!breakpoint.enabled)
             m_session->enableBreakpoint(id, false);
     }
@@ -451,6 +615,13 @@ void toDebugger::makeSession()
     connect(m_session, &toDebugSession::output, this, [this](const QStringList &lines) {
         for (const QString &line : lines)
             m_output->appendPlainText(line);
+    });
+    connect(m_session, &toDebugSession::handled, this, [this](const QString &error, const toDebugUnit &unit, int line) {
+        // Said with the next halt or end, and kept in Output
+        m_handled = tr("%1 handled at line %2").arg(error).arg(line);
+        if (!(unit == m_unit) && !unit.name.isEmpty())
+            m_handled = tr("%1 handled at line %2 of %3").arg(error).arg(line).arg(titleOf(unit));
+        m_output->appendPlainText(QStringLiteral("--- ") + m_handled);
     });
     connect(m_session, &toDebugSession::transactionEnded, this, [this](bool commit, const QString &error) {
         if (error.isEmpty())
@@ -821,7 +992,10 @@ void toDebugger::run()
             m_variables->clear();
             m_valueItems.clear();
             QString why;
-            if (!m_session->start(dialog.call(), &why))
+            toDebugCall call = dialog.call();
+            call.breakOnExceptions = breakOnExceptions();
+            call.ignoredErrors = ignoredErrors();
+            if (!m_session->start(call, &why))
                 setStatus(why);
             else
                 setStatus(tr("Waiting for the database... (0 s)"));
@@ -971,12 +1145,36 @@ void toDebugger::fillBreakpointList()
         return;
     for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
     {
-        auto *item = new QTreeWidgetItem(m_breakpoints, {titleOf(breakpoint.unit), QString::number(breakpoint.line), QString()});
+        auto *item = breakpoint.error > 0 ? new QTreeWidgetItem(m_breakpoints, {tr("Break on %1").arg(oraText(breakpoint.error)), QString(), QString()})
+                                          : new QTreeWidgetItem(m_breakpoints, {titleOf(breakpoint.unit), QString::number(breakpoint.line), QString()});
         item->setData(0, Qt::UserRole, breakpoint.id);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(0, breakpoint.enabled ? Qt::Checked : Qt::Unchecked);
         item->setText(2, breakpoint.enabled ? tr("on") : tr("off"));
     }
+}
+
+void toDebugger::addErrorBreakpoint()
+{
+    if (!m_session)
+        return;
+    QInputDialog ask(this);
+    ask.setObjectName(QStringLiteral("debuggerErrorBreakpointNumber"));
+    ask.setWindowTitle(tr("Break on an Error"));
+    ask.setLabelText(tr("Halt wherever this error is raised (an ORA number, as 1476 or ORA-01476):"));
+    if (ask.exec() != QDialog::Accepted)
+        return;
+    const int number = oraNumber(ask.textValue());
+    if (!number)
+    {
+        setStatus(tr("\"%1\" is not an ORA number.").arg(ask.textValue()));
+        return;
+    }
+    for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
+        if (breakpoint.error == number)
+            return;
+    m_session->setErrorBreakpoint(number);
+    fillBreakpointList();
 }
 
 void toDebugger::addWatch()
@@ -1014,7 +1212,9 @@ void toDebugger::halted(const toDebugStop &stop)
         why = tr("Halted");
         break;
     }
-    setStatus(tr("%1 in %2, line %3").arg(why, stop.unit.name.isEmpty() ? tr("the anonymous block") : titleOf(stop.unit)).arg(stop.line));
+    const QString at = tr("%1 in %2, line %3").arg(why, stop.unit.name.isEmpty() ? tr("the anonymous block") : titleOf(stop.unit)).arg(stop.line);
+    setStatus(m_handled.isEmpty() ? at : m_handled + QStringLiteral("; ") + at);
+    m_handled.clear();
     showLine(stop.unit, stop.line);
     m_frame = 0;
     // Nothing of the last halt stays on show while this one's values are read
@@ -1277,6 +1477,9 @@ void toDebugger::ended(const toDebugOutcome &outcome)
         said += QLatin1Char(' ') + tr("The debugged session holds uncommitted changes: Commit or Rollback.");
     if (outcome.kind != toDebugOutcome::Failed)
         m_output->appendPlainText(QStringLiteral("--- ") + said);
+    if (!m_handled.isEmpty())
+        said = m_handled + QStringLiteral("; ") + said;
+    m_handled.clear();
     for (const toDebugResult &result : outcome.results)
         m_output->appendPlainText(QStringLiteral("    %1 = %2").arg(m_resultNames.value(result.name, result.name), result.isNull ? QStringLiteral("NULL") : result.text));
     if (outcome.kind == toDebugOutcome::Completed && !outcome.results.isEmpty())

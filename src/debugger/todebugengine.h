@@ -130,6 +130,8 @@ signals:
 
     /** Lines of DBMS_OUTPUT */
     void output(quint64 run, const QStringList &lines);
+    /** The exception the target last halted for was caught by a handler at this line */
+    void handled(quint64 run, const QString &error, const toDebugUnit &unit, int line);
     /** The running target is inside a SQL statement; what says what it waits
      * for where that can be read, else it is empty
      */

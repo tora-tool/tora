@@ -39,6 +39,7 @@
 #include "debugger/todebugenginedbmsdebug.h"
 #include "debugger/todebuglog.h"
 #include "tools/toplsqltext.h"
+#include "core/tosettingtab.h"
 #include "widgets/toresultschema.h"
 #include "debugger/todebugsession.h"
 #include "debugger/todebugcalldialog.h"
@@ -4167,8 +4168,22 @@ void toSmokeTest::debuggerTest()
         "  end;\n"                                                                // 10
         "  if p_mode = 1 then l_num := to_number('abc'); end if;\n"               // 11
         "end;";
+    // 10,000 NO_DATA_FOUNDs, each handled: the cost of exception events
+    const QString notFound =
+        "create or replace procedure tora_dbg_smoke_ndf is\n"
+        "  l_n number;\n"
+        "begin\n"
+        "  for i in 1 .. 10000 loop\n"
+        "    begin\n"
+        "      select 1 into l_n from dual where 1 = 0;\n"
+        "    exception\n"
+        "      when no_data_found then null;\n"
+        "    end;\n"
+        "  end loop;\n"
+        "end;";
     QStringList made;
-    for (const QString &sql : {specification, body, procedure, function, raising,
+    for (const QString &sql : {specification, body, procedure, function, raising, notFound,
+                               QString("alter procedure tora_dbg_smoke_ndf compile debug"),
                                QString("alter procedure tora_dbg_smoke_exc compile debug"),
                                QString("alter package tora_dbg_smoke_pkg compile debug"),
                                QString("alter procedure tora_dbg_smoke compile debug"),
@@ -4178,17 +4193,18 @@ void toSmokeTest::debuggerTest()
         if (said.startsWith("error: "))
             made.append(said);
     }
-    const QString status = otherSession("select count(*) from user_objects where object_name in ('TORA_DBG_SMOKE', 'TORA_DBG_SMOKE_PKG', 'TORA_DBG_SMOKE_FN', 'TORA_DBG_SMOKE_EXC') and status = 'VALID'");
+    const QString status = otherSession("select count(*) from user_objects where object_name in ('TORA_DBG_SMOKE', 'TORA_DBG_SMOKE_PKG', 'TORA_DBG_SMOKE_FN', 'TORA_DBG_SMOKE_EXC', 'TORA_DBG_SMOKE_NDF') and status = 'VALID'");
     auto dropAll = [&] {
         otherSession("drop procedure tora_dbg_smoke");
         otherSession("drop package tora_dbg_smoke_pkg");
         otherSession("drop function tora_dbg_smoke_fn");
         otherSession("drop procedure tora_dbg_smoke_exc");
+        otherSession("drop procedure tora_dbg_smoke_ndf");
         otherSession("drop table tora_dbg_smoke_lock purge");
     };
-    if (!made.isEmpty() || status != "5")
+    if (!made.isEmpty() || status != "6")
     {
-        step(name + ": scratch units made and compiled for debugging", false, made.isEmpty() ? QString("valid units: %1 of 5").arg(status) : made.join(" | "));
+        step(name + ": scratch units made and compiled for debugging", false, made.isEmpty() ? QString("valid units: %1 of 6").arg(status) : made.join(" | "));
         dropAll();
         return;
     }
@@ -4606,6 +4622,94 @@ void toSmokeTest::debuggerTest()
         delete probe;
     }
 
+    // The controls of exception halts: a run of a unit with the given
+    // settings, resumed at each halt; what it halted at, its end, what a
+    // handler took, and how long it took
+    struct ExceptionRun
+    {
+        QList<toDebugStop> halts;
+        QList<toDebugOutcome> ends;
+        QStringList handled;
+        qint64 ms = 0;
+        QString text() const
+        {
+            QStringList seen;
+            for (const toDebugStop &stop : halts)
+                seen.append(QString("%1:%2 %3 bp%4").arg(stop.unit.name).arg(stop.line).arg(stop.exception.section(':', 0, 0)).arg(stop.breakpoint));
+            return QString("halts [%1]; handled [%2]; %3; %4 ms").arg(seen.join(" | "), handled.join(" | "),
+                   ends.isEmpty() ? QString("no end") : QString("outcome %1").arg(int(ends.first().kind))).arg(ms);
+        }
+    };
+    auto exceptionRun = [&](const QString &text, const QString &routine, bool breakOn, const QList<int> &ignored, int onError) {
+        ExceptionRun result;
+        auto *probe = new toDebugSession(new toDebugEngineDbmsDebug(*m_connection));
+        probe->setStopLimit(60000);
+        QObject::connect(probe, &toDebugSession::stopped, probe, [&](const toDebugStop &stop) { result.halts.append(stop); });
+        QObject::connect(probe, &toDebugSession::finished, probe, [&](const toDebugOutcome &outcome) { result.ends.append(outcome); });
+        QObject::connect(probe, &toDebugSession::handled, probe, [&](const QString &error, const toDebugUnit &, int line) {
+            result.handled.append(QString("%1 at %2").arg(error).arg(line));
+        });
+        if (onError)
+            probe->setErrorBreakpoint(onError);
+        toDebugCall run;
+        run.text = text;
+        run.unit = {owner, routine, "PROCEDURE"};
+        run.breakOnExceptions = breakOn;
+        run.ignoredErrors = ignored;
+        QElapsedTimer took;
+        took.start();
+        probe->start(run);
+        for (int i = 0; i < 8 && result.ends.isEmpty(); ++i)
+        {
+            const int count = result.halts.size();
+            waitUntil([&] { return result.halts.size() > count || !result.ends.isEmpty(); }, 120);
+            if (!result.ends.isEmpty() || result.halts.size() <= count)
+                break;
+            probe->resume();
+        }
+        result.ms = took.elapsed();
+        if (result.ends.isEmpty())
+        {
+            probe->stop();
+            waitUntil([&] { return !result.ends.isEmpty(); }, 35);
+        }
+        delete probe;
+        return result;
+    };
+    {
+        const QString handledCall = "begin\n  tora_dbg_smoke_exc(0);\nend;";
+        const QString failingCall = "begin\n  tora_dbg_smoke_exc(1);\nend;";
+        // After the halt at the raise (line 6), Resume: the handler (lines 7-9) is said
+        const ExceptionRun handled = exceptionRun(handledCall, "TORA_DBG_SMOKE_EXC", true, {}, 0);
+        step(name + ": after a halt for an exception, the line of the handler that takes it is said",
+             handled.halts.size() == 1 && handled.halts.first().line == 6 && handled.handled.size() == 1 && handled.handled.first().startsWith("ORA-01476 at ")
+                 && !handled.ends.isEmpty() && handled.ends.first().kind == toDebugOutcome::Completed,
+             handled.text());
+        // ORA-01476 on the ignore list: only the unhandled ORA-06502 halts
+        const ExceptionRun ignoring = exceptionRun(failingCall, "TORA_DBG_SMOKE_EXC", true, {1476}, 0);
+        step(name + ": an error on the ignore list goes on without a halt, others still halt",
+             ignoring.halts.size() == 1 && ignoring.halts.first().line == 11 && ignoring.halts.first().exception.startsWith("ORA-06502"),
+             ignoring.text());
+        // Break on exceptions off: no halt, the run ends with the error
+        const ExceptionRun off = exceptionRun(failingCall, "TORA_DBG_SMOKE_EXC", false, {}, 0);
+        step(name + ": with Break on exceptions off nothing halts, and the run ends with the error",
+             off.halts.isEmpty() && !off.ends.isEmpty() && off.ends.first().kind == toDebugOutcome::Failed,
+             off.text());
+        // Off, but a breakpoint on ORA-01476: halts there only, as that breakpoint
+        const ExceptionRun onError = exceptionRun(failingCall, "TORA_DBG_SMOKE_EXC", false, {}, 1476);
+        step(name + ": a breakpoint on ORA-01476 halts where it is raised, and only there, with Break on exceptions off",
+             onError.halts.size() == 1 && onError.halts.first().line == 6 && onError.halts.first().breakpoint > 0
+                 && !onError.ends.isEmpty() && onError.ends.first().kind == toDebugOutcome::Failed,
+             onError.text());
+        // The cost: 10,000 NO_DATA_FOUNDs with exception events off, and on with ORA-01403 ignored
+        const QString loop = "begin\n  tora_dbg_smoke_ndf;\nend;";
+        const ExceptionRun quiet = exceptionRun(loop, "TORA_DBG_SMOKE_NDF", false, {}, 0);
+        const ExceptionRun passed = exceptionRun(loop, "TORA_DBG_SMOKE_NDF", true, {1403}, 0);
+        step(name + ": 10,000 NO_DATA_FOUNDs on the ignore list go on without a halt (timing in the detail)",
+             quiet.halts.isEmpty() && passed.halts.isEmpty() && !passed.ends.isEmpty() && passed.ends.first().kind == toDebugOutcome::Completed,
+             QString("exception events off: %1 ms; on with ORA-01403 ignored: %2 ms (%3)").arg(quiet.ms).arg(passed.ms).arg(passed.text()));
+    }
+
     // A session halted with no debugger answering (TOra gone) ends its run
     // by itself after the timeout instead of waiting on its pipe for good
     {
@@ -4635,6 +4739,30 @@ void toSmokeTest::debuggerTest()
         }
         delete lone;
         toDebugEngineDbmsDebug::setTargetTimeoutForTests(3600);
+    }
+
+    // Preferences, PL/SQL Debugger: Break on exceptions and the errors that never halt
+    {
+        m_doing = "Preferences, PL/SQL Debugger";
+        QWidget holder;
+        QWidget *page = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "PL/SQL Debugger")
+                page = tool->configurationTab(&holder);
+        auto *box = page ? page->findChild<QCheckBox*>("debuggerBreakOnExceptions") : nullptr;
+        auto *notFound = page ? page->findChild<QPushButton*>("debuggerIgnoreNoDataFound") : nullptr;
+        auto *list = page ? page->findChild<QListWidget*>("debuggerIgnoredErrors") : nullptr;
+        const bool byDefault = box && box->isChecked() && list && list->count() == 0;
+        if (notFound)
+            notFound->click();
+        const bool added = list && list->count() == 1 && list->item(0)->text() == "ORA-01403";
+        if (auto *tab = dynamic_cast<toSettingTab*>(page))
+            tab->saveSetting();
+        const bool saved = toDebugger::breakOnExceptions() && toDebugger::ignoredErrors() == QList<int>{1403};
+        QSettings().remove("Debugger/IgnoredErrors");
+        step("Preferences, PL/SQL Debugger: Break on exceptions on by default, nothing ignored, NO_DATA_FOUND added with one click and saved",
+             byDefault && added && saved,
+             QString("page %1; default %2; added %3; saved %4").arg(page ? "yes" : "no").arg(byDefault).arg(added).arg(saved));
     }
 
     // The PL/SQL Editor's object list follows to the schema of code opened
@@ -4712,6 +4840,12 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
                     if (grid->item(row, 0)->text() == "P_IN")
                         grid->item(row, 3)->setText("2");
             QTimer::singleShot(0, call, &QDialog::accept);
+        }
+        else if (auto *number = qobject_cast<QInputDialog*>(dialog); number && number->objectName() == "debuggerErrorBreakpointNumber")
+        {
+            asked.append("error breakpoint asked");
+            number->setTextValue("ORA-01476");
+            QTimer::singleShot(0, number, &QDialog::accept);
         }
         else if (auto *chooser = qobject_cast<QInputDialog*>(dialog); chooser && chooser->objectName() == "debuggerRoutineChooser")
         {
@@ -4905,6 +5039,31 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
     step(name + ": the breakpoints are there again in the next debugger window",
          kept,
          keptList ? QString("listed: %1").arg(keptList->topLevelItemCount()) : QString("no window"));
+    // Break on ORA-... in the Breakpoints tab: asked for the number, listed by it
+    if (again)
+    {
+        m_doing = name + ": a breakpoint on an error";
+        asked.clear();
+        if (auto *button = again->findChild<QPushButton*>("debuggerErrorBreakpoint"))
+            button->click();
+        QApplication::processEvents();
+        QStringList rows;
+        if (keptList)
+            for (int row = 0; row < keptList->topLevelItemCount(); ++row)
+                rows.append(keptList->topLevelItem(row)->text(0));
+        const bool listed = rows.contains("Break on ORA-01476");
+        // and removed again with the list's Remove Breakpoint
+        if (listed)
+        {
+            keptList->setCurrentItem(keptList->findItems("Break on ORA-01476", Qt::MatchExactly).value(0));
+            if (QAction *remove = again->findChild<QAction*>("debuggerRemoveBreakpoint"))
+                remove->trigger();
+        }
+        const bool removed = keptList && keptList->findItems("Break on ORA-01476", Qt::MatchExactly).isEmpty();
+        step(name + ": Break on ORA-... asks for the number, lists the breakpoint by it, and Remove takes it away",
+             listed && removed, QString("asked: %1; listed: %2; removed: %3").arg(asked.join(" | "), rows.join(", ")).arg(removed ? "yes" : "no"));
+    }
+
     // Run on a package asks which routine to call, offering the one the
     // cursor is in (TWICE, body lines 6-9), and again at the next Run
     if (again)

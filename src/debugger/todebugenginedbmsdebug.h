@@ -10,6 +10,7 @@
 
 #include "debugger/todebugengine.h"
 
+#include <QtCore/QSet>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QHash>
 #include <QtCore/QMap>
@@ -176,6 +177,10 @@ private:
     int m_flags = 0;           // CONTINUE's flags for the last command
     int m_haltDepth = 0;       // stack depth at the last halt
     int m_stepDepth = 0;       // depth a step over or out began at
+    int m_exceptionFlags = 0;  // BreakException when the run halts on exceptions or has breakpoints on errors
+    QSet<int> m_ignored;       // errors that go on without a halt
+    QString m_raised;          // the error of the last halt for an exception, until a handler is reached
+    int m_passed = 0;          // exceptions gone on from without a halt, this run (for the log)
     int m_next = -1;           // the flags of the CONTINUE the next poll sends; -1: SYNCHRONIZE
     bool m_sqlSaid = false;
     bool m_offStarted = false;  // DEBUG_OFF has begun in the target
