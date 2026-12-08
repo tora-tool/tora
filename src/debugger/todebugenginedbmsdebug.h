@@ -46,6 +46,9 @@ class toDebugEngineDbmsDebug : public toDebugEngine
 
 public:
     explicit toDebugEngineDbmsDebug(toConnection &connection);
+    /** How long a session halted with no debugger left waits before it
+     * ends its run by itself (seconds; an hour unless a test sets it) */
+    static void setTargetTimeoutForTests(int seconds);
     ~toDebugEngineDbmsDebug() override;
 
     QString name() const override;
