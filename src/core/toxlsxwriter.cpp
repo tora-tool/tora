@@ -8,6 +8,7 @@
 
 #include "core/toxlsxwriter.h"
 #include "core/toexportsettings.h"
+#include "core/toqvalue.h"
 
 #include <QtCore/QAbstractItemModel>
 #include <QtCore/QCoreApplication>
@@ -144,7 +145,7 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
     {
         int width = settings.columnsHeader ? int(model->headerData(columns.at(i), Qt::Horizontal, Qt::DisplayRole).toString().size()) + 2 : 6;
         for (int n = 0; n < rows.size() && n < 500; ++n)
-            width = qMax(width, int(model->data(model->index(rows.at(n), columns.at(i)), Qt::EditRole).toString().section('\n', 0, 0).size()) + 2);
+            width = qMax(width, int(model->data(model->index(rows.at(n), columns.at(i)), Qt::DisplayRole).toString().section('\n', 0, 0).size()) + 2);
         worksheet_set_column(sheet, lxw_col_t(i), lxw_col_t(i), qBound(6, width, 60), nullptr);
     }
 
@@ -176,15 +177,51 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
         worksheet_freeze_panes(sheet, 1, 0);
         ++line;
     }
+    // The value of a cell, as the SQL export takes it: binary data as
+    // hexadecimal, as the grid shows it (a cell holds at most 16,383 bytes
+    // so), a LOB's own text (the grid's EditRole is the memo editor's text,
+    // which describes the LOB first). "plain": a text that may be a number.
+    const auto valueOf = [&](const QModelIndex &index, bool &plain) -> QString
+    {
+        plain = false;
+        const QVariant raw = model->data(index, Qt::UserRole);
+        if (raw.typeId() == QMetaType::QByteArray)
+            return QString::fromLatin1(raw.toByteArray().left(16384).toHex().toUpper());
+        if (raw.canConvert<toQValue::complexType *>() && raw.value<toQValue::complexType *>())
+        {
+            const toQValue::complexType *lob = raw.value<toQValue::complexType *>();
+            if (!lob->isBinary())
+                return lob->userData();
+            QByteArray bytes;
+            try
+            {
+                while (bytes.size() <= 16383)
+                {
+                    const QByteArray piece = lob->read(unsigned(bytes.size()));
+                    if (piece.isEmpty())
+                        break;
+                    bytes += piece;
+                }
+            }
+            catch (...)
+            {
+                return QCoreApplication::translate("toXlsxWriter", "(could not be read)");
+            }
+            return QString::fromLatin1(bytes.left(16384).toHex().toUpper());
+        }
+        plain = true;
+        return model->data(index, Qt::EditRole).toString();
+    };
+
     for (int row : std::as_const(rows))
     {
         for (int i = 0; i < columns.size(); ++i)
         {
-            const QVariant data = model->data(model->index(row, columns.at(i)), Qt::EditRole);
-            const QString value = data.toString();
-            if (!data.isValid() || value.isEmpty())
+            bool plain = false;
+            const QString value = valueOf(model->index(row, columns.at(i)), plain);
+            if (value.isEmpty())
                 continue;   // a null, or nothing: an empty cell
-            if (isNumber(value))
+            if (plain && isNumber(value))
                 worksheet_write_number(sheet, line, lxw_col_t(i), value.toDouble(), nullptr);
             else
                 worksheet_write_string(sheet, line, lxw_col_t(i), text(value, line, i).constData(), nullptr);
