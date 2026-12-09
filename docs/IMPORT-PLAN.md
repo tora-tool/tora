@@ -27,8 +27,9 @@ Execute:
    Beside it a toolbar: a split button with "Disable Constraints..." and
    "Enable Constraints..." (dialogs of their own, usable before and after
    an import, apart from the page 7 check boxes), and a second split
-   button with "Disable Triggers..." and "Enable Triggers...". A third
-   button (a hammer) was not opened.
+   button with "Disable Triggers..." and "Enable Triggers...", and a
+   hammer button, "Truncate Table": the table named, Storage Reuse or Drop
+   (default Drop), "Remember my selection", OK and Cancel.
 2. **Select Source.** Import from a dBase file, a text file, an Excel file
    (`.xls`, `.xlsx`), an Access database, or the Windows clipboard. File;
    table name (for Access); "Log Errors" with a rejected record output
@@ -299,6 +300,9 @@ settings cannot change what lands in the table.
   commit once at the end, TOra uses DELETE so emptying rolls back with the
   rest. With commit every N rows, TRUNCATE may be chosen; its confirmation
   says it commits at once, cannot be rolled back and needs the privilege.
+  On Oracle it offers Toad's storage choice, DROP STORAGE (default) or
+  REUSE STORAGE. The Schema Browser's existing "Truncate table" (a plain
+  `TRUNCATE TABLE` after a yes/no question) gets the same choice.
 - **Constraints and triggers** (Toad's check boxes): disable before and
   enable after, each only when ticked. The confirmation names what will be
   disabled, and says that both steps are DDL and commit. If enabling a
