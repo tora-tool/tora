@@ -68,7 +68,10 @@ why. The file has no ACCT_DATA_AREA column (a CLOB the export left out), the
 mapping went by position (column letters), and from that column on every
 table column took the file column to its right: EC_EXPIRY_SCHEDULE_CD got
 BILL_LEAD_DAYS, REPRICING_SW got CRE_BY. Toad offered to cut the wrong data
-to fit rather than saying the mapping was off.
+to fit rather than saying the mapping was off. A value that does not convert
+stops the load the same way: "Error parsing data in row # 2: "N" is not a
+valid date value. Continue?" with Yes, No, Yes to All (again a switch value
+slid into a date column).
 
 What else Mark's run shows as a trap: First Row 1 is the heading row, so Toad
 loaded the headings as data, cut them to the column sizes ("BILL", "CUR")
