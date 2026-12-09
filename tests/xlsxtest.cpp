@@ -9,7 +9,7 @@
 // Checks the Excel workbook TOra writes for a grid of results: that it is
 // one, and what is in its sheet. Built only where libxlsxwriter is.
 #include "core/toxlsxwriter.h"
-#include "core/tolistviewformatter.h"
+#include "core/toexportsettings.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QFile>

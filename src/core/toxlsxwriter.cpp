@@ -7,7 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "core/toxlsxwriter.h"
-#include "core/tolistviewformatter.h"
+#include "core/toexportsettings.h"
 
 #include <QtCore/QAbstractItemModel>
 #include <QtCore/QCoreApplication>
