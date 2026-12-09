@@ -80,6 +80,7 @@
 #include "core/totool.h"
 #include "editor/toworksheettext.h"
 #include "main/tomessage.h"
+#include "tools/toresultcode.h"
 #include "core/toextract.h"
 #include "tools/tobrowser.h"
 #include "tools/toanalyze.h"
@@ -1734,6 +1735,48 @@ void toSmokeTest::run()
                             && spec.startsWith("PACKAGE", Qt::CaseInsensitive) && !spec.startsWith("PACKAGE BODY", Qt::CaseInsensitive);
             step("Schema Browser: a package's spec and body", ok,
                  QString("%1: spec \"%2\", body \"%3\"").arg(package, spec.left(40).simplified(), body.left(40).simplified()));
+        }
+    }
+
+    // ---- the DDL tab with the BODY row of a package chosen in the Code tree:
+    // the tree names the part "BODY", which is no object type ("Unsupported
+    // object type to handle BODY" before)
+    if (alive && browser && m_oracle)
+    {
+        m_doing = "Schema Browser, DDL of a package body";
+        const QString package = otherSession("select min(object_name) from user_objects where object_type = 'PACKAGE BODY'");
+        toBrowserCodeWidget *code = browser->findChild<toBrowserCodeWidget*>();
+        toResultCode *ddl = code ? code->findChild<toResultCode*>("extractView") : nullptr;
+        if (!code || !ddl)
+            step("Schema Browser: the DDL of a package chosen by its body", false, "no DDL tab in the browser");
+        else if (package.isEmpty() || package == "(none)")
+            step("Schema Browser: the DDL of a package chosen by its body", true, "skipped: the user owns no package body");
+        else
+        {
+            // a warning shown now is the DDL tab's
+            auto warning = []()
+            {
+                QString seen;
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                        if (message->isVisible())
+                        {
+                            seen += message->Message->text().simplified().left(200);
+                            message->Message->clear();
+                            message->hide();
+                        }
+                return seen;
+            };
+            warning();
+            ddl->clear();
+            code->setCurrentWidget(ddl);
+            code->changeParams(browser->schema(), package, "BODY");
+            waitUntil([ddl] { return !ddl->text().trimmed().isEmpty(); }, 60);
+            wait(500);
+            const QString text = ddl->text(), shown = warning();
+            const bool ok = text.contains(QRegularExpression("PACKAGE\\s+BODY", QRegularExpression::CaseInsensitiveOption)) && shown.isEmpty();
+            step("Schema Browser: the DDL of a package chosen by its body", ok,
+                 QString("%1: %2 lines").arg(package).arg(text.count('\n')) + (shown.isEmpty() ? QString() : "; warning: " + shown));
         }
     }
 

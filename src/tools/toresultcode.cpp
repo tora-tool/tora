@@ -105,7 +105,13 @@ void toResultCode::query(const QString &sql, toQueryParams const& param)
         }
 
         QString type;
-        if (i == params().end())
+        if (i != params().end())
+            type = (QString)*i;
+        // The Code tree of the Schema Browser names the parts of a package or
+        // type "SPEC" and "BODY", which are not object types: the database is
+        // asked, as when no type is given ("Unsupported object type to
+        // handle BODY" before)
+        if (type.isEmpty() || type == QLatin1String("SPEC") || type == QLatin1String("BODY"))
         {
             Utils::toBusy busy;
             toConnectionSubLoan c(conn);
@@ -114,10 +120,15 @@ void toResultCode::query(const QString &sql, toQueryParams const& param)
             if (query.eof())
                 throw tr("Object not found");
 
-            type = (QString)query.readValue();
+            // a package or type and its body: the package or type, whose DDL holds both
+            type.clear();
+            while (!query.eof())
+            {
+                const QString found = (QString)query.readValue();
+                if (type.isEmpty() || type.endsWith(QLatin1String(" BODY")))
+                    type = found;
+            }
         }
-        else
-            type = (QString)*i;
 
         ObjectRef objectRef(owner, name, type);
         QList<QPair<QString,ObjectRef>> objects;
