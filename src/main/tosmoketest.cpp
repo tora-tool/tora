@@ -379,10 +379,13 @@ void toSmokeTest::run()
     // The test's settings are its own, the preferences included: nothing
     // is read from the user's, and nothing written there (main.cpp)
     {
+        // (the folder main() made for the run holds both; on macOS the rest
+        // sits in a folder named after the organization's domain)
         const QString own = QFileInfo(QSettings().fileName()).absolutePath();
         const QString options = toConfigurationNewSingle::Instance().settingsFileName();
+        const QString run = QFileInfo(own).absolutePath();
         step("Settings: the test reads and writes its own, not the user's",
-             !own.isEmpty() && QFileInfo(options).absolutePath() == own && own.startsWith(QDir::tempPath()),
+             !own.isEmpty() && options.startsWith(run + '/') && run.startsWith(QDir::tempPath()),
              QString("preferences in %1, the rest in %2").arg(options, own));
     }
 
