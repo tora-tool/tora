@@ -1125,6 +1125,15 @@ QString toResultTableView::exportAsText(toExportSettings settings)
     return pFormatter->getFormattedString(settings, model());
 }
 
+QString toResultTableView::exportWorkbook(const QString &file, toExportSettings settings)
+{
+    // what the grid hides (the keys of the Data tab) is left out, as exportAsText() does
+    for (int column = 1; column < model()->columnCount(); column++)
+        if (isColumnHidden(column))
+            settings.hiddenColumns.append(column);
+    return toXlsxWriter::write(file, settings, model());
+}
+
 // ---------------------------------------- overrides toEditWidget
 
 bool toResultTableView::editSave(bool askfile)
@@ -1146,7 +1155,7 @@ bool toResultTableView::editSave(bool askfile)
         {
             if (!filename.endsWith(".xlsx", Qt::CaseInsensitive))
                 filename += ".xlsx";
-            const QString problem = toXlsxWriter::write(filename, settings, model());
+            const QString problem = exportWorkbook(filename, settings);
             if (!problem.isEmpty())
                 Utils::toStatusMessage(problem);
             else

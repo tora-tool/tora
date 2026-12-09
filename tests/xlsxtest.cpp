@@ -75,6 +75,18 @@ int main(int argc, char **argv)
         check(texts.contains("12345678901234567890") && !sheet.contains("<v>12345678901234567890</v>") && !sheet.contains("<v>1.2345678901234567e"),
               "a number of more digits than a cell keeps is a text");
         check(sheet.contains("<pane") && sheet.contains("ySplit=\"1\""), "the headings stay in sight");
+
+        // a column the grid hides (a key of the Data tab) is left out, as by the other formats
+        toExportSettings shown(toExportSettings::RowsAll, toExportSettings::ColumnsAll, 6, false, true, QString(), QString());
+        shown.hiddenColumns = { 2 };
+        const QString hiddenFile = folder.path() + "/hidden.xlsx";
+        check(toXlsxWriter::write(hiddenFile, shown, &model).isEmpty(), "a workbook without a hidden column is written");
+        QProcess hidden;
+        hidden.start(unzip, { "-p", hiddenFile, "xl/worksheets/sheet1.xml", "xl/sharedStrings.xml" });
+        hidden.waitForFinished(10000);
+        const QString hiddenTexts = QString::fromUtf8(hidden.readAllStandardOutput());
+        check(hiddenTexts.contains("ACCOUNT_ID") && hiddenTexts.contains("BALANCE") && !hiddenTexts.contains("NAME") && !hiddenTexts.contains("O'Brien"),
+              "a hidden column is left out");
     }
     else
         std::cout << "(no unzip here: the content of the sheet was not looked at)\n";

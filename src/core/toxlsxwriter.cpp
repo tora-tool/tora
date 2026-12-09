@@ -65,6 +65,8 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
     if (!chosenRows)
         for (int row = 0; row < model->rowCount(); ++row)
             rows << row;
+    // nor what the grid hides (the keys of the Data tab), as the other formats
+    columns.removeIf([&settings](int column) { return settings.hiddenColumns.contains(column); });
     std::sort(columns.begin(), columns.end());
     std::sort(rows.begin(), rows.end());
     if (columns.isEmpty())
