@@ -87,6 +87,18 @@ int main(int argc, char **argv)
         const QString hiddenTexts = QString::fromUtf8(hidden.readAllStandardOutput());
         check(hiddenTexts.contains("ACCOUNT_ID") && hiddenTexts.contains("BALANCE") && !hiddenTexts.contains("NAME") && !hiddenTexts.contains("O'Brien"),
               "a hidden column is left out");
+
+        // without headings: the first row of the sheet is the first row of data, nothing frozen
+        toExportSettings bare(toExportSettings::RowsAll, toExportSettings::ColumnsAll, 6, false, false, QString(), QString());
+        const QString bareFile = folder.path() + "/bare.xlsx";
+        check(toXlsxWriter::write(bareFile, bare, &model).isEmpty(), "a workbook without headings is written");
+        QProcess plain;
+        plain.start(unzip, { "-p", bareFile, "xl/worksheets/sheet1.xml", "xl/sharedStrings.xml" });
+        plain.waitForFinished(10000);
+        const QString bareTexts = QString::fromUtf8(plain.readAllStandardOutput());
+        check(!bareTexts.contains("ACCOUNT_ID") && !bareTexts.contains("BALANCE") && !bareTexts.contains("<pane")
+              && bareTexts.contains("0012345678") && bareTexts.contains("<c r=\"C1\"") && bareTexts.contains("<v>1250.75</v>"),
+              "without headings the data starts in the first row");
     }
     else
         std::cout << "(no unzip here: the content of the sheet was not looked at)\n";
