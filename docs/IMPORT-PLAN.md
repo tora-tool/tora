@@ -12,23 +12,90 @@ table before it writes anything, so the user sees problems before any
 change is made. It works with Oracle, MySQL, MariaDB and PostgreSQL, with
 each database's own type rules.
 
-File formats: CSV and Excel `.xlsx` only. No `.xls`, `.ods`, Access or
-JSON.
+Sources: CSV, Excel `.xlsx`, and the clipboard (rows copied from a
+spreadsheet arrive as tab-separated text and go through the CSV reader). No
+`.xls`, `.ods`, dBase, Access or JSON.
 
 ## What Toad does
 
-From memory, to be checked on Mark's Toad before the window is built.
-Database > Import > Import Table Data is a wizard: choose the table, choose
-the file and its options (delimiter, header row, first row to read), map
-the file's columns to the table's columns (automatically by name or by
-position, then by hand), preview, choose how to load (commit interval,
-append or empty the table first), run, read the error log. It can also
-save the settings as a template.
+Seen in Mark's Toad for Oracle on 2026-12-09 (Database > Import > Import
+Table Data, a tab beside the Editor). It is a wizard of seven pages, then
+Execute:
 
-TOra does the same work on one screen instead of a sequence of wizard pages.
-This is a deliberate difference from Toad. With the mapping, the checks and
-the rows side by side, a change to one updates the others at once, with no
-paging back and forth.
+1. **Select Destination.** Schema, object type, object name; "Show Data"
+   shows the table's rows read-only.
+2. **Select Source.** Import from a dBase file, a text file, an Excel file
+   (`.xls`, `.xlsx`), an Access database, or the Windows clipboard. File;
+   table name (for Access); "Log Errors" with a rejected record output
+   file.
+3. **Specify Source Data Details.** First row and last row. Dates, times
+   and numbers for the whole file: date order (MDY), four-digit years,
+   leading zeros in dates, date and time delimiters, "apply format to
+   timestamp fields", decimal symbol, thousand separator, currency symbol,
+   trim spaces. The word NULL in a string field: the word itself or an
+   empty field (default). Data too large for a string field: Trim or
+   Prompt/Abort (default).
+4. **Preview File and Define Fields.** Sheets to import (the visible sheet
+   only, or all checked sheets); the file in a grid with the table column
+   chosen in each column's heading; AutoMap; column widths to names or to
+   data.
+5. **Verify Mappings and Specify Primary Key.** Column in table, column in
+   file (as a letter), and a Key Field check box per column (the primary
+   key ticked).
+6. **Preview Results.** The rows converted, failing cells shown as
+   `<error>`, and a count ("49 errors detected!"), with no reason given.
+7. **Specify Import Mode.**
+   - Output: apply changes to the table, with "Use Array DML" and an array
+     size (500); or create a file with SQL statements instead.
+   - Before import: truncate the table, delete all rows, disable
+     constraints, disable triggers.
+   - Import mode: Insert; Update (rows matching the key); Merge (update if
+     the key exists, otherwise add); Delete (rows matching the key). The
+     last three need a key and exclude truncate/delete.
+   - Commit mode, default "Don't commit".
+   - After import (these force a commit): enable constraints, enable
+     triggers.
+
+Also learned from Quest's support articles: the mapping takes expressions;
+auto-mapping by name once failed when the file lacked some table columns;
+Excel files with several sheets have been mapped one column off.
+
+During Execute, a value too long stops the load with a dialog "Data is too
+Large for Field": the data, its size, the column and its size, and Abort,
+Trim, "Trim and don't ask again". In Mark's run it asked for "BKADMIN" (7)
+in REPRICING_SW (1): a CRE_BY value in a switch column. His previews show
+why. The file has no ACCT_DATA_AREA column (a CLOB the export left out), the
+mapping went by position (column letters), and from that column on every
+table column took the file column to its right: EC_EXPIRY_SCHEDULE_CD got
+BILL_LEAD_DAYS, REPRICING_SW got CRE_BY. Toad offered to cut the wrong data
+to fit rather than saying the mapping was off.
+
+What else Mark's run shows as a trap: First Row 1 is the heading row, so Toad
+loaded the headings as data, cut them to the column sizes ("BILL", "CUR")
+and counted them among its 49 errors. TOra keeps a heading row apart from
+the first data row and detects it.
+
+### TOra against Toad
+
+TOra does the same work on one screen instead of seven pages. With the
+mapping, the checks and the rows side by side, a change to one updates the
+others at once, with no paging back and forth. Taken from Toad: every
+choice of page 7, the key fields, Last Row, the clipboard as a source,
+several sheets, the NULL word choice, currency and thousand symbols, the
+SQL file instead of a load, "Don't commit". Different from Toad, on
+purpose:
+
+| Toad | TOra | Why |
+|---|---|---|
+| Seven wizard pages | One screen | Mark's design: see the effect of a change at once |
+| One date order and number format for the whole file | A format per column, suggested from the data | Files mix formats; DD/MM against MM/DD is flagged, not guessed |
+| Too large: Trim, or Prompt/Abort | A failure, or a per-column "cut to fit" transform the user turns on | Nothing is cut without the user naming the column |
+| `<error>` and a count | Failures view with row, column, value and reason | The user sees why |
+| Asks per value during the load, "Trim and don't ask again" | Every value checked before the load; the load never stops to ask | A question mid-load holds locks and the transaction open |
+| Mapping by position slid silently after a missing column | Mapping by heading whenever the file has headings; a mapped heading that does not match its column's name is flagged ("heading CRE_BY feeds REPRICING_SW") | The shift in Mark's run |
+| First Row includes the heading unless changed | Heading row and first data row apart, detected | The trap above |
+| dBase, Access, `.xls` | Not offered | Old formats; CSV and `.xlsx` cover today's files |
+| Expressions in the mapping | Later | Mark, 2026-12-09 |
 
 ## The window
 
@@ -39,7 +106,7 @@ like the other tool windows.
 ```
 +-------------------------------------------------------------------------+
 | File [/path/accounts.xlsx       ] [Browse]  Sheet [Accounts   v]         |
-| Header row [1]  First data row [2]  (CSV: Delimiter [, v] Quote ["]      |
+| Header row [1]  First data row [2]  Last row [ ]  (CSV: Delimiter [, v] |
 |                                      Encoding [UTF-8 v] Decimal [. v])   |
 | Table [HR.EMPLOYEES          v]  [Load into a new table...]              |
 +-------------------------------------------------------------------------+
@@ -57,7 +124,8 @@ like the other tool windows.
 +-------------------------------------------------------------------------+
 | Failures (row, column, value, reason)  first 500 listed, 2,341 more      |
 +-------------------------------------------------------------------------+
-| Load [all or nothing v]  Commit [once at the end v]  Table [append v]    |
+| Mode [Insert v]  Load [all or nothing v]  Commit [once at the end v]    |
+| Before [nothing v]  Output [the table v]                                 |
 | 1,204 rows read, 1,200 good, 4 failing        [Check] [Load] [Cancel]    |
 +-------------------------------------------------------------------------+
 ```
@@ -65,7 +133,8 @@ like the other tool windows.
 ### Mapping
 
 One row per table column: name, type, whether it is required (NOT NULL
-without a default), its source, a format or transform where the type needs
+without a default), a Key check box (the primary key ticked at first; used
+by Update, Merge and Delete), its source, a format or transform where the type needs
 one, and the check result. Each table column takes one of four sources:
 
 - **a file column**, chosen from a list;
@@ -79,12 +148,20 @@ SQL expressions as a source come later.
 "By heading" maps file columns to table columns by their headings, ignoring
 case, spaces and underscores; "By position" maps in order. Columns the
 database fills itself (identity GENERATED ALWAYS, virtual columns) are
-greyed out and take no source. File columns are chosen, not dragged:
+greyed out and take no source. A file column whose heading
+matches another table column's name better than the one it feeds is
+flagged before any check runs; mapped columns sliding one place (Toad's
+trap above) show as a run of such flags. File columns are chosen, not dragged:
 there is no reordering by drag.
 
 Per-column transforms: trim (off by default: spaces are data), case
-(upper, lower), the date or number format, and "empty text is null" (on by
-default: a blank cell is NULL everywhere, as the database sees it).
+(upper, lower), the date or number format (currency symbol and thousand
+separator included), "cut to fit" (off by default: text too long is a
+failure), "empty text is null" (on by default: a blank cell is NULL, as the
+database sees it), and "the word NULL is null" (off by default, as Toad).
+
+Sheets: one, or several checked sheets with the same headings loaded one
+after another into the table (Toad's "all checked sheets").
 
 ### Rows
 
@@ -191,25 +268,44 @@ settings cannot change what lands in the table.
   (rows, rows per second, failures so far) and Cancel. Cancel stops the
   statement being run (OCIBreak or the provider's cancel), then rolls back
   what is not committed.
+- **Mode** (Toad's four): Insert (default); Update the rows whose key
+  matches; Merge (update where the key exists, insert otherwise; a MERGE
+  statement on Oracle, `INSERT ... ON DUPLICATE KEY UPDATE` on MySQL and
+  MariaDB, `INSERT ... ON CONFLICT` on PostgreSQL); Delete the rows whose
+  key matches. The last three need at least one key column, and leave the
+  table's other rows alone. A key value found twice in the file is a
+  failure. Update and Delete say at the end how many rows matched nothing.
 - **Load:** all or nothing (default: one failing row and nothing is
   loaded), or good rows only (failing rows are left out and written to a
   reject file: the source's columns plus an error column, CSV, beside the
   source, so the user can fix them and load that file).
 - **Commit:** once at the end (default; a failure or Cancel rolls back
-  everything, so the table is loaded or unchanged), or every N rows (a
-  failure or Cancel then leaves the rows committed so far, and the message
-  says how many and up to which row of the file).
-- **Table:** append (default), or empty it first. The confirmation names
+  everything, so the table is loaded or unchanged); every N rows (a failure
+  or Cancel then leaves the rows committed so far, and the message says how
+  many and up to which row of the file); or don't commit (Toad's default):
+  the window keeps its session open with Commit and Rollback buttons, the
+  table can be queried from it, and closing the window asks, as the Data
+  tab does.
+- **Before:** nothing (default), or empty the table first (Insert only). The confirmation names
   the table, its row count and the statement: DELETE or TRUNCATE. With
   commit once at the end, TOra uses DELETE so emptying rolls back with the
   rest. With commit every N rows, TRUNCATE may be chosen; its confirmation
   says it commits at once, cannot be rolled back and needs the privilege.
+- **Constraints and triggers** (Toad's check boxes): disable before and
+  enable after, each only when ticked. The confirmation names what will be
+  disabled, and says that both steps are DDL and commit. If enabling a
+  constraint fails afterwards (rows that break it), the window says which
+  constraint and leaves it disabled, never dropped. Oracle only at first
+  (MySQL has no per-table equivalent; PostgreSQL triggers via
+  `ALTER TABLE ... DISABLE TRIGGER`, a later step).
+- **Output:** the table (default), or a file of SQL statements instead
+  (INSERT, UPDATE, MERGE or DELETE per row, values written as literals by
+  `core/tosqlliteral`), nothing sent to the database.
 - **Bulk load:** Oracle array binding (OCI's iteration count with arrays of
   values per bind; trotl has to learn it), PostgreSQL `COPY ... FROM STDIN`
-  (through libpq; constants and sequences go in as column defaults of the
-  COPY, or the load falls back to multi-row INSERT), MySQL and MariaDB
-  multi-row INSERT sized under `max_allowed_packet`. Triggers and
-  constraints stay enabled: TOra never disables them silently.
+  (through libpq, Insert only; a sequence source makes it use multi-row
+  INSERT), MySQL and MariaDB multi-row statements sized under
+  `max_allowed_packet`. Array size settable (default 500, as Toad).
 - With "good rows only" and a row the database rejects during a bulk batch
   (a clash with an existing key), the batch is retried row by row to find
   it, and that row goes to the reject file.
@@ -239,9 +335,7 @@ Mark will send this section.
 
 `.xls`, `.ods`, Access and JSON files; SQL expressions as a source (later);
 editing values in the grid; SQL*Loader and Data Pump front ends (separate
-PARITY.md items); data compare and sync; several tables at once; updating
-existing rows by key ("merge"), which is the likely next request and fits
-as a third Table choice.
+PARITY.md items); data compare and sync; several tables at once.
 
 ## Excel export (independent of the import)
 
@@ -297,9 +391,10 @@ About two or three days, mostly packaging on the Surface and the iMac.
 | 5 | Loading: session, thread, choices, Cancel, reject file, smoke steps | 1 week |
 | 6 | Bulk paths: Oracle array binds in trotl, COPY, multi-row INSERT; 1M-row timing | 1 week |
 | 7 | Saved mappings; load into a new table | 3-4 days |
+| 7a | Update, Merge, Delete by key; SQL file output; constraints and triggers; don't commit; clipboard; several sheets | 1 week |
 | 8 | Windows and macOS runs, help request, PARITY.md | 2-3 days |
 
-About six to seven weeks for the import. Steps 5 and 6 are concurrency and
+About seven to eight weeks for the import. Steps 5 and 6 are concurrency and
 loading: Fable steps under the model rule.
 
 ## Open
