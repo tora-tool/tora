@@ -1,8 +1,8 @@
 # Importing table data from CSV and Excel: plan
 
-Status: plan only, no code. Waiting for Mark's approval, and his decision
-whether it goes into the beta or 4.1. The Excel export work at the end is
-small and can ship in the beta on its own either way.
+Status: plan only, no code. Waiting for Mark's approval. No release is
+named for it: it lands when it is done. The Excel export work at the end is
+small and independent of the import.
 
 ## Goal
 
@@ -74,7 +74,7 @@ one, and the check result. Each table column takes one of four sources:
   `NEXTVAL` per row, in the statement, not fetched by TOra);
 - **nothing**: the column gets its default, or null.
 
-SQL expressions as a source wait for 4.1.
+SQL expressions as a source come later.
 
 "By heading" maps file columns to table columns by their headings, ignoring
 case, spaces and underscores; "By position" maps in order. Columns the
@@ -237,13 +237,13 @@ Mark will send this section.
 
 ## Not in this plan
 
-`.xls`, `.ods`, Access and JSON files; SQL expressions as a source (4.1);
+`.xls`, `.ods`, Access and JSON files; SQL expressions as a source (later);
 editing values in the grid; SQL*Loader and Data Pump front ends (separate
 PARITY.md items); data compare and sync; several tables at once; updating
 existing rows by key ("merge"), which is the likely next request and fits
 as a third Table choice.
 
-## Excel export (beta, independent of the import)
+## Excel export (independent of the import)
 
 Already done on Linux (`core/toxlsxwriter`, libxlsxwriter): constant-memory
 mode, the grid's column labels as the headings, numbers as numbers and
@@ -304,5 +304,4 @@ loading: Fable steps under the model rule.
 
 ## Open
 
-1. Beta or 4.1? Step 1 (export) can go into the beta either way.
-2. The assistant section (Mark sends it).
+1. The assistant section (Mark sends it).

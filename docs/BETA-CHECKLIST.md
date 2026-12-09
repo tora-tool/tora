@@ -46,7 +46,7 @@ large (several weeks).
 | Keys as in Toad | done | F9, F5, F4, Ctrl+E, Ctrl+Enter; selectable. Unseen | small (a look) | beta |
 | PL/SQL debugger | done, hidden | DBMS_DEBUG and JDWP engines, fallback, window, keys, Test Debugging; smoke steps on all three platforms. Off unless Preferences, Global, "Enable PL/SQL debugger (experimental)" (77bfd8bb); support table says "in progress" | none for the beta | beta, switched off |
 | Export | partial | Text, CSV, HTML, SQL, Excel XML; real .xlsx on Linux only (libxlsxwriter); Windows and macOS builds lack the library. Fixes decided: column labels, long numbers as text, control characters, limits, hidden columns (the .xlsx writer ignores them today) | small | beta |
-| Import (CSV, .xlsx) | missing | Plan in docs/IMPORT-PLAN.md, waiting for approval | large | Mark decides |
+| Import (CSV, .xlsx) | missing | Plan in docs/IMPORT-PLAN.md, waiting for approval | large | when done |
 | Visual query builder | missing | QueryModel draws a query, does not edit one | large | 4.1 |
 | Tuning advice | missing | Planned through the assistant, without the Tuning Pack | medium | 4.1 |
 | Local index | done | Built against a schema of 9,275 objects (2.7 s); smoke step; completion and the assistant read it | none | beta |
