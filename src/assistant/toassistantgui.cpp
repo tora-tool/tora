@@ -347,7 +347,7 @@ toAssistantContext::Grid toAssistantGui::readGrid(QWidget *tool, int maxRows, co
     return grid;
 }
 
-QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const QString &file)
+QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const QString &file, QString *notes)
 {
     QAbstractItemView *view = gridOf(tool);
     if (!view)
@@ -366,7 +366,8 @@ QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const Q
         toExportSettings whole(toExportSettings::RowsAll, toExportSettings::ColumnsAll, int(toListViewFormatterIdentifier::XLSX_BOOK),
                                false, true, QString(), QString());
         whole.hiddenColumns = hidden;
-        return toXlsxWriter::write(file, whole, view->model());
+        // what was changed to fit a sheet goes to the agent too, which tells the user
+        return toXlsxWriter::write(file, whole, view->model(), QString(), notes);
     }
     const bool csv = format == "csv";
     // TOra's own writers, as its Export does: for CSV with a comma and quotes, with the names of the columns

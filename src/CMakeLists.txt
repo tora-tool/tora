@@ -146,7 +146,7 @@ if(UNIX AND NOT APPLE)
 endif()
 
 if(XLSXWRITER_FOUND)
-  target_link_libraries(tora PRIVATE PkgConfig::XLSXWRITER)
+  target_link_libraries(tora PRIVATE ${TORA_XLSXWRITER})
   target_compile_definitions(tora PRIVATE TORA_HAVE_XLSXWRITER)
 endif()
 
@@ -307,10 +307,10 @@ if(APPLE)
       COMMAND ${MACDEPLOYQT} $<TARGET_BUNDLE_DIR:tora> ${_deploy_plugins} ${_mariadb_deploy}
               -executable=$<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/imageformats/libqsvg.dylib -verbose=1
       # the license texts of the client libraries behind the two drivers,
-      # and of QtKeychain and OpenSSL, which TOra links itself
+      # and of QtKeychain, OpenSSL and libxlsxwriter, which TOra links itself
       COMMAND ${PROJECT_SOURCE_DIR}/utils/mac/licenses.sh $<TARGET_BUNDLE_DIR:tora>
               ${_qt_plugins}/sqldrivers/libqsqlmysql.dylib ${_qt_plugins}/sqldrivers/libqsqlpsql.dylib ${_mariadb_plugins}
-              +$<TARGET_FILE:Qt6Keychain::Qt6Keychain> +${OPENSSL_CRYPTO_LIBRARY}
+              +$<TARGET_FILE:Qt6Keychain::Qt6Keychain> +${OPENSSL_CRYPTO_LIBRARY} $<$<BOOL:${XLSXWRITER_LIBRARY}>:+${XLSXWRITER_LIBRARY}>
       ${_bundle_client}
       ${_bundle_tunnel}
       COMMAND ${PROJECT_SOURCE_DIR}/utils/mac/sign-bundle.sh $<TARGET_BUNDLE_DIR:tora> ${TORA_MAC_SIGN_IDENTITY}

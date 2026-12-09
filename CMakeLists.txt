@@ -103,9 +103,31 @@ find_package(qtermwidget6 QUIET)
 
 # Excel workbooks (.xlsx) for the export of result grids: optional. Without
 # the library the export offers its other formats.
+# pkg-config where there is one (Linux, Homebrew), else the header and the
+# library in the prefixes CMake searches (vcpkg on Windows).
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
   pkg_check_modules(XLSXWRITER IMPORTED_TARGET xlsxwriter)
+endif()
+if(XLSXWRITER_FOUND)
+  set(TORA_XLSXWRITER PkgConfig::XLSXWRITER)
+  list(FILTER XLSXWRITER_LINK_LIBRARIES INCLUDE REGEX "xlsxwriter")
+  list(GET XLSXWRITER_LINK_LIBRARIES 0 XLSXWRITER_LIBRARY)
+else()
+  find_path(XLSXWRITER_INCLUDE_DIR xlsxwriter.h)
+  find_library(XLSXWRITER_LIBRARY NAMES xlsxwriter libxlsxwriter)
+  if(XLSXWRITER_INCLUDE_DIR AND XLSXWRITER_LIBRARY)
+    add_library(tora_xlsxwriter UNKNOWN IMPORTED)
+    set_target_properties(tora_xlsxwriter PROPERTIES IMPORTED_LOCATION "${XLSXWRITER_LIBRARY}"
+                          INTERFACE_INCLUDE_DIRECTORIES "${XLSXWRITER_INCLUDE_DIR}")
+    set(TORA_XLSXWRITER tora_xlsxwriter)
+    set(XLSXWRITER_FOUND TRUE)
+  endif()
+endif()
+if(XLSXWRITER_FOUND)
+  message(STATUS "libxlsxwriter: ${TORA_XLSXWRITER}, Excel workbooks in the export")
+else()
+  message(STATUS "libxlsxwriter: not found, the export offers no Excel workbook")
 endif()
 # libpq, PostgreSQL's client library (Qt's driver uses it too): optional.
 # With it a PostgreSQL session knows its transaction state without asking

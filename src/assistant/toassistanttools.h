@@ -286,12 +286,14 @@ class toAssistantContext
         }
         /** Write the grid of results to a file in the project folder.
          * @param format "csv" or "excel" @param path relative to that folder
-         * @return why not, or empty; the full path in "saved" */
-        virtual QString exportResults(const QString &format, const QString &path, QString &saved)
+         * @return why not, or empty; the full path in "saved", what was
+         * changed to fit a sheet in "notes" */
+        virtual QString exportResults(const QString &format, const QString &path, QString &saved, QString &notes)
         {
             Q_UNUSED(format);
             Q_UNUSED(path);
             Q_UNUSED(saved);
+            Q_UNUSED(notes);
             return "results cannot be exported here";
         }
 

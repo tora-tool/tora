@@ -117,15 +117,16 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: vcpkg-cache
-          key: vcpkg-${{ runner.os }}-antlr4-libmariadb-libpq-openssl-1
+          key: vcpkg-${{ runner.os }}-antlr4-libmariadb-libpq-openssl-libxlsxwriter-1
 
-      # The ANTLR runtime, and the client libraries of MySQL/MariaDB and
-      # PostgreSQL that go into the package (see utils/windows/sqldrivers.ps1)
-      - name: ANTLR runtime, MariaDB Connector/C, libpq
+      # The ANTLR runtime, the client libraries of MySQL/MariaDB and
+      # PostgreSQL that go into the package (see utils/windows/sqldrivers.ps1),
+      # and libxlsxwriter for the Excel workbooks of the export
+      - name: ANTLR runtime, MariaDB Connector/C, libpq, libxlsxwriter
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
-          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install antlr4 libmariadb libpq openssl
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install antlr4 libmariadb libpq openssl libxlsxwriter
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" list
 
       - name: Save the vcpkg packages
@@ -133,7 +134,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: vcpkg-cache
-          key: vcpkg-${{ runner.os }}-antlr4-libmariadb-libpq-openssl-1
+          key: vcpkg-${{ runner.os }}-antlr4-libmariadb-libpq-openssl-libxlsxwriter-1
 
       # The ANTLR tool needs Java 11 or later
       - uses: actions/setup-java@v4
@@ -261,6 +262,7 @@ jobs:
           utils\windows\sqldrivers.ps1 -Qt "$env:QT_ROOT_DIR" -Vcpkg "$env:VCPKG_INSTALLATION_ROOT" -Work "$env:GITHUB_WORKSPACE\sqldrivers" -Package package\tora
           # libpq brought OpenSSL's libcrypto, which tora.exe needs as well
           if (-not (Get-ChildItem package\tora\bin -Filter 'libcrypto-*.dll')) { throw 'the package lacks OpenSSL''s libcrypto' }
+          if (-not (Test-Path package\tora\bin\xlsxwriter.dll)) { throw 'the package lacks libxlsxwriter' }
           Copy-Item qtkeychain\install\qtkeychain-license.txt package\tora\licenses\qtkeychain.txt
 
       - name: Save the MySQL driver
@@ -477,7 +479,7 @@ jobs:
       - name: Packages
         run: |
           brew update --quiet
-          brew install ninja qt qt-mariadb qt-postgresql qscintilla2 qtkeychain openssl antlr antlr4-cpp-runtime
+          brew install ninja qt qt-mariadb qt-postgresql qscintilla2 qtkeychain openssl antlr antlr4-cpp-runtime libxlsxwriter
 
       # QTermWidget, the terminal of the assistant dock: Homebrew has none,
       # so it is built from its source, with the build tools of LXQt it needs.

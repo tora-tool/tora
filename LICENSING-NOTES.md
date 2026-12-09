@@ -333,6 +333,25 @@ Both may be combined with and distributed beside a GPL 3 program. Their
 license texts are in the `licenses` folder of the Windows packages and in
 `TOra.app/Contents/Resources/licenses`.
 
+## Excel workbooks: libxlsxwriter
+
+The export of a result grid writes Excel workbooks (.xlsx) with
+libxlsxwriter, linked by TOra itself where it is found (optional when
+building: without it the export offers its other formats).
+
+| Component | License | From |
+|---|---|---|
+| libxlsxwriter 1.1 or later | BSD-2-Clause | Linux: the distribution's package. macOS: Homebrew `libxlsxwriter`, copied into the app. Windows: vcpkg `libxlsxwriter`. |
+| minizip (inside libxlsxwriter on Linux and macOS; on Windows vcpkg `minizip`) | Zlib | as above |
+| zlib (the system's on macOS) | Zlib | as above |
+| inside libxlsxwriter: `tmpfileplus`, FreeBSD's `queue.h`/`tree.h`, `md5` | MPL-2.0, BSD-2-Clause, public domain | as above |
+
+All of these may be combined with and distributed beside a GPL 3 program
+(MPL 2.0 names the GPL as a compatible secondary license); libxlsxwriter's
+`License.txt` holds every text.
+Their license texts are in the `licenses` folder of the Windows packages
+and in `TOra.app/Contents/Resources/licenses`.
+
 ## Database drivers in the Windows and macOS packages
 
 The Windows installers and zip and the macOS application carry what TOra

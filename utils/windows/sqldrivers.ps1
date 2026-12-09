@@ -16,7 +16,10 @@
 #   - PostgreSQL's client library (libpq.dll, PostgreSQL License) with what
 #     it needs, for Qt's PostgreSQL driver, which Qt's packages do carry.
 #
-# Both libraries come from vcpkg. Called by build.ps1 and by the Windows job
+# And, as it comes from vcpkg too, libxlsxwriter (BSD 2-clause, with minizip
+# and zlib) for the Excel workbooks of the export, when it was installed.
+#
+# They all come from vcpkg. Called by build.ps1 and by the Windows job
 # of .github/workflows/build.yml, after windeployqt, from a shell that has
 # the compiler's environment:
 #
@@ -101,6 +104,7 @@ function Deploy([string]$dll)
 }
 Deploy 'libmariadb.dll'
 Deploy 'libpq.dll'
+if (Test-Path "$installed\bin\xlsxwriter.dll") { Deploy 'xlsxwriter.dll' }
 
 $plugins = "$installed\plugins\libmariadb"
 if (Test-Path $plugins)
@@ -121,7 +125,7 @@ if (Test-Path $plugins)
 $licenses = "$Package\licenses"
 New-Item -ItemType Directory -Force $licenses | Out-Null
 # of each library that went into the package
-$ports = [ordered]@{ libmariadb = 'libmariadb.dll'; libpq = 'libpq.dll'; openssl = 'libssl-3-x64.dll'; zlib = 'libz.dll'; lz4 = 'lz4.dll'; zstd = 'zstd.dll' }
+$ports = [ordered]@{ libmariadb = 'libmariadb.dll'; libpq = 'libpq.dll'; openssl = 'libssl-3-x64.dll'; zlib = 'libz.dll'; lz4 = 'lz4.dll'; zstd = 'zstd.dll'; libxlsxwriter = 'xlsxwriter.dll'; minizip = 'libminizip.dll' }
 foreach ($port in $ports.Keys)
 {
     $text = "$installed\share\$port\copyright"

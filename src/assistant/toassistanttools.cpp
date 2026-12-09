@@ -1909,10 +1909,12 @@ QList<toAssistantTool> makeTools()
             done(error("the format is csv, xlsx or excel; name it, or end the path in .csv, .xlsx or .xml"));
             return;
         }
-        QString saved;
-        const QString problem = context.exportResults(format, path, saved);
-        done(problem.isEmpty() ? QJsonObject { { "saved_as", saved }, { "format", format == "csv" ? "CSV" : format == "xlsx" ? "Excel workbook" : "XML spreadsheet" } }
-             : error(problem));
+        QString saved, notes;
+        const QString problem = context.exportResults(format, path, saved, notes);
+        QJsonObject written { { "saved_as", saved }, { "format", format == "csv" ? "CSV" : format == "xlsx" ? "Excel workbook" : "XML spreadsheet" } };
+        if (!notes.isEmpty())
+            written["changed_to_fit"] = notes;   // tell the user
+        done(problem.isEmpty() ? written : error(problem));
     });
 
     add("screenshot",

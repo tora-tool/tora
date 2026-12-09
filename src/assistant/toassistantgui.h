@@ -54,6 +54,7 @@ namespace toAssistantGui
     QList<toAssistantContext::Control> controls(QWidget *tool, int maxRows);
     /** Choose in one of them as the user would. @return why not, or empty */
     QString setControl(QWidget *tool, const QString &id, const QString &value);
-    /** Write that grid to a file. @param format "csv" or "excel" @return why not, or empty */
-    QString exportGrid(QWidget *tool, const QString &format, const QString &file);
+    /** Write that grid to a file. @param format "csv" or "excel" @param notes what was
+     * changed to fit a sheet @return why not, or empty */
+    QString exportGrid(QWidget *tool, const QString &format, const QString &file, QString *notes = nullptr);
 }

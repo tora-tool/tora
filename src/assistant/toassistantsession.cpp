@@ -1632,7 +1632,7 @@ toAssistantContext::Grid toAssistantSession::readResults(int maxRows, const QStr
     return toAssistantGui::readGrid(toWorkSpaceSingle::Instance().currentTool(), maxRows, name);
 }
 
-QString toAssistantSession::exportResults(const QString &format, const QString &path, QString &saved)
+QString toAssistantSession::exportResults(const QString &format, const QString &path, QString &saved, QString &notes)
 {
     const QDir project(toAssistantPermissions::projectFolder());
     // "~" is no home folder here: it would be a folder of that name in the project
@@ -1642,7 +1642,7 @@ QString toAssistantSession::exportResults(const QString &format, const QString &
     if (!target.startsWith(project.absolutePath() + "/"))
         return "the file has to be inside the project folder " + project.absolutePath();
     QDir().mkpath(QFileInfo(target).absolutePath());
-    const QString problem = toAssistantGui::exportGrid(toWorkSpaceSingle::Instance().currentTool(), format, target);
+    const QString problem = toAssistantGui::exportGrid(toWorkSpaceSingle::Instance().currentTool(), format, target, &notes);
     if (problem.isEmpty())
     {
         saved = target;
