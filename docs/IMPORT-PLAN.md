@@ -378,6 +378,60 @@ the grid's hidden columns left out. Left:
 
 About two or three days, mostly packaging on the Surface and the iMac.
 
+### Toad's Export Dataset, as seen (2026-12-09)
+
+Toad's dialog has two tabs. **Dataset** holds the query (`select * from
+ci_acct`): the export runs it again and writes every row, whatever the grid
+has fetched. **Options**:
+- Export format: Access database file, Delimited Text, Excel File, Excel
+  Instance, Fixed Field Spacing, HTML Table, Insert Statements, Merge
+  Statements, SQL Loader, XML (plain), XML (with XSL).
+- Output: a file (encoding, compress in a zip, Unix line ends, allow empty
+  files, launch after creation, one file for all tables) or the clipboard.
+- Data Substitution; display all results in the grid; export only the
+  selected rows; include null text; include the SQL statement; cell
+  borders; only "General" cell formatting; hide the time of a date when it
+  is zero; auto column width.
+- Columns to exclude, by type (BFILE, BLOB, CLOB, LONG, user-defined by
+  default).
+- Include column headers, lowercase, quoted; match cell fonts to the grid.
+- Date format (Mm/Dd/Yyyy Hh:mm:ss) with "Set Locality"; number format:
+  decimal precision, no precision for integers.
+- Paper size; sheet name.
+
+TOra's export dialog today: format (text, tab-delimited, CSV, HTML, SQL,
+Excel XML, Excel workbook), rows (all with a full fetch, displayed,
+selected), columns (all, selected), row numbers, column headers, CSV
+separator and delimiter.
+
+Proposed, following Toad:
+
+| Toad option | TOra | Note |
+|---|---|---|
+| Dataset: export runs the query again | Add | "All (Full Fetch)" holds every row in the grid first; running the query again on a worker thread streams it to the file instead |
+| Clipboard as output | Add | |
+| Encoding, Unix line ends | Add for text formats | UTF-8 default |
+| Launch after creation | Add | Opens with the system's program |
+| Include null text | Add | A text such as `(null)` instead of an empty cell |
+| Include the SQL statement | Add | Workbook: a second sheet; text formats: a comment line where the format allows |
+| Hide the time of a date when it is zero | Add | |
+| Date format | Add, with real dates | Workbook: dates written as Excel dates with this display format, not as text |
+| Number format: decimal precision | Add | Display format only; the stored value stays whole |
+| Columns to exclude by type | Add, LOBs excluded by default as Toad | |
+| Headers lowercase, quoted | Add | |
+| Sheet name | Add | The writer takes one already |
+| Merge Statements | Add | Beside the SQL (INSERT) format, by the primary key |
+| Fixed Field Spacing | Add | The text format is close |
+| Auto column width | Always on | The workbook sizes its columns already |
+| Cell borders, match fonts to grid, only "General" formatting | Later | Looks |
+| Compress in a zip, one file for all tables, allow empty files | Later | One table at a time today |
+| Data Substitution | Later | Not opened in Mark's run |
+| SQL Loader | Later | With the SQL*Loader front end (PARITY.md) |
+| Access, Excel Instance, XML with XSL, paper size | No | Windows-only or old formats; paper size is for printing |
+
+About one to two weeks, after step 1 below; most of it is the Dataset
+re-run on a worker thread and real dates in the workbook.
+
 ## Tests
 
 - Reader fixtures (ctest) for every reader case above: inline strings,
@@ -406,6 +460,7 @@ About two or three days, mostly packaging on the Surface and the iMac.
 | Step | What | Estimate |
 |---|---|---|
 | 1 | Excel export on Windows and macOS (section above) | 2-3 days |
+| 1a | Export options from Toad's dialog (table above) | 1-2 weeks |
 | 2 | `.xlsx` and CSV readers, with their fixtures | 1 week |
 | 3 | Dictionary reading and checks per dialect, with tests | 1 week |
 | 4 | The window: mapping and sources, transforms, rows grid, failures view | 1 week |
