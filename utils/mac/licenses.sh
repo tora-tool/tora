@@ -48,7 +48,9 @@ texts() {
     prefix=$(dirname "$(dirname "$1")")
     name=$(basename "$(dirname "$prefix")")
     case "$name" in Cellar|opt|local|usr|"") name=$(basename "$prefix") ;; esac
-    for text in "$prefix"/COPYING* "$prefix"/COPYRIGHT* "$prefix"/LICENSE* "$prefix"/NOTICE*; do
+    # any case: libxlsxwriter's is License.txt
+    for text in "$prefix"/[Cc][Oo][Pp][Yy][Ii][Nn][Gg]* "$prefix"/[Cc][Oo][Pp][Yy][Rr][Ii][Gg][Hh][Tt]* \
+                "$prefix"/[Ll][Ii][Cc][Ee][Nn][Ss][Ee]* "$prefix"/[Nn][Oo][Tt][Ii][Cc][Ee]*; do
         [ -f "$text" ] || continue
         mkdir -p "$out/$name"
         cp "$text" "$out/$name/"
