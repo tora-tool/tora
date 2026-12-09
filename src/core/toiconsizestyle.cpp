@@ -63,6 +63,11 @@ namespace
                 return QProxyStyle::eventFilter(watched, event);
             }
 
+            bool windows11() const
+            {
+                return baseStyle() && baseStyle()->name().compare(QLatin1String("windows11"), Qt::CaseInsensitive) == 0;
+            }
+
             int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override
             {
                 if (metric == PM_ToolBarIconSize)
@@ -86,6 +91,10 @@ namespace
                     case PM_TabBarBaseOverlap:
                     case PM_TabBarBaseHeight:
                         return 0;
+                    case PM_MenuBarItemSpacing:
+                        if (windows11())
+                            return 0;   // the room is in the items themselves (sizeFromContents)
+                        break;
                     default:
                         break;
                 }
@@ -100,6 +109,11 @@ namespace
             {
                 if (type == CT_TabBarTab)
                     return size;   // QTabBar has added the room of the metrics above; the style adds no least width
+                // The Windows 11 style leaves a wide gap around every word of
+                // the menu bar; TOra's are as close as in Toad and the other
+                // styles: the text with 8 pixels on either side.
+                if (type == CT_MenuBarItem && windows11())
+                    return QSize(size.width() + 16, QProxyStyle::sizeFromContents(type, option, size, widget).height());
                 return QProxyStyle::sizeFromContents(type, option, size, widget);
             }
 
