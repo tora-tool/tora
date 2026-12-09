@@ -34,6 +34,8 @@
 #include "core/todatabaseconfig.h"
 #include "core/toconnectionprovider.h"
 #include "core/tobugreport.h"
+#include "core/toreleasecheck.h"
+#include "core/toupdater.h"
 #include "core/toraversion.h"
 #include "core/tosql.h"
 #include "core/utils.h"
@@ -2851,6 +2853,44 @@ void toSmokeTest::run()
         const bool oracle = !m_pg && !m_mysql;
         step("Help: Report a Bug is in the menu and fills in the versions", report && url.isValid() && (!oracle || !client.isEmpty()),
              QString::fromLatin1(url.toEncoded()));
+    }
+
+    // Help, Check for Updates: the check reads a list of releases (a file
+    // of the test's own in GitHub's form, never the network) and tells of a
+    // newer one with its downloads for this system, in the About dialog and
+    // in the status bar
+    if (alive)
+    {
+        QTemporaryDir folder;
+        const QString list = folder.path() + "/releases.json";
+        QFile file(list);
+        const QString asset = toReleaseCheck::platform() == QLatin1String("windows") ? QStringLiteral("TOra-99.0.0-windows-x64.msi")
+                               : toReleaseCheck::platform() == QLatin1String("macos") ? QStringLiteral("TOra-99.0.0-macos-arm64.zip")
+                               : QStringLiteral("tora_99.0.0-1_amd64.deb");
+        if (file.open(QIODevice::WriteOnly))
+        {
+            file.write(QStringLiteral("[{\"tag_name\": \"v99.0.0\", \"draft\": false, \"prerelease\": false, \"name\": \"TOra 99\", "
+                                      "\"body\": \"Smoke notes\", \"html_url\": \"https://example.invalid/v99\", "
+                                      "\"assets\": [{\"name\": \"%1\", \"browser_download_url\": \"https://example.invalid/%1\"}]}]").arg(asset).toUtf8());
+            file.close();
+        }
+        QString told;
+        bool newer = false;
+        toUpdater &updater = toUpdaterSingle::Instance();
+        const auto finished = connect(&updater, &toUpdater::updatingFinished, this, [&told](const QString &text) { told = text; });
+        const auto announced = connect(&updater, &toUpdater::newerVersion, this, [&newer](const QString &version) { newer = version == QLatin1String("v99.0.0"); });
+        qputenv("TORA_UPDATE_URL", QUrl::fromLocalFile(list).toEncoded());
+        updater.check();
+        waitUntil([&told]() { return !told.isEmpty(); }, 10);
+        qunsetenv("TORA_UPDATE_URL");
+        disconnect(finished);
+        disconnect(announced);
+        QLabel *label = m_window->findChild<QLabel*>("newerVersion");
+        const bool menu = m_window->findChild<QAction*>("helpCheckUpdates") != nullptr;
+        step("Help: Check for Updates finds a newer release with its download for this system, and the status bar says so",
+             menu && newer && told.contains("v99.0.0") && told.contains(asset) && told.contains("Smoke notes") && label && label->text().contains("TOra 99.0.0 is out"),
+             QString("menu %1, newer %2, status bar %3; ").arg(menu).arg(newer).arg(label ? label->text() : QString("none")) + told.left(160).simplified());
+        delete label;
     }
 
     // Keep idle sessions open (Firewall Mode, Preferences, Database): a

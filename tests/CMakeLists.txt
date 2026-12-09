@@ -589,3 +589,10 @@ target_include_directories(jdwpconnectiontest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(jdwpconnectiontest PRIVATE Qt6::Core Qt6::Network)
 set_target_properties(jdwpconnectiontest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME jdwpconnection COMMAND jdwpconnectiontest)
+
+# Help, Check for Updates: versions and GitHub's list of releases
+add_executable(releasechecktest releasechecktest.cpp ${PROJECT_SOURCE_DIR}/src/core/toreleasecheck.cpp)
+target_include_directories(releasechecktest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(releasechecktest PRIVATE Qt6::Core)
+set_target_properties(releasechecktest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME releasecheck COMMAND releasechecktest)

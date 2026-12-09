@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toupdater.h"
+#include "core/toreleasecheck.h"
 #include <QtCore/QRegularExpression>
 #include "core/tosingletonimpl.h"
 #include "core/utils.h"
@@ -50,6 +51,7 @@
 #include <QtCore/QUrl>
 #include <QtCore/QDebug>
 #include <QtCore/QDate>
+#include <QtCore/QCoreApplication>
 
 toUpdater::toUpdater()
     : QObject()
@@ -57,7 +59,7 @@ toUpdater::toUpdater()
     , m_mode(true)
 {
 	m_qnam = createQNAM();
-	m_originalUrl = "http://sourceforge.net/projects/tora/files/tora/LastVersion.txt/download";
+	m_originalUrl = toReleaseCheck::releasesUrl();
 }
 
 toUpdater::~toUpdater()
@@ -85,12 +87,24 @@ void toUpdater::check(bool force)
 	QDate lastChecked = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::UpdateLastDate).toDate();
 	int updateState = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::UpdateStateInt).toInt();
 
+	// At start, once a day: a check that never finished (TOra closed while
+	// it ran, or it crashed in the network library) is tried again the next
+	// day, not never again
+	// a test runs offline: it asks only when it means to, from a list of its own
+	const bool testing = QCoreApplication::arguments().contains("--smoke-test") || QCoreApplication::arguments().contains("--check-actions");
+	if (!force && testing)
+		return;
+	const QString testList = QString::fromLocal8Bit(qgetenv("TORA_UPDATE_URL"));
+	m_originalUrl = testList.isEmpty() ? QUrl(toReleaseCheck::releasesUrl()) : QUrl(testList);
+
 	if ( (!force && !useUpdates) // check during startup and check for updates is off
-			|| (!force && updateState == 1) // already running
 			|| (!force && updateState == 2) // update crashed (wrong ver. of OpenSSL loaded)
-			|| (!force && lastChecked.isValid() && lastChecked.daysTo(QDate::currentDate()) < 7)
+			|| (!force && lastChecked.isValid() && lastChecked.daysTo(QDate::currentDate()) < 1)
 	)
 		return;
+	m_version.clear();
+	m_oldUrls.clear();
+	m_urlRedirectedTo.clear();
 
 	m_mode = force;
 #if defined(QT_DEBUG) && 0
@@ -100,22 +114,26 @@ void toUpdater::check(bool force)
 	QNetworkRequest request;
 	request.setUrl(m_originalUrl);
 	request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
-	request.setRawHeader("User-Agent", "TOraUpdater");
+	request.setRawHeader("User-Agent", QByteArray("TOra/") + QByteArray(TORAVERSION));   // GitHub's API wants one
+	request.setRawHeader("Accept", "application/vnd.github+json");
+	request.setTransferTimeout(20000);
 
 	/* ...and ask the manager to do the request. */
 	toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::UpdateStateInt, 1);
+	toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::UpdateLastDate, QDate::currentDate());
 	toConfigurationNewSingle::Instance().saveAll();
 	this->m_qnam->get(request);
 }
 
 void toUpdater::replyFinished(QNetworkReply* reply)
 {
-        Utils::toBusy busy;
-	reply->ignoreSslErrors();
+	// No ignoreSslErrors(): what the answer says is shown with its links, so
+	// it has to come from GitHub
+	toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::UpdateStateInt, 0);
 	if (reply->error() != QNetworkReply::NoError)
 	{
-		QString errorMsg = QString("Error: %1").arg(ENUM_NAME(QNetworkReply, NetworkError, reply->error()));
-		m_version.append(errorMsg);
+		// where GitHub is out of reach (a company network) that is all there is to say
+		m_version = tr("TOra could not reach GitHub to look for a newer version (%1).").arg(reply->errorString());
 		reply->deleteLater();
 		reply = NULL;
 		m_updated = true;
@@ -124,6 +142,8 @@ void toUpdater::replyFinished(QNetworkReply* reply)
 	}
 
 	int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+	if (reply->url().isLocalFile())
+		statusCode = 200;   // a test's file
 	switch (statusCode) {
 	case 301:
 	case 302:
@@ -144,41 +164,24 @@ void toUpdater::replyFinished(QNetworkReply* reply)
 	}
 	case 200:
 	{
-		QByteArray body = reply->readAll();
-		qDebug() <<  body;
-		/*
-		 * We weren't redirected anymore
-		 * so we arrived to the final destination...
-		 */
-		QString text = QString("QNAMRedirect::replyFinished: Arrived to %1\n").arg(reply->url().toString());
-#if defined(QT_DEBUG) && 0
-		m_version.append(text);
-#endif
-		QString version(body);
-		QRegularExpression gitversionRegexp("GITVERSION\\s*\"([-a-z0-9.]+)\"");
-		QRegularExpressionMatch gitversionMatch = gitversionRegexp.match(body);
-		int pos = gitversionMatch.capturedStart();
-		if (pos > -1) {
-		    QString gitversion = gitversionMatch.captured(1);
-		    if (gitversion == TORAVERSION)
-		        m_version.append(QString("LastVersion version: %1\n\n").arg(gitversion));
-		    else
-		        m_version.append(QString("New version available: %1\n\n").arg(gitversion));
-		}
-		m_version.append(version);
+		const QByteArray body = reply->readAll();
+		const bool prereleases = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::UpdatesPrereleaseBool).toBool();
+		QString problem;
+		const toReleaseCheck::Release newest = toReleaseCheck::newest(body, prereleases, toReleaseCheck::platform(), &problem);
+		const QString running = QString::fromLatin1(TORAVERSION);
+		m_version = problem.isEmpty() ? toReleaseCheck::describe(newest, running) : problem;
 
 		/* ...so this can be cleared. */
 		m_urlRedirectedTo.clear();
 		m_updated = true;
 		emit updatingFinished(m_version);
-		toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::UpdateStateInt, 0);
-		toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::UpdateLastDate, QDate::currentDate());
+		if (problem.isEmpty() && !newest.version.isEmpty() && toReleaseCheck::compare(newest.version, running) > 0)
+			emit newerVersion(newest.version);
 		toConfigurationNewSingle::Instance().saveAll();
 		break;
 	}
 	default:
-		QString errorMsg = QString("Error: %1").arg(ENUM_NAME(QNetworkReply, NetworkError, reply->error()));
-		m_version.append(errorMsg);
+		m_version = tr("GitHub answered the check for a newer version with HTTP %1.").arg(statusCode);
 		reply->deleteLater();
 		reply = NULL;
 		m_updated = true;

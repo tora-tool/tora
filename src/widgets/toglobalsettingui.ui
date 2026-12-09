@@ -878,10 +878,20 @@ Will leave the password unencrypted in the config file.</string>
       <item row="10" column="0">
        <widget class="QCheckBox" name="UpdatesCheckBool">
         <property name="toolTip">
-         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Check for updates during startup&lt;/p&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+         <string>Once a day, when TOra starts, it asks GitHub for the list of TOra's releases and tells you in the status bar when there is a newer one. It downloads and installs nothing. Help, Check for Updates asks at any time.</string>
         </property>
         <property name="text">
-         <string>Check for updates</string>
+         <string>Check for a newer version at start</string>
+        </property>
+       </widget>
+      </item>
+      <item row="19" column="0" colspan="3">
+       <widget class="QCheckBox" name="UpdatesPrereleaseBool">
+        <property name="toolTip">
+         <string>Count alpha, beta and release candidate versions when looking for a newer version, not only releases.</string>
+        </property>
+        <property name="text">
+         <string>Include test versions (alpha, beta) in the check</string>
         </property>
        </widget>
       </item>

@@ -44,6 +44,13 @@ public:
     toAbout(QWidget* parent = 0, const char* name = 0, bool modal = false, unsigned tab = 0);
     virtual ~toAbout();
 
+    /** The tab with the version, for Help, Check for Updates */
+    static constexpr unsigned VersionTab = 3;
+
+public slots:
+    /** Ask GitHub now; the answer shows on the Version tab */
+    void checkForUpdates();
+
 protected slots:
     void updateVersionTab(QString);
 };
