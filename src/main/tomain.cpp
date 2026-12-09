@@ -189,7 +189,7 @@ toMain::toMain()
 
     show();
 
-    createDockbars();           // keep after restoreState() and show()
+    createDockbars();           // keep after restoreState() and show(); the bars themselves come with createDocklets()
 
     statusBar()->addPermanentWidget(BackgroundLabel, 0);
     BackgroundLabel->show();
@@ -526,13 +526,12 @@ void toMain::createDocklets()
 {
     for (const auto docklets = toDocklet::docklets(); toDocklet *let : docklets)
         addDockWidget(let->defaultArea(), let);
-}
 
-
-// must call this after restoreState()
-
-void toMain::createDockbars()
-{
+    // The bars of side tabs are in the window before its saved layout is
+    // restored. Restored maximized (Windows), Qt holds the layout back until
+    // the window has its size and then puts back exactly what was there at
+    // restoreState(): bars added after that lost their place and were drawn
+    // in the top left corner, over File and Edit.
     leftDockbar = new toDockbar(Qt::LeftToolBarArea,
                                 tr("Left Dockbar"),
                                 this);
@@ -544,7 +543,13 @@ void toMain::createDockbars()
                                  this);
     addToolBar(Qt::RightToolBarArea, rightDockbar);
     rightDockbar->hide();
+}
 
+
+// must call this after restoreState()
+
+void toMain::createDockbars()
+{
     // toDockbar keeps it's own settings, but just in case something
     // goes wrong, or a new setup, add any visible docklets to the
     // dockbar.
@@ -562,6 +567,11 @@ void toMain::createDockbars()
 
     leftDockbar->restoreState(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LeftDockbarState).toByteArray());
     rightDockbar->restoreState(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::RightDockbarState).toByteArray());
+
+    // a bar the saved layout showed, with no side tab in it now: not an empty strip
+    for (toDockbar *bar : { leftDockbar, rightDockbar })
+        if (bar->actions().isEmpty())
+            bar->hide();
 }
 
 void toMain::updateWindowsMenu(void)
