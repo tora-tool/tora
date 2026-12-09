@@ -349,7 +349,7 @@ class toMain : public toMainWindow
 
         toBackgroundLabel* BackgroundLabel;
 
-        QAction *helpCurrentAct, *helpContentsAct, *reportBugAct, *aboutAct, *aboutQtAct;
+        QAction *helpCurrentAct, *helpContentsAct, *reportBugAct, *checkUpdatesAct, *aboutAct, *aboutQtAct;
         QAction *windowCloseAct, *windowCloseAllAct;
 
         QPlainTextEdit &loggingWidget;

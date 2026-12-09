@@ -126,13 +126,20 @@ toAbout::toAbout(QWidget* parent, const char* name, bool modal, unsigned tab)
         textBrowserUpdate->setVisible(toUpdater::Enabled);
         updateButton->setVisible(toUpdater::Enabled);
 
-#if defined(Q_OS_WIN32)
+        textBrowserUpdate->setOpenExternalLinks(true);
+        updateButton->setText(tr("Check for Updates"));
+        updateButton->setToolTip(tr("Ask GitHub for the newest release of TOra"));
         toUpdater &tu = toUpdaterSingle::Instance();
+        if (!tu.version().isEmpty())
+            updateVersionTab(tu.version());   // what the last check found
         connect(&tu, &toUpdater::updatingChanged, this, &toAbout::updateVersionTab);
         connect(&tu, &toUpdater::updatingFinished, this, &toAbout::updateVersionTab);
         // check() takes "force", which a click must not set from the button's state
-        connect(updateButton, &QPushButton::clicked, &tu, [&tu]() { tu.check(); });
-#endif
+        connect(updateButton, &QPushButton::clicked, this, [this, &tu]()
+        {
+            textBrowserUpdate->setPlainText(tr("Asking GitHub..."));
+            tu.check();
+        });
     }
 
     // Memory tab
@@ -150,5 +157,12 @@ toAbout::~toAbout()
 
 void toAbout::updateVersionTab(QString version)
 {
-	textBrowserUpdate->setText(version);
+	// Markdown from toReleaseCheck; HTML in a release's notes is not run
+	textBrowserUpdate->document()->setMarkdown(version, QTextDocument::MarkdownNoHTML);
+}
+
+void toAbout::checkForUpdates()
+{
+	textBrowserUpdate->setPlainText(tr("Asking GitHub..."));
+	toUpdaterSingle::Instance().check();
 }

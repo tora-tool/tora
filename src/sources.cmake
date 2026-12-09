@@ -76,6 +76,7 @@ set(TORA_HEADERS
   core/tooracletns.h
   core/totunnel.h
   core/tobugreport.h
+  core/toreleasecheck.h
   core/topasswordstore.h
   core/topasswordkeychain.h
   core/tosavedpasswords.h
@@ -335,6 +336,7 @@ set(TORA_SOURCES
   core/tooracletns.cpp
   core/totunnel.cpp
   core/tobugreport.cpp
+  core/toreleasecheck.cpp
   core/topasswordstore.cpp
   core/topasswordkeychain.cpp
   core/tosavedpasswords.cpp

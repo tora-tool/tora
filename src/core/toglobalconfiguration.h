@@ -74,6 +74,7 @@ namespace ToConfiguration
                 , UpdateStateInt        // 0 update is not running, 1 update is running, 2 TOra crashed, do not try again on startup
                 , UpdateLastDate        // last date update was run
                 , UpdatesCheckBool
+                , UpdatesPrereleaseBool // the check counts alphas, betas and candidates too
                 // Options (2nd column)
                 , StatusMessageInt      // #define CONF_STATUS_MESSAGE
                 , HistorySizeInt        // #define CONF_STATUS_SAVE

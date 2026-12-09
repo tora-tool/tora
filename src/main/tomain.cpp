@@ -234,6 +234,11 @@ void toMain::createActions()
     reportBugAct->setToolTip(tr("Open the bug form of TOra on GitHub in your browser, with the versions of TOra, the operating system, Qt "
                                 "and the Oracle client filled in. TOra itself sends nothing."));
 
+    checkUpdatesAct = new QAction(tr("Check for &Updates..."), this);
+    checkUpdatesAct->setObjectName("helpCheckUpdates");
+    checkUpdatesAct->setToolTip(tr("Ask GitHub whether there is a newer version of TOra, and show what it says with the downloads "
+                                   "for this system. TOra downloads and installs nothing."));
+
     aboutAct = new QAction(tr("&About TOra..."), this);
 
     aboutQtAct = new QAction(tr("About &Qt..."), this);
@@ -242,6 +247,26 @@ void toMain::createActions()
     windowCloseAct = new QAction(tr("C&lose"), this);
     windowCloseAllAct = new QAction(tr("Close &All"), this);
 
+    // A newer version found by the check at start is told in the status bar,
+    // with a link to the Version tab of About; nothing else happens
+    connect(&toUpdaterSingle::Instance(), &toUpdater::newerVersion, this, [this](const QString &tag)
+    {
+        const QString version = tag.startsWith('v') ? tag.mid(1) : tag;   // "v4.0.0-alpha.8" as "4.0.0-alpha.8"
+        if (QLabel *shown = findChild<QLabel*>("newerVersion"))
+        {
+            shown->setText(tr("<a href=\"#\">TOra %1 is out</a>").arg(version.toHtmlEscaped()));
+            return;
+        }
+        QLabel *newer = new QLabel(tr("<a href=\"#\">TOra %1 is out</a>").arg(version.toHtmlEscaped()), this);
+        newer->setObjectName("newerVersion");
+        newer->setToolTip(tr("Show what is new and where to download it"));
+        connect(newer, &QLabel::linkActivated, this, [this]()
+        {
+            toAbout about(this, "About TOra", true, toAbout::VersionTab);
+            about.exec();
+        });
+        statusBar()->addPermanentWidget(newer, 0);
+    });
     toUpdaterSingle::Instance().check(/*force=>*/false);
 }
 
@@ -360,6 +385,7 @@ void toMain::createMenus()
     helpMenu->addAction(helpContentsAct);
 	helpMenu->addSeparator();
     helpMenu->addAction(reportBugAct);
+    helpMenu->addAction(checkUpdatesAct);
     helpMenu->setToolTipsVisible(true);
 	helpMenu->addSeparator();
     helpMenu->addAction(aboutAct);
@@ -835,6 +861,12 @@ void toMain::commandCallback(QAction *action)
         // only the browser is opened: what is filled in is there to be read before it is sent
         if (!QDesktopServices::openUrl(url))
             Utils::toStatusMessage(tr("No browser could be opened. The bug form is at %1").arg(url.toString(QUrl::RemoveQuery)));
+    }
+    else if (action == checkUpdatesAct)
+    {
+        toAbout about(this, "About TOra", true, toAbout::VersionTab);
+        about.checkForUpdates();
+        about.exec();
     }
     else if (action == aboutAct)
     {

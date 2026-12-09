@@ -45,6 +45,8 @@
 #include "core/utils.h"
 
 #include "core/tomemory.h"
+#include "core/toraversion.h"
+#include "core/toreleasecheck.h"
 
 QVariant ToConfiguration::Global::defaultValue(int option) const
 {
@@ -164,6 +166,9 @@ QVariant ToConfiguration::Global::defaultValue(int option) const
 #else
         	return QVariant((bool)false);
 #endif
+        case UpdatesPrereleaseBool:
+            // a test version is told of the next test version; a release of releases only
+            return QVariant(toReleaseCheck::isPrerelease(QString::fromLatin1(TORAVERSION)));
             // Options: (2nd column)
         case StatusMessageInt:
             return QVariant((int)5);
