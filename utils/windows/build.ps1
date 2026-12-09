@@ -71,8 +71,8 @@ if (-not (Test-Path "$vcpkg\vcpkg.exe"))
     Run 'vcpkg: bootstrap' { & "$vcpkg\bootstrap-vcpkg.bat" -disableMetrics }
 }
 # (OpenSSL comes with libpq; TOra links its libcrypto itself, for the export
-# of saved connections)
-Run 'ANTLR runtime, MariaDB Connector/C, libpq, OpenSSL' { & "$vcpkg\vcpkg.exe" install antlr4:x64-windows libmariadb:x64-windows libpq:x64-windows openssl:x64-windows --disable-metrics }
+# of saved connections; libxlsxwriter writes the Excel workbooks of the export)
+Run 'ANTLR runtime, MariaDB Connector/C, libpq, OpenSSL, libxlsxwriter' { & "$vcpkg\vcpkg.exe" install antlr4:x64-windows libmariadb:x64-windows libpq:x64-windows openssl:x64-windows libxlsxwriter:x64-windows --disable-metrics }
 
 # The ANTLR tool
 $jar = "$Tools\antlr-$AntlrVersion-complete.jar"
@@ -145,6 +145,7 @@ foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')
 Run 'Database drivers' { & "$PSScriptRoot\sqldrivers.ps1" -Qt $Qt -Vcpkg $vcpkg -Work "$Tools\sqldrivers" -Package "$package\tora" }
 # (libpq brought OpenSSL's libcrypto, which tora.exe needs as well)
 if (-not (Get-ChildItem "$package\tora\bin" -Filter 'libcrypto-*.dll')) { throw 'the package lacks OpenSSL''s libcrypto' }
+if (-not (Test-Path "$package\tora\bin\xlsxwriter.dll")) { throw 'the package lacks libxlsxwriter' }
 Copy-Item "$keychain\qtkeychain-license.txt" "$package\tora\licenses\qtkeychain.txt"
 Copy-Item "$Source\README.md", "$Source\TESTING.md", "$Source\LICENSING-NOTES.md", "$Source\COPYING", "$Source\COPYING.GPL2", "$Source\COPYING.ORACLE-EXCEPTION" "$package\tora\"
 if (Get-ChildItem -Recurse $package -Include oci.dll, oraociei*.dll, orannzsbb*.dll, oraons.dll)

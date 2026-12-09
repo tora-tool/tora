@@ -6642,7 +6642,8 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
         const QString file = folder.path() + "/export.xlsx";
         toExportSettings book(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK,
                               false, true, QString(), QString());
-        const QString problem = grid->exportWorkbook(file, book);
+        QString notes;
+        const QString problem = grid->exportWorkbook(file, book, &notes);
         int shown = 0;
         for (int column = 1; column < grid->model()->columnCount(); ++column)
             shown += grid->isColumnHidden(column) ? 0 : 1;
@@ -6659,6 +6660,7 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
             const int written = int(sheet.count(headingCell));
             step("Export as an Excel workbook: the columns the grid shows, without its hidden row key", problem.isEmpty() && written == shown && shown > 0,
                  problem.isEmpty() ? QString("%1 columns shown, %2 in the heading row").arg(shown).arg(written) : problem);
+            step("Export as an Excel workbook: ordinary values written as they are, nothing said", problem.isEmpty() && notes.isEmpty(), notes);
         }
     }
 

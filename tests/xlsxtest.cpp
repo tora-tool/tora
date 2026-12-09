@@ -103,11 +103,40 @@ int main(int argc, char **argv)
     else
         std::cout << "(no unzip here: the content of the sheet was not looked at)\n";
 
+    // what a cell of a sheet may not hold: control characters are left out, a text past
+    // 32,767 characters is cut, without splitting a character outside the BMP
+    {
+        bool stripped = false, cut = false;
+        check(toXlsxWriter::cellText(QString::fromUtf8("a\x01" "b\tc\nd\re\x1f"), &stripped, &cut) == QString::fromUtf8("ab\tc\nd\re") && stripped && !cut,
+              "control characters are left out, tab and line ends kept");
+        stripped = cut = false;
+        check(toXlsxWriter::cellText("plain", &stripped, &cut) == "plain" && !stripped && !cut, "an ordinary text is kept as it is");
+        const QString emoji = QString::fromUtf8("\xF0\x9F\x98\x80");   // two UTF-16 units
+        const QString longText = QString(32766, 'x') + emoji + "tail";
+        const QString kept = toXlsxWriter::cellText(longText, &stripped, &cut);
+        check(cut && kept.size() <= 32767 && !kept.back().isHighSurrogate(), "a long text is cut to what a cell holds, not inside a character");
+
+        QStandardItemModel odd(2, 2);
+        odd.setHorizontalHeaderLabels({ "#", "NOTE" });
+        odd.setData(odd.index(0, 1), QString::fromUtf8("bell\x07" "here"), Qt::EditRole);
+        odd.setData(odd.index(1, 1), QString(40000, 'y'), Qt::EditRole);
+        QString notes;
+        check(toXlsxWriter::write(folder.path() + "/odd.xlsx", whole, &odd, QString(), &notes).isEmpty(), "a workbook with odd cells is written");
+        check(notes.contains("control characters") && notes.contains("row 2") && notes.contains("32,767") && notes.contains("row 3"),
+              "what was changed to fit a sheet is said, with the place");
+        QString none;
+        toXlsxWriter::write(folder.path() + "/plain.xlsx", whole, &model, QString(), &none);
+        check(none.isEmpty(), "nothing is said when nothing was changed");
+    }
+
     toExportSettings chosen(toExportSettings::RowsSelected, toExportSettings::ColumnsSelected, 6, false, false, QString(), QString());
     chosen.selected = { model.index(1, 2), model.index(1, 3) };
     check(toXlsxWriter::write(folder.path() + "/part.xlsx", chosen, &model).isEmpty() && QFile::exists(folder.path() + "/part.xlsx"),
           "a selection is written as well");
     check(!toXlsxWriter::write(folder.path() + "/no/such/folder/x.xlsx", whole, &model).isEmpty(), "what cannot be written says so");
+    // a name beyond any one code page (Windows: not in the system's code page)
+    const QString named = folder.path() + QString::fromUtf8("/R\xC3\xA9sum\xC3\xA9 \xC4\x9F \xE6\x97\xA5\xE6\x9C\xAC.xlsx");
+    check(toXlsxWriter::write(named, whole, &model).isEmpty() && QFile::exists(named), "a file whose name has letters of several languages");
 
     std::cout << (failures ? "xlsx: failed\n" : "xlsx: ok\n");
     return failures ? 1 : 0;

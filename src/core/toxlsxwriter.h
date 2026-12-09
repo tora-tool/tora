@@ -29,6 +29,15 @@ namespace toXlsxWriter
      *  a text), and with at most 15 digits (what a spreadsheet keeps exactly) */
     bool isNumber(const QString &text);
 
-    /** Write the rows and columns the settings ask for. @return empty, or why not */
-    QString write(const QString &file, const toExportSettings &settings, const QAbstractItemModel *model, const QString &sheetName = QString());
+    /** A cell's text as a sheet can hold it: control characters left out
+     *  (tab and line ends stay), at most 32,767 characters (what a cell
+     *  holds). @param stripped, cut set when that changed the text */
+    QString cellText(const QString &text, bool *stripped = nullptr, bool *cut = nullptr);
+
+    /** Write the rows and columns the settings ask for. @return empty, or why not
+     *  @param notes set to what was changed to fit a sheet (control
+     *  characters left out, long texts cut), with the first cell of each;
+     *  empty when nothing was */
+    QString write(const QString &file, const toExportSettings &settings, const QAbstractItemModel *model, const QString &sheetName = QString(),
+                  QString *notes = nullptr);
 }

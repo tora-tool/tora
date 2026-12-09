@@ -161,10 +161,12 @@ class Fake : public toAssistantContext
             }
             return shown;
         }
-        QString exportResults(const QString &format, const QString &path, QString &saved) override
+        QString exportNotes;
+        QString exportResults(const QString &format, const QString &path, QString &saved, QString &notes) override
         {
             exported << format + ":" + path;
             saved = "/home/u/project/" + path;
+            notes = exportNotes;
             return QString();
         }
         QStringList pictured;
@@ -1146,6 +1148,13 @@ int main(int argc, char **argv)
               && call("export_results", { { "path", "a.xml" } }, fake).value("format").toString() == "XML spreadsheet"
               && call("export_results", { { "path", "a.dat" }, { "format", "xlsx" } }, fake).contains("saved_as") && fake.exported.last() == "xlsx:a.dat"
               && call("export_results", { { "path", "a.dat" } }, fake).contains("error"), "export_results: the format by name or by the ending of the path");
+        fake.exportNotes = "One cell held control characters.";
+        {
+            const QJsonObject written = call("export_results", { { "path", "b.xlsx" } }, fake);
+            check(written.contains("saved_as") && !written.contains("error") && written.value("changed_to_fit").toString() == fake.exportNotes,
+                  "export_results: what was changed to fit a sheet goes with a written file, not as an error");
+        }
+        fake.exportNotes.clear();
 
         // DDL of several objects
         fake.answer("ddl", { { "CREATE TABLE X (A NUMBER)" } });

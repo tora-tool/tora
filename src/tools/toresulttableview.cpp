@@ -1125,13 +1125,13 @@ QString toResultTableView::exportAsText(toExportSettings settings)
     return pFormatter->getFormattedString(settings, model());
 }
 
-QString toResultTableView::exportWorkbook(const QString &file, toExportSettings settings)
+QString toResultTableView::exportWorkbook(const QString &file, toExportSettings settings, QString *notes)
 {
     // what the grid hides (the keys of the Data tab) is left out, as exportAsText() does
     for (int column = 1; column < model()->columnCount(); column++)
         if (isColumnHidden(column))
             settings.hiddenColumns.append(column);
-    return toXlsxWriter::write(file, settings, model());
+    return toXlsxWriter::write(file, settings, model(), QString(), notes);
 }
 
 // ---------------------------------------- overrides toEditWidget
@@ -1155,9 +1155,13 @@ bool toResultTableView::editSave(bool askfile)
         {
             if (!filename.endsWith(".xlsx", Qt::CaseInsensitive))
                 filename += ".xlsx";
-            const QString problem = exportWorkbook(filename, settings);
+            QString notes;
+            const QString problem = exportWorkbook(filename, settings, &notes);
             if (!problem.isEmpty())
                 Utils::toStatusMessage(problem);
+            else if (!notes.isEmpty())
+                // what was changed to fit is never left unsaid
+                Utils::toStatusMessage(tr("Exported to %1. %2").arg(filename, notes));
             else
                 Utils::toStatusMessage(tr("Exported to %1").arg(filename), false, false);
             return problem.isEmpty();

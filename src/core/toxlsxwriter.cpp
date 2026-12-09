@@ -11,6 +11,7 @@
 
 #include <QtCore/QAbstractItemModel>
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QList>
 #include <QtCore/QRegularExpression>
@@ -36,13 +37,51 @@ bool toXlsxWriter::isNumber(const QString &text)
     return !digits.isEmpty() && digits.size() <= 15 && number.match(text).hasMatch();
 }
 
-QString toXlsxWriter::write(const QString &file, const toExportSettings &settings, const QAbstractItemModel *model, const QString &sheetName)
+QString toXlsxWriter::cellText(const QString &text, bool *stripped, bool *cut)
 {
+    QString out;
+    out.reserve(text.size());
+    bool left = false;
+    for (const QChar c : text)
+    {
+        // what XML 1.0 cannot carry; libxlsxwriter writes them as _xHHHH_,
+        // which Excel turns back into the invisible character
+        const ushort u = c.unicode();
+        if ((u < 0x20 && u != '\t' && u != '\n' && u != '\r') || u == 0xFFFE || u == 0xFFFF)
+        {
+            left = true;
+            continue;
+        }
+        out += c;
+    }
+    bool shortened = false;
+    if (out.size() > 32767)
+    {
+        // a cell holds 32,767 characters; a pair of surrogates is not split
+        int end = 32767;
+        if (out.at(end - 1).isHighSurrogate())
+            --end;
+        out.truncate(end);
+        shortened = true;
+    }
+    if (stripped)
+        *stripped = left;
+    if (cut)
+        *cut = shortened;
+    return out;
+}
+
+QString toXlsxWriter::write(const QString &file, const toExportSettings &settings, const QAbstractItemModel *model, const QString &sheetName,
+                            QString *notes)
+{
+    if (notes)
+        notes->clear();
 #ifndef TORA_HAVE_XLSXWRITER
     Q_UNUSED(file);
     Q_UNUSED(settings);
     Q_UNUSED(model);
     Q_UNUSED(sheetName);
+    Q_UNUSED(notes);
     return QCoreApplication::translate("toXlsxWriter", "This TOra was built without libxlsxwriter and cannot write Excel workbooks");
 #else
     if (!model)
@@ -77,7 +116,14 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
 
     lxw_workbook_options options = {};
     options.constant_memory = LXW_TRUE;   // row by row: a large result is not held twice
-    lxw_workbook *book = workbook_new_opt(QFile::encodeName(file).constData(), &options);
+#ifdef Q_OS_WIN
+    // libxlsxwriter takes the name as UTF-8 there (and opens it with _wfopen),
+    // not in the code page of the system, which cannot hold every name
+    const QByteArray name8 = QDir::toNativeSeparators(file).toUtf8();
+#else
+    const QByteArray name8 = QFile::encodeName(file);
+#endif
+    lxw_workbook *book = workbook_new_opt(name8.constData(), &options);
     if (!book)
         return QCoreApplication::translate("toXlsxWriter", "The workbook could not be started");
     // a sheet's name: at most 31 characters, none of []:*?/\ .
@@ -102,12 +148,31 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
         worksheet_set_column(sheet, lxw_col_t(i), lxw_col_t(i), qBound(6, width, 60), nullptr);
     }
 
+    // what had to change to fit a sheet: how many cells, and the first of them
+    int strippedCells = 0, cutCells = 0;
+    QString firstStripped, firstCut;
+    const auto place = [&](lxw_row_t line, int i)
+    {
+        return QCoreApplication::translate("toXlsxWriter", "row %1, column %2").arg(line + 1)
+               .arg(model->headerData(columns.at(i), Qt::Horizontal, Qt::DisplayRole).toString());
+    };
+    const auto text = [&](const QString &value, lxw_row_t line, int i)
+    {
+        bool stripped = false, cut = false;
+        const QString fitted = cellText(value, &stripped, &cut);
+        if (stripped && !strippedCells++)
+            firstStripped = place(line, i);
+        if (cut && !cutCells++)
+            firstCut = place(line, i);
+        return fitted.toUtf8();
+    };
+
     lxw_row_t line = 0;
     if (settings.columnsHeader)
     {
         for (int i = 0; i < columns.size(); ++i)
             worksheet_write_string(sheet, line, lxw_col_t(i),
-                                   model->headerData(columns.at(i), Qt::Horizontal, Qt::DisplayRole).toString().toUtf8().constData(), bold);
+                                   text(model->headerData(columns.at(i), Qt::Horizontal, Qt::DisplayRole).toString(), line, i).constData(), bold);
         worksheet_freeze_panes(sheet, 1, 0);
         ++line;
     }
@@ -116,20 +181,34 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
         for (int i = 0; i < columns.size(); ++i)
         {
             const QVariant data = model->data(model->index(row, columns.at(i)), Qt::EditRole);
-            const QString text = data.toString();
-            if (!data.isValid() || text.isEmpty())
+            const QString value = data.toString();
+            if (!data.isValid() || value.isEmpty())
                 continue;   // a null, or nothing: an empty cell
-            if (isNumber(text))
-                worksheet_write_number(sheet, line, lxw_col_t(i), text.toDouble(), nullptr);
+            if (isNumber(value))
+                worksheet_write_number(sheet, line, lxw_col_t(i), value.toDouble(), nullptr);
             else
-                // a cell holds 32,767 characters
-                worksheet_write_string(sheet, line, lxw_col_t(i), text.left(32767).toUtf8().constData(), nullptr);
+                worksheet_write_string(sheet, line, lxw_col_t(i), text(value, line, i).constData(), nullptr);
         }
         ++line;
     }
     const lxw_error problem = workbook_close(book);
     if (problem != LXW_NO_ERROR)
         return QCoreApplication::translate("toXlsxWriter", "The workbook could not be written: %1").arg(QString::fromUtf8(lxw_strerror(problem)));
+    if (notes)
+    {
+        QStringList said;
+        if (strippedCells == 1)
+            said << QCoreApplication::translate("toXlsxWriter", "One cell held control characters, which a sheet cannot hold; they were left out (%1).").arg(firstStripped);
+        else if (strippedCells)
+            said << QCoreApplication::translate("toXlsxWriter", "%1 cells held control characters, which a sheet cannot hold; they were left out (the first: %2).")
+                    .arg(strippedCells).arg(firstStripped);
+        if (cutCells == 1)
+            said << QCoreApplication::translate("toXlsxWriter", "One cell held more than the 32,767 characters a cell holds and was cut (%1).").arg(firstCut);
+        else if (cutCells)
+            said << QCoreApplication::translate("toXlsxWriter", "%1 cells held more than the 32,767 characters a cell holds and were cut (the first: %2).")
+                    .arg(cutCells).arg(firstCut);
+        *notes = said.join(' ');
+    }
     return QString();
 #endif
 }

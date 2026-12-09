@@ -178,8 +178,9 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         QString exportAsText(toExportSettings settings);
         /** The rows and columns the settings ask for as an Excel workbook
          * (toXlsxWriter), without the columns the grid hides.
-         * @return empty, or why it could not be written */
-        QString exportWorkbook(const QString &file, toExportSettings settings);
+         * @return empty, or why it could not be written
+         * @param notes set to what was changed to fit a sheet (toXlsxWriter::write) */
+        QString exportWorkbook(const QString &file, toExportSettings settings, QString *notes = nullptr);
         /**
          * The table the rows are of, for an export as SQL. Known where one
          * table is shown (toResultTableViewEdit); otherwise left as it is.
