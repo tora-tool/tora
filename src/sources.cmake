@@ -117,6 +117,7 @@ set(TORA_HEADERS
   core/toiconsizestyle.h
   core/tohelpcontext.h
   core/tolistviewformatter.h
+  core/toexportsettings.h
   core/tomainwindow.h
   core/toproviderobserver.h
   core/toquery.h
