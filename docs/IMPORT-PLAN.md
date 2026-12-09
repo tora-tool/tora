@@ -24,6 +24,10 @@ Execute:
 
 1. **Select Destination.** Schema, object type, object name; "Show Data"
    shows the table's rows read-only.
+   Beside it a toolbar: a split button with "Disable Constraints..." and
+   "Enable Constraints..." (dialogs of their own, usable before and after
+   an import, apart from the page 7 check boxes), and a second split
+   button (presumably the same for triggers; not opened in Mark's run).
 2. **Select Source.** Import from a dBase file, a text file, an Excel file
    (`.xls`, `.xlsx`), an Access database, or the Windows clipboard. File;
    table name (for Access); "Log Errors" with a rejected record output
@@ -301,6 +305,15 @@ settings cannot change what lands in the table.
   constraint and leaves it disabled, never dropped. Oracle only at first
   (MySQL has no per-table equivalent; PostgreSQL triggers via
   `ALTER TABLE ... DISABLE TRIGGER`, a later step).
+- **Constraint and trigger dialogs** (Toad's split buttons on the
+  destination): list the table's constraints (and the foreign keys of other
+  tables pointing at it) or triggers with their state, tick, Enable or
+  Disable, see the statements first. The same dialogs serve the Schema
+  Browser, whose "Enable constraint or trigger" and "Disable constraint or
+  trigger" buttons exist in upstream code but only in TORA_EXPERIMENTAL
+  builds and connected to nothing (`tobrowser.cpp`, the old
+  `toBrowserTableWidget::enableConstraints` commented out): they are revived
+  on the new dialogs, not deleted.
 - **Output:** the table (default), or a file of SQL statements instead
   (INSERT, UPDATE, MERGE or DELETE per row, values written as literals by
   `core/tosqlliteral`), nothing sent to the database.
@@ -394,7 +407,7 @@ About two or three days, mostly packaging on the Surface and the iMac.
 | 5 | Loading: session, thread, choices, Cancel, reject file, smoke steps | 1 week |
 | 6 | Bulk paths: Oracle array binds in trotl, COPY, multi-row INSERT; 1M-row timing | 1 week |
 | 7 | Saved mappings; load into a new table | 3-4 days |
-| 7a | Update, Merge, Delete by key; SQL file output; constraints and triggers; don't commit; clipboard; several sheets | 1 week |
+| 7a | Update, Merge, Delete by key; SQL file output; constraints and triggers (with the dialogs and the browser buttons); don't commit; clipboard; several sheets | 1 week |
 | 8 | Windows and macOS runs, help request, PARITY.md | 2-3 days |
 
 About seven to eight weeks for the import. Steps 5 and 6 are concurrency and
