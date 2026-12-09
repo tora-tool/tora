@@ -355,10 +355,17 @@ QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const Q
     if (!view->model() || gridName(view).isEmpty())
         return "There is no column to export";
     // a real workbook where TOra was built to write one
+    // what the grid hides (the keys of the Data tab) is left out, as the user's Export does
+    QList<int> hidden;
+    if (auto *table = qobject_cast<QTableView*>(view))
+        for (int column = 1; column < view->model()->columnCount(); column++)
+            if (table->isColumnHidden(column))
+                hidden.append(column);
     if (format == "xlsx")
     {
         toExportSettings whole(toExportSettings::RowsAll, toExportSettings::ColumnsAll, int(toListViewFormatterIdentifier::XLSX_BOOK),
                                false, true, QString(), QString());
+        whole.hiddenColumns = hidden;
         return toXlsxWriter::write(file, whole, view->model());
     }
     const bool csv = format == "csv";
@@ -366,6 +373,7 @@ QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const Q
     toExportSettings settings(toExportSettings::RowsAll, toExportSettings::ColumnsAll,
                               csv ? int(toListViewFormatterIdentifier::CSV) : int(toListViewFormatterIdentifier::XLSX),
                               false, true, ",", "\"");
+    settings.hiddenColumns = hidden;
     QString text;
     try
     {

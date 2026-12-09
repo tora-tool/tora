@@ -12,6 +12,9 @@
 #include "core/topolicy.h"
 #include "main/toconnectionexport.h"
 #include "core/toglobalconfiguration.h"
+#include <QtCore/QProcess>
+#include <QtCore/QStandardPaths>
+#include "core/toxlsxwriter.h"
 #include "main/tometadataindexdialog.h"
 #include "widgets/tohelp.h"
 #include "widgets/toabout.h"
@@ -6546,6 +6549,34 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
             shown += grid->isColumnHidden(column) ? 0 : 1;
         step("Export as CSV: the columns the grid shows, without its hidden row key", heading.count(',') + 1 == shown && shown > 0,
              QString("%1 columns shown, the heading: %2").arg(shown).arg(heading));
+    }
+
+    // the same as an Excel workbook, where this TOra writes one and an unzip is at hand to look in it
+    if (toXlsxWriter::available())
+    {
+        const QString unzip = QStandardPaths::findExecutable("unzip");
+        QTemporaryDir folder;
+        const QString file = folder.path() + "/export.xlsx";
+        toExportSettings book(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK,
+                              false, true, QString(), QString());
+        const QString problem = grid->exportWorkbook(file, book);
+        int shown = 0;
+        for (int column = 1; column < grid->model()->columnCount(); ++column)
+            shown += grid->isColumnHidden(column) ? 0 : 1;
+        if (unzip.isEmpty())
+            step("Export as an Excel workbook: skipped", true, "no unzip here to look in the workbook");
+        else
+        {
+            QProcess look;
+            look.start(unzip, { "-p", file, "xl/worksheets/sheet1.xml" });
+            look.waitForFinished(10000);
+            const QString sheet = QString::fromUtf8(look.readAllStandardOutput());
+            // the cells of the heading row: <c r="A1" ...>, <c r="B1" ...>
+            static const QRegularExpression headingCell("<c r=\"[A-Z]+1\"");
+            const int written = int(sheet.count(headingCell));
+            step("Export as an Excel workbook: the columns the grid shows, without its hidden row key", problem.isEmpty() && written == shown && shown > 0,
+                 problem.isEmpty() ? QString("%1 columns shown, %2 in the heading row").arg(shown).arg(written) : problem);
+        }
     }
 
     // the table emptied, and filled by the script, cut as Run Script cuts one
