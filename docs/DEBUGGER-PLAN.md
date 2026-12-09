@@ -2,8 +2,10 @@
 
 Status: approved by Mark Williams on 2026-12-06, with design input from Ivan
 Brezina (author of the TOra 2 debugger). Work starts with step 1 (the JDWP
-spike) and step 3 (the `DBMS_DEBUG` engine). The debugger is not part of the
-4.0 beta; the README's support table lists it as in progress.
+spike) and step 3 (the `DBMS_DEBUG` engine). In the 4.0 beta the debugger
+is built in but hidden: Preferences, Global, "Enable PL/SQL debugger
+(experimental)", off by default. The README's support table lists it as in
+progress.
 
 ## Goal
 
@@ -759,10 +761,35 @@ found: the callback that is held back without an error, the session that
 dies with the socket, the classes that must not be asked about, and a pass
 over the oldest supported database (19c).
 
+## Ivan's rules, checked against the code (2026-12-09)
+
+Each rule from Ivan Brezina's review, with where the code keeps it. All
+references are at commit 77bfd8bb.
+
+| Rule | Kept | Where |
+|---|---|---|
+| The UI thread makes no blocking database call | yes | The window's own reads (source, dependents, debug information, ALL_ARGUMENTS) and its COMPILE DEBUG run through `inBackground()` (`src/debugger/todebugwindow.cpp:326`), a thread of their own whose answer comes back to the window; `rows()` (`:349`) is called only inside it. Test Debugging probes through `toDebugSession` like a run (`src/debugger/todebugtest.cpp`, `probe()`). Debug in the PL/SQL Editor and the Schema Browser only hand the unit to the window (`toPLSQL::debug`, `toBrowser::debugCode`). |
+| Two dedicated connections, each on its own thread | yes (DBMS_DEBUG); JDWP: one connection and the socket | DBMS_DEBUG: the target session is taken on the target thread (`runTarget`, made at `src/debugger/todebugenginedbmsdebug.cpp:735`), the controller session on the engine's thread (`m_controller`, `:711`); both are loans of their own, never the worksheet's. JDWP: the target session on its thread (`src/debugger/todebugenginejdwp.cpp:584`); the controller is the JDWP socket, which lives in the engine's thread (`toDebugJdwpConnection`), so no second database session is needed. The engine's thread is made by `toDebugSession` (`src/debugger/todebugsession.cpp:35`). |
+| A log category for the debugger, both threads, timestamped, off by default | yes | `TODEBUGLOG` (`src/debugger/todebuglog.h:44`), with "controller" and "target" names per engine (`todebugenginedbmsdebug.cpp:34-35`); switched on by the check box "Log the PL/SQL debugger" in the Logging docklet (`src/docklets/tologging.cpp:82`, off by default). |
+| No queue of requests | yes | `toDebugSession::take()` (`todebugsession.cpp:187`): free, or busy with one request; a second one is refused at once through `refuse()` (`:178`), which logs it and emits `refused()`. The window disables the stepping actions while busy; Stop is always enabled. |
+| Running SQL shown with the time | yes | `todebugwindow.cpp:849`: "Running SQL in the debugged session (N s)" after two seconds without an answer; the seconds come from `toDebugSession::busySeconds()`. |
+| Stop breaks long SQL with OCIBreak | yes | `toDebugSession::stop()` (`todebugsession.cpp:343`) -> `toDebugEngine::requestStop()` -> the target's `breakTarget()` (`todebugenginedbmsdebug.cpp:445`, the same in the JDWP engine) -> `sub->cancel()` -> `OCIBreak` (`extlibs/trotl/src/trotl_conn.cpp:72`). Smoke step "Stop on a row lock" checks it. |
+
+Nothing had to be built for these rules.
+
 ## Decided
 
 - The debugger is a tool window of its own.
-- It is not part of the 4.0 beta.
+- It is not offered in the 4.0 beta unless switched on: Preferences,
+  Global, "Enable PL/SQL debugger (experimental)", off by default; off,
+  neither its tool, nor Debug in the PL/SQL Editor and the Schema Browser,
+  nor its Preferences page is shown (`toTool::switchedOff()`; Mark,
+  2026-12-09).
+- When the JDWP work is over, the `jdwp` host ACEs granted on the
+  development test databases for the JDWP tests (host 127.0.0.1, the test
+  login) are removed with `DBMS_NETWORK_ACL_ADMIN.REMOVE_HOST_ACE`, same
+  arguments as they were appended with, and any host ACL left empty is
+  dropped.
 - The JDWP spike observes what the database sends: the same scratch
   procedure, package, anonymous block and trigger are debugged with Oracle
   SQL Developer and the traffic captured, as the reference for unit names,
