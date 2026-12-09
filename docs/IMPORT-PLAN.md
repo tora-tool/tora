@@ -27,7 +27,8 @@ Execute:
    Beside it a toolbar: a split button with "Disable Constraints..." and
    "Enable Constraints..." (dialogs of their own, usable before and after
    an import, apart from the page 7 check boxes), and a second split
-   button (presumably the same for triggers; not opened in Mark's run).
+   button with "Disable Triggers..." and "Enable Triggers...". A third
+   button (a hammer) was not opened.
 2. **Select Source.** Import from a dBase file, a text file, an Excel file
    (`.xls`, `.xlsx`), an Access database, or the Windows clipboard. File;
    table name (for Access); "Log Errors" with a rejected record output
