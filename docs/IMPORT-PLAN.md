@@ -28,7 +28,7 @@ Execute:
    "Enable Constraints..." (dialogs of their own, usable before and after
    an import, apart from the page 7 check boxes), and a second split
    button with "Disable Triggers..." and "Enable Triggers...", and a
-   hammer button, "Truncate Table": the table named, Storage Reuse or Drop
+   button with an axe icon, "Truncate Table": the table named, Storage Reuse or Drop
    (default Drop), "Remember my selection", OK and Cancel.
 2. **Select Source.** Import from a dBase file, a text file, an Excel file
    (`.xls`, `.xlsx`), an Access database, or the Windows clipboard. File;
