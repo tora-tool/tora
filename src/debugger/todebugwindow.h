@@ -45,6 +45,11 @@ class toDebugger : public toToolWidget
 
 public:
     toDebugger(QWidget *parent, toConnection &connection);
+    /** Preferences, Global: "Enable PL/SQL debugger (experimental)", off by
+     * default. Off, nothing of the debugger is offered: its tool, Debug in
+     * the PL/SQL Editor and the Schema Browser, its Preferences page.
+     */
+    static bool enabled();
     /** Preferences, PL/SQL Debugger: halt where an exception is raised, and the errors that never halt */
     static bool breakOnExceptions();
     /** The keys of the debugger window, each with what it does, in the

@@ -94,6 +94,7 @@ namespace ToConfiguration
                 , AssistantFontSizeInt  // points more or less than the program's font
                 , DiagnosticsPackBool   // licensed for the Oracle Diagnostics Pack: AWR, ASH and DBA_HIST may be read
                 , ToolbarTextInt        // toolbar buttons: icons only (0), text beside the icon (1), text under the icon (2)
+                , DebuggerEnabledBool   // the PL/SQL Debugger is offered (experimental in 4.0); read when the program starts
             };
             Q_ENUM(OptionTypeEnum)
             virtual QVariant defaultValue(int) const;
