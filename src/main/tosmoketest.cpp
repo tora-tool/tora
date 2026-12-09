@@ -6661,6 +6661,12 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
             step("Export as an Excel workbook: the columns the grid shows, without its hidden row key", problem.isEmpty() && written == shown && shown > 0,
                  problem.isEmpty() ? QString("%1 columns shown, %2 in the heading row").arg(shown).arg(written) : problem);
             step("Export as an Excel workbook: ordinary values written as they are, nothing said", problem.isEmpty() && notes.isEmpty(), notes);
+            // binary data as the grid shows it, hexadecimal; a LOB's own text,
+            // not the description the memo editor puts before it
+            const bool hexOk = sheet.contains(hex.left(32).toUpper());
+            const bool lobOk = !sheet.contains("Datatype:") && sheet.contains(QString(40, 'a'));
+            step("Export as an Excel workbook: binary data as hexadecimal, a LOB as its text", problem.isEmpty() && hexOk && lobOk,
+                 QString("hexadecimal %1, LOB text %2").arg(hexOk ? "found" : "missing").arg(lobOk ? "as it is" : "not as it is"));
         }
     }
 

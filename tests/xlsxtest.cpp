@@ -124,6 +124,22 @@ int main(int argc, char **argv)
         check(toXlsxWriter::write(folder.path() + "/odd.xlsx", whole, &odd, QString(), &notes).isEmpty(), "a workbook with odd cells is written");
         check(notes.contains("control characters") && notes.contains("row 2") && notes.contains("32,767") && notes.contains("row 3"),
               "what was changed to fit a sheet is said, with the place");
+        // binary data (what a Qt driver hands over as bytes, in the role the
+        // grid keeps the value in) as hexadecimal, as the grid shows it
+        QStandardItemModel bin(1, 2);
+        bin.setHorizontalHeaderLabels({ "#", "B" });
+        bin.setData(bin.index(0, 1), QByteArray("\x00\x01\xff", 3), Qt::UserRole);
+        bin.setData(bin.index(0, 1), QString::fromLatin1("\x01\xff"), Qt::EditRole);
+        QString binNotes;
+        const QString binFile = folder.path() + "/bin.xlsx";
+        check(toXlsxWriter::write(binFile, whole, &bin, QString(), &binNotes).isEmpty() && binNotes.isEmpty(), "binary data is written, nothing to say");
+        if (!QStandardPaths::findExecutable("unzip").isEmpty())
+        {
+            QProcess look;
+            look.start(QStandardPaths::findExecutable("unzip"), { "-p", binFile, "xl/worksheets/sheet1.xml", "xl/sharedStrings.xml" });
+            look.waitForFinished(10000);
+            check(QString::fromUtf8(look.readAllStandardOutput()).contains("0001FF"), "binary data as hexadecimal");
+        }
         QString none;
         toXlsxWriter::write(folder.path() + "/plain.xlsx", whole, &model, QString(), &none);
         check(none.isEmpty(), "nothing is said when nothing was changed");
