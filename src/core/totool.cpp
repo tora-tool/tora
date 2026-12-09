@@ -137,8 +137,9 @@ bool toTool::canHandle(const toConnection &conn)
 
 bool toTool::offered() const
 {
-    return !needsDiagnosticsPack()
-           || toConfigurationNewSingle::Instance().option(ToConfiguration::Global::DiagnosticsPackBool).toBool();
+    return !switchedOff()
+           && (!needsDiagnosticsPack()
+               || toConfigurationNewSingle::Instance().option(ToConfiguration::Global::DiagnosticsPackBool).toBool());
 }
 
 QAction* toTool::getAction(void)

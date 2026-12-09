@@ -4244,6 +4244,54 @@ void toSmokeTest::rollBack(toWorksheet *sheet)
 
 void toSmokeTest::debuggerTest()
 {
+    // Experimental in 4.0: off by default, nothing of it offered; the
+    // steps after this one switch it on (the test's own preferences)
+    {
+        m_doing = "PL/SQL Debugger switched off";
+        toTool *debuggerTool = nullptr, *editorTool = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "PL/SQL Debugger")
+                debuggerTool = tool;
+            else if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "PL/SQL Editor")
+                editorTool = tool;
+        // what is offered with the switch as it stands: tool, its page, Debug in a new PL/SQL Editor, the main menus
+        auto offered = [&] {
+            QStringList found;
+            if (debuggerTool && debuggerTool->offered())
+                found << "tool";
+            QWidget holder;
+            if (debuggerTool && debuggerTool->configurationTab(&holder))
+                found << "Preferences page";
+            if (auto *editor = editorTool ? qobject_cast<toPLSQL*>(editorTool->createWindow()) : nullptr)
+            {
+                QAction *debug = editor->findChild<QAction*>("plsqlDebug");
+                if (!debug)
+                    found << "(no plsqlDebug action)";
+                else if (debug->isVisible())
+                    found << "PL/SQL Editor Debug";
+                toWorkSpaceSingle::Instance().closeToolWidget(editor);
+                wait(300);
+            }
+            else
+                found << "(no PL/SQL Editor)";
+            if (auto *main = qobject_cast<QMainWindow*>(m_window))
+                for (QMenu *menu : main->menuBar()->findChildren<QMenu*>())
+                    for (QAction *action : menu->actions())
+                        if (action->text() == "PL/SQL Debugger" && action->isVisible())
+                            found << "menu " + menu->title().remove('&');
+            return found;
+        };
+        auto &configuration = toConfigurationNewSingle::Instance();
+        const bool byDefault = !configuration.option(ToConfiguration::Global::DebuggerEnabledBool).toBool();
+        const QStringList off = offered();
+        configuration.setOption(ToConfiguration::Global::DebuggerEnabledBool, true);
+        // (the main menus are made at the start, so the tool shows there from the next one)
+        const QStringList on = offered();
+        const bool onWhole = on.contains("tool") && on.contains("Preferences page") && on.contains("PL/SQL Editor Debug");
+        step("PL/SQL Debugger: off by default and then nothing of it offered; switched on, the tool, its page and Debug are",
+             byDefault && off.isEmpty() && onWhole,
+             QString("default %1; offered when off: [%2]; when on: [%3]").arg(byDefault ? "off" : "ON", off.join(", "), on.join(", ")));
+    }
     const QString name = "Debugger, DBMS_DEBUG";
     m_doing = name;
     if (otherSession("select count(*) from session_privs where privilege = 'DEBUG CONNECT SESSION'") != "1")

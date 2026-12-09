@@ -337,6 +337,8 @@ void toPLSQL::createActions(void)
                            this);
     debugAct->setObjectName("plsqlDebug");
     debugAct->setToolTip(tr("Debug the routine under the cursor in the PL/SQL Debugger"));
+    // experimental in 4.0: offered only when Preferences, Global say so
+    debugAct->setVisible(toDebugger::enabled());
     connect(debugAct,
             &QAction::triggered,
             this,

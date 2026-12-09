@@ -13,6 +13,8 @@
 #include "core/toconnection.h"
 #include "core/toconnectionregistry.h"
 #include "core/toconnectionsubloan.h"
+#include "core/toconfiguration.h"
+#include "core/toglobalconfiguration.h"
 #include "core/toglobalevent.h"
 #include "core/toicons.h"
 #include "core/toquery.h"
@@ -90,6 +92,10 @@ public:
     bool canHandle(const toConnection &connection) override
     {
         return connection.providerIs("Oracle");
+    }
+    bool switchedOff() const override
+    {
+        return !toDebugger::enabled();
     }
     QWidget *configurationTab(QWidget *parent) override;
 };
@@ -266,6 +272,8 @@ private:
 
 QWidget *toDebuggerTool::configurationTab(QWidget *parent)
 {
+    if (!toDebugger::enabled())
+        return nullptr;  // switched off: no page either
     return new toDebuggerSetting(parent);
 }
 
@@ -365,6 +373,11 @@ QString compileForDebug(const toDebugUnit &unit)
     }
     return QStringLiteral("ALTER %1 %2.%3 COMPILE DEBUG%4").arg(type, toDebugSqlName(unit.owner), toDebugSqlName(unit.name), body);
 }
+}
+
+bool toDebugger::enabled()
+{
+    return toConfigurationNewSingle::Instance().option(ToConfiguration::Global::DebuggerEnabledBool).toBool();
 }
 
 bool toDebugger::breakOnExceptions()

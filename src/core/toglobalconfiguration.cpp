@@ -197,6 +197,8 @@ QVariant ToConfiguration::Global::defaultValue(int option) const
             return QVariant((int)1);  // Modern
         case DiagnosticsPackBool:
             return QVariant((bool)false);
+        case DebuggerEnabledBool:
+            return QVariant((bool)false);
         case AssistantFontInt:
             return QVariant((int)0);
         case AssistantFontSizeInt:

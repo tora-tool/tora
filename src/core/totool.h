@@ -148,7 +148,16 @@ class toTool : public QObject
             return false;
         }
 
-        /** Whether the tool is offered: see needsDiagnosticsPack(). */
+        /** Whether a preference has switched the tool off (the PL/SQL
+         * Debugger while it is experimental). Read when menus are made.
+         */
+        virtual bool switchedOff() const
+        {
+            return false;
+        }
+
+        /** Whether the tool is offered: see needsDiagnosticsPack() and
+         * switchedOff(). */
         bool offered() const;
 
         /**
