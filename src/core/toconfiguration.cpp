@@ -65,7 +65,10 @@ QSettings &toConfiguration::settings()
     if (!m_settings)
     {
         setQSettingsEnv();
-        m_settings.reset(new QSettings(TOORGNAME, TOAPPNAME));
+        // the format named: the constructor taking only the two names is
+        // always the platform's own store (registry, property list), also
+        // where main() chose files for the smoke test
+        m_settings.reset(new QSettings(QSettings::defaultFormat(), QSettings::UserScope, TOORGNAME, TOAPPNAME));
     }
     return *m_settings;
 }
