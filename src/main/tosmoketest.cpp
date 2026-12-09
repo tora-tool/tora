@@ -5011,6 +5011,24 @@ void toSmokeTest::debuggerTest()
     toDebugSettings::setEngine(toDebugSettings::Automatic);
     debuggerEngineTest(owner, jdwpWorks);
     debuggerKeysTest(owner, jdwpWorks);
+    // The windows are closed: the sessions they debugged are given up
+    // without a word (the pool's transaction check once asked a session
+    // left aborted and showed its ORA-06543)
+    {
+        m_doing = "PL/SQL Debugger closed";
+        wait(3000);
+        QString warning;
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (auto *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    warning += message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        step("PL/SQL Debugger: with its windows closed, the sessions it debugged are given up without a warning", warning.isEmpty(),
+             warning.isEmpty() ? QString("no warning") : warning.left(300).replace('\n', ' '));
+    }
     dropAll();
 }
 

@@ -502,6 +502,23 @@ void toConnection::putBackSub(toConnectionSub *conn)
 
 void toConnection::returnSub(toConnectionSub *conn)
 {
+    if (conn->isBroken())
+    {
+        // Given up (the debugger's session, or one in a state not known):
+        // closed without asking it anything first, where a question can
+        // only fail (ORA-06543 after a debug run). What it may still hold
+        // is rolled back if it can be; a failure there is nobody's concern.
+        try
+        {
+            conn->rollback();
+        }
+        catch (...)
+        {
+        }
+        delete conn;
+        return;
+    }
+
     try
     {
         if (conn->transactionOpen())
