@@ -1,0 +1,63 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Import Table Data - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
+<body>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="sgastatement.html">SGA Statement</a> &nbsp;|&nbsp; Next: <a href="analyze.html">Statistics Manager</a></p>
+<h1>Import Table Data</h1>
+<p><b>Database &gt; Import &gt; Import Table Data</b> loads the rows of a CSV file, an Excel workbook (.xlsx) or the clipboard into a table. It works with Oracle, MySQL, MariaDB and PostgreSQL.</p>
+<p>Everything is on one screen: the file, the table, which file column feeds which table column, the rows as they will be loaded, and what is wrong with them. Nothing is sent to the database until you press <b>Load</b>.</p>
+<h2><a name="file"></a>The file</h2>
+<p>Type the file&#x27;s name, press <b>Browse...</b>, or press <b>From Clipboard</b> to load rows copied from a spreadsheet.</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Field</th><th align="left">Meaning</th></tr>
+<tr><td><b>Sheet</b></td><td>The sheet of a workbook to load.</td></tr>
+<tr><td><b>Heading row</b></td><td>The row that holds the column headings, or <b>none</b>. TOra proposes it: a first row that holds names of the table&#x27;s columns is taken for headings.</td></tr>
+<tr><td><b>First data row</b>, <b>Last row</b></td><td>The rows to load. The last row is the end of the file unless you set it.</td></tr>
+<tr><td><b>Delimiter</b>, <b>Encoding</b></td><td>For text files. Both are detected; set them when the detection is wrong. The line under the fields says what was found.</td></tr>
+</table>
+<p>Only .xlsx workbooks are read, not the older .xls. A date in a workbook is read as a date whatever the cell&#x27;s format; a formula gives the value Excel last stored for it.</p>
+<h2><a name="mapping"></a>The table and the mapping</h2>
+<p>Type the table as <code>SCHEMA.TABLE</code>, or the name alone for a table of the connection&#x27;s own schema. The mapping then lists the table&#x27;s columns, one line each:</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Column</th><th align="left">Meaning</th></tr>
+<tr><td><b>Column</b>, <b>Type</b></td><td>The table&#x27;s column as the database defines it.</td></tr>
+<tr><td><b>Required</b></td><td><b>yes</b> for a NOT NULL column without a default: something has to feed it.</td></tr>
+<tr><td><b>Key</b></td><td>The columns rows are found by for Update, Merge and Delete. The primary key is ticked to begin with.</td></tr>
+<tr><td><b>Source</b></td><td>Where the value comes from: nothing, a column of the file (by letter and heading), a constant, or with Oracle and PostgreSQL a sequence.</td></tr>
+<tr><td><b>Constant</b></td><td>The value, when the source is a constant.</td></tr>
+<tr><td><b>Format</b></td><td>For dates and times, how the file writes them (<code>YYYY-MM-DD</code>, <code>DD/MM/YYYY HH24:MI</code>, <code>DD-MON-YY</code> and so on; you can type your own). For numbers, the decimal sign and the sign between thousands. TOra proposes the format that reads the file&#x27;s first rows.</td></tr>
+<tr><td><b>Options</b></td><td>Trim spaces, upper or lower case, cut a text that is too long, whether an empty text is NULL, whether the word NULL is NULL.</td></tr>
+<tr><td><b>Check</b></td><td>What the check found for this column.</td></tr>
+</table>
+<p>With a heading row the columns are mapped <b>by heading</b>: a file column goes to the table column of the same name, wherever it stands in the file, and a file column the table does not have is left out. Without headings they are mapped <b>by position</b>. The three buttons beside the table name map again either way, or clear the mapping.</p>
+<p>A column mapped to nothing gets its default, or NULL. Columns the database fills itself (identity and generated columns) take no value.</p>
+<h2><a name="check"></a>The check</h2>
+<p>Every change to the file or the mapping starts a check a moment later; <b>Check</b> starts one at once. The check reads the whole file and tests every value against its column: the type, the length (in characters or bytes, as the column counts), the precision and scale of numbers, dates that do not exist, required columns left empty, and key values that appear twice in the file.</p>
+<p>The rows grid shows the first rows as they will be loaded, with the values that fail colored; <b>Only failing rows</b> shows the failing ones instead. Under it every failure is listed with its row, column, value and reason, and the line above the list counts them by column and kind. A click on a failure goes to its row.</p>
+<p>The check tests the file against the table&#x27;s definition. It does not look at the rows already in the table, so a key that is already there, a foreign key without its parent or a check constraint is found by the database during the load.</p>
+<h2><a name="load"></a>Loading</h2>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Choice</th><th align="left">Meaning</th></tr>
+<tr><td><b>Mode</b></td><td><b>Insert</b> adds the rows. <b>Update</b> changes the rows whose key matches. <b>Merge</b> updates where the key is there and inserts where it is not. <b>Delete</b> removes the rows whose key matches.</td></tr>
+<tr><td><b>Load</b></td><td><b>all or nothing</b>: while a row fails the check nothing is loaded, and a row the database refuses ends the load. <b>good rows only</b>: failing rows are left out and written, with the reason, to a reject file beside the source (<code>name.csv.rejects.csv</code>), which you can correct and load again.</td></tr>
+<tr><td><b>Commit</b></td><td><b>once at the end</b>: a failure or Cancel leaves the table as it was. <b>every N rows</b>: a failure leaves the rows committed so far, and the message says up to which row of the file. <b>don&#x27;t commit</b>: the rows wait for <b>Commit</b> or <b>Rollback</b> in this window.</td></tr>
+<tr><td><b>Before</b></td><td>For Insert: <b>delete all rows</b> or <b>truncate the table</b> first. DELETE is taken back with the rest when the load fails. TRUNCATE commits at once and cannot be taken back; TOra asks before either.</td></tr>
+<tr><td><b>Output</b></td><td><b>the table</b>, or <b>a file of SQL statements</b>: the statements are written to a file and nothing is sent to the database.</td></tr>
+</table>
+<p><b>Load</b> is available when the check has run on the settings as they are and found no failing row, or when <b>good rows only</b> is chosen. <b>Cancel</b> stops a check or a load.</p>
+<p>With <b>don&#x27;t commit</b> the rows are in a session that belongs to this window: other windows do not see them until you press <b>Commit</b>. Closing the window rolls them back, after asking.</p>
+<p>With MySQL and MariaDB, Merge goes by the table&#x27;s own primary and unique keys, whatever is ticked under <b>Key</b>.</p>
+<p>Values are sent as bind variables, never pasted into the statement, so quotes, ampersands and line ends in the data arrive as they are.</p>
+<hr>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="sgastatement.html">SGA Statement</a> &nbsp;|&nbsp; Next: <a href="analyze.html">Statistics Manager</a></p>
+</body></html>

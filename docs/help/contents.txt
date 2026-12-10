@@ -44,6 +44,7 @@ tools.html Available tools
   tuning.html Server Tuning
   trace.html SGA Trace
     sgastatement.html SGA Statement
+  importdata.html Import Table Data
   analyze.html Statistics Manager
   toprofiler.html PL/SQL Profiler
   simplequery.html AWR Report and ER Schema

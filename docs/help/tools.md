@@ -51,6 +51,12 @@ and which one opens when you connect (the SQL Editor at first).
 | [PL/SQL Profiler](toprofiler.html) | Where PL/SQL code spends its time. |
 | [ER Schema](simplequery.html#er) | A diagram of a schema's tables and their foreign keys. |
 
+## Database > Import {#import}
+
+| Tool | For |
+|---|---|
+| [Import Table Data](importdata.html) | Loading a CSV file, an Excel workbook or the clipboard into a table. |
+
 ## Utilities {#utilities}
 
 | Tool | For |
