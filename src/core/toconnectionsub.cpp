@@ -36,6 +36,8 @@
 #include "core/toconnection.h"
 #include "core/toquery.h"
 
+QAtomicInt toConnectionSub::Open;
+
 bool toConnectionSub::hasTransaction()
 {
     return true; // implicitly assume there is a transaction on the session

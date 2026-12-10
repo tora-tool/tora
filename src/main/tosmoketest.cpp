@@ -4135,6 +4135,14 @@ void toSmokeTest::run()
         delete session.data();
         step("Assistant: the connection closes while the assistant holds a session of it", answered && closed && told,
              QString("the assistant's query said %1%2").arg(said, closed ? QString() : QString("; the connection's tools would not close")));
+        // With the connection gone its sessions are gone: the idle ones of
+        // its pool stayed open on the server until TOra was closed
+        if (closed)
+        {
+            waitUntil([] { return toConnectionSub::open() == 0; }, 20);
+            step("Disconnect: no session of the connection stays open", toConnectionSub::open() == 0,
+                 QString("%1 sessions still open").arg(toConnectionSub::open()));
+        }
     }
 
     printf("%d of %d steps failed\n", m_failed, m_steps);
