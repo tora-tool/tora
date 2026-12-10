@@ -1,9 +1,11 @@
 # Assisted import: TOra adapts to the spreadsheet
 
-Status: a plan for discussion, second version (2026-12-10). No code exists
-for it. This version takes in the review of the first one; where it
-disagrees with the review it says so under "Where this plan differs from
-the review".
+Status: approved with changes (2026-12-10), work in progress. This is to
+be the headline of the 4.0 beta, built in stages (see "Stages"). No engine
+code exists yet. The recipe format is specified in
+`docs/RECIPE-FORMAT.md`; the fixtures are in `tests/import/assisted`.
+Where this plan disagreed with the first review it says so under "Where
+this plan differs from the review"; the review accepted all six points.
 
 ## The two rules
 
@@ -206,7 +208,7 @@ originals again, and nothing else.
                     "earliest": "2024-01-03", "latest": "2026-11-28", "ambiguous": 61 },
       "approved": { "at": "2026-12-10T14:02:11", "digest": "…" } }
   ],
-  "outputs": [ { "from": "orders", "file": "Orders 2026.corrected.csv" } ],
+  "outputs": [ { "from": "orders", "file": "Orders 2026.corrected.xlsx" } ],
   "mapping": { "table": "ORDERS", "columns": { "ORDER_DATE": "c4" } }
 }
 ```
@@ -229,12 +231,15 @@ originals again, and nothing else.
    possible.
 4. **Steps are a closed list of operations** (version 1 below). SQL
    appears in one place only: a `combine` step, run in the scratch
-   database, restricted to SELECT over the sources' tables.
-5. **Replay on a new file.** Mechanical steps apply again and report their
-   new numbers. A value map applies to the values it has pairs for; values
-   not seen before become new pending items. TOra reports the drift: new
-   or missing columns, formats not seen before, counts far from last
-   time.
+   database. That it can only SELECT from the import's own tables is
+   enforced by SQLite itself (a read-only connection with an authorizer),
+   not by reading the text of the query.
+5. **Replay on a new file.** Nothing applies silently. TOra tests every
+   step on the new file and shows a drift report: new or missing columns,
+   each step's numbers now beside its numbers then, formats and values not
+   seen before. The user approves the replay as a whole, once; new map
+   values and anything outside what was seen before go to Pending Changes
+   one by one.
 
 ### Operations of version 1
 
@@ -250,7 +255,10 @@ originals again, and nothing else.
 
 Each source is loaded once, as text with its source id and row number,
 into a scratch SQLite database private to the import. Operations run
-there, in TOra's code, step by step; outputs are written from it. This
+there, in TOra's code, step by step. The load reads from the scratch
+database directly, not from a file written in between. The corrected
+copy is an output for the user: an `.xlsx` workbook in which IDs and
+values with leading zeros are text. This
 gives one engine for single-file cleanup and for combining, handles files
 far larger than memory, and lets a test of a proposed step run on just
 the affected rows.
@@ -325,14 +333,14 @@ keep data files out of that folder or switch that tool off in the agent.
 
 ## First steps
 
-1. **The recipe format specification**: complete, with every operation's
-   parameters, the evidence each test returns, the digest rule, and the
-   replay rules. Reviewed before anything is built.
+1. **The recipe format specification**: written, `docs/RECIPE-FORMAT.md`.
+   To be reviewed before anything is built.
 2. **The fixture set**: customers and orders, deliberately messy. Title
    rows, reordered and renamed columns, mixed date formats, NBSPs, N/A,
    subtotal rows, an ID in scientific notation, near-duplicate customer
    names, a total line. It is the test suite and the demo. Generic data
-   only.
+   only. Built: `tests/import/assisted`, with `expected.json` saying what
+   was planted in which rows.
 3. **The first slice.**
 
 ### First slice
@@ -367,13 +375,25 @@ tables"), and then, in order:
    line equal to the loaded total, nothing committed.
 7. The user presses Commit.
 
-## Still open
+## Decided
 
-1. Is JSON right for the recipe, given that users will read it and may
-   keep it under version control?
-2. Does a recipe apply to "files of this shape" by the fingerprint of
-   their columns, by file name pattern, or by the user's choice only?
-3. Where do the Pending Changes live in the window: a fourth pane, or in
-   place of the failures list while an assisted import runs?
-4. The scratch database holds a copy of the user's data on disk. Where,
-   and when is it deleted?
+| Question | Decision |
+|---|---|
+| Recipes or staging first | Recipes first. A scratch SQLite database for combining; temporary tables in the target database later, offered with a reason and a privilege check |
+| Scripts | Fixed operations only; SQL only inside the scratch database. No shell scripts |
+| A view of the files' model | The conversation first; the diagram later |
+| Privacy | No rules by connection type. One administrator policy, `DisableAssistantRowData` |
+| The recipe's form | JSON, pretty-printed, stable key order, one step per block. Saved beside the files, with an index in settings |
+| Which recipe fits a file | Offered on a match of the column fingerprint; the file's name is a hint only; never applied without the user choosing it |
+| Pending Changes | A tab of its own beside the failures list, selected automatically during an assisted import |
+| The scratch database | In TOra's data folder, never the project folder; for the user only; deleted when the import window closes; swept at startup after a crash |
+| Missing parent rows | Reported, not created, in the first version |
+
+## Stages
+
+1. The first slice above.
+2. The fix-it file and the results workbook.
+3. Temporary tables in the target database, and replay of saved recipes.
+
+Before stage 1: the recipe format specification is reviewed
+(`docs/RECIPE-FORMAT.md`, with five questions at its end).
