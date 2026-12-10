@@ -101,6 +101,9 @@ endif()
 # opens the agent in a terminal window of the system instead.
 find_package(qtermwidget6 QUIET)
 
+# zlib: the import of table data reads Excel workbooks, which are zip files.
+find_package(ZLIB REQUIRED)
+
 # Excel workbooks (.xlsx) for the export of result grids: optional. Without
 # the library the export offers its other formats.
 # pkg-config where there is one (Linux, Homebrew), else the header and the

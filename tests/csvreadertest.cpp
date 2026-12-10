@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+// Checks the reader of delimited text under the import of table data.
+#include "core/tocsvreader.h"
+
+#include <QtCore/QBuffer>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QStringEncoder>
+
+#include <iostream>
+
+namespace
+{
+int failures = 0;
+
+void check(bool ok, const char *what)
+{
+    if (!ok)
+    {
+        std::cout << "FAILED: " << what << "\n";
+        ++failures;
+    }
+}
+
+// A file as "a|b|<empty>|"quoted"" per record, records apart by newlines:
+// E for an empty field, the text in [] for one that was in quotes or not
+QString shown(const QByteArray &file, toCsvReader::Format *format = nullptr, QString *error = nullptr, QStringList *problems = nullptr)
+{
+    QByteArray bytes = file;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::ReadOnly);
+    toCsvReader reader;
+    if (!reader.open(&buffer))
+        return "open failed: " + reader.error();
+    if (format)
+        *format = reader.format();
+    QStringList records;
+    toImportRow row;
+    qint64 expected = 1;
+    while (reader.next(row))
+    {
+        if (row.number != expected++)
+            records << "wrong number";
+        QStringList fields;
+        for (const toImportValue &value : std::as_const(row.values))
+            fields << (value.kind == toImportValue::Empty ? QString("E") : value.kind == toImportValue::Text ? "[" + value.text + "]" : QString("?"));
+        records << fields.join("|");
+        if (problems && !row.problem.isEmpty())
+            *problems << QString::number(row.number) + ": " + row.problem;
+    }
+    if (error)
+        *error = reader.error();
+    return records.join("\n");
+}
+}
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    toCsvReader::Format format;
+    QString error;
+    QStringList problems;
+
+    // The rules
+    check(shown("a,b,c\n1,2,3\n") == "[a]|[b]|[c]\n[1]|[2]|[3]", "plain records");
+    check(shown("a,b\r\n1,2\r\n") == "[a]|[b]\n[1]|[2]", "CR LF ends a line once");
+    check(shown("a,b\r1,2\r") == "[a]|[b]\n[1]|[2]", "CR alone ends a line");
+    check(shown("a,b\n1,2") == "[a]|[b]\n[1]|[2]", "the last line needs no line end");
+    check(shown("a,,c\n,,\n") == "[a]|E|[c]\nE|E|E", "empty fields are counted, at the end of a line too");
+    check(shown("a,\"\",c\n") == "[a]|[]|[c]", "a field of two quotes is a text of no length, not an empty one");
+    check(shown("\"a,b\",\"say \"\"hi\"\"\",\"two\nlines\"\nx,y,z\n") == "[a,b]|[say \"hi\"]|[two\nlines]\n[x]|[y]|[z]", "quotes hold delimiters, quotes written twice and line ends");
+    check(shown("\"two\r\nlines\",b\r\n") == "[two\r\nlines]|[b]", "a line end inside quotes is kept as written");
+    check(shown(" a , b \n") == "[ a ]|[ b ]", "spaces are data");
+    check(shown("a\"b,c\n") == "[a\"b]|[c]", "a quote inside an unquoted field is a character");
+    check(shown("\"a\"b,c\n") == "[ab]|[c]", "text after a closing quote is kept");
+    check(shown("a,b\n\nc,d\n") == "[a]|[b]\n\n[c]|[d]", "an empty line is a record without fields");
+    check(shown("") == "" && shown("\n") == "", "an empty file and a lone line end");
+    check(shown("a,b,") == "[a]|[b]|E", "a delimiter at the very end leaves an empty last field");
+
+    // A quote never closed
+    problems.clear();
+    check(shown("a,b\n\"never closed,c\nd,e\n", nullptr, &error, &problems) == "[a]|[b]\n[never closed,c\nd,e\n]" && error.isEmpty() && problems.size() == 1
+              && problems.first().startsWith("2:"),
+          "a quote never closed takes the rest of the file, and the record says so");
+    {
+        QByteArray bytes = "a,b\n\"" + QByteArray(5000, 'x');
+        QBuffer buffer(&bytes);
+        buffer.open(QIODevice::ReadOnly);
+        toCsvReader reader;
+        reader.setFieldLimit(1000);
+        toImportRow row;
+        const bool opened = reader.open(&buffer);
+        const bool first = reader.next(row);
+        const bool second = reader.next(row);
+        check(opened && first && !second && reader.error().contains("Record 2"), "a field past the limit stops the reading with the record named");
+    }
+
+    // Delimiters
+    check(shown("a;b;c\n1,5;2;3\n", &format) == "[a]|[b]|[c]\n[1,5]|[2]|[3]" && format.delimiter == ';', "a semicolon file with decimal commas");
+    check(shown("a\tb\n1\t2\n", &format) == "[a]|[b]\n[1]|[2]" && format.delimiter == '\t', "a tab file, as rows copied from a spreadsheet");
+    check(shown("a|b|c\n1|2|3\n", &format) == "[a]|[b]|[c]\n[1]|[2]|[3]" && format.delimiter == '|', "a pipe file");
+    check(shown("name,note\n\"Smith; John\",x\n", &format) == "[name]|[note]\n[Smith; John]|[x]" && format.delimiter == ',', "a semicolon inside quotes does not make a semicolon file");
+    check(shown("one field\nanother\n", &format) == "[one field]\n[another]" && format.delimiter == ',', "one column: the comma stays");
+    check(shown("a;b;c", &format) == "[a]|[b]|[c]" && format.delimiter == ';', "one line without a line end");
+
+    // Encodings
+    const QString accented = QString::fromUtf8("na\xc3\xafve,\xe2\x82\xac 5,\xe6\x97\xa5\xe6\x9c\xac\n");
+    const QString expected = QString::fromUtf8("[na\xc3\xafve]|[\xe2\x82\xac 5]|[\xe6\x97\xa5\xe6\x9c\xac]");
+    check(shown(accented.toUtf8(), &format) == expected && format.encoding == toCsvReader::Utf8, "UTF-8 without a mark");
+    check(shown("\xEF\xBB\xBF" + accented.toUtf8(), &format) == expected && format.encoding == toCsvReader::Utf8, "UTF-8 with a byte order mark, which is no data");
+    {
+        QStringEncoder little(QStringConverter::Utf16LE), big(QStringConverter::Utf16BE);
+        const QByteArray le = QByteArray("\xFF\xFE", 2) + QByteArray(little.encode(accented));
+        const QByteArray be = QByteArray("\xFE\xFF", 2) + QByteArray(big.encode(accented));
+        check(shown(le, &format) == expected && format.encoding == toCsvReader::Utf16LE, "UTF-16, little endian");
+        check(shown(be, &format) == expected && format.encoding == toCsvReader::Utf16BE, "UTF-16, big endian");
+    }
+    check(shown("na\xefve,\x80 5,\x93q\x94\n", &format) == QString::fromUtf8("[na\xc3\xafve]|[\xe2\x82\xac 5]|[\xe2\x80\x9cq\xe2\x80\x9d]") && format.encoding == toCsvReader::Windows1252,
+          "bytes that are not UTF-8 are read as Windows-1252, the euro and the curly quotes with them");
+
+    // A long file: pieces end inside characters, quotes and line ends
+    {
+        QByteArray file;
+        QStringList lines;
+        for (int line = 0; line < 30000; ++line)
+        {
+            const QString name = QString::fromUtf8("r\xc3\xa9sum\xc3\xa9 ") + QString::number(line);
+            file += QByteArray::number(line) + ",\"" + name.toUtf8() + "\",\"a \"\"b\"\"\r\nc\"\r\n";
+            lines << "[" + QString::number(line) + "]|[" + name + "]|[a \"b\"\r\nc]";
+        }
+        problems.clear();
+        check(file.size() > 1024 * 1024 && shown(file, &format, &error, &problems) == lines.join("\n") && problems.isEmpty() && format.encoding == toCsvReader::Utf8,
+              "a file of over a megabyte reads the same across the pieces it is read in");
+
+        // UTF-8 at the start, another encoding later: read, and said
+        QByteArray mixed = file + "x,na\xefve\n";
+        problems.clear();
+        shown(mixed, &format, &error, &problems);
+        check(format.encoding == toCsvReader::Utf8 && problems.size() == 1 && problems.first().contains("UTF-8"), "bytes that are not UTF-8 after the start are said once");
+    }
+
+    // Read again, and with a format chosen by hand
+    {
+        QByteArray bytes = "a;b\n1;2\n";
+        QBuffer buffer(&bytes);
+        buffer.open(QIODevice::ReadOnly);
+        toCsvReader reader;
+        toImportRow row;
+        int records = 0;
+        bool ok = reader.open(&buffer) && reader.sheets().size() == 1;
+        while (reader.next(row))
+            ++records;
+        ok = ok && records == 2 && reader.select(0) && reader.next(row) && row.number == 1 && row.values.size() == 2;
+        check(ok, "a file is read again from its first record");
+        toCsvReader::Format chosen = reader.format();
+        chosen.delimiter = ',';
+        reader.setFormat(chosen);
+        ok = reader.select(0) && reader.next(row) && row.values.size() == 1 && row.values.first().text == "a;b";
+        check(ok, "and with another delimiter when the user sets one");
+        check(!reader.select(1) && !reader.error().isEmpty(), "a text file has no second sheet");
+    }
+
+    if (failures == 0)
+        std::cout << "ok\n";
+    return failures == 0 ? 0 : 1;
+}

@@ -1,8 +1,8 @@
 # Importing table data from CSV and Excel: plan
 
-Status: plan only, no code. Waiting for Mark's approval. No release is
-named for it: it lands when it is done. The Excel export work at the end is
-small and independent of the import.
+Status: going ahead (Mark, 2026-12-10). Step 1 (Excel export on Windows
+and macOS) and step 2 (the readers) are done; the table under "Order of
+work" says what is. No release is named for it: it lands when it is done.
 
 ## Goal
 
@@ -231,6 +231,24 @@ waits for them. They give values and their types, never display text.
   (that is how the format works), so they get a cap of their own with a
   clear message when it is reached.
 
+As built (`src/core/tozipreader`, `toxlsxreader`, interface
+`toimportreader.h`):
+- A part that inflates to more than its directory entry says is refused,
+  so the caps are checked against a figure the file cannot lie about; a
+  part packed over 300 times its size (past 8 MiB) is refused before a byte
+  is inflated; each part's checksum is verified at its end.
+- Shared strings: 256 million characters by default; the message says to
+  save the sheet as CSV, which is read without being held.
+- A format of time passed (`[h]:mm:ss`, built-in 46) gives the number, not
+  a time of day: 30 hours is not a time.
+- A date format on the number 60 in the 1900 calendar is a failure of that
+  cell ("29 February 1900"), and so is day 0 with a date format.
+- `_xHHHH_` escapes in texts are decoded (Excel writes a carriage return
+  in a cell as `_x000D_`).
+- `.xlsb` and password-protected or `.xls` files are named as what they
+  are in the refusal.
+- Rows the sheet leaves out are not made up: each row carries its number.
+
 **CSV.** RFC 4180 with the usual variations: fields in quotes may span
 lines, a quote inside quotes is doubled. Detected, and changeable on the
 screen: encoding (a byte order mark first; otherwise UTF-8 if the bytes are
@@ -238,6 +256,22 @@ valid UTF-8, else Windows-1252), delimiter (comma, semicolon, tab or pipe,
 whichever splits the first lines into equal counts), decimal separator. A
 row with too many or too few fields is a failure of that row, never padded
 silently.
+
+As built (`src/core/tocsvreader`): UTF-16 with a byte order mark is read
+too. The encoding is judged on the first megabyte; bytes that are not UTF-8
+further on are said on the record where they show. A field of over 16
+million characters stops the reading with its record named (a quote never
+closed). An empty field and one written `""` are told apart. The decimal
+separator is a matter of a column's values, so it is detected with the
+formats in step 3, not by the reader.
+
+Measured on this machine (one million rows of ten columns, release build):
+
+| File | Size | Read | Memory |
+|---|---|---|---|
+| `.xlsx`, texts inline | 49 MB | 8.0 s | 13 MB, flat |
+| `.xlsx`, 2 million shared strings | 50 MB | 0.8 s to open, 7.2 s | 272 MB, flat after opening |
+| CSV | 111 MB | 0.6 s | 15 MB, flat |
 
 ## Checks
 
@@ -459,9 +493,9 @@ re-run on a worker thread and real dates in the workbook.
 
 | Step | What | Estimate |
 |---|---|---|
-| 1 | Excel export on Windows and macOS (section above) | 2-3 days |
+| 1 | Excel export on Windows and macOS (section above) | done |
 | 1a | Export options from Toad's dialog (table above) | 1-2 weeks |
-| 2 | `.xlsx` and CSV readers, with their fixtures | 1 week |
+| 2 | `.xlsx` and CSV readers, with their fixtures | done; a file saved by Excel itself still to add (`tests/import/excel.xlsx`) |
 | 3 | Dictionary reading and checks per dialect, with tests | 1 week |
 | 4 | The window: mapping and sources, transforms, rows grid, failures view | 1 week |
 | 5 | Loading: session, thread, choices, Cancel, reject file, smoke steps | 1 week |
