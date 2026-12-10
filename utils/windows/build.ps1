@@ -72,7 +72,7 @@ if (-not (Test-Path "$vcpkg\vcpkg.exe"))
 }
 # (OpenSSL comes with libpq; TOra links its libcrypto itself, for the export
 # of saved connections; libxlsxwriter writes the Excel workbooks of the export)
-Run 'ANTLR runtime, MariaDB Connector/C, libpq, OpenSSL, libxlsxwriter' { & "$vcpkg\vcpkg.exe" install antlr4:x64-windows libmariadb:x64-windows libpq:x64-windows openssl:x64-windows zlib:x64-windows libxlsxwriter:x64-windows --disable-metrics }
+Run 'ANTLR runtime, MariaDB Connector/C, libpq, OpenSSL, libxlsxwriter, SQLite' { & "$vcpkg\vcpkg.exe" install antlr4:x64-windows libmariadb:x64-windows libpq:x64-windows openssl:x64-windows zlib:x64-windows libxlsxwriter:x64-windows sqlite3:x64-windows --disable-metrics }
 
 # The ANTLR tool
 $jar = "$Tools\antlr-$AntlrVersion-complete.jar"

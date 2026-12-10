@@ -105,7 +105,8 @@ function Deploy([string]$dll)
 Deploy 'libmariadb.dll'
 Deploy 'libpq.dll'
 if (Test-Path "$installed\bin\xlsxwriter.dll") { Deploy 'xlsxwriter.dll' }
-# and what tora.exe itself names of vcpkg's: zlib, for the workbooks the import reads
+# and what tora.exe itself names of vcpkg's: zlib, for the workbooks the import reads,
+# and SQLite, for the work copy of an assisted import
 foreach ($line in (& dumpbin /nologo /dependents "$bin\tora.exe"))
 {
     $name = $line.Trim()
@@ -131,7 +132,7 @@ if (Test-Path $plugins)
 $licenses = "$Package\licenses"
 New-Item -ItemType Directory -Force $licenses | Out-Null
 # of each library that went into the package
-$ports = [ordered]@{ libmariadb = 'libmariadb.dll'; libpq = 'libpq.dll'; openssl = 'libssl-3-x64.dll'; zlib = 'libz.dll'; lz4 = 'lz4.dll'; zstd = 'zstd.dll'; libxlsxwriter = 'xlsxwriter.dll'; minizip = 'libminizip.dll' }
+$ports = [ordered]@{ libmariadb = 'libmariadb.dll'; libpq = 'libpq.dll'; openssl = 'libssl-3-x64.dll'; zlib = 'libz.dll'; lz4 = 'lz4.dll'; zstd = 'zstd.dll'; libxlsxwriter = 'xlsxwriter.dll'; minizip = 'libminizip.dll'; sqlite3 = 'sqlite3.dll' }
 foreach ($port in $ports.Keys)
 {
     $text = "$installed\share\$port\copyright"
