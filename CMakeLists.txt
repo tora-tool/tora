@@ -103,6 +103,15 @@ find_package(qtermwidget6 QUIET)
 
 # zlib: the import of table data reads Excel workbooks, which are zip files.
 find_package(ZLIB REQUIRED)
+# The scratch database of the assisted import uses SQLite's own C API (an
+# authorizer, which Qt's driver does not reach).
+find_package(SQLite3 3.37 REQUIRED)
+# CMake 4.3 renamed the target; older ones know only the first name.
+if(TARGET SQLite3::SQLite3)
+  set(TORA_SQLITE SQLite3::SQLite3)
+else()
+  set(TORA_SQLITE SQLite::SQLite3)
+endif()
 
 # Excel workbooks (.xlsx) for the export of result grids: optional. Without
 # the library the export offers its other formats.

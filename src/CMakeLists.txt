@@ -134,6 +134,7 @@ target_link_libraries(tora PRIVATE
   Qt6Keychain::Qt6Keychain
   OpenSSL::Crypto
   ZLIB::ZLIB
+  ${TORA_SQLITE}
   ermodel
   tora_antlr4_runtime
   plsqlgrammar
