@@ -3561,6 +3561,10 @@ void toSmokeTest::run()
                     return n;
                 };
                 const int all = shown();
+                // every session is in the list, not the first rows fetched (50)
+                const int there = otherSession("select count(*) from v$session").toInt();
+                step("Sessions on Oracle: the list holds every session with \"All\"", there <= 50 ? all >= there - 3 : all > 50 && all >= there - 5,
+                     QString("%1 rows listed, %2 sessions in V$SESSION").arg(all).arg(there));
                 if (filter)
                     filter->setText("zz no such session zz");
                 const int none = shown();

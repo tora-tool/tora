@@ -119,6 +119,9 @@ namespace Sessions
         static const int  ContextMenuPolicy = Qt::DefaultContextMenu; // the widget's QWidget::contextMenuEvent() handler is called
         static const bool HideColumns = true;
         static const int  SelectionBehavior = QAbstractItemView::SelectRows;
+        // every session, not the first 50: the rest were never read, so
+        // they could not be seen, counted, filtered or disconnected
+        static const toEventQuery::FETCH_MODE FetchMode = toEventQuery::READ_ALL;
 
         typedef Views::toTableView View;
     };
