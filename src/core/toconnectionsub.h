@@ -21,10 +21,14 @@ class TORA_EXPORT toConnectionSub
     public:
 
         /** Create connection to database. */
-        toConnectionSub() : Query(NULL), Broken(false), Initialized(false), mutex() {}
+        toConnectionSub() : Query(NULL), Broken(false), Initialized(false), mutex() { Open.ref(); }
 
         /** Close connection. */
-        virtual ~toConnectionSub() {}
+        virtual ~toConnectionSub() { Open.deref(); }
+
+        /** How many sessions TOra holds at this moment, over all
+         * connections (for the smoke test: a closed connection leaves none). */
+        static int open() { return Open.loadAcquire(); }
 
         // GETTERS
 
@@ -159,5 +163,6 @@ class TORA_EXPORT toConnectionSub
         QDateTime LastUsed; // last time this db connection was actually used
 
         mutable QMutex mutex;
+        static QAtomicInt Open;
         QString LastSql;
 };

@@ -143,6 +143,9 @@ void toConnection::closeConnection(toConnectionSub *sub)
     {
         sub->close();
         Connections.remove(sub);
+        // the session ends with its object (close() does nothing in any
+        // provider): it stayed open on the server until TOra exited
+        delete sub;
 //    } else if (LentConnections.contains(sub)) {
 //    	sub->cancel();
     }
@@ -222,6 +225,16 @@ toConnection::~toConnection()
 
         QMutexLocker lock(&ConnectionLock);
     }
+    // The idle sessions of the pool end with the connection. Nothing ended
+    // them: after Disconnect they stayed open on the server, with what they
+    // held, until TOra itself was closed.
+    QSet<toConnectionSub*> idle;
+    {
+        QMutexLocker lock(&ConnectionLock);
+        idle.swap(Connections);
+    }
+    for (toConnectionSub *sub : std::as_const(idle))
+        delete sub;
     delete pConnectionImpl;
 }
 
