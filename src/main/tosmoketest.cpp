@@ -3668,13 +3668,15 @@ void toSmokeTest::run()
         if (chosen)
         {
             for (int i = 0; i < chosen->topLevelItemCount(); ++i)
-                chosen->topLevelItem(i)->setSelected(chosen->topLevelItem(i)->text(0) == "File I/O");
+                chosen->topLevelItem(i)->setCheckState(0, chosen->topLevelItem(i)->text(0) == "File I/O" ? Qt::Checked : Qt::Unchecked);
             if (auto *tab = dynamic_cast<toSettingTab*>(page))
                 tab->saveSetting();
         }
         const bool after = toConfigurationNewSingle::Instance().option(ToConfiguration::Tuning::FileIOBool).toBool();
         const bool others = toConfigurationNewSingle::Instance().option(ToConfiguration::Tuning::ChartsBool).toBool();
-        step("Server Tuning: the background views chosen in the preferences are saved", chosen && !before && after && !others,
+        // each a check box, not a highlighted row
+        const bool boxes = chosen && chosen->topLevelItemCount() == 4 && (chosen->topLevelItem(0)->flags() & Qt::ItemIsUserCheckable);
+        step("Server Tuning: the background views chosen in the preferences are saved", chosen && boxes && !before && after && !others,
              chosen ? QString("File I/O before %1, after %2; Charts %3").arg(before).arg(after).arg(others) : QString("no preferences page"));
         delete page;
 
