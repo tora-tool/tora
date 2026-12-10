@@ -1156,8 +1156,12 @@ void toDebugEngineJdwp::take(const Composite &composite, bool whole)
             wanted = true;
             stop.reason = toDebugStop::Exception;
             stop.breakpoint = onError;
-            stop.exception = error ? errorText(error) : name;
-            m_raised = stop.exception;
+            // The number names it for the handler's line and the controls;
+            // the halt shows the message the database made for it as well
+            m_raised = error ? errorText(error)
+                       : name == QLatin1String("L$Oracle/Builtin/EXCEPTION_USER;") ? tr("User-defined exception") : name;
+            const QString message = error ? messageOf(event.exception.bits) : QString();
+            stop.exception = message.startsWith(m_raised) ? message : m_raised;
             m_caughtAt = 0;
             if (event.caught())
                 if (Class *handler = classOf(event.catchLocation.classId); handler && handler->kind == Class::Unit)
@@ -1478,6 +1482,39 @@ const QList<FieldInfo> *toDebugEngineJdwp::fieldsOf(Class *of)
     return &*found;
 }
 
+QString toDebugEngineJdwp::messageOf(quint64 exception)
+{
+    // SQLERRM, as the database keeps it in the exception: a field of the
+    // class every ORA- error's own class extends (measured on 26ai:
+    // "ORA-00001: unique constraint (OWNER.NAME) violated ...", with the
+    // names; "ORA-20077: " for a RAISE of a number without a text). A
+    // user-defined exception without a number has no such field.
+    const auto found = m_bySignature.constFind(QStringLiteral("L$Oracle/Builtin/EXCEPTION_ORA;"));
+    if (found == m_bySignature.constEnd())
+        return QString();
+    const QList<FieldInfo> *fields = fieldsOf(&m_classes[*found]);
+    if (!fields)
+        return QString();
+    for (const FieldInfo &field : *fields)
+    {
+        if (field.isStatic() || field.name != QLatin1String("_sqlerrm"))
+            continue;
+        QByteArray reply;
+        QList<Value> values;
+        if (!ask(Cmd::ObjGetValues, requestObjectValues(m_wire->sizes(), exception, {field.id}), &reply) || !parseValues(reply, m_wire->sizes(), &values)
+            || values.size() != 1)
+            return QString();
+        bool isNull = false, ok = true;
+        QString text = textOf(values.first(), &isNull, &ok).trimmed();
+        if (!ok || isNull)
+            return QString();
+        if (text.endsWith(QLatin1Char(':')))
+            text.chop(1);  // no text was given with the number
+        return text;
+    }
+    return QString();
+}
+
 toDebugEngineJdwp::Class *toDebugEngineJdwp::classOfObject(quint64 object, const QString &declared)
 {
     // A PL/SQL value is of its declared type, and the classes of the
@@ -1688,9 +1725,11 @@ toDebugValue toDebugEngineJdwp::show(const Named &named)
     value.type = lastName(of->signature);
     const Named *content = nullptr;
     const Named *elements = nullptr;
-    qint64 precision = 0, scale = 0, length = 0;
+    qint64 precision = 0, scale = 0, length = 0, lobLength = -1;
     for (const Named &part : std::as_const(parts))
     {
+        if (part.name == QLatin1String("_length"))
+            lobLength = qint64(part.value.bits);  // a LOB's, in characters for a CLOB
         if (part.name == QLatin1String("_value"))
             content = &part;
         else if (part.name == QLatin1String("_values"))
@@ -1719,6 +1758,21 @@ toDebugValue toDebugEngineJdwp::show(const Named &named)
         else if (length > 0)
             value.type += QStringLiteral("(%1)").arg(length);
         value.changeable = true;
+        if (lobLength >= 0)
+        {
+            // A LOB. Measured on 26ai: the database gives the first 127
+            // characters of a CLOB as its value, however long it is, has
+            // nothing to read the rest with, and refuses a new value
+            // (ObjectReference.SetValues: error 111)
+            value.changeable = false;
+            if (lobLength > value.text.size() && value.type.contains(QLatin1String("CLOB")))
+            {
+                value.note = tr("The first %L1 of %L2 characters: the debugging interface of the database (JDWP) gives no more of a CLOB.")
+                                 .arg(value.text.size()).arg(lobLength);
+                value.type = tr("%1, %L2 characters").arg(value.type).arg(lobLength);
+                value.text += QChar(0x2026);
+            }
+        }
         return keep();
     }
     if (elements)

@@ -165,6 +165,7 @@ private:
     toDebugUnit m_unit;       // what the window was opened for
     QString m_routine;
     QString m_handled;  // "ORA-01476 handled at line 8": said with the next halt or end
+    bool m_outputNoted = false;  // this run's Output says when DBMS_OUTPUT is shown (JDWP: at the end)
     bool m_routineGiven = false;  // m_routine was named by Debug (editor, browser) or the chooser for the next Run
     QMap<QString, QString> m_resultNames;
 

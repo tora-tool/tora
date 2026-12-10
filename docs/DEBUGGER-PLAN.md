@@ -276,7 +276,8 @@ Two things to keep out of the engine, each found the hard way:
 - Classes are inspected only while the VM is suspended.
 
 Measured since, with the engine: step out works (`SingleStep` with depth
-"out"); a CLOB variable is a scalar whose `_value` is its text; a wrapped
+"out"); a CLOB variable is a scalar whose `_value` is the first 127
+characters of its text; a wrapped
 unit (`SYS.DBMS_SESSION`) is a class whose routines have no line table, and
 a pause can halt in it. Not measured yet: object types, nested tables and
 varrays, cursor variables, a database older than 26ai. Breakpoint conditions do not exist in what the
@@ -689,10 +690,10 @@ What follows for the engine:
    the database cannot take is refused with `ILLEGAL_ARGUMENT`; NULL is set
    with the null string).
    Differences from the DBMS_DEBUG engine, as built: DBMS_OUTPUT is shown
-   at the end of the run, not at each halt (another session cannot read
-   the target's buffer); an exception is named by its number without the
-   message; a CLOB is shown whole; a pause that catches the code in the
-   call's own block steps on to the next line of a unit.
+   at the end of the run, not at each halt (see below); of a CLOB longer
+   than 127 characters only the start is shown, marked as such; a pause
+   that catches the code in the call's own block steps on to the next line
+   of a unit.
    A step into the first call of a package in a session halts in the
    package's initialization first (the specification's, then the body's:
    the database calls both `<clinit>`); the stack shows that frame as
@@ -731,8 +732,30 @@ What follows for the engine:
    not received" from other failures; the platform's own place to allow the
    program through its firewall. The fallback is remembered per connection
    (login and database as TOra names it), not per database.
-   Still different from DBMS_DEBUG and open: DBMS_OUTPUT at each halt; the
-   message of an exception beside its number; long CLOBs cut.
+   The three differences that were open, measured on 26ai and closed as
+   far as the database allows:
+   - The message of an exception: done. The exception object's class
+     extends `$Oracle.Builtin.EXCEPTION_ORA`, whose fields `_sqlcode` and
+     `_sqlerrm` hold the number and SQLERRM whole (ORA-00001 with the
+     constraint, table and column names). The halt shows it. A RAISE of a
+     number without a text gives "ORA-20077: " (shown as the number); a
+     user-defined exception without a number is of
+     `$Oracle.Builtin.EXCEPTION_USER`, which has no fields: shown as
+     "User-defined exception".
+   - Long CLOBs: the database's limit. A CLOB's `_value` is its first 127
+     characters whatever its length (`_length` has the real one); the class
+     has no methods, nothing can be invoked, and a temporary LOB is out of
+     another session's reach. TOra shows the start with an ellipsis, the
+     length in the type column and a note saying so. A new value for a
+     CLOB is refused by the database (`ObjectReference.SetValues`: error
+     111), so a CLOB is not offered for a change.
+   - DBMS_OUTPUT at each halt: not possible over JDWP. Tried: the fields
+     of `SYS.DBMS_OUTPUT`'s classes (none: no debug information),
+     `METHOD_ENTRY` and `METHOD_EXIT` requests (accepted, no event ever
+     arrives, filtered by class or not), `ClassType.InvokeMethod`
+     (NOT_IMPLEMENTED). The lines stay at the end of the run; the Output
+     tab says so at the first halt of a JDWP run and names the DBMS_DEBUG
+     engine, which shows them at each halt.
 7. Help page, smoke-test steps for both engines, the Toad keys.
    Done: the keys, in one table (`toDebugger::keys()`), listed in
    Preferences, PL/SQL Debugger: F11 Run, F7 Step Into, F8 Step Over,
