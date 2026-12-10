@@ -17,7 +17,16 @@ code, pre { font-family: monospace; }
 <p><b>Database &gt; Monitor &gt; Sessions</b> lists the sessions of the database: who is connected, from where, running what, and waiting for what. It works with Oracle, MySQL, MariaDB and PostgreSQL. With Oracle you need to read <code>V$</code> views such as <code>V$SESSION</code>; see <a href="whatprivileges.html">What privileges TOra needs</a>. For the others see <a href="#others">MySQL, MariaDB and PostgreSQL</a>.</p>
 <h2><a name="list"></a>The session list</h2>
 <p>Each row is a session: SID, serial number, user and schema, status, the machine and program it comes from, module and action, what it waits for, how long since its last call, and its current statement. The total above the list counts all, active and system sessions.</p>
-<p><b>Sessions to show</b> chooses which: <b>Only active users</b> (at first; no background and no inactive sessions), <b>All</b>, <b>No background</b>, <b>No system</b> (not SYS or SYSTEM), or the sessions of one schema. The first toolbar button (F5) reads the list again.</p>
+<p><b>Sessions to show</b> chooses which: <b>Only active users</b> (at first; no background and no inactive sessions), <b>All</b>, <b>No background</b>, <b>No system</b> (not SYS or SYSTEM), or the sessions of one schema. A second login of your own that is doing nothing is idle: choose <b>All</b> to see it. The first toolbar button (F5) reads the list again, and the <b>Refresh</b> list repeats that, with the tabs below, every few seconds. The <b>Filter</b> box keeps only the rows that hold its text in any column; <code>*</code> and <code>?</code> are wildcards.</p>
+<h2><a name="disconnect"></a>Disconnecting a session (Oracle)</h2>
+<p>Select one or more sessions and press <b>Disconnect selected session</b> (labeled <b>Kill</b> when the toolbar shows labels). A window shows the statements that will run, one per session, and lets you choose:</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Choice</th><th align="left">Statement</th></tr>
+<tr><td><b>Kill immediate</b></td><td><code>ALTER SYSTEM KILL SESSION &#x27;sid,serial#&#x27; IMMEDIATE</code></td></tr>
+<tr><td><b>Kill normal</b></td><td><code>ALTER SYSTEM KILL SESSION &#x27;sid,serial#&#x27;</code></td></tr>
+<tr><td><b>Disconnect</b></td><td><code>ALTER SYSTEM DISCONNECT SESSION &#x27;sid,serial#&#x27; IMMEDIATE</code></td></tr>
+</table>
+<p>You can change the statements before running them. <b>Disconnect</b> runs them; <b>Copy</b> puts them on the clipboard instead. What the sessions have not committed is rolled back. You need the <code>ALTER SYSTEM</code> privilege, or a procedure of your site that ends sessions, named under <b>Preferences &gt; Sessions</b>.</p>
 <h2><a name="details"></a>The selected session</h2>
 <p>The tabs below show the session chosen in the list:</p>
 <table cellpadding="4" cellspacing="0" border="1">
@@ -47,8 +56,6 @@ code, pre { font-family: monospace; }
 </table>
 <p>With PostgreSQL, <b>Sessions to show</b> offers <b>Only active sessions</b>, <b>All client sessions</b>, <b>Also the server&#x27;s own processes</b> and <b>Sessions of this database</b>.</p>
 <p>How much you see depends on what your login may read. Without the <code>PROCESS</code> privilege a MySQL login sees only its own sessions; several tabs read <code>performance_schema</code>, which MariaDB has switched off unless the server was started with it; a PostgreSQL login that is not a superuser and not in <code>pg_read_all_stats</code> sees other users&#x27; sessions without their statements. When something cannot be read, a <b>Privileges</b> tab says what is missing and what to grant.</p>
-<h2><a name="knownproblems"></a>Known problems in this alpha</h2>
-<ul><li>With Oracle, <b>Disconnect selected session</b> (labeled <b>Kill</b> when the toolbar shows labels) does nothing yet. To end a session, run <code>ALTER SYSTEM KILL SESSION &#x27;sid,serial#&#x27; IMMEDIATE</code> in a SQL Editor.</li><li>The <b>Filter</b> box does nothing yet.</li><li>With Oracle, the <b>Previous Statement</b> tab stays empty.</li><li>The <b>Refresh</b> list repeats only the tabs below, not the session list; press F5 for the list.</li></ul>
 <hr>
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="temporary.html">Temporary Objects</a> &nbsp;|&nbsp; Next: <a href="current.html">Current Session</a></p>
 </body></html>
