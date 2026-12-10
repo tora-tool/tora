@@ -54,4 +54,7 @@ open in the editor.
 ## Known problems in this alpha {#knownproblems}
 <!-- index: known problems -->
 
-- Saving works only to a `.pls` file, with both halves of a package open.
+- Saving works only to a `.pls` file, with both halves of a package open;
+  **Save As** to any other kind of file writes nothing.
+- Right after **Load in PL/SQL Editor**, **Save File** and **Save As** are
+  greyed out until you click into the code.

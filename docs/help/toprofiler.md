@@ -34,5 +34,6 @@ comment [time]`):
 
 ## Known problems in this alpha {#knownproblems}
 
-The **Total time** of the units is shown in nanoseconds, without
-formatting.
+The times of the units and of their lines (**Total**, **Max**, **Min**)
+are shown in nanoseconds, without formatting; only the run's own total is
+shown as a time.

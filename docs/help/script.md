@@ -47,4 +47,5 @@ Under **Output**: show the script on the **Result** tab, write it to one
 
 - **Search** and **Report** cannot be chosen yet.
 - **Compare** lists the differences but writes no script to make one schema
-  like the other.
+  like the other. Objects only the source has are listed under **Dropped**.
+- **Execute** with no object selected does nothing and says nothing.
