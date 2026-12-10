@@ -7231,6 +7231,18 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
                 step("Save and Copy on the toolbar follow the window the keyboard is in", lit && out,
                      QString("with the keyboard in the grid: %1; in no editing window: %2").arg(lit ? "on" : "off", out ? "off" : "on"));
             }
+            // Save As has its own button, right after Save on the main toolbar
+            {
+                toFileMenu &file = toFileMenuSingle::Instance();
+                QToolBar *bar = m_window ? m_window->findChild<QToolBar*>("editToolbar") : nullptr;
+                const QList<QAction*> acts = bar ? bar->actions() : QList<QAction*>();
+                const int at = acts.indexOf(file.saveAct);
+                const bool next = at >= 0 && at + 1 < acts.size() && acts.at(at + 1) == file.saveAsAct;
+                const bool drawn = !file.saveAsAct->icon().isNull()
+                                   && file.saveAsAct->icon().pixmap(24, 24).toImage() != file.saveAct->icon().pixmap(24, 24).toImage();
+                step("Main toolbar: Save As has a button of its own after Save", next && drawn,
+                     QString("after Save: %1; an icon of its own: %2").arg(next ? "yes" : "no", drawn ? "yes" : "no"));
+            }
             // "Selected Only" takes the grid's selection, as the other formats do
             // (the selection never reached the workbook: headings and no row)
             {

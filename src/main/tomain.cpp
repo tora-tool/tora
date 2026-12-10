@@ -410,6 +410,7 @@ void toMain::createToolbars()
 
     editToolbar->addAction(fileMenu.openAct);
     editToolbar->addAction(fileMenu.saveAct);
+    editToolbar->addAction(fileMenu.saveAsAct);
     editToolbar->addSeparator();
 
     editToolbar->addAction(editMenu.undoAct);

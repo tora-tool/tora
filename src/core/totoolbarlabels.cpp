@@ -77,6 +77,7 @@ namespace
         { "explainplan", QT_TRANSLATE_NOOP("toToolbarLabels", "Explain plan") },
         { "fileopen", QT_TRANSLATE_NOOP("toToolbarLabels", "Open") },
         { "filesave", QT_TRANSLATE_NOOP("toToolbarLabels", "Save") },
+        { "filesaveas", QT_TRANSLATE_NOOP("toToolbarLabels", "Save As") },
         { "filter", QT_TRANSLATE_NOOP("toToolbarLabels", "Filter") },
         { "findnext", QT_TRANSLATE_NOOP("toToolbarLabels", "Find next") },
         { "findprevious", QT_TRANSLATE_NOOP("toToolbarLabels", "Find previous") },

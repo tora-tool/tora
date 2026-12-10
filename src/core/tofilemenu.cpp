@@ -111,9 +111,9 @@ toFileMenu::toFileMenu()
     saveAct->setToolTip(tr("Save the text of the editor in front to its file"));
     saveAct->setShortcut(QKeySequence::Save);
 
-    saveAsAct = new QAction(tr("Save &As..."), this);
+    saveAsAct = new QAction(toIcons::icon("filesaveas"), tr("Save &As..."), this);
 
-    saveAsAct->setToolTip(tr("Save the text of the editor in front under a new name"));
+    saveAsAct->setToolTip(tr("Save the text of the editor in front under a new name (Ctrl+Shift+S)"));
     saveAsAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_S);
 
 #ifdef TORA3_SESSION

@@ -1,0 +1,11 @@
+<!-- TOra icon "filesaveas", no original of its own (the action had no icon): the floppy of src/icons/filesave.xpm with a pencil -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<g transform="scale(.857)">
+  <path d="M.5 .5 H13.5 V13.5 H1.5 L.5 12.5 Z" fill="#808304" stroke="#040404"/>
+  <rect x="2.5" y=".5" width="9" height="7" fill="#BFC2BF" stroke="#040404"/>
+  <rect x="3" y="9" width="9" height="4.5" fill="#040404"/>
+  <rect x="9" y="10" width="2" height="3" fill="#BFC2BF"/>
+</g>
+<path d="M6.5 15.5 L7.3 12.3 L13.1 6.5 L15.5 8.9 L9.7 14.7 Z" fill="#FFFF00" stroke="#040404" stroke-width=".9" stroke-linejoin="round"/>
+<path d="M6.5 15.5 L7.3 12.3 L9.7 14.7 Z" fill="#DEDEDE" stroke="#040404" stroke-width=".9" stroke-linejoin="round"/>
+</svg>
