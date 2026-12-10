@@ -21,8 +21,11 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QSpinBox;
+class QTabWidget;
 class QTableWidget;
 class QTimer;
+class toImportAssist;
+class toImportPending;
 
 // Import Table Data: a CSV file, a workbook or the clipboard loaded into a
 // table. One screen: the file, the table, which file column feeds which
@@ -46,6 +49,14 @@ class toImportData : public toToolWidget
         toImport::Mapping mapping() const;
 
         bool hasTransaction() const override;
+
+        // An assisted import of the files of a folder begins in this
+        // window (or goes on, when it is the folder's already): its Pending
+        // Changes tab shows, in front. One at a time: another folder ends
+        // the one before, and its scratch database with it.
+        toImportAssist *beginAssist(const QString &folder);
+        toImportAssist *assist() const { return Assist; }
+        toImportPending *pendingChanges() const { return Pending; }
 
     public slots:
         void browse();
@@ -101,6 +112,9 @@ class toImportData : public toToolWidget
         QCheckBox *OnlyFailing;
         QTableWidget *Rows, *Failures;
         QLabel *FailureNote;
+        QTabWidget *Lower;
+        toImportAssist *Assist = nullptr;
+        toImportPending *Pending = nullptr;
         // bottom
         QComboBox *ModeCombo, *LoadCombo, *CommitCombo, *BeforeCombo, *OutputCombo;
         QSpinBox *EverySpin;
