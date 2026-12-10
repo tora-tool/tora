@@ -661,3 +661,18 @@ target_include_directories(importstepstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(importstepstest PRIVATE Qt6::Core ZLIB::ZLIB ${TORA_SQLITE})
 set_target_properties(importstepstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME importsteps COMMAND importstepstest ${CMAKE_CURRENT_SOURCE_DIR}/import/assisted)
+
+# The two rules of the assisted import: originals never changed, nothing
+# applied that the user did not approve in TOra.
+add_executable(importsessiontest importsessiontest.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportsession.cpp
+               ${PROJECT_SOURCE_DIR}/src/core/toimportsteps.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportrecipe.cpp
+               ${PROJECT_SOURCE_DIR}/src/core/toimportscratch.cpp ${PROJECT_SOURCE_DIR}/src/core/toxlsxreader.cpp
+               ${PROJECT_SOURCE_DIR}/src/core/tocsvreader.cpp ${PROJECT_SOURCE_DIR}/src/core/tozipreader.cpp)
+target_include_directories(importsessiontest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(importsessiontest PRIVATE Qt6::Core ZLIB::ZLIB ${TORA_SQLITE})
+set_target_properties(importsessiontest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME importsession COMMAND importsessiontest ${CMAKE_CURRENT_SOURCE_DIR}/import/assisted)
+
+# Only the Pending Changes list of the import window (and the test above)
+# can make the user's hand: no other source file names how it is made.
+add_test(NAME importuser COMMAND sh -c "! grep -rlE 'friend (class|struct) |toImportUser\\(\\)|toImportUserForTests' ${PROJECT_SOURCE_DIR}/src --include=*.cpp --include=*.h | xargs grep -lE 'toImportUserForTests|toImportUser\\(\\)' | grep -vE 'core/toimportsession\\.h$|tools/toimportpending\\.(h|cpp)$'")
