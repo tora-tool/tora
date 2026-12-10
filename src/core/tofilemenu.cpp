@@ -212,19 +212,36 @@ void toFileMenu::menuAboutToShow()
     quitAct->setEnabled(true);
 }
 
+// What Save and Save As act on. With the keyboard in a result grid or
+// another pane of a tool that has a text editor, that is the editor, as in
+// Toad: Save saves the script, whatever part of the window was clicked last
+// (it exported the grid; Export dataset is in the grid's own menu). A tool
+// without an editor keeps saving the pane the keyboard is in.
+toEditWidget *toFileMenu::saveTarget(QWidget *now)
+{
+    toEditWidget *edit = toEditWidget::findEdit(now);
+    QWidget *at = dynamic_cast<QWidget *>(edit);
+    if (!at || at->inherits("QsciScintilla"))
+        return edit;
+    QWidget *tool = at;
+    while (tool && !tool->inherits("toToolWidget"))
+        tool = tool->parentWidget();
+    if (!tool)
+        return edit;
+    for (QWidget *child : tool->findChildren<QWidget *>())
+        if (child->inherits("QsciScintilla") && child->isVisible())
+            if (toEditWidget *editor = dynamic_cast<toEditWidget *>(child); editor && editor->flagSet().Save)
+                return editor;
+    return edit;
+}
+
 void toFileMenu::focusMoved(QWidget *now)
 {
-    toEditWidget *editWidget = toEditWidget::findEdit(now);
-    if (editWidget)
-    {
-        openAct->setEnabled(editWidget->flagSet().Open);
-        saveAct->setEnabled(editWidget->flagSet().Save);
-        saveAsAct->setEnabled(editWidget->flagSet().Save);
-    } else {
-        openAct->setDisabled(true);
-        saveAct->setDisabled(true);
-        saveAsAct->setDisabled(true);
-    }
+    toEditWidget *open = toEditWidget::findEdit(now);
+    toEditWidget *save = saveTarget(now);
+    openAct->setEnabled(open && open->flagSet().Open);
+    saveAct->setEnabled(save && save->flagSet().Save);
+    saveAsAct->setEnabled(save && save->flagSet().Save);
 }
 
 void toFileMenu::commandCallback(QAction *action)
@@ -232,7 +249,7 @@ void toFileMenu::commandCallback(QAction *action)
     QWidget *focus = qApp->focusWidget();
 
     toEditWidget::FlagSetStruct editFlags;
-    toEditWidget *edit = toEditWidget::findEdit(focus);
+    toEditWidget *edit = saveTarget(focus);
     if (edit)
     {
         editFlags = edit->flagSet();

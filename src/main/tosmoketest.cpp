@@ -22,6 +22,7 @@
 #include "main/tonewconnection.h"
 #include "core/tofilemenu.h"
 #include "core/toeditmenu.h"
+#include "widgets/toresultlistformat.h"
 #include "core/toconnectionmodel.h"
 
 #include "assistant/toassistantlog.h"
@@ -3822,6 +3823,49 @@ void toSmokeTest::run()
                 step("Result grid: Shift and a click on a row's number selects the rows from the last one clicked",
                      rows == QSet<int>({1, 2, 3, 4}) && cells == 4 * columns,
                      QString("%1 rows, %2 cells").arg(rows.size()).arg(cells));
+            }
+            // Save, with the keyboard in the grid of a tool that has an editor, saves the editor (as Toad does)
+            {
+                QWidget *editor = nullptr;
+                toResultTableView *inTool = nullptr;
+                for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+                {
+                    if (editor)
+                        break;
+                    const QList<toResultTableView*> grids = tool->findChildren<toResultTableView*>();
+                    if (grids.isEmpty())
+                        continue;
+                    for (QWidget *child : tool->findChildren<QWidget*>())
+                        if (!editor && child->inherits("QsciScintilla") && child->isVisible())
+                        {
+                            editor = child;
+                            inTool = grids.first();
+                        }
+                }
+                toEditWidget *target = inTool ? toFileMenu::saveTarget(inTool) : nullptr;
+                step("Save with the keyboard in a result grid saves the editor of its tool, not the grid",
+                     editor && target && dynamic_cast<QWidget*>(target) == editor && toFileMenu::saveTarget(editor) == target
+                     && toFileMenu::saveTarget(numbered) != nullptr,
+                     !editor ? QString("no tool with a grid and an editor on screen is open")
+                             : QString("target is %1").arg(target ? dynamic_cast<QWidget*>(target)->metaObject()->className() : "nothing"));
+            }
+            // An export's "Include Row Numbers" is its own choice, not the clipboard's
+            {
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::ClipboardRHeadersBool, false);
+                {
+                    toResultListFormat exporting(numbered, toResultListFormat::TypeExport);
+                    exporting.includeRowHeaderCheck->setChecked(true);
+                    exporting.accept();
+                }
+                const bool clipboard = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ClipboardRHeadersBool).toBool();
+                toResultListFormat again(numbered, toResultListFormat::TypeExport);
+                const bool kept = again.includeRowHeaderCheck->isChecked();
+                toResultListFormat copying(numbered, toResultListFormat::TypeCopy);
+                step("Export: Include Row Numbers is remembered for exports and leaves copies alone",
+                     !clipboard && kept && !copying.includeRowHeaderCheck->isChecked(),
+                     QString("clipboard setting %1, next export %2").arg(clipboard).arg(kept));
+                again.includeRowHeaderCheck->setChecked(false);
+                again.accept();
             }
             // Ctrl and Shift add a range to what is selected
             if (numbered->model()->rowCount() >= 9)
