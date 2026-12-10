@@ -44,11 +44,17 @@ code, pre { font-family: monospace; }
 <tr><td><b>HTML</b></td><td>A table.</td></tr>
 <tr><td><b>SQL</b></td><td><code>INSERT</code> statements.</td></tr>
 <tr><td><b>XML spreadsheet (.xml)</b></td><td>A spreadsheet that Excel and LibreOffice open.</td></tr>
-<tr><td><b>Excel workbook (.xlsx)</b></td><td>A real Excel workbook (when TOra was built with it).</td></tr>
+<tr><td><b>Excel workbook (.xlsx)</b></td><td>An Excel workbook, on Linux, Windows and macOS. See <a href="#xlsx">Excel workbooks</a>.</td></tr>
 </table>
-<p>You choose which <b>rows</b> (all, after fetching every one; only those displayed; only those selected) and which <b>columns</b> (all, or only those selected), and whether to include <b>row numbers</b> and <b>column headers</b>. TOra remembers the last format.</p>
-<h2><a name="knownproblems"></a>Known problems in this alpha</h2>
-<ul><li>The <b>Excel workbook</b> export writes only the rows already fetched (use <b>Read All</b> first), and ignores the choice of rows, columns and row numbers.</li><li>The <b>SQL</b> export writes <code>INSERT INTO tablename</code>: replace <code>tablename</code> with the table&#x27;s name.</li><li>Exports of the Data tab include the hidden columns <code>ROWID</code> and <code>ORA_ROWSCN</code>.</li></ul>
+<p>You choose which <b>rows</b> (<b>All (Full Fetch)</b>, after fetching every one; <b>Displayed Only</b>; <b>Selected Only</b>) and which <b>columns</b> (<b>All in Row</b>, or <b>Selected Only</b>), and whether to <b>Include Row Numbers</b> and <b>Include Column Headers</b>. TOra remembers the last format.</p>
+<p>Columns the grid keeps out of sight are left out of every format: the Data tab of the Schema Browser, for one, holds each row&#x27;s key in hidden columns.</p>
+<p>The <b>SQL</b> format writes <code>INSERT</code> statements with every value as a literal the database reads back. From the Data tab they name the table, with its schema; from any other grid they say <code>INSERT INTO tablename</code>, because a query&#x27;s result has no one table: replace <code>tablename</code> yourself.</p>
+<h3><a name="xlsx"></a>Excel workbooks</h3>
+<p>In a workbook the headings are bold and stay in sight as you scroll, and the columns are as wide as what they hold. Numbers are written as numbers; a number with leading zeros, or with more digits than a cell keeps, is written as text so that nothing of it is lost. Binary values are written in hexadecimal, as the grid shows them, and a large text (CLOB) as its text.</p>
+<p>A sheet cannot hold everything a database can:</p>
+<ul><li>Control characters, which a cell may not hold, are left out.</li><li>A text longer than 32,767 characters is cut at that length.</li><li>A sheet holds 1,048,575 rows and 16,384 columns; a larger result is refused.</li></ul>
+<p>When a value was changed to fit, the status bar says how many cells and names the first of them.</p>
+<p>Reading Excel and CSV files into a table is being built and is not in this version.</p>
 <hr>
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="editors.html">Using editors</a> &nbsp;|&nbsp; Next: <a href="charts.html">Using charts</a></p>
 </body></html>

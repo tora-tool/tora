@@ -14,6 +14,7 @@ and which one opens when you connect (the SQL Editor at first).
 | [Schema Browser](browser.html) | Looking at a schema's objects and editing table data. |
 | [SQL Editor](worksheet.html) | Writing and running SQL. |
 | [PL/SQL Editor](plsqleditor.html) | Stored code: packages, procedures, functions. |
+| [PL/SQL Debugger](debugger.html) | Running stored code a line at a time: breakpoints, stepping, variables. Switched on in Preferences. |
 
 ## Database > Administer {#administer}
 

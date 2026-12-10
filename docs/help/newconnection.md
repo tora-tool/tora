@@ -35,7 +35,7 @@ list and opens it; **Enter** does the same.
 |---|---|
 | **Oracle (Instant Client)** | Connect by host, port and service name, without `tnsnames.ora`. TOra connects to `//host:port/service`. |
 | **Oracle (TNS)** | Connect by an alias of `tnsnames.ora`. Host and Port are hidden; **Database** lists the aliases. |
-| **PgSQL (QSql)**, **MySQL (QSql)** | Connect to PostgreSQL or MySQL through Qt's drivers. |
+| **PgSQL (QSql)**, **MySQL (QSql)** | Connect to PostgreSQL, or to MySQL or MariaDB, through Qt's drivers. |
 | **ODBC (QSql)** | Connect through an ODBC data source, named in **Database**. |
 
 A provider is listed only if TOra could load what it needs: the Oracle
@@ -51,8 +51,15 @@ For Oracle:
   privilege, as `AS SYSDBA` and so on do in SQL*Plus.
 - **SQL*Net** is on by default and should stay on.
 
-For MySQL: **SSL**, **Compress**, **Ignore Space** and **No Schema**, the
-connection flags of the MySQL client.
+For MySQL and MariaDB: **SSL**, **Compress**, **Ignore Space** and **No
+Schema**, the connection flags of the MySQL client.
+
+For PostgreSQL: **sslmode**, whether the session is encrypted and whether
+the server's certificate is checked: **disable**, **prefer** (the default:
+encrypted when the server offers it), **require**, or **verify-full**, which
+also checks the certificate and the server's name and needs the root
+certificate where PostgreSQL's client looks for it
+(`~/.postgresql/root.crt`).
 
 ## Saved connections {#saved}
 <!-- index: saved connections; passwords, saving; import connections -->
@@ -68,17 +75,57 @@ than added twice.
 - Click a column header to sort.
 - Right-click an entry and choose **Delete** to remove it.
 
-Passwords are saved only when **Remember passwords** is checked (the same
-setting as **Save passwords** in Preferences, off at first).
+### Saved passwords {#passwords}
+<!-- index: passwords, saved; keychain; Credential Manager; KWallet; GNOME Keyring -->
 
-> **Saved passwords are not encrypted.** TOra stores them only scrambled,
-> in its settings file (`~/.config/TOra/TOra3.conf` on Linux). Anyone who
-> can read that file can recover them. Don't save passwords of databases
-> that matter.
+With **Remember passwords** checked (the same setting as **Save
+passwords** in Preferences, off at first), TOra keeps the password of each
+connection you open or save in the keychain of your system: Credential
+Manager on Windows, the login keychain on macOS, and on Linux GNOME
+Keyring, KWallet or another Secret Service provider such as KeePassXC.
+Passwords are never written to TOra's settings file.
 
-**Import Connections** reads connections saved by TOra 1.3, Oracle SQL
-Developer 1.5 (without passwords) or SquirrelSQL 2.6. Connections already
-in the list are skipped.
+- Choosing a saved connection reads its password from the keychain. The
+  **Password** field says so until the keychain answers; the system may ask
+  you to unlock the keychain first.
+- A password is saved after a login that worked, or by **Save**. **Test**
+  saves nothing, and a password the database refused is not kept.
+- Deleting a saved connection removes its password from the keychain.
+- With **Remember passwords** unchecked, the password of the login you make
+  is not saved. Passwords already in the keychain stay there.
+- Where no keychain is running (a session over ssh, a container) the box is
+  greyed and its tooltip says why. TOra saves no passwords then; it never
+  falls back to a file.
+- Passwords that an earlier version of TOra kept in its settings are moved
+  to the keychain the first time this version starts, and one message says
+  how many.
+- On macOS the keychain asks once for each saved password whether TOra may
+  read it; choose **Always Allow**.
+
+An administrator can switch the saving of passwords off for everyone on a
+computer; the box is greyed then, and its tooltip says so. See
+[For administrators](administrators.html#passwords).
+
+### To another computer {#export}
+<!-- index: export connections; import connections; primary password -->
+
+**Export Connections** (in the dialog, and under **File**) writes the saved
+connections to a file that TOra on another computer imports. The file
+holds no passwords unless you check **Include the passwords, protected by
+a primary password** and type a primary password twice: the passwords are
+then encrypted with it. TOra does not keep the primary password; without
+it the passwords in the file cannot be read.
+
+**Import Connections** (in the dialog, and under **File**) reads:
+
+- a **TOra connections file** written by Export Connections. When the file
+  holds passwords TOra asks for the primary password; leave it empty to
+  import the connections without them. A file that was changed after it
+  was written is refused.
+- connections saved by TOra 1.3, Oracle SQL Developer 1.5 (without
+  passwords) or SquirrelSQL 2.6.
+
+Connections already in the list are skipped.
 
 ## Colors {#colors}
 <!-- index: connection colors; production, marking -->
@@ -92,7 +139,8 @@ first they are Production (red), Development (green) and Testing (blue).
 ## The Oracle client {#client}
 <!-- index: Oracle client; Instant Client; ORACLE_HOME; LD_LIBRARY_PATH -->
 
-TOra loads one Oracle client when it starts. It takes the first it finds,
+TOra needs an Oracle client of version 19c or later: a full client or an
+Instant Client. It loads one when it starts, taking the first it finds,
 looking in this order:
 
 1. A client that came with TOra, in its own folder.
@@ -136,4 +184,5 @@ schema. The connection selector on the toolbar now shows it: new tools
 open for the connection chosen there.
 
 Opening a connection that is already open, with the same user and
-database, is refused with the message "Duplicit connection".
+database, is refused: "This connection is already open: *user*@*database*.
+Use its tab, or connect as another user or to another schema."

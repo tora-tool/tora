@@ -15,8 +15,8 @@ first), only when it must, or never (some features then don't work).
 | Setting | At first | Does |
 |---|---|---|
 | **Autocommit changes** | off | Commits after every statement in the SQL Editor. |
-| **Firewall Mode** | off | Keeps connections alive through firewalls that drop idle ones. |
-| **Connection test interval** | 900 s | How often idle connections are checked. |
+| **Keep idle sessions open (Firewall Mode)** | off | Sends a small request on every idle session, so that neither the server nor a firewall closes it; see below. |
+| **Keep-alive interval** | 900 s | How often; 60 seconds at least. |
 | **Cached Connections** | 4 | How many database sessions TOra keeps open per connection for its tools. |
 | **Initial rows to fetch in query** | 50 | Rows a grid fetches at first; **All** fetches every row. |
 | **Initially read in content editor** | 100 | Rows read into the Data tab at first. |
@@ -26,6 +26,21 @@ first), only when it must, or never (some features then don't work).
 
 **Extractor options** set what the DDL TOra writes includes: a header,
 prompts, code specifications and parallel settings.
+
+### Idle sessions {#keepalive}
+<!-- index: Firewall Mode; keep-alive; idle sessions; wait_timeout -->
+
+Servers and firewalls close sessions that stay idle: MySQL after
+`wait_timeout` (eight hours unless changed), PostgreSQL after its idle
+timeouts, Oracle when a profile sets `IDLE_TIME`. With **Keep idle
+sessions open** TOra sends a request that changes nothing and opens no
+transaction on each idle session, at the interval set. It works with
+Oracle, MySQL, MariaDB and PostgreSQL. It is off at first because it
+overrides what the database's administrator set.
+
+When a session was closed anyway, the next statement says so ("The server
+closed this session...") and asks you to run it again: TOra opens a new
+session for it.
 
 ## Oracle {#oracle}
 <!-- index: date format; plan table; DBMS_METADATA; LOB length -->

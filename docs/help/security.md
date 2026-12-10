@@ -1,9 +1,10 @@
 # Security Manager
 
 **Database > Administer > Security Manager** creates and changes users and
-roles and what they may do. It works with Oracle only, and needs DBA
-rights: reading `DBA_USERS`, `DBA_ROLES` and the like, and the privileges
-to create, alter and drop users and roles.
+roles and what they may do. With Oracle it needs DBA rights: reading
+`DBA_USERS`, `DBA_ROLES` and the like, and the privileges to create, alter
+and drop users and roles. Most of this page is about Oracle; for the other
+servers see [MySQL, MariaDB and PostgreSQL](#others).
 
 On the left is a tree of **Users** and **Roles**; on the right, tabs about
 the one chosen.
@@ -43,3 +44,23 @@ SQL first with **F4**.
 **Remove user/role** asks first, naming the user or role. If Oracle refuses
 to drop a user who still owns objects, TOra warns you and offers to drop
 with CASCADE, which also drops everything the user owns.
+
+## MySQL, MariaDB and PostgreSQL {#others}
+<!-- index: MySQL users; MySQL grants; PostgreSQL roles; SCRAM-SHA-256; VALID UNTIL -->
+
+The same menu entry opens a screen for the accounts of a MySQL, MariaDB or
+PostgreSQL server. Each action shows the SQL and asks before it runs.
+
+| Server | Tabs | Actions |
+|---|---|---|
+| MySQL, MariaDB | **Grants**, **Details** | **New user**, **Drop**, **Lock**, **Unlock**, **Expire password**, **Set password**, **Grant or revoke privileges** |
+| PostgreSQL | **Definition** (the role as SQL), **Privileges** (what it may do and what it owns) | **New user or role**, **Drop role**, **Lock** (no login), **Set password**, **Password valid until**, **Grant or revoke privileges and role membership** |
+
+With PostgreSQL a new password is not sent as you typed it: TOra makes the
+SCRAM-SHA-256 verifier itself and sends that, so the statement, which the
+server may log, does not hold the password. A password with characters
+outside ASCII is sent as text.
+
+The screen first finds out what your login may read (the `mysql` schema;
+with MariaDB the passwords in `SHOW GRANTS` are masked), and says what is
+missing.

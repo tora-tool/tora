@@ -37,7 +37,7 @@ To connect to an Oracle database by its host, port and service name:
 2. Enter your **Username** and **Password**.
 3. Enter the **Host** of the database server and its **Port**,
    usually 1521.
-4. In **Database**, enter the service name, for example `demopdb`.
+4. In **Database**, enter the service name, for example `FREEPDB1`.
 5. Click **OK**.
 
 TOra saves the connection in the list on the left, so next time you

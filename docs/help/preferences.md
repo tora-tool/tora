@@ -31,7 +31,7 @@ Some settings take effect only at the next start; their labels say so.
 | Setting | At first | Does |
 |---|---|---|
 | **Change current connection with active window** | on | The connection selector follows the tool in front. |
-| **Save passwords** | off | Saves passwords of connections; see [Saved connections](newconnection.html#saved). |
+| **Save passwords** | off | Keeps the passwords of saved connections in the keychain of your system; see [Saved passwords](newconnection.html#passwords). |
 | **Include DB in caption** | on | Shows the database in the window title. |
 | **Use Disk Caching** | on | Keeps the list of database objects on disk between runs. |
 | **Display gridlines in results** | on | Lines between the cells of grids. |
@@ -52,6 +52,10 @@ Some settings take effect only at the next start; their labels say so.
 | **Assistant: allow web lookups** | off | Lets the [AI Assistant](assistant.html) look things up on the web. |
 | **Assistant: allow shell commands** | off | Lets it run commands on your computer. |
 | **Assistant chat text** | Automatic | The font of the assistant's chat window, and its size. |
+| **Assistant: let Claude Code use a company or cloud provider setup** | off | Starts Claude Code the way it is set up on this computer for a company or a cloud provider, which is billed per use to that account. Off, TOra starts it only on a claude.ai login. |
+| **Enable PL/SQL debugger (experimental)** | off | Offers the [PL/SQL Debugger](debugger.html) and its **Debug** buttons (next start). |
+| **Check for a newer version at start** | on | Once a day, asks GitHub for TOra's releases and says in the status bar when there is a newer one; see [Updates](window.html#updates). |
+| **Include test versions (alpha, beta) in the check** | on in a test version | Whether a newer alpha or beta counts as newer. |
 
 ## The other pages {#pages}
 
@@ -61,7 +65,8 @@ Some settings take effect only at the next start; their labels say so.
 - [Tool settings](toolsetting.html): which tools are offered.
 - The pages of the tools: [SQL Editor](worksheet.html#preferences),
   [Server Tuning](tuning.html#preferences), [Storage Manager](storage.html),
-  Sessions, [Rollback Segments](rollback.html#options),
+  Sessions, [PL/SQL Debugger](debugger.html#preferences) (when it is switched on),
+  [Rollback Segments](rollback.html#options),
   [SGA Trace](trace.html), [Project Manager](template.html#setup) and
   [Additional Help](additionalhelp.html).
 

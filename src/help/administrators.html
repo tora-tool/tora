@@ -1,0 +1,57 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>For administrators - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
+<body>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="additionalhelp.html">Additional help settings</a> &nbsp;|&nbsp; Next: <a href="extendingtora.html">Extending TOra</a></p>
+<h1>For administrators</h1>
+<p>This page is for the people who set TOra up for others: database administrators who grant what the PL/SQL debugger needs, and system administrators who install TOra on many computers.</p>
+<h2><a name="debugger"></a>What the PL/SQL debugger needs from a DBA</h2>
+<p>The examples use the user HR; put the user who debugs in its place.</p>
+<p>Every user who debugs needs one privilege:</p>
+<pre>GRANT DEBUG CONNECT SESSION TO hr;</pre>
+<p>That is all the DBMS_DEBUG engine needs. For the JDWP engine the database connects back to the developer&#x27;s computer, which the network access list has to allow, with the privilege <code>jdwp</code>:</p>
+<pre>BEGIN
+  DBMS_NETWORK_ACL_ADMIN.APPEND_HOST_ACE(
+    host =&gt; &#x27;192.0.2.10&#x27;,
+    ace  =&gt; XS$ACE_TYPE(privilege_list =&gt; XS$NAME_LIST(&#x27;jdwp&#x27;),
+                        principal_name =&gt; &#x27;HR&#x27;,
+                        principal_type =&gt; XS_ACL.PTYPE_DB));
+END;
+/</pre>
+<ul><li><code>host</code> is the developer&#x27;s computer as the database server reaches it. <b>Test Debugging</b> in the debugger shows the address TOra uses, and for a user without the entry it shows this statement with the address and the user filled in. <code>&#x27;*&#x27;</code> allows any address.</li><li>The entry names no port. The ports TOra listens on are set in <b>Preferences &gt; PL/SQL Debugger</b>; a firewall between the server and the developer has to let them through.</li><li>To take the entry away, call <code>DBMS_NETWORK_ACL_ADMIN.REMOVE_HOST_ACE</code> with the same arguments.</li><li>This form of the statement needs Oracle 12.1 or later.</li></ul>
+<p>A user&#x27;s own code needs no further grant. For code of another schema, grant unit by unit:</p>
+<pre>GRANT DEBUG ON oe.order_api TO hr;</pre>
+<p><code>GRANT DEBUG ANY PROCEDURE</code> is the broad alternative. It lets the user read and change the variables of any PL/SQL in the database while debugging it; grant it only where that is meant.</p>
+<p>Debugging needs the code compiled with debug information, which TOra does for the developer after asking. Compiling a package resets its state in the sessions that use it, so the debugger belongs on development databases; see <a href="debugger.html#compile">Compiling for debugging</a>.</p>
+<h2><a name="firewall"></a>Windows Firewall and the debugger</h2>
+<p>With the JDWP engine the database server opens a TCP connection to TOra. Windows Firewall decides by the profile of the network it arrives on.</p>
+<p>Without a rule, Windows blocks the first connection and asks afterwards: &quot;Do you want to allow public and private networks to access this app?&quot;, with <b>Allow</b> and <b>Cancel</b>; the answer needs an administrator. The first debug run or test fails meanwhile (ORA-30683, or ORA-30699 after a wait), and with the engine on Automatic TOra goes on with DBMS_DEBUG. After <b>Allow</b>, a test in <b>Test Debugging</b> passes and TOra uses JDWP again.</p>
+<p>After <b>Cancel</b>, Windows keeps rules that block that <code>tora.exe</code>. Change them under <b>Windows Security &gt; Firewall &amp; network protection &gt; Allow an app through firewall</b>: a rule that blocks wins over one that allows. Rules are for one path of <code>tora.exe</code>: a copy in another folder is asked about separately.</p>
+<p>What the installers do:</p>
+<ul><li>The installer for all users (<code>TOra-&lt;version&gt;-windows-x64.msi</code>) has a page <b>PL/SQL debugger</b> with the box <b>Allow the PL/SQL debugger through Windows Firewall</b>, checked at first. With it, Setup adds one inbound rule, &quot;TOra PL/SQL debugger&quot;: TCP, any port, for the installed <code>bin\tora.exe</code>, on Domain and Private networks. Public networks are left out: there Windows asks as described above.</li><li>Uninstalling removes the rule. An upgrade keeps the earlier choice.</li><li>Installing without the pages, the property <code>TORA_FIREWALL_RULE</code> decides: 1 adds the rule (the default), 0 does not.</li></ul>
+<pre>msiexec /i TOra-&lt;version&gt;-windows-x64.msi /qn
+msiexec /i TOra-&lt;version&gt;-windows-x64.msi /qn TORA_FIREWALL_RULE=0</pre>
+<ul><li>The installer for the current user (<code>...-windows-x64-user.msi</code>) and the zip cannot add a rule, which takes an administrator.</li><li>For a narrower rule (one port range, the database server&#x27;s address only): set the ports in <b>Preferences &gt; PL/SQL Debugger</b>, install with <code>TORA_FIREWALL_RULE=0</code>, and make the rule by hand or by group policy.</li></ul>
+<h2><a name="passwords"></a>Switching off saved passwords</h2>
+<p>TOra keeps saved passwords in the keychain of the system, never in a file; see <a href="newconnection.html#passwords">Saved passwords</a>. An administrator can switch the saving off for everyone on a computer. Users cannot override it.</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">System</th><th align="left">Where</th><th align="left">Value</th></tr>
+<tr><td>Windows</td><td><code>HKEY_LOCAL_MACHINE\Software\Policies\TOra</code></td><td><code>DisablePasswordSaving</code> = 1 (DWORD)</td></tr>
+<tr><td>Linux</td><td><code>/etc/tora/policy.conf</code></td><td><code>DisablePasswordSaving=true</code></td></tr>
+<tr><td>macOS</td><td><code>/Library/Managed Preferences/io.github.tora-tool.tora.plist</code>, else <code>/Library/Preferences/io.github.tora-tool.tora.plist</code></td><td><code>DisablePasswordSaving</code> = true</td></tr>
+</table>
+<p>With the policy set:</p>
+<ul><li><b>Remember passwords</b> in the connection dialog is greyed, and its tooltip says that saving passwords is switched off by the administrator;</li><li>nothing is read from or written to the keychain;</li><li><b>Export Connections</b> leaves passwords out, and <b>Import Connections</b> does not take them;</li><li>passwords an earlier version of TOra left in its settings are removed at the next start.</li></ul>
+<hr>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="additionalhelp.html">Additional help settings</a> &nbsp;|&nbsp; Next: <a href="extendingtora.html">Extending TOra</a></p>
+</body></html>

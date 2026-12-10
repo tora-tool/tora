@@ -63,6 +63,12 @@ object list filter** (**Ctrl+Shift+H**) shows everything again.
 | **Extents** | Where the table is stored (needs DBA rights). |
 | **Diagram** | The table and its related tables, drawn with Graphviz when it is installed. |
 
+With PostgreSQL, **Information** shows the table's owner, kind,
+tablespace, estimated rows, sizes, its numbers of indexes and triggers,
+and when it was last analyzed and vacuumed; the **SQL** tab of a view
+shows the whole `CREATE OR REPLACE VIEW` statement. MySQL, MariaDB and
+PostgreSQL have fewer tabs for each kind of object than Oracle.
+
 ## Code {#code}
 <!-- index: packages; procedures; compile; Load in PL/SQL Editor -->
 

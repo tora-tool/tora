@@ -31,6 +31,7 @@ is on.
 | **Compile with Warnings** | | Compiles it with all PL/SQL warnings switched on. |
 | **Next Error**, **Previous Error** | Ctrl+N, Ctrl+P | Go to the next or previous error. |
 | **Describe under cursor** | F4 | Describes the object under the cursor; see [Object description](objectdescription.html). |
+| **Debug** | | Opens the [PL/SQL Debugger](debugger.html) at the routine the cursor is in. Shown when the debugger is switched on in Preferences. |
 
 The same entries are in the **PL/SQL Editor** menu, with **Close** and
 **Close All** for the tabs.

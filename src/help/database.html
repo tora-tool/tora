@@ -21,8 +21,8 @@ code, pre { font-family: monospace; }
 <table cellpadding="4" cellspacing="0" border="1">
 <tr><th align="left">Setting</th><th align="left">At first</th><th align="left">Does</th></tr>
 <tr><td><b>Autocommit changes</b></td><td>off</td><td>Commits after every statement in the SQL Editor.</td></tr>
-<tr><td><b>Firewall Mode</b></td><td>off</td><td>Keeps connections alive through firewalls that drop idle ones.</td></tr>
-<tr><td><b>Connection test interval</b></td><td>900 s</td><td>How often idle connections are checked.</td></tr>
+<tr><td><b>Keep idle sessions open (Firewall Mode)</b></td><td>off</td><td>Sends a small request on every idle session, so that neither the server nor a firewall closes it; see below.</td></tr>
+<tr><td><b>Keep-alive interval</b></td><td>900 s</td><td>How often; 60 seconds at least.</td></tr>
 <tr><td><b>Cached Connections</b></td><td>4</td><td>How many database sessions TOra keeps open per connection for its tools.</td></tr>
 <tr><td><b>Initial rows to fetch in query</b></td><td>50</td><td>Rows a grid fetches at first; <b>All</b> fetches every row.</td></tr>
 <tr><td><b>Initially read in content editor</b></td><td>100</td><td>Rows read into the Data tab at first.</td></tr>
@@ -31,6 +31,9 @@ code, pre { font-family: monospace; }
 <tr><td><b>Number format</b>, <b>Decimals</b></td><td>Default, 2</td><td>How numbers are shown.</td></tr>
 </table>
 <p><b>Extractor options</b> set what the DDL TOra writes includes: a header, prompts, code specifications and parallel settings.</p>
+<h3><a name="keepalive"></a>Idle sessions</h3>
+<p>Servers and firewalls close sessions that stay idle: MySQL after <code>wait_timeout</code> (eight hours unless changed), PostgreSQL after its idle timeouts, Oracle when a profile sets <code>IDLE_TIME</code>. With <b>Keep idle sessions open</b> TOra sends a request that changes nothing and opens no transaction on each idle session, at the interval set. It works with Oracle, MySQL, MariaDB and PostgreSQL. It is off at first because it overrides what the database&#x27;s administrator set.</p>
+<p>When a session was closed anyway, the next statement says so (&quot;The server closed this session...&quot;) and asks you to run it again: TOra opens a new session for it.</p>
 <h2><a name="oracle"></a>Oracle</h2>
 <p class="figure"><img src="images/preferences-oracle.png" alt="Preferences, the Oracle page"></p>
 <table cellpadding="4" cellspacing="0" border="1">

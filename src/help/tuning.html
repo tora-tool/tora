@@ -14,7 +14,7 @@ code, pre { font-family: monospace; }
 <body>
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="current.html">Current Session</a> &nbsp;|&nbsp; Next: <a href="trace.html">SGA Trace</a></p>
 <h1>Server Tuning</h1>
-<p><b>Database &gt; Monitor &gt; Server Tuning</b> shows how the database is doing: its load, what it waits for, its I/O and its key ratios. It works with Oracle and needs to read <code>V$</code> views.</p>
+<p><b>Database &gt; Monitor &gt; Server Tuning</b> shows how the database is doing: its load, what it waits for, its I/O and its key ratios. With Oracle it needs to read <code>V$</code> views; the tabs below are Oracle&#x27;s. For the other servers see <a href="#others">MySQL, MariaDB and PostgreSQL</a>.</p>
 <h2><a name="tabs"></a>The tabs</h2>
 <table cellpadding="4" cellspacing="0" border="1">
 <tr><th align="left">Tab</th><th align="left">Shows</th></tr>
@@ -30,6 +30,15 @@ code, pre { font-family: monospace; }
 </table>
 <p>Only the tab in front is read, when you switch to it, and again with <b>Refresh</b> (F5) or the <b>Refresh</b> list.</p>
 <p>The <b>Overview</b>, <b>Charts</b>, <b>Wait events</b> and <b>File I/O</b> tabs gather their figures in the background, and are off at first: turn them on with <b>Enable and disable tuning tabs</b> on the toolbar.</p>
+<h2><a name="others"></a>MySQL, MariaDB and PostgreSQL</h2>
+<p>The same menu entry opens a screen for a MySQL, MariaDB or PostgreSQL server:</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Server</th><th align="left">Tabs</th></tr>
+<tr><td>MySQL, MariaDB</td><td><b>Overview</b>, <b>Status</b> (the status counters), <b>Variables</b>, <b>InnoDB</b>, <b>Reports</b></td></tr>
+<tr><td>PostgreSQL</td><td><b>Overview</b>, <b>Statistics</b>, <b>Settings</b>, <b>Reports</b></td></tr>
+</table>
+<p>On <b>Variables</b> and <b>Settings</b> you can change a value. <b>Apply changes to session</b> sets it in every SQL Editor tab of this connection. <b>Apply changes to system</b> sets it for the server with <code>SET GLOBAL</code> (MySQL and MariaDB); with PostgreSQL the button is <b>Apply changes to the server</b>, which runs <code>ALTER SYSTEM</code> and reloads the configuration, after a question that names the settings that take effect only when the server is restarted. Both need the privileges the server asks for.</p>
+<p>The screen first finds out what your login may read, and says what is missing rather than showing empty tabs. MariaDB has <code>performance_schema</code> switched off unless the server was started with it; the screen says so where a tab depends on it.</p>
 <h2><a name="preferences"></a>Preferences</h2>
 <p><b>Preferences &gt; Server Tuning</b>, <b>Enabled background views</b>, lists the tabs that gather figures in the background.</p>
 <h2><a name="knownproblems"></a>Known problems in this alpha</h2>

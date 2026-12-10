@@ -14,10 +14,10 @@ code, pre { font-family: monospace; }
 <body>
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="temporary.html">Temporary Objects</a> &nbsp;|&nbsp; Next: <a href="current.html">Current Session</a></p>
 <h1>Sessions</h1>
-<p><b>Database &gt; Monitor &gt; Sessions</b> lists the sessions of the database: who is connected, from where, running what, and waiting for what. It works with Oracle, and in a simpler form with PostgreSQL and MySQL. You need to read <code>V$</code> views such as <code>V$SESSION</code>; see <a href="whatprivileges.html">What privileges TOra needs</a>.</p>
+<p><b>Database &gt; Monitor &gt; Sessions</b> lists the sessions of the database: who is connected, from where, running what, and waiting for what. It works with Oracle, MySQL, MariaDB and PostgreSQL. With Oracle you need to read <code>V$</code> views such as <code>V$SESSION</code>; see <a href="whatprivileges.html">What privileges TOra needs</a>. For the others see <a href="#others">MySQL, MariaDB and PostgreSQL</a>.</p>
 <h2><a name="list"></a>The session list</h2>
 <p>Each row is a session: SID, serial number, user and schema, status, the machine and program it comes from, module and action, what it waits for, how long since its last call, and its current statement. The total above the list counts all, active and system sessions.</p>
-<p><b>Sessions to show</b> chooses which: <b>Only active users</b> (at first; no background and no inactive sessions), <b>All</b>, <b>No background</b>, <b>No system</b> (not SYS or SYSTEM), or the sessions of one schema. <b>Refresh</b> (F5) reads the list again; the <b>Refresh</b> list repeats it every few seconds.</p>
+<p><b>Sessions to show</b> chooses which: <b>Only active users</b> (at first; no background and no inactive sessions), <b>All</b>, <b>No background</b>, <b>No system</b> (not SYS or SYSTEM), or the sessions of one schema. The first toolbar button (F5) reads the list again.</p>
 <h2><a name="details"></a>The selected session</h2>
 <p>The tabs below show the session chosen in the list:</p>
 <table cellpadding="4" cellspacing="0" border="1">
@@ -32,9 +32,23 @@ code, pre { font-family: monospace; }
 <tr><td><b>Accessing</b></td><td>The objects it is using.</td></tr>
 <tr><td><b>Open Cursors</b></td><td>Its open cursors and their statements.</td></tr>
 </table>
-<p>With PostgreSQL and MySQL only Current Statement and Locked Objects are shown; <b>Cancel selected backend</b> cancels the chosen session&#x27;s query right away, without asking.</p>
+<h2><a name="others"></a>MySQL, MariaDB and PostgreSQL</h2>
+<p>The same menu entry opens the sessions of a MySQL, MariaDB or PostgreSQL server. Two buttons act on the sessions selected in the list, and both ask first:</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Button</th><th align="left">Does</th></tr>
+<tr><td><b>Stop the statement of the selected sessions</b></td><td>Cancels what they are running (<code>KILL QUERY</code>, or <code>pg_cancel_backend</code>). The sessions stay connected.</td></tr>
+<tr><td><b>Disconnect the selected sessions</b></td><td>Ends them (<code>KILL CONNECTION</code>, or <code>pg_terminate_backend</code>). What they have not committed is rolled back.</td></tr>
+</table>
+<p>The tabs for the selected session:</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Server</th><th align="left">Tabs</th></tr>
+<tr><td>MySQL, MariaDB</td><td><b>Current Statement</b>, <b>Plan</b>, <b>Transaction</b>, <b>Locked Rows</b>, <b>Lock Waits</b>, <b>Metadata Locks</b>, <b>History</b>, <b>Statistics</b>, <b>Connect Info</b></td></tr>
+<tr><td>PostgreSQL</td><td><b>Current Statement</b>, <b>Transaction</b>, <b>Locks</b>, <b>Lock Waits</b>, <b>Connect Info</b></td></tr>
+</table>
+<p>With PostgreSQL, <b>Sessions to show</b> offers <b>Only active sessions</b>, <b>All client sessions</b>, <b>Also the server&#x27;s own processes</b> and <b>Sessions of this database</b>.</p>
+<p>How much you see depends on what your login may read. Without the <code>PROCESS</code> privilege a MySQL login sees only its own sessions; several tabs read <code>performance_schema</code>, which MariaDB has switched off unless the server was started with it; a PostgreSQL login that is not a superuser and not in <code>pg_read_all_stats</code> sees other users&#x27; sessions without their statements. When something cannot be read, a <b>Privileges</b> tab says what is missing and what to grant.</p>
 <h2><a name="knownproblems"></a>Known problems in this alpha</h2>
-<ul><li><b>Disconnect selected session</b> does nothing yet. To end a session, run <code>ALTER SYSTEM KILL SESSION &#x27;sid,serial#&#x27; IMMEDIATE</code> in a SQL Editor.</li><li>The <b>Filter</b> box does nothing yet.</li><li><b>Previous Statement</b> shows the current statement.</li><li>The <b>Refresh</b> list repeats only the tabs below, not the session list.</li></ul>
+<ul><li>With Oracle, <b>Disconnect selected session</b> does nothing yet. To end a session, run <code>ALTER SYSTEM KILL SESSION &#x27;sid,serial#&#x27; IMMEDIATE</code> in a SQL Editor.</li><li>The <b>Filter</b> box does nothing yet.</li><li>With Oracle, <b>Previous Statement</b> does not show the session&#x27;s previous statement yet.</li><li>The <b>Refresh</b> list repeats only the tabs below, not the session list; press F5 for the list.</li></ul>
 <hr>
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="temporary.html">Temporary Objects</a> &nbsp;|&nbsp; Next: <a href="current.html">Current Session</a></p>
 </body></html>
