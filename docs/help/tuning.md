@@ -58,7 +58,7 @@ tabs that gather figures in the background.
 
 ## Known problems in this alpha {#knownproblems}
 
-- The Server Tuning preferences are not saved; turn the tabs on from the
-  toolbar instead.
+- Choosing tabs under **Preferences > Server Tuning** has no effect; turn
+  the tabs on from the toolbar instead.
 - **File I/O** is read once when it opens and not again, so its charts,
   which need two readings to draw a line, stay empty.
