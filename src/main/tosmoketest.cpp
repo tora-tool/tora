@@ -4398,7 +4398,7 @@ void toSmokeTest::debuggerTest()
         "  type t_list is table of number index by pls_integer;\n"                            // 2
         "  l_count number := 0;\n"                                                            // 3
         "  l_list t_list; l_nums sys.odcinumberlist := sys.odcinumberlist(7, 8);\n"           // 4
-        "  l_name varchar2(30) := 'start';\n"                                                 // 5
+        "  l_name varchar2(30) := 'start'; l_two varchar2(30) := 'one' || chr(10) || 'two';\n" // 5
         "begin\n"                                                                             // 6
         "  for i in 1 .. 3 loop\n"                                                            // 7
         "    l_list(i) := i * p_in;\n"                                                        // 8
@@ -6155,6 +6155,18 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
         const bool noted = output && output->toPlainText().contains("DBMS_OUTPUT of this run is shown when it ends");
         step(name + ": the Output says at a halt that DBMS_OUTPUT comes at the end of the run, with the engine that cannot read it before",
              engine && jdwp == noted, QString("%1; said: %2").arg(engine ? engine->text() : QString("(no label)"), noted ? "yes" : "no"));
+    }
+
+    // A value of several lines keeps its row one line high: the line
+    // break as a mark, the lines themselves in the tooltip
+    {
+        QTreeWidgetItem *two = nullptr;
+        for (int index = 0; variables && index < variables->topLevelItemCount(); ++index)
+            if (variables->topLevelItem(index)->text(0) == "L_TWO")
+                two = variables->topLevelItem(index);
+        step(name + ": a value of two lines is one line in the Variables, the break marked, and whole in its tooltip",
+             two && two->text(1) == QString("one") + QChar(0x21B5) + "two" && two->toolTip(1).startsWith("one\ntwo"),
+             two ? QString("row: %1; tooltip: %2").arg(two->text(1), two->toolTip(1)) : QString("no L_TWO among the variables"));
     }
 
     // A watch, read at once, and again at the next halt

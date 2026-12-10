@@ -1527,11 +1527,49 @@ void toDebugger::showStack(const QList<toDebugFrame> &frames)
     readDone();
 }
 
+namespace
+{
+// The whole value of a row of the Variables or Watches, as the engine gave it
+const int WholeValue = Qt::UserRole + 4;
+
+// A value in its row: one line whatever it holds (as Toad), a line break
+// drawn as a mark, and the whole of it in the tooltip, above what the
+// engine notes about it
+void showValue(QTreeWidgetItem *item, const toDebugValue &value, const QString &hint)
+{
+    const QString whole = value.isNull ? QStringLiteral("NULL") : value.text;
+    QString line = whole;
+    line.replace(QLatin1String("\r\n"), QLatin1String("\n")).replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    const bool lines = line.contains(QLatin1Char('\n'));
+    line.replace(QLatin1Char('\n'), QChar(0x21B5));
+    item->setText(1, line);
+    item->setData(1, WholeValue, whole);
+    QStringList tip;
+    if (lines)
+    {
+        // A tooltip of a thousand lines covers the screen
+        QStringList shown = whole.left(4000).split(QLatin1Char('\n'));
+        if (shown.size() > 30 || whole.size() > 4000)
+        {
+            shown = shown.mid(0, 30);
+            shown.append(QString(QChar(0x2026)));
+        }
+        tip.append(shown.join(QLatin1Char('\n')));
+    }
+    if (!value.note.isEmpty())
+        tip.append(value.note);
+    else if (!hint.isEmpty())
+        tip.append(hint);
+    item->setToolTip(1, tip.join(QLatin1Char('\n')));
+    item->setToolTip(2, value.note);
+}
+}
+
 QTreeWidgetItem *toDebugger::valueItem(const toDebugValue &value, QTreeWidgetItem *into, QTreeWidget *tree)
 {
     auto *item = into ? new QTreeWidgetItem(into) : new QTreeWidgetItem(tree);
     item->setText(0, value.name);
-    item->setText(1, value.isNull ? QStringLiteral("NULL") : value.text);
+    showValue(item, value, value.changeable ? tr("Double-click to change") : QString());
     item->setText(2, value.type);
     item->setData(0, Qt::UserRole + 1, value.id);
     item->setData(0, Qt::UserRole + 2, value.changeable);
@@ -1546,13 +1584,6 @@ QTreeWidgetItem *toDebugger::valueItem(const toDebugValue &value, QTreeWidgetIte
     {
         item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
         item->setData(0, Qt::UserRole + 3, true);  // its children are not read yet
-    }
-    if (value.changeable)
-        item->setToolTip(1, tr("Double-click to change"));
-    if (!value.note.isEmpty())
-    {
-        item->setToolTip(1, value.note);
-        item->setToolTip(2, value.note);
     }
     m_valueItems.insert(value.id, item);
     return item;
@@ -1603,11 +1634,12 @@ void toDebugger::showEvaluated(int, const QString &name, const toDebugValue &val
         if (item->data(0, Qt::UserRole).toString() != name)
             continue;
         qDeleteAll(item->takeChildren());
-        item->setText(1, value.isNull ? QStringLiteral("NULL") : value.text);
+        showValue(item, value, QString());
         item->setText(2, value.type);
         item->setData(0, Qt::UserRole + 1, value.id);
         item->setData(0, Qt::UserRole + 2, value.changeable);
-        item->setToolTip(1, !value.available ? value.text : value.note);
+        if (!value.available)
+            item->setToolTip(1, value.text);
         if (value.hasChildren)
         {
             item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
@@ -1622,7 +1654,7 @@ void toDebugger::showEvaluated(int, const QString &name, const toDebugValue &val
 void toDebugger::showValueSet(qint64 variable, const toDebugValue &value)
 {
     if (QTreeWidgetItem *item = m_valueItems.value(variable))
-        item->setText(1, value.isNull ? QStringLiteral("NULL") : value.text);
+        showValue(item, value, item->data(0, Qt::UserRole + 2).toBool() ? tr("Double-click to change") : QString());
     readDone();
 }
 
@@ -1670,8 +1702,9 @@ void toDebugger::variableActivated(QTreeWidgetItem *item, int)
     if (!item->data(0, Qt::UserRole + 2).toBool() || !m_session || m_session->state() != toDebugSession::Paused)
         return;
     bool given = false;
+    const QString whole = item->data(1, WholeValue).toString();
     const QString text = QInputDialog::getText(this, tr("Change Value"), tr("New value of %1 (as PL/SQL writes a literal: 'text', 12.5, TRUE, NULL):").arg(item->text(0)),
-                                               QLineEdit::Normal, item->text(1) == QLatin1String("NULL") ? QString() : item->text(1), &given);
+                                               QLineEdit::Normal, whole == QLatin1String("NULL") ? QString() : whole, &given);
     if (!given)
         return;
     const qint64 id = item->data(0, Qt::UserRole + 1).toLongLong();
@@ -1822,7 +1855,7 @@ bool toDebugger::eventFilter(QObject *watched, QEvent *event)
     for (int item = 0; item < m_variables->topLevelItemCount(); ++item)
         if (m_variables->topLevelItem(item)->text(0).compare(name, Qt::CaseInsensitive) == 0)
         {
-            QToolTip::showText(help->globalPos(), QStringLiteral("%1 = %2").arg(name, m_variables->topLevelItem(item)->text(1)), editor);
+            QToolTip::showText(help->globalPos(), QStringLiteral("%1 = %2").arg(name, m_variables->topLevelItem(item)->data(1, WholeValue).toString()), editor);
             return true;
         }
     // Else read, if the engine is free: one request at a time
