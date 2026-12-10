@@ -635,3 +635,12 @@ target_include_directories(releasechecktest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(releasechecktest PRIVATE Qt6::Core)
 set_target_properties(releasechecktest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME releasecheck COMMAND releasechecktest)
+
+# The scratch database of the assisted import: its file, a source read into
+# it, and what the restricted query of a combine step may not do.
+add_executable(importscratchtest importscratchtest.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportscratch.cpp
+               ${PROJECT_SOURCE_DIR}/src/core/toxlsxreader.cpp ${PROJECT_SOURCE_DIR}/src/core/tozipreader.cpp)
+target_include_directories(importscratchtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(importscratchtest PRIVATE Qt6::Core ZLIB::ZLIB ${TORA_SQLITE})
+set_target_properties(importscratchtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME importscratch COMMAND importscratchtest ${CMAKE_CURRENT_SOURCE_DIR}/import/assisted)
