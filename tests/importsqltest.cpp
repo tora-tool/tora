@@ -70,7 +70,7 @@ void oracle()
 
     Statement s = Statements(t, m, Insert).bound(row);
     same(s.sql, "INSERT INTO \"HR\".\"EMP\" (\"ID\", \"NAME\", \"HIRED\", \"SEEN\", \"KIND\", \"NOTE\") VALUES ("
-         "TO_NUMBER(:b1<char[4000],in>, 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,'''), :b2<char[4000],in>, "
+         "TO_NUMBER(:b1<char[4000],in>, '99999999999999999999D99999999999999999999', 'NLS_NUMERIC_CHARACTERS=''.,'''), :b2<char[4000],in>, "
          "TO_DATE(:b3<char[4000],in>, 'YYYY-MM-DD HH24:MI:SS'), TO_TIMESTAMP(:b4<char[4000],in>, 'YYYY-MM-DD HH24:MI:SS.FF'), DEFAULT, NULL)",
          "Oracle insert, bound");
     same(s.values.join("|"), "7|O'Neil|2024-02-29 00:00:00|2024-02-29 13:05:09.250", "Oracle insert, the values");
@@ -82,13 +82,13 @@ void oracle()
     s = Statements(t, m, Update).bound(row);
     same(s.sql, "UPDATE \"HR\".\"EMP\" SET \"NAME\" = :b1<char[4000],in>, \"HIRED\" = TO_DATE(:b2<char[4000],in>, 'YYYY-MM-DD HH24:MI:SS'), "
          "\"SEEN\" = TO_TIMESTAMP(:b3<char[4000],in>, 'YYYY-MM-DD HH24:MI:SS.FF'), \"KIND\" = DEFAULT, \"NOTE\" = NULL "
-         "WHERE \"ID\" = TO_NUMBER(:b4<char[4000],in>, 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''')", "Oracle update");
+         "WHERE \"ID\" = TO_NUMBER(:b4<char[4000],in>, '99999999999999999999D99999999999999999999', 'NLS_NUMERIC_CHARACTERS=''.,''')", "Oracle update");
     same(s.values.join("|"), "O'Neil|2024-02-29 00:00:00|2024-02-29 13:05:09.250|7", "Oracle update, the key last");
 
     same(Statements(t, m, Delete).literal(row), "DELETE FROM \"HR\".\"EMP\" WHERE \"ID\" = 7", "Oracle delete");
 
     s = Statements(t, m, Merge).bound({ v("7"), v("King"), Converted(), Converted(), Converted(), Converted() });
-    same(s.sql, "MERGE INTO \"HR\".\"EMP\" t USING (SELECT TO_NUMBER(:b1<char[4000],in>, 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''') AS \"ID\", "
+    same(s.sql, "MERGE INTO \"HR\".\"EMP\" t USING (SELECT TO_NUMBER(:b1<char[4000],in>, '99999999999999999999D99999999999999999999', 'NLS_NUMERIC_CHARACTERS=''.,''') AS \"ID\", "
          ":b2<char[4000],in> AS \"NAME\", NULL AS \"HIRED\", NULL AS \"SEEN\", NULL AS \"NOTE\" FROM dual) s ON (t.\"ID\" = s.\"ID\") "
          "WHEN MATCHED THEN UPDATE SET t.\"NAME\" = s.\"NAME\", t.\"HIRED\" = s.\"HIRED\", t.\"SEEN\" = s.\"SEEN\", t.\"NOTE\" = s.\"NOTE\" "
          "WHEN NOT MATCHED THEN INSERT (\"ID\", \"NAME\", \"HIRED\", \"SEEN\", \"NOTE\") VALUES (s.\"ID\", s.\"NAME\", s.\"HIRED\", s.\"SEEN\", s.\"NOTE\")",

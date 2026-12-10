@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+#pragma once
+
+#include "core/tocsvreader.h"
+#include "core/toimportcheck.h"
+
+#include <QtCore/QMetaType>
+#include <QtCore/QObject>
+
+#include <functional>
+#include <memory>
+
+class toConnection;
+class QThread;
+
+// The file an import reads, and which of its rows
+struct toImportFile
+{
+    QString path;
+    bool csv = true;                // else a workbook
+    bool formatGiven = false;       // csv: `format` is the user's, not to be detected
+    toCsvReader::Format format;
+    int sheet = 0;
+    qint64 headerRow = 0;           // the row of the headings; 0 for none
+    qint64 firstRow = 1;            // the first row of data
+    qint64 lastRow = 0;             // the last one; 0 for the end of the file
+
+    static bool isWorkbook(const QString &path);
+};
+
+struct toImportPreview
+{
+    QString error;
+    QList<toImportReader::Sheet> sheets;
+    toCsvReader::Format format;     // csv: as detected, or as given
+    QList<toImportRow> rows;        // the first rows of the file, from its row 1
+    int columns = 0;                // the widest of them
+};
+
+struct toImportOptions
+{
+    enum Commit { AtEnd, EveryN, Never };
+    enum Before { Keep, DeleteAll, Truncate };
+    toImport::Mode mode = toImport::Insert;
+    bool goodOnly = false;          // failing rows are left out and written to the reject file; else one failure loads nothing
+    Commit commit = AtEnd;
+    int every = 1000;
+    Before before = Keep;
+    bool reuseStorage = false;      // Oracle's TRUNCATE ... REUSE STORAGE
+    bool toFile = false;            // statements written to sqlFile, nothing sent
+    QString sqlFile;
+};
+
+// A row as the grid shows it
+struct toImportShownRow
+{
+    qint64 number = 0;
+    QStringList values;             // per table column: as sent, or as read where it failed
+    QList<int> failed;              // the table columns that failed
+    QStringList reasons;
+};
+
+struct toImportCheckResult
+{
+    QString error;                  // the file could not be read to its end
+    bool canceled = false;
+    qint64 rows = 0, failingRows = 0, failures = 0;
+    QList<toImport::Failure> first; // the first failures, 500 at most
+    QList<toImport::Checker::Count> counts;
+    QList<toImportShownRow> sample;         // the first rows
+    QList<toImportShownRow> failingSample;  // the first failing rows
+};
+
+struct toImportLoadResult
+{
+    QString error;                  // why the load stopped, or nothing
+    qint64 errorRow = 0;            // the row of the file it stopped at
+    bool canceled = false;
+    qint64 rows = 0;                // read
+    qint64 done = 0;                // statements that ran (or were written)
+    qint64 rejected = 0;            // left out
+    qint64 unmatched = 0;           // update, delete: rows of the file that matched no row of the table
+    qint64 committed = 0;           // of `done`, in the table for good
+    qint64 committedTo = 0;         // the last row of the file that is committed
+    bool uncommitted = false;       // the session is kept: commit() or rollback() ends it
+    QString rejectFile, sqlFile;
+    qint64 emptied = -1;            // rows the table had before it was emptied; -1: not emptied
+    double seconds = 0;
+};
+
+Q_DECLARE_METATYPE(toImportPreview)
+Q_DECLARE_METATYPE(toImportCheckResult)
+Q_DECLARE_METATYPE(toImportLoadResult)
+Q_DECLARE_METATYPE(toImport::Table)
+
+// What the import of table data does away from the UI thread: reading the
+// file, reading the table's columns, checking, loading. One thing at a
+// time; each ends with its signal, on the thread of this object. The load
+// runs in a session of its own from the connection's pool.
+class toImportEngine : public QObject
+{
+        Q_OBJECT;
+    public:
+        toImportEngine(toConnection &connection, QObject *parent);
+        ~toImportEngine() override;
+
+        bool busy() const;
+        // Each returns false, and does nothing, while another runs
+        bool preview(const toImportFile &file, int rows = 200);
+        bool describe(const QString &schema, const QString &table);
+        bool check(const toImportFile &file, const toImport::Table &table, const toImport::Mapping &mapping, toImport::Mode mode, int fileColumns);
+        bool load(const toImportFile &file, const toImport::Table &table, const toImport::Mapping &mapping, const toImportOptions &options,
+                  int fileColumns, const QStringList &headings);
+        // Stops a check or a load: the statement that runs is broken off
+        void cancel();
+
+        // A load that was not committed keeps its session
+        bool uncommitted() const;
+        bool commit();
+        bool rollback();
+
+        // The dialect of a connection, or false if it is none the import knows
+        static bool dialectOf(const toConnection &connection, toImport::Dialect &dialect);
+        // "schema.table" as typed, with or without quotes, into its parts
+        // as the dictionary names them; no schema typed: the connection's
+        static void tableName(const toConnection &connection, const QString &typed, QString &schema, QString &table);
+        // The table's columns, read in the caller's thread (not the UI's)
+        static toImport::Table readTable(toConnection &connection, const QString &schema, const QString &table);
+
+    signals:
+        void previewed(const toImportPreview &preview);
+        void described(const toImport::Table &table);
+        void checked(const toImportCheckResult &result);
+        // rows read so far, failing or rejected, statements done
+        void progress(qint64 rows, qint64 failing, qint64 done);
+        void loaded(const toImportLoadResult &result);
+        void transactionEnded(bool committed, const QString &error);
+
+    private:
+        struct State;
+        bool start(std::function<void()> work);
+        toConnection &Connection;
+        std::shared_ptr<State> S;
+        QThread *Thread = nullptr;
+};

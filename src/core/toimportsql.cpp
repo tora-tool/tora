@@ -23,6 +23,21 @@ toSqlLiteral::Dialect literalDialect(Dialect d)
 // character set. A longer text goes as pieces joined in the statement.
 const int Piece = 1000;
 
+// The format TO_NUMBER reads a plain number by: digits, the decimal sign,
+// digits. One wide format for the numbers it holds, so their statements
+// share a text; a number of more digits gets a format of its own size (a
+// format has a length limit, so the wide one cannot be made any wider).
+QString numberMask(const QString &plain)
+{
+    const QString digits = plain.startsWith(QLatin1Char('-')) ? plain.mid(1) : plain;
+    const int point = int(digits.indexOf(QLatin1Char('.')));
+    const int whole = point < 0 ? int(digits.size()) : point;
+    const int fraction = point < 0 ? 0 : int(digits.size()) - point - 1;
+    if (whole <= 20 && fraction <= 20)
+        return QString(20, QLatin1Char('9')) + QLatin1Char('D') + QString(20, QLatin1Char('9'));
+    return QString(whole, QLatin1Char('9')) + (fraction ? QLatin1Char('D') + QString(fraction, QLatin1Char('9')) : QString());
+}
+
 QStringList pieces(const QString &text)
 {
     QStringList result;
@@ -100,7 +115,7 @@ QString Statements::expression(const Column &column, const Converted &value, QSt
         {
             case Column::Number:
                 // the session's decimal sign has no say
-                return binds ? QStringLiteral("TO_NUMBER(%1, 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''')").arg(v) : value.text;
+                return binds ? QStringLiteral("TO_NUMBER(%1, '%2', 'NLS_NUMERIC_CHARACTERS=''.,''')").arg(v, numberMask(value.text)) : value.text;
             case Column::Date:
                 return QStringLiteral("TO_DATE(%1, 'YYYY-MM-DD')").arg(v);
             case Column::DateTime:
