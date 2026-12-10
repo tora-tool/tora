@@ -31,9 +31,3 @@ comment [time]`):
 - the program units it ran, with the time spent in each;
 - for the unit you choose, its source lines with how often each ran
   (**Count**) and the total, longest and shortest time spent on it.
-
-## Known problems in this alpha {#knownproblems}
-
-The times of the units and of their lines (**Total**, **Max**, **Min**)
-are shown in nanoseconds, without formatting; only the run's own total is
-shown as a time.

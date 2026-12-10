@@ -194,6 +194,7 @@ static toSQL SQLParseSql("toWorksheet:ParseSql",
                          "        dbms_sql.parse(  l_cursor, :st<char[32000],in> , dbms_sql.native );  "
                          "    exception when others then                                               "
                          "        l_offset := dbms_sql.last_error_position;                            "
+                         "        :msg<char[4000],out> := sqlerrm;                                     "
                          "    end;                                                                     "
                          "    dbms_sql.close_cursor( l_cursor );                                       "
                          "    :off<int,out> := l_offset;                                               "
@@ -1971,6 +1972,9 @@ void toWorksheet::slotExecuteAll()
     Editor->setSelection(cline, 0, lastLinePos+1, 0);
 }
 
+// Checks the statement at the cursor on the server without running it, and
+// says what it found: it said nothing, so that a statement without an error
+// and one that was not checked at all looked the same.
 void toWorksheet::slotParse()
 {
     Utils::toBusy busy;
@@ -1978,20 +1982,50 @@ void toWorksheet::slotParse()
     toSyntaxAnalyzer *analyzer = Editor->analyzer();
     analyzer->sanitizeStatement(stat);
 
+    const auto say = [this](const QString &text)
+    {
+        SyntaxChecked = text;
+        Utils::toStatusMessage(text, false, false);
+    };
     if (!connection().providerIs("Oracle")) // so far no support for other DBs
+    {
+        say(tr("The syntax check works with Oracle only"));
         return;
-    if (stat.statementType == toSyntaxAnalyzer::DML || stat.statementType == toSyntaxAnalyzer::SELECT)
+    }
+    // DBMS_SQL.PARSE runs a DDL statement: only queries and DML are checked
+    if (stat.statementType != toSyntaxAnalyzer::DML && stat.statementType != toSyntaxAnalyzer::SELECT)
+    {
+        say(tr("The syntax check reads queries and INSERT, UPDATE, DELETE and MERGE statements only; the statement at the cursor is none of them"));
+        return;
+    }
+    try
     {
         toQList vals = toQuery::readQuery(connection(), SQLParseSql, toQueryParams() << stat.sql);
-        int parseOffset = vals.front().toInt();
-        if (parseOffset < 0)
+        // the out binds in the order of the statement: the message, then the offset
+        QString message;
+        int parseOffset = -1;
+        if (vals.size() >= 2)
+        {
+            message = (QString)vals.front();
+            parseOffset = vals.back().toInt();
+        }
+        else if (!vals.empty())
+            parseOffset = vals.front().toInt();
+        if (parseOffset < 0 && message.trimmed().isEmpty())
+        {
+            say(tr("No error found in the statement at the cursor"));
             return;
-
-        int pos = stat.posFrom;
-        pos = Editor->positionAfter(pos, parseOffset);
-        Editor->gotoPosition(pos);
+        }
+        if (parseOffset >= 0)
+        {
+            int pos = stat.posFrom;
+            pos = Editor->positionAfter(pos, parseOffset);
+            Editor->gotoPosition(pos);
+        }
         TLOG(1, toDecorator, __HERE__) << "Parse offset:" << parseOffset << std::endl;
+        say(message.trimmed().isEmpty() ? tr("Error in the statement, at the cursor") : message.trimmed());
     }
+    TOCATCH
 }
 
 void toWorksheet::slotEraseLogButton()

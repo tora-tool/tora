@@ -49,6 +49,7 @@
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTabWidget>
+#include <QStyledItemDelegate>
 #include <QToolBar>
 #include <QLineEdit>
 
@@ -260,6 +261,23 @@ static QString FormatTime(double tim)
     return timstr;
 }
 
+QString toProfiler::timeText(const QString &nanoseconds)
+{
+    return FormatTime(nanoseconds.toDouble() / 1E9);
+}
+
+// The times of the profiler's tables are nanoseconds: shown as times. (The
+// items once drew them so themselves, by methods the lists no longer call.)
+class toProfilerTime : public QStyledItemDelegate
+{
+    public:
+        using QStyledItemDelegate::QStyledItemDelegate;
+        QString displayText(const QVariant &value, const QLocale &) const override
+        {
+            return toProfiler::timeText(value.toString());
+        }
+};
+
 class toProfilerUnits : public toResultLong
 {
         double Total;
@@ -310,6 +328,7 @@ class toProfilerUnits : public toResultLong
             : toResultLong(true, false, parent)
         {
             setColumnAlignment(3, Qt::AlignRight);
+            setItemDelegateForColumn(2, new toProfilerTime(this));   // "Total time"
             setSQL(SQLListUnits);
         }
         double total(void) const
@@ -429,6 +448,9 @@ class toProfilerSource : public toResultLong
             setColumnAlignment(2, Qt::AlignRight);
             setColumnAlignment(3, Qt::AlignRight);
             setColumnAlignment(4, Qt::AlignRight);
+            // "Total", "Max", "Min"
+            for (int column = 2; column <= 4; ++column)
+                setItemDelegateForColumn(column, new toProfilerTime(this));
             clearTotals();
         }
         void calcTotals(void)

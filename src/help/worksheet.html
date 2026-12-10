@@ -88,8 +88,8 @@ code, pre { font-family: monospace; }
 <tr><td><b>Display column descriptions in own toplevel window</b></td><td>on</td><td>Where F4 shows a description.</td></tr>
 <tr><td><b>Default file</b></td><td>none</td><td>A file to open in new SQL Editors.</td></tr>
 </table>
-<h2><a name="knownproblems"></a>Known problems in this alpha</h2>
-<ul><li><b>Check syntax of buffer</b> (Ctrl+F9) checks only the statement under the cursor and shows no message: the cursor moves to the error if there is one, and nothing happens if there is none.</li></ul>
+<h2><a name="checksyntax"></a>Checking syntax</h2>
+<p><b>Check syntax of buffer</b> (Ctrl+F9) asks an Oracle database to read the statement at the cursor without running it. The status bar shows the error and the cursor goes to it, or says that none was found. Only queries and <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code> and <code>MERGE</code> statements are checked; other statements cannot be read by the server without being run.</p>
 <hr>
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="tools.html">Available tools</a> &nbsp;|&nbsp; Next: <a href="explainplan.html">Explain plan</a></p>
 </body></html>
