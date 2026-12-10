@@ -272,7 +272,8 @@ Henrik Johnson started TOra in December 2000. Version 1.0 came out in
 September 2001, and Quest Software later supported its development. TOra
 then became a community project, first on SourceForge and later on GitHub
 as tora-tool/tora. Its maintainers over the years included Nathan
-Neulinger, Petr Vaněk and Ivan Březina. Mark Williams maintains 4.x. The
+Neulinger, Petr Vaněk and Ivan Březina. TOra 4.x is maintained by Mark
+Williams and Ivan Březina. The
 full list of authors is in [AUTHORS](AUTHORS).
 
 More detail:

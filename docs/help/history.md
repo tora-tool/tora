@@ -11,9 +11,9 @@ contributors over the years, among them Nathan Neulinger, Thomas
 Porschberg, Volker Götz, Ivan Brezina and Petr Vaněk, and moved from
 SourceForge to GitHub (`tora-tool/tora`), through several versions of Qt.
 
-TOra 4.0 is a modernized TOra, maintained by Mark Williams: a fork of the
-project as of March 2024, rebuilt on Qt 6 and C++20 with a new SQL parser,
-redrawn icons, and new features such as the AI Assistant. The authors of
+TOra 4.0 is a modernized TOra, maintained by Mark Williams and Ivan
+Březina: the project as of March 2024, rebuilt on Qt 6 and C++20 with a
+new SQL parser, redrawn icons, and new features such as the AI Assistant. The authors of
 every version are listed under **Help > About**.
 
 <!-- index: history; authors -->
