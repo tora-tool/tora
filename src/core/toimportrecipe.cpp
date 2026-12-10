@@ -50,7 +50,7 @@ const QList<Operation> &table()
         { "join_columns", { { "columns", List, true }, { "separator", Str, true }, { "heading", Str, true }, { "makes", List, false } } },
         { "fill_down", { { "column", Str, true } } },
         { "trim", { { "columns", List, true }, { "what", Str, true } } },
-        { "clean_characters", { { "columns", List, true }, { "remove", List, false }, { "to_space", List, false } } },
+        { "clean_characters", { { "columns", List, true }, { "remove", List, false }, { "to_space", List, false }, { "to_plain", List, false } } },
         { "normalize", { { "columns", List, true }, { "form", Str, true } } },
         { "change_case", { { "columns", List, true }, { "to", Str, true } } },
         { "replace_pattern", { { "column", Str, true }, { "pattern", Str, true }, { "with", Str, true } } },

@@ -258,7 +258,7 @@ the working table does not have.
 | `op` | Keys | Class | Adds to the evidence |
 |---|---|---|---|
 | `skip_rows` | `where` (required), `why` (`title`, `note`, `subtotal`, `total`, `blank`, `repeat_heading`, `other`) | judgment | `rows`: every row number chosen (ranges), `by_why` |
-| `drop_duplicates` | `columns` (the key; empty for whole rows), `keep` (`first`, `last`) | mechanical when the rows are the same in every column, else judgment with one item for each group of rows | `groups`, `rows_dropped`, `exact` (true, false) |
+| `drop_duplicates` | `columns` (the key; empty for whole rows), `keep` (`first`, `last`) | mechanical when the rows are the same in every column, else judgment | `groups`, `rows_dropped`, `exact` (true, false), and when not exact `conflicts`: for each group whose rows disagree its key, its rows and the columns that differ (at most 200). In the first stage such a step is approved as a whole; an item for each group comes with the fix-it file |
 
 ### 6.2 Columns
 
@@ -279,7 +279,7 @@ proposed, so that later steps can name them.
 | `op` | Keys | Class | Adds |
 |---|---|---|---|
 | `trim` | `columns`, `what`: `ends`, or `ends_and_runs` (runs of spaces inside made one) | mechanical | |
-| `clean_characters` | `columns`, `remove` and `to_space`: lists of the names below | mechanical for the invisible ones, judgment for the look-alikes | `found`: for each name, how many values and rows |
+| `clean_characters` | `columns`, and lists of the names below: `remove` and `to_space` for the invisible ones, `to_plain` for the look-alikes | mechanical for the invisible ones, judgment with a `to_plain` | `found`: for each name, how many values |
 | `normalize` | `columns`, `form`: `NFC` | mechanical | |
 | `change_case` | `columns`, `to`: `upper`, `lower` | judgment | |
 | `replace_pattern` | `column`, `pattern`, `with` (7) | judgment | `pairs`: distinct before and after with counts, at most 200; `more_pairs` |
@@ -296,7 +296,7 @@ their plain form: `curly_quotes`, `dashes` (U+2010 to U+2015 to `-`),
 
 | `op` | Keys | Class | Adds |
 |---|---|---|---|
-| `date_format` | `column`, `from` (a list of formats, tried in order), `to` (`YYYY-MM-DD` or `YYYY-MM-DD HH24:MI:SS`), `two_digit_year` (optional) | mechanical; judgment while `ambiguous_differ` is over 0 and `settled_by` is 0 | `parsed`, `failed`, `earliest`, `latest`, `by_format` (count for each), `ambiguous` (values that read in more than one of: the `from` list, and the same formats with day and month exchanged), `ambiguous_differ` (of those, how many give another date), `settled_by`: for each format with ambiguous values, how many values of that same format read only that way (a day over 12), which is what settles the order for the rest |
+| `date_format` | `column`, `from` (a list of formats, tried in order), `to` (`YYYY-MM-DD` or `YYYY-MM-DD HH24:MI:SS`), `two_digit_year` (optional) | mechanical; judgment while `ambiguous_differ` is over 0 and `settled_by` is 0 | `parsed`, `failed`, `earliest`, `latest`, `by_format` (count for each), `ambiguous` (values that read in more than one of: the `from` list, and the same formats with day and month exchanged), `ambiguous_differ` (of those, how many give another date), `settled_by`: for each format with ambiguous values, how many values of that same format read only that way (a day over 12), which is what settles the order for the rest. A format that begins with the year is not read with day and month exchanged: nobody writes year, day, month. `dates_already`: cells that were dates in the workbook and are left as they are |
 | `serial_date` | `column`, `system` (`1900`, `1904`), `to` | mechanical | `parsed`, `failed`, `earliest`, `latest` |
 | `number_format` | `column`, and the keys of 5.3 | mechanical; judgment while `could_be_either` is not 0 | `parsed`, `failed`, `by_form`, `could_be_either`: values like `1.234` that read with either decimal sign, `smallest`, `largest` |
 | `empty_words` | `columns`, `words` | mechanical | `by_word` |
@@ -341,15 +341,21 @@ SQLite itself restricts, not by reading the text:
   other SQLite file on the disk; the authorizer is what prevents that;
 - a row limit and a time limit, after which the query is interrupted.
 
-The result must carry lineage: TOra adds `_from` from the tables of the
-FROM clause in their order. A query it cannot do that for is refused in
-version 1: GROUP BY, aggregates, DISTINCT, and a UNION of different
-sources (that is `stack`).
+The result must carry lineage, and TOra does not read the query's text to
+find it: the query itself gives, for each table in `reads`, a column
+`from_<id>` holding that table's `_from` (empty for a row an outer join
+found no partner for). TOra checks every such value against the table's
+real rows and refuses the step when one is not a row of it, or when a
+result row names no row at all. An aggregate cannot carry these columns
+truthfully, and aggregate functions are denied by the authorizer anyway.
+The functions a query may call are a list of TOra's (trim, upper, lower,
+substr, replace, coalesce and the like), not whatever the SQLite at hand
+was built with. The query reads the working tables only, never `src_*`.
 
 ## 7. Regular expressions
 
-Qt's (PCRE2), Unicode on, matched against the whole value unless anchored
-otherwise by the pattern. At most 500 characters. Each match runs with a
+Qt's (PCRE2), Unicode on, found anywhere in the value unless the pattern
+anchors it (`^`, `$`). At most 500 characters. Each match runs with a
 step limit; a pattern that hits it on any value fails the test and
 cannot be proposed. `with` may use `\1` to `\9`.
 
@@ -627,5 +633,7 @@ Two sources, five steps, two loads. Evidence and approvals shortened.
 | Do approvals travel with a shared recipe? | No. Each person approves on their own computer |
 | `drop_columns`, `keep_columns` | mechanical |
 | `combine` with GROUP BY, `lineage: none` | Refused in version 1 |
+| How `combine` gets its lineage (found while building) | The query carries `from_<id>` columns and TOra verifies them; no rewriting of the user's SQL |
+| Look-alike characters (found while building) | A key of their own, `to_plain`: they are changed, not removed |
 | SQLite | Its C API directly, for the scratch database, with the same authorizer on all platforms. TOra links the system's SQLite (the project's rule is system libraries, not bundled ones): the distribution's on Linux, the SDK's on macOS, vcpkg's on Windows |
 | The lock warning | A setting, five minutes by default |
