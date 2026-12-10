@@ -1296,7 +1296,8 @@ void toSession::slotWindowActivated(toToolWidget* widget)
     {
         if (!ToolMenu)
         {
-            ToolMenu = new QMenu(tr("&Session"), this);
+            // (named apart from the main menu "Session" beside it: there were two)
+            ToolMenu = new QMenu(tr("Session &Manager"), this);
 
             // don't use toIs<connection type> here. causes crash on
             // shutdown when windows are closed/changed.
