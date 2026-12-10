@@ -44,6 +44,8 @@ class QAction;
  * as this must be accessed from various pieces it was moved into singleton
  *
  */
+class toEditWidget;
+
 class toFileMenu : public QMenu
 {
     Q_OBJECT;
@@ -54,6 +56,9 @@ public:
     void menuAboutToShow();
     /** Open, Save and Save As as the window the keyboard is in takes them. */
     void focusMoved(QWidget *now);
+    /** The window Save and Save As act on while the keyboard is in @p now: the
+     * text editor of its tool when there is one, else the pane itself. */
+    static toEditWidget *saveTarget(QWidget *now);
 
     QAction *newConnAct, *closeConnAct, *localIndexAct;
     QAction *importConnAct, *exportConnAct;
