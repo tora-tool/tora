@@ -3828,13 +3828,16 @@ void toSmokeTest::run()
             {
                 QWidget *editor = nullptr;
                 toResultTableView *inTool = nullptr;
+                toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
                 for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
                 {
                     if (editor)
                         break;
                     const QList<toResultTableView*> grids = tool->findChildren<toResultTableView*>();
-                    if (grids.isEmpty())
+                    if (grids.isEmpty() || QString(tool->metaObject()->className()) != "toWorksheet")
                         continue;
+                    toWorkSpaceSingle::Instance().setCurrentTool(tool);     // its editor is on screen then
+                    wait(200);
                     for (QWidget *child : tool->findChildren<QWidget*>())
                         if (!editor && child->inherits("QsciScintilla") && child->isVisible())
                         {
@@ -3848,6 +3851,8 @@ void toSmokeTest::run()
                      && toFileMenu::saveTarget(numbered) != nullptr,
                      !editor ? QString("no tool with a grid and an editor on screen is open")
                              : QString("target is %1").arg(target ? dynamic_cast<QWidget*>(target)->metaObject()->className() : "nothing"));
+                if (front)
+                    toWorkSpaceSingle::Instance().setCurrentTool(front);
             }
             // An export's "Include Row Numbers" is its own choice, not the clipboard's
             {
