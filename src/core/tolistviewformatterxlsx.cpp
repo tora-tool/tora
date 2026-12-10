@@ -130,7 +130,7 @@ QString toListViewFormatterXLSX::getFormattedString(toExportSettings &settings, 
             if (settings.skips(column, clist))
                 continue;
 
-            QVariant data = model->data(model->index(row, column), Qt::EditRole);
+            QVariant data = model->data(model->index(row, column), column == 0 ? Qt::DisplayRole : Qt::EditRole);
 
             if (data.isNull())
                 output += ROW_LINE.arg("String").arg("{null}");

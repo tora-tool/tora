@@ -92,7 +92,7 @@ QString toListViewFormatterText::getFormattedString(toExportSettings &settings, 
             if (!settings.rowsHeader && column == 0)
                 continue;
 
-            QVariant data = model->data(model->index(row, column), Qt::EditRole);
+            QVariant data = model->data(model->index(row, column), column == 0 ? Qt::DisplayRole : Qt::EditRole);
             QString v;
             if (data.isNull())
                 v = "{null}";
@@ -149,7 +149,7 @@ QString toListViewFormatterText::getFormattedString(toExportSettings &settings, 
                 continue;
             if (!settings.rowsHeader && column == 0)
                 continue;
-            QVariant data = model->data(model->index(row, column), Qt::EditRole);
+            QVariant data = model->data(model->index(row, column), column == 0 ? Qt::DisplayRole : Qt::EditRole);
             QString value;
             if (data.isNull())
                 value = "{null}";

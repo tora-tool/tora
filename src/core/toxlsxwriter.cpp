@@ -213,7 +213,9 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
             return QString::fromLatin1(bytes.left(16384).toHex().toUpper());
         }
         plain = true;
-        return model->data(index, Qt::EditRole).toString();
+        // the number of a row is what the grid shows in its first column
+        // (its value to edit is empty: the column was written blank)
+        return model->data(index, index.column() == 0 ? Qt::DisplayRole : Qt::EditRole).toString();
     };
 
     for (int row : std::as_const(rows))
