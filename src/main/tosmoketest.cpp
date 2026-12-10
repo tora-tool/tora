@@ -3750,6 +3750,8 @@ void toSmokeTest::run()
                            && Utils::toSaveName(base, "SQL (*.sql *.pkg)") == base + ".sql"
                            && Utils::toSaveName(base, "All (*)") == base
                            && Utils::toSaveName(base, "All files (*.*)") == base
+                           && Utils::toSaveName(base, QString()) == base
+                           && Utils::toSaveName(base, "All (All)") == base
                            && Utils::toSaveName(base + ".txt", "SQL (*.sql)") == base + ".txt"
                            && Utils::toSaveName(base, "*.sql;;*.txt") == base + ".sql";
         step("Save to a file: a name without an extension takes that of the type chosen, and none with \"All\"; one with an extension is kept",
@@ -3779,6 +3781,21 @@ void toSmokeTest::run()
                 whole = whole && index.row() == 1;
             step("Result grid: a click on a row's number selects the row", whole && one.size() == numbered->model()->columnCount(),
                  QString("%1 cells selected of %2 columns").arg(one.size()).arg(numbered->model()->columnCount()));
+            // Ctrl adds a row that is not beside it, and takes it out again
+            bool ctrl = numbered->model()->rowCount() >= 4;
+            if (ctrl)
+            {
+                const int columns = numbered->model()->columnCount();
+                numbered->selectRowByNumber(numbered->model()->index(3, 0), Qt::ControlModifier);
+                const int two = numbered->selectionModel()->selectedIndexes().size();
+                numbered->selectRowByNumber(numbered->model()->index(1, 0), Qt::ControlModifier);
+                const QModelIndexList left = numbered->selectionModel()->selectedIndexes();
+                bool onlyThird = left.size() == columns;
+                for (const QModelIndex &index : left)
+                    onlyThird = onlyThird && index.row() == 3;
+                step("Result grid: Ctrl and a click on a row's number adds that row, and takes it out again", two == 2 * columns && onlyThird,
+                     QString("%1 cells after adding, %2 after taking one out (%3 columns)").arg(two).arg(left.size()).arg(columns));
+            }
             numbered->clearSelection();
         }
     }

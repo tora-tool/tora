@@ -268,7 +268,10 @@ namespace Utils
         if (typed.isEmpty())
             return QString();
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::LastDir, QVariant(typed));
-        const QString file = toSaveName(typed, chosen.isEmpty() ? t : chosen);
+        // No type chosen (the type box of the dialog emptied by hand): the
+        // one type there is (an export's format) still names the extension;
+        // of several none does, and the name stays as typed
+        const QString file = toSaveName(typed, !chosen.isEmpty() ? chosen : t.contains(QLatin1String(";;")) ? QString() : t);
         // The dialog asks before it replaces the file of the name typed. With
         // the extension added the name is another one, whose file was
         // replaced without a word.

@@ -321,6 +321,7 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         /** The whole row of a cell in the column of row numbers is selected
          * (a click there); with Shift held, the rows from the last one so chosen. */
         void selectRowByNumber(const QModelIndex &index);
+        void selectRowByNumber(const QModelIndex &index, Qt::KeyboardModifiers keys);
     private:
         int RowAnchor = -1;
     protected:
