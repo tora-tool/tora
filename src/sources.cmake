@@ -85,7 +85,9 @@ set(TORA_HEADERS
   core/topasswordmask.h
   core/tosqlliteral.h
   core/topgpassword.h
+  core/toxlsxreader.h
   core/toxlsxwriter.h
+  core/tozipreader.h
   core/tosqlid.h
   core/tonamefilter.h
   core/tometadataindexer.h
@@ -108,6 +110,8 @@ set(TORA_HEADERS
   core/toeventquery.h
   core/toeventqueryworker.h
   core/todiff.h
+  core/tocsvreader.h
+  core/toimportreader.h
   core/toextract.h
   core/tofilemenu.h
   core/toglobalconfiguration.h
@@ -347,7 +351,9 @@ set(TORA_SOURCES
   core/tosqlliteral.cpp
   core/tooracletnsnow.cpp
   core/topgpassword.cpp
+  core/toxlsxreader.cpp
   core/toxlsxwriter.cpp
+  core/tozipreader.cpp
   core/tonamefilter.cpp
   core/tometadataindexer.cpp
   core/tomysqlplan.cpp
@@ -376,6 +382,7 @@ set(TORA_SOURCES
   core/toeventquery.cpp
   core/toeventqueryworker.cpp
   core/todiff.cpp
+  core/tocsvreader.cpp
   core/toextract.cpp
   core/tofilemenu.cpp
   core/toglobalconfiguration.cpp

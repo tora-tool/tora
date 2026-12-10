@@ -133,6 +133,7 @@ target_link_libraries(tora PRIVATE
   QScintilla::QScintilla
   Qt6Keychain::Qt6Keychain
   OpenSSL::Crypto
+  ZLIB::ZLIB
   ermodel
   tora_antlr4_runtime
   plsqlgrammar

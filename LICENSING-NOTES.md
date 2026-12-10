@@ -333,6 +333,14 @@ Both may be combined with and distributed beside a GPL 3 program. Their
 license texts are in the `licenses` folder of the Windows packages and in
 `TOra.app/Contents/Resources/licenses`.
 
+## Reading Excel workbooks and delimited text
+
+The import of table data reads `.xlsx` workbooks and CSV files with TOra's
+own code (`src/core/tozipreader`, `toxlsxreader`, `tocsvreader`), written
+for 4.x. A workbook is a zip file: its parts are inflated with zlib, which
+TOra links (Zlib license; the distribution's on Linux, the system's on
+macOS, vcpkg `zlib` on Windows, its text in the `licenses` folder there).
+
 ## Excel workbooks: libxlsxwriter
 
 The export of a result grid writes Excel workbooks (.xlsx) with

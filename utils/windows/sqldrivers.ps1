@@ -105,6 +105,12 @@ function Deploy([string]$dll)
 Deploy 'libmariadb.dll'
 Deploy 'libpq.dll'
 if (Test-Path "$installed\bin\xlsxwriter.dll") { Deploy 'xlsxwriter.dll' }
+# and what tora.exe itself names of vcpkg's: zlib, for the workbooks the import reads
+foreach ($line in (& dumpbin /nologo /dependents "$bin\tora.exe"))
+{
+    $name = $line.Trim()
+    if ($name -match '\.dll$' -and (Test-Path "$installed\bin\$name")) { Deploy $name }
+}
 
 $plugins = "$installed\plugins\libmariadb"
 if (Test-Path $plugins)

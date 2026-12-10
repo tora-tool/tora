@@ -436,6 +436,30 @@ if(XLSXWRITER_FOUND)
   add_test(NAME xlsx COMMAND xlsxtest)
 endif()
 
+# The readers of the import of table data: zip files, workbooks, delimited text.
+add_executable(zipreadertest zipreadertest.cpp ${PROJECT_SOURCE_DIR}/src/core/tozipreader.cpp)
+target_include_directories(zipreadertest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(zipreadertest PRIVATE Qt6::Core ZLIB::ZLIB)
+set_target_properties(zipreadertest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME zipreader COMMAND zipreadertest)
+
+add_executable(xlsxreadertest xlsxreadertest.cpp ${PROJECT_SOURCE_DIR}/src/core/toxlsxreader.cpp ${PROJECT_SOURCE_DIR}/src/core/tozipreader.cpp)
+target_include_directories(xlsxreadertest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(xlsxreadertest PRIVATE Qt6::Core ZLIB::ZLIB)
+if(XLSXWRITER_FOUND)
+  # also read back: workbooks the library of the export writes
+  target_compile_definitions(xlsxreadertest PRIVATE TORA_HAVE_XLSXWRITER)
+  target_link_libraries(xlsxreadertest PRIVATE ${TORA_XLSXWRITER})
+endif()
+set_target_properties(xlsxreadertest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME xlsxreader COMMAND xlsxreadertest ${CMAKE_CURRENT_SOURCE_DIR}/import)
+
+add_executable(csvreadertest csvreadertest.cpp ${PROJECT_SOURCE_DIR}/src/core/tocsvreader.cpp)
+target_include_directories(csvreadertest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(csvreadertest PRIVATE Qt6::Core)
+set_target_properties(csvreadertest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME csvreader COMMAND csvreadertest)
+
 # Where the Oracle client's tnsnames.ora is looked for.
 add_executable(oracletnstest oracletnstest.cpp ${PROJECT_SOURCE_DIR}/src/core/tooracletns.cpp)
 target_include_directories(oracletnstest PRIVATE ${PROJECT_SOURCE_DIR}/src)

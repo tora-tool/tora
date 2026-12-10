@@ -22,3 +22,4 @@ tests/**/*.out     -text
 tests/**/*.offers  -text
 tests/**/*.json    -text
 tests/**/*.rows    -text
+tests/**/*.xlsx    binary
