@@ -275,6 +275,14 @@ namespace Utils
     * @return Selected filename.
     */
     QString toSaveFilename(const QString &filename, const QString &filter, QWidget *parent);
+    /** The folder a save dialog starts in, of the path last used (a file or a folder). */
+    QString toSaveFolder(const QString &last);
+    /** The name to save under: @p typed as the dialog gave it, with the
+     * extension of the file type chosen (@p filter) when it has none and the type names one. */
+    QString toSaveName(const QString &typed, const QString &filter);
+    /** True when the name a save dialog gave was changed afterwards (an
+     * extension added) to that of a file that exists: the dialog has not asked about it. */
+    bool toSaveReplacesUnasked(const QString &typed, const QString &file);
 
     /** Read file from filename and decode it according to current locale settings.
     * @param filename Filename to read file from.

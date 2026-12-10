@@ -45,6 +45,9 @@
 #include <QtGui/QGuiApplication>
 #include <QtCore/QStringConverter>
 #include <QFileDialog>
+#include <QMessageBox>
+#include <QtCore/QFileInfo>
+#include <QtCore/QFile>
 #include "core/toeditorconfiguration.h"
 
 // A little magic to get lrefresh to work and get a check on qApp
@@ -255,9 +258,64 @@ namespace Utils
 
         QString dir = filename;
         if (dir.isNull())
-            dir = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastDir).toString();
+            dir = toSaveFolder(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastDir).toString());
 
-        return AddExt(TOFileDialog::getSaveFileName(parent, QObject::tr("Save File", "utils/toSaveFilename"), dir, t), t);
+        // A name typed without an extension takes that of the file type
+        // chosen in the dialog (it took the first of the whole list: a name
+        // saved as "Spec & Body (*.pls)" became a .sql file)
+        QString chosen;
+        const QString typed = TOFileDialog::getSaveFileName(parent, QObject::tr("Save File", "utils/toSaveFilename"), dir, t, &chosen);
+        if (typed.isEmpty())
+            return QString();
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::LastDir, QVariant(typed));
+        const QString file = toSaveName(typed, chosen.isEmpty() ? t : chosen);
+        // The dialog asks before it replaces the file of the name typed. With
+        // the extension added the name is another one, whose file was
+        // replaced without a word.
+        if (toSaveReplacesUnasked(typed, file)
+                && QMessageBox::question(parent, QObject::tr("Save File", "utils/toSaveFilename"),
+                                         QObject::tr("%1 already exists.\nDo you want to replace it?", "utils/toSaveFilename").arg(QDir::toNativeSeparators(file)),
+                                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+            return QString();
+        return file;
+    }
+
+    // Where a save dialog starts when no name is proposed: the folder last
+    // used, not the file last opened or saved there, whose name was put into
+    // the dialog as if it were the name to save to.
+    QString toSaveFolder(const QString &last)
+    {
+        if (last.isEmpty())
+            return last;
+        const QFileInfo info(last);
+        return info.isDir() ? last : info.absolutePath();
+    }
+
+    // The name a save dialog's answer is saved under. A name with an
+    // extension is kept as typed. One without takes the extension of the
+    // file type chosen, and a type of no extension ("All (*)", "*.*") leaves
+    // it as typed (it was made a .sql file).
+    QString toSaveName(const QString &typed, const QString &filter)
+    {
+        static QRegularExpression hasext(QString::fromLatin1("\\.[^\\/]*$"));
+        if (typed.isEmpty() || hasext.match(typed).hasMatch())
+            return typed;
+        static QRegularExpression findext(QString::fromLatin1("\\.[^ \t\r\n\\)\\|;]*"));
+        QRegularExpressionMatchIterator all = findext.globalMatch(filter);
+        while (all.hasNext())
+        {
+            const QString ext = all.next().captured();
+            if (ext.size() > 1 && !ext.contains('*') && !ext.contains('?'))
+                return typed + ext;
+            if (ext.contains('*'))
+                break;      // "*.*": any name, so no extension to add
+        }
+        return typed;
+    }
+
+    bool toSaveReplacesUnasked(const QString &typed, const QString &file)
+    {
+        return !file.isEmpty() && file != typed && QFile::exists(file);
     }
 
     QString toReadFile(const QString &filename)

@@ -317,6 +317,13 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         void focusOutEvent(QFocusEvent *e) override;
 
         void contextMenuEvent(QContextMenuEvent *e) override;
+    public:
+        /** The whole row of a cell in the column of row numbers is selected
+         * (a click there); with Shift held, the rows from the last one so chosen. */
+        void selectRowByNumber(const QModelIndex &index);
+    private:
+        int RowAnchor = -1;
+    protected:
 
         /*! \brief Common setup function called from constructors
         */

@@ -3733,6 +3733,56 @@ void toSmokeTest::run()
              .arg(bad.left(60), QString::number(column + 1), good, ddl.left(40), made));
     }
 
+    // Saving to a file: the dialog starts in the folder last used, without the
+    // name of the file last used there; and a file that exists under the
+    // name with its extension added is asked about (it was replaced unasked)
+    {
+        QTemporaryDir folder;
+        const QString there = folder.path() + "/f1.xlsx";
+        QFile made(there);
+        const bool written = made.open(QIODevice::WriteOnly) && made.write("x") == 1;
+        made.close();
+        const bool asked = Utils::toSaveReplacesUnasked(folder.path() + "/f1", there);
+        const bool notTwice = !Utils::toSaveReplacesUnasked(there, there);   // the dialog asked about that one itself
+        const bool notNew = !Utils::toSaveReplacesUnasked(folder.path() + "/f2", folder.path() + "/f2.xlsx");
+        const QString base = folder.path() + "/n";
+        const bool names = Utils::toSaveName(base, "Spec & Body (*.pls)") == base + ".pls"
+                           && Utils::toSaveName(base, "SQL (*.sql *.pkg)") == base + ".sql"
+                           && Utils::toSaveName(base, "All (*)") == base
+                           && Utils::toSaveName(base, "All files (*.*)") == base
+                           && Utils::toSaveName(base + ".txt", "SQL (*.sql)") == base + ".txt"
+                           && Utils::toSaveName(base, "*.sql;;*.txt") == base + ".sql";
+        step("Save to a file: a name without an extension takes that of the type chosen, and none with \"All\"; one with an extension is kept",
+             names, QString("pls: %1, all: %2").arg(Utils::toSaveName(base, "Spec & Body (*.pls)"), Utils::toSaveName(base, "All (*)")));
+        step("Save to a file: starts in the last folder without the last name; asks before replacing a file whose extension it added",
+             written && Utils::toSaveFolder(there) == folder.path() && Utils::toSaveFolder(folder.path()) == folder.path() && asked && notTwice && notNew,
+             QString("folder of %1: %2; asked %3, not twice %4, not for a new file %5").arg(there, Utils::toSaveFolder(there)).arg(asked).arg(notTwice).arg(notNew));
+    }
+
+    // A click on the number of a row selects the row (a grid that numbers its rows)
+    {
+        toResultTableView *numbered = nullptr;
+        for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+            for (toResultTableView *each : tool->findChildren<toResultTableView*>())
+                if (!numbered && each->model() && each->model()->rowCount() >= 2 && each->model()->columnCount() >= 2 && !each->isColumnHidden(0)
+                        && !qobject_cast<toResultTableViewEdit*>(each))
+                    numbered = each;
+        if (!numbered)
+            step("Result grid: a click on a row's number selects the row: skipped", true, "no grid with numbered rows is open");
+        else
+        {
+            numbered->clearSelection();
+            numbered->selectRowByNumber(numbered->model()->index(1, 0));
+            const QModelIndexList one = numbered->selectionModel()->selectedIndexes();
+            bool whole = !one.isEmpty();
+            for (const QModelIndex &index : one)
+                whole = whole && index.row() == 1;
+            step("Result grid: a click on a row's number selects the row", whole && one.size() == numbered->model()->columnCount(),
+                 QString("%1 cells selected of %2 columns").arg(one.size()).arg(numbered->model()->columnCount()));
+            numbered->clearSelection();
+        }
+    }
+
     // PL/SQL Profiler: the times of its lists, kept in nanoseconds, are shown as times
     step("PL/SQL Profiler: the times of units and lines are shown as times, not as nanoseconds",
          toProfiler::timeText("5210170") == "5 ms" && toProfiler::timeText("") == "0" && toProfiler::timeText("62500000000") == "1:02.50",
