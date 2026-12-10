@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+// The profile of the fixture files: every count it gives is compared with
+// what make.py planted (expected.json), and with values switched off no
+// value of the user's leaves it.
+//
+//   importprofiletest <tests/import/assisted>
+
+#include "core/toimportprofile.h"
+#include "core/toxlsxreader.h"
+
+#include <QtCore/QCoreApplication>
+#include <QtCore/QFile>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QTemporaryDir>
+
+#include <cstdio>
+
+static int Failures = 0;
+
+static void check(bool ok, const char *what, const QString &detail = QString())
+{
+    if (!ok)
+    {
+        ++Failures;
+        printf("FAIL %s %s\n", what, qPrintable(detail.left(1500)));
+    }
+}
+
+static QString text(const QJsonValue &value)
+{
+    return QString::fromUtf8(value.isArray() ? QJsonDocument(value.toArray()).toJson(QJsonDocument::Compact)
+                             : QJsonDocument(value.toObject()).toJson(QJsonDocument::Compact));
+}
+
+static QJsonObject finding(const QJsonObject &column, const QString &what)
+{
+    for (const QJsonValue &one : column.value("findings").toArray())
+        if (one.toObject().value("what").toString().startsWith(what))
+            return one.toObject();
+    return QJsonObject();
+}
+
+static QJsonArray spread(const QJsonArray &ranges)
+{
+    QJsonArray out;
+    for (const QJsonValue &v : ranges)
+    {
+        if (v.isArray())
+            for (int r = v.toArray().at(0).toInt(); r <= v.toArray().at(1).toInt(); ++r)
+                out << r;
+        else
+            out << v.toInt();
+    }
+    return out;
+}
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    if (argc < 2)
+    {
+        printf("usage: importprofiletest <tests/import/assisted>\n");
+        return 2;
+    }
+    const QString fixtures = QString::fromLocal8Bit(argv[1]);
+    QFile truth(fixtures + "/expected.json");
+    check(truth.open(QIODevice::ReadOnly), "expected.json");
+    const QJsonObject expected = QJsonDocument::fromJson(truth.readAll()).object();
+    const QJsonObject orders = expected.value("orders").toObject().value("planted_rows").toObject();
+    const QJsonObject customers = expected.value("customers").toObject().value("planted_rows").toObject();
+
+    QTemporaryDir temp;
+    toImportScratch scratch;
+    check(scratch.create(temp.filePath("scratch")), "scratch");
+    for (const char *name : { "customers", "orders" })
+    {
+        toXlsxReader reader;
+        check(reader.open(fixtures + "/" + name + ".xlsx") && reader.select(0) && scratch.loadSource(name, reader).error.isEmpty(), "a source");
+    }
+    check(scratch.resetWorking("orders", 3, 4, 0) && scratch.resetWorking("customers", 4, 5, 0), "working tables");
+    toImportProfile::Options options;
+    options.rowsListed = 400;
+    QString error;
+
+    // ---- where the data begins
+    const QJsonObject layout = toImportProfile::layout(scratch, "customers", 6, options, error);
+    const QJsonArray first = layout.value("first_rows").toArray();
+    check(error.isEmpty() && first.size() == 6 && first.at(0).toObject().value("filled").toInt() == 1 && first.at(2).toObject().value("row").toInt() == 4
+          && first.at(2).toObject().value("kinds").toString() == "tttttttt" && first.at(2).toObject().value("cells").toArray().at(1).toString() == "Customer Name",
+          "the layout shows the title rows and the row of headings", text(layout));
+
+    // ---- orders
+    const QJsonObject profile = toImportProfile::table(scratch, "w_orders", { { "c1", "Ord. date" }, { "c3", "Customer" } }, options, error);
+    const QJsonArray columns = profile.value("columns").toArray();
+    check(error.isEmpty() && profile.value("rows").toInt() == 309 && columns.size() == 8 && columns.at(0).toObject().value("heading").toString() == "Ord. date",
+          "the table", error);
+    const QJsonObject totals = profile.value("rows_like").toArray().at(0).toObject();
+    {
+        QList<int> planted;
+        for (const QJsonValue &v : orders.value("subtotal_rows").toArray())
+            planted << v.toInt();
+        planted << orders.value("total_row").toArray().at(0).toInt();
+        std::sort(planted.begin(), planted.end());
+        QJsonArray rows;
+        for (int v : planted)
+            rows << v;
+        check(totals.value("count").toInt() == 12 && spread(totals.value("rows").toArray()) == rows, "the total and subtotal lines, by their rows", text(profile.value("rows_like")));
+    }
+    const QJsonObject date = columns.at(0).toObject();
+    const QJsonObject dateTexts = finding(date, "dates written as text");
+    check(date.value("reads_as").toString() == "date" && date.value("cells").toObject().value("date").toInt() == orders.value("date_real_cells").toArray().size()
+          && dateTexts.value("by").toObject().value("YYYYMMDD").toInt() == orders.value("date_yyyymmdd_text").toArray().size()
+          && dateTexts.value("by").toObject().value("MMDDYYYY").toInt() == orders.value("date_mmddyyyy_text").toArray().size()
+          && dateTexts.value("read_two_ways").toInt() == orders.value("date_mmddyyyy_also_reads_ddmmyyyy").toArray().size()
+          && finding(date, "texts that are no date").value("count").toInt() == orders.value("date_unreadable").toArray().size()
+          && !finding(date, "real dates and texts mixed").isEmpty(), "the dates: two formats, the ones that read two ways, the unreadable", text(date));
+    const QJsonObject customer = columns.at(2).toObject();
+    const QJsonObject characters = finding(customer, "characters that cannot be seen");
+    check(characters.value("by").toObject().value("nbsp").toInt() == orders.value("customer_nbsp").toArray().size()
+          && spread(characters.value("rows").toArray()) == orders.value("customer_nbsp").toArray()
+          && characters.value("examples").toArray().at(0).toString().contains("[NBSP]"), "characters that cannot be seen: named, counted, shown, with their rows",
+          text(customer));
+    check(finding(customer, "spaces at the ends").value("count").toInt() >= orders.value("customer_trailing_space").toArray().size()
+          && finding(customer, "the same value in several spellings").value("count").toInt() >= orders.value("customer_case").toArray().size(),
+          "spaces at the ends and other spellings", text(customer));
+    const QJsonObject quantity = columns.at(3).toObject();
+    check(quantity.value("reads_as").toString() == "number"
+          && finding(quantity, "words that may mean nothing").value("count").toInt() == orders.value("qty_empty_words").toArray().size(), "words that mean nothing",
+          text(quantity));
+    const QJsonObject price = columns.at(4).toObject();
+    check(finding(price, "numbers written as text").value("by").toObject().value("currency").toInt() == orders.value("price_currency_text").toArray().size(),
+          "prices with a currency sign", text(price));
+    const QJsonObject amount = columns.at(5).toObject();
+    check(finding(amount, "numbers written as text").value("by").toObject().value("parentheses").toInt() == orders.value("amount_parentheses").toArray().size(),
+          "amounts in parentheses", text(amount));
+    const QJsonObject tracking = columns.at(6).toObject();
+    const QJsonObject cut = finding(tracking, "numbers the sheet cut");
+    check(cut.value("count").toInt() == 3 && spread(cut.value("rows").toArray()) == orders.value("tracking_cut_by_excel").toArray()
+          && cut.value("note").toString().contains("cannot be recovered"), "ids the sheet cut: found, with their rows, and said to be beyond recovery", text(tracking));
+    check(tracking.value("empty").toInt() >= orders.value("tracking_empty").toArray().size(), "empty cells counted");
+    const QJsonObject notes = columns.at(7).toObject();
+    check(finding(notes, "characters that cannot be seen").value("by").toObject().value("line_break").toInt() == orders.value("notes_line_break").toArray().size(),
+          "line breaks inside cells", text(notes));
+    check(profile.value("rows_the_same").toObject().value("groups").toInt() == 1
+          && profile.value("rows_the_same").toObject().value("rows").toArray().at(0).toArray() == orders.value("ref_exact_duplicate_rows").toArray(),
+          "rows that are the same in every column", text(profile.value("rows_the_same")));
+
+    // ---- customers
+    const QJsonObject other = toImportProfile::table(scratch, "w_customers", {}, options, error);
+    const QJsonArray c = other.value("columns").toArray();
+    check(finding(c.at(7).toObject(), "numbers the sheet cut").value("count").toInt() == customers.value("account_id_cut_by_excel").toArray().size()
+          && finding(c.at(5).toObject(), "error values of the sheet").value("count").toInt() == customers.value("limit_error_cell").toArray().size()
+          && finding(c.at(5).toObject(), "words that may mean nothing").value("count").toInt() == customers.value("limit_empty_words").toArray().size(),
+          "customers: cut ids, an error value, words for nothing", text(c.at(5)) + text(c.at(7)));
+    check(finding(c.at(3).toObject(), "shorter than the rest").value("count").toInt() == customers.value("postal_lost_leading_zero").toArray().size(),
+          "postal codes that may have lost a zero in front: flagged as a guess", text(c.at(3)));
+    check(c.at(6).toObject().value("reads_as").toString() == "boolean" && !finding(c.at(6).toObject(), "yes and no written several ways").isEmpty(),
+          "yes and no in several spellings", text(c.at(6)));
+    check(finding(c.at(1).toObject(), "characters that cannot be seen").value("by").toObject().value("zero_width").toInt()
+          == customers.value("name_zero_width").toArray().size(), "a character of no width in a name", text(c.at(1)));
+
+    // ---- values switched off: shapes and counts, nothing of the user's
+    options.values = false;
+    const QString hidden = text(toImportProfile::table(scratch, "w_customers", {}, options, error)) + text(toImportProfile::layout(scratch, "customers", 10, options, error));
+    check(!hidden.contains("Harbor") && !hidden.contains("Smith") && !hidden.contains("\"top\"") && !hidden.contains("\"examples\"")
+          && hidden.contains("\"shapes\"") && hidden.contains("example_shapes") && hidden.contains("cell_shapes"),
+          "with values off, only shapes and counts are given", hidden);
+
+    check(toImportProfile::dateFormatsOf("03152026") == QStringList({ "MMDDYYYY" }) && toImportProfile::dateFormatsOf("03052026").size() == 2
+          && toImportProfile::dateFormatsOf("pending").isEmpty(), "the formats a text reads in");
+    check(toImportProfile::table(scratch, "w_nothing", {}, options, error).isEmpty() && !error.isEmpty(), "a table that is not there");
+
+    printf(Failures ? "%d failed\n" : "ok\n", Failures);
+    return Failures ? 1 : 0;
+}

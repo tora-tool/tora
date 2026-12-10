@@ -676,3 +676,13 @@ add_test(NAME importsession COMMAND importsessiontest ${CMAKE_CURRENT_SOURCE_DIR
 # Only the Pending Changes list of the import window (and the test above)
 # can make the user's hand: no other source file names how it is made.
 add_test(NAME importuser COMMAND sh -c "! grep -rlE 'friend (class|struct) |toImportUser\\(\\)|toImportUserForTests' ${PROJECT_SOURCE_DIR}/src --include=*.cpp --include=*.h | xargs grep -lE 'toImportUserForTests|toImportUser\\(\\)' | grep -vE 'core/toimportsession\\.h$|tools/toimportpending\\.(h|cpp)$'")
+
+# The profile of the fixture files against what was planted in them.
+add_executable(importprofiletest importprofiletest.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportprofile.cpp
+               ${PROJECT_SOURCE_DIR}/src/core/toimportsteps.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportrecipe.cpp
+               ${PROJECT_SOURCE_DIR}/src/core/toimportscratch.cpp ${PROJECT_SOURCE_DIR}/src/core/toxlsxreader.cpp
+               ${PROJECT_SOURCE_DIR}/src/core/tozipreader.cpp)
+target_include_directories(importprofiletest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(importprofiletest PRIVATE Qt6::Core ZLIB::ZLIB ${TORA_SQLITE})
+set_target_properties(importprofiletest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME importprofile COMMAND importprofiletest ${CMAKE_CURRENT_SOURCE_DIR}/import/assisted)
