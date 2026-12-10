@@ -199,6 +199,12 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void slotRefresh();
         void slotExecute();
         void slotParse();
+    public:
+        /** What the last syntax check (slotParse) said. */
+        QString syntaxChecked() const { return SyntaxChecked; }
+    private:
+        QString SyntaxChecked;
+    protected slots:
         void slotExecuteAll();
         void slotExecuteStep();
         /** Re-execute Last Statement: once */

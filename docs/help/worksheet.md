@@ -196,9 +196,11 @@ Under **Preferences > SQL Editor**:
 | **Display column descriptions in own toplevel window** | on | Where F4 shows a description. |
 | **Default file** | none | A file to open in new SQL Editors. |
 
-## Known problems in this alpha {#knownproblems}
-<!-- index: known problems -->
+## Checking syntax {#checksyntax}
+<!-- index: check syntax; Ctrl+F9 -->
 
-- **Check syntax of buffer** (Ctrl+F9) checks only the statement under the
-  cursor and shows no message: the cursor moves to the error if there is
-  one, and nothing happens if there is none.
+**Check syntax of buffer** (Ctrl+F9) asks an Oracle database to read the
+statement at the cursor without running it. The status bar shows the
+error and the cursor goes to it, or says that none was found. Only queries
+and `INSERT`, `UPDATE`, `DELETE` and `MERGE` statements are checked; other
+statements cannot be read by the server without being run.

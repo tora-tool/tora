@@ -68,6 +68,9 @@ class toProfiler : public toToolWidget
         toSqlText *Script;
     public:
         toProfiler(QWidget *parent, toConnection &connection);
+        /** A time of the profiler's tables, which is in nanoseconds, as the
+         * lists show it: "5 ms", "1:02.50". */
+        static QString timeText(const QString &nanoseconds);
     public slots:
         void refresh(void);
         void changeRun(void);

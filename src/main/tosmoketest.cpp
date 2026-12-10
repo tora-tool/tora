@@ -53,6 +53,10 @@
 #include "core/tosettingtab.h"
 #include "widgets/toresultschema.h"
 #include "widgets/torefreshcombo.h"
+#include "tools/totuning.h"
+#include "tools/toprofiler.h"
+#include "tools/totuningfileio.h"
+#include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QTableView>
 #include "debugger/todebugsession.h"
 #include "debugger/todebugcalldialog.h"
@@ -3537,7 +3541,9 @@ void toSmokeTest::run()
                         return r;
                 return -1;
             };
-            waitUntil([&] { return rowOfMine() >= 0; }, 30);
+            // (a reading of the list that was under way is not started again: asked for until the list is of "All")
+            for (int attempt = 0; attempt < 6 && !waitUntil([&] { return rowOfMine() >= 0; }, 6); ++attempt)
+                QMetaObject::invokeMethod(sessions, "slotRefresh");
             const int row = rowOfMine();
             step("Sessions on Oracle: the list, with the test's own second session", !mine.isEmpty() && row >= 0,
                  mine.isEmpty() ? QString("the session could not say which it is (V$SESSION not readable?)")
@@ -3642,6 +3648,89 @@ void toSmokeTest::run()
             wait(500);
         }
     }
+
+    // Server Tuning on Oracle: the tabs chosen in the preferences are saved
+    // (nothing was), and File I/O is read again by Refresh (it was read once)
+    if (alive && m_oracle)
+    {
+        m_doing = "Server Tuning on Oracle";
+        toTool *tuning = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "Server Tuning" && tool->canHandle(*m_connection))
+                tuning = tool;
+        QWidget *page = tuning ? tuning->configurationTab(nullptr) : nullptr;
+        QTreeWidget *chosen = page ? page->findChild<QTreeWidget*>("EnabledTabs") : nullptr;
+        const bool before = toConfigurationNewSingle::Instance().option(ToConfiguration::Tuning::FileIOBool).toBool();
+        if (chosen)
+        {
+            for (int i = 0; i < chosen->topLevelItemCount(); ++i)
+                chosen->topLevelItem(i)->setSelected(chosen->topLevelItem(i)->text(0) == "File I/O");
+            if (auto *tab = dynamic_cast<toSettingTab*>(page))
+                tab->saveSetting();
+        }
+        const bool after = toConfigurationNewSingle::Instance().option(ToConfiguration::Tuning::FileIOBool).toBool();
+        const bool others = toConfigurationNewSingle::Instance().option(ToConfiguration::Tuning::ChartsBool).toBool();
+        step("Server Tuning: the background views chosen in the preferences are saved", chosen && !before && after && !others,
+             chosen ? QString("File I/O before %1, after %2; Charts %3").arg(before).arg(after).arg(others) : QString("no preferences page"));
+        delete page;
+
+        toToolWidget *window = tuning ? tuning->createWindow() : nullptr;
+        toTuningFileIO *fileIO = window ? window->findChild<toTuningFileIO*>() : nullptr;
+        if (!fileIO)
+            step("Server Tuning: File I/O is read again by Refresh", false, "no File I/O tab");
+        else
+        {
+            for (QTabWidget *tabs : window->findChildren<QTabWidget*>())
+                if (tabs->indexOf(fileIO) >= 0)
+                    tabs->setCurrentWidget(fileIO);
+            // its first reading over, then Refresh as the toolbar and the interval call it
+            waitUntil([&] { return fileIO->findChildren<toEventQuery*>().isEmpty(); }, 30);
+            const bool idle = fileIO->findChildren<toEventQuery*>().isEmpty();
+            QMetaObject::invokeMethod(window, "refresh");
+            const bool reading = !fileIO->findChildren<toEventQuery*>().isEmpty();
+            waitUntil([&] { return fileIO->findChildren<toEventQuery*>().isEmpty(); }, 30);
+            step("Server Tuning: File I/O is read again by Refresh", idle && reading,
+                 QString("first reading %1; after Refresh %2").arg(idle ? "over" : "still running").arg(reading ? "a new reading" : "nothing read"));
+        }
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Tuning::FileIOBool, false);
+        if (window)
+        {
+            toWorkSpaceSingle::Instance().closeToolWidget(window);
+            wait(500);
+        }
+    }
+
+    // Check syntax (Ctrl+F9) says what it found: it said nothing, error or none
+    if (alive && m_oracle && sheet)
+    {
+        m_doing = "SQL Editor: Check syntax";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        const auto check = [&](const QString &text)
+        {
+            sheet->editor()->setText(text);
+            sheet->editor()->setCursorPosition(0, 0);
+            wait(1000);   // the editor reads its statements a moment after the text changes
+            QMetaObject::invokeMethod(sheet, "slotParse");
+            return sheet->syntaxChecked();
+        };
+        const QString bad = check("select * from where dual");
+        int line = 0, column = 0;
+        sheet->editor()->getCursorPosition(&line, &column);
+        const QString good = check("select * from dual");
+        const QString ddl = check("create table zz_tora_never_made (n number)");
+        const QString made = otherSession("select count(*) from user_tables where table_name = 'ZZ_TORA_NEVER_MADE'");
+        sheet->editor()->setText(QString());
+        sheet->editor()->setModified(false);
+        step("SQL Editor: Check syntax names the error and goes to it, says when there is none, and runs no DDL",
+             bad.contains("ORA-") && column > 0 && good.contains("No error") && ddl.contains("only") && made == "0",
+             QString("an error: %1 (cursor at column %2); none: %3; a CREATE TABLE: %4 (tables made: %5)")
+             .arg(bad.left(60), QString::number(column + 1), good, ddl.left(40), made));
+    }
+
+    // PL/SQL Profiler: the times of its lists, kept in nanoseconds, are shown as times
+    step("PL/SQL Profiler: the times of units and lines are shown as times, not as nanoseconds",
+         toProfiler::timeText("5210170") == "5 ms" && toProfiler::timeText("") == "0" && toProfiler::timeText("62500000000") == "1:02.50",
+         QString("5210170 -> %1, 62500000000 -> %2").arg(toProfiler::timeText("5210170"), toProfiler::timeText("62500000000")));
 
     // Statistics Manager on Oracle
     if (alive && m_oracle && !editTable.isEmpty())

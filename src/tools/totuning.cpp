@@ -142,21 +142,23 @@ public:
 
     virtual void saveSetting(void)
     {
-///s        for (toTreeWidgetItem *item = EnabledTabs->firstChild(); item; item = item->nextSibling())
-///s        {
-///s            // NOTE: OK, it's ugly, but this is the only place where new QSettings fails
-///s            if (item->text(0) == CONF_OVERVIEW)
-///s                toConfigurationNewSingle::Instance().setTuningOverview(item->isSelected());
-///s            else if (item->text(0) == CONF_FILEIO)
-///s                toConfigurationNewSingle::Instance().setTuningFileIO(item->isSelected());
-///s            else if (item->text(0) == CONF_WAITS)
-///s                toConfigurationNewSingle::Instance().setTuningWaits(item->isSelected());
-///s            else if (item->text(0) == CONF_CHART)
-///s                toConfigurationNewSingle::Instance().setTuningCharts(item->isSelected());
-
-//             if (item->isSelected() || Tool->config(item->text(0).toLatin1(), "Undefined") != "Undefined")
-//                 Tool->setConfig(item->text(0).toLatin1(), QString::fromLatin1((item->isSelected() ? "Yes" : "")));
-///s        }
+        // (nothing was saved: the choice made here was gone with the window)
+        using namespace ToConfiguration;
+        for (int i = 0; i < EnabledTabs->topLevelItemCount(); ++i)
+        {
+            QTreeWidgetItem *item = EnabledTabs->topLevelItem(i);
+            int option = -1;
+            if (item->text(0) == CONF_OVERVIEW)
+                option = Tuning::OverviewBool;
+            else if (item->text(0) == CONF_FILEIO)
+                option = Tuning::FileIOBool;
+            else if (item->text(0) == CONF_WAITS)
+                option = Tuning::WaitsBool;
+            else if (item->text(0) == CONF_CHART)
+                option = Tuning::ChartsBool;
+            if (option >= 0)
+                toConfigurationNewSingle::Instance().setOption(option, item->isSelected());
+        }
     }
 
 };
@@ -1007,6 +1009,9 @@ void toTuning::refresh(void)
         Options->refresh();
     else if (LastTab == Licenses)
         Licenses->refresh();
+    else if (LastTab == FileIO)
+        // read once and never again, its charts stayed empty: a line needs two readings
+        FileIO->refresh();
 }
 
 #ifdef TORA3_CHART

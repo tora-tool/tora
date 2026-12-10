@@ -55,10 +55,3 @@ where a tab depends on it.
 
 **Preferences > Server Tuning**, **Enabled background views**, lists the
 tabs that gather figures in the background.
-
-## Known problems in this alpha {#knownproblems}
-
-- Choosing tabs under **Preferences > Server Tuning** has no effect; turn
-  the tabs on from the toolbar instead.
-- **File I/O** is read once when it opens and not again, so its charts,
-  which need two readings to draw a line, stay empty.
