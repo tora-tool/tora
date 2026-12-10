@@ -196,6 +196,10 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
             this,
             &toResultTableView::slotHandleDoubleClick);
 
+    // A click on the number of a row selects the row, with Shift the rows
+    // from the one clicked before (the selection of a grid is one block).
+    connect(this, &QAbstractItemView::clicked, this, [this](const QModelIndex &index) { selectRowByNumber(index); });
+
     setDragEnabled(true);
     setDropIndicatorShown(true);
 
@@ -748,6 +752,18 @@ void toResultTableView::findData()
     connect(text, &QLineEdit::returnPressed, &dialog, [&]() { look(1); });
     dialog.resize(420, dialog.sizeHint().height());
     dialog.exec();
+}
+
+void toResultTableView::selectRowByNumber(const QModelIndex &index)
+{
+    if (!NumberColumn || !index.isValid() || index.column() != 0 || !model() || model()->columnCount() < 2)
+        return;
+    const bool extend = (QApplication::keyboardModifiers() & Qt::ShiftModifier) && RowAnchor >= 0 && RowAnchor < model()->rowCount();
+    if (!extend)
+        RowAnchor = index.row();
+    const int first = qMin(RowAnchor, index.row()), last = qMax(RowAnchor, index.row());
+    selectionModel()->select(QItemSelection(model()->index(first, 0), model()->index(last, model()->columnCount() - 1)),
+                             QItemSelectionModel::ClearAndSelect);
 }
 
 // Count, sum, average, smallest and largest of the cells that are selected
