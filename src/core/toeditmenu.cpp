@@ -56,6 +56,10 @@ toEditMenu::toEditMenu()
     QMimeData const *mimeData = clipBoard->mimeData();
     connect(clipBoard, &QClipboard::dataChanged, this, &toEditMenu::clipBoardChanged);
     connect(this, &QMenu::aboutToShow, this, &toEditMenu::slotAboutToShow);
+    // The toolbar buttons and the keys of these actions follow the window
+    // the keyboard is in. They were set only when this menu opened, and
+    // showed what it found then (focus leaving TOra changes nothing)
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) { if (now) focusMoved(now); });
 
     // The clipboard has no data object at all on some platforms
     m_clipboardContent = mimeData && mimeData->hasText() && !clipBoard->text().isEmpty();
@@ -235,9 +239,14 @@ void toEditMenu::clipBoardChanged()
 
 void toEditMenu::menuAboutToShow()
 {
+    focusMoved(QApplication::focusWidget());
+}
+
+void toEditMenu::focusMoved(QWidget *now)
+{
     disableAll();
 
-    toEditWidget *editWidget = toEditWidget::findEdit(QApplication::focusWidget());
+    toEditWidget *editWidget = toEditWidget::findEdit(now);
     if (editWidget)
     {
         toEditWidget::FlagSetStruct FlagSet = editWidget->flagSet();

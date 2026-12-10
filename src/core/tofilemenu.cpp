@@ -53,6 +53,9 @@ toFileMenu::toFileMenu()
     : QMenu(tr("&File"), NULL)
 {
     connect(this, &QMenu::aboutToShow, this, &toFileMenu::slotAboutToShow);
+    // Save and Open on the toolbar, and their keys, follow the window the
+    // keyboard is in (they were set only when this menu opened)
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) { if (now) focusMoved(now); });
 
     newConnAct = new QAction(toIcons::icon("connect"), tr("&New Connection..."), this);
     newConnAct->setShortcut(Qt::CTRL | Qt::Key_G);
@@ -196,17 +199,7 @@ void toFileMenu::menuAboutToShow()
     stopAct->setDisabled(true);
     refreshAct ->setEnabled(hasconnection && toConfigurationNewSingle::Instance().option(ToConfiguration::Global::CacheDiskBool).toBool());
     //
-    toEditWidget *editWidget = toEditWidget::findEdit(QApplication::focusWidget());
-    if (editWidget)
-    {
-        openAct->setEnabled(editWidget->flagSet().Open);
-        saveAct->setEnabled(editWidget->flagSet().Save);
-        saveAsAct->setEnabled(editWidget->flagSet().Save);
-    } else {
-        openAct->setDisabled(true);
-        saveAct->setDisabled(true);
-        saveAsAct->setDisabled(true);
-    }
+    focusMoved(QApplication::focusWidget());
     updateRecent();
     //
 #ifdef TORA3_SESSION
@@ -217,6 +210,21 @@ void toFileMenu::menuAboutToShow()
 #endif
     //
     quitAct->setEnabled(true);
+}
+
+void toFileMenu::focusMoved(QWidget *now)
+{
+    toEditWidget *editWidget = toEditWidget::findEdit(now);
+    if (editWidget)
+    {
+        openAct->setEnabled(editWidget->flagSet().Open);
+        saveAct->setEnabled(editWidget->flagSet().Save);
+        saveAsAct->setEnabled(editWidget->flagSet().Save);
+    } else {
+        openAct->setDisabled(true);
+        saveAct->setDisabled(true);
+        saveAsAct->setDisabled(true);
+    }
 }
 
 void toFileMenu::commandCallback(QAction *action)
