@@ -7346,6 +7346,37 @@ void toSmokeTest::importTest()
          && otherSession(two) == QString::fromUtf8("Zo\xC3\xAB|A|3000|null"),
          loaded.error + " " + ran + " [" + otherSession(one) + "]");
 
+    // Cancel in the middle of a load leaves the table as it was; then the whole file, timed
+    {
+        const int many = qMax(qEnvironmentVariableIntValue("TORA_IMPORT_ROWS"), 0) > 0 ? qEnvironmentVariableIntValue("TORA_IMPORT_ROWS") : 20000;
+        QString big = "ID,NAME,AMOUNT,HIRED\n";
+        big.reserve(many * 40);
+        for (int i = 0; i < many; ++i)
+            big += QString("%1,name %1,%2.25,2024-%3-%4\n").arg(100000 + i).arg(i % 1000).arg(1 + i % 12, 2, 10, QChar('0')).arg(1 + i % 28, 2, 10, QChar('0'));
+        file.path = write("big.csv", big);
+        options = toImportOptions();
+        toImport::Mapping wide = toImport::mapByHeading(described, QStringList() << "ID" << "NAME" << "AMOUNT" << "HIRED");
+        const QString before = otherSession(count);
+        qint64 sent = 0;
+        const QMetaObject::Connection watching = connect(&engine, &toImportEngine::progress, this, [&](qint64, qint64, qint64 rowsDone) { sent = rowsDone; });
+        const int signalsBefore = signals_;
+        const bool started = engine.load(file, described, wide, options, 4, QStringList() << "ID" << "NAME" << "AMOUNT" << "HIRED");
+        const bool running = started && waitUntil([&]() { return sent > 0 || signals_ > signalsBefore; }, 60);
+        const bool midway = signals_ == signalsBefore;
+        engine.cancel();
+        const bool stopped = waitUntil([&]() { return signals_ > signalsBefore; }, 30);
+        disconnect(watching);
+        step("Import: Cancel in the middle of a load stops it and leaves the table as it was",
+             running && midway && stopped && loaded.canceled && loaded.committed == 0 && otherSession(count) == before && !engine.uncommitted(),
+             QString("midway %1 after %2 rows, canceled %3, committed %4, rows %5 (were %6) %7").arg(midway).arg(sent).arg(loaded.canceled)
+             .arg(loaded.committed).arg(otherSession(count), before, loaded.error));
+        const bool whole = done(engine.load(file, described, wide, options, 4, QStringList() << "ID" << "NAME" << "AMOUNT" << "HIRED"));
+        step("Import: a file of many rows is loaded after it",
+             whole && loaded.error.isEmpty() && loaded.done == many && otherSession(count) == QString::number(before.toInt() + many),
+             QString("%1 rows in %2 s, %3 rows a second %4").arg(loaded.done).arg(loaded.seconds, 0, 'f', 1)
+             .arg(loaded.seconds > 0 ? qRound(loaded.done / loaded.seconds) : 0).arg(loaded.error));
+    }
+
     // ---- the window, driven as a user drives it
     runAll(QStringList() << "delete from " + table);
     toImportData *window = nullptr;
