@@ -7184,7 +7184,7 @@ void toSmokeTest::importTest()
     const auto write = [&](const QString &name, const QString &content)
     {
         QFile file(folder.filePath(name));
-        file.open(QIODevice::WriteOnly);
+        if (!file.open(QIODevice::WriteOnly)) step("Import: the test file is written", false, file.errorString());
         file.write(content.toUtf8());
         return file.fileName();
     };
@@ -7283,7 +7283,7 @@ void toSmokeTest::importTest()
     options.goodOnly = true;
     done(engine.load(file, described, mapping, options, 7, headings));
     QFile rejects(loaded.rejectFile);
-    rejects.open(QIODevice::ReadOnly);
+    (void) rejects.open(QIODevice::ReadOnly);
     const QStringList rejected = QString::fromUtf8(rejects.readAll()).split('\n', Qt::SkipEmptyParts);
     step("Import: good rows only loads the good row; the others go to the reject file with their reasons",
          loaded.error.isEmpty() && loaded.done == 1 && loaded.rejected == 3 && otherSession(count) == "4" && rejected.size() == 4
@@ -7362,7 +7362,7 @@ void toSmokeTest::importTest()
     options.sqlFile = folder.filePath("out.sql");
     done(engine.load(file, described, mapping, options, 7, headings));
     QFile script(options.sqlFile);
-    script.open(QIODevice::ReadOnly);
+    (void) script.open(QIODevice::ReadOnly);
     QStringList statements;
     for (const QString &line : QString::fromUtf8(script.readAll()).split(";\n", Qt::SkipEmptyParts))
         if (!line.trimmed().isEmpty())
