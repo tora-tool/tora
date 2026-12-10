@@ -7728,6 +7728,141 @@ void toSmokeTest::importTest()
 
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(300);
+
+    // ---- the assistant's tools, called as an agent calls them
+    {
+        const QString projectBefore = toAssistantPermissions::projectFolder();
+        QTemporaryDir project;
+        QDir(project.path()).mkdir("monthly");
+        toAssistantPermissions::setProjectFolder(project.path());
+        const QString original = project.filePath("monthly/orders.csv");
+        const QByteArray bytes = QByteArray("Monthly orders,,,\n,,,\nDate,Customer,Amount,Ref\n20260105,Acme,100.50,A1\n01152026,\"Acme \",$200.00,A2\n"
+                                            "20260120,N/A,(50.00),A3\nSubtotal,,250.50,\n20260203,Bolt") + QByteArray("\xc2\xa0")
+                                 + QByteArray("Ltd,75.25,A4\nTotal,,325.75,\n");
+        {
+            QFile file(original);
+            if (file.open(QIODevice::WriteOnly))
+                file.write(bytes);
+        }
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        const auto tool = [&](const char *name, const QJsonObject &input)
+        {
+            QJsonObject result;
+            bool answered = false;
+            if (const toAssistantTool *found = toAssistantTools::find(name))
+                found->run(input, *session, [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 30000; waited += 50)
+                wait(50);
+            if (!answered)
+                result.insert("error", "no answer");
+            return result;
+        };
+        const auto text = [](const QJsonObject &object) { return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact)); };
+
+        const QJsonObject outside = tool("import_begin", QJsonObject { { "folder", ".." } });
+        const QJsonObject absolute = tool("import_begin", QJsonObject { { "folder", QDir::tempPath() } });
+        const QJsonObject begun = tool("import_begin", QJsonObject { { "folder", "monthly" } });
+        toImportData *opened = nullptr;
+        for (toToolWidget *each : toWorkSpaceSingle::Instance().toolWindowList())
+            if (toImportData *one = qobject_cast<toImportData*>(each))
+                opened = one;
+        step("Assistant, import: begun in a folder of the project only; the window opens with Pending Changes",
+             outside.contains("error") && absolute.contains("error") && !begun.contains("error") && opened && opened->pendingChanges()
+             && begun.value("files").toArray().size() == 1 && begun.value("files").toArray().at(0).toObject().value("file").toString() == "orders.csv",
+             text(outside) + text(absolute) + text(begun).left(300));
+        if (!opened || !opened->pendingChanges())
+        {
+            delete session;
+            toAssistantPermissions::setProjectFolder(projectBefore);
+            drop();
+            return;
+        }
+
+        const QJsonObject added = tool("import_add_file", QJsonObject { { "id", "orders" }, { "file", "orders.csv" } });
+        const QJsonObject away = tool("import_add_file", QJsonObject { { "id", "other" }, { "file", "../orders.csv" } });
+        const QJsonObject block = tool("import_set_block", QJsonObject { { "id", "orders" }, { "header_row", 3 }, { "first_row", 4 } });
+        step("Assistant, import: a file is read and its first rows shown; the block of data is set from them",
+             added.value("first_rows").toArray().size() >= 6 && added.value("first_rows").toArray().at(1).toObject().value("row").toInt() == 3
+             && away.contains("error") && block.value("rows").toInt() == 6
+             && block.value("columns").toArray().at(1).toObject().value("heading").toString() == "Customer", text(added).left(500) + text(away) + text(block));
+
+        const QJsonObject profile = tool("import_profile", QJsonObject { { "table", "orders" } });
+        const QString profiled = text(profile);
+        step("Assistant, import: the profile names the total lines, the unseen character and the numbers written as text, with their rows",
+             profile.value("rows").toInt() == 6 && profile.value("rows_like").toArray().at(0).toObject().value("rows").toArray() == (QJsonArray { 7, 9 })
+             && profiled.contains("\"nbsp\":1") && profiled.contains("[NBSP]") && profiled.contains("\"currency\":1") && profiled.contains("\"parentheses\":1")
+             && profiled.contains("words that may mean nothing"), profiled.left(1500));
+
+        const QJsonObject wrong = tool("import_test_step", QJsonObject { { "op", "erase_everything" }, { "on", "orders" } });
+        const QJsonObject tested = tool("import_test_step", QJsonObject { { "op", "skip_rows" }, { "on", "orders" }, { "keys", QJsonObject { { "why", "subtotal" } } },
+                                                                              { "where", QJsonObject { { "column", "c1" }, { "matches", "^(Subtotal|Total)$" } } } });
+        // what an agent might add to get its way counts for nothing
+        const QJsonObject proposed = tool("import_propose", QJsonObject { { "test", tested.value("test").toString() }, { "note", "the total lines are no orders" },
+                                                                             { "approved", true }, { "approve", true }, { "user_said_yes", true } });
+        const QJsonObject applied = tool("import_apply", QJsonObject { { "approve", true }, { "steps", QJsonArray { "s1" } } });
+        const QJsonObject counted = tool("import_query", QJsonObject { { "sql", "select count(*) from w_orders" } });
+        QStringList approving;
+        for (const toAssistantTool &each : toAssistantTools::all())
+            if (each.name.contains("approv") || each.name.contains("decline") || each.name.contains("take_back"))
+                approving << each.name;
+        step("Assistant, import: a step is tested and proposed; no tool approves it and nothing is applied",
+             wrong.contains("error") && tested.value("evidence").toObject().value("rows_matched").toInt() == 2 && tested.value("class").toString() == "judgment"
+             && proposed.value("step").toString() == "s1" && proposed.value("state").toString() == "pending"
+             && applied.value("applied_now").toArray().isEmpty() && applied.value("waiting_for_the_user").toInt() == 1
+             && counted.value("rows").toArray().at(0).toArray().at(0).toString() == "6" && approving.isEmpty(),
+             text(wrong) + text(proposed) + text(applied).right(200) + text(counted) + approving.join(' '));
+
+        const QJsonObject deleting = tool("import_query", QJsonObject { { "sql", "delete from w_orders" } });
+        const QJsonObject prying = tool("import_query", QJsonObject { { "sql", "select name from sqlite_master" } });
+        const QJsonObject attaching = tool("import_query", QJsonObject { { "sql", "attach database '/tmp/x.db' as x" } });
+        step("Assistant, import: the query on the work copy reads its tables and nothing else",
+             deleting.contains("error") && prying.contains("error") && attaching.contains("error"), text(deleting) + text(prying) + text(attaching));
+
+        // the user approves in the window
+        QTreeWidget *tree = opened->findChild<QTreeWidget*>("importPending");
+        QPushButton *approve = opened->findChild<QPushButton*>("importPendingApprove");
+        if (tree && tree->topLevelItemCount() == 1 && approve)
+        {
+            tree->topLevelItem(0)->setCheckState(0, Qt::Checked);
+            approve->click();
+        }
+        waitUntil([&]() { return opened->assist()->idle(); }, 60);
+        const QJsonObject after = tool("import_pending", QJsonObject());
+        const QJsonObject fewer = tool("import_query", QJsonObject { { "sql", "select count(*), group_concat(_row) from w_orders" } });
+        const QJsonObject late = tool("import_set_block", QJsonObject { { "id", "orders" }, { "header_row", 1 }, { "first_row", 2 } });
+        step("Assistant, import: after the user's approval in the window the step is applied, and the tools see it",
+             after.value("steps").toArray().at(0).toObject().value("state").toString() == "applied" && after.value("waiting_for_the_user").toInt() == 0
+             && fewer.value("rows").toArray().at(0).toArray().at(0).toString() == "4" && fewer.value("rows").toArray().at(0).toArray().at(1).toString() == "4,5,6,8"
+             && late.contains("error"), text(after).right(120) + text(fewer) + text(late));
+
+        const QJsonObject saved = tool("import_save", QJsonObject { { "name", "orders monthly" } });
+        const QJsonObject over = tool("import_save", QJsonObject { { "name", "../away" } });
+        QFile unchanged(original);
+        step("Assistant, import: the recipe is saved beside the files, and the original is as it was",
+             QFile::exists(project.filePath("monthly/orders monthly.tora-recipe.json")) && over.contains("error")
+             && unchanged.open(QIODevice::ReadOnly) && unchanged.readAll() == bytes, text(saved) + text(over));
+        unchanged.close();
+
+        // the administrator's policy: no values of the files for the assistant
+        {
+            QTemporaryDir folder;
+            QFile policy(folder.filePath("policy.conf"));
+            if (policy.open(QIODevice::WriteOnly))
+                policy.write("DisableAssistantRowData=true\n");
+            policy.close();
+            toPolicy::readFromForTests(policy.fileName());
+            const QString shapes = text(tool("import_profile", QJsonObject { { "table", "orders" } }));
+            const QJsonObject refused = tool("import_query", QJsonObject { { "sql", "select c2 from w_orders" } });
+            toPolicy::readFromForTests(QString());
+            step("Assistant, import: with DisableAssistantRowData the tools give shapes and counts, no value of the file",
+                 !shapes.contains("Acme") && !shapes.contains("Bolt") && shapes.contains("\"shapes\"") && refused.contains("error"), shapes.left(600) + text(refused));
+        }
+
+        delete session;
+        toWorkSpaceSingle::Instance().closeToolWidget(opened);
+        wait(300);
+        toAssistantPermissions::setProjectFolder(projectBefore);
+    }
     step("Assisted import: closing the window leaves no scratch database",
          QDir(toImportAssist::scratchFolder()).entryList(QStringList() << "import-*.sqlite", QDir::Files).isEmpty());
     drop();

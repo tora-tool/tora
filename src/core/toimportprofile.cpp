@@ -82,7 +82,8 @@ struct Finding
     }
 };
 
-QJsonObject shownFinding(const QString &what, const Finding &finding, const Options &options, const QString &note = QString())
+// ownNames: what the finding is counted by are names of TOra's (a format, a form, a character), not values of the file
+QJsonObject shownFinding(const QString &what, const Finding &finding, const Options &options, const QString &note = QString(), bool ownNames = false)
 {
     QJsonObject out;
     out["what"] = what;
@@ -95,7 +96,10 @@ QJsonObject shownFinding(const QString &what, const Finding &finding, const Opti
     {
         QJsonObject by;
         for (auto it = finding.detail.begin(); it != finding.detail.end(); ++it)
-            by.insert(options.values ? it.key() : toImportSteps::shapeOf(it.key()), it.value());
+            {
+            const QString key = options.values || ownNames ? it.key() : toImportSteps::shapeOf(it.key());
+            by.insert(key, by.value(key).toInteger() + it.value());
+        }
         out["by"] = by;
     }
     if (!finding.examples.isEmpty())
@@ -383,7 +387,7 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
             findings << shownFinding("runs of spaces inside", column.runs, options);
         if (column.characters.count)
             findings << shownFinding("characters that cannot be seen or look like others", column.characters, options,
-                                     QStringLiteral("by their names in clean_characters; shown in brackets in the examples"));
+                                     QStringLiteral("by their names in clean_characters; shown in brackets in the examples"), true);
         if (column.emptyWords.count)
             findings << shownFinding("words that may mean nothing", column.emptyWords, options);
         if (column.errors.count)
@@ -392,14 +396,14 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
             findings << shownFinding("numbers the sheet cut", column.cutId, options,
                                      QStringLiteral("the sheet holds 15 digits of a number; the digits after them are gone from the file and cannot be recovered from it"));
         if (reads == QLatin1String("number") && column.numberText.count)
-            findings << shownFinding("numbers written as text", column.numberText, options, QStringLiteral("by form: see number_format"));
+            findings << shownFinding("numbers written as text", column.numberText, options, QStringLiteral("by form: see number_format"), true);
         if (reads == QLatin1String("number") && column.notNumber.count)
             findings << shownFinding("texts that are no number", column.notNumber, options);
         if (reads == QLatin1String("date"))
         {
             if (column.dateTexts.count)
             {
-                QJsonObject finding = shownFinding("dates written as text", column.dateTexts, options, QStringLiteral("by the first format each reads in: see date_format, which measures the ambiguity"));
+                QJsonObject finding = shownFinding("dates written as text", column.dateTexts, options, QStringLiteral("by the first format each reads in: see date_format, which measures the ambiguity"), true);
                 finding["read_two_ways"] = column.ambiguousDates;
                 findings << finding;
             }

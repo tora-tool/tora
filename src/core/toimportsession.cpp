@@ -62,6 +62,56 @@ toImportSession::~toImportSession()
 
 // ----------------------------------------------------------------- sources
 
+// The columns of a source as first seen: heading, and what most of the values are
+void toImportSession::describeColumns(toImportRecipe::Source &source, int count)
+{
+    source.columns.clear();
+    QStringList headings;
+    if (source.headerRow > 0)
+    {
+        auto query = Scratch.prepare(QStringLiteral("SELECT * FROM src_%1 WHERE _row = %2").arg(source.id).arg(source.headerRow));
+        if (query && query->step())
+            for (int c = 1; c <= count; ++c)
+                headings << query->text(2 * c - 1);
+    }
+    QString where = QStringLiteral("_row >= %1 AND _row <> %2").arg(source.firstRow).arg(source.headerRow);
+    if (source.lastRow > 0)
+        where += QStringLiteral(" AND _row <= %1").arg(source.lastRow);
+    for (int c = 1; c <= count; ++c)
+    {
+        static const QHash<QString, QString> kinds { { "t", "text" }, { "e", "text" }, { "n", "number" }, { "d", "date" }, { "m", "datetime" },
+                                                     { "i", "time" }, { "b", "boolean" } };
+        QString kind = QStringLiteral("empty");
+        auto query = Scratch.prepare(QStringLiteral("SELECT k%1, COUNT(*) FROM src_%2 WHERE %3 AND k%1 IS NOT NULL GROUP BY k%1 ORDER BY 2 DESC, 1")
+                                     .arg(c).arg(source.id, where));
+        if (query && query->step())
+            kind = kinds.value(query->text(0), QStringLiteral("text"));
+        source.columns << toImportRecipe::Column { QStringLiteral("c%1").arg(c), c, headings.value(c - 1), kind };
+    }
+}
+
+QString toImportSession::setBlock(const QString &id, qint64 headerRow, qint64 firstRow, qint64 lastRow)
+{
+    const QString stopped = checkSources(false);
+    if (!stopped.isEmpty())
+        return stopped;
+    toImportRecipe::Source *source = Recipe.source(id);
+    if (!source)
+        return tr("There is no source %1").arg(id);
+    if (headerRow < 0 || firstRow < 1 || lastRow < 0 || (lastRow && lastRow < firstRow))
+        return tr("The rows of the block of data are not sound");
+    // the steps were measured on the block as it was: they go first, by the user's hand
+    for (const toImportRecipe::Step &step : std::as_const(Recipe.steps))
+        if (step.on == id || Recipe.reads(step).contains(id))
+            return tr("Step %1 works on %2 already: the block of its data can be set only before anything is proposed for it").arg(step.id, id);
+    source->headerRow = headerRow;
+    source->firstRow = firstRow;
+    source->lastRow = lastRow;
+    describeColumns(*source, int(Scratch.columnIds(QStringLiteral("src_") + id).size()));
+    QList<Result> results;
+    return apply(results);
+}
+
 QString toImportSession::readSource(toImportRecipe::Source &source)
 {
     QString error;
@@ -134,32 +184,8 @@ QString toImportSession::readSource(toImportRecipe::Source &source)
     source.size = size;
     Files.insert(source.id, Seen { size, QFileInfo(path).lastModified() });
 
-    // the columns as first seen: heading, and what most of the values are
     if (source.columns.isEmpty())
-    {
-        QStringList headings;
-        if (source.headerRow > 0)
-        {
-            auto query = Scratch.prepare(QStringLiteral("SELECT * FROM src_%1 WHERE _row = %2").arg(source.id).arg(source.headerRow));
-            if (query && query->step())
-                for (int c = 1; c <= loaded.columns; ++c)
-                    headings << query->text(2 * c - 1);
-        }
-        QString where = QStringLiteral("_row >= %1 AND _row <> %2").arg(source.firstRow).arg(source.headerRow);
-        if (source.lastRow > 0)
-            where += QStringLiteral(" AND _row <= %1").arg(source.lastRow);
-        for (int c = 1; c <= loaded.columns; ++c)
-        {
-            static const QHash<QString, QString> kinds { { "t", "text" }, { "e", "text" }, { "n", "number" }, { "d", "date" }, { "m", "datetime" },
-                                                         { "i", "time" }, { "b", "boolean" } };
-            QString kind = QStringLiteral("empty");
-            auto query = Scratch.prepare(QStringLiteral("SELECT k%1, COUNT(*) FROM src_%2 WHERE %3 AND k%1 IS NOT NULL GROUP BY k%1 ORDER BY 2 DESC, 1")
-                                         .arg(c).arg(source.id, where));
-            if (query && query->step())
-                kind = kinds.value(query->text(0), QStringLiteral("text"));
-            source.columns << toImportRecipe::Column { QStringLiteral("c%1").arg(c), c, headings.value(c - 1), kind };
-        }
-    }
+        describeColumns(source, loaded.columns);
     return QString();
 }
 

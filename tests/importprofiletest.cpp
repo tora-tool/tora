@@ -171,7 +171,7 @@ int main(int argc, char **argv)
     options.values = false;
     const QString hidden = text(toImportProfile::table(scratch, "w_customers", {}, options, error)) + text(toImportProfile::layout(scratch, "customers", 10, options, error));
     check(!hidden.contains("Harbor") && !hidden.contains("Smith") && !hidden.contains("\"top\"") && !hidden.contains("\"examples\"")
-          && hidden.contains("\"shapes\"") && hidden.contains("example_shapes") && hidden.contains("cell_shapes"),
+          && hidden.contains("\"shapes\"") && hidden.contains("example_shapes") && hidden.contains("cell_shapes") && hidden.contains("zero_width"),
           "with values off, only shapes and counts are given", hidden);
 
     check(toImportProfile::dateFormatsOf("03152026") == QStringList({ "MMDDYYYY" }) && toImportProfile::dateFormatsOf("03052026").size() == 2

@@ -45,6 +45,7 @@ struct Guard
     QElapsedTimer running;
     int milliseconds = 0;
     bool timedOut = false;
+    bool aggregates = false;
 };
 
 int authorize(void *data, int action, const char *first, const char *second, const char *, const char *)
@@ -68,6 +69,12 @@ int authorize(void *data, int action, const char *first, const char *second, con
         case SQLITE_FUNCTION:
             if (second && plainFunctions().contains(QByteArray(second).toLower()))
                 return SQLITE_OK;
+            if (second && guard->aggregates)
+            {
+                static const QSet<QByteArray> counting { "count", "sum", "total", "min", "max", "avg", "group_concat" };
+                if (counting.contains(QByteArray(second).toLower()))
+                    return SQLITE_OK;
+            }
             return deny(QByteArray("the function ") + (second ? second : "?"));
         case SQLITE_ATTACH:
             return deny("ATTACH");
@@ -601,6 +608,7 @@ QString toImportScratch::selectRestricted(const QString &sql, const QStringList 
     for (const QString &table : tables)
         guard.tables << table.toLower().toUtf8();
     guard.milliseconds = limits.milliseconds;
+    guard.aggregates = limits.aggregates;
     // nothing but the main database, whatever the query asks for
     sqlite3_limit(reader, SQLITE_LIMIT_ATTACHED, 0);
     sqlite3_db_config(reader, SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION, 0, nullptr);

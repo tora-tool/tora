@@ -127,6 +127,10 @@ class toImportScratch
         {
             qint64 rows = 10000000;
             int milliseconds = 60000;
+            // count, sum, min, max, avg, total and group_concat too: for a
+            // query that checks the work copy. Never for a combine step,
+            // whose rows have to be traced to the rows they came from.
+            bool aggregates = false;
         };
         // A query that SQLite itself keeps to reading the tables named:
         // on a connection of its own, read-only, under an authorizer that
