@@ -7015,6 +7015,23 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
             step("Export as an Excel workbook: the columns the grid shows, without its hidden row key", problem.isEmpty() && written == shown && shown > 0,
                  problem.isEmpty() ? QString("%1 columns shown, %2 in the heading row").arg(shown).arg(written) : problem);
             step("Export as an Excel workbook: ordinary values written as they are, nothing said", problem.isEmpty() && notes.isEmpty(), notes);
+            // "Include Row Numbers": the numbers, not an empty first column
+            {
+                toExportSettings numbered(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
+                                          true, false, ",", "\"");
+                const QString first = grid->exportAsText(numbered).section('\n', 0, 0).section(',', 0, 0).remove('"').trimmed();
+                const QString numberedFile = folder.path() + "/numbered.xlsx";
+                toExportSettings numberedBook(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK,
+                                              true, false, QString(), QString());
+                const QString refused = grid->exportWorkbook(numberedFile, numberedBook);
+                QProcess numbers;
+                numbers.start(unzip, { "-p", numberedFile, "xl/worksheets/sheet1.xml" });
+                numbers.waitForFinished(10000);
+                const QString numberedSheet = QString::fromUtf8(numbers.readAllStandardOutput());
+                const bool inBook = numberedSheet.contains("<c r=\"A1\"><v>1</v>") || numberedSheet.contains("<c r=\"A1\" t=");
+                step("Export with row numbers: the numbers are written, as CSV and as a workbook", first == "1" && refused.isEmpty() && inBook,
+                     QString("CSV starts with [%1]; the workbook's A1 %2").arg(first, inBook ? "has a value" : "is empty"));
+            }
             // "Selected Only" takes the grid's selection, as the other formats do
             // (the selection never reached the workbook: headings and no row)
             {
