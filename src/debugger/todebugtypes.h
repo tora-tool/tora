@@ -90,6 +90,7 @@ struct toDebugValue
     bool available = true;  // false: text says why it cannot be read
     bool hasChildren = false;
     bool changeable = false;
+    QString note;  // what to know about the text: that it is only the start of a CLOB
 };
 
 /** Why the target halted */

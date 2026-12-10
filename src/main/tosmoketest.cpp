@@ -4438,7 +4438,7 @@ void toSmokeTest::debuggerTest()
     const QString raising =
         "create or replace procedure tora_dbg_smoke_exc(p_mode in number) is\n"   // 1
         "  l_num number := 1;\n"                                                  // 2
-        "  l_text clob := rpad('x', 100, 'x');\n"                                 // 3
+        "  l_text clob := rpad('x', 100, 'x'); l_long clob := rpad('y', 300, 'y');\n" // 3
         "begin\n"                                                                 // 4
         "  begin\n"                                                               // 5
         "    l_num := l_num / 0;\n"                                               // 6
@@ -5826,6 +5826,39 @@ bool toSmokeTest::debuggerJdwpTest(const QString &owner)
         ended(run);
     };
     {
+        // At the first halt: the message with the number, and the CLOBs. A
+        // CLOB longer than the database gives is marked so, never shown as
+        // if it were whole, and not offered for a change the database refuses
+        Run messages;
+        make(messages);
+        toDebugCall raising;
+        raising.text = failing;
+        raising.unit = {owner, "TORA_DBG_SMOKE_EXC", "PROCEDURE"};
+        raising.breakOnExceptions = true;
+        messages.session->start(raising);
+        const bool atFirst = halted(messages, 1);
+        if (atFirst)
+            variables(messages, 0);
+        toDebugValue whole, cut;
+        for (const toDebugValue &value : std::as_const(messages.values))
+        {
+            if (value.name == "L_TEXT")
+                whole = value;
+            else if (value.name == "L_LONG")
+                cut = value;
+        }
+        const QString said = atFirst ? messages.stops.first().exception : QString();
+        step(name + ": the halt for an exception gives the database's message with the number",
+             said.startsWith("ORA-01476: ") && said.size() > 14, said.isEmpty() ? messages.end() : said);
+        step(name + ": a CLOB that fits is shown whole; of a longer one the start, marked as cut with its length, and not changeable",
+             whole.text == QString(100, 'x') && whole.note.isEmpty() && cut.text.startsWith(QString(100, 'y')) && cut.text.endsWith(QChar(0x2026))
+                 && cut.text.size() < 301 && cut.type.contains("300") && !cut.note.isEmpty() && !cut.changeable && !whole.changeable,
+             QString("L_TEXT %1 characters, note '%2'; L_LONG %3 characters, type %4, note '%5'").arg(whole.text.size()).arg(whole.note).arg(cut.text.size()).arg(cut.type, cut.note));
+        messages.session->stop();
+        ended(messages);
+        finish(messages);
+    }
+    {
         Run both;
         exceptions(both, true, {}, 0);
         step(name + ": an exception halts on the line that raises it, handled or not; the handler's line is told; the unhandled one ends the run",
@@ -6114,6 +6147,15 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
          QString("markers on the line %7; asked: %1; status: %2; frames %3; L_COUNT %4; output: %5; step over on %6")
              .arg(asked.join(" | "), statusText()).arg(stack ? stack->topLevelItemCount() : -1).arg(valueIn(variables, "L_COUNT"), output ? output->toPlainText().replace('\n', " / ") : QString())
              .arg(steppable ? "yes" : "no").arg(markedNow, 0, 2));
+    {
+        // With JDWP the lines come when the run ends, and the Output says so
+        // at the first halt; with DBMS_DEBUG they are there and nothing is said
+        QLabel *engine = window->findChild<QLabel*>("debuggerEngine");
+        const bool jdwp = engine && engine->text().startsWith("Engine: JDWP");
+        const bool noted = output && output->toPlainText().contains("DBMS_OUTPUT of this run is shown when it ends");
+        step(name + ": the Output says at a halt that DBMS_OUTPUT comes at the end of the run, with the engine that cannot read it before",
+             engine && jdwp == noted, QString("%1; said: %2").arg(engine ? engine->text() : QString("(no label)"), noted ? "yes" : "no"));
+    }
 
     // A watch, read at once, and again at the next halt
     QTreeWidget *watches = window->findChild<QTreeWidget*>("debuggerWatches");

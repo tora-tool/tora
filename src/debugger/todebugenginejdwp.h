@@ -205,6 +205,8 @@ private:
     bool statics(Class *of, const QString &prefix, QList<Named> *names);
     bool members(quint64 object, Class *of, QList<Named> *names);
     QString textOf(const toJdwp::Value &value, bool *isNull, bool *ok);
+    /** SQLERRM of an exception the VM reports, empty where the database keeps none */
+    QString messageOf(quint64 exception);
     toDebugValue show(const Named &named);
 
     toConnection &m_connection;

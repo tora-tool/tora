@@ -903,6 +903,7 @@ bool toDebugger::start(const toDebugCall &call, QString *why)
         remakeSession();
     m_lastCall = call;
     QString refused;
+    m_outputNoted = false;
     const bool started = m_session->start(call, &refused);
     if (!started)
         setStatus(refused);
@@ -1430,7 +1431,8 @@ void toDebugger::halted(const toDebugStop &stop)
         why = tr("At a breakpoint");
         break;
     case toDebugStop::Exception:
-        why = tr("Exception: %1").arg(stop.exception);
+        // (a message of several lines, as ORA-00001's with its details, in one)
+        why = tr("Exception: %1").arg(QString(stop.exception).replace(QLatin1Char('\n'), QLatin1String("; ")));
         break;
     case toDebugStop::Pause:
         why = tr("Paused");
@@ -1442,6 +1444,16 @@ void toDebugger::halted(const toDebugStop &stop)
     const QString at = tr("%1 in %2, line %3").arg(why, stop.unit.name.isEmpty() ? tr("the anonymous block") : titleOf(stop.unit)).arg(stop.line);
     setStatus(m_handled.isEmpty() ? at : m_handled + QStringLiteral("; ") + at);
     m_handled.clear();
+    // Measured on 26ai: at a halt JDWP gives no way to DBMS_OUTPUT's lines
+    // (the package has no variables to read, its calls raise no events, and
+    // the database's VM runs nothing for a debugger). Said once a run, where
+    // the lines are looked for
+    if (m_jdwp && !m_outputNoted)
+    {
+        m_outputNoted = true;
+        m_output->appendPlainText(tr("--- DBMS_OUTPUT of this run is shown when it ends: the database gives a JDWP debugger no way to it at a halt. "
+                                     "With the engine DBMS_DEBUG (Preferences, PL/SQL Debugger) it is shown at each halt."));
+    }
     showLine(stop.unit, stop.line);
     m_frame = 0;
     // Nothing of the last halt stays on show while this one's values are read
@@ -1537,6 +1549,11 @@ QTreeWidgetItem *toDebugger::valueItem(const toDebugValue &value, QTreeWidgetIte
     }
     if (value.changeable)
         item->setToolTip(1, tr("Double-click to change"));
+    if (!value.note.isEmpty())
+    {
+        item->setToolTip(1, value.note);
+        item->setToolTip(2, value.note);
+    }
     m_valueItems.insert(value.id, item);
     return item;
 }
@@ -1575,7 +1592,8 @@ void toDebugger::showEvaluated(int, const QString &name, const toDebugValue &val
     {
         m_hoverName.clear();
         if (value.available)
-            QToolTip::showText(m_hoverAt, QStringLiteral("%1 = %2").arg(name, value.isNull ? QStringLiteral("NULL") : value.text), m_editors);
+            QToolTip::showText(m_hoverAt, QStringLiteral("%1 = %2").arg(name, value.isNull ? QStringLiteral("NULL") : value.text)
+                                              + (value.note.isEmpty() ? QString() : QLatin1Char('\n') + value.note), m_editors);
         readDone();
         return;
     }
@@ -1589,7 +1607,7 @@ void toDebugger::showEvaluated(int, const QString &name, const toDebugValue &val
         item->setText(2, value.type);
         item->setData(0, Qt::UserRole + 1, value.id);
         item->setData(0, Qt::UserRole + 2, value.changeable);
-        item->setToolTip(1, value.available ? QString() : value.text);
+        item->setToolTip(1, !value.available ? value.text : value.note);
         if (value.hasChildren)
         {
             item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
