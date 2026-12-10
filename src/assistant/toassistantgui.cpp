@@ -503,6 +503,12 @@ namespace
         {
             if (!widget->isVisible())
                 continue;
+            // what is the user's alone to answer is no control of the agent's
+            bool gate = false;
+            for (QWidget *up = widget; up && up != tool && !gate; up = up->parentWidget())
+                gate = up->property("assistantGate").toBool();
+            if (gate)
+                continue;
             ControlFound each;
             each.widget = widget;
             each.described.enabled = widget->isEnabled();

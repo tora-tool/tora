@@ -7,7 +7,9 @@
 // executable aside from Oracle client libraries.
 
 #include "main/tosmoketest.h"
+#include "tools/toimportassist.h"
 #include "tools/toimportdata.h"
+#include "tools/toimportpending.h"
 #include "tools/toimportengine.h"
 #include "core/topasswordstore.h"
 #include "core/tosavedpasswords.h"
@@ -7568,8 +7570,166 @@ void toSmokeTest::importTest()
     step("Import window: a table that is not there is said, with nothing to load", settled && !loadButton->isEnabled()
          && status->text().contains("TORA_NO_SUCH_TABLE_X", Qt::CaseInsensitive) && map->rowCount() == 0, status->text());
 
+    // ---- an assisted import: nothing changes without the user's approval, given in this window
+    {
+        QTemporaryDir folder;
+        const QString original = folder.filePath("places.csv");
+        const QByteArray bytes = "Name,City\n\"Alpha \",Bonn\nBeta,bonn\n\"Gamma \",Coeln\n";
+        {
+            QFile file(original);
+            if (file.open(QIODevice::WriteOnly))
+                file.write(bytes);
+        }
+        toImportAssist *assist = window->beginAssist(folder.path());
+        toImportPending *pending = window->pendingChanges();
+        QTabWidget *lower = window->findChild<QTabWidget*>("importLower");
+        QTreeWidget *tree = window->findChild<QTreeWidget*>("importPending");
+        QPushButton *approve = window->findChild<QPushButton*>("importPendingApprove");
+        QLabel *pendingNote = window->findChild<QLabel*>("importPendingNote");
+        const auto calm = [&]() { return waitUntil([&]() { return assist->idle(); }, 60); };
+        // a value of the work copy, as the session holds it
+        const auto value = [&](const QString &sql)
+        {
+            auto out = std::make_shared<QString>();
+            assist->run([out, sql](toImportSession &session)
+            {
+                auto query = session.scratch().prepare(sql);
+                *out = query && query->step() ? query->text(0) : QString("?");
+                return QString();
+            });
+            calm();
+            return *out;
+        };
+        // as a tool of the assistant would: a step tested and proposed
+        const auto propose = [&](const QString &op, const QJsonObject &keys)
+        {
+            auto problem = std::make_shared<QString>();
+            assist->run([problem, op, keys](toImportSession &session)
+            {
+                toImportRecipe::Step step;
+                step.op = op;
+                step.on = "places";
+                step.keys = keys;
+                QString test, id;
+                toImportSteps::Outcome outcome;
+                *problem = session.test(step, test, outcome);
+                if (problem->isEmpty())
+                    *problem = session.propose(test, "says the assistant", id);
+                return *problem;
+            });
+            calm();
+            return *problem;
+        };
+        auto read = std::make_shared<QString>();
+        assist->run([read](toImportSession &session) { return *read = session.addSource("places", "places.csv", QString(), 1, 2, 0); });
+        calm();
+        const QString first = propose("trim", QJsonObject { { "columns", QJsonArray { "c1" } }, { "what", "ends" } });
+        const QString second = propose("map", QJsonObject { { "column", "c2" }, { "pairs", QJsonArray { QJsonObject { { "from", "bonn" }, { "to", "Bonn" } },
+                                                                                                         QJsonObject { { "from", "Coeln" }, { "to", "Cologne" } } } } });
+        bool ticked = false;
+        for (int i = 0; tree && i < tree->topLevelItemCount(); ++i)
+        {
+            ticked = ticked || tree->topLevelItem(i)->checkState(0) == Qt::Checked;
+            for (int c = 0; c < tree->topLevelItem(i)->childCount(); ++c)
+                ticked = ticked || tree->topLevelItem(i)->child(c)->checkState(0) == Qt::Checked;
+        }
+        step("Assisted import: what is proposed waits in Pending Changes, with nothing ticked",
+             read->isEmpty() && first.isEmpty() && second.isEmpty() && lower && lower->currentWidget() == pending && lower->tabBar()->isVisible() && tree
+             && tree->topLevelItemCount() == 2 && tree->topLevelItem(1)->childCount() == 2 && !ticked && pending->pending() == 3
+             && tree->topLevelItem(0)->text(1) == "Mechanical" && tree->topLevelItem(1)->text(1) == "Judgment",
+             *read + first + second + (pendingNote ? pendingNote->text() : QString()));
+
+        if (!tree || tree->topLevelItemCount() != 2 || tree->topLevelItem(1)->childCount() != 2 || !approve || !pendingNote)
+        {
+            toWorkSpaceSingle::Instance().closeToolWidget(window);
+            drop();
+            return;
+        }
+        // applying, as a tool would ask for it, applies nothing: nothing is approved
+        const auto apply = [&]()
+        {
+            assist->run([](toImportSession &session) { QList<toImportSession::Result> results; return session.apply(results); });
+            calm();
+        };
+        apply();
+        step("Assisted import: without an approval nothing is applied", value("SELECT c1 FROM w_places WHERE _row = 2") == "Alpha ");
+
+        // an approval written into the recipe by another hand is no approval
+        assist->run([](toImportSession &session)
+        {
+            toImportRecipe::Step *forged = session.recipe().step("s1");
+            forged->approved.at = "2026-12-10T12:00:00-05:00";
+            forged->approved.how = "group";
+            forged->approved.digest = toImportRecipe::digest(*forged);
+            forged->approved.sources.insert("places", session.recipe().source("places")->sha256);
+            QList<toImportSession::Result> results;
+            return session.apply(results);
+        });
+        calm();
+        step("Assisted import: an approval the user did not give here is not applied, and is shown as such",
+             value("SELECT c1 FROM w_places WHERE _row = 2") == "Alpha " && tree->topLevelItem(0)->text(2).contains("elsewhere")
+             && (tree->topLevelItem(0)->flags() & Qt::ItemIsUserCheckable), tree->topLevelItem(0)->text(2));
+
+        // the assistant's own tools for the controls of a window do not see the list or its buttons
+        bool reached = false;
+        for (const toAssistantContext::Control &control : toAssistantGui::controls(window, 50))
+            reached = reached || control.id.contains("pending", Qt::CaseInsensitive);
+        step("Assisted import: the tools of the assistant are given no control of Pending Changes", !reached
+             && !toAssistantGui::setControl(window, "importPending", "s1").isEmpty());
+
+        // the user ticks the trim and one of the two pairs, and approves
+        tree->topLevelItem(0)->setCheckState(0, Qt::Checked);
+        tree->topLevelItem(1)->child(0)->setCheckState(0, Qt::Checked);
+        approve->click();
+        calm();
+        QSettings settings;
+        settings.beginGroup("Import/Approvals");
+        const int recorded = int(settings.childKeys().size());
+        settings.endGroup();
+        step("Assisted import: what the user ticked and approved is applied, and only that",
+             value("SELECT c1 FROM w_places WHERE _row = 2") == "Alpha" && value("SELECT c2 FROM w_places WHERE _row = 3") == "Bonn"
+             && value("SELECT c2 FROM w_places WHERE _row = 4") == "Coeln" && pending->pending() == 1 && recorded >= 2
+             && tree->topLevelItem(0)->text(2) == "Applied", QString("%1 | %2 recorded | %3").arg(pending->lastMessage()).arg(recorded).arg(pendingNote->text()));
+
+        // taken back: the work copy is made again without it
+        tree->setCurrentItem(tree->topLevelItem(0));
+        QPushButton *takeBack = window->findChild<QPushButton*>("importPendingTakeBack");
+        const bool offered = takeBack && takeBack->isEnabled();
+        if (takeBack)
+            takeBack->click();
+        calm();
+        step("Assisted import: an approval taken back is undone in the work copy", offered && value("SELECT c1 FROM w_places WHERE _row = 2") == "Alpha "
+             && value("SELECT c2 FROM w_places WHERE _row = 3") == "Bonn" && pending->pending() == 2, pending->lastMessage());
+
+        // the original was never written to
+        QFile unchanged(original);
+        step("Assisted import: the original file is as it was", unchanged.open(QIODevice::ReadOnly) && unchanged.readAll() == bytes);
+        unchanged.close();
+
+        // changed by someone else: everything stops, and says so
+        {
+            QFile file(original);
+            if (file.open(QIODevice::Append))
+                file.write("Delta,Ulm\n");
+        }
+        const QString refused = propose("trim", QJsonObject { { "columns", QJsonArray { "c2" } }, { "what", "ends" } });
+        step("Assisted import: a changed original stops everything, in the window too", !refused.isEmpty() && pendingNote->text().contains("<b>")
+             && !approve->isEnabled(), refused + " | " + pendingNote->text());
+
+        // another folder ends this import, and its scratch database with it
+        const QStringList held = QDir(toImportAssist::scratchFolder()).entryList(QStringList() << "import-*.sqlite", QDir::Files);
+        QTemporaryDir other;
+        window->beginAssist(other.path());
+        waitUntil([&]() { return window->assist()->idle(); }, 60);
+        const QStringList left = QDir(toImportAssist::scratchFolder()).entryList(QStringList() << "import-*.sqlite", QDir::Files);
+        step("Assisted import: the scratch database of an import that ended is gone", held.size() == 1 && !left.contains(held.value(0)),
+             held.join(" ") + " | " + left.join(" "));
+    }
+
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(300);
+    step("Assisted import: closing the window leaves no scratch database",
+         QDir(toImportAssist::scratchFolder()).entryList(QStringList() << "import-*.sqlite", QDir::Files).isEmpty());
     drop();
 }
 

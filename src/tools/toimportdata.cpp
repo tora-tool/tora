@@ -8,11 +8,16 @@
 
 #include "tools/toimportdata.h"
 
+#include "assistant/toassistantlog.h"
 #include "core/toconnection.h"
 #include "core/toimportsql.h"
 #include "core/totool.h"
 #include "core/utils.h"
+#include "tools/toimportassist.h"
+#include "tools/toimportpending.h"
 
+#include <QtCore/QDir>
+#include <QtCore/QJsonObject>
 #include <QtCore/QLocale>
 #include <QtCore/QTimer>
 #include <QtGui/QClipboard>
@@ -30,6 +35,8 @@
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QSpinBox>
 #include <QtWidgets/QSplitter>
+#include <QtWidgets/QTabBar>
+#include <QtWidgets/QTabWidget>
 #include <QtWidgets/QTableWidget>
 #include <QtWidgets/QToolButton>
 #include <QtWidgets/QVBoxLayout>
@@ -259,7 +266,13 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     Rows->verticalHeader()->hide();
     rowsLayout->addWidget(Rows);
 
-    QWidget *failuresPane = new QWidget(splitter);
+    // the failures of the check, and beside them what an assisted import proposes
+    Lower = new QTabWidget(splitter);
+    Lower->setObjectName("importLower");
+    Lower->setDocumentMode(true);
+    QWidget *failuresPane = new QWidget(Lower);
+    Lower->addTab(failuresPane, tr("Failures"));
+    Lower->tabBar()->hide();    // one tab until an assisted import begins
     QVBoxLayout *failuresLayout = new QVBoxLayout(failuresPane);
     failuresLayout->setContentsMargins(0, 0, 0, 0);
     FailureNote = new QLabel(failuresPane);
@@ -1316,6 +1329,33 @@ void toImportData::ended(bool committed, const QString &error)
     RollbackButton->setVisible(false);
     CheckButton->setEnabled(HavePreview && HaveTable);
     Status->setText(!error.isEmpty() ? error : committed ? tr("Committed.") : tr("Rolled back: the table is as it was."));
+}
+
+toImportAssist *toImportData::beginAssist(const QString &folder)
+{
+    if (Assist && QDir(Assist->folder()) == QDir(folder))
+    {
+        Lower->setCurrentWidget(Pending);
+        return Assist;
+    }
+    if (Assist)
+    {
+        Lower->removeTab(Lower->indexOf(Pending));
+        delete Pending;
+        delete Assist;
+    }
+    Assist = new toImportAssist(folder, this);
+    Pending = new toImportPending(Assist, Lower);
+    // what the user approved, declined and took back goes to the activity log with the assistant's calls
+    connect(Assist, &toImportAssist::logged, this, [this](const QString &text)
+    {
+        toAssistantLog &log = toAssistantLog::instance();
+        log.end(log.begin(connection().description(false), QStringLiteral("import"), QJsonObject { { "what", text } }), QJsonObject(), false);
+    });
+    Lower->addTab(Pending, tr("Pending Changes"));
+    Lower->tabBar()->show();
+    Lower->setCurrentWidget(Pending);
+    return Assist;
 }
 
 void toImportData::closeEvent(QCloseEvent *event)
