@@ -3806,6 +3806,20 @@ void toSmokeTest::run()
                 step("Result grid: Ctrl and a click on a row's number adds that row, and takes it out again", two == 2 * columns && onlyThird,
                      QString("%1 cells after adding, %2 after taking one out (%3 columns)").arg(two).arg(left.size()).arg(columns));
             }
+            // Shift extends from the number last pressed to the one pressed now, and nothing else stays
+            if (numbered->model()->rowCount() >= 6)
+            {
+                const int columns = numbered->model()->columnCount();
+                press(1, Qt::NoModifier);
+                press(4, Qt::ShiftModifier);
+                QSet<int> rows;
+                for (const QModelIndex &index : numbered->selectionModel()->selectedIndexes())
+                    rows << index.row();
+                const int cells = numbered->selectionModel()->selectedIndexes().size();
+                step("Result grid: Shift and a click on a row's number selects the rows from the last one clicked",
+                     rows == QSet<int>({1, 2, 3, 4}) && cells == 4 * columns,
+                     QString("%1 rows, %2 cells").arg(rows.size()).arg(cells));
+            }
             numbered->clearSelection();
         }
     }
