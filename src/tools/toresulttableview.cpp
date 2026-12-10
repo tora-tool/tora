@@ -756,9 +756,23 @@ void toResultTableView::findData()
 
 void toResultTableView::selectRowByNumber(const QModelIndex &index)
 {
+    selectRowByNumber(index, QApplication::keyboardModifiers());
+}
+
+void toResultTableView::selectRowByNumber(const QModelIndex &index, Qt::KeyboardModifiers keys)
+{
     if (!NumberColumn || !index.isValid() || index.column() != 0 || !model() || model()->columnCount() < 2)
         return;
-    const bool extend = (QApplication::keyboardModifiers() & Qt::ShiftModifier) && RowAnchor >= 0 && RowAnchor < model()->rowCount();
+    // Ctrl: this row is added to the rows selected, or taken out of them
+    if (keys & Qt::ControlModifier)
+    {
+        const bool was = selectionModel()->isSelected(model()->index(index.row(), 1));
+        selectionModel()->select(QItemSelection(model()->index(index.row(), 0), model()->index(index.row(), model()->columnCount() - 1)),
+                                 was ? QItemSelectionModel::Deselect : QItemSelectionModel::Select);
+        RowAnchor = index.row();
+        return;
+    }
+    const bool extend = (keys & Qt::ShiftModifier) && RowAnchor >= 0 && RowAnchor < model()->rowCount();
     if (!extend)
         RowAnchor = index.row();
     const int first = qMin(RowAnchor, index.row()), last = qMax(RowAnchor, index.row());
