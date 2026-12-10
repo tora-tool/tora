@@ -644,3 +644,11 @@ target_include_directories(importscratchtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(importscratchtest PRIVATE Qt6::Core ZLIB::ZLIB ${TORA_SQLITE})
 set_target_properties(importscratchtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME importscratch COMMAND importscratchtest ${CMAKE_CURRENT_SOURCE_DIR}/import/assisted)
+
+# The recipe of the assisted import: read strictly, written the same way
+# every time, the digest of an approval, names of files.
+add_executable(importrecipetest importrecipetest.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportrecipe.cpp)
+target_include_directories(importrecipetest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(importrecipetest PRIVATE Qt6::Core)
+set_target_properties(importrecipetest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME importrecipe COMMAND importrecipetest)
