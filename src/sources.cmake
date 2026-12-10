@@ -112,6 +112,7 @@ set(TORA_HEADERS
   core/todiff.h
   core/tocsvreader.h
   core/toimportcheck.h
+  core/toimportsql.h
   core/toimportreader.h
   core/toextract.h
   core/tofilemenu.h
@@ -385,6 +386,7 @@ set(TORA_SOURCES
   core/todiff.cpp
   core/tocsvreader.cpp
   core/toimportcheck.cpp
+  core/toimportsql.cpp
   core/toextract.cpp
   core/tofilemenu.cpp
   core/toglobalconfiguration.cpp
