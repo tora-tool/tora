@@ -393,6 +393,10 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         // helps work around determining when query.eof has been reached.
         bool Finished;
 
+        /** Reads the rest of the rows, for an export of all of them, behind a
+         * window that can stop it. */
+        void fetchAllForExport();
+
         /**
          * context menu items. may be null
          */

@@ -1086,35 +1086,38 @@ QModelIndex toResultTableView::selectedIndex(int col)
 }
 
 
+void toResultTableView::fetchAllForExport()
+{
+    QProgressDialog progress("Fetching All Data...", "Abort", 0, 2, parentWidget());
+    progress.setWindowModality(Qt::WindowModal);
+    progress.show();
+
+    // prevent scrolling in table view
+    this->clearSelection();
+    this->setEnabled(false);
+
+    while (!Finished)
+    {
+        qApp->processEvents();
+
+        if (progress.wasCanceled())
+            break;
+        if (Model->canFetchMore(currentIndex()))
+            Model->fetchMore(currentIndex());
+        progress.setValue(progress.value() == 0 ? 1 : 0);
+    }
+
+    this->setEnabled(true);
+    progress.setValue(2);
+}
+
 QString toResultTableView::exportAsText(toExportSettings settings)
 {
     if (settings.requireSelection())
         settings.selected = selectedIndexes();
 
     if (settings.rowsExport == toExportSettings::RowsAll)
-    {
-        QProgressDialog progress("Fetching All Data...", "Abort", 0, 2, parentWidget());
-        progress.setWindowModality(Qt::WindowModal);
-        progress.show();
-
-        // prevent scrolling in table view
-        this->clearSelection();
-        this->setEnabled(false);
-
-        while (!Finished)
-        {
-            qApp->processEvents();
-
-            if (progress.wasCanceled())
-                break;
-            if (Model->canFetchMore(currentIndex()))
-                Model->fetchMore(currentIndex());
-            progress.setValue(progress.value() == 0 ? 1 : 0);
-        }
-
-        this->setEnabled(true);
-        progress.setValue(2);
-    }
+        fetchAllForExport();
 
     std::unique_ptr<toListViewFormatter> pFormatter(toListViewFormatterFactory::Instance().CreateObject(settings.type));
     // Owner and Table are defined in the sub-class toResultTableViewEdit
@@ -1127,6 +1130,12 @@ QString toResultTableView::exportAsText(toExportSettings settings)
 
 QString toResultTableView::exportWorkbook(const QString &file, toExportSettings settings, QString *notes)
 {
+    // the choice of rows and columns, as exportAsText() takes it: the
+    // selection before a full fetch clears it
+    if (settings.requireSelection())
+        settings.selected = selectedIndexes();
+    if (settings.rowsExport == toExportSettings::RowsAll)
+        fetchAllForExport();
     // what the grid hides (the keys of the Data tab) is left out, as exportAsText() does
     for (int column = 1; column < model()->columnCount(); column++)
         if (isColumnHidden(column))
