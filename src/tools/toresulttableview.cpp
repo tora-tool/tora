@@ -36,6 +36,7 @@
 #include "core/toglobalevent.h"
 #include "core/toicons.h"
 #include "tools/toresulttableview.h"
+#include <QMouseEvent>
 
 #include "widgets/toresultmodel.h"
 #include "core/toeventquery.h"
@@ -198,7 +199,6 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
 
     // A click on the number of a row selects the row, with Shift the rows
     // from the one clicked before (the selection of a grid is one block).
-    connect(this, &QAbstractItemView::clicked, this, [this](const QModelIndex &index) { selectRowByNumber(index); });
 
     setDragEnabled(true);
     setDropIndicatorShown(true);
@@ -752,6 +752,41 @@ void toResultTableView::findData()
     connect(text, &QLineEdit::returnPressed, &dialog, [&]() { look(1); });
     dialog.resize(420, dialog.sizeHint().height());
     dialog.exec();
+}
+
+void toResultTableView::mousePressEvent(QMouseEvent *event)
+{
+    const QModelIndex index = indexAt(event->pos());
+    NumberPress = event->button() == Qt::LeftButton && NumberColumn && index.isValid() && index.column() == 0
+                  && model() && model()->columnCount() >= 2;
+    if (!NumberPress)
+    {
+        QTableView::mousePressEvent(event);
+        return;
+    }
+    setFocus(Qt::MouseFocusReason);
+    selectRowByNumber(index, event->modifiers());
+    selectionModel()->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
+    event->accept();
+}
+
+void toResultTableView::mouseMoveEvent(QMouseEvent *event)
+{
+    if (NumberPress)
+        event->accept();
+    else
+        QTableView::mouseMoveEvent(event);
+}
+
+void toResultTableView::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (NumberPress && event->button() == Qt::LeftButton)
+    {
+        NumberPress = false;
+        event->accept();
+        return;
+    }
+    QTableView::mouseReleaseEvent(event);
 }
 
 void toResultTableView::selectRowByNumber(const QModelIndex &index)

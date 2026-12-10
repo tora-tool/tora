@@ -324,6 +324,7 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         void selectRowByNumber(const QModelIndex &index, Qt::KeyboardModifiers keys);
     private:
         int RowAnchor = -1;
+        bool NumberPress = false;
     protected:
 
         /*! \brief Common setup function called from constructors
@@ -359,6 +360,11 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
             Copy, etc.
         */
         void keyPressEvent(QKeyEvent * event) override;
+        // A press on a row's number selects rows; the grid's own handling
+        // (one block of cells: Ctrl there extends like Shift) is left out
+        void mousePressEvent(QMouseEvent *event) override;
+        void mouseMoveEvent(QMouseEvent *event) override;
+        void mouseReleaseEvent(QMouseEvent *event) override;
 
         virtual toResultModel* allocModel(toEventQuery *);
         void freeModel();

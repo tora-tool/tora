@@ -3773,8 +3773,18 @@ void toSmokeTest::run()
             step("Result grid: a click on a row's number selects the row: skipped", true, "no grid with numbered rows is open");
         else
         {
+            // real presses on the cells: the grid's own handling of them is part of what is tested
+            auto press = [&](int row, Qt::KeyboardModifiers keys)
+            {
+                numbered->scrollTo(numbered->model()->index(row, 0));
+                const QPoint at = numbered->visualRect(numbered->model()->index(row, 0)).center();
+                QMouseEvent down(QEvent::MouseButtonPress, at, numbered->viewport()->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, keys);
+                QApplication::sendEvent(numbered->viewport(), &down);
+                QMouseEvent up(QEvent::MouseButtonRelease, at, numbered->viewport()->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, keys);
+                QApplication::sendEvent(numbered->viewport(), &up);
+            };
             numbered->clearSelection();
-            numbered->selectRowByNumber(numbered->model()->index(1, 0));
+            press(1, Qt::NoModifier);
             const QModelIndexList one = numbered->selectionModel()->selectedIndexes();
             bool whole = !one.isEmpty();
             for (const QModelIndex &index : one)
@@ -3786,9 +3796,9 @@ void toSmokeTest::run()
             if (ctrl)
             {
                 const int columns = numbered->model()->columnCount();
-                numbered->selectRowByNumber(numbered->model()->index(3, 0), Qt::ControlModifier);
+                press(3, Qt::ControlModifier);
                 const int two = numbered->selectionModel()->selectedIndexes().size();
-                numbered->selectRowByNumber(numbered->model()->index(1, 0), Qt::ControlModifier);
+                press(1, Qt::ControlModifier);
                 const QModelIndexList left = numbered->selectionModel()->selectedIndexes();
                 bool onlyThird = left.size() == columns;
                 for (const QModelIndex &index : left)
