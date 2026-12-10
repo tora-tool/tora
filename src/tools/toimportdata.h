@@ -11,6 +11,7 @@
 #include "tools/toimportengine.h"
 #include "widgets/totoolwidget.h"
 
+#include <QtCore/QDateTime>
 #include <QtCore/QTemporaryFile>
 
 #include <memory>
@@ -56,6 +57,13 @@ class toImportData : public toToolWidget
         // the one before, and its scratch database with it.
         toImportAssist *beginAssist(const QString &folder);
         toImportAssist *assist() const { return Assist; }
+        // A table of the assisted import's work copy in place of a file:
+        // what is checked and loaded is the work copy as the approved steps
+        // left it. false: there is no such table.
+        bool setWorkTable(const QString &id);
+        QString workTable() const { return WorkTable; }
+        bool hasTable() const { return HaveTable; }
+        const toImport::Table &targetTable() const { return Table; }
         // The file chosen in the window, or nothing
         QString filePath() const { return Path; }
         toImportPending *pendingChanges() const { return Pending; }
@@ -115,6 +123,12 @@ class toImportData : public toToolWidget
         QTableWidget *Rows, *Failures;
         QLabel *FailureNote;
         QTabWidget *Lower;
+        QString WorkTable;          // of the assisted import, when that is what is loaded
+        int WorkGeneration = -1;
+        void workChanged();
+        QTimer *HeldTimer;          // rows loaded and not committed: how long they have held their locks
+        QDateTime HeldSince;
+        void heldCheck();
         toImportAssist *Assist = nullptr;
         toImportPending *Pending = nullptr;
         // bottom

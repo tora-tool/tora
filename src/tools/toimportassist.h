@@ -53,6 +53,10 @@ class toImportAssist : public QObject
             QList<Row> steps;
             QStringList sources;    // "orders: orders.xlsx, 297 rows"
             QString stopped;        // an original was changed: why nothing runs
+            QString scratch;        // the file of the scratch database
+            int generation = 0;     // counts up with every change of the work copy
+            QHash<QString, QStringList> headings;   // by working table, in the order of its columns
+            QHash<QString, qint64> rows;
         };
 
         toImportAssist(const QString &folder, QObject *parent);

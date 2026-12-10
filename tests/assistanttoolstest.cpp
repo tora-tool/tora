@@ -253,7 +253,7 @@ int main(int argc, char **argv)
     const QStringList expected = {
         "get_context", "list_objects", "describe_table", "search_schema", "find_columns", "list_actions", "trigger_action", "list_controls", "set_control", "read_dialog", "answer_dialog", "read_results", "export_results", "screenshot", "generate_ddl", "index_status", "refresh_index", "add_schema_to_index", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
         "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "run_query", "execute_statement", "open_tab", "write_editor", "save_editor_to_file", "compile_object", "run_script", "sample_rows",
-        "import_begin", "import_add_file", "import_set_block", "import_profile", "import_test_step", "import_propose", "import_pending", "import_apply", "import_query", "import_save"
+        "import_begin", "import_add_file", "import_set_block", "import_profile", "import_test_step", "import_propose", "import_pending", "import_apply", "import_query", "import_set_target", "import_save"
     };
     QStringList names, usedStatements;
     for (const toAssistantTool &tool : toAssistantTools::all())
