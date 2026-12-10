@@ -70,9 +70,9 @@ large (several weeks).
 | Install tests from the packages (release rule) | done | Each release since alpha.6, on all platforms and databases | none | every release |
 | Release candidate as a draft for Ivan | done | RELEASING.md step 7 | none | beta |
 | No Oracle client: first-start dialog | missing | The MSIs and the Mac app start without a client and only fail on connecting; planned: one sentence, a link to Instant Client for the platform, a folder to choose | small | beta |
-| Update check | missing | `toUpdater` disabled; planned stage 1: Help, Check for Updates, from GitHub Releases | small to medium | 4.1 |
+| Update check | done | Help, Check for Updates and a daily check at start, from GitHub Releases (alpha.7 and later). In-place updating (stage 2) is not planned for the beta | none | beta |
 | Help manual for 4.x | partial | Rewrite on branch help-refresh (separate session) not run lately; page requests waiting (debugger, saved passwords, firewall, others) | medium | beta needs at least the changed pages |
-| README support table and PARITY.md | partial | PARITY.md still says alpha.2 (debugger "missing", export without .xlsx) | small | beta |
+| README support table and PARITY.md | done | PARITY.md brought up to 2026-12-10 (debugger, .xlsx export, import window, the other databases) | none | beta |
 | Warning-clean build | done | Fedora CI at 98b6f0b5: no compiler warning; left: upstream's `#pragma message` TODO notes, one uic note, two ANTLR grammar notes | none | beta |
 | Translations | missing | Not carried over from the old build | medium | 4.1 |
 | Hand use by Mark, and a tester round on the installed alpha.7 | missing | "Unseen" above; the tester brief is ready | | before the beta tag |
