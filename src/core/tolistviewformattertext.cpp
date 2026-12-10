@@ -67,7 +67,9 @@ QString toListViewFormatterText::getFormattedString(toExportSettings &settings, 
 
     // must get widest length for each column
     // zero array or (if writing headers, set their size)
-    for (int i = 0; i < columns - 1; i++)
+    // (every column: the last was left out, and its heading was underlined
+    // with one "=")
+    for (int i = 0; i < columns; i++)
     {
         if (settings.columnsHeader)
         {
@@ -85,7 +87,7 @@ QString toListViewFormatterText::getFormattedString(toExportSettings &settings, 
     // loop through model and get column widths
     for (int row = 0; row < rows; row++)
     {
-        for (int column = 0; column < columns - 1; column++)
+        for (int column = 0; column < columns; column++)
         {
             if (settings.skips(column, clist))
                 continue;
