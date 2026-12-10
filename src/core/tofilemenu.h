@@ -52,6 +52,8 @@ public:
     virtual ~toFileMenu();
 
     void menuAboutToShow();
+    /** Open, Save and Save As as the window the keyboard is in takes them. */
+    void focusMoved(QWidget *now);
 
     QAction *newConnAct, *closeConnAct, *localIndexAct;
     QAction *importConnAct, *exportConnAct;

@@ -62,6 +62,8 @@ public:
     QAction *readAllAct;
     QAction *prefsAct;
     void menuAboutToShow();
+    /** The actions as the window the keyboard is in takes them. */
+    void focusMoved(QWidget *now);
 private slots:
     void clipBoardChanged();
     void slotAboutToShow();

@@ -21,6 +21,7 @@
 #include "main/topreferences.h"
 #include "main/tonewconnection.h"
 #include "core/tofilemenu.h"
+#include "core/toeditmenu.h"
 #include "core/toconnectionmodel.h"
 
 #include "assistant/toassistantlog.h"
@@ -65,6 +66,8 @@
 #include <QContextMenuEvent>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QFileSystemModel>
+#include <QToolButton>
 #include <QTimer>
 #include "debugger/todebugwindow.h"
 #include "editor/todebugtext.h"
@@ -3836,6 +3839,25 @@ void toSmokeTest::run()
         }
     }
 
+    // The Directory pane lists TOra's own .pls files among the SQL files
+    {
+        toDocklet *directory = toDocklet::docklet(QStringLiteral("Directory"));
+        QFileSystemModel *files = directory ? directory->findChild<QFileSystemModel*>() : nullptr;
+        QToolButton *all = nullptr;
+        if (directory)
+            for (QToolButton *button : directory->findChildren<QToolButton*>())
+                if (button->isCheckable())
+                    all = button;
+        const bool was = all && all->isChecked();
+        if (was)
+            all->click();
+        step("Directory pane: .pls files are listed with the SQL files",
+             files && all && files->nameFilters().contains("*.pls") && files->nameFilters().contains("*.sql"),
+             files ? files->nameFilters().join(' ') : QString("no Directory pane"));
+        if (was)
+            all->click();
+    }
+
     // PL/SQL Profiler: the times of its lists, kept in nanoseconds, are shown as times
     step("PL/SQL Profiler: the times of units and lines are shown as times, not as nanoseconds",
          toProfiler::timeText("5210170") == "5 ms" && toProfiler::timeText("") == "0" && toProfiler::timeText("62500000000") == "1:02.50",
@@ -7134,6 +7156,31 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
                 const bool inBook = numberedSheet.contains("<c r=\"A1\"><v>1</v>") || numberedSheet.contains("<c r=\"A1\" t=");
                 step("Export with row numbers: the numbers are written, as CSV and as a workbook", first == "1" && refused.isEmpty() && inBook,
                      QString("CSV starts with [%1]; the workbook's A1 %2").arg(first, inBook ? "has a value" : "is empty"));
+            }
+            // Copy as text: the heading of the last column is underlined as wide as the column
+            {
+                toExportSettings text(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, 0, false, true, QString(), QString());
+                const QStringList lines = grid->exportAsText(text).split('\n');
+                const QString lastHeading = lines.value(0).trimmed().section(' ', -1);
+                const QString lastLine = lines.value(1).trimmed().section(' ', -1);
+                step("Copy as text: the last column's heading is underlined over its whole width",
+                     lastHeading.size() > 1 && lastLine.size() >= lastHeading.size() && lastLine.count('=') == lastLine.size(),
+                     QString("heading [%1], underline of %2").arg(lastHeading).arg(lastLine.size()));
+            }
+            // Save and Copy follow the window the keyboard is in, without the menus being opened
+            {
+                toFileMenu &file = toFileMenuSingle::Instance();
+                toEditMenu &edit = toEditMenuSingle::Instance();
+                file.saveAct->setEnabled(false);
+                edit.copyAct->setEnabled(false);
+                emit qApp->focusChanged(nullptr, grid);
+                const bool lit = file.saveAct->isEnabled() && file.saveAsAct->isEnabled() && edit.copyAct->isEnabled() && edit.selectAllAct->isEnabled();
+                QWidget plain;      // no editing window, nor inside one
+                emit qApp->focusChanged(grid, &plain);
+                const bool out = !file.saveAct->isEnabled() && !edit.copyAct->isEnabled();
+                emit qApp->focusChanged(nullptr, grid);
+                step("Save and Copy on the toolbar follow the window the keyboard is in", lit && out,
+                     QString("with the keyboard in the grid: %1; in no editing window: %2").arg(lit ? "on" : "off", out ? "off" : "on"));
             }
             // "Selected Only" takes the grid's selection, as the other formats do
             // (the selection never reached the workbook: headings and no row)
