@@ -25,7 +25,7 @@ rows first.
 | **Single record viewer** | Shows one row at a time as a form; **Previous** and **Next** move through the rows. |
 | **Export dataset** | Writes the rows to a file; see [Exporting](#export). |
 | **Copy** | Copies the selected cells; see [Copying](#copy). |
-| **Copy in format** | Copies in a format you choose (CSV, HTML, SQL …). |
+| **Copy As** | Copies to the clipboard in a format you choose (text, CSV, HTML, SQL …), with or without headings and row numbers. |
 | **Select all** | Selects the whole grid. |
 | **Send to the assistant** | Puts the selected rows (or the current row), as a table, into the [AI Assistant](window.html#assistant)'s chat; up to 200 rows. |
 | **Find data** | Finds a value in the grid, with **Match case** and **Whole cell**. |

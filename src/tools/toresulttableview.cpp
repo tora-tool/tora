@@ -146,7 +146,7 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
     centerAct    = new QAction(tr("&Center"), this);
     rightAct     = new QAction(tr("&Right"), this);
     copyAct      = new QAction(tr("&Copy"), this);
-    copyFormatAct = new QAction(tr("Copy in &format..."), this);
+    copyFormatAct = new QAction(tr("Copy &As..."), this);
     copyTransAct = new QAction(tr("Copy &transposed"), this);
     selectAllAct = new QAction(tr("Select &all"), this);
     exportAct    = new QAction(toIcons::icon("filesave"), tr("E&xport dataset..."), this);
