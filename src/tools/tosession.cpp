@@ -843,7 +843,8 @@ toSession::toSession(QWidget *main, toConnection &connection)
     toolbar->addWidget(new QLabel(tr("Refresh") + " ", toolbar));
 
     Refresh = new toRefreshCombo(toolbar);
-    connect(Refresh->timer(), &QTimer::timeout, this, [this]{ slotRefreshTabs(); });
+    // the tabs of the session chosen, then the list itself (which was not read again)
+    connect(Refresh->timer(), &QTimer::timeout, this, [this]{ slotRefreshTabs(); slotRefresh(); });
     toolbar->addWidget(Refresh);
 
     toolbar->addSeparator();
@@ -858,6 +859,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
     toolbar->addWidget(new QLabel(tr("Filter")));
 
     QLineEdit *filter = new QLineEdit;
+    filter->setObjectName("sessionFilter");
     filter->setMinimumWidth(50);
     filter->setMaximumWidth(150);
     filter->setToolTip(tr("Show only the sessions that contain this text"));
@@ -1427,6 +1429,7 @@ void toSession::slotRefresh(void)
 
 void toSession::slotDone(void)
 {
+    applyFilter();   // the rows just read, by the Filter box
     int system = 0;
     int total  = 0;
     int active = 0;
@@ -1609,7 +1612,8 @@ void toSession::slotChangeTab(int index)
             int idx2 = Sessions->headers().indexOf(" PREV_CHILD_NUMBER");
             QString sql_id = Sessions->data(item.siblingAtColumn(idx1)).toString();
             QString cursor = Sessions->data(item.siblingAtColumn(idx2)).toString();
-            CurrentStatement->changeAddress(toQueryParams() << sql_id << cursor);
+            // (it went to CurrentStatement: this tab stayed empty)
+            PreviousStatement->changeAddress(toQueryParams() << sql_id << cursor);
         }
         else if (CurrentTab == AccessedObjects)
         {
@@ -1715,28 +1719,30 @@ void toSession::slotCancelBackend()
 
 void toSession::slotDisconnectSession()
 {
-    QModelIndexList selected = Sessions->view()->selectionModel()->selectedRows();
-    if (selected.isEmpty())
+    disconnectSelected(true);
+}
+
+// The dialog shows the statements for the selected sessions (ALTER SYSTEM
+// DISCONNECT or KILL SESSION, or the procedure of the preferences), which
+// may be changed there, and runs them.
+void toSession::disconnectSelected(bool ask)
+{
+    if (Sessions->view()->selectionModel()->selectedRows().isEmpty())
+    {
+        Utils::toStatusMessage(tr("Select the sessions to disconnect in the list first"), false, false);
+        return;
+    }
+    const int sid = Sessions->headers().indexOf("SID"), serial = Sessions->headers().indexOf("Serial#");
+    if (sid < 0 || serial < 0)
         return;
 
-    QString str(tr("Let transaction(s) finish before disconnecting?"));
-    QString sql;
-
-#if 0
-	toSessionDisconnect *widget = new toSessionDisconnect(Sessions, this, "toSessionDisconnect");
-    switch(widget->exec())
-    {
-    case toSessionDisconnect::Accepted:
-        break;
-    case toSessionDisconnect::Rejected:
-        break;
-    case toSessionDisconnect::Copy:
-        break;
-    default:
-        Utils::toStatusMessage(tr("Aborted execution"), false, false);
-        throw tr("Aborted execution");
-    }
-#endif
+    toSessionDisconnect dialog(Sessions->view(), sid, serial, this);
+    if (ask)
+        dialog.exec();
+    else
+        dialog.slotExecuteAll();
+    // run or not: the list as it is now
+    slotRefresh();
 }
 
 void toSession::slotChangeItem(const QModelIndex &current, const QModelIndex &previous)
@@ -1779,6 +1785,26 @@ void toSession::slotFilterChanged(const QString &text)
     SessionFilter->setFilterString(text);
     Sessions->applyFilter();
 #endif
+    FilterText = text;
+    applyFilter();
+}
+
+// The rows that hold the text of the Filter box in any column stay; the
+// others are hidden (wildcards as toSessionFilter reads them).
+void toSession::applyFilter()
+{
+    const QRegularExpression wanted(toSessionFilter::wildcard(FilterText),
+                                    QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+    QAbstractItemModel *model = Sessions->view()->model();
+    if (!model)
+        return;
+    for (int row = 0; row < model->rowCount(); ++row)
+    {
+        bool show = FilterText.isEmpty();
+        for (int column = 0; !show && column < model->columnCount(); ++column)
+            show = wanted.match(model->index(row, column).data().toString()).hasMatch();
+        Sessions->view()->setRowHidden(row, !show);
+    }
 }
 
 bool toSession::eventFilter(QObject *obj, QEvent *event)
@@ -1796,11 +1822,17 @@ bool toSession::eventFilter(QObject *obj, QEvent *event)
     return super::eventFilter(obj, event);
 }
 
-toSessionDisconnect::toSessionDisconnect(toResultTableView *sessionView, QWidget *parent, const char *name)
+toSessionDisconnect::toSessionDisconnect(QAbstractItemView *sessionView, int sidColumn, int serialColumn, QWidget *parent, const char *name)
     : QDialog(parent)
     , SessionView(sessionView)
+    , SidColumn(sidColumn)
+    , SerialColumn(serialColumn)
 {
+    Q_UNUSED(name);
     setupUi(this);
+    setWindowTitle(tr("Disconnect sessions"));
+    // TOra's own question: the user's to answer, never an agent's
+    setProperty("assistantGate", true);
     progressBar->setHidden(true);
 
     int killMode = toConfigurationNewSingle::Instance().option(Session::KillSessionModeInt).toInt();
@@ -1830,75 +1862,40 @@ toSessionDisconnect::toSessionDisconnect(toResultTableView *sessionView, QWidget
     connect(KImmediateRdio, &QAbstractButton::pressed, this, &toSessionDisconnect::slotKillImmediate);
 }
 
-void toSessionDisconnect::slotKillDisconnect()
+void toSessionDisconnect::showStatements(Session::KillSessionModeEnum mode, bool immediate)
 {
-    toConfigurationNewSingle::Instance().setOption(Session::KillSessionModeInt, Session::Disconnect);
+    toConfigurationNewSingle::Instance().setOption(Session::KillSessionModeInt, mode);
 
-    QModelIndexList selected = SessionView->selectionModel()->selectedRows();
     QString sql;
-
-    for (const QModelIndex &item : std::as_const(selected))
+    const QModelIndexList selected = SessionView->selectionModel()->selectedRows();
+    for (const QModelIndex &item : selected)
     {
         if (!item.isValid())
             continue;
 
         QMap<QString,QString> params;
-        QString sid          = SessionView->model()->data(item.row(), 1).toString();
-        QString serial       = SessionView->model()->data(item.row(), 2).toString();
-        params["SID"] = sid;
-        params["SERIAL"] = serial;
-        params["IMMEDIAT"] = "true";
-        sql += toSession::sessionKillProcOracle(Session::Disconnect, params);
+        params["SID"] = item.siblingAtColumn(SidColumn).data().toString();
+        params["SERIAL"] = item.siblingAtColumn(SerialColumn).data().toString();
+        params["IMMEDIAT"] = immediate ? "true" : "false";
+        sql += toSession::sessionKillProcOracle(mode, params);
         sql += "\n";
     }
     SQLText->setText(sql);
+}
+
+void toSessionDisconnect::slotKillDisconnect()
+{
+    showStatements(Session::Disconnect, true);
 }
 
 void toSessionDisconnect::slotKill()
 {
-    toConfigurationNewSingle::Instance().setOption(Session::KillSessionModeInt, Session::Kill);
-    QModelIndexList selected = SessionView->selectionModel()->selectedRows();
-    QString sql;
-
-    for (const QModelIndex &item : std::as_const(selected))
-    {
-        if (!item.isValid())
-            continue;
-
-        QMap<QString,QString> params;
-        QString sid          = SessionView->model()->data(item.row(), 1).toString();
-        QString serial       = SessionView->model()->data(item.row(), 2).toString();
-        params["SID"] = sid;
-        params["SERIAL"] = serial;
-        params["IMMEDIAT"] = "false";
-        sql += toSession::sessionKillProcOracle(Session::Kill, params);
-        sql += "\n";
-    }
-
-    SQLText->setText(sql);
+    showStatements(Session::Kill, false);
 }
 
 void toSessionDisconnect::slotKillImmediate()
 {
-    toConfigurationNewSingle::Instance().setOption(Session::KillSessionModeInt, Session::KillImmediate);
-    QModelIndexList selected = SessionView->selectionModel()->selectedRows();
-    QString sql;
-
-    for (const QModelIndex &item : std::as_const(selected))
-    {
-        if (!item.isValid())
-            continue;
-
-        QMap<QString,QString> params;
-        QString sid          = SessionView->model()->data(item.row(), 1).toString();
-        QString serial       = SessionView->model()->data(item.row(), 2).toString();
-        params["SID"] = sid;
-        params["SERIAL"] = serial;
-        params["IMMEDIAT"] = "true";
-        sql += toSession::sessionKillProcOracle(Session::KillImmediate, params);
-        sql += "\n";
-    }
-    SQLText->setText(sql);
+    showStatements(Session::KillImmediate, true);
 }
 
 void toSessionDisconnect::slotCopy()

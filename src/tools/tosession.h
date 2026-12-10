@@ -248,11 +248,18 @@ class toSession : public toToolWidget
         // MySQL: KILL QUERY / KILL; PostgreSQL: pg_cancel_backend / pg_terminate_backend
         void killSessions(bool wholeSession);
         void slotDisconnectSession(void);
+        /** Oracle: ends the sessions selected in the list, by the statements
+         * of the dialog. @param ask false: without showing the dialog (for
+         * the smoke test), in the mode of the preference */
+        void disconnectSelected(bool ask);
         void slotWindowActivated(toToolWidget*) override;
         void slotDone(void);
         void slotSelectAll(void);
         void slotSelectNone(void);
         void slotFilterChanged(const QString &text);
+    private:
+        void applyFilter();
+        QString FilterText;
     protected:
         bool eventFilter(QObject *obj, QEvent *event) override;
 
@@ -270,7 +277,9 @@ class toSessionDisconnect : public QDialog, public Ui::toDisconnectDlg
     Q_OBJECT;
     friend class toSession;
 public:
-    toSessionDisconnect(toResultTableView *sessionView, QWidget *parent = 0, const char *name = 0);
+    /** @param sessionView the list of sessions, of which the selected rows are ended
+     * @param sidColumn, serialColumn the columns of the list that hold SID and Serial# */
+    toSessionDisconnect(QAbstractItemView *sessionView, int sidColumn, int serialColumn, QWidget *parent = 0, const char *name = 0);
 protected:
     enum ReturnType
     {
@@ -285,7 +294,10 @@ private slots:
     void slotCopy();
     void slotExecuteAll();
 private:
-    toResultTableView *SessionView;
+    // the statements for the selected sessions, into the text
+    void showStatements(ToConfiguration::Session::KillSessionModeEnum mode, bool immediate);
+    QAbstractItemView *SessionView;
+    int SidColumn, SerialColumn;
 };
 
 class toSessionSetting

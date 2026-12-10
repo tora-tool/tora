@@ -52,6 +52,8 @@
 #include "tools/toplsqleditor.h"
 #include "core/tosettingtab.h"
 #include "widgets/toresultschema.h"
+#include "widgets/torefreshcombo.h"
+#include <QtWidgets/QTableView>
 #include "debugger/todebugsession.h"
 #include "debugger/todebugcalldialog.h"
 #include <QInputDialog>
@@ -3466,6 +3468,178 @@ void toSmokeTest::run()
                  : !problems.isEmpty() ? problems.join("; ")
                  : QString("session %1%2; rows: %3").arg(sid, history || m_pg ? QString() : QString(", no History tab (performance_schema off or not readable)"),
                                                          seen.join(", ")));
+        }
+    }
+
+    // Sessions on Oracle: what did nothing at all: the Filter box, the
+    // Previous Statement tab, the list at the Refresh interval, and
+    // Disconnect, tried on a session of the test's own
+    if (alive && m_oracle)
+    {
+        m_doing = "Sessions on Oracle";
+        toToolWidget *sessions = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "Sessions" && tool->canHandle(*m_connection))
+                sessions = tool->createWindow();
+        toResultSchema *show = sessions ? sessions->findChild<toResultSchema*>() : nullptr;
+        QAbstractItemView *list = nullptr;
+        int sidColumn = -1, serialColumn = -1;
+        QString mine;   // "sid,serial#" of the session to end
+        if (!sessions || !show)
+            step("Sessions on Oracle: the list", false, "the tool did not open");
+        else
+        {
+            toConnectionSubLoan victim(*m_connection);
+            try
+            {
+                toQuery marker(victim, "select 'tora smoke previous statement' from dual", toQueryParams());
+                marker.eof();
+                toQuery who(victim, "select sid || ',' || serial# from v$session where sid = sys_context('userenv', 'sid')", toQueryParams());
+                if (!who.eof())
+                    mine = (QString)who.readValue();
+            }
+            catch (const QString &problem)
+            {
+                mine = QString();
+            }
+            toWorkSpaceSingle::Instance().setCurrentTool(sessions);
+            // "All": the second session is idle, which "Only active users" leaves out
+            waitUntil([&] { return show->findText("All") >= 0; }, 20);
+            show->setCurrentIndex(show->findText("All"));
+            QMetaObject::invokeMethod(sessions, "slotRefresh");
+            const auto findList = [&]
+            {
+                list = nullptr;
+                for (QAbstractItemView *view : sessions->findChildren<QAbstractItemView*>())
+                {
+                    QAbstractItemModel *model = view->model();
+                    sidColumn = serialColumn = -1;
+                    for (int c = 0; model && c < model->columnCount(); ++c)
+                    {
+                        const QString heading = model->headerData(c, Qt::Horizontal).toString();
+                        if (heading == "SID")
+                            sidColumn = c;
+                        if (heading == "Serial#")
+                            serialColumn = c;
+                    }
+                    if (sidColumn >= 0 && serialColumn >= 0)
+                    {
+                        list = view;
+                        return;
+                    }
+                }
+            };
+            const auto rowOfMine = [&]
+            {
+                findList();
+                for (int r = 0; list && r < list->model()->rowCount(); ++r)
+                    if (list->model()->index(r, sidColumn).data().toString() + ',' + list->model()->index(r, serialColumn).data().toString() == mine)
+                        return r;
+                return -1;
+            };
+            waitUntil([&] { return rowOfMine() >= 0; }, 30);
+            const int row = rowOfMine();
+            step("Sessions on Oracle: the list, with the test's own second session", !mine.isEmpty() && row >= 0,
+                 mine.isEmpty() ? QString("the session could not say which it is (V$SESSION not readable?)")
+                 : QString("session %1 %2").arg(mine, row >= 0 ? "listed" : "not in the list"));
+            auto *table = qobject_cast<QTableView*>(list);
+            if (row >= 0 && table)
+            {
+                // the Filter box: a text no row holds hides them all; none shows them all
+                QLineEdit *filter = sessions->findChild<QLineEdit*>("sessionFilter");
+                const auto shown = [&]
+                {
+                    int n = 0;
+                    for (int r = 0; r < table->model()->rowCount(); ++r)
+                        n += table->isRowHidden(r) ? 0 : 1;
+                    return n;
+                };
+                const int all = shown();
+                if (filter)
+                    filter->setText("zz no such session zz");
+                const int none = shown();
+                if (filter)
+                    filter->setText(mine.section(',', 1));   // the serial number of the session: its row at least
+                const int some = shown();
+                const bool mineShown = !table->isRowHidden(row);
+                if (filter)
+                    filter->clear();
+                step("Sessions on Oracle: the Filter box hides the rows without its text", filter && all > 0 && none == 0 && some >= 1 && some <= all && mineShown && shown() == all,
+                     QString("%1 rows; with a text none holds %2; with the serial number of a session %3 (its own row %4); cleared %5")
+                     .arg(all).arg(none).arg(some).arg(mineShown ? "shown" : "hidden").arg(shown()));
+
+                // Previous Statement: the statement the session ran before, not an empty tab
+                table->clearSelection();
+                table->selectionModel()->setCurrentIndex(table->model()->index(row, sidColumn), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                QTabWidget *tabs = nullptr;
+                int previous = -1;
+                for (QTabWidget *t : sessions->findChildren<QTabWidget*>())
+                    for (int i = 0; i < t->count(); ++i)
+                        if (t->tabText(i).remove('&') == "Previous Statement")
+                        {
+                            tabs = t;
+                            previous = i;
+                        }
+                QString text;
+                if (tabs)
+                {
+                    tabs->setCurrentIndex(previous);
+                    waitUntil([&]
+                    {
+                        for (QsciScintilla *editor : tabs->widget(previous)->findChildren<QsciScintilla*>())
+                            if (!editor->text().trimmed().isEmpty())
+                                text = editor->text().trimmed();
+                        return !text.isEmpty();
+                    }, 20);
+                }
+                step("Sessions on Oracle: Previous Statement shows the statement the session ran before", text.contains("v$session", Qt::CaseInsensitive),
+                     tabs ? QString("the tab holds: %1").arg(text.left(120).simplified()) : QString("no such tab"));
+
+                // the Refresh interval reads the list again, not only the tabs
+                int reads = 0;
+                const QMetaObject::Connection counting = connect(table->model(), &QAbstractItemModel::modelReset, this, [&reads] { ++reads; });
+                const QMetaObject::Connection counting2 = connect(table->model(), &QAbstractItemModel::rowsInserted, this, [&reads] { ++reads; });
+                toRefreshCombo *interval = sessions->findChild<toRefreshCombo*>();
+                if (interval)
+                    interval->setRefreshInterval("2 seconds");
+                waitUntil([&] { return reads > 0; }, 10);
+                if (interval)
+                    interval->setRefreshInterval("None");
+                disconnect(counting);
+                disconnect(counting2);
+                step("Sessions on Oracle: the Refresh interval reads the session list again", interval && reads > 0,
+                     interval ? QString("the list changed %1 times in the interval").arg(reads) : QString("no Refresh list"));
+                wait(1500);
+
+                // Disconnect: the test's own second session, where the login may (ALTER SYSTEM)
+                if (otherSession("select count(*) from session_privs where privilege = 'ALTER SYSTEM'") != "1")
+                    step("Sessions on Oracle: Disconnect skipped", true, "the login has no ALTER SYSTEM");
+                else
+                {
+                    waitUntil([&] { return rowOfMine() >= 0; }, 20);
+                    const int now = rowOfMine();
+                    table = qobject_cast<QTableView*>(list);
+                    QString state = "not in the list";
+                    if (now >= 0 && table)
+                    {
+                        table->clearSelection();
+                        table->selectionModel()->setCurrentIndex(table->model()->index(now, sidColumn), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                        QMetaObject::invokeMethod(sessions, "disconnectSelected", Q_ARG(bool, false));
+                        const QString ask = QString("select max(status) from v$session where sid = %1 and serial# = %2").arg(mine.section(',', 0, 0), mine.section(',', 1));
+                        waitUntil([&] { state = otherSession(ask); return state != "INACTIVE" && state != "ACTIVE"; }, 15);
+                    }
+                    // gone from V$SESSION, or marked until its next call
+                    step("Sessions on Oracle: Disconnect ends the selected session", state == "KILLED" || state.isEmpty() || state == "(none)" || state == "{null}",
+                         QString("session %1 is now: %2").arg(mine, state.isEmpty() ? QString("gone") : state));
+                }
+            }
+            // ended or not, this session is not for the pool again
+            victim->setBroken();
+        }
+        if (sessions)
+        {
+            toWorkSpaceSingle::Instance().closeToolWidget(sessions);
+            wait(500);
         }
     }
 

@@ -16,8 +16,31 @@ the list counts all, active and system sessions.
 
 **Sessions to show** chooses which: **Only active users** (at first; no
 background and no inactive sessions), **All**, **No background**, **No
-system** (not SYS or SYSTEM), or the sessions of one schema. The first
-toolbar button (F5) reads the list again.
+system** (not SYS or SYSTEM), or the sessions of one schema. A second
+login of your own that is doing nothing is idle: choose **All** to see it.
+The first toolbar button (F5) reads the list again, and the **Refresh**
+list repeats that, with the tabs below, every few seconds. The **Filter**
+box keeps only the rows that hold its text in any column; `*` and `?` are
+wildcards.
+
+## Disconnecting a session (Oracle) {#disconnect}
+<!-- index: kill session; disconnect session; ALTER SYSTEM KILL SESSION -->
+
+Select one or more sessions and press **Disconnect selected session**
+(labeled **Kill** when the toolbar shows labels). A window shows the
+statements that will run, one per session, and lets you choose:
+
+| Choice | Statement |
+|---|---|
+| **Kill immediate** | `ALTER SYSTEM KILL SESSION 'sid,serial#' IMMEDIATE` |
+| **Kill normal** | `ALTER SYSTEM KILL SESSION 'sid,serial#'` |
+| **Disconnect** | `ALTER SYSTEM DISCONNECT SESSION 'sid,serial#' IMMEDIATE` |
+
+You can change the statements before running them. **Disconnect** runs
+them; **Copy** puts them on the clipboard instead. What the sessions have
+not committed is rolled back. You need the `ALTER SYSTEM` privilege, or a
+procedure of your site that ends sessions, named under **Preferences >
+Sessions**.
 
 ## The selected session {#details}
 <!-- index: current statement; open cursors; locks; long operations -->
@@ -66,15 +89,3 @@ was started with it; a PostgreSQL login that is not a superuser and not in
 `pg_read_all_stats` sees other users' sessions without their statements.
 When something cannot be read, a **Privileges** tab says what is missing
 and what to grant.
-
-## Known problems in this alpha {#knownproblems}
-<!-- index: kill session; disconnect session -->
-
-- With Oracle, **Disconnect selected session** (labeled **Kill** when the
-  toolbar shows labels) does nothing yet. To end a
-  session, run `ALTER SYSTEM KILL SESSION 'sid,serial#' IMMEDIATE` in a
-  SQL Editor.
-- The **Filter** box does nothing yet.
-- With Oracle, the **Previous Statement** tab stays empty.
-- The **Refresh** list repeats only the tabs below, not the session list;
-  press F5 for the list.
