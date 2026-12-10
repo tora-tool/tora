@@ -460,6 +460,13 @@ target_link_libraries(csvreadertest PRIVATE Qt6::Core)
 set_target_properties(csvreadertest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME csvreader COMMAND csvreadertest)
 
+# The import of table data between the file and the database: columns, values, mappings.
+add_executable(importchecktest importchecktest.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportcheck.cpp)
+target_include_directories(importchecktest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(importchecktest PRIVATE Qt6::Core)
+set_target_properties(importchecktest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME importcheck COMMAND importchecktest)
+
 # Where the Oracle client's tnsnames.ora is looked for.
 add_executable(oracletnstest oracletnstest.cpp ${PROJECT_SOURCE_DIR}/src/core/tooracletns.cpp)
 target_include_directories(oracletnstest PRIVATE ${PROJECT_SOURCE_DIR}/src)

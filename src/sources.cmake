@@ -111,6 +111,7 @@ set(TORA_HEADERS
   core/toeventqueryworker.h
   core/todiff.h
   core/tocsvreader.h
+  core/toimportcheck.h
   core/toimportreader.h
   core/toextract.h
   core/tofilemenu.h
@@ -383,6 +384,7 @@ set(TORA_SOURCES
   core/toeventqueryworker.cpp
   core/todiff.cpp
   core/tocsvreader.cpp
+  core/toimportcheck.cpp
   core/toextract.cpp
   core/tofilemenu.cpp
   core/toglobalconfiguration.cpp
