@@ -43,6 +43,7 @@
 
 toResultListFormat::toResultListFormat(QWidget *parent, DialogType type, const char *name)
     : QDialog(parent)
+    , Type(type)
 {
     using namespace ToConfiguration;
 
@@ -69,6 +70,15 @@ toResultListFormat::toResultListFormat(QWidget *parent, DialogType type, const c
 
     bool useColumnHeaders = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ClipboardCHeadersBool).toBool();
     bool useRowHeaders = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ClipboardRHeadersBool).toBool();
+    // An export keeps its own two choices: with the clipboard's they were one
+    // setting, and "Include Row Numbers" of an export put the numbers into
+    // every copy made after it
+    if (type == TypeExport)
+    {
+        QSettings own;
+        useColumnHeaders = own.value("Export/ColumnHeaders", true).toBool();
+        useRowHeaders = own.value("Export/RowNumbers", false).toBool();
+    }
     includeColumnHeaderCheck->setChecked(useColumnHeaders);
     includeRowHeaderCheck->setChecked(useRowHeaders);
 
@@ -125,8 +135,17 @@ void toResultListFormat::formatChanged(int pos)
 void toResultListFormat::accept()
 {
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::DefaultListFormatInt, formatCombo->currentIndex());
-    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::ClipboardCHeadersBool, includeColumnHeaderCheck->isChecked());
-    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::ClipboardRHeadersBool, includeRowHeaderCheck->isChecked());
+    if (Type == TypeExport)
+    {
+        QSettings own;
+        own.setValue("Export/ColumnHeaders", includeColumnHeaderCheck->isChecked());
+        own.setValue("Export/RowNumbers", includeRowHeaderCheck->isChecked());
+    }
+    else
+    {
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::ClipboardCHeadersBool, includeColumnHeaderCheck->isChecked());
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::ClipboardRHeadersBool, includeRowHeaderCheck->isChecked());
+    }
 
     QDialog::accept();
 }
