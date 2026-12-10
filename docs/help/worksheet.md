@@ -200,4 +200,5 @@ Under **Preferences > SQL Editor**:
 <!-- index: known problems -->
 
 - **Check syntax of buffer** (Ctrl+F9) checks only the statement under the
-  cursor and shows no message.
+  cursor and shows no message: the cursor moves to the error if there is
+  one, and nothing happens if there is none.

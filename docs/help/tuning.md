@@ -60,4 +60,5 @@ tabs that gather figures in the background.
 
 - The Server Tuning preferences are not saved; turn the tabs on from the
   toolbar instead.
-- **File I/O** is not read again after it opens.
+- **File I/O** is read once when it opens and not again, so its charts,
+  which need two readings to draw a line, stay empty.
