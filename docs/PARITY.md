@@ -69,7 +69,7 @@ These come after the list above.
 | Formatter for SQL, PL/SQL and DDL | Two styles, options in Preferences | works on a corpus of 72,610 statements; not yet used daily |
 | Code completion | Columns, tables, package members, parameters with call tips, join conditions; types and keys in the popup | columns, members, parameters and joins work; the rest untested |
 | Keys as in Toad | F9, F5, Ctrl+E, F4; selectable | untested |
-| PL/SQL debugger | TOra 2 had one; its code is in `obsolete/debug` and has to be ported | missing |
+| PL/SQL debugger | Built new for 4.x on two engines, JDWP and DBMS_DEBUG (`docs/DEBUGGER-PLAN.md`); behind a switch in Preferences while it is experimental | done, experimental |
 | Import and export | Result grids export to text, CSV, HTML, SQL and an Excel-readable XML file. No import | partial |
 | Visual query builder | The QueryModel panel draws an existing query; it does not edit one | missing |
 | Tuning advice | Plans and statistics are shown; no advice. Planned through the AI assistant, without the Tuning Pack | missing |
