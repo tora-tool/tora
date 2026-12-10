@@ -52,6 +52,10 @@ msiexec /i TOra-&lt;version&gt;-windows-x64.msi /qn TORA_FIREWALL_RULE=0</pre>
 </table>
 <p>With the policy set:</p>
 <ul><li><b>Remember passwords</b> in the connection dialog is greyed, and its tooltip says that saving passwords is switched off by the administrator;</li><li>nothing is read from or written to the keychain;</li><li><b>Export Connections</b> leaves passwords out, and <b>Import Connections</b> does not take them;</li><li>passwords an earlier version of TOra left in its settings are removed at the next start.</li></ul>
+<h2><a name="rowdata"></a>Keeping row data from the assistant</h2>
+<p>In an <a href="importdata.html#assisted">assisted import</a> TOra&#x27;s tools show the assistant values of the user&#x27;s files: examples, the most frequent values of a column, rows it asks for. An administrator can switch that off for everyone on a computer with the policy <code>DisableAssistantRowData</code>, set in the same place and the same way as <code>DisablePasswordSaving</code> above.</p>
+<p>With the policy set, TOra&#x27;s import tools give the assistant shapes and counts only (<code>AAA-9999</code>, 412 rows) and refuse its queries on the work copy. The user still sees everything in the window.</p>
+<table class="note" cellpadding="6" border="1" cellspacing="0" width="100%"><tr><td>Note: the policy governs TOra&#x27;s tools. An agent that can read files itself can still open a file in its own project folder; that is the agent&#x27;s setting, not TOra&#x27;s.</td></tr></table>
 <hr>
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="additionalhelp.html">Additional help settings</a> &nbsp;|&nbsp; Next: <a href="extendingtora.html">Extending TOra</a></p>
 </body></html>

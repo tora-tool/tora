@@ -59,6 +59,23 @@ code, pre { font-family: monospace; }
 <p>With <b>don&#x27;t commit</b> the rows are in a session that belongs to this window: other windows do not see them until you press <b>Commit</b>. Closing the window rolls them back, after asking.</p>
 <p>With MySQL and MariaDB, Merge goes by the table&#x27;s own primary and unique keys, whatever is ticked under <b>Key</b>.</p>
 <p>Values are sent as bind variables, never pasted into the statement, so quotes, ampersands and line ends in the data arrive as they are.</p>
+<h2><a name="assisted"></a>Assisted import</h2>
+<p>With the <a href="assistant.html">assistant</a> you can hand over files that are not ready to load: dates in several formats, numbers written as text, total lines between the rows, names that do not match. Tell it what you want (&quot;fix this file and load it into ORDERS&quot;); it looks at the files with TOra&#x27;s tools and proposes changes.</p>
+<p>Two rules hold whatever the assistant does, because TOra enforces them itself:</p>
+<ul><li><b>Your files are never changed.</b> TOra reads them once into a work copy of its own and works on that. If a file is changed by anyone while the import is open, TOra stops and says so: close the import and begin again with the file as it is.</li><li><b>Nothing changes without your approval, given here.</b> What the assistant proposes is listed on the tab <b>Pending Changes</b>, beside <b>Failures</b>, with what TOra measured: how many rows, which rows, examples before and after. Telling the assistant &quot;yes&quot; approves nothing; only your tick on this tab does.</li></ul>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">On Pending Changes</th><th align="left">Meaning</th></tr>
+<tr><td><b>Kind</b></td><td><b>Mechanical</b>: follows from a rule (spaces at the ends, one date format among others it cannot be mistaken for). <b>Judgment</b>: someone has to decide (which rows are totals, whether two names are the same customer).</td></tr>
+<tr><td><b>Tick Mechanical</b></td><td>Ticks the mechanical changes that wait. Judgment changes, and each pair of a list of pairs, are ticked one by one.</td></tr>
+<tr><td><b>Approve Ticked</b></td><td>Approves what is ticked and makes the work copy again with it. Nothing is ticked until you tick it.</td></tr>
+<tr><td><b>Take Back</b></td><td>Takes an approval back: the work copy is made again without that change.</td></tr>
+<tr><td><b>Decline</b></td><td>Removes a change that waits.</td></tr>
+</table>
+<p>The pane on the right shows the selected change in full: what the assistant said about it, marked as its words, and what TOra measured. A change that an earlier change has altered waits again, with the reason.</p>
+<p>When the work copy is as you want it, the assistant can put it into this window as what is loaded: the <b>File</b> field then reads <b>(work copy)</b>, and the check and the load work as for a file, with the row numbers of your sheet. <b>Load</b>, <b>Commit</b> and <b>Rollback</b> are yours to press. With <b>don&#x27;t commit</b> you can look at the rows in the table first; the window says how long they have been uncommitted, since other sessions that need those rows wait meanwhile.</p>
+<p>The steps you approved can be saved as a recipe (<code>name.tora-recipe.json</code>) beside the files.</p>
+<table class="note" cellpadding="6" border="1" cellspacing="0" width="100%"><tr><td>Note: a recipe holds real values of your files (examples, pairs of names). Whoever is given the recipe is given those. Approvals in a recipe count only in the TOra that recorded them: on another computer every step waits again.</td></tr></table>
+<p>The work copy is a private file in TOra&#x27;s own data folder, never beside your files, and is removed when the window closes.</p>
 <hr>
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="sgastatement.html">SGA Statement</a> &nbsp;|&nbsp; Next: <a href="analyze.html">Statistics Manager</a></p>
 </body></html>

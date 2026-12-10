@@ -100,3 +100,53 @@ keys, whatever is ticked under **Key**.
 
 Values are sent as bind variables, never pasted into the statement, so
 quotes, ampersands and line ends in the data arrive as they are.
+
+## Assisted import {#assisted}
+<!-- index: assisted import; Pending Changes; work copy; recipe; assistant, files to load -->
+
+With the [assistant](assistant.html) you can hand over files that are not
+ready to load: dates in several formats, numbers written as text, total
+lines between the rows, names that do not match. Tell it what you want
+("fix this file and load it into ORDERS"); it looks at the files with
+TOra's tools and proposes changes.
+
+Two rules hold whatever the assistant does, because TOra enforces them
+itself:
+
+- **Your files are never changed.** TOra reads them once into a work copy
+  of its own and works on that. If a file is changed by anyone while the
+  import is open, TOra stops and says so: close the import and begin again
+  with the file as it is.
+- **Nothing changes without your approval, given here.** What the
+  assistant proposes is listed on the tab **Pending Changes**, beside
+  **Failures**, with what TOra measured: how many rows, which rows,
+  examples before and after. Telling the assistant "yes" approves nothing;
+  only your tick on this tab does.
+
+| On Pending Changes | Meaning |
+|---|---|
+| **Kind** | **Mechanical**: follows from a rule (spaces at the ends, one date format among others it cannot be mistaken for). **Judgment**: someone has to decide (which rows are totals, whether two names are the same customer). |
+| **Tick Mechanical** | Ticks the mechanical changes that wait. Judgment changes, and each pair of a list of pairs, are ticked one by one. |
+| **Approve Ticked** | Approves what is ticked and makes the work copy again with it. Nothing is ticked until you tick it. |
+| **Take Back** | Takes an approval back: the work copy is made again without that change. |
+| **Decline** | Removes a change that waits. |
+
+The pane on the right shows the selected change in full: what the
+assistant said about it, marked as its words, and what TOra measured.
+A change that an earlier change has altered waits again, with the reason.
+
+When the work copy is as you want it, the assistant can put it into this
+window as what is loaded: the **File** field then reads **(work copy)**,
+and the check and the load work as for a file, with the row numbers of
+your sheet. **Load**, **Commit** and **Rollback** are yours to press. With
+**don't commit** you can look at the rows in the table first; the window
+says how long they have been uncommitted, since other sessions that need
+those rows wait meanwhile.
+
+The steps you approved can be saved as a recipe
+(`name.tora-recipe.json`) beside the files.
+
+> Note: a recipe holds real values of your files (examples, pairs of names). Whoever is given the recipe is given those. Approvals in a recipe count only in the TOra that recorded them: on another computer every step waits again.
+
+The work copy is a private file in TOra's own data folder, never beside
+your files, and is removed when the window closes.

@@ -499,6 +499,16 @@ Rules for every output:
 | Samples in an evidence | 20 |
 | `combine` | 60 seconds, 10 million rows out |
 
+The query of a `combine` step may not count or add up (its rows have to
+be traced to the rows they came from). The query the assistant checks
+the work copy with is not part of a recipe: it runs under the same
+guard, may use `count`, `sum`, `total`, `min`, `max`, `avg` and
+`group_concat` as well, and changes nothing.
+
+The block of data of a source (its row of headings, first and last row)
+can be set anew after a look at the sheet, until a step works on the
+source; after that its steps are declined first.
+
 ## 13. A complete small example
 
 Two sources, five steps, two loads. Evidence and approvals shortened.
