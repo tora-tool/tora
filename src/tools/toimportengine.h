@@ -31,6 +31,10 @@ struct toImportFile
     qint64 headerRow = 0;           // the row of the headings; 0 for none
     qint64 firstRow = 1;            // the first row of data
     qint64 lastRow = 0;             // the last one; 0 for the end of the file
+    // A working table of an assisted import in place of a file: the
+    // scratch database and the table's id. `path` then only names what
+    // is written beside the user's files (the reject file).
+    QString scratch, scratchTable;
 
     static bool isWorkbook(const QString &path);
 };

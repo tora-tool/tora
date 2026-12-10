@@ -8,6 +8,8 @@
 
 #include "tools/toimportengine.h"
 
+#include "core/toimportscratchreader.h"
+
 #include "core/toconnection.h"
 #include "core/toconnectionsub.h"
 #include "core/toconnectionsubloan.h"
@@ -50,7 +52,17 @@ struct Opened
 Opened open(const toImportFile &file)
 {
     Opened o;
-    if (file.csv)
+    if (!file.scratch.isEmpty())
+    {
+        auto reader = std::make_unique<toImportScratchReader>();
+        if (!reader->open(file.scratch, file.scratchTable) || !reader->select(0))
+        {
+            o.error = reader->error();
+            return o;
+        }
+        o.reader = std::move(reader);
+    }
+    else if (file.csv)
     {
         auto reader = std::make_unique<toCsvReader>();
         if (!reader->open(file.path))

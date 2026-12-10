@@ -16,6 +16,9 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QJsonArray>
+#include <QtCore/QPointer>
+#include <QtCore/QTimer>
+#include <QtWidgets/QLabel>
 
 #include <memory>
 
@@ -157,6 +160,139 @@ QJsonObject pendingJson(toImportSession &session)
                          { "note", waiting ? "what waits is approved by the user in TOra's Pending Changes list, not by you and not by telling you"
                                    : "nothing waits for the user" } };
 }
+}
+
+void toImportAssistTools::target(toImportData *window, const QJsonObject &input, bool values, const Done &done)
+{
+    toImportAssist *assist = window ? window->assist() : nullptr;
+    if (!assist)
+    {
+        done(QJsonObject { { "error", "no assisted import is open: call import_begin first" } });
+        return;
+    }
+    const QString table = input.value("table").toString(), into = input.value("into").toString().trimmed();
+    if (into.isEmpty())
+    {
+        done(QJsonObject { { "error", "into: the table of the database the rows go to" } });
+        return;
+    }
+    if (window->hasTransaction())
+    {
+        done(QJsonObject { { "error", "rows are loaded and not committed in the import window: the user commits or rolls back first" } });
+        return;
+    }
+    // the snapshot the window shows may be a moment old: after what was handed over before this
+    const std::shared_ptr<Answer> answer = std::make_shared<Answer>();
+    answer->done = done;
+    const QPointer<toImportData> guard(window);
+    assist->run(toImportAssist::Work(), window, [answer, guard, table, into, values](const QString &)
+    {
+        toImportData *window = guard;
+        if (!window->setWorkTable(table))
+        {
+            answer->give(QJsonObject { { "error", QStringLiteral("there is no table \"%1\" in the work copy").arg(table) } });
+            return;
+        }
+        // the window reads, matches and checks by itself: first the work copy, and when that has come to rest the
+        // table (asking for both at once would stop the reading of the first)
+        QTimer *timer = new QTimer(window);
+        timer->setInterval(150);
+        const std::shared_ptr<int> waited = std::make_shared<int>(0);
+        const std::shared_ptr<bool> asked = std::make_shared<bool>(false);
+        QObject::connect(timer, &QTimer::timeout, window, [answer, guard, timer, waited, asked, table, into, values]()
+        {
+            toImportData *window = guard;
+            *waited += 150;
+            if (*waited < 450 || (!window->idle() && *waited < 120000))
+                return;
+            if (!*asked && window->idle())
+            {
+                *asked = true;
+                *waited = 0;
+                window->setTable(into);
+                return;
+            }
+            if (*waited < 900)
+                return;
+            timer->stop();
+            timer->deleteLater();
+            QJsonObject out { { "table", table }, { "into", into } };
+            if (!window->idle())
+            {
+                out.insert("error", "the import window is still reading or checking after two minutes");
+                answer->give(out);
+                return;
+            }
+            if (!window->hasTable())
+            {
+                answer->give(QJsonObject { { "error", QStringLiteral("the database has no table %1 that this login can see").arg(into) } });
+                return;
+            }
+            const toImport::Table &target = window->targetTable();
+            const toImport::Mapping mapping = window->mapping();
+            const QStringList headings = window->assist()->snapshot().headings.value(table);
+            QJsonArray columns;
+            QStringList used;
+            for (qsizetype i = 0; i < target.columns.size(); ++i)
+            {
+                const toImport::Source source = mapping.sources.value(i);
+                QJsonObject one { { "column", target.columns.at(i).name } };
+                if (source.kind == toImport::Source::File)
+                {
+                    one.insert("fed_by", headings.value(source.column));
+                    used << headings.value(source.column);
+                }
+                else if (source.kind == toImport::Source::Constant)
+                    one.insert("constant", source.text);
+                else if (source.kind == toImport::Source::Sequence)
+                    one.insert("sequence", source.text);
+                else
+                    one.insert("fed_by", QJsonValue());
+                columns << one;
+            }
+            QJsonArray unused;
+            for (const QString &heading : headings)
+                if (!used.contains(heading))
+                    unused << heading;
+            out.insert("columns_of_the_table", columns);
+            out.insert("columns_of_the_file_not_used", unused);
+            out.insert("matched_by", "heading; the user can change it in the window");
+            const toImportCheckResult &check = window->checkResult();
+            if (window->checked())
+            {
+                QJsonArray first;
+                for (qsizetype i = 0; i < check.first.size() && i < 40; ++i)
+                {
+                    const toImport::Failure &failure = check.first.at(i);
+                    QJsonObject one { { "row", failure.row }, { "reason", failure.reason },
+                                      { "column", failure.column >= 0 ? target.columns.value(failure.column).name : QStringLiteral("(the row)") } };
+                    if (values)
+                        one.insert("value", failure.value.left(200));
+                    first << one;
+                }
+                QJsonObject checked { { "rows", check.rows }, { "failing_rows", check.failingRows }, { "failures", check.failures } };
+                if (!first.isEmpty())
+                    checked.insert("first_failures", first);
+                if (!check.error.isEmpty())
+                    checked.insert("error", check.error);
+                out.insert("check", checked);
+            }
+            else
+            {
+                QString says;
+                if (QLabel *status = window->findChild<QLabel*>("importStatus"))
+                    says = status->text();
+                if (QLabel *note = window->findChild<QLabel*>("importFileNote"))
+                    if (!note->text().isEmpty())
+                        says = note->text() + QLatin1Char('\n') + says;
+                out.insert("check", QJsonObject { { "not_run", says.isEmpty() ? QStringLiteral("the import window shows what is missing") : says } });
+            }
+            out.insert("note", "nothing was loaded. The user presses Load in the import window; with \"do not commit\" chosen the rows stay "
+                               "uncommitted for a look, and Commit or Rollback there are the user's alone");
+            answer->give(out);
+        });
+        timer->start();
+    });
 }
 
 void toImportAssistTools::call(toImportData *window, const QString &what, const QJsonObject &input, bool values, const Done &done)

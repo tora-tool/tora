@@ -1360,6 +1360,9 @@ QList<toAssistantTool> makeTools()
         { "import_apply", "WHEN: rarely: the window applies what the user approves by itself. Use it to make the work copy again and to hear what was applied. "
                           "NEXT: import_profile to see the result; report TOra's numbers and say where they differ from what you predicted." },
         { "import_query", "WHEN: to check the work copy yourself - a total against the sheet's total line, a count, the rows of a finding. NEXT: answer from the rows." },
+        { "import_set_target", "WHEN: the work copy is as the user wants it and it should go into a table. "
+                               "NEXT: if rows fail the check, look at the reasons - a failure is a finding: test and propose the step that mends it, "
+                               "or tell the user what cannot be mended. When none fail, tell the user the file is ready and that Load is theirs to press." },
         { "import_save", "WHEN: the user wants to keep the steps for the next file of this kind. NEXT: say where the recipe is, and that it holds real values of the file." },
     };
     // What each tool does to the world; one that is not named here reads.
@@ -3048,6 +3051,14 @@ QList<toAssistantTool> makeTools()
         inputSchema({ { "sql!", "string", "One SELECT statement." },
                       { "max_rows", "integer", "At most this many rows, 50 if left out, at most 500." } }),
         true, {}, import("query"));
+    add("import_set_target",
+        "Put a table of the work copy into the import window as what is loaded, and name the table of the database it goes to. TOra "
+        "matches the columns by their headings and checks every row against the table - type, length, required, key - without writing "
+        "anything, and answers with the match and with what fails and why. It loads nothing: Load, Commit and Rollback are buttons of "
+        "the user's.",
+        inputSchema({ { "table!", "string", "The table of the work copy: a name given in import_add_file, or what a combine step made." },
+                      { "into!", "string", "The table of the database, schema.table or just the table." } }),
+        true, {}, import("set_target"));
     add("import_save",
         "Write the recipe - the files, the steps, their evidence and the user's approvals - as <name>.tora-recipe.json beside the files. "
         "A recipe holds real values of the files (examples, pairs): who is given the recipe is given those.",

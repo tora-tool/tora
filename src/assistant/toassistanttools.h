@@ -287,7 +287,7 @@ class toAssistantContext
         /** A call of the assisted import (docs/ASSISTED-IMPORT-PLAN.md),
          * done by the import window and its session: what is "begin",
          * "add_file", "set_block", "profile", "test_step", "propose",
-         * "pending", "apply", "query" or "save". None of them approves
+         * "pending", "apply", "query", "set_target" or "save". None of them approves
          * anything: that is the user's, in the window. The answer is the
          * tool's result, or { error }. */
         virtual void importCall(const QString &what, const QJsonObject &input, std::function<void(const QJsonObject &)> done)

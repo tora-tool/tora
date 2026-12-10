@@ -7736,9 +7736,9 @@ void toSmokeTest::importTest()
         QDir(project.path()).mkdir("monthly");
         toAssistantPermissions::setProjectFolder(project.path());
         const QString original = project.filePath("monthly/orders.csv");
-        const QByteArray bytes = QByteArray("Monthly orders,,,\n,,,\nDate,Customer,Amount,Ref\n20260105,Acme,100.50,A1\n01152026,\"Acme \",$200.00,A2\n"
-                                            "20260120,N/A,(50.00),A3\nSubtotal,,250.50,\n20260203,Bolt") + QByteArray("\xc2\xa0")
-                                 + QByteArray("Ltd,75.25,A4\nTotal,,325.75,\n");
+        const QByteArray bytes = QByteArray("Monthly orders,,,\n,,,\nHired,Name,Amount,Id\n20260105,Acme,100.50,9001\n01152026,\"Acme \",$200.00,9002\n"
+                                            "20260120,N/A,(50.00),9003\nSubtotal,,250.50,\n20260203,Bolt") + QByteArray("\xc2\xa0")
+                                 + QByteArray("Ltd,75.25,9004\nTotal,,325.75,\n");
         {
             QFile file(original);
             if (file.open(QIODevice::WriteOnly))
@@ -7784,7 +7784,7 @@ void toSmokeTest::importTest()
         step("Assistant, import: a file is read and its first rows shown; the block of data is set from them",
              added.value("first_rows").toArray().size() >= 6 && added.value("first_rows").toArray().at(1).toObject().value("row").toInt() == 3
              && away.contains("error") && block.value("rows").toInt() == 6
-             && block.value("columns").toArray().at(1).toObject().value("heading").toString() == "Customer", text(added).left(500) + text(away) + text(block));
+             && block.value("columns").toArray().at(1).toObject().value("heading").toString() == "Name", text(added).left(500) + text(away) + text(block));
 
         const QJsonObject profile = tool("import_profile", QJsonObject { { "table", "orders" } });
         const QString profiled = text(profile);
@@ -7834,6 +7834,66 @@ void toSmokeTest::importTest()
              after.value("steps").toArray().at(0).toObject().value("state").toString() == "applied" && after.value("waiting_for_the_user").toInt() == 0
              && fewer.value("rows").toArray().at(0).toArray().at(0).toString() == "4" && fewer.value("rows").toArray().at(0).toArray().at(1).toString() == "4,5,6,8"
              && late.contains("error"), text(after).right(120) + text(fewer) + text(late));
+
+        // ---- into a table: checked against it, mended by steps the user approves, loaded from the work copy
+        runAll(QStringList() << "delete from " + table);
+        const QJsonObject nowhere = tool("import_set_target", QJsonObject { { "table", "orders" }, { "into", "TORA_NO_SUCH_TABLE_X" } });
+        const QJsonObject failing = tool("import_set_target", QJsonObject { { "table", "orders" }, { "into", table } });
+        step("Assistant, import: the work copy is checked against the table it goes to, and what fails is told with its rows",
+             nowhere.contains("error") && failing.value("check").toObject().value("rows").toInt() == 4
+             && failing.value("check").toObject().value("failing_rows").toInt() >= 1 && text(failing).contains("not a date") && opened->workTable() == "orders"
+             && text(failing).contains("\"fed_by\":\"Amount\""), text(nowhere) + text(failing).left(1200));
+        const QJsonObject amounts = tool("import_test_step", QJsonObject { { "op", "number_format" }, { "on", "orders" },
+            { "keys", QJsonObject { { "column", "c3" }, { "decimal", "." }, { "thousands", "," }, { "currency", QJsonArray { "$" } }, { "parentheses", true } } } });
+        tool("import_propose", QJsonObject { { "test", amounts.value("test").toString() } });
+        const QJsonObject dates = tool("import_test_step", QJsonObject { { "op", "date_format" }, { "on", "orders" },
+            { "keys", QJsonObject { { "column", "c1" }, { "from", QJsonArray { "YYYYMMDD", "MMDDYYYY" } }, { "to", "YYYY-MM-DD" } } } });
+        tool("import_propose", QJsonObject { { "test", dates.value("test").toString() } });
+        if (QPushButton *all = opened->findChild<QPushButton*>("importPendingTickMechanical"))
+            all->click();
+        for (int i = 0; i < tree->topLevelItemCount(); ++i)
+            if (tree->topLevelItem(i)->flags() & Qt::ItemIsUserCheckable)
+                tree->topLevelItem(i)->setCheckState(0, Qt::Checked);
+        approve->click();
+        waitUntil([&]() { return opened->assist()->idle(); }, 60);
+        const QJsonObject mended = tool("import_set_target", QJsonObject { { "table", "orders" }, { "into", table } });
+        step("Assistant, import: with the steps the user approved every row passes the check",
+             amounts.value("evidence").toObject().value("by_form").toObject().value("currency").toInt() == 1
+             && amounts.value("evidence").toObject().value("by_form").toObject().value("parentheses").toInt() == 1
+             && dates.value("evidence").toObject().value("parsed").toInt() == 4
+             && mended.value("check").toObject().value("rows").toInt() == 4 && mended.value("check").toObject().value("failing_rows").toInt() == 0
+             && opened->checked(), text(amounts).left(300) + text(dates).left(300) + text(mended).left(600));
+
+        // the user loads without committing, looks, rolls back; then loads and commits
+        const auto rest = [&]() { wait(600); return waitUntil([&]() { return opened->idle(); }, 60); };
+        QComboBox *commitCombo = opened->findChild<QComboBox*>("importCommit");
+        commitCombo->setCurrentIndex(2);
+        emit commitCombo->activated(2);
+        rest();
+        opened->load();
+        rest();
+        const bool held = opened->hasTransaction() && otherSession(count) == "0";
+        const QJsonObject meanwhile = tool("import_set_target", QJsonObject { { "table", "orders" }, { "into", table } });
+        opened->rollback();
+        rest();
+        const bool undone = !opened->hasTransaction() && otherSession(count) == "0";
+        commitCombo->setCurrentIndex(0);
+        emit commitCombo->activated(0);
+        rest();
+        opened->check();
+        rest();
+        opened->load();
+        rest();
+        const QString idName = m_pg ? "id" : "ID", amountName = m_pg ? "amount" : "AMOUNT", nameName = m_pg ? "name" : "NAME";
+        const QString negative = otherSession(QString("select %1 from %2 where %3 = 9003").arg(amountName, table, idName));
+        const QString day = otherSession(QString("select count(*) from %1 where %2 = 9002 and %3 = %4").arg(table, idName, m_pg ? "hired" : "HIRED",
+                                         m_oracle ? "date '2026-01-15'" : "'2026-01-15'"));
+        const QString spaced = otherSession(QString("select %1 from %2 where %3 = 9002").arg(nameName, table, idName));
+        step("Assistant, import: the user loads the work copy without committing, rolls it back, then loads and commits; the values are the mended ones",
+             held && meanwhile.contains("error") && undone && otherSession(count) == "4" && negative.toDouble() == -50.0 && day == "1" && spaced == "Acme ",
+             QString("held %1, a tool while rows wait: %2, undone %3, rows %4, amount %5, day %6, name [%7] | %8").arg(held).arg(text(meanwhile)).arg(undone)
+             .arg(otherSession(count), negative, day, spaced, opened->findChild<QLabel*>("importStatus")->text()));
+        runAll(QStringList() << "delete from " + table);
 
         const QJsonObject saved = tool("import_save", QJsonObject { { "name", "orders monthly" } });
         const QJsonObject over = tool("import_save", QJsonObject { { "name", "../away" } });

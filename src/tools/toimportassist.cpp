@@ -135,6 +135,17 @@ toImportAssist::Snapshot toImportAssist::take()
     if (!Session)
         return now;
     now.stopped = Session->checkSources(false);
+    now.scratch = Session->scratch().path();
+    now.generation = Session->steps().generation();
+    for (const QString &table : Session->recipe().tablesBefore())
+        if (Session->steps().hasTable(table))
+        {
+            QStringList headings;
+            for (const toImportSteps::Column &column : Session->steps().columns(table))
+                headings << column.heading;
+            now.headings.insert(table, headings);
+            now.rows.insert(table, Session->steps().rows(table));
+        }
     const toImportRecipe &recipe = Session->recipe();
     for (const toImportRecipe::Source &source : recipe.sources)
         now.sources << QStringLiteral("%1: %2").arg(source.id, source.file);

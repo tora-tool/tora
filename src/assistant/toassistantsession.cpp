@@ -1702,6 +1702,8 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
     }
     if (!window)
         return refuse("no assisted import is open: call import_begin first");
+    if (what == QLatin1String("set_target"))
+        return toImportAssistTools::target(window, input, !toPolicy::isSet(QStringLiteral("DisableAssistantRowData")), done);
     toImportAssistTools::call(window, what, input, !toPolicy::isSet(QStringLiteral("DisableAssistantRowData")), done);
 }
 

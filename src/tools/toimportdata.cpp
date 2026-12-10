@@ -19,6 +19,7 @@
 #include <QtCore/QDir>
 #include <QtCore/QJsonObject>
 #include <QtCore/QLocale>
+#include <QtCore/QSettings>
 #include <QtCore/QTimer>
 #include <QtGui/QClipboard>
 #include <QtGui/QCloseEvent>
@@ -125,6 +126,8 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     FileEdit->setToolTip(tr("The CSV file or Excel workbook (.xlsx) to load"));
     connect(FileEdit, &QLineEdit::editingFinished, this, [this]()
     {
+        if (!WorkTable.isEmpty() && FileEdit->text() == tr("(work copy) %1").arg(WorkTable))
+            return;
         if (FileEdit->text() != Path && !(Clipboard && FileEdit->text() == tr("(clipboard)")))
             setFile(FileEdit->text());
     });
@@ -266,6 +269,9 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     Rows->verticalHeader()->hide();
     rowsLayout->addWidget(Rows);
 
+    HeldTimer = new QTimer(this);
+    HeldTimer->setInterval(20000);
+    connect(HeldTimer, &QTimer::timeout, this, &toImportData::heldCheck);
     // the failures of the check, and beside them what an assisted import proposes
     Lower = new QTabWidget(splitter);
     Lower->setObjectName("importLower");
@@ -432,7 +438,7 @@ int toImportData::fileColumns() const
 {
     // a record of a text file has to have the fields of the first one; a
     // sheet's rows end at their last cell with something in it
-    if (toImportFile::isWorkbook(Path) || Preview.rows.isEmpty())
+    if (!WorkTable.isEmpty() || toImportFile::isWorkbook(Path) || Preview.rows.isEmpty())
         return -1;
     return int(Preview.rows.first().values.size());
 }
@@ -440,6 +446,15 @@ int toImportData::fileColumns() const
 toImportFile toImportData::file() const
 {
     toImportFile f;
+    if (!WorkTable.isEmpty() && Assist)
+    {
+        // the work copy itself; the name only says where the reject file goes
+        f.path = Path;
+        f.csv = false;
+        f.scratch = Assist->snapshot().scratch;
+        f.scratchTable = WorkTable;
+        return f;
+    }
     f.path = Path;
     f.csv = !toImportFile::isWorkbook(Path);
     f.sheet = qMax(SheetCombo->currentIndex(), 0);
@@ -578,6 +593,10 @@ void toImportData::setFile(const QString &path)
     if (path.trimmed().isEmpty())
         return;
     Path = path.trimmed();
+    WorkTable.clear();
+    HeaderSpin->setEnabled(true);
+    FirstSpin->setEnabled(true);
+    LastSpin->setEnabled(true);
     if (!(Clipboard && Path == Clipboard->fileName()))
     {
         Clipboard.reset();
@@ -667,6 +686,11 @@ void toImportData::fileSettingsChanged()
 void toImportData::readHeadings()
 {
     Headings.clear();
+    if (!WorkTable.isEmpty() && Assist)
+    {
+        Headings = Assist->snapshot().headings.value(WorkTable);
+        return;
+    }
     const qint64 header = HeaderSpin->value();
     for (const toImportRow &row : std::as_const(Preview.rows))
         if (row.number == header)
@@ -702,6 +726,8 @@ void toImportData::previewed(const toImportPreview &preview)
         note = preview.error;
     else if (preview.rows.isEmpty())
         note = tr("The file has no rows.");
+    else if (!WorkTable.isEmpty())
+        note = tr("%1 columns, from the work copy of the assisted import: the files as the approved changes left them.").arg(preview.columns);
     else if (!toImportFile::isWorkbook(Path))
     {
         static const char *const encodings[] = { "UTF-8", "UTF-16 LE", "UTF-16 BE", "Windows-1252" };
@@ -713,7 +739,8 @@ void toImportData::previewed(const toImportPreview &preview)
     else
         note = tr("%1 columns.").arg(preview.columns);
     if (HavePreview)
-        note += QLatin1Char(' ') + (Headings.isEmpty() ? tr("No heading row.") : tr("Headings in row %1.").arg(HeaderSpin->value()));
+        note += WorkTable.isEmpty() ? QLatin1Char(' ') + (Headings.isEmpty() ? tr("No heading row.") : tr("Headings in row %1.").arg(HeaderSpin->value()))
+                : QString();
     FileNote->setText(note);
     if (HaveTable)
         fillMapping(Headings.isEmpty() ? toImport::mapByPosition(Table, Preview.columns) : toImport::mapByHeading(Table, Headings));
@@ -1271,6 +1298,11 @@ void toImportData::loadDone(const toImportLoadResult &result)
     {
         const QString verb = o.mode == Insert ? tr("inserted") : o.mode == Update ? tr("updated") : o.mode == Merge ? tr("merged") : tr("deleted");
         // a row of the file that found no row of the table changed nothing
+        if (result.uncommitted && !HeldSince.isValid())
+        {
+            HeldSince = QDateTime::currentDateTime();
+            HeldTimer->start();
+        }
         if (result.uncommitted)
             says << tr("%1 rows read, %2 %3, not committed: Commit or Rollback.").arg(grouped(result.rows), grouped(result.done - result.unmatched), verb);
         else if (result.error.isEmpty() && !result.canceled)
@@ -1325,10 +1357,82 @@ void toImportData::rollback()
 void toImportData::ended(bool committed, const QString &error)
 {
     Running.clear();
+    HeldTimer->stop();
+    HeldSince = QDateTime();
     CommitButton->setVisible(false);
     RollbackButton->setVisible(false);
     CheckButton->setEnabled(HavePreview && HaveTable);
     Status->setText(!error.isEmpty() ? error : committed ? tr("Committed.") : tr("Rolled back: the table is as it was."));
+}
+
+// Rows loaded and not committed hold their locks: other sessions that
+// want those rows wait. Said in the window from the first minute, and
+// loudly after a time (Import/RehearsalWarnMinutes, five by default).
+void toImportData::heldCheck()
+{
+    if (!HeldSince.isValid() || !Engine->uncommitted())
+    {
+        HeldTimer->stop();
+        HeldSince = QDateTime();
+        return;
+    }
+    const qint64 minutes = HeldSince.secsTo(QDateTime::currentDateTime()) / 60;
+    const int warn = qMax(1, QSettings().value("Import/RehearsalWarnMinutes", 5).toInt());
+    if (minutes < 1)
+        return;
+    const QString held = tr("The rows loaded have been uncommitted for %n minute(s): they hold their locks, and other sessions that need "
+                            "those rows wait. Commit or Rollback.", nullptr, int(minutes));
+    Status->setText(minutes >= warn ? QStringLiteral("<b>%1</b>").arg(held.toHtmlEscaped()) : held);
+    Status->setProperty("heldMinutes", int(minutes));
+}
+
+bool toImportData::setWorkTable(const QString &id)
+{
+    if (!Assist || !Assist->snapshot().headings.contains(id))
+        return false;
+    WorkTable = id;
+    WorkGeneration = Assist->snapshot().generation;
+    Path = QDir(Assist->folder()).filePath(id + QStringLiteral(".work"));
+    Clipboard.reset();
+    HavePreview = false;
+    Checked = false;
+    AutoHeader = false;
+    Filling = true;
+    FileEdit->setText(tr("(work copy) %1").arg(id));
+    SheetCombo->clear();
+    DelimiterCombo->setCurrentIndex(0);
+    EncodingCombo->setCurrentIndex(0);
+    HeaderSpin->setValue(0);
+    FirstSpin->setValue(1);
+    LastSpin->setValue(0);
+    Filling = false;
+    // the block of its data was said where the file was read
+    for (QWidget *each : QList<QWidget*> { SheetCombo, DelimiterCombo, EncodingCombo, HeaderSpin, FirstSpin, LastSpin })
+        each->setEnabled(false);
+    Preview = toImportPreview();
+    WantPreview = true;
+    Engine->cancel();
+    pump();
+    return true;
+}
+
+// The work copy changed (a step approved, taken back): what was read and checked is of another table
+void toImportData::workChanged()
+{
+    if (WorkTable.isEmpty() || !Assist || Assist->snapshot().generation == WorkGeneration)
+        return;
+    WorkGeneration = Assist->snapshot().generation;
+    if (!Assist->snapshot().headings.contains(WorkTable))
+    {
+        Status->setText(tr("The work copy has no table %1 any more.").arg(WorkTable));
+        return;
+    }
+    HavePreview = false;
+    Checked = false;
+    Preview = toImportPreview();
+    WantPreview = true;
+    Engine->cancel();
+    pump();
 }
 
 toImportAssist *toImportData::beginAssist(const QString &folder)
@@ -1340,6 +1444,16 @@ toImportAssist *toImportData::beginAssist(const QString &folder)
     }
     if (Assist)
     {
+        if (!WorkTable.isEmpty())
+        {
+            WorkTable.clear();
+            Path.clear();
+            Filling = true;
+            FileEdit->clear();
+            Filling = false;
+            HavePreview = false;
+            Checked = false;
+        }
         Lower->removeTab(Lower->indexOf(Pending));
         delete Pending;
         delete Assist;
@@ -1352,6 +1466,7 @@ toImportAssist *toImportData::beginAssist(const QString &folder)
         toAssistantLog &log = toAssistantLog::instance();
         log.end(log.begin(connection().description(false), QStringLiteral("import"), QJsonObject { { "what", text } }), QJsonObject(), false);
     });
+    connect(Assist, &toImportAssist::changed, this, &toImportData::workChanged);
     Lower->addTab(Pending, tr("Pending Changes"));
     Lower->tabBar()->show();
     Lower->setCurrentWidget(Pending);
