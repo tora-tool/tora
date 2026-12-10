@@ -16,7 +16,9 @@
 
 #include <memory>
 #include <QtCore/QProcess>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QTimer>
+#include <QtGui/QAbstractTextDocumentLayout>
 #include <QtGui/QDesktopServices>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QTextDocument>
@@ -287,10 +289,31 @@ namespace
                             break;
                     }
                 }
+                // An agent repeats the state of a tool many times: what is
+                // shown already is not set again.
+                if (html == m_shown)
+                {
+                    m_rendering = false;
+                    return;
+                }
+                m_shown = html;
+                // Setting the text shows the conversation from its start, and
+                // where to scroll to is known only when it is laid out again:
+                // painted in between, a long conversation flashed at every
+                // piece of an answer. So nothing is painted until the text is
+                // laid out and the view is where it was.
+                QElapsedTimer taken;
+                taken.start();
+                m_browser->setUpdatesEnabled(false);
                 m_browser->setHtml(html);
+                m_browser->document()->documentLayout()->documentSize();   // lays all of it out now
                 bar->setValue(m_follow ? bar->maximum() : was);
+                m_browser->setUpdatesEnabled(true);
                 m_rendering = false;
                 showToEnd();
+                // a long conversation takes long to lay out: it is not drawn
+                // again sooner than four times that, so the window stays usable
+                m_timer.setInterval(int(qBound(qint64(80), taken.elapsed() * 4, qint64(1500))));
             }
 
             void showToEnd()
@@ -308,6 +331,7 @@ namespace
             QFont m_codeFont;
             QList<Entry> m_entries;
             QString m_welcome;
+            QString m_shown;   // the text last given to the browser
             QTimer m_timer;
     };
 }
