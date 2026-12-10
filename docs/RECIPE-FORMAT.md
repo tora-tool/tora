@@ -1,7 +1,11 @@
 # The import recipe: format, version 1
 
-Status: specification for review (2026-12-10). No engine code exists. It
+Status: approved with changes, which are in this text (2026-12-10). It
 belongs to `docs/ASSISTED-IMPORT-PLAN.md`; read that first for the why.
+
+**A recipe holds real values of the user's data**: the pairs of a map, the
+keys that matched nothing, the samples of every test. Sharing a recipe
+shares them. The help says so where recipes are saved.
 
 A recipe says how to make a corrected, loadable set of rows from files
 the user brought in, without ever changing those files. It is written by
@@ -50,11 +54,11 @@ Each source becomes one working table. Keys in this order.
 |---|---|---|
 | `id` | string | Lower-case letters, digits, `_`; starts with a letter; at most 30. Unique in the recipe |
 | `kind` | string | `xlsx`, `csv` or `table` |
-| `file` | string | For `xlsx` and `csv`: the path relative to the recipe's folder, with `/` |
+| `file` | string | For `xlsx` and `csv`: the path relative to the recipe's folder, with `/`. An absolute path, a `..` part or a path that leaves the folder through a link is refused: everything a recipe reads or writes is inside its folder |
 | `sha256`, `size` | string, integer | Of the file as first seen. See "The two rules" in the plan: a mismatch stops everything |
 | `sheet` | string | `xlsx`: the sheet's name |
 | `csv` | object | `csv`: `delimiter` (one character), `quote`, `encoding` (`UTF-8`, `UTF-16LE`, `UTF-16BE`, `windows-1252`) as detected or as the user set |
-| `table` | object | `table`: `schema`, `name`, `columns` (names). Read from the database by a read-only query when the recipe runs. `session`: `own` (default) or `rehearsal` (see 9.3) |
+| `table` | object | `table`: `schema`, `name`, `columns` (names): only the columns a `lookup` names as `key` or `take` are read, never the whole table. Read from the database by a read-only query when the recipe runs. `session`: `own` (default) or `rehearsal` (see 9.3). TOra counts the rows first and asks the user before reading more than 500,000 (a setting); the answer for tables that large is the temporary tables of stage 3 |
 | `header_row` | integer | The row of the headings; 0 for none |
 | `first_row`, `last_row` | integer | The block of data; `last_row` 0 for the end |
 | `columns` | array | See 3.1 |
@@ -90,7 +94,8 @@ recipe is never applied without the user choosing it.
 
 ## 4. The scratch database
 
-One SQLite file per import.
+One SQLite file per import. TOra uses SQLite's own C API for it, not Qt's
+driver, so that the authorizer of 6.5 is the same on every platform.
 
 | | |
 |---|---|
@@ -238,7 +243,9 @@ people work; approvals do not travel.
 For a `judgment` step with items (a `map`, a `lookup` with matches that
 are not exact, a `drop_duplicates` that is not exact) every item carries
 its own `approved` with the same keys, and the step applies only its
-approved items.
+approved items. The window shows the items as a checklist: every item is
+shown, every item can be declined, and several can be ticked and approved
+at once. Nothing is ticked to begin with.
 
 ## 6. Operations
 
@@ -289,7 +296,7 @@ their plain form: `curly_quotes`, `dashes` (U+2010 to U+2015 to `-`),
 
 | `op` | Keys | Class | Adds |
 |---|---|---|---|
-| `date_format` | `column`, `from` (a list of formats, tried in order), `to` (`YYYY-MM-DD` or `YYYY-MM-DD HH24:MI:SS`), `two_digit_year` (optional) | mechanical | `parsed`, `failed`, `earliest`, `latest`, `by_format` (count for each), `ambiguous` (values that read in more than one of: the `from` list, and the same formats with day and month exchanged), `ambiguous_differ` (of those, how many give another date) |
+| `date_format` | `column`, `from` (a list of formats, tried in order), `to` (`YYYY-MM-DD` or `YYYY-MM-DD HH24:MI:SS`), `two_digit_year` (optional) | mechanical; judgment while `ambiguous_differ` is over 0 and `settled_by` is 0 | `parsed`, `failed`, `earliest`, `latest`, `by_format` (count for each), `ambiguous` (values that read in more than one of: the `from` list, and the same formats with day and month exchanged), `ambiguous_differ` (of those, how many give another date), `settled_by`: for each format with ambiguous values, how many values of that same format read only that way (a day over 12), which is what settles the order for the rest |
 | `serial_date` | `column`, `system` (`1900`, `1904`), `to` | mechanical | `parsed`, `failed`, `earliest`, `latest` |
 | `number_format` | `column`, and the keys of 5.3 | mechanical; judgment while `could_be_either` is not 0 | `parsed`, `failed`, `by_form`, `could_be_either`: values like `1.234` that read with either decimal sign, `smallest`, `largest` |
 | `empty_words` | `columns`, `words` | mechanical | `by_word` |
@@ -328,17 +335,16 @@ SQLite itself restricts, not by reading the text:
 
 - opened read-only;
 - an authorizer that allows only SELECT, reading the working tables named
-  in `reads`, and SQLite's built-in scalar and aggregate functions.
+  in `reads`, and SQLite's built-in scalar functions.
   ATTACH, PRAGMA, loading extensions and every write are denied by it. A
   read-only connection alone would still let a query ATTACH and read any
   other SQLite file on the disk; the authorizer is what prevents that;
 - a row limit and a time limit, after which the query is interrupted.
 
 The result must carry lineage: TOra adds `_from` from the tables of the
-FROM clause in their order, and refuses a query it cannot do that for (a
-GROUP BY, a UNION of different sources) unless the step sets
-`"lineage": "none"`, which the window shows plainly: "rows of this
-result cannot be traced to rows of your files."
+FROM clause in their order. A query it cannot do that for is refused in
+version 1: GROUP BY, aggregates, DISTINCT, and a UNION of different
+sources (that is `stack`).
 
 ## 7. Regular expressions
 
@@ -359,9 +365,10 @@ The life of a step:
    TOra's evidence and its class, goes to Pending Changes. The agent
    cannot supply evidence.
 3. **Approve or decline.** The user, in the window. Mechanical steps may
-   be approved together; judgment steps one at a time, and those with
-   items item by item. A declined step leaves the recipe and stays in the
-   log.
+   be approved together; judgment steps one at a time. The items of a
+   judgment step are a checklist: each shown, each declinable, several
+   tickable and approved at once. A declined step or item leaves the
+   recipe and stays in the log.
 4. **Apply.** The agent (or the window) asks for the approved steps to be
    applied. TOra applies them in order, measures again, writes the
    evidence, and returns both sets of numbers. When they differ, the
@@ -410,7 +417,7 @@ output file. An array, in the order the loads run (parents first):
 
 Every load from a recipe is left uncommitted in the import window's
 session. The window shows since when that session has held its locks and
-warns after five minutes. Commit and Rollback are the user's buttons;
+warns after a time that is a setting, five minutes unless changed. Commit and Rollback are the user's buttons;
 no tool reaches them.
 
 ### 9.3 Keys the database makes
@@ -436,6 +443,8 @@ source are tested and applied only during a rehearsal.
 
 Rules for every output:
 
+- `file` is relative to the recipe's folder under the rules of 3: no
+  absolute path, no `..`.
 - TOra refuses a `file` that is a source of this recipe, or any file it
   did not write itself (it marks its own in the workbook's properties).
 - **Cells are text unless proven otherwise.** A column is written as
@@ -611,22 +620,12 @@ Two sources, five steps, two loads. Evidence and approvals shortened.
 }
 ```
 
-## 14. Questions for the reviewer
+## 14. Decided in review
 
-1. **Approvals do not travel** (5.5): a recipe from a colleague arrives
-   with every step pending. It follows from "TOra never accepts anyone's
-   word that the user agreed", but it means a team's shared recipe is
-   approved once per person. Right?
-2. **`drop_columns` and `keep_columns` as mechanical:** nothing is lost,
-   the original has it, but a column silently absent from the load is a
-   real effect. Mechanical, or judgment?
-3. **`lineage: none` for a `combine`** with GROUP BY: allow with the plain
-   warning, or refuse aggregation in version 1?
-4. **Linking SQLite directly.** The authorizer needs SQLite's C API, which
-   Qt's driver exposes only as a raw handle. That means building against
-   the system's SQLite headers (already present where Qt's SQLite driver
-   is built from the system library; to be checked on Windows and macOS,
-   where Qt may bundle its own copy). If that proves impossible on a
-   platform, `combine` is not offered there; it is never run without the
-   authorizer.
-5. **The five-minute lock warning** in 9.2: a fixed time, or a setting?
+| Question | Decision |
+|---|---|
+| Do approvals travel with a shared recipe? | No. Each person approves on their own computer |
+| `drop_columns`, `keep_columns` | mechanical |
+| `combine` with GROUP BY, `lineage: none` | Refused in version 1 |
+| SQLite | Its C API directly, for the scratch database, with the same authorizer on all platforms. TOra links the system's SQLite (the project's rule is system libraries, not bundled ones): the distribution's on Linux, the SDK's on macOS, vcpkg's on Windows |
+| The lock warning | A setting, five minutes by default |
