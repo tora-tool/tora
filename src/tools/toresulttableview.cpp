@@ -798,6 +798,15 @@ void toResultTableView::selectRowByNumber(const QModelIndex &index, Qt::Keyboard
 {
     if (!NumberColumn || !index.isValid() || index.column() != 0 || !model() || model()->columnCount() < 2)
         return;
+    // Ctrl and Shift: the rows from the number last pressed to this one are
+    // added to the rows selected (Shift alone selects them and no others)
+    if ((keys & Qt::ControlModifier) && (keys & Qt::ShiftModifier) && RowAnchor >= 0 && RowAnchor < model()->rowCount())
+    {
+        const int first = qMin(RowAnchor, index.row()), last = qMax(RowAnchor, index.row());
+        selectionModel()->select(QItemSelection(model()->index(first, 0), model()->index(last, model()->columnCount() - 1)),
+                                 QItemSelectionModel::Select);
+        return;
+    }
     // Ctrl: this row is added to the rows selected, or taken out of them
     if (keys & Qt::ControlModifier)
     {

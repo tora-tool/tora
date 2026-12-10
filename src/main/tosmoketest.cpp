@@ -3820,6 +3820,18 @@ void toSmokeTest::run()
                      rows == QSet<int>({1, 2, 3, 4}) && cells == 4 * columns,
                      QString("%1 rows, %2 cells").arg(rows.size()).arg(cells));
             }
+            // Ctrl and Shift add a range to what is selected
+            if (numbered->model()->rowCount() >= 9)
+            {
+                press(1, Qt::NoModifier);
+                press(4, Qt::ControlModifier);
+                press(7, Qt::ControlModifier | Qt::ShiftModifier);
+                QSet<int> rows;
+                for (const QModelIndex &index : numbered->selectionModel()->selectedIndexes())
+                    rows << index.row();
+                step("Result grid: Ctrl, Shift and a click on a row's number adds the rows from the last one clicked",
+                     rows == QSet<int>({1, 4, 5, 6, 7}), QString("%1 rows").arg(rows.size()));
+            }
             numbered->clearSelection();
         }
     }
