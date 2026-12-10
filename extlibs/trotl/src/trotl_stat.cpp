@@ -114,6 +114,7 @@ SqlStatement::SqlStatement(OciConnection& conn, const tstring& stmt, ub4 lang, i
 	                get_stmt_type() == STMT_UPDATE ||
 	                get_stmt_type() == STMT_DELETE ||
 	                get_stmt_type() == STMT_INSERT ||
+	                get_stmt_type() == STMT_MERGE  ||	// a MERGE with a bind variable had none set up, and crashed on its first value
 	                get_stmt_type() == STMT_BEGIN  ||
 	                get_stmt_type() == STMT_DECLARE )
 	{

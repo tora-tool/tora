@@ -210,6 +210,7 @@ set(TORA_HEADERS
   tools/todescribe.h
   tools/toer.h
   tools/tofilesize.h
+  tools/toimportengine.h
   tools/toinvalid.h
   tools/tolinechart.h
   tools/toparamget.h
@@ -500,6 +501,7 @@ set(TORA_SOURCES
   tools/todescribe.cpp
   tools/toer.cpp
   tools/tofilesize.cpp
+  tools/toimportengine.cpp
   tools/toinvalid.cpp
   tools/tolinechart.cpp
   tools/toparamget.cpp

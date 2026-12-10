@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "main/tosmoketest.h"
+#include "tools/toimportengine.h"
 #include "core/topasswordstore.h"
 #include "core/tosavedpasswords.h"
 #include "core/topolicy.h"
@@ -59,6 +60,7 @@
 #include "tools/toprofiler.h"
 #include "tools/totuningfileio.h"
 #include <QtGui/QClipboard>
+#include <QtCore/QTemporaryDir>
 #include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QTableView>
 #include "debugger/todebugsession.h"
@@ -1375,6 +1377,15 @@ void toSmokeTest::run()
     }
     if (alive && m_oracle)
         debuggerTest();
+    // TORA_SMOKE_ONLY=import: the import of table data alone, to work on it
+    if (alive && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("import"))
+    {
+        importTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=debugger: the steps up to here and the debugger's,
     // nothing that makes or changes other objects of the login
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("debugger"))
@@ -1886,6 +1897,8 @@ void toSmokeTest::run()
         editTypesTest(browser);
     if (alive && browser && !editTable.isEmpty())
         exportSqlTest(browser);
+    if (alive && !editTable.isEmpty())
+        importTest();
 
     // The local index of the user's schema, built from the data dictionary
     // (MySQL: information_schema, PostgreSQL: pg_catalog), and completion in
@@ -7097,6 +7110,240 @@ void toSmokeTest::editTypesTest(toBrowser *browser)
         filter->clear();
     browser->refresh();
     wait(1500);
+}
+
+// The import of table data, by its engine: a table of the test's own, files
+// written here, every mode and choice, and what is in the table after each
+void toSmokeTest::importTest()
+{
+    m_doing = "import";
+    const QString table = m_pg ? "tora_import_test" : "TORA_IMPORT_TEST";
+    const auto runAll = [&](const QStringList &statements) -> QString
+    {
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            for (const QString &sql : statements)
+            {
+                toQuery query(session, sql, toQueryParams());
+                query.eof();
+            }
+            session->commit();
+        }
+        catch (const QString &problem)
+        {
+            return problem;
+        }
+        return QString();
+    };
+    const auto drop = [&]() { otherSession("drop table " + table); };
+    drop();
+    const QString made = runAll(QStringList() << (
+        m_oracle ? "create table " + table + " (ID number(6) primary key, NAME varchar2(20 char) not null, AMOUNT number(8,2), HIRED date,"
+                   " SEEN timestamp(3), KIND varchar2(1) default 'A' not null, NOTE clob)"
+        : m_pg   ? "create table " + table + " (id integer primary key, name varchar(20) not null, amount numeric(8,2), hired date,"
+                   " seen timestamp(3), kind varchar(1) not null default 'A', note text)"
+                 : "create table " + table + " (ID int primary key, NAME varchar(20) not null, AMOUNT decimal(8,2), HIRED date,"
+                   " SEEN datetime(3), KIND varchar(1) not null default 'A', NOTE text)"));
+    if (!made.isEmpty())
+    {
+        step("Import: the test's table", false, made);
+        return;
+    }
+    QTemporaryDir folder;
+    const auto write = [&](const QString &name, const QString &content)
+    {
+        QFile file(folder.filePath(name));
+        file.open(QIODevice::WriteOnly);
+        file.write(content.toUtf8());
+        return file.fileName();
+    };
+    const QString longNote = QString(1499, 'n') + QString::fromUtf8("\xC3\xA9") + QString(1500, 'm');   // 3,000 characters
+    const QString first = write("first.csv",
+                                "ID,NAME,AMOUNT,HIRED,SEEN,KIND,NOTE\n"
+                                "1,O'Neil,1250.75,2024-02-29,2024-02-29 13:05:09.250,B,\"line one\nline two; & %1 :x\"\n"
+                                "2," + QString::fromUtf8("Zo\xC3\xAB") + ",,,,," + longNote + "\n"
+                                "3,third,-0.5,2023-12-31,,C,\n");
+
+    toImportEngine engine(*m_connection, this);
+    toImport::Table described;
+    toImportPreview previewed;
+    toImportCheckResult checked;
+    toImportLoadResult loaded;
+    int signals_ = 0;
+    QString ended;
+    connect(&engine, &toImportEngine::described, this, [&](const toImport::Table &t) { described = t; ++signals_; });
+    connect(&engine, &toImportEngine::previewed, this, [&](const toImportPreview &p) { previewed = p; ++signals_; });
+    connect(&engine, &toImportEngine::checked, this, [&](const toImportCheckResult &r) { checked = r; ++signals_; });
+    connect(&engine, &toImportEngine::loaded, this, [&](const toImportLoadResult &r) { loaded = r; ++signals_; });
+    connect(&engine, &toImportEngine::transactionEnded, this, [&](bool committed, const QString &error) { ended = (committed ? "commit " : "rollback ") + error; ++signals_; });
+    const auto done = [&](bool started)
+    {
+        const int before = signals_;
+        return started && waitUntil([&]() { return signals_ > before; }, 60);
+    };
+
+    QString schema, name;
+    toImportEngine::tableName(*m_connection, table, schema, name);
+    const bool gotTable = done(engine.describe(schema, name));
+    QStringList columnNames;
+    for (const toImport::Column &c : std::as_const(described.columns))
+        columnNames << c.name.toUpper();
+    step("Import: the table's columns are read from the dictionary",
+         gotTable && described.problem.isEmpty() && columnNames.join(",") == "ID,NAME,AMOUNT,HIRED,SEEN,KIND,NOTE" && described.columns.value(0).key
+         && described.columns.value(1).required() && !described.columns.value(5).required() && described.columns.value(5).hasDefault
+         && described.columns.value(4).kind == toImport::Column::DateTime && described.columns.value(4).fraction == 3
+         && described.columns.value(2).precision == 8 && described.columns.value(2).scale == 2 && described.columns.value(1).length == 20,
+         described.problem + " " + columnNames.join(","));
+    if (described.columns.size() != 7)
+    {
+        drop();
+        return;
+    }
+
+    toImportFile file;
+    file.path = first;
+    file.headerRow = 1;
+    file.firstRow = 2;
+    const bool gotPreview = done(engine.preview(file));
+    QStringList headings;
+    for (const toImportValue &v : previewed.rows.value(0).values)
+        headings << v.text;
+    step("Import: the file is previewed", gotPreview && previewed.error.isEmpty() && previewed.columns == 7 && previewed.rows.size() == 4
+         && toImport::looksLikeHeadings(described, previewed.rows), previewed.error + " " + headings.join(","));
+    toImport::Mapping mapping = toImport::mapByHeading(described, headings);
+
+    const bool gotCheck = done(engine.check(file, described, mapping, toImport::Insert, 7));
+    step("Import: a good file passes the check", gotCheck && checked.error.isEmpty() && checked.rows == 3 && checked.failingRows == 0
+         && checked.sample.size() == 3, QString("%1 rows, %2 failing %3").arg(checked.rows).arg(checked.failingRows).arg(checked.error));
+
+    toImportOptions options;
+    bool gotLoad = done(engine.load(file, described, mapping, options, 7, headings));
+    const QString count = "select count(*) from " + table;
+    const QString one = m_oracle
+        ? "select NAME || '|' || to_char(AMOUNT, 'FM99990.00') || '|' || to_char(HIRED, 'YYYY-MM-DD HH24:MI:SS') || '|' || to_char(SEEN, 'YYYY-MM-DD HH24:MI:SS.FF3') || '|' || KIND || '|' || dbms_lob.substr(NOTE, 100, 1) from " + table + " where ID = 1"
+        : m_pg ? "select name || '|' || amount || '|' || hired || '|' || to_char(seen, 'YYYY-MM-DD HH24:MI:SS.MS') || '|' || kind || '|' || note from " + table + " where id = 1"
+               : "select concat(NAME, '|', AMOUNT, '|', HIRED, '|', SEEN, '|', KIND, '|', NOTE) from " + table + " where ID = 1";
+    const QString two = m_oracle ? "select NAME || '|' || KIND || '|' || dbms_lob.getlength(NOTE) || '|' || nvl(to_char(AMOUNT), 'null') from " + table + " where ID = 2"
+                        : m_pg ? "select name || '|' || kind || '|' || char_length(note) || '|' || coalesce(cast(amount as text), 'null') from " + table + " where id = 2"
+                               : "select concat(NAME, '|', KIND, '|', char_length(NOTE), '|', coalesce(AMOUNT, 'null')) from " + table + " where ID = 2";
+    const QString wantOne = QString("O'Neil|1250.75|") + (m_oracle ? "2024-02-29 00:00:00" : "2024-02-29") + "|2024-02-29 13:05:09.250|B|line one\nline two; & %1 :x";
+    const QString gotOne = otherSession(one), gotTwo = otherSession(two);
+    step("Import: an insert loads every row, each value as the file has it",
+         gotLoad && loaded.error.isEmpty() && loaded.done == 3 && loaded.committed == 3 && loaded.rejected == 0 && otherSession(count) == "3"
+         && gotOne == wantOne && gotTwo == QString::fromUtf8("Zo\xC3\xAB|A|3000|null"),
+         QString("%1 done; %2; [%3] [%4]").arg(loaded.done).arg(loaded.error, gotOne, gotTwo));
+
+    // a file with a row the check refuses and one the database refuses
+    file.path = write("second.csv",
+                      "ID,NAME,AMOUNT,HIRED,SEEN,KIND,NOTE\n"
+                      "4,a name far too long for it,1,,,,\n"
+                      "1,again,1,,,,\n"
+                      "6,sixth,1,29/02/2024,,,\n"
+                      "5,fifth,1,,,,\n");
+    done(engine.check(file, described, mapping, toImport::Insert, 7));
+    step("Import: failures are told with their row, column, value and reason",
+         checked.rows == 4 && checked.failingRows == 2 && checked.first.size() == 2 && checked.first.at(0).row == 2 && checked.first.at(0).column == 1
+         && checked.first.at(0).kind == toImport::Failure::TooLong && checked.first.at(1).row == 4 && checked.first.at(1).kind == toImport::Failure::NotDate
+         && checked.failingSample.size() == 2,
+         QString("%1 rows, %2 failing; %3").arg(checked.rows).arg(checked.failingRows).arg(checked.first.value(0).reason));
+    done(engine.load(file, described, mapping, options, 7, headings));
+    step("Import: all or nothing with a failing row loads nothing",
+         !loaded.error.isEmpty() && loaded.errorRow == 2 && loaded.committed == 0 && otherSession(count) == "3", loaded.error);
+    options.goodOnly = true;
+    done(engine.load(file, described, mapping, options, 7, headings));
+    QFile rejects(loaded.rejectFile);
+    rejects.open(QIODevice::ReadOnly);
+    const QStringList rejected = QString::fromUtf8(rejects.readAll()).split('\n', Qt::SkipEmptyParts);
+    step("Import: good rows only loads the good row; the others go to the reject file with their reasons",
+         loaded.error.isEmpty() && loaded.done == 1 && loaded.rejected == 3 && otherSession(count) == "4" && rejected.size() == 4
+         && rejected.value(0).endsWith("Row,Error") && rejected.value(1).startsWith("4,a name far too long for it,1,,,,,2,") && rejected.value(2).startsWith("1,again,1,,,,,3,"),
+         QString("%1 done, %2 rejected; %3 | %4").arg(loaded.done).arg(loaded.rejected).arg(loaded.error, rejected.join(" / ").left(300)));
+    options.goodOnly = false;
+
+    // update, merge, delete by the key
+    file.path = write("update.csv", "ID,NAME\n1,renamed\n99,nobody\n");
+    const QStringList two_ = { "ID", "NAME" };
+    toImport::Mapping byKey = toImport::mapByHeading(described, two_);
+    options.mode = toImport::Update;
+    done(engine.load(file, described, byKey, options, 2, two_));
+    const QString nameOf = "select " + QString(m_pg ? "name" : "NAME") + " from " + table + " where " + (m_pg ? "id" : "ID") + " = ";
+    step("Import: Update changes the rows of the key and says how many matched none",
+         loaded.error.isEmpty() && loaded.done == 2 && loaded.unmatched == 1 && otherSession(nameOf + "1") == "renamed" && otherSession(count) == "4",
+         QString("%1 done, %2 unmatched; %3").arg(loaded.done).arg(loaded.unmatched).arg(loaded.error));
+    file.path = write("merge.csv", "ID,NAME\n1,merged\n7,seventh\n");
+    options.mode = toImport::Merge;
+    done(engine.load(file, described, byKey, options, 2, two_));
+    step("Import: Merge updates the row that is there and adds the one that is not",
+         loaded.error.isEmpty() && loaded.done == 2 && otherSession(nameOf + "1") == "merged" && otherSession(nameOf + "7") == "seventh" && otherSession(count) == "5",
+         loaded.error + " " + otherSession(nameOf + "1"));
+    file.path = write("delete.csv", "ID\n7\n98\n");
+    const QStringList one_ = { "ID" };
+    options.mode = toImport::Delete;
+    done(engine.load(file, described, toImport::mapByHeading(described, one_), options, 1, one_));
+    step("Import: Delete removes the rows of the key", loaded.error.isEmpty() && loaded.done == 2 && loaded.unmatched == 1 && otherSession(count) == "4",
+         loaded.error);
+    options.mode = toImport::Insert;
+
+    // not committed: the session is kept until the user says
+    file.path = write("more.csv", "ID,NAME\n8,eighth\n9,ninth\n");
+    options.commit = toImportOptions::Never;
+    done(engine.load(file, described, byKey, options, 2, two_));
+    const bool kept = loaded.uncommitted && engine.uncommitted() && otherSession(count) == "4";
+    const bool refused = !engine.load(file, described, byKey, options, 2, two_);
+    done(engine.rollback());
+    const bool undone = ended == "rollback " && !engine.uncommitted() && otherSession(count) == "4";
+    done(engine.load(file, described, byKey, options, 2, two_));
+    done(engine.commit());
+    step("Import: Don't commit keeps the rows in its session until Commit or Rollback",
+         kept && refused && undone && ended == "commit " && otherSession(count) == "6",
+         QString("kept %1, second load refused %2, rolled back %3, then [%4] %5 rows").arg(kept).arg(refused).arg(undone).arg(ended, otherSession(count)));
+
+    // commit every row: a failure leaves what was committed
+    file.path = write("every.csv", "ID,NAME\n10,tenth\n11,eleventh\n8,again\n12,twelfth\n");
+    options.commit = toImportOptions::EveryN;
+    options.every = 1;
+    done(engine.load(file, described, byKey, options, 2, two_));
+    step("Import: with a commit every N rows a failure keeps the rows committed before it, and says up to which row",
+         !loaded.error.isEmpty() && loaded.errorRow == 4 && loaded.committed == 2 && loaded.committedTo == 3 && otherSession(count) == "8",
+         QString("%1 committed to row %2; %3").arg(loaded.committed).arg(loaded.committedTo).arg(loaded.error));
+    options.commit = toImportOptions::AtEnd;
+
+    // the table emptied first, and that taken back with the rest when the load fails
+    file.path = write("bad.csv", "ID,NAME\n20,twenty\n20,twenty again\n");
+    options.before = toImportOptions::DeleteAll;
+    toImport::Mapping loose = byKey;
+    loose.keys[0] = false;      // the file's duplicate is left for the database to find
+    done(engine.load(file, described, loose, options, 2, two_));
+    const bool unchanged = !loaded.error.isEmpty() && loaded.emptied == 8 && otherSession(count) == "8";
+    file.path = write("fresh.csv", "ID,NAME\n20,twenty\n21,twenty-one\n");
+    done(engine.load(file, described, byKey, options, 2, two_));
+    step("Import: emptying the table first with DELETE is taken back when the load fails, and stays when it succeeds",
+         unchanged && loaded.error.isEmpty() && loaded.emptied == 8 && otherSession(count) == "2",
+         QString("unchanged after the failure %1; then %2 rows; %3").arg(unchanged).arg(otherSession(count), loaded.error));
+    options.before = toImportOptions::Truncate;
+    done(engine.load(file, described, byKey, options, 2, two_));
+    step("Import: emptying the table first with TRUNCATE", loaded.error.isEmpty() && loaded.emptied == 2 && otherSession(count) == "2", loaded.error);
+    options.before = toImportOptions::Keep;
+
+    // a file of statements instead of a load: run as a script it gives the same rows
+    file.path = first;
+    options.toFile = true;
+    options.sqlFile = folder.filePath("out.sql");
+    done(engine.load(file, described, mapping, options, 7, headings));
+    QFile script(options.sqlFile);
+    script.open(QIODevice::ReadOnly);
+    QStringList statements;
+    for (const QString &line : QString::fromUtf8(script.readAll()).split(";\n", Qt::SkipEmptyParts))
+        if (!line.trimmed().isEmpty())
+            statements << line.mid(line.indexOf("INSERT"));
+    const QString ran = statements.size() == 3 ? runAll(statements) : QString("%1 statements").arg(statements.size());
+    step("Import: a file of SQL statements instead of a load gives the same rows when it is run",
+         loaded.error.isEmpty() && loaded.done == 3 && ran.isEmpty() && otherSession(count) == "5" && otherSession(one) == wantOne
+         && otherSession(two) == QString::fromUtf8("Zo\xC3\xAB|A|3000|null"),
+         loaded.error + " " + ran + " [" + otherSession(one) + "]");
+
+    drop();
 }
 
 void toSmokeTest::exportSqlTest(toBrowser *browser)

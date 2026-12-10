@@ -1718,6 +1718,19 @@ def table(style, S):
     return _table(0, 2, 16, 12, 4, [5, 10], [10])
 
 
+def importdata(style, S):
+    """Import Table Data: a table with the arrow of insertsaved, rows coming in."""
+    if S == 24:
+        cx, cy, r = 17, 17, 6
+        arrow = union(rect(cx - 1, cy - 3.8, 2, 4.3), poly((cx - 3.6, cy + 0.2), (cx + 3.6, cy + 0.2), (cx, cy + 3.9)))
+    else:
+        cx, cy, r = 11.5, 11.5, 4.5
+        arrow = union(rect(cx - 0.75, cy - 2.9, 1.5, 3.1), poly((cx - 2.6, cy + 0.1), (cx + 2.6, cy + 0.1), (cx, cy + 2.9)))
+    cut = circ(cx, cy, r + (1.5 if S == 24 else 1))
+    layers = [(sub(layer[0], cut),) + tuple(layer[1:]) for layer in _table_badge(S)]
+    return layers + badge("C", cx, cy, r, GREEN, GREEN_L, GREEN_D) + [(arrow, WHITE)]
+
+
 def addtable(style, S):
     return _badged(_table_badge(S), S, "add")
 
@@ -2418,6 +2431,7 @@ ICONS = [
     ("fileopen", file_open),
     ("filesave", file_save),
     ("filesaveas", file_save_as),
+    ("importdata", importdata),
     ("print", print_doc),
     ("undo", undo),
     ("redo", redo),

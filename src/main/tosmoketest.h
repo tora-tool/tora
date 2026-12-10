@@ -68,6 +68,7 @@ class toSmokeTest : public QObject
          * exported as SQL from the Data tab, emptied, and filled again by
          * running what was exported */
         void exportSqlTest(class toBrowser *browser);
+        void importTest();
         /** The table chosen in the Schema Browser and its rows on the Data
          * tab; false (and a failed step) if it does not come */
         bool openData(class toBrowser *browser, const QString &table, class toResultTableData *&data, class toResultTableViewEdit *&grid);

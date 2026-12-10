@@ -1,0 +1,806 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+#include "tools/toimportengine.h"
+
+#include "core/toconnection.h"
+#include "core/toconnectionsub.h"
+#include "core/toconnectionsubloan.h"
+#include "core/toimportsql.h"
+#include "core/toquery.h"
+#include "core/toxlsxreader.h"
+
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QMutex>
+#include <QtCore/QTextStream>
+#include <QtCore/QThread>
+
+#include <atomic>
+
+using namespace toImport;
+
+struct toImportEngine::State
+{
+    std::atomic<bool> busy { false };
+    std::atomic<bool> cancel { false };
+    QMutex lock;
+    toConnectionSub *sub = nullptr;                 // of the statement that runs, for the break
+    std::unique_ptr<toConnectionSubLoan> kept;      // a load not committed
+};
+
+namespace
+{
+const int FirstFailures = 500;
+const int SampleRows = 500;
+
+struct Opened
+{
+    std::unique_ptr<toImportReader> reader;
+    toCsvReader::Format format;
+    QString error;
+};
+
+Opened open(const toImportFile &file)
+{
+    Opened o;
+    if (file.csv)
+    {
+        auto reader = std::make_unique<toCsvReader>();
+        if (!reader->open(file.path))
+        {
+            o.error = reader->error();
+            return o;
+        }
+        if (file.formatGiven)
+            reader->setFormat(file.format);
+        o.format = reader->format();
+        if (!reader->select(0))
+        {
+            o.error = reader->error();
+            return o;
+        }
+        o.reader = std::move(reader);
+    }
+    else
+    {
+        auto reader = std::make_unique<toXlsxReader>();
+        if (!reader->open(file.path) || !reader->select(file.sheet))
+        {
+            o.error = reader->error();
+            return o;
+        }
+        o.reader = std::move(reader);
+    }
+    return o;
+}
+
+// whether the row is one of the data rows; `past`: nothing more to read
+bool wanted(const toImportFile &file, const toImportRow &row, bool &past)
+{
+    past = file.lastRow > 0 && row.number > file.lastRow;
+    return !past && row.number >= file.firstRow && row.number != file.headerRow;
+}
+
+QString text(const toQValue &value)
+{
+    return value.isNull() ? QString() : value.displayData();
+}
+
+QList<QStringList> rowsOf(toConnectionSubLoan &loan, const QString &sql, const toQueryParams &params, int columns)
+{
+    QList<QStringList> rows;
+    toQuery query(loan, sql, params);
+    QStringList row;
+    while (!query.eof())
+    {
+        row << text(query.readValue());
+        if (row.size() == columns)
+        {
+            rows << row;
+            row.clear();
+        }
+    }
+    return rows;
+}
+
+QString csvField(const toImportValue &value)
+{
+    if (value.kind == toImportValue::Empty)
+        return QString();
+    QString t = shown(value);
+    if (t.isEmpty() || t.contains(QLatin1Char(',')) || t.contains(QLatin1Char('"')) || t.contains(QLatin1Char('\n')) || t.contains(QLatin1Char('\r'))
+            || t.at(0).isSpace() || t.at(t.size() - 1).isSpace())
+        t = QLatin1Char('"') + t.replace(QLatin1Char('"'), QLatin1String("\"\"")) + QLatin1Char('"');
+    return t;
+}
+
+// what the database said, without the statement it quotes after it
+QString firstLine(const QString &error)
+{
+    return error.trimmed().section(QLatin1Char('\n'), 0, 0).trimmed();
+}
+
+QString csvText(const QString &text)
+{
+    return csvField(toImportValue::ofText(text));
+}
+
+toImportShownRow shownRow(const toImportRow &row, const RowResult &result, const Mapping &mapping)
+{
+    toImportShownRow s;
+    s.number = row.number;
+    for (int i = 0; i < result.values.size(); ++i)
+    {
+        const Converted &c = result.values.at(i);
+        if (c.failed != Failure::None)
+        {
+            const Source &source = mapping.sources.value(i);
+            s.values << (source.kind == Source::File && source.column >= 0 && source.column < row.values.size() ? shown(row.values.at(source.column)) : QString());
+        }
+        else
+            s.values << (c.null ? QString() : c.text);
+    }
+    for (const Failure &f : result.failures)
+    {
+        if (f.column >= 0)
+            s.failed << f.column;
+        s.reasons << f.reason;
+    }
+    return s;
+}
+}
+
+bool toImportFile::isWorkbook(const QString &path)
+{
+    return path.endsWith(QLatin1String(".xlsx"), Qt::CaseInsensitive) || path.endsWith(QLatin1String(".xlsm"), Qt::CaseInsensitive);
+}
+
+toImportEngine::toImportEngine(toConnection &connection, QObject *parent)
+    : QObject(parent)
+    , Connection(connection)
+    , S(std::make_shared<State>())
+{
+    qRegisterMetaType<toImportPreview>();
+    qRegisterMetaType<toImportCheckResult>();
+    qRegisterMetaType<toImportLoadResult>();
+    qRegisterMetaType<toImport::Table>();
+}
+
+toImportEngine::~toImportEngine()
+{
+    cancel();
+    if (Thread)
+    {
+        Thread->wait();
+        delete Thread;
+    }
+    // what was never committed is not kept by closing the window
+    if (S->kept)
+    {
+        try
+        {
+            (*S->kept)->rollback();
+        }
+        catch (...)
+        {
+        }
+        S->kept.reset();
+    }
+}
+
+bool toImportEngine::busy() const
+{
+    return S->busy;
+}
+
+bool toImportEngine::start(std::function<void()> work)
+{
+    if (S->busy)
+        return false;
+    if (Thread)
+    {
+        Thread->wait();
+        delete Thread;
+    }
+    S->busy = true;
+    S->cancel = false;
+    Thread = QThread::create(std::move(work));
+    Thread->start();
+    return true;
+}
+
+void toImportEngine::cancel()
+{
+    S->cancel = true;
+    QMutexLocker locker(&S->lock);
+    if (S->sub)
+    {
+        try
+        {
+            S->sub->cancel();
+        }
+        catch (...)
+        {
+        }
+    }
+}
+
+bool toImportEngine::dialectOf(const toConnection &connection, Dialect &dialect)
+{
+    if (connection.providerIs("Oracle"))
+        dialect = Oracle;
+    else if (connection.providerIs("QMYSQL"))
+        dialect = connection.mariaDb() ? MariaDb : MySql;
+    else if (connection.providerIs("QPSQL"))
+        dialect = PostgreSql;
+    else
+        return false;
+    return true;
+}
+
+void toImportEngine::tableName(const toConnection &connection, const QString &typed, QString &schema, QString &table)
+{
+    Dialect dialect = Oracle;
+    dialectOf(connection, dialect);
+    // parts at the points outside quotes
+    QStringList parts;
+    QList<bool> wasQuoted;
+    QString current;
+    bool inside = false, quotedPart = false;
+    const QChar quote = dialect == MySql || dialect == MariaDb ? QLatin1Char('`') : QLatin1Char('"');
+    const QString t = typed.trimmed();
+    for (int i = 0; i < t.size(); ++i)
+    {
+        const QChar c = t.at(i);
+        if (c == quote)
+        {
+            if (inside && i + 1 < t.size() && t.at(i + 1) == quote)
+            {
+                current += c;
+                ++i;
+                continue;
+            }
+            inside = !inside;
+            quotedPart = true;
+        }
+        else if (c == QLatin1Char('.') && !inside)
+        {
+            parts << current;
+            wasQuoted << quotedPart;
+            current.clear();
+            quotedPart = false;
+        }
+        else
+            current += c;
+    }
+    parts << current;
+    wasQuoted << quotedPart;
+    const auto folded = [&](int i)
+    {
+        const QString part = parts.at(i);
+        if (wasQuoted.at(i))
+            return part;
+        return dialect == Oracle ? part.toUpper() : dialect == PostgreSql ? part.toLower() : part;
+    };
+    table = folded(int(parts.size()) - 1);
+    if (parts.size() > 1)
+        schema = folded(int(parts.size()) - 2);
+    else if (dialect == Oracle)
+        schema = connection.defaultSchema().isEmpty() ? connection.user().toUpper() : connection.defaultSchema();
+    else if (dialect == PostgreSql)
+        schema = connection.defaultSchema().isEmpty() ? QStringLiteral("public") : connection.defaultSchema();
+    else
+        schema = connection.defaultSchema().isEmpty() ? connection.database() : connection.defaultSchema();
+}
+
+Table toImportEngine::readTable(toConnection &connection, const QString &schema, const QString &table)
+{
+    Table t;
+    t.schema = schema;
+    t.name = table;
+    if (!dialectOf(connection, t.dialect))
+    {
+        t.problem = tr("The import of table data works with Oracle, MySQL, MariaDB and PostgreSQL.");
+        return t;
+    }
+    try
+    {
+        toConnectionSubLoan loan(connection);
+        if (t.dialect == Oracle)
+        {
+            const toQueryParams names = toQueryParams() << toQValue(schema) << toQValue(table);
+            const QList<QStringList> columns = rowsOf(loan, QStringLiteral(
+                    "SELECT column_name, data_type, data_length, char_length, char_used, data_precision, data_scale, nullable, default_length, virtual_column\n"
+                    "  FROM sys.all_tab_cols\n"
+                    " WHERE owner = :o<char[128],in> AND table_name = :t<char[128],in> AND hidden_column = 'NO'\n"
+                    " ORDER BY column_id"), names, 10);
+            QHash<QString, QString> identity;
+            try
+            {
+                for (const QStringList &row : rowsOf(loan, QStringLiteral(
+                            "SELECT column_name, generation_type FROM sys.all_tab_identity_cols WHERE owner = :o<char[128],in> AND table_name = :t<char[128],in>"), names, 2))
+                    identity.insert(row.at(0), row.at(1));
+            }
+            catch (const QString &)
+            {
+                // before 12c there are no identity columns to ask about
+            }
+            QSet<QString> key;
+            for (const QStringList &row : rowsOf(loan, QStringLiteral(
+                        "SELECT cc.column_name\n"
+                        "  FROM sys.all_constraints c JOIN sys.all_cons_columns cc ON cc.owner = c.owner AND cc.constraint_name = c.constraint_name\n"
+                        " WHERE c.owner = :o<char[128],in> AND c.table_name = :t<char[128],in> AND c.constraint_type = 'P'"), names, 1))
+                key.insert(row.at(0));
+            for (const QStringList &r : columns)
+            {
+                Column c = oracleColumn(r.at(0), r.at(1), r.at(2).toInt(), r.at(3).toInt(), r.at(4), r.at(5), r.at(6), r.at(7), !r.at(8).isEmpty(),
+                                        identity.value(r.at(0)), r.at(9));
+                c.key = key.contains(c.name);
+                t.columns << c;
+            }
+            for (const QStringList &row : rowsOf(loan, QStringLiteral("SELECT value FROM nls_database_parameters WHERE parameter = 'NLS_CHARACTERSET'"), toQueryParams(), 1))
+                t.byteCount = oracleByteCount(row.at(0));
+            for (const QStringList &row : rowsOf(loan, QStringLiteral(
+                        "SELECT sequence_owner || '.' || sequence_name FROM sys.all_sequences\n"
+                        " WHERE sequence_owner = :o<char[128],in> OR sequence_owner = USER ORDER BY 1"), toQueryParams() << toQValue(schema), 1))
+                t.sequences << row.at(0);
+        }
+        else if (t.dialect == PostgreSql)
+        {
+            const toQueryParams names = toQueryParams() << toQValue(schema) << toQValue(table);
+            // attidentity and attgenerated through to_jsonb: a server that has no such column gives null, not an error
+            const QList<QStringList> columns = rowsOf(loan, QStringLiteral(
+                    "SELECT a.attname, format_type(a.atttypid, a.atttypmod), t.typtype,\n"
+                    "       CASE WHEN a.attnotnull THEN 'Y' ELSE 'N' END, CASE WHEN a.atthasdef THEN 'Y' ELSE 'N' END,\n"
+                    "       coalesce(to_jsonb(a)->>'attidentity', ''), coalesce(to_jsonb(a)->>'attgenerated', ''),\n"
+                    "       coalesce((SELECT string_agg(e.enumlabel, chr(31) ORDER BY e.enumsortorder) FROM pg_catalog.pg_enum e WHERE e.enumtypid = a.atttypid), ''),\n"
+                    "       CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_index i WHERE i.indrelid = a.attrelid AND i.indisprimary AND a.attnum = ANY (i.indkey)) THEN 'Y' ELSE 'N' END\n"
+                    "  FROM pg_catalog.pg_attribute a\n"
+                    "  JOIN pg_catalog.pg_class c ON c.oid = a.attrelid\n"
+                    "  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace\n"
+                    "  JOIN pg_catalog.pg_type t ON t.oid = a.atttypid\n"
+                    " WHERE n.nspname = :s<char[128]> AND c.relname = :t<char[128]> AND a.attnum > 0 AND NOT a.attisdropped\n"
+                    " ORDER BY a.attnum"), names, 9);
+            for (const QStringList &r : columns)
+            {
+                Column c = postgresColumn(r.at(0), r.at(1), r.at(2), r.at(3) == QLatin1String("Y"), r.at(4) == QLatin1String("Y"), r.at(5), r.at(6),
+                                          r.at(7).isEmpty() ? QStringList() : r.at(7).split(QChar(31)));
+                c.key = r.at(8) == QLatin1String("Y");
+                t.columns << c;
+            }
+            for (const QStringList &row : rowsOf(loan, QStringLiteral(
+                        "SELECT n.nspname || '.' || c.relname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace\n"
+                        " WHERE c.relkind = 'S' AND n.nspname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1"), toQueryParams(), 1))
+                t.sequences << row.at(0);
+        }
+        else
+        {
+            const QList<QStringList> columns = rowsOf(loan, QStringLiteral(
+                    "SELECT column_name, column_type, character_maximum_length, numeric_precision, numeric_scale, datetime_precision, is_nullable,\n"
+                    "       CASE WHEN column_default IS NULL THEN 'N' ELSE 'Y' END, extra, column_key\n"
+                    "  FROM information_schema.columns\n"
+                    " WHERE table_schema = :s<char[128]> AND table_name = :t<char[128]>\n"
+                    " ORDER BY ordinal_position"), toQueryParams() << toQValue(schema) << toQValue(table), 10);
+            for (const QStringList &r : columns)
+            {
+                Column c = mysqlColumn(r.at(0), r.at(1), r.at(2), r.at(3), r.at(4), r.at(5), r.at(6), r.at(7) == QLatin1String("Y"), r.at(8), r.at(9));
+                // MariaDB writes "no default" of a column that may be null as the word NULL
+                if (c.nullable)
+                    c.hasDefault = false;
+                t.columns << c;
+            }
+        }
+        // the reads above began a transaction where the session has no autocommit
+        if (t.dialect != Oracle)
+        {
+            try
+            {
+                loan->rollback();
+            }
+            catch (...)
+            {
+            }
+        }
+        if (t.columns.isEmpty())
+            t.problem = tr("There is no table %1.%2 that this login can see.").arg(schema, table);
+    }
+    catch (const QString &error)
+    {
+        t.problem = error;
+    }
+    catch (const std::exception &e)
+    {
+        t.problem = QString::fromLocal8Bit(e.what());
+    }
+    catch (...)
+    {
+        t.problem = tr("The table's columns could not be read.");
+    }
+    return t;
+}
+
+bool toImportEngine::preview(const toImportFile &file, int rows)
+{
+    return start([this, file, rows, state = S]()
+    {
+        toImportPreview p;
+        Opened o = open(file);
+        p.error = o.error;
+        p.format = o.format;
+        if (o.reader)
+        {
+            p.sheets = o.reader->sheets();
+            toImportRow row;
+            while (p.rows.size() < rows && o.reader->next(row))
+            {
+                p.columns = qMax(p.columns, int(row.values.size()));
+                p.rows << row;
+            }
+            if (p.rows.size() < rows)
+                p.error = o.reader->error();
+        }
+        state->busy = false;
+        emit previewed(p);
+    });
+}
+
+bool toImportEngine::describe(const QString &schema, const QString &table)
+{
+    return start([this, schema, table, state = S]()
+    {
+        const Table t = readTable(Connection, schema, table);
+        state->busy = false;
+        emit described(t);
+    });
+}
+
+bool toImportEngine::check(const toImportFile &file, const Table &table, const Mapping &mapping, Mode mode, int fileColumns)
+{
+    return start([this, file, table, mapping, mode, fileColumns, state = S]()
+    {
+        toImportCheckResult result;
+        Opened o = open(file);
+        result.error = o.error;
+        if (o.reader)
+        {
+            Checker checker(table, mapping, mode, fileColumns);
+            toImportRow row;
+            QElapsedTimer told;
+            told.start();
+            while (o.reader->next(row))
+            {
+                if (state->cancel)
+                {
+                    result.canceled = true;
+                    break;
+                }
+                bool past = false;
+                if (!wanted(file, row, past))
+                {
+                    if (past)
+                        break;
+                    continue;
+                }
+                const RowResult r = checker.check(row);
+                result.failures += r.failures.size();
+                for (const Failure &f : r.failures)
+                    if (result.first.size() < FirstFailures)
+                        result.first << f;
+                if (result.sample.size() < SampleRows)
+                    result.sample << shownRow(row, r, mapping);
+                if (!r.failures.isEmpty() && result.failingSample.size() < SampleRows)
+                    result.failingSample << shownRow(row, r, mapping);
+                if (told.elapsed() > 200)
+                {
+                    told.restart();
+                    emit progress(checker.rows(), checker.failingRows(), 0);
+                }
+            }
+            if (!result.canceled && result.error.isEmpty())
+                result.error = o.reader->error();
+            result.rows = checker.rows();
+            result.failingRows = checker.failingRows();
+            result.counts = checker.counts();
+        }
+        state->busy = false;
+        emit checked(result);
+    });
+}
+
+bool toImportEngine::load(const toImportFile &file, const Table &table, const Mapping &mapping, const toImportOptions &options,
+                          int fileColumns, const QStringList &headings)
+{
+    if (S->kept)
+        return false;   // the load before this one waits for its commit or rollback
+    return start([this, file, table, mapping, options, fileColumns, headings, state = S]()
+    {
+        toImportLoadResult result;
+        QElapsedTimer clock;
+        clock.start();
+        std::unique_ptr<toConnectionSubLoan> loan;
+        QFile sqlFile, rejectFile;
+        QTextStream sql, rejects;
+        qint64 sinceCommit = 0, lastDoneRow = 0;
+        const Statements statements(table, mapping, options.mode);
+        const auto reject = [&](const toImportRow &row, const QStringList &reasons)
+        {
+            if (!rejectFile.isOpen())
+            {
+                result.rejectFile = file.path + QStringLiteral(".rejects.csv");
+                rejectFile.setFileName(result.rejectFile);
+                if (!rejectFile.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                    throw tr("The reject file %1 cannot be written: %2").arg(result.rejectFile, rejectFile.errorString());
+                rejects.setDevice(&rejectFile);
+                rejects.setEncoding(QStringConverter::Utf8);
+                QStringList head;
+                for (int i = 0; i < qMax(fileColumns, int(headings.size())); ++i)
+                    head << csvText(i < headings.size() && !headings.at(i).isEmpty() ? headings.at(i) : tr("Column %1").arg(i + 1));
+                head << csvText(tr("Row")) << csvText(tr("Error"));
+                rejects << head.join(QLatin1Char(',')) << "\n";
+            }
+            QStringList fields;
+            for (int i = 0; i < qMax(qMax(fileColumns, int(headings.size())), int(row.values.size())); ++i)
+                fields << (i < row.values.size() ? csvField(row.values.at(i)) : QString());
+            fields << QString::number(row.number) << csvText(reasons.join(QStringLiteral("; ")));
+            rejects << fields.join(QLatin1Char(',')) << "\n";
+            ++result.rejected;
+        };
+        const auto run = [&](const QString &text, const toQueryParams &params = toQueryParams())
+        {
+            toQuery query(*loan, text, params);
+            query.eof();
+            return qint64(query.rowsProcessed());
+        };
+        try
+        {
+            Opened o = open(file);
+            if (!o.reader)
+                throw o.error;
+            if (options.toFile)
+            {
+                sqlFile.setFileName(options.sqlFile);
+                if (!sqlFile.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                    throw tr("The file %1 cannot be written: %2").arg(options.sqlFile, sqlFile.errorString());
+                result.sqlFile = options.sqlFile;
+                sql.setDevice(&sqlFile);
+                sql.setEncoding(QStringConverter::Utf8);
+                if (table.dialect == Oracle)
+                    // for SQL*Plus: no "&" asked about, no blank line ending a statement
+                    sql << "SET DEFINE OFF\nSET SQLBLANKLINES ON\n";
+                if (options.before != toImportOptions::Keep)
+                    sql << statements.emptyTable(options.before == toImportOptions::Truncate, options.reuseStorage) << ";\n";
+            }
+            else
+            {
+                loan = std::make_unique<toConnectionSubLoan>(Connection);
+                {
+                    QMutexLocker locker(&state->lock);
+                    state->sub = *loan;
+                }
+                if (options.before != toImportOptions::Keep)
+                {
+                    for (const QStringList &row : rowsOf(*loan, statements.countRows(), toQueryParams(), 1))
+                        result.emptied = row.at(0).toLongLong();
+                    run(statements.emptyTable(options.before == toImportOptions::Truncate, options.reuseStorage));
+                }
+            }
+            // PostgreSQL gives up the whole transaction at a statement that
+            // fails: a row the database refuses is undone to a savepoint
+            const bool savepoints = loan && table.dialect == PostgreSql && options.goodOnly;
+            Checker checker(table, mapping, options.mode, fileColumns);
+            toImportRow row;
+            QElapsedTimer told;
+            told.start();
+            while (o.reader->next(row))
+            {
+                if (state->cancel)
+                {
+                    result.canceled = true;
+                    break;
+                }
+                bool past = false;
+                if (!wanted(file, row, past))
+                {
+                    if (past)
+                        break;
+                    continue;
+                }
+                ++result.rows;
+                const RowResult r = checker.check(row);
+                if (!r.failures.isEmpty())
+                {
+                    QStringList reasons;
+                    for (const Failure &f : r.failures)
+                        reasons << (f.column >= 0 ? table.columns.at(f.column).name + QStringLiteral(": ") + f.reason : f.reason);
+                    if (!options.goodOnly)
+                    {
+                        result.errorRow = row.number;
+                        throw tr("Row %1 of the file fails the check: %2").arg(row.number).arg(reasons.join(QStringLiteral("; ")));
+                    }
+                    reject(row, reasons);
+                    continue;
+                }
+                if (options.toFile)
+                {
+                    sql << statements.literal(r.values) << ";\n";
+                    ++result.done;
+                }
+                else
+                {
+                    const Statement s = statements.bound(r.values);
+                    toQueryParams params;
+                    for (const QString &value : s.values)
+                        params << toQValue(value);
+                    try
+                    {
+                        if (savepoints)
+                            run(QStringLiteral("SAVEPOINT tora_import_row"));
+                        const qint64 changed = run(s.sql, params);
+                        if (savepoints)
+                            run(QStringLiteral("RELEASE SAVEPOINT tora_import_row"));
+                        ++result.done;
+                        lastDoneRow = row.number;
+                        if ((options.mode == Update || options.mode == Delete) && changed == 0)
+                            ++result.unmatched;
+                    }
+                    catch (const QString &error)
+                    {
+                        if (state->cancel)
+                        {
+                            result.canceled = true;
+                            break;
+                        }
+                        if (!options.goodOnly)
+                        {
+                            result.errorRow = row.number;
+                            throw tr("Row %1 of the file: %2").arg(row.number).arg(firstLine(error));
+                        }
+                        if (savepoints)
+                            run(QStringLiteral("ROLLBACK TO SAVEPOINT tora_import_row"));
+                        reject(row, QStringList(firstLine(error)));
+                    }
+                    if (options.commit == toImportOptions::EveryN && ++sinceCommit >= qMax(options.every, 1))
+                    {
+                        (*loan)->commit();
+                        sinceCommit = 0;
+                        result.committed = result.done;
+                        result.committedTo = lastDoneRow;
+                    }
+                }
+                if (told.elapsed() > 200)
+                {
+                    told.restart();
+                    emit progress(result.rows, result.rejected, result.done);
+                }
+            }
+            if (!result.canceled && !o.reader->error().isEmpty())
+                throw o.reader->error();
+            if (result.canceled)
+                throw QString();
+            if (loan)
+            {
+                if (options.commit == toImportOptions::Never)
+                    result.uncommitted = true;
+                else
+                {
+                    (*loan)->commit();
+                    result.committed = result.done;
+                    result.committedTo = lastDoneRow;
+                }
+            }
+            else
+                result.committed = result.done;
+        }
+        catch (const QString &error)
+        {
+            result.error = error;
+            if (loan)
+            {
+                // what is not committed is taken back
+                try
+                {
+                    (*loan)->rollback();
+                }
+                catch (...)
+                {
+                }
+            }
+            if (options.toFile && (result.canceled || !error.isEmpty()))
+            {
+                // half a script is none
+                sqlFile.close();
+                sqlFile.remove();
+                result.sqlFile.clear();
+                result.done = 0;
+            }
+        }
+        catch (const std::exception &e)
+        {
+            result.error = QString::fromLocal8Bit(e.what());
+            if (loan)
+            {
+                try
+                {
+                    (*loan)->rollback();
+                }
+                catch (...)
+                {
+                }
+            }
+        }
+        sql.flush();
+        rejects.flush();
+        {
+            QMutexLocker locker(&state->lock);
+            state->sub = nullptr;
+            if (result.uncommitted)
+                state->kept = std::move(loan);
+        }
+        loan.reset();
+        result.seconds = clock.elapsed() / 1000.0;
+        state->busy = false;
+        emit loaded(result);
+    });
+}
+
+bool toImportEngine::uncommitted() const
+{
+    return bool(S->kept);
+}
+
+bool toImportEngine::commit()
+{
+    if (!S->kept)
+        return false;
+    return start([this, state = S]()
+    {
+        QString error;
+        try
+        {
+            (*state->kept)->commit();
+        }
+        catch (const QString &e)
+        {
+            error = e;
+        }
+        catch (...)
+        {
+            error = tr("The commit failed.");
+        }
+        state->kept.reset();
+        state->busy = false;
+        emit transactionEnded(true, error);
+    });
+}
+
+bool toImportEngine::rollback()
+{
+    if (!S->kept)
+        return false;
+    return start([this, state = S]()
+    {
+        QString error;
+        try
+        {
+            (*state->kept)->rollback();
+        }
+        catch (const QString &e)
+        {
+            error = e;
+        }
+        catch (...)
+        {
+            error = tr("The rollback failed.");
+        }
+        state->kept.reset();
+        state->busy = false;
+        emit transactionEnded(false, error);
+    });
+}
