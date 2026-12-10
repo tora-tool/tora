@@ -960,6 +960,13 @@ bool toListView::editSave(bool)
 
         toExportSettings settings = dia.exportSettings();
 
+        // the dialog offers the clipboard as the destination too
+        if (dia.destination() != toResultListFormat::TypeExport)
+        {
+            qApp->clipboard()->setText(exportAsText(settings));
+            return true;
+        }
+
         QString filename = Utils::toSaveFilename(QString(), settings.extension, this);
         if (filename.isEmpty())
             return false;

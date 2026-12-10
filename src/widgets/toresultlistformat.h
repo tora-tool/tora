@@ -56,8 +56,8 @@ class toResultListFormat : public QDialog, public Ui::toResultListFormatUI
         enum DialogType
         {
             TypeRaw, // Don't use dialog, just fetch data with plaintextCopySettings()
-            TypeCopy,
-            TypeExport
+            TypeCopy,   // to the clipboard
+            TypeExport  // to a file
         };
 
         toResultListFormat(QWidget *parent, DialogType type = TypeCopy, const char *name = 0);
@@ -70,13 +70,25 @@ class toResultListFormat : public QDialog, public Ui::toResultListFormatUI
         */
         static toExportSettings plaintextCopySettings();
 
+        /** Where the data goes: the dialog offers both, whichever entry
+         * opened it (TypeCopy = the clipboard, TypeExport = a file). */
+        DialogType destination() const
+        {
+            return Type;
+        }
+
     public slots:
         void accept(void);
 
     private slots:
         virtual void formatChanged(int pos);
 
+        void destinationChanged();
+
     private:
+        //! the formats and the remembered choices of the destination chosen
+        void showDestination();
+
         DialogType Type;
 };
 

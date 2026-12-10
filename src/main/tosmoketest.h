@@ -95,6 +95,7 @@ class toSmokeTest : public QObject
         // what the step under way is, for a dialog that opens during it; and whether TOra threw
         QString m_doing;
         bool m_thrown = false;
+        bool m_answersFormat = false;   // a step answers the Copy or Export dialog itself
         // dialogs that belong to a step and are no failure: the offer to build the local index
         int m_expected = 0;
         toConnection *m_connection = nullptr;

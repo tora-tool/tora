@@ -943,10 +943,7 @@ void toResultTableView::slotMenuCallback(QAction *action)
     }
     if (action == copyFormatAct)
     {
-        toResultListFormat exp(this, toResultListFormat::TypeCopy);
-        if (!exp.exec())
-            return;
-        qApp->clipboard()->setText(exportAsText(exp.exportSettings()));
+        copyOrExport(false);
         return;
     }
 
@@ -1221,13 +1218,26 @@ QString toResultTableView::exportWorkbook(const QString &file, toExportSettings 
 
 bool toResultTableView::editSave(bool askfile)
 {
+    return copyOrExport(true);
+}
+
+// "Copy As" and "Export" are one dialog: each opens it set to its own
+// destination, and the destination can be changed there
+bool toResultTableView::copyOrExport(bool toFile)
+{
     try
     {
-        toResultListFormat exp(this, toResultListFormat::TypeExport);
+        toResultListFormat exp(this, toFile ? toResultListFormat::TypeExport : toResultListFormat::TypeCopy);
         if (!exp.exec())
             return false;
 
         toExportSettings settings = exp.exportSettings();
+
+        if (exp.destination() != toResultListFormat::TypeExport)
+        {
+            qApp->clipboard()->setText(exportAsText(settings));
+            return true;
+        }
 
         QString filename = Utils::toSaveFilename(QString(), settings.extension, this);
         if (filename.isEmpty())

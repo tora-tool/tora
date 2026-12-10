@@ -25,7 +25,7 @@ rows first.
 | **Single record viewer** | Shows one row at a time as a form; **Previous** and **Next** move through the rows. |
 | **Export dataset** | Writes the rows to a file; see [Exporting](#export). |
 | **Copy** | Copies the selected cells; see [Copying](#copy). |
-| **Copy As** | Copies to the clipboard in a format you choose (text, CSV, HTML, SQL …), with or without headings and row numbers. |
+| **Copy As** | Copies to the clipboard in a format you choose (text, CSV, HTML, SQL …), with or without headings and row numbers. The same window as **Export dataset**, opened with the clipboard as its destination. |
 | **Select all** | Selects the whole grid. |
 | **Send to the assistant** | Puts the selected rows (or the current row), as a table, into the [AI Assistant](window.html#assistant)'s chat; up to 200 rows. |
 | **Find data** | Finds a value in the grid, with **Match case** and **Whole cell**. |
@@ -38,13 +38,16 @@ rows first.
 
 **Ctrl+C** on one cell copies its value. On several cells it copies them as
 text, with the column headings, ready to paste into a spreadsheet; whether
-headings and row numbers are included follows what you last chose in the
-export window.
+headings and row numbers are included follows what you last chose in
+**Copy As**.
 
 ## Exporting {#export}
 <!-- index: export; CSV; Excel; xlsx; HTML; SQL INSERT statements -->
 
-**Export dataset** asks for a format and a file:
+**Export dataset** and **Copy As** open the same window. **Destination**
+says where the data goes: **File** (what **Export dataset** starts with;
+the file's name is asked next) or **Clipboard** (what **Copy As** starts
+with). You can change it there. The formats:
 
 | Format | Writes |
 |---|---|
@@ -52,13 +55,16 @@ export window.
 | **Tab delimited**, **CSV** | Values separated by tabs, or by **Separator** (`;` at first) and enclosed in **Delimiter** (`"` at first). |
 | **HTML** | A table. |
 | **SQL** | `INSERT` statements. |
-| **XML spreadsheet (.xml)** | A spreadsheet that Excel and LibreOffice open. |
-| **Excel workbook (.xlsx)** | An Excel workbook, on Linux, Windows and macOS. See [Excel workbooks](#xlsx). |
+| **XML spreadsheet (.xml)** | A spreadsheet that Excel and LibreOffice open. To a file only. |
+| **Excel workbook (.xlsx)** | An Excel workbook, on Linux, Windows and macOS. To a file only. See [Excel workbooks](#xlsx). |
 
 You choose which **rows** (**All (Full Fetch)**, after fetching every one;
 **Displayed Only**; **Selected Only**) and which **columns** (**All in
 Row**, or **Selected Only**), and whether to **Include Row Numbers** and
-**Include Column Headers**. TOra remembers the last format.
+**Include Column Headers**. TOra remembers the format, the headings and
+the row numbers for each destination on its own: what you choose for a
+file does not change your copies. A file starts with all rows and columns,
+a copy with those selected.
 
 Columns the grid keeps out of sight are left out of every format: the Data
 tab of the Schema Browser, for one, holds each row's key in hidden columns.
