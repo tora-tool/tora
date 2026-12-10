@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "result/toresulttabledata.h"
+#include "tools/toimportdata.h"
 #include "tools/tobrowser.h"
 #include "core/tocodemodel.h"
 #include "core/toicons.h"
@@ -1061,6 +1062,11 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     //connect(disableConstraintAct, SIGNAL(triggered()), this, SLOT(disableConstraints(void)));
     tableToolbar->addAction(disableConstraintAct);
 #endif
+    importDataAct = new QAction(toIcons::icon("importdata"), tr("Import Data"), tableWidget);
+    importDataAct->setObjectName("browserImportData");
+    importDataAct->setToolTip(tr("Load a CSV file, an Excel workbook or the clipboard into the table chosen"));
+    connect(importDataAct, &QAction::triggered, this, &toBrowser::importData);
+    tableToolbar->addAction(importDataAct);
     // Tables
     tableView = new toBrowserSchemaTableView(tableWidget, "TABLE");
     tableLayout->addWidget(tableView);
@@ -1905,6 +1911,26 @@ void toBrowser::compileCode(void)
                               .arg(whole ? kind : type, owner, name),
                               QMessageBox::Open | QMessageBox::Close, QMessageBox::Open) == QMessageBox::Open)
         loadCode();
+}
+
+void toBrowser::importData(void)
+{
+    // Import Table Data, with the table chosen here filled in
+    const QString name = tableView->objectName();
+    toImportData *window = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Import Table Data" && tool->canHandle(connection()))
+            window = qobject_cast<toImportData*>(tool->createWindow());
+    if (!window)
+    {
+        Utils::toStatusMessage(tr("Import Table Data is not offered for this database"), false, false);
+        return;
+    }
+    if (!name.isEmpty())
+    {
+        const toConnectionTraits &traits = connection().getTraits();
+        window->setTable(traits.quote(traits.unQuote(schema())) + QLatin1Char('.') + traits.quote(name));
+    }
 }
 
 void toBrowser::debugCode(void)

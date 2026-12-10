@@ -1902,6 +1902,33 @@ void toSmokeTest::run()
         exportSqlTest(browser);
     if (alive && !editTable.isEmpty())
         importTest();
+    // The Schema Browser's Import Data button opens the window with the table chosen there
+    if (alive && browser && !editTable.isEmpty())
+    {
+        toResultTableData *data = nullptr;
+        toResultTableViewEdit *grid = nullptr;
+        if (openData(browser, editTable, data, grid))
+        {
+            QAction *import = browser->findChild<QAction*>("browserImportData");
+            const int before = toWorkSpaceSingle::Instance().toolWindowList().size();
+            if (import)
+                import->trigger();
+            wait(500);
+            toImportData *window = qobject_cast<toImportData*>(toWorkSpaceSingle::Instance().currentTool());
+            if (window)
+                waitUntil([&]() { return window->idle(); }, 30);
+            QTableWidget *map = window ? window->findChild<QTableWidget*>("importMapping") : nullptr;
+            QLineEdit *named = window ? window->findChild<QLineEdit*>("importTable") : nullptr;
+            step("Schema Browser: Import Data opens Import Table Data with the table chosen and its columns",
+                 import && window && toWorkSpaceSingle::Instance().toolWindowList().size() == before + 1 && named
+                 && named->text().contains(editTable, Qt::CaseInsensitive) && map && map->rowCount() >= 2,
+                 QString("action %1, window %2, table [%3], %4 columns").arg(import != nullptr).arg(window != nullptr)
+                 .arg(named ? named->text() : QString()).arg(map ? map->rowCount() : -1));
+            if (window)
+                toWorkSpaceSingle::Instance().closeToolWidget(window);
+            wait(300);
+        }
+    }
 
     // The local index of the user's schema, built from the data dictionary
     // (MySQL: information_schema, PostgreSQL: pg_catalog), and completion in
