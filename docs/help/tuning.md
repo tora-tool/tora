@@ -54,4 +54,5 @@ where a tab depends on it.
 ## Preferences {#preferences}
 
 **Preferences > Server Tuning**, **Enabled background views**, lists the
-tabs that gather figures in the background.
+tabs that gather figures in the background, each with a check box: check
+the ones a Server Tuning window should start with.

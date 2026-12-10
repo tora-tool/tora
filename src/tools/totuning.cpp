@@ -128,14 +128,17 @@ public:
 //             if (!tool->config(*i, "").isEmpty())
 //                 item->setSelected(true);
 //         }
-        toTreeWidgetItem *item = new toTreeWidgetItem(EnabledTabs, CONF_OVERVIEW);
-        item->setSelected(toConfigurationNewSingle::Instance().option(Tuning::OverviewBool).toBool());
-        toTreeWidgetItem *item1 = new toTreeWidgetItem(EnabledTabs, CONF_FILEIO);
-        item1->setSelected(toConfigurationNewSingle::Instance().option(Tuning::FileIOBool).toBool());
-        toTreeWidgetItem *item2 = new toTreeWidgetItem(EnabledTabs, CONF_WAITS);
-        item2->setSelected(toConfigurationNewSingle::Instance().option(Tuning::WaitsBool).toBool());
-        toTreeWidgetItem *item3 = new toTreeWidgetItem(EnabledTabs, CONF_CHART);
-        item3->setSelected(toConfigurationNewSingle::Instance().option(Tuning::ChartsBool).toBool());
+        // a check box for each: a highlighted row read as "selected", not
+        // "enabled", and a click without Ctrl cleared the other rows
+        EnabledTabs->setSelectionMode(QAbstractItemView::NoSelection);
+        const QPair<const char *, int> views[] = { { CONF_OVERVIEW, Tuning::OverviewBool }, { CONF_FILEIO, Tuning::FileIOBool },
+                                                   { CONF_WAITS, Tuning::WaitsBool }, { CONF_CHART, Tuning::ChartsBool } };
+        for (const auto &view : views)
+        {
+            toTreeWidgetItem *item = new toTreeWidgetItem(EnabledTabs, view.first);
+            item->setFlags((item->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsSelectable);
+            item->setCheckState(0, toConfigurationNewSingle::Instance().option(view.second).toBool() ? Qt::Checked : Qt::Unchecked);
+        }
 
         EnabledTabs->setSorting(0);
     }
@@ -157,7 +160,7 @@ public:
             else if (item->text(0) == CONF_CHART)
                 option = Tuning::ChartsBool;
             if (option >= 0)
-                toConfigurationNewSingle::Instance().setOption(option, item->isSelected());
+                toConfigurationNewSingle::Instance().setOption(option, item->checkState(0) == Qt::Checked);
         }
     }
 

@@ -40,7 +40,7 @@ code, pre { font-family: monospace; }
 <p>On <b>Variables</b> and <b>Settings</b> you can change a value. <b>Apply changes to session</b> sets it in every SQL Editor tab of this connection. <b>Apply changes to system</b> sets it for the server with <code>SET GLOBAL</code> (MySQL and MariaDB); with PostgreSQL the button is <b>Apply changes to the server</b>, which runs <code>ALTER SYSTEM</code> and reloads the configuration, after a question that names the settings that take effect only when the server is restarted. Both need the privileges the server asks for.</p>
 <p>The screen first finds out what your login may read, and says what is missing rather than showing empty tabs. MariaDB has <code>performance_schema</code> switched off unless the server was started with it; the screen says so where a tab depends on it.</p>
 <h2><a name="preferences"></a>Preferences</h2>
-<p><b>Preferences &gt; Server Tuning</b>, <b>Enabled background views</b>, lists the tabs that gather figures in the background.</p>
+<p><b>Preferences &gt; Server Tuning</b>, <b>Enabled background views</b>, lists the tabs that gather figures in the background, each with a check box: check the ones a Server Tuning window should start with.</p>
 <hr>
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="current.html">Current Session</a> &nbsp;|&nbsp; Next: <a href="trace.html">SGA Trace</a></p>
 </body></html>
