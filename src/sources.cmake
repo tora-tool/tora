@@ -116,6 +116,7 @@ set(TORA_HEADERS
   core/toimportreader.h
   core/toimportrecipe.h
   core/toimportscratch.h
+  core/toimportsession.h
   core/toimportsteps.h
   core/toextract.h
   core/tofilemenu.h
@@ -393,6 +394,7 @@ set(TORA_SOURCES
   core/toimportcheck.cpp
   core/toimportrecipe.cpp
   core/toimportscratch.cpp
+  core/toimportsession.cpp
   core/toimportsteps.cpp
   core/toimportsql.cpp
   core/toextract.cpp
