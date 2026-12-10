@@ -6715,6 +6715,26 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
             step("Export as an Excel workbook: the columns the grid shows, without its hidden row key", problem.isEmpty() && written == shown && shown > 0,
                  problem.isEmpty() ? QString("%1 columns shown, %2 in the heading row").arg(shown).arg(written) : problem);
             step("Export as an Excel workbook: ordinary values written as they are, nothing said", problem.isEmpty() && notes.isEmpty(), notes);
+            // "Selected Only" takes the grid's selection, as the other formats do
+            // (the selection never reached the workbook: headings and no row)
+            {
+                grid->clearSelection();
+                grid->selectionModel()->select(grid->model()->index(0, 1), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+                const QString chosenFile = folder.path() + "/chosen.xlsx";
+                toExportSettings chosen(toExportSettings::RowsSelected, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK,
+                                        false, true, QString(), QString());
+                const QString refused = grid->exportWorkbook(chosenFile, chosen);
+                QProcess some;
+                some.start(unzip, { "-p", chosenFile, "xl/worksheets/sheet1.xml" });
+                some.waitForFinished(10000);
+                const QString chosenSheet = QString::fromUtf8(some.readAllStandardOutput());
+                const bool one = chosenSheet.contains("<row r=\"2\"") && !chosenSheet.contains("<row r=\"3\"");
+                step("Export as an Excel workbook: only the selected rows when asked", refused.isEmpty() && one,
+                     refused.isEmpty() ? QString("row 2 %1, row 3 %2").arg(chosenSheet.contains("<row r=\"2\"") ? "written" : "missing")
+                                                                      .arg(chosenSheet.contains("<row r=\"3\"") ? "written" : "not written")
+                                       : refused);
+                grid->clearSelection();
+            }
             // binary data as the grid shows it, hexadecimal; a LOB's own text,
             // not the description the memo editor puts before it
             const bool hexOk = sheet.contains(hex.left(32).toUpper());

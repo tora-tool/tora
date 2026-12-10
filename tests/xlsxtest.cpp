@@ -99,6 +99,30 @@ int main(int argc, char **argv)
         check(!bareTexts.contains("ACCOUNT_ID") && !bareTexts.contains("BALANCE") && !bareTexts.contains("<pane")
               && bareTexts.contains("0012345678") && bareTexts.contains("<c r=\"C1\"") && bareTexts.contains("<v>1250.75</v>"),
               "without headings the data starts in the first row");
+
+        // with the numbers of the rows: the grid's first column comes first
+        toExportSettings numbered(toExportSettings::RowsAll, toExportSettings::ColumnsAll, 6, true, true, QString(), QString());
+        const QString numberedFile = folder.path() + "/numbered.xlsx";
+        check(toXlsxWriter::write(numberedFile, numbered, &model).isEmpty(), "a workbook with row numbers is written");
+        QProcess count;
+        count.start(unzip, { "-p", numberedFile, "xl/worksheets/sheet1.xml" });
+        count.waitForFinished(10000);
+        const QString numberedSheet = QString::fromUtf8(count.readAllStandardOutput());
+        check(numberedSheet.contains("<c r=\"D1\"") && !sheet.contains("<c r=\"D1\"") && numberedSheet.contains("<c r=\"A4\"><v>3</v>"),
+              "row numbers are a first column when asked for, and only then");
+
+        // only what is selected: the rows and the columns of the chosen cells
+        toExportSettings chosen(toExportSettings::RowsSelected, toExportSettings::ColumnsSelected, 6, false, true, QString(), QString());
+        chosen.selected = { model.index(1, 1), model.index(1, 3) };
+        const QString chosenFile = folder.path() + "/chosen.xlsx";
+        check(toXlsxWriter::write(chosenFile, chosen, &model).isEmpty(), "a workbook of the selected cells is written");
+        QProcess some;
+        some.start(unzip, { "-p", chosenFile, "xl/worksheets/sheet1.xml", "xl/sharedStrings.xml" });
+        some.waitForFinished(10000);
+        const QString chosenTexts = QString::fromUtf8(some.readAllStandardOutput());
+        check(chosenTexts.contains("4714448086") && chosenTexts.contains("<v>-3</v>") && !chosenTexts.contains("0012345678")
+              && !chosenTexts.contains("NAME") && !chosenTexts.contains("<row r=\"3\""),
+              "the selected rows and columns, and no other");
     }
     else
         std::cout << "(no unzip here: the content of the sheet was not looked at)\n";

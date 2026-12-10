@@ -107,6 +107,9 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
             rows << row;
     // nor what the grid hides (the keys of the Data tab), as the other formats
     columns.removeIf([&settings](int column) { return settings.hiddenColumns.contains(column); });
+    // "Include Row Numbers": the grid's first column, as the other formats write it
+    if (settings.rowsHeader && model->columnCount() > 0)
+        columns << 0;
     std::sort(columns.begin(), columns.end());
     std::sort(rows.begin(), rows.end());
     if (columns.isEmpty())
