@@ -182,6 +182,11 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
          * @param notes set to what was changed to fit a sheet (toXlsxWriter::write) */
         QString exportWorkbook(const QString &file, toExportSettings settings, QString *notes = nullptr);
         /**
+         * The dialog of "Copy As" and "Export": one dialog, opened set to the
+         * clipboard or to a file; the user may change the destination there.
+         * @return whether the data went out */
+        bool copyOrExport(bool toFile);
+        /**
          * The table the rows are of, for an export as SQL. Known where one
          * table is shown (toResultTableViewEdit); otherwise left as it is.
          */

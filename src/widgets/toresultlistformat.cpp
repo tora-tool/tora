@@ -50,46 +50,68 @@ toResultListFormat::toResultListFormat(QWidget *parent, DialogType type, const c
     setupUi(this);
     connect(formatCombo, &QComboBox::activated, this, &toResultListFormat::formatChanged);
     setModal(true);
+
+    // One dialog for both: "Copy As" opens it set to the clipboard, "Export"
+    // set to a file, and either can be changed here (as Toad's Export Dataset)
+    clipboardRadio->setChecked(type != TypeExport);
+    fileRadio->setChecked(type == TypeExport);
+    connect(clipboardRadio, &QRadioButton::toggled, this, &toResultListFormat::destinationChanged);
+
+    delimiterEdit->setText(toConfigurationNewSingle::Instance().option(Exporter::CsvDelimiter).toString());
+    separatorEdit->setText(toConfigurationNewSingle::Instance().option(Exporter::CsvSeparator).toString());
+
+    showDestination();
+}
+
+void toResultListFormat::destinationChanged()
+{
+    Type = fileRadio->isChecked() ? TypeExport : TypeCopy;
+    showDestination();
+}
+
+void toResultListFormat::showDestination()
+{
+    using namespace ToConfiguration;
+    const bool file = Type == TypeExport;
+
+    formatCombo->clear();
     formatCombo->addItem(tr("Text"));
     formatCombo->addItem(tr("Tab delimited"));
     formatCombo->addItem(tr("CSV"));
     formatCombo->addItem(tr("HTML"));
     formatCombo->addItem(tr("SQL"));
     // the two that Excel opens, for a file only: the workbook where TOra can write it
-    if (type == TypeExport)
+    if (file)
     {
         formatCombo->addItem(tr("XML spreadsheet (.xml)"));
         if (toXlsxWriter::available())
             formatCombo->addItem(tr("Excel workbook (.xlsx)"));
     }
 
+    // Each destination keeps its own choices. With one set for both, "Include
+    // Row Numbers" of an export put the numbers into every copy made after
+    // it, and a copy as text made the next export a text file.
+    QSettings own;
     int num = toConfigurationNewSingle::Instance().option(Global::DefaultListFormatInt).toInt();
-    // the format used last may be one this dialog does not offer
-    formatCombo->setCurrentIndex(num >= 0 && num < formatCombo->count() ? num : 0);
-    formatChanged(num);
-
-    bool useColumnHeaders = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ClipboardCHeadersBool).toBool();
-    bool useRowHeaders = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ClipboardRHeadersBool).toBool();
-    // An export keeps its own two choices: with the clipboard's they were one
-    // setting, and "Include Row Numbers" of an export put the numbers into
-    // every copy made after it
-    if (type == TypeExport)
+    bool useColumnHeaders = toConfigurationNewSingle::Instance().option(Global::ClipboardCHeadersBool).toBool();
+    bool useRowHeaders = toConfigurationNewSingle::Instance().option(Global::ClipboardRHeadersBool).toBool();
+    if (file)
     {
-        QSettings own;
+        num = own.value("Export/Format", num).toInt();
         useColumnHeaders = own.value("Export/ColumnHeaders", true).toBool();
         useRowHeaders = own.value("Export/RowNumbers", false).toBool();
     }
+    // the format used last may be one this destination does not offer
+    if (num < 0 || num >= formatCombo->count())
+        num = 0;
+    formatCombo->setCurrentIndex(num);
+    formatChanged(num);
     includeColumnHeaderCheck->setChecked(useColumnHeaders);
     includeRowHeaderCheck->setChecked(useRowHeaders);
 
-    delimiterEdit->setText(toConfigurationNewSingle::Instance().option(Exporter::CsvDelimiter).toString());
-    separatorEdit->setText(toConfigurationNewSingle::Instance().option(Exporter::CsvSeparator).toString());
-
-    selectedRowsRadio->setChecked(type == TypeCopy);
-    selectedColumnsRadio->setChecked(type == TypeCopy);
-
-    allRowsRadio->setChecked(type == TypeExport);
-    allColumnsRadio->setChecked(type == TypeExport);
+    // a copy starts from what is selected, a file from everything
+    (file ? allRowsRadio : selectedRowsRadio)->setChecked(true);
+    (file ? allColumnsRadio : selectedColumnsRadio)->setChecked(true);
 }
 
 toExportSettings toResultListFormat::exportSettings()
@@ -134,15 +156,16 @@ void toResultListFormat::formatChanged(int pos)
 
 void toResultListFormat::accept()
 {
-    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::DefaultListFormatInt, formatCombo->currentIndex());
     if (Type == TypeExport)
     {
         QSettings own;
+        own.setValue("Export/Format", formatCombo->currentIndex());
         own.setValue("Export/ColumnHeaders", includeColumnHeaderCheck->isChecked());
         own.setValue("Export/RowNumbers", includeRowHeaderCheck->isChecked());
     }
     else
     {
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::DefaultListFormatInt, formatCombo->currentIndex());
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::ClipboardCHeadersBool, includeColumnHeaderCheck->isChecked());
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::ClipboardRHeadersBool, includeRowHeaderCheck->isChecked());
     }

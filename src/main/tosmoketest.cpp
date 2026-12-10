@@ -58,6 +58,7 @@
 #include "tools/totuning.h"
 #include "tools/toprofiler.h"
 #include "tools/totuningfileio.h"
+#include <QtGui/QClipboard>
 #include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QTableView>
 #include "debugger/todebugsession.h"
@@ -264,6 +265,9 @@ void toSmokeTest::watch()
     // the step that wants this question open looks at it and answers it itself
     if (m_doing == "Run Script: the progress window during the error question"
             && isScriptQuestion(dialog))
+        return;
+    // the step that changes the destination in the export dialog answers it itself
+    if (m_answersFormat && qobject_cast<toResultListFormat*>(dialog))
         return;
     QString says = dialog->windowTitle();
     if (const QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
@@ -3871,6 +3875,67 @@ void toSmokeTest::run()
                      QString("clipboard setting %1, next export %2").arg(clipboard).arg(kept));
                 again.includeRowHeaderCheck->setChecked(false);
                 again.accept();
+            }
+            // Copy As and Export are one dialog with a destination; each
+            // destination has its own formats and remembers its own choices
+            {
+                QSettings own;
+                const QVariant fileFormat = own.value("Export/Format");
+                const int clipFormat = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::DefaultListFormatInt).toInt();
+                int clipCount = 0, fileCount = 0;
+                bool presets = false, rows = false;
+                {
+                    toResultListFormat dialog(numbered, toResultListFormat::TypeCopy);
+                    presets = dialog.clipboardRadio->isChecked() && dialog.selectedRowsRadio->isChecked();
+                    clipCount = dialog.formatCombo->count();
+                    dialog.fileRadio->setChecked(true);
+                    fileCount = dialog.formatCombo->count();
+                    rows = dialog.allRowsRadio->isChecked() && dialog.destination() == toResultListFormat::TypeExport;
+                    dialog.formatCombo->setCurrentIndex(3);     // HTML, for files
+                    dialog.accept();
+                }
+                {
+                    toResultListFormat dialog(numbered, toResultListFormat::TypeCopy);
+                    dialog.formatCombo->setCurrentIndex(1);     // tab delimited, for the clipboard
+                    dialog.accept();
+                }
+                toResultListFormat asFile(numbered, toResultListFormat::TypeExport);
+                toResultListFormat asCopy(numbered, toResultListFormat::TypeCopy);
+                const bool own2 = asFile.fileRadio->isChecked() && asFile.formatCombo->currentIndex() == 3 && asCopy.formatCombo->currentIndex() == 1;
+                step("Copy As and Export are one dialog: a destination, its formats, its own remembered format",
+                     presets && rows && clipCount == 5 && fileCount > clipCount && own2,
+                     QString("formats for the clipboard %1, for a file %2; file format %3, clipboard format %4")
+                     .arg(clipCount).arg(fileCount).arg(asFile.formatCombo->currentIndex()).arg(asCopy.formatCombo->currentIndex()));
+
+                // Export, changed to the clipboard in the dialog, copies and asks for no file
+                qApp->clipboard()->setText(QStringLiteral("nothing yet"));
+                QTimer::singleShot(300, numbered, [numbered]()
+                {
+                    for (toResultListFormat *open : numbered->findChildren<toResultListFormat*>())
+                        if (open->isVisible())
+                        {
+                            open->clipboardRadio->setChecked(true);
+                            open->formatCombo->setCurrentIndex(2);  // CSV
+                            open->includeColumnHeaderCheck->setChecked(true);
+                            open->displayedRowsRadio->setChecked(true);
+                            open->allColumnsRadio->setChecked(true);
+                            open->accept();
+                        }
+                });
+                m_answersFormat = true;
+                const bool went = numbered->editSave(false);
+                m_answersFormat = false;
+                const QString copied = qApp->clipboard()->text();
+                step("Export with the destination changed to the clipboard copies, with no file asked for",
+                     went && copied != "nothing yet" && copied.contains('\n') && !QApplication::activeModalWidget(),
+                     QString("%1 characters on the clipboard").arg(copied.size()));
+                numbered->clearSelection();
+
+                if (fileFormat.isValid())
+                    own.setValue("Export/Format", fileFormat);
+                else
+                    own.remove("Export/Format");
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::DefaultListFormatInt, clipFormat);
             }
             // Ctrl and Shift add a range to what is selected
             if (numbered->model()->rowCount() >= 9)

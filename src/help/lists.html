@@ -25,7 +25,7 @@ code, pre { font-family: monospace; }
 <tr><td><b>Single record viewer</b></td><td>Shows one row at a time as a form; <b>Previous</b> and <b>Next</b> move through the rows.</td></tr>
 <tr><td><b>Export dataset</b></td><td>Writes the rows to a file; see <a href="#export">Exporting</a>.</td></tr>
 <tr><td><b>Copy</b></td><td>Copies the selected cells; see <a href="#copy">Copying</a>.</td></tr>
-<tr><td><b>Copy As</b></td><td>Copies to the clipboard in a format you choose (text, CSV, HTML, SQL …), with or without headings and row numbers.</td></tr>
+<tr><td><b>Copy As</b></td><td>Copies to the clipboard in a format you choose (text, CSV, HTML, SQL …), with or without headings and row numbers. The same window as <b>Export dataset</b>, opened with the clipboard as its destination.</td></tr>
 <tr><td><b>Select all</b></td><td>Selects the whole grid.</td></tr>
 <tr><td><b>Send to the assistant</b></td><td>Puts the selected rows (or the current row), as a table, into the <a href="window.html#assistant">AI Assistant</a>&#x27;s chat; up to 200 rows.</td></tr>
 <tr><td><b>Find data</b></td><td>Finds a value in the grid, with <b>Match case</b> and <b>Whole cell</b>.</td></tr>
@@ -34,19 +34,19 @@ code, pre { font-family: monospace; }
 <tr><td><b>Calculate selected cells</b></td><td>Count, sum, average, smallest and largest value of the selected cells.</td></tr>
 </table>
 <h2><a name="copy"></a>Copying</h2>
-<p><b>Ctrl+C</b> on one cell copies its value. On several cells it copies them as text, with the column headings, ready to paste into a spreadsheet; whether headings and row numbers are included follows what you last chose in the export window.</p>
+<p><b>Ctrl+C</b> on one cell copies its value. On several cells it copies them as text, with the column headings, ready to paste into a spreadsheet; whether headings and row numbers are included follows what you last chose in <b>Copy As</b>.</p>
 <h2><a name="export"></a>Exporting</h2>
-<p><b>Export dataset</b> asks for a format and a file:</p>
+<p><b>Export dataset</b> and <b>Copy As</b> open the same window. <b>Destination</b> says where the data goes: <b>File</b> (what <b>Export dataset</b> starts with; the file&#x27;s name is asked next) or <b>Clipboard</b> (what <b>Copy As</b> starts with). You can change it there. The formats:</p>
 <table cellpadding="4" cellspacing="0" border="1">
 <tr><th align="left">Format</th><th align="left">Writes</th></tr>
 <tr><td><b>Text</b></td><td>Columns lined up with spaces.</td></tr>
 <tr><td><b>Tab delimited</b>, <b>CSV</b></td><td>Values separated by tabs, or by <b>Separator</b> (<code>;</code> at first) and enclosed in <b>Delimiter</b> (<code>&quot;</code> at first).</td></tr>
 <tr><td><b>HTML</b></td><td>A table.</td></tr>
 <tr><td><b>SQL</b></td><td><code>INSERT</code> statements.</td></tr>
-<tr><td><b>XML spreadsheet (.xml)</b></td><td>A spreadsheet that Excel and LibreOffice open.</td></tr>
-<tr><td><b>Excel workbook (.xlsx)</b></td><td>An Excel workbook, on Linux, Windows and macOS. See <a href="#xlsx">Excel workbooks</a>.</td></tr>
+<tr><td><b>XML spreadsheet (.xml)</b></td><td>A spreadsheet that Excel and LibreOffice open. To a file only.</td></tr>
+<tr><td><b>Excel workbook (.xlsx)</b></td><td>An Excel workbook, on Linux, Windows and macOS. To a file only. See <a href="#xlsx">Excel workbooks</a>.</td></tr>
 </table>
-<p>You choose which <b>rows</b> (<b>All (Full Fetch)</b>, after fetching every one; <b>Displayed Only</b>; <b>Selected Only</b>) and which <b>columns</b> (<b>All in Row</b>, or <b>Selected Only</b>), and whether to <b>Include Row Numbers</b> and <b>Include Column Headers</b>. TOra remembers the last format.</p>
+<p>You choose which <b>rows</b> (<b>All (Full Fetch)</b>, after fetching every one; <b>Displayed Only</b>; <b>Selected Only</b>) and which <b>columns</b> (<b>All in Row</b>, or <b>Selected Only</b>), and whether to <b>Include Row Numbers</b> and <b>Include Column Headers</b>. TOra remembers the format, the headings and the row numbers for each destination on its own: what you choose for a file does not change your copies. A file starts with all rows and columns, a copy with those selected.</p>
 <p>Columns the grid keeps out of sight are left out of every format: the Data tab of the Schema Browser, for one, holds each row&#x27;s key in hidden columns.</p>
 <p>The <b>SQL</b> format writes <code>INSERT</code> statements with every value as a literal the database reads back. From the Data tab they name the table, with its schema; from any other grid they say <code>INSERT INTO tablename</code>, because a query&#x27;s result has no one table: replace <code>tablename</code> yourself.</p>
 <h3><a name="xlsx"></a>Excel workbooks</h3>
