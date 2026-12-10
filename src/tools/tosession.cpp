@@ -2028,6 +2028,7 @@ void toSessionDisconnect::slotExecuteAll()
     toSyntaxAnalyzerNL analyzer(SQLText);
     toSyntaxAnalyzer::statementList stats = analyzer.getStatements(SQLText->text());
 
+    QStringList problems;
     int currentStatement = 1;
     progressBar->setMaximum(1);
     progressBar->setMaximum(stats.size());
@@ -2051,9 +2052,23 @@ void toSessionDisconnect::slotExecuteAll()
         }
         catch (QString const& e)
         {
-        	Utils::toStatusMessage(e, true, true);
+            problems << e;
         }
         currentStatement++;
     }
+    // Run once: a second press ended sessions that were gone (ORA-00030).
+    DisconnectBtn->setEnabled(false);
     CancelBtn->setText(tr("Close"));
+    if (problems.isEmpty())
+    {
+        accept();
+        return;
+    }
+    // Said here, over this window: the main window's message window came
+    // up beside this one, which let nothing else be clicked, and TOra
+    // looked frozen.
+    if (isVisible())
+        QMessageBox::warning(this, tr("Disconnect sessions"), problems.join("\n\n"));
+    else
+        Utils::toStatusMessage(problems.join("\n\n"), false, false);
 }
