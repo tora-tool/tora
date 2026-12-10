@@ -159,6 +159,8 @@ void toViewDirectory::applyFileFilter()
         const QString kinds = toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::Extensions).toString();
         for (QRegularExpressionMatchIterator it = pattern.globalMatch(kinds); it.hasNext(); )
             patterns << it.next().captured();
+        // TOra's own file of a specification and its body, which the PL/SQL Editor saves
+        patterns << QStringLiteral("*.pls");
         patterns.removeDuplicates();
     }
     Model->setNameFilters(patterns); // none: every file
