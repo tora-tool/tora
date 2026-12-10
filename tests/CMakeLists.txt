@@ -467,6 +467,14 @@ target_link_libraries(importchecktest PRIVATE Qt6::Core)
 set_target_properties(importchecktest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME importcheck COMMAND importchecktest)
 
+add_executable(importsqltest importsqltest.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportsql.cpp
+               ${PROJECT_SOURCE_DIR}/src/core/toimportcheck.cpp ${PROJECT_SOURCE_DIR}/src/core/tosqlliteral.cpp)
+target_include_directories(importsqltest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_compile_definitions(importsqltest PRIVATE tora_EXPORTS)
+target_link_libraries(importsqltest PRIVATE Qt6::Core)
+set_target_properties(importsqltest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME importsql COMMAND importsqltest)
+
 # Where the Oracle client's tnsnames.ora is looked for.
 add_executable(oracletnstest oracletnstest.cpp ${PROJECT_SOURCE_DIR}/src/core/tooracletns.cpp)
 target_include_directories(oracletnstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
