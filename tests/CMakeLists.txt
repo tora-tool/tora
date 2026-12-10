@@ -652,3 +652,12 @@ target_include_directories(importrecipetest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(importrecipetest PRIVATE Qt6::Core)
 set_target_properties(importrecipetest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME importrecipe COMMAND importrecipetest)
+
+# The steps of a recipe on the fixture files, against what was planted there.
+add_executable(importstepstest importstepstest.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportsteps.cpp
+               ${PROJECT_SOURCE_DIR}/src/core/toimportrecipe.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportscratch.cpp
+               ${PROJECT_SOURCE_DIR}/src/core/toxlsxreader.cpp ${PROJECT_SOURCE_DIR}/src/core/tozipreader.cpp)
+target_include_directories(importstepstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(importstepstest PRIVATE Qt6::Core ZLIB::ZLIB ${TORA_SQLITE})
+set_target_properties(importstepstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME importsteps COMMAND importstepstest ${CMAKE_CURRENT_SOURCE_DIR}/import/assisted)
