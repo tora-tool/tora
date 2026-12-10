@@ -83,6 +83,10 @@ class toImportSession
         // the scratch database. sheet: its name, or nothing for the first.
         // lastRow 0: to the end.
         QString addSource(const QString &id, const QString &file, const QString &sheet, qint64 headerRow, qint64 firstRow, qint64 lastRow);
+        // The block of data of a source set anew (its row of headings, its
+        // first and last row), after a look at the sheet. Only while no
+        // step works on the source.
+        QString setBlock(const QString &id, qint64 headerRow, qint64 firstRow, qint64 lastRow);
         // Rule one: every file is what was read. thorough: by its hash,
         // else by its size and time (and by its hash when those moved).
         QString checkSources(bool thorough);
@@ -162,6 +166,7 @@ class toImportSession
         bool approvalHolds(const toImportRecipe::Approval &approval, const QString &digest, const QStringList &reads) const;
         toImportRecipe::Approval approvalFor(const QString &digest, const QStringList &reads, const QString &how);
         QString readSource(toImportRecipe::Source &source);
+        void describeColumns(toImportRecipe::Source &source, int count);
         void say(const QString &text) { if (log) log(text); }
 
         QString Folder, ScratchFolder;

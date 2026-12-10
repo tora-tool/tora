@@ -252,7 +252,8 @@ int main(int argc, char **argv)
     // has to be added here too, on purpose.
     const QStringList expected = {
         "get_context", "list_objects", "describe_table", "search_schema", "find_columns", "list_actions", "trigger_action", "list_controls", "set_control", "read_dialog", "answer_dialog", "read_results", "export_results", "screenshot", "generate_ddl", "index_status", "refresh_index", "add_schema_to_index", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
-        "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "run_query", "execute_statement", "open_tab", "write_editor", "save_editor_to_file", "compile_object", "run_script", "sample_rows"
+        "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "run_query", "execute_statement", "open_tab", "write_editor", "save_editor_to_file", "compile_object", "run_script", "sample_rows",
+        "import_begin", "import_add_file", "import_set_block", "import_profile", "import_test_step", "import_propose", "import_pending", "import_apply", "import_query", "import_save"
     };
     QStringList names, usedStatements;
     for (const toAssistantTool &tool : toAssistantTools::all())
@@ -282,7 +283,8 @@ int main(int argc, char **argv)
               .contains("information_schema.processlist"), "MariaDB: sessions from information_schema");
     }
     // The tools that take SQL the agent wrote are these and no others: each has its guard, tested below
-    const QStringList takeSql { "run_query", "execute_statement", "compile_object", "run_script", "write_editor", "open_tab" };
+    // (import_query: SQLite's own authorizer keeps it to reading the work copy; tests importscratch and the smoke test)
+    const QStringList takeSql { "run_query", "execute_statement", "compile_object", "run_script", "write_editor", "open_tab", "import_query" };
     for (const toAssistantTool &tool : toAssistantTools::all())
     {
         check(takeSql.contains(tool.name) == (tool.inputSchema.value("properties").toObject().contains("sql")
@@ -296,7 +298,7 @@ int main(int argc, char **argv)
         const bool changes = tool.name == "execute_statement" || tool.name == "run_script" || tool.name == "compile_object"
                              || tool.name == "trigger_action";
         const bool writes = tool.name == "write_editor" || tool.name == "open_tab" || tool.name == "save_editor_to_file"
-                            || tool.name == "add_schema_to_index" || tool.name == "export_results";
+                            || tool.name == "add_schema_to_index" || tool.name == "export_results" || tool.name == "import_save";
         check(tool.effect == (changes ? toAssistantTool::Changes : writes ? toAssistantTool::Writes : toAssistantTool::Reads),
               tool.name + " is marked for what it does: reads, writes the editor or a file, or changes the database");
     }

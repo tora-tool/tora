@@ -21,6 +21,10 @@
 #include "core/tometadataindexer.h"
 #include "editor/toworksheettext.h"
 #include "tools/toworksheet.h"
+#include "tools/toimportassist.h"
+#include "tools/toimportassisttools.h"
+#include "tools/toimportdata.h"
+#include "core/topolicy.h"
 #include "assistant/toassistantlog.h"
 #include "tools/toplsqltext.h"
 #include "tools/toplsqleditor.h"
@@ -1630,6 +1634,75 @@ QString toAssistantSession::setControl(const QString &id, const QString &value)
 toAssistantContext::Grid toAssistantSession::readResults(int maxRows, const QString &name)
 {
     return toAssistantGui::readGrid(toWorkSpaceSingle::Instance().currentTool(), maxRows, name);
+}
+
+// The assisted import: the tools' calls go to the import window of this
+// connection and its session. To begin one the folder has to be the
+// project folder, a folder in it, or the folder of the file the user
+// opened in the window: what the user pointed TOra at.
+void toAssistantSession::importCall(const QString &what, const QJsonObject &input, std::function<void(const QJsonObject &)> done)
+{
+    const auto refuse = [&done](const QString &why) { done(QJsonObject { { "error", why } }); };
+    toImportData *window = nullptr;
+    for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+        if (toImportData *each = qobject_cast<toImportData*>(tool))
+            if (&each->connection() == m_connection && (!window || each->assist()))
+                window = each;
+    if (what == QLatin1String("begin"))
+    {
+        const QString project = QDir(toAssistantPermissions::projectFolder()).canonicalPath();
+        const QString asked = input.value("folder").toString().trimmed();
+        QString target;
+        if (asked == QLatin1String("window"))
+        {
+            if (!window || window->filePath().isEmpty())
+                return refuse("no file is open in an import window of this connection: the user opens one there, or names a folder of the project");
+            target = QFileInfo(window->filePath()).canonicalPath();
+        }
+        else
+        {
+            if (asked.startsWith('~') || QDir::isAbsolutePath(asked))
+                return refuse("give the folder relative to the project folder " + project + ", or \"window\" for the folder of the file open in the import window");
+            // where it really is: a link in the project that leads out of it does not count as in it
+            target = QDir(QDir(project).absoluteFilePath(asked)).canonicalPath();
+            if (target.isEmpty())
+                return refuse("there is no folder " + asked + " in the project folder " + project);
+            if (project.isEmpty() || (target != project && !target.startsWith(project + "/")))
+                return refuse("the folder has to be the project folder " + project + " or inside it");
+        }
+        if (target.isEmpty() || !QFileInfo(target).isDir())
+            return refuse("that is no folder");
+        if (!window)
+        {
+            try
+            {
+                for (toTool *tool : ToolsRegistrySing::Instance())
+                {
+                    if (!tool->menuItem() || QString::fromLatin1(tool->menuItem()) != "Import Table Data" || !tool->canHandle(*m_connection))
+                        continue;
+                    // a new tool is made for the connection that is current in the main window: the assistant's
+                    if (&toConnectionRegistrySing::Instance().currentConnection() != m_connection)
+                        toConnectionRegistrySing::Instance().changeConnection(*m_connection);
+                    window = qobject_cast<toImportData*>(tool->createWindow());
+                }
+            }
+            catch (...)
+            {
+                window = nullptr;
+            }
+            if (!window)
+                return refuse("the Import Table Data window could not be opened for this connection");
+            emit activity(tr("The Import Table Data window was opened for an assisted import."));
+        }
+        // an import under way is the user's work: it is not put aside for another folder by a tool
+        if (window->assist() && QDir(window->assist()->folder()) != QDir(target) && !window->assist()->snapshot().steps.isEmpty())
+            return refuse("an assisted import of " + window->assist()->folder() + " with steps is open in the import window; "
+                          "the user closes that window before another folder is begun");
+        window->beginAssist(target);
+    }
+    if (!window)
+        return refuse("no assisted import is open: call import_begin first");
+    toImportAssistTools::call(window, what, input, !toPolicy::isSet(QStringLiteral("DisableAssistantRowData")), done);
 }
 
 QString toAssistantSession::exportResults(const QString &format, const QString &path, QString &saved, QString &notes)

@@ -163,6 +163,21 @@ int main(int argc, char **argv)
         problem = scratch.selectRestricted("SELECT a.c1 FROM w_customers a, w_customers b, w_customers c, w_customers d, w_customers e, w_customers f, w_customers g "
                                            "WHERE a.c1 || b.c1 || c.c1 || d.c1 || e.c1 || f.c1 || g.c1 = 'never'", allowed, brief, count);
         check(!problem.isEmpty() && rows == 0, "the time limit", problem);
+        // counting and adding up: only where it is asked for
+        {
+            QString total;
+            toImportScratch::Limits counting = limits;
+            counting.aggregates = true;
+            problem = scratch.selectRestricted("SELECT COUNT(*), MIN(_row) FROM w_customers", allowed, counting,
+                                               [&](const QStringList &, const QList<toImportScratch::Value> &row) { total = row.at(0).value_or(QString()); return true; });
+            check(problem.isEmpty() && total == QString::number(scratch.rowCount("w_customers")) && total.toInt() > 0, "aggregates where they are asked for", problem + total);
+            problem = scratch.selectRestricted("SELECT COUNT(*) FROM w_customers", allowed, limits,
+                                               [&](const QStringList &, const QList<toImportScratch::Value> &) { return true; });
+            check(problem.contains("count"), "and refused where they are not", problem);
+            problem = scratch.selectRestricted("SELECT COUNT(*) FROM sqlite_master", allowed, counting,
+                                               [&](const QStringList &, const QList<toImportScratch::Value> &) { return true; });
+            check(!problem.isEmpty(), "counting opens no other table", problem);
+        }
         // the callback ends it
         rows = 0;
         problem = scratch.selectRestricted("SELECT c1 FROM w_customers", allowed, limits,

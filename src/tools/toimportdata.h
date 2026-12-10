@@ -56,6 +56,8 @@ class toImportData : public toToolWidget
         // the one before, and its scratch database with it.
         toImportAssist *beginAssist(const QString &folder);
         toImportAssist *assist() const { return Assist; }
+        // The file chosen in the window, or nothing
+        QString filePath() const { return Path; }
         toImportPending *pendingChanges() const { return Pending; }
 
     public slots:

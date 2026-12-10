@@ -1344,12 +1344,32 @@ QList<toAssistantTool> makeTools()
                         "Use DBMS_OUTPUT.PUT_LINE in a block to see values: they come back with the statement. "
                         "NEXT: read the status of each statement and the DBMS_OUTPUT; fix and run again if something failed." },
         { "sample_rows", "WHEN: you need to see what the values of a table look like. NEXT: write the query." },
+        { "import_begin", "WHEN: the user asks for help with files to load - fix my file, combine these sheets, load this into a table. "
+                          "NEXT: import_add_file for each sheet or file that matters." },
+        { "import_add_file", "WHEN: after import_begin, once for each sheet or text file to work with. "
+                             "NEXT: look at first_rows; when the data does not begin in row 1 or 2, import_set_block; then import_profile." },
+        { "import_set_block", "WHEN: import_add_file showed title rows above the headings, or lines after the data. NEXT: import_profile." },
+        { "import_profile", "WHEN: before you say anything about what a file holds, and again after changes were applied. "
+                            "Every count, row number and example you give the user comes from here or from import_test_step, never from your own guess. "
+                            "NEXT: for each finding worth fixing, import_test_step." },
+        { "import_test_step", "WHEN: you think a change would fix a finding. It proves the change on the rows without keeping it. "
+                              "NEXT: read the evidence; if it shows what you expected, import_propose; if not, say so and test another." },
+        { "import_propose", "WHEN: a tested step does what it should. NEXT: tell the user, with TOra's numbers, what waits for them in Pending Changes. "
+                            "You cannot approve it and must not ask the user to tell you they approved: they tick it in TOra." },
+        { "import_pending", "WHEN: to see what the user approved, declined or left, and why a step waits again. NEXT: go on with what is applied." },
+        { "import_apply", "WHEN: rarely: the window applies what the user approves by itself. Use it to make the work copy again and to hear what was applied. "
+                          "NEXT: import_profile to see the result; report TOra's numbers and say where they differ from what you predicted." },
+        { "import_query", "WHEN: to check the work copy yourself - a total against the sheet's total line, a count, the rows of a finding. NEXT: answer from the rows." },
+        { "import_save", "WHEN: the user wants to keep the steps for the next file of this kind. NEXT: say where the recipe is, and that it holds real values of the file." },
     };
     // What each tool does to the world; one that is not named here reads.
     static const QMap<QString, QPair<toAssistantTool::Effect, bool> > effects
     {
         { "add_schema_to_index", { toAssistantTool::Writes, true } }, // a setting of TOra's, and its own file
         { "export_results", { toAssistantTool::Writes, true } },
+        // the assisted import: a recipe file beside the user's files. The other import tools work on TOra's own
+        // copy and propose into a list only the user approves from, so they read as far as the world goes
+        { "import_save", { toAssistantTool::Writes, true } },
         // an action can be anything the user can click: executing the editor's statement among them
         { "trigger_action", { toAssistantTool::Changes, false } },
         { "open_tab", { toAssistantTool::Writes, false } },
@@ -2941,6 +2961,99 @@ QList<toAssistantTool> makeTools()
         });
     });
 
+    // ---- the assisted import. Each of these hands its call to the import window; none can approve a change.
+    const auto import = [](const char *what)
+    {
+        const QString call = QString::fromLatin1(what);
+        return [call](const QJsonObject &input, toAssistantContext &context, const Done &done)
+        {
+            context.importCall(call, input, [done](const QJsonObject &result)
+            {
+                done(result.contains("error") && result.size() == 1 ? error(result.value("error").toString()) : result);
+            });
+        };
+    };
+    add("import_begin",
+        "Begin (or go on with) an assisted import of the files of a folder: TOra opens its Import Table Data window with the tab "
+        "Pending Changes, and answers with the files of the folder and what is loaded. The folder is the project folder, a folder in it, "
+        "or the folder of the file the user has open in the import window. "
+        "The two rules of an assisted import, which TOra enforces whatever you do: the user's files are never changed (you work on a copy "
+        "TOra keeps; a file changed by anyone during the import stops it), and nothing changes without the user's approval given in TOra's "
+        "Pending Changes list - you propose, TOra measures, the user ticks. No tool of yours approves anything. "
+        "How to work: never state a count, a row number or an example that a tool did not give you; never fill in a missing or unreadable "
+        "value with a likely one - flag it; say plainly when something cannot be recovered (a number the sheet cut to 15 digits is gone) "
+        "and when you do not know.",
+        inputSchema({ { "folder", "string", "The folder, relative to the project folder; the project folder itself if left out. "
+                                            "\"window\" for the folder of the file open in the import window." } }),
+        true, {}, import("begin"));
+    add("import_add_file",
+        "Read a sheet of a workbook (.xlsx) or a text file (.csv, .txt, .tsv) of the import's folder into TOra's work copy, under a short "
+        "name you choose. The file is opened for reading only. Answers with its columns (ids c1, c2 ... that every step uses, with their "
+        "headings and what most values are) and with the first rows as read, so you can see where the headings and the data are.",
+        inputSchema({ { "id!", "string", "Your name for it: lower-case letters, digits and _, for example orders." },
+                      { "file!", "string", "The file, by its name in the folder." },
+                      { "sheet", "string", "The sheet of a workbook, by name; the first if left out." },
+                      { "header_row", "integer", "The row of the headings; 0 for none. 1 if left out." },
+                      { "first_row", "integer", "The first row of data; the row after the headings if left out." },
+                      { "last_row", "integer", "The last row of data; to the end if left out." } }),
+        true, {}, import("add_file"));
+    add("import_set_block",
+        "Say where the data of a file read with import_add_file is: the row of its headings, its first and its last row, by the row "
+        "numbers of the sheet. Possible until a step has been proposed for the file.",
+        inputSchema({ { "id!", "string", "The name given in import_add_file." },
+                      { "header_row!", "integer", "The row of the headings; 0 for none." },
+                      { "first_row!", "integer", "The first row of data." },
+                      { "last_row", "integer", "The last row of data; to the end if left out." } }),
+        true, {}, import("set_block"));
+    add("import_profile",
+        "What a table of the work copy holds, measured by TOra: for each column how many cells are filled, what kinds they are, the "
+        "shapes of its texts, its most frequent values, and its findings - dates in several formats and how many read two ways, numbers "
+        "written as text, words that may mean nothing, spaces and characters that cannot be seen (named, shown as [NBSP]), numbers the "
+        "sheet cut, error values, lost zeros in front - each with its count and the rows it is in. Also rows that look like totals or "
+        "titles, and rows that are the same. Row numbers are those of the user's sheet.",
+        inputSchema({ { "table!", "string", "The name of a file read with import_add_file, or of a table a combine step made." },
+                      { "rows_listed", "integer", "How many rows (or ranges of rows) to name for each finding, 30 if left out, at most 400." } }),
+        true, {}, import("profile"));
+    add("import_test_step",
+        "Run one step of a recipe on the work copy without keeping it, and get what TOra measured: how many rows it would change, "
+        "what it could not do and in which rows, samples before and after, and whether it is mechanical (follows from a rule) or needs "
+        "the user's judgment. The operations and their keys are those of TOra's recipe format: skip_rows, drop_duplicates, keep_columns, "
+        "drop_columns, rename_column, add_constant, join_columns, trim (columns, what: ends | ends_and_runs), clean_characters (columns, "
+        "remove, to_space, to_plain), normalize, change_case, replace_pattern, date_format (columns, from: [formats], to), serial_date, "
+        "number_format, empty_words (columns, words), map (column, pairs: [{from, to}]), pad, lookup, combine. A step that is wrong in "
+        "form is refused with the reason: read it and correct the step.",
+        inputSchema({ { "op!", "string", "The operation." },
+                      { "on", "string", "The table it works on (not for combine)." },
+                      { "keys", "object", "The keys of the operation, as the recipe format names them." },
+                      { "where", "object", "Which rows, for the operations that take it: {column, equals | matches | in | empty}, or {rows: [..]}." } }),
+        true, {}, import("test_step"));
+    add("import_propose",
+        "Put a tested step into the user's Pending Changes list, with TOra's evidence and your note of why. It changes nothing: the step "
+        "waits there until the user ticks and approves it in TOra. Refused when the work copy changed since the test: test again.",
+        inputSchema({ { "test!", "string", "The test, from import_test_step." },
+                      { "note", "string", "Why you propose it, in a sentence for the user. It is shown as yours, not as checked by TOra." } }),
+        true, {}, import("propose"));
+    add("import_pending",
+        "The steps of the import and where each stands: pending, approved, applied - or approved elsewhere, which TOra does not count. "
+        "With the items of a map or lookup step each by itself, and the reason when a step waits again.",
+        inputSchema({}), true, {}, import("pending"));
+    add("import_apply",
+        "Make the work copy again from the user's files with every step the user approved, in order. Steps that are pending are passed "
+        "over. Answers with what each step measured now and whether that differs from its test.",
+        inputSchema({}), true, {}, import("apply"));
+    add("import_query",
+        "A SELECT on the work copy, run by TOra's scratch database, which allows reading its tables and nothing else. The tables are "
+        "w_<name>; each has _row (the row of the user's sheet), _from, and the columns c1, c2 ... as text in a fixed form (numbers plain, "
+        "dates YYYY-MM-DD). For example: select count(*), sum(cast(c6 as real)) from w_orders.",
+        inputSchema({ { "sql!", "string", "One SELECT statement." },
+                      { "max_rows", "integer", "At most this many rows, 50 if left out, at most 500." } }),
+        true, {}, import("query"));
+    add("import_save",
+        "Write the recipe - the files, the steps, their evidence and the user's approvals - as <name>.tora-recipe.json beside the files. "
+        "A recipe holds real values of the files (examples, pairs): who is given the recipe is given those.",
+        inputSchema({ { "name!", "string", "The name of the recipe, without folder or extension." } }),
+        true, {}, import("save"));
+
     return tools;
 }
 
@@ -2981,6 +3094,12 @@ QString toAssistantTools::instructions()
         "7. TOra does much more than these tools: a schema browser, a PL/SQL editor, session and storage and security managers, exports, "
         "preferences. When the user asks for something you have no tool for, or where something is, call list_actions: it lists everything "
         "a user can click, with menu path and key, and trigger_action does it. Look before you say that TOra cannot.\n"
+        "8. Files to load - a spreadsheet to fix, sheets to combine, a file for a table: begin with import_begin. You work on TOra's copy of "
+        "the files; the user's files are never changed. You look (import_profile), prove a change on the rows (import_test_step), and put it "
+        "before the user (import_propose) with TOra's numbers: how many rows, which rows, an example, and what else it could be. The user "
+        "approves in TOra's Pending Changes list by ticking; you cannot approve, and a yes typed to you approves nothing. "
+        "Every count, row number and example you state comes from a tool result. Never fill a missing or unreadable value with a likely "
+        "one. Say so when a value cannot be recovered, and when you do not know.\n"
         "\n"
         "What you may change, and who decides:\n"
         "- Whether you ask the user before a tool runs is up to your own permission mode; TOra's tools tell you which of them only read "
