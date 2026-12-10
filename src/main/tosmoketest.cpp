@@ -7,12 +7,15 @@
 // executable aside from Oracle client libraries.
 
 #include "main/tosmoketest.h"
+#include "tools/toimportdata.h"
 #include "tools/toimportengine.h"
 #include "core/topasswordstore.h"
 #include "core/tosavedpasswords.h"
 #include "core/topolicy.h"
 #include "main/toconnectionexport.h"
 #include "core/toglobalconfiguration.h"
+#include <QtWidgets/QSpinBox>
+#include <QtGui/QStandardItemModel>
 #include <QtCore/QProcess>
 #include <QtCore/QStandardPaths>
 #include "core/toxlsxwriter.h"
@@ -7343,6 +7346,172 @@ void toSmokeTest::importTest()
          && otherSession(two) == QString::fromUtf8("Zo\xC3\xAB|A|3000|null"),
          loaded.error + " " + ran + " [" + otherSession(one) + "]");
 
+    // ---- the window, driven as a user drives it
+    runAll(QStringList() << "delete from " + table);
+    toImportData *window = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Import Table Data" && tool->canHandle(*m_connection))
+            window = qobject_cast<toImportData*>(tool->createWindow());
+    step("Import window: Database, Import, Import Table Data opens it", window != nullptr);
+    if (!window)
+    {
+        drop();
+        return;
+    }
+    const auto settle = [&]() { wait(600); return waitUntil([&]() { return window->idle(); }, 60); };
+    const auto pick = [&](const char *name, int index)
+    {
+        QComboBox *combo = window->findChild<QComboBox*>(name);
+        combo->setCurrentIndex(index);
+        emit combo->activated(index);
+    };
+    QPushButton *loadButton = window->findChild<QPushButton*>("importLoadButton");
+    QLabel *status = window->findChild<QLabel*>("importStatus");
+    QTableWidget *map = window->findChild<QTableWidget*>("importMapping");
+    const auto sources = [&]()
+    {
+        QStringList got;
+        const toImport::Mapping m = window->mapping();
+        for (const toImport::Source &source : m.sources)
+            got << (source.kind == toImport::Source::File ? QString::number(source.column) : source.kind == toImport::Source::Nothing ? "-" : "?");
+        return got.join(",");
+    };
+
+    window->setFile(first);
+    window->setTable(table);
+    bool settled = settle();
+    step("Import window: a file and a table give the mapping by heading and a check, with no button pressed",
+         settled && window->checked() && window->checkResult().rows == 3 && window->checkResult().failingRows == 0 && sources() == "0,1,2,3,4,5,6"
+         && window->findChild<QSpinBox*>("importHeaderRow")->value() == 1 && loadButton->isEnabled() && map->rowCount() == 7
+         && window->findChild<QTableWidget*>("importRows")->rowCount() == 3,
+         QString("settled %1, checked %2, %3 rows, sources %4, status: %5").arg(settled).arg(window->checked()).arg(window->checkResult().rows)
+         .arg(sources(), status->text()));
+    loadButton->click();
+    settled = settle();
+    step("Import window: Load loads the rows and says so",
+         settled && window->loadResult().error.isEmpty() && otherSession(count) == "3" && otherSession(one) == wantOne && status->text().contains("committed")
+         && !window->hasTransaction(),
+         status->text() + " [" + otherSession(one) + "]");
+
+    // a file with failing rows: no load until the user says good rows only
+    const QString failing = write("failing.csv", "ID,NAME,AMOUNT\n30,ok,1\n31,this name is far too long for it,2\n32,fine,x\n");
+    window->setFile(failing);
+    settled = settle();
+    QTableWidget *failures = window->findChild<QTableWidget*>("importFailures");
+    const bool heldBack = settled && window->checked() && window->checkResult().failingRows == 2 && !loadButton->isEnabled() && failures->rowCount() == 2
+                         && map->item(1, 8) && map->item(1, 8)->text().contains("1 ") && map->item(2, 8) && !map->item(2, 8)->text().isEmpty();
+    const QString refusedStatus = status->text();
+    // a picture for whoever wants to see the window: TORA_SMOKE_PICTURES names the folder
+    if (qEnvironmentVariableIsSet("TORA_SMOKE_PICTURES"))
+    {
+        window->window()->resize(1500, 950);
+        wait(300);
+        window->grab().save(QString::fromLocal8Bit(qgetenv("TORA_SMOKE_PICTURES")) + "/import-window.png");
+    }
+    QCheckBox *onlyFailing = window->findChild<QCheckBox*>("importOnlyFailing");
+    onlyFailing->setChecked(true);
+    const int failingShown = window->findChild<QTableWidget*>("importRows")->rowCount();
+    onlyFailing->setChecked(false);
+    pick("importLoad", 1);
+    const bool allowed = loadButton->isEnabled();
+    loadButton->click();
+    settled = settle();
+    step("Import window: failing rows are listed by row and column, Load waits for \"good rows only\", and then leaves them in a reject file",
+         heldBack && failingShown == 2 && allowed && settled && window->loadResult().rejected == 2 && QFile::exists(window->loadResult().rejectFile)
+         && otherSession(count) == "4",
+         QString("heldBack %1 (%2), failing shown %3, allowed %4, rejected %5, rows %6: %7").arg(heldBack).arg(refusedStatus).arg(failingShown).arg(allowed)
+         .arg(window->loadResult().rejected).arg(otherSession(count), status->text()));
+    pick("importLoad", 0);
+
+    // don't commit: the rows wait for the window's Commit or Rollback
+    window->setFile(write("forty.csv", "ID,NAME\n40,forty\n"));
+    pick("importCommit", 2);
+    settled = settle();
+    loadButton->click();
+    settled = settle() && settled;
+    QPushButton *rollbackButton = window->findChild<QPushButton*>("importRollbackButton");
+    const bool waits = settled && window->hasTransaction() && !rollbackButton->isHidden() && rollbackButton->isEnabled() && !loadButton->isEnabled()
+                       && otherSession(count) == "4";
+    const QString waitsStatus = status->text();
+    rollbackButton->click();
+    settled = settle();
+    step("Import window: with \"don't commit\" the rows wait for Commit or Rollback, and Rollback takes them back",
+         waits && settled && !window->hasTransaction() && rollbackButton->isHidden() && otherSession(count) == "4",
+         QString("waits %1 (%2); then %3, %4 rows").arg(waits).arg(waitsStatus, status->text(), otherSession(count)));
+    pick("importCommit", 0);
+
+    // no heading row: mapped by position
+    window->setFile(write("bare.csv", "50,fifty,5.5\n51,fifty-one,\n"));
+    settled = settle();
+    const bool byPosition = settled && window->findChild<QSpinBox*>("importHeaderRow")->value() == 0 && sources() == "0,1,2,-,-,-,-"
+                            && window->checkResult().rows == 2 && window->checkResult().failingRows == 0;
+    loadButton->click();
+    settled = settle();
+    step("Import window: a file without headings is mapped by position",
+         byPosition && settled && otherSession(count) == "6" && otherSession("select NAME from " + table + " where ID = 51") == "fifty-one",
+         QString("by position %1 (%2), rows %3: %4").arg(byPosition).arg(sources(), otherSession(count), status->text()));
+
+    // Update, by the table's key
+    window->setFile(write("update.csv", "ID,NAME\n51,changed\n99,nobody\n"));
+    pick("importMode", 1);
+    settled = settle();
+    const bool keyed = window->mapping().keys.value(0) && loadButton->isEnabled();
+    loadButton->click();
+    settled = settle() && settled;
+    step("Import window: Update changes the rows the key finds and counts the ones it does not",
+         keyed && settled && window->loadResult().error.isEmpty() && window->loadResult().unmatched == 1
+         && otherSession("select NAME from " + table + " where ID = 51") == "changed" && otherSession(count) == "6"
+         && status->text().contains("1 updated"),
+         QString("keyed %1, unmatched %2: %3").arg(keyed).arg(window->loadResult().unmatched).arg(status->text()));
+    pick("importMode", 0);
+
+    // rows copied from a spreadsheet
+    QApplication::clipboard()->setText("ID\tNAME\tHIRED\n60\tsixty\t2025-01-31\n61\tsixty-one\t\n");
+    window->paste();
+    settled = settle();
+    const bool pasted = settled && window->checkResult().rows == 2 && window->checkResult().failingRows == 0 && sources() == "0,1,-,2,-,-,-";
+    loadButton->click();
+    settled = settle();
+    step("Import window: rows copied from a spreadsheet are loaded from the clipboard",
+         pasted && settled && otherSession(count) == "8", QString("pasted %1 (%2), rows %3: %4").arg(pasted).arg(sources(), otherSession(count), status->text()));
+
+    // a workbook
+    if (toXlsxWriter::available())
+    {
+        QStandardItemModel book(3, 4);
+        const char *const cells[3][4] = { { "", "70", "seventy", "12.5" }, { "", "71", "seventy-one", "" }, { "", "72", "O'Seventy", "-3" } };
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 4; ++c)
+                book.setItem(r, c, new QStandardItem(QString::fromLatin1(cells[r][c])));
+        book.setHorizontalHeaderLabels({ "#", "ID", "NAME", "AMOUNT" });
+        const QString bookFile = folder.filePath("book.xlsx");
+        toExportSettings whole(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK, false, true, QString(), QString());
+        const QString wrote = toXlsxWriter::write(bookFile, whole, &book, "People");
+        window->setFile(bookFile);
+        settled = settle();
+        QComboBox *sheets = window->findChild<QComboBox*>("importSheet");
+        const bool read = settled && sheets->count() == 1 && sheets->itemText(0) == "People" && sheets->isEnabled()
+                          && !window->findChild<QComboBox*>("importDelimiter")->isEnabled()
+                          && window->checkResult().rows == 3 && window->checkResult().failingRows == 0 && sources() == "0,1,2,-,-,-,-";
+        loadButton->click();
+        settled = settle();
+        step("Import window: an Excel workbook is read, checked and loaded",
+             wrote.isEmpty() && read && settled && otherSession(count) == "11"
+             && otherSession("select NAME from " + table + " where ID = 72") == "O'Seventy",
+             QString("%1 read %2 (%3, %4 rows, %5 failing), rows %6: %7").arg(wrote).arg(read).arg(sources()).arg(window->checkResult().rows)
+             .arg(window->checkResult().failingRows).arg(otherSession(count), status->text()));
+    }
+    else
+        step("Import window: an Excel workbook: skipped", true, "this build writes no workbooks to make one with");
+
+    // a table that is not there is said, and nothing can be loaded
+    window->setTable("TORA_NO_SUCH_TABLE_X");
+    settled = settle();
+    step("Import window: a table that is not there is said, with nothing to load", settled && !loadButton->isEnabled()
+         && status->text().contains("TORA_NO_SUCH_TABLE_X", Qt::CaseInsensitive) && map->rowCount() == 0, status->text());
+
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(300);
     drop();
 }
 

@@ -245,6 +245,7 @@ namespace
         { "Rollback Segments", "&Administer" },
         { "Backup Manager", "&Administer" },
         { "DB Extraction/Compare/Search", "&Compare" },
+        { "Import Table Data", "&Import" },
         { "Invalid Objects", "&Diagnose" },
         { "Temporary Objects", "&Diagnose" },
         { "Sessions", "&Monitor" },

@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+#pragma once
+
+#include "tools/toimportengine.h"
+#include "widgets/totoolwidget.h"
+
+#include <QtCore/QTemporaryFile>
+
+#include <memory>
+
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QSpinBox;
+class QTableWidget;
+class QTimer;
+
+// Import Table Data: a CSV file, a workbook or the clipboard loaded into a
+// table. One screen: the file, the table, which file column feeds which
+// table column, the rows as they will be sent, what fails and why, and how
+// to load. Every value is checked before anything is written. All reading,
+// checking and loading is toImportEngine's, away from this thread.
+class toImportData : public toToolWidget
+{
+        Q_OBJECT;
+    public:
+        toImportData(QWidget *parent, toConnection &connection);
+
+        // As the user would: the file to read, the table to load into ("schema.table")
+        void setFile(const QString &path);
+        void setTable(const QString &name);
+        // Nothing runs and nothing waits to run
+        bool idle() const;
+        const toImportCheckResult &checkResult() const { return Check; }
+        const toImportLoadResult &loadResult() const { return Loaded; }
+        bool checked() const { return Checked; }
+        toImport::Mapping mapping() const;
+
+        bool hasTransaction() const override;
+
+    public slots:
+        void browse();
+        void paste();
+        void mapByHeading();
+        void mapByPosition();
+        void clearMapping();
+        void check();
+        void load();
+        void cancel();
+        void commit();
+        void rollback();
+
+    protected:
+        void closeEvent(QCloseEvent *event) override;
+
+    private slots:
+        void slotWindowActivated(toToolWidget *) override {}
+        void previewed(const toImportPreview &preview);
+        void described(const toImport::Table &table);
+        void checkDone(const toImportCheckResult &result);
+        void loadDone(const toImportLoadResult &result);
+        void ended(bool committed, const QString &error);
+        void progress(qint64 rows, qint64 failing, qint64 done);
+        void fileSettingsChanged();
+        void changed();
+        void showRows();
+
+    private:
+        void pump();
+        void readHeadings();
+        void fillMapping(const toImport::Mapping &mapping);
+        void suggestFormats(int row);
+        void showFormat(int row);
+        void showChecks();
+        void showFailures();
+        void updateButtons();
+        toImportFile file() const;
+        toImportOptions options() const;
+        int fileColumns() const;
+        QStringList problems() const;
+        static QString letters(int column);
+
+        toImportEngine *Engine;
+        // top
+        QLineEdit *FileEdit, *TableEdit;
+        QComboBox *SheetCombo, *DelimiterCombo, *EncodingCombo;
+        QSpinBox *HeaderSpin, *FirstSpin, *LastSpin;
+        QLabel *FileNote;
+        // mapping
+        QTableWidget *Map;
+        // rows and failures
+        QCheckBox *OnlyFailing;
+        QTableWidget *Rows, *Failures;
+        QLabel *FailureNote;
+        // bottom
+        QComboBox *ModeCombo, *LoadCombo, *CommitCombo, *BeforeCombo, *OutputCombo;
+        QSpinBox *EverySpin;
+        QLabel *Status;
+        QPushButton *CheckButton, *LoadButton, *CancelButton, *CommitButton, *RollbackButton;
+        QTimer *CheckTimer;
+
+        std::unique_ptr<QTemporaryFile> Clipboard;  // what was pasted, as a file
+        QString Path;
+        toImportPreview Preview;
+        bool HavePreview = false, HaveTable = false;
+        bool AutoHeader = true;     // the heading row is TOra's guess until the user sets it
+        bool Filling = false;       // widgets are being set by the program
+        QStringList Headings;
+        toImport::Table Table;
+        QList<toImport::Transform> Transforms;
+        QStringList Notes;          // per table column: what a suggestion assumed
+        toImportCheckResult Check;
+        toImportLoadResult Loaded;
+        bool Checked = false;
+        bool WantPreview = false, WantDescribe = false, WantCheck = false, WantLoad = false;
+        QString Running;            // "check", "load"... or nothing
+};

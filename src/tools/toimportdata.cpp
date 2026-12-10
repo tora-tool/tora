@@ -1,0 +1,1337 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+#include "tools/toimportdata.h"
+
+#include "core/toconnection.h"
+#include "core/toimportsql.h"
+#include "core/totool.h"
+#include "core/utils.h"
+
+#include <QtCore/QLocale>
+#include <QtCore/QTimer>
+#include <QtGui/QClipboard>
+#include <QtGui/QCloseEvent>
+#include <QtWidgets/QApplication>
+#include <QtWidgets/QCheckBox>
+#include <QtWidgets/QComboBox>
+#include <QtWidgets/QGridLayout>
+#include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QHeaderView>
+#include <QtWidgets/QLabel>
+#include <QtWidgets/QLineEdit>
+#include <QtWidgets/QMenu>
+#include <QtWidgets/QMessageBox>
+#include <QtWidgets/QPushButton>
+#include <QtWidgets/QSpinBox>
+#include <QtWidgets/QSplitter>
+#include <QtWidgets/QTableWidget>
+#include <QtWidgets/QToolButton>
+#include <QtWidgets/QVBoxLayout>
+
+using namespace toImport;
+
+class toImportDataTool : public toTool
+{
+    public:
+        toImportDataTool()
+            : toTool(125, "Import Table Data") { }
+        const char *menuItem() override
+        {
+            return "Import Table Data";
+        }
+        bool canHandle(const toConnection &conn) override
+        {
+            Dialect dialect;
+            return toImportEngine::dialectOf(conn, dialect);
+        }
+        toToolWidget *toolWindow(QWidget *parent, toConnection &connection) override
+        {
+            return new toImportData(parent, connection);
+        }
+        void closeWindow(toConnection &) override {}
+
+    private:
+        const char *iconName(void) override
+        {
+            return "importdata";
+        }
+};
+
+static toImportDataTool ImportDataTool;
+
+namespace
+{
+// the columns of the mapping
+enum { MapName, MapType, MapRequired, MapKey, MapSource, MapConstant, MapFormat, MapOptions, MapCheck, MapColumns };
+
+// what a source combo holds for an entry
+const int SourceKind = Qt::UserRole, SourceColumn = Qt::UserRole + 1, SourceName = Qt::UserRole + 2;
+
+QString grouped(qint64 n)
+{
+    return QLocale().toString(n);
+}
+
+struct NumberFormat
+{
+    const char *shown;
+    char decimal;
+    const char *thousands;
+};
+const NumberFormat NumberFormats[] = { { "1234.56", '.', "" }, { "1,234.56", '.', "," }, { "1234,56", ',', "" }, { "1.234,56", ',', "." }, { "1 234,56", ',', " " } };
+}
+
+toImportData::toImportData(QWidget *main, toConnection &connection)
+    : toToolWidget(ImportDataTool, "importdata.html", main, connection, "toImportData")
+{
+    Engine = new toImportEngine(connection, this);
+    connect(Engine, &toImportEngine::previewed, this, &toImportData::previewed);
+    connect(Engine, &toImportEngine::described, this, &toImportData::described);
+    connect(Engine, &toImportEngine::checked, this, &toImportData::checkDone);
+    connect(Engine, &toImportEngine::loaded, this, &toImportData::loadDone);
+    connect(Engine, &toImportEngine::transactionEnded, this, &toImportData::ended);
+    connect(Engine, &toImportEngine::progress, this, &toImportData::progress);
+
+    CheckTimer = new QTimer(this);
+    CheckTimer->setSingleShot(true);
+    CheckTimer->setInterval(400);
+    connect(CheckTimer, &QTimer::timeout, this, [this]()
+    {
+        WantCheck = true;
+        pump();
+    });
+
+    QWidget *top = new QWidget(this);
+    QGridLayout *grid = new QGridLayout(top);
+    grid->setContentsMargins(4, 4, 4, 0);
+
+    // --- the file
+    grid->addWidget(new QLabel(tr("File"), top), 0, 0);
+    FileEdit = new QLineEdit(top);
+    FileEdit->setObjectName("importFile");
+    FileEdit->setToolTip(tr("The CSV file or Excel workbook (.xlsx) to load"));
+    connect(FileEdit, &QLineEdit::editingFinished, this, [this]()
+    {
+        if (FileEdit->text() != Path && !(Clipboard && FileEdit->text() == tr("(clipboard)")))
+            setFile(FileEdit->text());
+    });
+    grid->addWidget(FileEdit, 0, 1, 1, 5);
+    QPushButton *browseButton = new QPushButton(tr("Browse..."), top);
+    browseButton->setObjectName("importBrowse");
+    browseButton->setToolTip(tr("Choose the file to load"));
+    connect(browseButton, &QPushButton::clicked, this, &toImportData::browse);
+    grid->addWidget(browseButton, 0, 6);
+    QPushButton *pasteButton = new QPushButton(tr("From Clipboard"), top);
+    pasteButton->setObjectName("importPaste");
+    pasteButton->setToolTip(tr("Load the rows copied to the clipboard from a spreadsheet"));
+    connect(pasteButton, &QPushButton::clicked, this, &toImportData::paste);
+    grid->addWidget(pasteButton, 0, 7);
+
+    QHBoxLayout *details = new QHBoxLayout;
+    const auto labeled = [&](const QString &text, QWidget *widget, const QString &tip)
+    {
+        QLabel *label = new QLabel(text, top);
+        label->setBuddy(widget);
+        widget->setToolTip(tip);
+        details->addWidget(label);
+        details->addWidget(widget);
+    };
+    SheetCombo = new QComboBox(top);
+    SheetCombo->setObjectName("importSheet");
+    SheetCombo->setMinimumContentsLength(12);
+    labeled(tr("Sheet"), SheetCombo, tr("The sheet of the workbook to load"));
+    HeaderSpin = new QSpinBox(top);
+    HeaderSpin->setObjectName("importHeaderRow");
+    HeaderSpin->setRange(0, 1000000);
+    HeaderSpin->setSpecialValueText(tr("none"));
+    labeled(tr("Heading row"), HeaderSpin, tr("The row of the file that holds the column headings; none if it has no headings"));
+    FirstSpin = new QSpinBox(top);
+    FirstSpin->setObjectName("importFirstRow");
+    FirstSpin->setRange(1, 2000000000);
+    labeled(tr("First data row"), FirstSpin, tr("The first row of the file to load"));
+    LastSpin = new QSpinBox(top);
+    LastSpin->setObjectName("importLastRow");
+    LastSpin->setRange(0, 2000000000);
+    LastSpin->setSpecialValueText(tr("end"));
+    labeled(tr("Last row"), LastSpin, tr("The last row of the file to load; the end of the file unless set"));
+    DelimiterCombo = new QComboBox(top);
+    DelimiterCombo->setObjectName("importDelimiter");
+    DelimiterCombo->addItem(tr("detected"), QString());
+    DelimiterCombo->addItem(tr("comma"), QStringLiteral(","));
+    DelimiterCombo->addItem(tr("semicolon"), QStringLiteral(";"));
+    DelimiterCombo->addItem(tr("tab"), QStringLiteral("\t"));
+    DelimiterCombo->addItem(tr("pipe"), QStringLiteral("|"));
+    labeled(tr("Delimiter"), DelimiterCombo, tr("What separates the fields of a text file"));
+    EncodingCombo = new QComboBox(top);
+    EncodingCombo->setObjectName("importEncoding");
+    EncodingCombo->addItem(tr("detected"), -1);
+    EncodingCombo->addItem(QStringLiteral("UTF-8"), int(toCsvReader::Utf8));
+    EncodingCombo->addItem(QStringLiteral("UTF-16 LE"), int(toCsvReader::Utf16LE));
+    EncodingCombo->addItem(QStringLiteral("UTF-16 BE"), int(toCsvReader::Utf16BE));
+    EncodingCombo->addItem(QStringLiteral("Windows-1252"), int(toCsvReader::Windows1252));
+    labeled(tr("Encoding"), EncodingCombo, tr("The character encoding of a text file"));
+    details->addStretch(1);
+    grid->addLayout(details, 1, 1, 1, 7);
+    FileNote = new QLabel(top);
+    FileNote->setObjectName("importFileNote");
+    FileNote->setWordWrap(true);
+    grid->addWidget(FileNote, 2, 1, 1, 7);
+    for (QComboBox *combo : { SheetCombo, DelimiterCombo, EncodingCombo })
+        connect(combo, &QComboBox::activated, this, &toImportData::fileSettingsChanged);
+    connect(HeaderSpin, &QSpinBox::valueChanged, this, [this]()
+    {
+        if (Filling)
+            return;
+        AutoHeader = false;
+        // the data begin under the headings unless the user said otherwise
+        if (FirstSpin->value() <= HeaderSpin->value())
+        {
+            Filling = true;
+            FirstSpin->setValue(HeaderSpin->value() + 1);
+            Filling = false;
+        }
+        readHeadings();
+        if (HaveTable)
+            fillMapping(Headings.isEmpty() ? toImport::mapByPosition(Table, Preview.columns) : toImport::mapByHeading(Table, Headings));
+        changed();
+    });
+    connect(FirstSpin, &QSpinBox::valueChanged, this, &toImportData::changed);
+    connect(LastSpin, &QSpinBox::valueChanged, this, &toImportData::changed);
+
+    // --- the table
+    grid->addWidget(new QLabel(tr("Table"), top), 3, 0);
+    TableEdit = new QLineEdit(top);
+    TableEdit->setObjectName("importTable");
+    TableEdit->setToolTip(tr("The table to load into, as SCHEMA.TABLE; without a schema, the connection's own"));
+    connect(TableEdit, &QLineEdit::editingFinished, this, [this]() { setTable(TableEdit->text()); });
+    grid->addWidget(TableEdit, 3, 1, 1, 3);
+    QPushButton *headingButton = new QPushButton(tr("Map by Heading"), top);
+    headingButton->setObjectName("importMapByHeading");
+    headingButton->setToolTip(tr("Give every table column the file column of the same name"));
+    connect(headingButton, &QPushButton::clicked, this, &toImportData::mapByHeading);
+    grid->addWidget(headingButton, 3, 5);
+    QPushButton *positionButton = new QPushButton(tr("Map by Position"), top);
+    positionButton->setObjectName("importMapByPosition");
+    positionButton->setToolTip(tr("Give the first table column the first file column, and so on"));
+    connect(positionButton, &QPushButton::clicked, this, &toImportData::mapByPosition);
+    grid->addWidget(positionButton, 3, 6);
+    QPushButton *clearButton = new QPushButton(tr("Clear Mapping"), top);
+    clearButton->setObjectName("importClearMapping");
+    clearButton->setToolTip(tr("Take the source from every table column"));
+    connect(clearButton, &QPushButton::clicked, this, &toImportData::clearMapping);
+    grid->addWidget(clearButton, 3, 7);
+    grid->setColumnStretch(1, 1);
+    layout()->addWidget(top);
+
+    // --- mapping, rows, failures
+    QSplitter *splitter = new QSplitter(Qt::Vertical, this);
+    Map = new QTableWidget(0, MapColumns, splitter);
+    Map->setObjectName("importMapping");
+    Map->setHorizontalHeaderLabels({ tr("Column"), tr("Type"), tr("Required"), tr("Key"), tr("Source"), tr("Constant"), tr("Format"), tr("Options"), tr("Check") });
+    Map->verticalHeader()->hide();
+    Map->setSelectionMode(QAbstractItemView::NoSelection);
+    Map->horizontalHeader()->setStretchLastSection(true);
+    Map->horizontalHeaderItem(MapKey)->setToolTip(tr("The columns rows are found by for Update, Merge and Delete"));
+    Map->horizontalHeaderItem(MapRequired)->setToolTip(tr("NOT NULL without a default: something has to feed it"));
+    connect(Map, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item)
+    {
+        if (!Filling && item->column() == MapKey)
+            changed();
+    });
+
+    QWidget *rowsPane = new QWidget(splitter);
+    QVBoxLayout *rowsLayout = new QVBoxLayout(rowsPane);
+    rowsLayout->setContentsMargins(0, 0, 0, 0);
+    OnlyFailing = new QCheckBox(tr("Only failing rows"), rowsPane);
+    OnlyFailing->setObjectName("importOnlyFailing");
+    OnlyFailing->setToolTip(tr("Show the rows that fail the check, not the first rows of the file"));
+    connect(OnlyFailing, &QCheckBox::toggled, this, &toImportData::showRows);
+    rowsLayout->addWidget(OnlyFailing);
+    Rows = new QTableWidget(rowsPane);
+    Rows->setObjectName("importRows");
+    Rows->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    Rows->verticalHeader()->hide();
+    rowsLayout->addWidget(Rows);
+
+    QWidget *failuresPane = new QWidget(splitter);
+    QVBoxLayout *failuresLayout = new QVBoxLayout(failuresPane);
+    failuresLayout->setContentsMargins(0, 0, 0, 0);
+    FailureNote = new QLabel(failuresPane);
+    FailureNote->setObjectName("importFailureNote");
+    FailureNote->setWordWrap(true);
+    failuresLayout->addWidget(FailureNote);
+    Failures = new QTableWidget(0, 4, failuresPane);
+    Failures->setObjectName("importFailures");
+    Failures->setHorizontalHeaderLabels({ tr("Row"), tr("Column"), tr("Value"), tr("Reason") });
+    Failures->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    Failures->setSelectionBehavior(QAbstractItemView::SelectRows);
+    Failures->verticalHeader()->hide();
+    Failures->horizontalHeader()->setStretchLastSection(true);
+    connect(Failures, &QTableWidget::cellClicked, this, [this](int row, int)
+    {
+        // to its row in the grid above, when that row is among the ones shown
+        const QString number = Failures->item(row, 0)->text();
+        for (int r = 0; r < Rows->rowCount(); ++r)
+            if (Rows->item(r, 0) && Rows->item(r, 0)->text() == number)
+            {
+                Rows->selectRow(r);
+                Rows->scrollToItem(Rows->item(r, 0));
+                return;
+            }
+        if (!OnlyFailing->isChecked())
+        {
+            OnlyFailing->setChecked(true);
+            for (int r = 0; r < Rows->rowCount(); ++r)
+                if (Rows->item(r, 0) && Rows->item(r, 0)->text() == number)
+                {
+                    Rows->selectRow(r);
+                    Rows->scrollToItem(Rows->item(r, 0));
+                }
+        }
+    });
+    failuresLayout->addWidget(Failures);
+    splitter->setStretchFactor(0, 3);
+    splitter->setStretchFactor(1, 3);
+    splitter->setStretchFactor(2, 2);
+    layout()->addWidget(splitter);
+
+    // --- how to load
+    QWidget *bottom = new QWidget(this);
+    QVBoxLayout *bottomLayout = new QVBoxLayout(bottom);
+    bottomLayout->setContentsMargins(4, 0, 4, 4);
+    QHBoxLayout *choices = new QHBoxLayout;
+    const auto choice = [&](const QString &text, QWidget *widget, const QString &tip)
+    {
+        QLabel *label = new QLabel(text, bottom);
+        label->setBuddy(widget);
+        widget->setToolTip(tip);
+        choices->addWidget(label);
+        choices->addWidget(widget);
+    };
+    ModeCombo = new QComboBox(bottom);
+    ModeCombo->setObjectName("importMode");
+    ModeCombo->addItem(tr("Insert"), int(Insert));
+    ModeCombo->addItem(tr("Update"), int(Update));
+    ModeCombo->addItem(tr("Merge"), int(Merge));
+    ModeCombo->addItem(tr("Delete"), int(Delete));
+    choice(tr("Mode"), ModeCombo, tr("Insert adds the rows. Update changes the rows whose key matches. Merge updates where the key is there and inserts where it is not. "
+                                     "Delete removes the rows whose key matches."));
+    LoadCombo = new QComboBox(bottom);
+    LoadCombo->setObjectName("importLoad");
+    LoadCombo->addItem(tr("all or nothing"));
+    LoadCombo->addItem(tr("good rows only"));
+    choice(tr("Load"), LoadCombo, tr("All or nothing: one failing row and nothing is loaded. Good rows only: failing rows are left out and written to a reject file beside the source."));
+    CommitCombo = new QComboBox(bottom);
+    CommitCombo->setObjectName("importCommit");
+    CommitCombo->addItem(tr("once at the end"));
+    CommitCombo->addItem(tr("every N rows"));
+    CommitCombo->addItem(tr("don't commit"));
+    choice(tr("Commit"), CommitCombo, tr("Once at the end: a failure or Cancel leaves the table unchanged. Every N rows: a failure leaves the rows committed so far. "
+                                         "Don't commit: the rows wait in this window's session for Commit or Rollback."));
+    EverySpin = new QSpinBox(bottom);
+    EverySpin->setObjectName("importEvery");
+    EverySpin->setRange(1, 10000000);
+    EverySpin->setValue(1000);
+    EverySpin->setEnabled(false);
+    EverySpin->setToolTip(tr("The rows between two commits"));
+    choices->addWidget(EverySpin);
+    BeforeCombo = new QComboBox(bottom);
+    BeforeCombo->setObjectName("importBefore");
+    BeforeCombo->addItem(tr("nothing"));
+    BeforeCombo->addItem(tr("delete all rows"));
+    BeforeCombo->addItem(tr("truncate the table"));
+    if (connection.providerIs("Oracle"))
+        BeforeCombo->addItem(tr("truncate, reuse storage"));
+    choice(tr("Before"), BeforeCombo, tr("What is done to the table before the rows are loaded. DELETE is taken back with the rest when the load fails; "
+                                         "TRUNCATE commits at once, cannot be taken back and needs the privilege."));
+    OutputCombo = new QComboBox(bottom);
+    OutputCombo->setObjectName("importOutput");
+    OutputCombo->addItem(tr("the table"));
+    OutputCombo->addItem(tr("a file of SQL statements"));
+    choice(tr("Output"), OutputCombo, tr("Load the table, or write the statements to a file and send nothing to the database"));
+    choices->addStretch(1);
+    bottomLayout->addLayout(choices);
+    for (QComboBox *combo : { ModeCombo, LoadCombo, CommitCombo, BeforeCombo, OutputCombo })
+        connect(combo, &QComboBox::activated, this, [this, combo]()
+        {
+            EverySpin->setEnabled(CommitCombo->currentIndex() == 1);
+            // only what changes the check asks for another one
+            if (combo == ModeCombo)
+                changed();
+            else
+                updateButtons();
+        });
+
+    QHBoxLayout *buttons = new QHBoxLayout;
+    Status = new QLabel(bottom);
+    Status->setObjectName("importStatus");
+    Status->setWordWrap(true);
+    Status->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    buttons->addWidget(Status, 1);
+    const auto button = [&](const QString &text, const char *name, const QString &tip, void (toImportData::*slot)())
+    {
+        QPushButton *b = new QPushButton(text, bottom);
+        b->setObjectName(name);
+        b->setToolTip(tip);
+        connect(b, &QPushButton::clicked, this, slot);
+        buttons->addWidget(b);
+        return b;
+    };
+    CommitButton = button(tr("Commit"), "importCommitButton", tr("Commit the rows loaded"), &toImportData::commit);
+    RollbackButton = button(tr("Rollback"), "importRollbackButton", tr("Take back the rows loaded"), &toImportData::rollback);
+    CheckButton = button(tr("Check"), "importCheck", tr("Read the whole file and check every value against the table"), &toImportData::check);
+    LoadButton = button(tr("Load"), "importLoadButton", tr("Load the rows as chosen"), &toImportData::load);
+    CancelButton = button(tr("Cancel"), "importCancel", tr("Stop the check or the load that runs"), &toImportData::cancel);
+    bottomLayout->addLayout(buttons);
+    layout()->addWidget(bottom);
+
+    Status->setText(tr("Choose a file and a table."));
+    updateButtons();
+}
+
+// ------------------------------------------------------------------ state
+
+QString toImportData::letters(int column)
+{
+    QString s;
+    for (int n = column; n >= 0; n = n / 26 - 1)
+        s.prepend(QChar('A' + n % 26));
+    return s;
+}
+
+bool toImportData::idle() const
+{
+    return !Engine->busy() && !WantPreview && !WantDescribe && !WantCheck && !WantLoad && !CheckTimer->isActive() && Running.isEmpty();
+}
+
+bool toImportData::hasTransaction() const
+{
+    return Engine->uncommitted();
+}
+
+int toImportData::fileColumns() const
+{
+    // a record of a text file has to have the fields of the first one; a
+    // sheet's rows end at their last cell with something in it
+    if (toImportFile::isWorkbook(Path) || Preview.rows.isEmpty())
+        return -1;
+    return int(Preview.rows.first().values.size());
+}
+
+toImportFile toImportData::file() const
+{
+    toImportFile f;
+    f.path = Path;
+    f.csv = !toImportFile::isWorkbook(Path);
+    f.sheet = qMax(SheetCombo->currentIndex(), 0);
+    f.headerRow = HeaderSpin->value();
+    f.firstRow = FirstSpin->value();
+    f.lastRow = LastSpin->value();
+    if (f.csv)
+    {
+        f.format = Preview.format;
+        const QString delimiter = DelimiterCombo->currentData().toString();
+        const int encoding = EncodingCombo->currentData().toInt();
+        if (!delimiter.isEmpty())
+            f.format.delimiter = delimiter.at(0);
+        if (encoding >= 0)
+            f.format.encoding = toCsvReader::Encoding(encoding);
+        f.formatGiven = !delimiter.isEmpty() || encoding >= 0;
+    }
+    return f;
+}
+
+toImportOptions toImportData::options() const
+{
+    toImportOptions o;
+    o.mode = Mode(ModeCombo->currentData().toInt());
+    o.goodOnly = LoadCombo->currentIndex() == 1;
+    o.commit = toImportOptions::Commit(CommitCombo->currentIndex());
+    o.every = EverySpin->value();
+    o.before = BeforeCombo->currentIndex() == 0 ? toImportOptions::Keep : BeforeCombo->currentIndex() == 1 ? toImportOptions::DeleteAll : toImportOptions::Truncate;
+    o.reuseStorage = BeforeCombo->currentIndex() == 3;
+    o.toFile = OutputCombo->currentIndex() == 1;
+    return o;
+}
+
+Mapping toImportData::mapping() const
+{
+    Mapping m;
+    for (int row = 0; row < Map->rowCount() && row < Table.columns.size(); ++row)
+    {
+        Source s;
+        if (const QComboBox *combo = qobject_cast<QComboBox*>(Map->cellWidget(row, MapSource)))
+        {
+            s.kind = Source::Kind(combo->currentData(SourceKind).toInt());
+            s.column = combo->currentData(SourceColumn).toInt();
+            if (s.kind == Source::Sequence)
+                s.text = combo->currentData(SourceName).toString();
+        }
+        if (s.kind == Source::Constant)
+            if (const QLineEdit *edit = qobject_cast<QLineEdit*>(Map->cellWidget(row, MapConstant)))
+                s.text = edit->text();
+        m.sources << s;
+        m.transforms << Transforms.value(row);
+        m.keys << (Map->item(row, MapKey) && Map->item(row, MapKey)->checkState() == Qt::Checked);
+    }
+    return m;
+}
+
+QStringList toImportData::problems() const
+{
+    if (!HaveTable)
+        return QStringList();
+    QStringList p = mappingProblems(Table, mapping(), Mode(ModeCombo->currentData().toInt()));
+    const toImportOptions o = options();
+    if (o.before != toImportOptions::Keep && o.mode != Insert)
+        p << tr("The table is emptied first for an Insert only.");
+    if (o.before == toImportOptions::Truncate && o.commit == toImportOptions::AtEnd && !o.toFile)
+        p << tr("TRUNCATE commits at once and cannot be taken back: with a commit once at the end choose \"delete all rows\", which is taken back with the rest.");
+    return p;
+}
+
+// ------------------------------------------------------------- the engine
+
+void toImportData::pump()
+{
+    if (Engine->busy())
+        return;
+    if (WantPreview && !Path.isEmpty())
+    {
+        WantPreview = false;
+        Running = "preview";
+        toImportFile f = file();
+        f.format = toCsvReader::Format();
+        if (!f.formatGiven)
+            Preview.format = toCsvReader::Format();
+        else
+        {
+            const QString delimiter = DelimiterCombo->currentData().toString();
+            const int encoding = EncodingCombo->currentData().toInt();
+            // one of the two chosen: the other as it was detected
+            f.format = Preview.format;
+            if (!delimiter.isEmpty())
+                f.format.delimiter = delimiter.at(0);
+            if (encoding >= 0)
+                f.format.encoding = toCsvReader::Encoding(encoding);
+        }
+        Engine->preview(f);
+    }
+    else if (WantDescribe)
+    {
+        WantDescribe = false;
+        Running = "describe";
+        QString schema, table;
+        toImportEngine::tableName(connection(), TableEdit->text(), schema, table);
+        Status->setText(tr("Reading the columns of %1.%2...").arg(schema, table));
+        Engine->describe(schema, table);
+    }
+    else if (WantCheck && HavePreview && HaveTable)
+    {
+        WantCheck = false;
+        if (!mappingProblems(Table, mapping(), Mode(ModeCombo->currentData().toInt())).isEmpty())
+        {
+            // nothing to check with: the problems are shown instead
+            WantLoad = false;
+            updateButtons();
+            return;
+        }
+        Running = "check";
+        Status->setText(tr("Checking..."));
+        Engine->check(file(), Table, mapping(), Mode(ModeCombo->currentData().toInt()), fileColumns());
+    }
+    else if (WantLoad && Checked)
+    {
+        WantLoad = false;
+        Running = "load";
+        Status->setText(tr("Loading..."));
+        toImportOptions o = options();
+        o.sqlFile = property("importSqlFile").toString();
+        Engine->load(file(), Table, mapping(), o, fileColumns(), Headings);
+    }
+    else
+        WantCheck = WantCheck && HavePreview && HaveTable;
+    updateButtons();
+}
+
+void toImportData::setFile(const QString &path)
+{
+    if (path.trimmed().isEmpty())
+        return;
+    Path = path.trimmed();
+    if (!(Clipboard && Path == Clipboard->fileName()))
+    {
+        Clipboard.reset();
+        Filling = true;
+        FileEdit->setText(Path);
+        Filling = false;
+    }
+    HavePreview = false;
+    Checked = false;
+    AutoHeader = true;
+    Filling = true;
+    SheetCombo->clear();
+    DelimiterCombo->setCurrentIndex(0);
+    EncodingCombo->setCurrentIndex(0);
+    LastSpin->setValue(0);
+    Filling = false;
+    const bool workbook = toImportFile::isWorkbook(Path);
+    SheetCombo->setEnabled(workbook);
+    DelimiterCombo->setEnabled(!workbook);
+    EncodingCombo->setEnabled(!workbook);
+    Preview = toImportPreview();
+    WantPreview = true;
+    Engine->cancel();
+    pump();
+}
+
+void toImportData::setTable(const QString &name)
+{
+    if (name.trimmed().isEmpty())
+        return;
+    QString schema, table;
+    toImportEngine::tableName(connection(), name, schema, table);
+    if (HaveTable && Table.schema == schema && Table.name == table)
+        return;
+    Filling = true;
+    TableEdit->setText(name.trimmed());
+    Filling = false;
+    HaveTable = false;
+    Checked = false;
+    WantDescribe = true;
+    Engine->cancel();
+    pump();
+}
+
+void toImportData::browse()
+{
+    const QString chosen = Utils::toOpenFilename(tr("Data files (*.csv *.txt *.tsv *.tab *.xlsx *.xlsm);;All files (*)"), this);
+    if (!chosen.isEmpty())
+        setFile(chosen);
+}
+
+void toImportData::paste()
+{
+    const QString text = QApplication::clipboard()->text();
+    if (text.trimmed().isEmpty())
+    {
+        Status->setText(tr("The clipboard holds no text."));
+        return;
+    }
+    // rows copied from a spreadsheet are text with tabs: read as a file of its own
+    auto file = std::make_unique<QTemporaryFile>(QDir::tempPath() + QStringLiteral("/tora-clipboard-XXXXXX.tsv"));
+    if (!file->open())
+    {
+        Status->setText(tr("The clipboard could not be written to a temporary file: %1").arg(file->errorString()));
+        return;
+    }
+    file->write(text.toUtf8());
+    file->close();
+    Clipboard = std::move(file);
+    Filling = true;
+    FileEdit->setText(tr("(clipboard)"));
+    Filling = false;
+    setFile(Clipboard->fileName());
+}
+
+void toImportData::fileSettingsChanged()
+{
+    if (Filling || Path.isEmpty())
+        return;
+    HavePreview = false;
+    Checked = false;
+    WantPreview = true;
+    Engine->cancel();
+    pump();
+}
+
+void toImportData::readHeadings()
+{
+    Headings.clear();
+    const qint64 header = HeaderSpin->value();
+    for (const toImportRow &row : std::as_const(Preview.rows))
+        if (row.number == header)
+            for (const toImportValue &v : row.values)
+                Headings << shown(v).trimmed();
+}
+
+void toImportData::previewed(const toImportPreview &preview)
+{
+    Running.clear();
+    if (WantPreview)
+    {
+        pump();     // another file was chosen meanwhile
+        return;
+    }
+    Preview = preview;
+    HavePreview = preview.error.isEmpty() && !preview.rows.isEmpty();
+    Filling = true;
+    if (SheetCombo->count() == 0)
+        for (const toImportReader::Sheet &sheet : preview.sheets)
+            SheetCombo->addItem(sheet.hidden ? tr("%1 (hidden)").arg(sheet.name) : sheet.name);
+    if (AutoHeader)
+    {
+        const bool headings = looksLikeHeadings(HaveTable ? Table : toImport::Table(), preview.rows);
+        const qint64 firstNumber = preview.rows.isEmpty() ? 1 : preview.rows.first().number;
+        HeaderSpin->setValue(headings ? int(firstNumber) : 0);
+        FirstSpin->setValue(headings ? int(firstNumber) + 1 : int(firstNumber));
+    }
+    Filling = false;
+    readHeadings();
+    QString note;
+    if (!preview.error.isEmpty())
+        note = preview.error;
+    else if (preview.rows.isEmpty())
+        note = tr("The file has no rows.");
+    else if (!toImportFile::isWorkbook(Path))
+    {
+        static const char *const encodings[] = { "UTF-8", "UTF-16 LE", "UTF-16 BE", "Windows-1252" };
+        const QChar d = preview.format.delimiter;
+        note = tr("%1 columns, separated by %2, %3.").arg(preview.columns)
+               .arg(d == QLatin1Char('\t') ? tr("tabs") : d == QLatin1Char(',') ? tr("commas") : d == QLatin1Char(';') ? tr("semicolons") : tr("\"%1\"").arg(d))
+               .arg(QLatin1String(encodings[qBound(0, int(preview.format.encoding), 3)]));
+    }
+    else
+        note = tr("%1 columns.").arg(preview.columns);
+    if (HavePreview)
+        note += QLatin1Char(' ') + (Headings.isEmpty() ? tr("No heading row.") : tr("Headings in row %1.").arg(HeaderSpin->value()));
+    FileNote->setText(note);
+    if (HaveTable)
+        fillMapping(Headings.isEmpty() ? toImport::mapByPosition(Table, Preview.columns) : toImport::mapByHeading(Table, Headings));
+    changed();
+    pump();
+}
+
+void toImportData::described(const toImport::Table &table)
+{
+    Running.clear();
+    if (WantDescribe)
+    {
+        pump();
+        return;
+    }
+    Table = table;
+    HaveTable = table.problem.isEmpty();
+    if (!HaveTable)
+    {
+        Map->setRowCount(0);
+        Status->setText(table.problem);
+        updateButtons();
+        pump();
+        return;
+    }
+    // names of the table in the first row settle whether it is headings
+    if (AutoHeader && HavePreview)
+    {
+        const bool headings = looksLikeHeadings(Table, Preview.rows);
+        const qint64 firstNumber = Preview.rows.first().number;
+        Filling = true;
+        HeaderSpin->setValue(headings ? int(firstNumber) : 0);
+        FirstSpin->setValue(headings ? int(firstNumber) + 1 : int(firstNumber));
+        Filling = false;
+        readHeadings();
+    }
+    fillMapping(Headings.isEmpty() ? toImport::mapByPosition(Table, Preview.columns) : toImport::mapByHeading(Table, Headings));
+    changed();
+    pump();
+}
+
+// ------------------------------------------------------------ the mapping
+
+void toImportData::fillMapping(const Mapping &mapping)
+{
+    Filling = true;
+    Map->setRowCount(0);
+    Map->setRowCount(int(Table.columns.size()));
+    Transforms = mapping.transforms;
+    Notes = QStringList(Table.columns.size());
+    for (int row = 0; row < Table.columns.size(); ++row)
+    {
+        const Column &c = Table.columns.at(row);
+        const bool takes = !c.generated && c.kind != Column::Unsupported;
+        const auto fixed = [&](int column, const QString &text, const QString &tip = QString())
+        {
+            QTableWidgetItem *item = new QTableWidgetItem(text);
+            item->setFlags(Qt::ItemIsEnabled);
+            item->setToolTip(tip);
+            Map->setItem(row, column, item);
+            return item;
+        };
+        fixed(MapName, c.name);
+        fixed(MapType, c.type, c.generated ? tr("Filled by the database itself: it takes no value")
+                               : c.kind == Column::Unsupported ? tr("This type cannot be loaded from a file")
+                               : c.kind == Column::Other ? tr("TOra does not check this type: the text is sent and the database judges") : QString());
+        fixed(MapRequired, c.required() ? tr("yes") : QString());
+        QTableWidgetItem *key = fixed(MapKey, QString());
+        key->setFlags(takes ? Qt::ItemIsEnabled | Qt::ItemIsUserCheckable : Qt::NoItemFlags);
+        key->setCheckState(mapping.keys.value(row) ? Qt::Checked : Qt::Unchecked);
+        fixed(MapCheck, QString());
+
+        QComboBox *source = new QComboBox(Map);
+        source->setObjectName(QStringLiteral("importSource") + QString::number(row));
+        source->addItem(c.generated ? tr("(the database fills it)") : c.hasDefault ? tr("(nothing: the default)") : tr("(nothing)"));
+        source->setItemData(0, int(Source::Nothing), SourceKind);
+        if (takes)
+        {
+            for (int f = 0; f < Preview.columns; ++f)
+            {
+                source->addItem(f < Headings.size() && !Headings.at(f).isEmpty() ? tr("%1  \"%2\"").arg(letters(f), Headings.at(f)) : tr("column %1").arg(letters(f)));
+                source->setItemData(source->count() - 1, int(Source::File), SourceKind);
+                source->setItemData(source->count() - 1, f, SourceColumn);
+            }
+            source->addItem(tr("a constant"));
+            source->setItemData(source->count() - 1, int(Source::Constant), SourceKind);
+            for (const QString &sequence : std::as_const(Table.sequences))
+            {
+                source->addItem(tr("sequence %1").arg(sequence));
+                source->setItemData(source->count() - 1, int(Source::Sequence), SourceKind);
+                source->setItemData(source->count() - 1, sequence, SourceName);
+            }
+        }
+        else
+            source->setEnabled(false);
+        const Source &s = mapping.sources.value(row);
+        for (int i = 0; i < source->count(); ++i)
+            if (source->itemData(i, SourceKind).toInt() == int(s.kind)
+                    && (s.kind != Source::File || source->itemData(i, SourceColumn).toInt() == s.column)
+                    && (s.kind != Source::Sequence || source->itemData(i, SourceName).toString() == s.text))
+            {
+                source->setCurrentIndex(i);
+                break;
+            }
+        Map->setCellWidget(row, MapSource, source);
+
+        QLineEdit *constant = new QLineEdit(Map);
+        constant->setObjectName(QStringLiteral("importConstant") + QString::number(row));
+        constant->setText(s.kind == Source::Constant ? s.text : QString());
+        constant->setEnabled(s.kind == Source::Constant);
+        connect(constant, &QLineEdit::textEdited, this, &toImportData::changed);
+        Map->setCellWidget(row, MapConstant, constant);
+
+        QComboBox *format = new QComboBox(Map);
+        format->setObjectName(QStringLiteral("importFormat") + QString::number(row));
+        if (c.kind == Column::Date || c.kind == Column::DateTime)
+        {
+            format->setEditable(true);
+            format->addItems(dateFormats());
+            format->setToolTip(tr("How the dates of the file are written. YYYY YY MM DD MON MONTH HH24 HH MI SS FF AM; a time may follow a date whose format names none. "
+                                  "Dates of a workbook need no format."));
+            connect(format, &QComboBox::currentTextChanged, this, [this, row](const QString &text)
+            {
+                if (Filling)
+                    return;
+                Transforms[row].dateFormat = text.trimmed();
+                Notes[row].clear();
+                changed();
+            });
+        }
+        else if (c.kind == Column::Number)
+        {
+            for (const NumberFormat &f : NumberFormats)
+                format->addItem(QLatin1String(f.shown));
+            format->setToolTip(tr("How the numbers of a text file are written: the decimal sign and the sign between thousands. Numbers of a workbook need no format."));
+            connect(format, &QComboBox::activated, this, [this, row](int index)
+            {
+                Transforms[row].decimal = QLatin1Char(NumberFormats[index].decimal);
+                Transforms[row].thousands = QLatin1String(NumberFormats[index].thousands);
+                Notes[row].clear();
+                changed();
+            });
+        }
+        else
+            format->setEnabled(false);
+        Map->setCellWidget(row, MapFormat, format);
+
+        QToolButton *more = new QToolButton(Map);
+        more->setObjectName(QStringLiteral("importOptions") + QString::number(row));
+        more->setPopupMode(QToolButton::InstantPopup);
+        more->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        more->setAutoRaise(true);
+        more->setToolTip(tr("What is done to this column's values on their way"));
+        QMenu *menu = new QMenu(more);
+        const auto summary = [this, row, more]()
+        {
+            const Transform &t = Transforms.at(row);
+            QStringList on;
+            if (t.trim) on << tr("trim");
+            if (t.letters == Transform::Upper) on << tr("upper");
+            if (t.letters == Transform::Lower) on << tr("lower");
+            if (t.cutToFit) on << tr("cut");
+            if (!t.emptyIsNull) on << tr("keep empty");
+            if (t.nullWord) on << tr("NULL word");
+            more->setText(on.isEmpty() ? tr("...") : on.join(QStringLiteral(", ")));
+        };
+        const auto option = [&](const QString &text, const QString &tip, bool on, std::function<void(Transform &, bool)> set)
+        {
+            QAction *action = menu->addAction(text);
+            action->setObjectName(QStringLiteral("importOption%1_%2").arg(row).arg(menu->actions().size()));
+            action->setCheckable(true);
+            action->setChecked(on);
+            action->setToolTip(tip);
+            connect(action, &QAction::toggled, this, [this, row, set, summary](bool checked)
+            {
+                set(Transforms[row], checked);
+                summary();
+                changed();
+            });
+            return action;
+        };
+        const Transform &t = Transforms.at(row);
+        option(tr("Trim spaces"), tr("Take the spaces from both ends of a text (they are data unless this is on)"), t.trim, [](Transform &tt, bool on) { tt.trim = on; });
+        QAction *upper = option(tr("Upper case"), QString(), t.letters == Transform::Upper, [](Transform &tt, bool on) { tt.letters = on ? Transform::Upper : Transform::AsIs; });
+        QAction *lower = option(tr("Lower case"), QString(), t.letters == Transform::Lower, [](Transform &tt, bool on) { tt.letters = on ? Transform::Lower : Transform::AsIs; });
+        connect(upper, &QAction::toggled, lower, [lower](bool on) { if (on) lower->setChecked(false); });
+        connect(lower, &QAction::toggled, upper, [upper](bool on) { if (on) upper->setChecked(false); });
+        option(tr("Cut to fit"), tr("Cut a text too long for the column instead of refusing it"), t.cutToFit, [](Transform &tt, bool on) { tt.cutToFit = on; });
+        option(tr("Empty text is NULL"), tr("A text of no length is NULL (always so in Oracle)"), t.emptyIsNull, [](Transform &tt, bool on) { tt.emptyIsNull = on; });
+        option(tr("The word NULL is NULL"), tr("A cell that says NULL is NULL, not that word"), t.nullWord, [](Transform &tt, bool on) { tt.nullWord = on; });
+        more->setMenu(menu);
+        more->setEnabled(takes);
+        summary();
+        Map->setCellWidget(row, MapOptions, more);
+
+        // a format is of use only where a value comes from the file or is typed
+        const bool formatted = c.kind == Column::Date || c.kind == Column::DateTime || c.kind == Column::Number;
+        format->setEnabled(formatted && (s.kind == Source::File || s.kind == Source::Constant));
+        connect(source, &QComboBox::activated, this, [this, row, source, constant, format, formatted]()
+        {
+            const int kind = source->currentData(SourceKind).toInt();
+            constant->setEnabled(kind == int(Source::Constant));
+            format->setEnabled(formatted && (kind == int(Source::File) || kind == int(Source::Constant)));
+            suggestFormats(row);
+            changed();
+        });
+        suggestFormats(row);
+    }
+    Map->resizeColumnsToContents();
+    Filling = false;
+}
+
+void toImportData::suggestFormats(int row)
+{
+    const Column &c = Table.columns.at(row);
+    const QComboBox *source = qobject_cast<QComboBox*>(Map->cellWidget(row, MapSource));
+    Notes[row].clear();
+    if (!source || source->currentData(SourceKind).toInt() != int(Source::File))
+        return;
+    const int column = source->currentData(SourceColumn).toInt();
+    QList<toImportValue> sample;
+    for (const toImportRow &r : std::as_const(Preview.rows))
+        if (r.number >= FirstSpin->value() && r.number != HeaderSpin->value() && column < r.values.size())
+            sample << r.values.at(column);
+    const Suggestion s = suggest(c, sample);
+    if (c.kind == Column::Date || c.kind == Column::DateTime)
+        Transforms[row].dateFormat = s.transform.dateFormat;
+    else if (c.kind == Column::Number)
+    {
+        Transforms[row].decimal = s.transform.decimal;
+        Transforms[row].thousands = s.transform.thousands;
+        Transforms[row].currency = s.transform.currency;
+    }
+    Notes[row] = s.note;
+    showFormat(row);
+}
+
+void toImportData::showFormat(int row)
+{
+    QComboBox *format = qobject_cast<QComboBox*>(Map->cellWidget(row, MapFormat));
+    if (!format || format->count() == 0)
+        return;
+    const bool was = Filling;
+    Filling = true;
+    const Column &c = Table.columns.at(row);
+    const Transform &t = Transforms.at(row);
+    if (c.kind == Column::Date || c.kind == Column::DateTime)
+        format->setCurrentText(t.dateFormat.isEmpty() ? QStringLiteral("YYYY-MM-DD") : t.dateFormat);
+    else
+        for (int i = 0; i < int(std::size(NumberFormats)); ++i)
+            if (t.decimal == QLatin1Char(NumberFormats[i].decimal) && t.thousands == QLatin1String(NumberFormats[i].thousands))
+                format->setCurrentIndex(i);
+    Filling = was;
+}
+
+void toImportData::mapByHeading()
+{
+    if (!HaveTable)
+        return;
+    if (Headings.isEmpty())
+    {
+        Status->setText(tr("The file has no heading row to map by."));
+        return;
+    }
+    fillMapping(toImport::mapByHeading(Table, Headings));
+    changed();
+}
+
+void toImportData::mapByPosition()
+{
+    if (!HaveTable)
+        return;
+    fillMapping(toImport::mapByPosition(Table, Preview.columns));
+    changed();
+}
+
+void toImportData::clearMapping()
+{
+    if (!HaveTable)
+        return;
+    fillMapping(toImport::mapByPosition(Table, 0));
+    changed();
+}
+
+// -------------------------------------------------------------- the check
+
+void toImportData::changed()
+{
+    if (Filling)
+        return;
+    Checked = false;
+    if (Running == "check")
+        Engine->cancel();
+    showChecks();
+    updateButtons();
+    if (HavePreview && HaveTable)
+        CheckTimer->start();    // a moment after the last change
+}
+
+void toImportData::check()
+{
+    CheckTimer->stop();
+    WantCheck = true;
+    pump();
+}
+
+void toImportData::progress(qint64 rows, qint64 failing, qint64 done)
+{
+    if (Running == "check")
+        Status->setText(tr("Checking: %1 rows, %2 failing...").arg(grouped(rows), grouped(failing)));
+    else if (Running == "load")
+        Status->setText(tr("Loading: %1 rows read, %2 done, %3 left out...").arg(grouped(rows), grouped(done), grouped(failing)));
+}
+
+void toImportData::checkDone(const toImportCheckResult &result)
+{
+    Running.clear();
+    if (result.canceled || CheckTimer->isActive() || WantCheck)
+    {
+        // something changed while it ran: its result is of the settings before
+        if (result.canceled && !CheckTimer->isActive() && !WantCheck && !WantPreview && !WantDescribe)
+            Status->setText(tr("The check was stopped."));
+        WantLoad = false;
+        pump();
+        return;
+    }
+    Check = result;
+    Checked = result.error.isEmpty();
+    showChecks();
+    showRows();
+    showFailures();
+    updateButtons();
+    pump();
+}
+
+void toImportData::showChecks()
+{
+    if (!HaveTable)
+        return;
+    const QStringList misfit = HavePreview ? misfits(Table, mapping(), Headings) : QStringList();
+    for (int row = 0; row < Map->rowCount(); ++row)
+    {
+        QTableWidgetItem *item = Map->item(row, MapCheck);
+        if (!item)
+            continue;
+        QStringList says;
+        bool bad = false;
+        // mapped one off: said before any check runs
+        for (const QString &m : misfit)
+            if (m.endsWith(QLatin1Char(' ') + Table.columns.at(row).name))
+            {
+                says << m;
+                bad = true;
+            }
+        if (!Notes.value(row).isEmpty())
+        {
+            says << Notes.at(row);
+            bad = true;
+        }
+        if (Checked)
+        {
+            for (const Checker::Count &count : std::as_const(Check.counts))
+                if (count.column == row)
+                {
+                    says << tr("%1 %2").arg(grouped(count.count), kindName(count.kind));
+                    bad = true;
+                }
+            const QComboBox *source = qobject_cast<QComboBox*>(Map->cellWidget(row, MapSource));
+            if (says.isEmpty() && source && source->currentData(SourceKind).toInt() != int(Source::Nothing))
+                says << tr("ok");
+        }
+        item->setText(says.join(QStringLiteral("; ")));
+        item->setToolTip(item->text());
+        item->setForeground(bad ? QBrush(QColor(0xC0, 0x20, 0x20)) : QBrush());
+    }
+}
+
+void toImportData::showRows()
+{
+    const QList<toImportShownRow> &rows = OnlyFailing->isChecked() ? Check.failingSample : Check.sample;
+    Rows->clear();
+    if (!HaveTable || !Checked)
+    {
+        Rows->setRowCount(0);
+        Rows->setColumnCount(0);
+        return;
+    }
+    // the columns that get a value
+    QList<int> columns;
+    const Mapping m = mapping();
+    for (int i = 0; i < Table.columns.size(); ++i)
+        if (m.sources.value(i).kind == Source::File || m.sources.value(i).kind == Source::Constant)
+            columns << i;
+    QStringList labels = { tr("Row"), tr("Status") };
+    for (int i : std::as_const(columns))
+        labels << Table.columns.at(i).name;
+    Rows->setColumnCount(int(labels.size()));
+    Rows->setHorizontalHeaderLabels(labels);
+    Rows->setRowCount(int(rows.size()));
+    for (int r = 0; r < rows.size(); ++r)
+    {
+        const toImportShownRow &row = rows.at(r);
+        QTableWidgetItem *number = new QTableWidgetItem(QString::number(row.number));
+        number->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        Rows->setItem(r, 0, number);
+        QTableWidgetItem *status = new QTableWidgetItem(row.reasons.isEmpty() ? tr("ok") : row.reasons.join(QStringLiteral("; ")));
+        status->setToolTip(status->text());
+        if (!row.reasons.isEmpty())
+            status->setForeground(QColor(0xC0, 0x20, 0x20));
+        Rows->setItem(r, 1, status);
+        for (int c = 0; c < columns.size(); ++c)
+        {
+            QTableWidgetItem *item = new QTableWidgetItem(row.values.value(columns.at(c)));
+            if (row.failed.contains(columns.at(c)))
+            {
+                item->setBackground(QColor(0xFF, 0xD8, 0xD8));
+                item->setForeground(QColor(0x60, 0x00, 0x00));
+                item->setToolTip(tr("As read from the file: this value fails the check"));
+            }
+            Rows->setItem(r, c + 2, item);
+        }
+    }
+    Rows->resizeColumnsToContents();
+    if (Rows->columnCount() > 1 && Rows->columnWidth(1) > 360)
+        Rows->setColumnWidth(1, 360);
+}
+
+void toImportData::showFailures()
+{
+    Failures->setRowCount(0);
+    if (!Checked)
+    {
+        FailureNote->clear();
+        return;
+    }
+    Failures->setRowCount(int(Check.first.size()));
+    for (int r = 0; r < Check.first.size(); ++r)
+    {
+        const Failure &f = Check.first.at(r);
+        QTableWidgetItem *number = new QTableWidgetItem(QString::number(f.row));
+        number->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        Failures->setItem(r, 0, number);
+        Failures->setItem(r, 1, new QTableWidgetItem(f.column >= 0 ? Table.columns.value(f.column).name : tr("(the row)")));
+        Failures->setItem(r, 2, new QTableWidgetItem(f.value));
+        Failures->setItem(r, 3, new QTableWidgetItem(f.reason));
+    }
+    Failures->resizeColumnsToContents();
+    QString note;
+    if (Check.failures == 0)
+        note = tr("No failures.");
+    else
+    {
+        note = Check.failures > Check.first.size()
+               ? tr("%1 failures in %2 rows; the first %3 are listed.").arg(grouped(Check.failures), grouped(Check.failingRows), grouped(Check.first.size()))
+               : tr("%1 failures in %2 rows.").arg(grouped(Check.failures), grouped(Check.failingRows));
+        // every failure counted by column and kind, so none is hidden behind the first ones
+        QStringList counts;
+        for (const Checker::Count &count : std::as_const(Check.counts))
+            counts << tr("%1: %2 %3").arg(count.column >= 0 ? Table.columns.value(count.column).name : tr("rows"), grouped(count.count), kindName(count.kind));
+        note += QLatin1Char(' ') + counts.join(QStringLiteral(", ")) + QLatin1Char('.');
+    }
+    FailureNote->setText(note);
+}
+
+// --------------------------------------------------------------- the load
+
+void toImportData::updateButtons()
+{
+    const bool busy = Engine->busy() || !Running.isEmpty();
+    const bool kept = Engine->uncommitted();
+    const QStringList p = problems();
+    const toImportOptions o = options();
+    const bool ready = HavePreview && HaveTable && Checked && p.isEmpty() && Check.rows > 0 && (Check.failingRows == 0 || o.goodOnly);
+    CheckButton->setEnabled(HavePreview && HaveTable && Running != "load" && !kept);
+    LoadButton->setEnabled(ready && !busy && !kept);
+    CancelButton->setEnabled(Running == "check" || Running == "load");
+    CommitButton->setVisible(kept);
+    RollbackButton->setVisible(kept);
+    CommitButton->setEnabled(kept && !busy);
+    RollbackButton->setEnabled(kept && !busy);
+    if (busy || kept)
+        return;
+    const QString what = o.mode == Insert ? tr("Load") : o.mode == Update ? tr("Update") : o.mode == Merge ? tr("Merge") : tr("Delete");
+    LoadButton->setText(o.toFile ? tr("Write File...") : what);
+    if (!p.isEmpty())
+        Status->setText(p.join(QLatin1Char('\n')));
+    else if (!HavePreview || !HaveTable)
+    {
+        if (HavePreview != HaveTable && Running.isEmpty() && !WantDescribe && !WantPreview)
+            Status->setText(!HavePreview ? (Preview.error.isEmpty() ? tr("Choose the file to load.") : Preview.error)
+                            : Table.problem.isEmpty() ? tr("Choose the table to load into.") : Table.problem);
+    }
+    else if (!Check.error.isEmpty() && !Checked && !CheckTimer->isActive())
+        Status->setText(Check.error);
+    else if (Checked)
+    {
+        if (Check.rows == 0)
+            Status->setText(tr("The file has no rows of data."));
+        else if (Check.failingRows == 0)
+            Status->setText(tr("%1 rows read, all good.").arg(grouped(Check.rows)));
+        else if (o.goodOnly)
+            Status->setText(tr("%1 rows read, %2 good, %3 failing: the failing rows will be left out and written to the reject file.")
+                            .arg(grouped(Check.rows), grouped(Check.rows - Check.failingRows), grouped(Check.failingRows)));
+        else
+            Status->setText(tr("%1 rows read, %2 good, %3 failing: nothing is loaded while a row fails. Fix the file or the mapping, or choose \"good rows only\".")
+                            .arg(grouped(Check.rows), grouped(Check.rows - Check.failingRows), grouped(Check.failingRows)));
+    }
+}
+
+void toImportData::load()
+{
+    if (!LoadButton->isEnabled())
+        return;
+    const toImportOptions o = options();
+    const Statements statements(Table, mapping(), o.mode);
+    if (o.toFile)
+    {
+        const QString name = Utils::toSaveFilename(QString(), QStringLiteral("*.sql"), this);
+        if (name.isEmpty())
+            return;
+        setProperty("importSqlFile", name);
+    }
+    else if (o.before != toImportOptions::Keep)
+    {
+        const bool truncate = o.before == toImportOptions::Truncate;
+        QMessageBox box(QMessageBox::Warning, tr("Import Table Data"),
+                        tr("Every row of %1 is removed before the load:").arg(statements.tableName()) + QStringLiteral("\n\n")
+                        + statements.emptyTable(truncate, o.reuseStorage) + QStringLiteral("\n\n")
+                        + (truncate ? tr("TRUNCATE commits at once: it cannot be taken back, whatever happens to the load after it.")
+                                    : o.commit == toImportOptions::AtEnd ? tr("If the load fails or is canceled, the rows come back with the rollback.")
+                                    : tr("With this commit choice the rows removed are gone once the first commit has run.")),
+                        QMessageBox::Ok | QMessageBox::Cancel, this);
+        box.setObjectName("importEmptyQuestion");
+        box.setDefaultButton(QMessageBox::Cancel);
+        if (box.exec() != QMessageBox::Ok)
+            return;
+    }
+    WantLoad = true;
+    pump();
+}
+
+void toImportData::loadDone(const toImportLoadResult &result)
+{
+    Running.clear();
+    Loaded = result;
+    const toImportOptions o = options();
+    QStringList says;
+    if (result.canceled)
+        says << tr("The load was canceled.");
+    else if (!result.error.isEmpty())
+        says << result.error;
+    if (!result.sqlFile.isEmpty())
+        says << tr("%1 statements written to %2.").arg(grouped(result.done), result.sqlFile);
+    else if (!o.toFile)
+    {
+        const QString verb = o.mode == Insert ? tr("inserted") : o.mode == Update ? tr("updated") : o.mode == Merge ? tr("merged") : tr("deleted");
+        // a row of the file that found no row of the table changed nothing
+        if (result.uncommitted)
+            says << tr("%1 rows read, %2 %3, not committed: Commit or Rollback.").arg(grouped(result.rows), grouped(result.done - result.unmatched), verb);
+        else if (result.error.isEmpty() && !result.canceled)
+            says << tr("%1 rows read, %2 %3 and committed in %4 s.").arg(grouped(result.rows), grouped(result.committed - result.unmatched), verb)
+                 .arg(result.seconds, 0, 'f', 1);
+        else if (result.committed > 0)
+            says << tr("%1 rows are committed, up to row %2 of the file; the rest was rolled back.").arg(grouped(result.committed), grouped(result.committedTo));
+        else
+            says << tr("Nothing was loaded: the table is as it was.");
+        if (result.unmatched > 0)
+            says << tr("%1 rows of the file matched no row of the table.").arg(grouped(result.unmatched));
+        if (result.emptied >= 0 && result.error.isEmpty() && !result.canceled)
+            says << tr("The table had %1 rows before it was emptied.").arg(grouped(result.emptied));
+    }
+    if (result.rejected > 0)
+        says << tr("%1 rows left out, written with their reasons to %2.").arg(grouped(result.rejected), result.rejectFile);
+    Status->setText(says.join(QLatin1Char(' ')));
+    // the table changed under the keys the check compared: another check before another load
+    Checked = false;
+    CheckButton->setEnabled(!Engine->uncommitted());
+    LoadButton->setEnabled(false);
+    CancelButton->setEnabled(false);
+    CommitButton->setVisible(Engine->uncommitted());
+    RollbackButton->setVisible(Engine->uncommitted());
+    CommitButton->setEnabled(Engine->uncommitted());
+    RollbackButton->setEnabled(Engine->uncommitted());
+}
+
+void toImportData::cancel()
+{
+    WantCheck = WantLoad = false;
+    CheckTimer->stop();
+    Engine->cancel();
+}
+
+void toImportData::commit()
+{
+    if (Engine->commit())
+        Running = "commit";
+    CommitButton->setEnabled(false);
+    RollbackButton->setEnabled(false);
+}
+
+void toImportData::rollback()
+{
+    if (Engine->rollback())
+        Running = "rollback";
+    CommitButton->setEnabled(false);
+    RollbackButton->setEnabled(false);
+}
+
+void toImportData::ended(bool committed, const QString &error)
+{
+    Running.clear();
+    CommitButton->setVisible(false);
+    RollbackButton->setVisible(false);
+    CheckButton->setEnabled(HavePreview && HaveTable);
+    Status->setText(!error.isEmpty() ? error : committed ? tr("Committed.") : tr("Rolled back: the table is as it was."));
+}
+
+void toImportData::closeEvent(QCloseEvent *event)
+{
+    if (Engine->uncommitted())
+    {
+        QMessageBox box(QMessageBox::Question, tr("Import Table Data"),
+                        tr("The rows loaded are not committed. Closing rolls them back."), QMessageBox::Close | QMessageBox::Cancel, this);
+        box.setObjectName("importCloseQuestion");
+        box.setDefaultButton(QMessageBox::Cancel);
+        if (box.exec() != QMessageBox::Close)
+        {
+            event->ignore();
+            return;
+        }
+    }
+    Engine->cancel();
+    toToolWidget::closeEvent(event);
+}
