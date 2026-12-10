@@ -896,11 +896,14 @@ bool toPLSQLEditor::editSave(bool askfile)
             // if something else (not .pls) was chosen - then default
             // functionality (save only current tab) must be performed
             // set chosen file
+            // (the default save asks for a file once more, so the text is
+            // written here; nothing was written at all, with no word of it)
+            if (!Utils::toWriteFile(fn, text()))
+                return false;
+            toGlobalEventSingle::Instance().addRecentFile(fn);
             setFilename(fn);
-
-            //TODO
-            // and call default save functionality without choosing a file again
-            //return toMarkedEditor::editSave(false);
+            setModified(false);
+            return true;
         }
     }
     return false;

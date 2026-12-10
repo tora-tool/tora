@@ -49,6 +49,7 @@
 #include <bit>
 #include "debugger/todebuglog.h"
 #include "tools/toplsqltext.h"
+#include "tools/toplsqleditor.h"
 #include "core/tosettingtab.h"
 #include "widgets/toresultschema.h"
 #include "debugger/todebugsession.h"
@@ -5070,6 +5071,28 @@ void toSmokeTest::debuggerTest()
         step("PL/SQL Editor: the object list switches to the schema of the code opened",
              combo && before != "SYS" && after == "SYS" && combo->selected() == "SYS",
              combo ? QString("schema before %1, after %2 (selected %3)").arg(before, after, combo->selected()) : QString("no PL/SQL Editor or schema list"));
+        // Save to a file that is not a .pls writes the tab in front (it
+        // wrote nothing, and said nothing)
+        if (editor)
+        {
+            toPLSQLWidget *front = nullptr;
+            waitUntil([&] { front = editor->currentEditor(); return front && front->editor() && !front->editor()->text().isEmpty(); }, 20);
+            QTemporaryDir folder;
+            const QString file = folder.path() + "/dbms_output.sql";
+            bool saved = false;
+            QString written;
+            if (front && front->editor())
+            {
+                front->editor()->setFilename(file);
+                saved = static_cast<toScintilla*>(front->editor())->editSave(false);   // public there
+                QFile look(file);
+                if (look.open(QIODevice::ReadOnly))
+                    written = QString::fromUtf8(look.readAll());
+            }
+            step("PL/SQL Editor: Save to a .sql file writes the code of the tab in front",
+                 saved && written.contains("dbms_output", Qt::CaseInsensitive),
+                 QString("saved %1, %2 characters in the file").arg(saved).arg(written.size()));
+        }
         if (editor)
         {
             toWorkSpaceSingle::Instance().closeToolWidget(editor);
