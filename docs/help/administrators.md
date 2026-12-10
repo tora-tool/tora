@@ -123,3 +123,19 @@ With the policy set:
   does not take them;
 - passwords an earlier version of TOra left in its settings are removed at
   the next start.
+
+## Keeping row data from the assistant {#rowdata}
+<!-- index: DisableAssistantRowData; policy; assistant, row data -->
+
+In an [assisted import](importdata.html#assisted) TOra's tools show the
+assistant values of the user's files: examples, the most frequent values
+of a column, rows it asks for. An administrator can switch that off for
+everyone on a computer with the policy `DisableAssistantRowData`, set in
+the same place and the same way as `DisablePasswordSaving` above.
+
+With the policy set, TOra's import tools give the assistant shapes and
+counts only (`AAA-9999`, 412 rows) and refuse its queries on the work
+copy. The user still sees everything in the window.
+
+> Note: the policy governs TOra's tools. An agent that can read files itself can still open a file in its own project folder; that is the agent's setting, not TOra's.
+

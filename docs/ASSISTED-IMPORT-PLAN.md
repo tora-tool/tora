@@ -395,5 +395,54 @@ tables"), and then, in order:
 2. The fix-it file and the results workbook.
 3. Temporary tables in the target database, and replay of saved recipes.
 
-Before stage 1: the recipe format specification is reviewed
-(`docs/RECIPE-FORMAT.md`, with five questions at its end).
+### Stage 1 as built
+
+Built and tested on Linux (see the commits "Assisted import: ..."):
+
+| Piece | Where |
+|---|---|
+| Scratch database, restricted query | `src/core/toimportscratch` |
+| Recipe file: strict reader, stable writer, digests | `src/core/toimportrecipe` |
+| Steps: test and apply are the same code, measured | `src/core/toimportsteps` |
+| The two rules | `src/core/toimportsession` |
+| Profile and value-problem findings | `src/core/toimportprofile` |
+| Pending Changes, the user's hand | `src/tools/toimportpending`, `toimportassist` |
+| The assistant's tools (`import_*`, eleven) | `src/assistant/toassistanttools`, `src/tools/toimportassisttools` |
+| Loading from the work copy | `src/core/toimportscratchreader`, the import window |
+
+How the second rule is held, in code: approving, declining and taking
+back need an object (`toImportUser`) that only the Pending Changes widget
+can make, in the handlers of its own buttons; a test fails the build's
+checks when another source file names it. The widget is marked so that
+the assistant's tools for the controls of a window pass it over. An
+approval counts when TOra's own settings hold its digest, whatever the
+recipe file says.
+
+Differences from the plan and the specification, each said to the
+reviewer:
+
+- SQLite is the system's library (3.37 or newer), not a bundled copy: the
+  project builds against system libraries.
+- The query of a combine step may call a fixed list of scalar functions
+  and no aggregate. The assistant's own checking query
+  (`import_query`) may count and add up as well; it reads the working
+  tables and nothing else.
+- A combine query gives its lineage itself (`from_<id>` columns), and
+  TOra verifies it against the rows.
+- `split_column`, `fill_down` and `stack` are in the format and not built
+  yet; they are refused by name.
+- Only `import_save` is marked as writing: the other tools work on TOra's
+  copy and on a list only the user approves from, so an agent need not
+  ask its user before each look.
+- The assistant sets up a load (`import_set_target`) and reads its check.
+  It does not press Load: a load by the assistant, with TOra's question on
+  Production connections, is left for stage 2 with the rehearsal report.
+- The fix-it file, the results workbook, the corrected copy as a
+  workbook, mapping by meaning beyond headings, and `table` sources are
+  not built.
+
+Open point: after an earlier step changes, a later applied step loses
+its approval when any number it measures differs, the count of rows
+among them. That is strict and can ask the user again for a step whose
+own work did not change. An alternative is to compare what the step did
+(rows changed, failed, samples) and not the size of its table.
