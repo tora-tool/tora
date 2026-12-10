@@ -4,6 +4,9 @@
 Excel workbook (.xlsx) or the clipboard into a table. It works with
 Oracle, MySQL, MariaDB and PostgreSQL.
 
+The **Import Data** button on the Schema Browser's Tables page opens the
+same window with the table chosen there filled in.
+
 Everything is on one screen: the file, the table, which file column feeds
 which table column, the rows as they will be loaded, and what is wrong
 with them. Nothing is sent to the database until you press **Load**.

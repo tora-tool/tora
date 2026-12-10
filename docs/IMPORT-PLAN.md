@@ -496,13 +496,28 @@ re-run on a worker thread and real dates in the workbook.
 | 1 | Excel export on Windows and macOS (section above) | done |
 | 1a | Export options from Toad's dialog (table above) | 1-2 weeks |
 | 2 | `.xlsx` and CSV readers, with their fixtures | done; a file saved by Excel itself still to add (`tests/import/excel.xlsx`) |
-| 3 | Dictionary reading and checks per dialect, with tests | 1 week |
-| 4 | The window: mapping and sources, transforms, rows grid, failures view | 1 week |
-| 5 | Loading: session, thread, choices, Cancel, reject file, smoke steps | 1 week |
-| 6 | Bulk paths: Oracle array binds in trotl, COPY, multi-row INSERT; 1M-row timing | 1 week |
-| 7 | Saved mappings; load into a new table | 3-4 days |
-| 7a | Update, Merge, Delete by key; SQL file output; constraints and triggers (with the dialogs and the browser buttons); don't commit; clipboard; several sheets | 1 week |
+| 3 | Dictionary reading and checks per dialect, with tests | done (`core/toimportcheck`, test `importcheck`) |
+| 4 | The window: mapping and sources, transforms, rows grid, failures view | done (`tools/toimportdata`, Database > Import, and the Schema Browser's Import Data button); unseen by Mark |
+| 5 | Loading: session, thread, choices, Cancel, reject file, smoke steps | done (`core/toimportsql`, `tools/toimportengine`; smoke steps on all four databases) |
+| 6 | Bulk paths: Oracle array binds in trotl, COPY, multi-row INSERT; 1M-row timing | not started. Measured with one statement per row against local databases, 20,000 rows: Oracle about 18,000 rows a second, MySQL and PostgreSQL about 15,000, MariaDB about 6,600. Over a network each row is a round trip, so this step still matters |
+| 7 | Saved mappings; load into a new table | not started |
+| 7a | Update, Merge, Delete by key; SQL file output; constraints and triggers (with the dialogs and the browser buttons); don't commit; clipboard; several sheets | done: the four modes, SQL file output, don't commit, clipboard, choosing one sheet. Not started: the constraint and trigger dialogs, loading several sheets in one run |
 | 8 | Windows and macOS runs, help request, PARITY.md | 2-3 days |
+
+As built, where it differs from the text above:
+
+- The rows grid shows the first 500 rows of the file and, with "Only
+  failing rows", the first 500 failing rows; it is not a window that
+  scrolls through the whole file. The failure counts by column and kind
+  cover the whole file.
+- Generated statements always quote the table and column names.
+- MySQL and MariaDB Merge is `INSERT ... ON DUPLICATE KEY UPDATE`, so it
+  goes by the table's own primary and unique keys, not by the Key ticks.
+- The check tests the file against the table's definition only; rows
+  already in the table (a key that is there, a missing parent) are found
+  by the database during the load.
+- A MERGE with bind variables crashed the Oracle layer (trotl set up no
+  bind arrays for that statement kind): fixed on the way.
 
 About seven to eight weeks for the import. Steps 5 and 6 are concurrency and
 loading: Fable steps under the model rule.

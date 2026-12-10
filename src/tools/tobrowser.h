@@ -265,6 +265,7 @@ class toBrowser : public toToolWidget
         /** The Code tab: show what is chosen in the PL/SQL Editor of the connection */
         void loadCode(void);
         void debugCode(void);
+        void importData(void);
     signals:
         void filterChanged(toViewFilter*);
 
@@ -325,6 +326,7 @@ class toBrowser : public toToolWidget
         QAction *compileCodeAct;
         QAction *loadCodeAct;
         QAction *debugCodeAct;
+        QAction *importDataAct;
         QAction *FilterButton;
         QAction *clearFilterAct;
         QLineEdit *QuickFilter;   // narrows the object lists while typing
