@@ -70,11 +70,11 @@ and what to grant.
 ## Known problems in this alpha {#knownproblems}
 <!-- index: kill session; disconnect session -->
 
-- With Oracle, **Disconnect selected session** does nothing yet. To end a
+- With Oracle, **Disconnect selected session** (labeled **Kill** when the
+  toolbar shows labels) does nothing yet. To end a
   session, run `ALTER SYSTEM KILL SESSION 'sid,serial#' IMMEDIATE` in a
   SQL Editor.
 - The **Filter** box does nothing yet.
-- With Oracle, **Previous Statement** does not show the session's previous
-  statement yet.
+- With Oracle, the **Previous Statement** tab stays empty.
 - The **Refresh** list repeats only the tabs below, not the session list;
   press F5 for the list.
