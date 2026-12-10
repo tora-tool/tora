@@ -70,7 +70,7 @@ These come after the list above.
 | Code completion | Columns, tables, package members, parameters with call tips, join conditions; types and keys in the popup | columns, members, parameters and joins work; the rest untested |
 | Keys as in Toad | F9, F5, Ctrl+E, F4; selectable | untested |
 | PL/SQL debugger | Built new for 4.x on two engines, JDWP and DBMS_DEBUG (`docs/DEBUGGER-PLAN.md`); behind a switch in Preferences while it is experimental | done, experimental |
-| Import and export | Result grids export to text, CSV, HTML, SQL and an Excel-readable XML file. No import | partial |
+| Import and export | Result grids export to text, CSV, HTML, SQL, an Excel-readable XML file and real .xlsx workbooks. Import Table Data loads CSV, .xlsx and the clipboard into a table (Insert, Update, Merge, Delete; check before load; reject file). No bulk path, saved mappings, Data Pump or SQL*Loader front end yet | partial |
 | Visual query builder | The QueryModel panel draws an existing query; it does not edit one | missing |
 | Tuning advice | Plans and statistics are shown; no advice. Planned through the AI assistant, without the Tuning Pack | missing |
 | Local index | The structure of chosen schemas (no data) in a SQLite file for each database and user: objects, columns, keys, indexes, parameters, comments, with search over names and comments. Built in the background on request, refreshed by `LAST_DDL_TIME` on connecting. Completion and the assistant read from it. File, Local Index | untested against a database |
