@@ -12,9 +12,9 @@ code, pre { font-family: monospace; }
 .note { margin-left: 16px; }
 .figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
 <body>
-<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="plsqleditor.html">PL/SQL Editor</a> &nbsp;|&nbsp; Next: <a href="storage.html">Storage Manager</a></p>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="debugger.html">PL/SQL Debugger</a> &nbsp;|&nbsp; Next: <a href="storage.html">Storage Manager</a></p>
 <h1>Security Manager</h1>
-<p><b>Database &gt; Administer &gt; Security Manager</b> creates and changes users and roles and what they may do. It works with Oracle only, and needs DBA rights: reading <code>DBA_USERS</code>, <code>DBA_ROLES</code> and the like, and the privileges to create, alter and drop users and roles.</p>
+<p><b>Database &gt; Administer &gt; Security Manager</b> creates and changes users and roles and what they may do. With Oracle it needs DBA rights: reading <code>DBA_USERS</code>, <code>DBA_ROLES</code> and the like, and the privileges to create, alter and drop users and roles. Most of this page is about Oracle; for the other servers see <a href="#others">MySQL, MariaDB and PostgreSQL</a>.</p>
 <p>On the left is a tree of <b>Users</b> and <b>Roles</b>; on the right, tabs about the one chosen.</p>
 <h2><a name="tabs"></a>The tabs</h2>
 <table cellpadding="4" cellspacing="0" border="1">
@@ -40,6 +40,15 @@ code, pre { font-family: monospace; }
 <p>Changes are made only when you save; choosing another user with unsaved changes asks whether to save them. Saving does not ask again: look at the SQL first with <b>F4</b>.</p>
 <h2><a name="drop"></a>Dropping users and roles</h2>
 <p><b>Remove user/role</b> asks first, naming the user or role. If Oracle refuses to drop a user who still owns objects, TOra warns you and offers to drop with CASCADE, which also drops everything the user owns.</p>
+<h2><a name="others"></a>MySQL, MariaDB and PostgreSQL</h2>
+<p>The same menu entry opens a screen for the accounts of a MySQL, MariaDB or PostgreSQL server. Each action shows the SQL and asks before it runs.</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Server</th><th align="left">Tabs</th><th align="left">Actions</th></tr>
+<tr><td>MySQL, MariaDB</td><td><b>Grants</b>, <b>Details</b></td><td><b>New user</b>, <b>Drop</b>, <b>Lock</b>, <b>Unlock</b>, <b>Expire password</b>, <b>Set password</b>, <b>Grant or revoke privileges</b></td></tr>
+<tr><td>PostgreSQL</td><td><b>Definition</b> (the role as SQL), <b>Privileges</b> (what it may do and what it owns)</td><td><b>New user or role</b>, <b>Drop role</b>, <b>Lock</b> (no login), <b>Set password</b>, <b>Password valid until</b>, <b>Grant or revoke privileges and role membership</b></td></tr>
+</table>
+<p>With PostgreSQL a new password is not sent as you typed it: TOra makes the SCRAM-SHA-256 verifier itself and sends that, so the statement, which the server may log, does not hold the password. A password with characters outside ASCII is sent as text.</p>
+<p>The screen first finds out what your login may read (the <code>mysql</code> schema; with MariaDB the passwords in <code>SHOW GRANTS</code> are masked), and says what is missing.</p>
 <hr>
-<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="plsqleditor.html">PL/SQL Editor</a> &nbsp;|&nbsp; Next: <a href="storage.html">Storage Manager</a></p>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="debugger.html">PL/SQL Debugger</a> &nbsp;|&nbsp; Next: <a href="storage.html">Storage Manager</a></p>
 </body></html>

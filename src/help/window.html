@@ -24,6 +24,7 @@ code, pre { font-family: monospace; }
 <tr><td><b>New Connection</b> (Ctrl+G)</td><td>Opens the <a href="newconnection.html">New connection</a> dialog.</td></tr>
 <tr><td><b>Close Connection</b></td><td>Closes the current connection and its tools.</td></tr>
 <tr><td><b>Local Index</b></td><td>The <a href="gettingstarted.html#localindex">local index</a> of the current connection.</td></tr>
+<tr><td><b>Import Connections</b>, <b>Export Connections</b></td><td>Read saved connections from a file, or write them to one for another computer; see <a href="newconnection.html#export">To another computer</a>.</td></tr>
 <tr><td><b>Commit Connection</b> (Ctrl+Shift+C), <b>Rollback Connection</b></td><td>Commits or rolls back the current connection&#x27;s transaction.</td></tr>
 <tr><td><b>Current Connection</b> (Ctrl+Shift+U)</td><td>Moves to the connection selector, to choose the connection new tools open for.</td></tr>
 <tr><td><b>Stop All Queries</b> (Ctrl+J)</td><td>Stops the queries running on the current connection.</td></tr>
@@ -67,6 +68,9 @@ code, pre { font-family: monospace; }
 <p>From left to right: the last message (the arrow button at the right lists the earlier ones), the memory TOra uses, an orange <b>Uncommitted changes</b> badge while a connection has changes not yet committed, the progress of a local index being built, the editor&#x27;s position (<b>Row</b>, <b>Col</b>), and an indicator that turns while queries run in the background.</p>
 <h2><a name="assistant"></a>The AI Assistant</h2>
 <p>The <b>Assistant</b> panel lets an AI agent, such as Claude Code, work with TOra: it can look up tables and code, run queries, write into your editor and compile code, within limits set by the connection&#x27;s type (DEV, TEST or PROD). It has its own pages in this manual.</p>
+<h2><a name="updates"></a>Updates and bug reports</h2>
+<p><b>Help &gt; Check for Updates</b> asks GitHub for the list of TOra&#x27;s releases and says whether there is a newer one than yours, with a link to it. TOra downloads and installs nothing by itself. Once a day at its start TOra asks the same and tells you in the status bar; <b>Preferences &gt; Global Settings</b> switches that off, and chooses whether test versions (alpha, beta) count.</p>
+<p><b>Help &gt; Report a Bug</b> opens a new bug report on TOra&#x27;s GitHub page in your browser, filled in with your TOra version, system and database client. Nothing is sent before you submit the form there.</p>
 <h2><a name="about"></a>About TOra</h2>
 <p><b>Help &gt; About</b> shows TOra&#x27;s version, its authors, its license (the GNU General Public License), the news of this version and the memory in use.</p>
 <p class="figure"><img src="images/about-license.png" alt="The License tab of About TOra"></p>

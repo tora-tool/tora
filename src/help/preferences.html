@@ -33,7 +33,7 @@ code, pre { font-family: monospace; }
 <table cellpadding="4" cellspacing="0" border="1">
 <tr><th align="left">Setting</th><th align="left">At first</th><th align="left">Does</th></tr>
 <tr><td><b>Change current connection with active window</b></td><td>on</td><td>The connection selector follows the tool in front.</td></tr>
-<tr><td><b>Save passwords</b></td><td>off</td><td>Saves passwords of connections; see <a href="newconnection.html#saved">Saved connections</a>.</td></tr>
+<tr><td><b>Save passwords</b></td><td>off</td><td>Keeps the passwords of saved connections in the keychain of your system; see <a href="newconnection.html#passwords">Saved passwords</a>.</td></tr>
 <tr><td><b>Include DB in caption</b></td><td>on</td><td>Shows the database in the window title.</td></tr>
 <tr><td><b>Use Disk Caching</b></td><td>on</td><td>Keeps the list of database objects on disk between runs.</td></tr>
 <tr><td><b>Display gridlines in results</b></td><td>on</td><td>Lines between the cells of grids.</td></tr>
@@ -54,9 +54,13 @@ code, pre { font-family: monospace; }
 <tr><td><b>Assistant: allow web lookups</b></td><td>off</td><td>Lets the <a href="assistant.html">AI Assistant</a> look things up on the web.</td></tr>
 <tr><td><b>Assistant: allow shell commands</b></td><td>off</td><td>Lets it run commands on your computer.</td></tr>
 <tr><td><b>Assistant chat text</b></td><td>Automatic</td><td>The font of the assistant&#x27;s chat window, and its size.</td></tr>
+<tr><td><b>Assistant: let Claude Code use a company or cloud provider setup</b></td><td>off</td><td>Starts Claude Code the way it is set up on this computer for a company or a cloud provider, which is billed per use to that account. Off, TOra starts it only on a claude.ai login.</td></tr>
+<tr><td><b>Enable PL/SQL debugger (experimental)</b></td><td>off</td><td>Offers the <a href="debugger.html">PL/SQL Debugger</a> and its <b>Debug</b> buttons (next start).</td></tr>
+<tr><td><b>Check for a newer version at start</b></td><td>on</td><td>Once a day, asks GitHub for TOra&#x27;s releases and says in the status bar when there is a newer one; see <a href="window.html#updates">Updates</a>.</td></tr>
+<tr><td><b>Include test versions (alpha, beta) in the check</b></td><td>on in a test version</td><td>Whether a newer alpha or beta counts as newer.</td></tr>
 </table>
 <h2><a name="pages"></a>The other pages</h2>
-<ul><li><a href="fonts.html">Editor settings</a>: fonts, colors, completion, the layout of SQL.</li><li><a href="database.html">Database settings</a>: fetching rows, autocommit, the object cache, and the pages of the Oracle, MySQL and PostgreSQL providers.</li><li><a href="toolsetting.html">Tool settings</a>: which tools are offered.</li><li>The pages of the tools: <a href="worksheet.html#preferences">SQL Editor</a>, <a href="tuning.html#preferences">Server Tuning</a>, <a href="storage.html">Storage Manager</a>, Sessions, <a href="rollback.html#options">Rollback Segments</a>, <a href="trace.html">SGA Trace</a>, <a href="template.html#setup">Project Manager</a> and <a href="additionalhelp.html">Additional Help</a>.</li></ul>
+<ul><li><a href="fonts.html">Editor settings</a>: fonts, colors, completion, the layout of SQL.</li><li><a href="database.html">Database settings</a>: fetching rows, autocommit, the object cache, and the pages of the Oracle, MySQL and PostgreSQL providers.</li><li><a href="toolsetting.html">Tool settings</a>: which tools are offered.</li><li>The pages of the tools: <a href="worksheet.html#preferences">SQL Editor</a>, <a href="tuning.html#preferences">Server Tuning</a>, <a href="storage.html">Storage Manager</a>, Sessions, <a href="debugger.html#preferences">PL/SQL Debugger</a> (when it is switched on), <a href="rollback.html#options">Rollback Segments</a>, <a href="trace.html">SGA Trace</a>, <a href="template.html#setup">Project Manager</a> and <a href="additionalhelp.html">Additional Help</a>.</li></ul>
 <h2><a name="file"></a>The settings file</h2>
 <p>TOra keeps its settings in <code>~/.config/TOra/TOra3.conf</code> on Linux. A few settings have no place in the window and can be set in that file while TOra is not running, under <code>[Main]</code>: <code>Encoding</code> (of files you open and save) and <code>LineEnd</code> (<code>Default</code>, <code>Linux</code>, <code>Windows</code> or <code>Mac</code>, the line ends of files you save).</p>
 <hr>

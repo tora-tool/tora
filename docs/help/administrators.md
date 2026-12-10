@@ -1,0 +1,125 @@
+# For administrators
+
+This page is for the people who set TOra up for others: database
+administrators who grant what the PL/SQL debugger needs, and system
+administrators who install TOra on many computers.
+
+## What the PL/SQL debugger needs from a DBA {#debugger}
+<!-- index: DEBUG CONNECT SESSION; jdwp; DBMS_NETWORK_ACL_ADMIN; APPEND_HOST_ACE; DEBUG ANY PROCEDURE -->
+
+The examples use the user HR; put the user who debugs in its place.
+
+Every user who debugs needs one privilege:
+
+```
+GRANT DEBUG CONNECT SESSION TO hr;
+```
+
+That is all the DBMS_DEBUG engine needs. For the JDWP engine the database
+connects back to the developer's computer, which the network access list
+has to allow, with the privilege `jdwp`:
+
+```
+BEGIN
+  DBMS_NETWORK_ACL_ADMIN.APPEND_HOST_ACE(
+    host => '192.0.2.10',
+    ace  => XS$ACE_TYPE(privilege_list => XS$NAME_LIST('jdwp'),
+                        principal_name => 'HR',
+                        principal_type => XS_ACL.PTYPE_DB));
+END;
+/
+```
+
+- `host` is the developer's computer as the database server reaches it.
+  **Test Debugging** in the debugger shows the address TOra uses, and for a
+  user without the entry it shows this statement with the address and the
+  user filled in. `'*'` allows any address.
+- The entry names no port. The ports TOra listens on are set in
+  **Preferences > PL/SQL Debugger**; a firewall between the server and the
+  developer has to let them through.
+- To take the entry away, call `DBMS_NETWORK_ACL_ADMIN.REMOVE_HOST_ACE`
+  with the same arguments.
+- This form of the statement needs Oracle 12.1 or later.
+
+A user's own code needs no further grant. For code of another schema,
+grant unit by unit:
+
+```
+GRANT DEBUG ON oe.order_api TO hr;
+```
+
+`GRANT DEBUG ANY PROCEDURE` is the broad alternative. It lets the user read
+and change the variables of any PL/SQL in the database while debugging it;
+grant it only where that is meant.
+
+Debugging needs the code compiled with debug information, which TOra does
+for the developer after asking. Compiling a package resets its state in
+the sessions that use it, so the debugger belongs on development
+databases; see [Compiling for debugging](debugger.html#compile).
+
+## Windows Firewall and the debugger {#firewall}
+<!-- index: Windows Firewall; firewall rule; TORA_FIREWALL_RULE; msiexec -->
+
+With the JDWP engine the database server opens a TCP connection to TOra.
+Windows Firewall decides by the profile of the network it arrives on.
+
+Without a rule, Windows blocks the first connection and asks afterwards:
+"Do you want to allow public and private networks to access this app?",
+with **Allow** and **Cancel**; the answer needs an administrator. The
+first debug run or test fails meanwhile (ORA-30683, or ORA-30699 after a
+wait), and with the engine on Automatic TOra goes on with DBMS_DEBUG.
+After **Allow**, a test in **Test Debugging** passes and TOra uses JDWP
+again.
+
+After **Cancel**, Windows keeps rules that block that `tora.exe`. Change
+them under **Windows Security > Firewall & network protection > Allow an
+app through firewall**: a rule that blocks wins over one that allows.
+Rules are for one path of `tora.exe`: a copy in another folder is asked
+about separately.
+
+What the installers do:
+
+- The installer for all users (`TOra-<version>-windows-x64.msi`) has a page
+  **PL/SQL debugger** with the box **Allow the PL/SQL debugger through
+  Windows Firewall**, checked at first. With it, Setup adds one inbound
+  rule, "TOra PL/SQL debugger": TCP, any port, for the installed
+  `bin\tora.exe`, on Domain and Private networks. Public networks are left
+  out: there Windows asks as described above.
+- Uninstalling removes the rule. An upgrade keeps the earlier choice.
+- Installing without the pages, the property `TORA_FIREWALL_RULE` decides:
+  1 adds the rule (the default), 0 does not.
+
+```
+msiexec /i TOra-<version>-windows-x64.msi /qn
+msiexec /i TOra-<version>-windows-x64.msi /qn TORA_FIREWALL_RULE=0
+```
+
+- The installer for the current user (`...-windows-x64-user.msi`) and the
+  zip cannot add a rule, which takes an administrator.
+- For a narrower rule (one port range, the database server's address
+  only): set the ports in **Preferences > PL/SQL Debugger**, install with
+  `TORA_FIREWALL_RULE=0`, and make the rule by hand or by group policy.
+
+## Switching off saved passwords {#passwords}
+<!-- index: DisablePasswordSaving; policy; passwords, switching off -->
+
+TOra keeps saved passwords in the keychain of the system, never in a file;
+see [Saved passwords](newconnection.html#passwords). An administrator can
+switch the saving off for everyone on a computer. Users cannot override
+it.
+
+| System | Where | Value |
+|---|---|---|
+| Windows | `HKEY_LOCAL_MACHINE\Software\Policies\TOra` | `DisablePasswordSaving` = 1 (DWORD) |
+| Linux | `/etc/tora/policy.conf` | `DisablePasswordSaving=true` |
+| macOS | `/Library/Managed Preferences/io.github.tora-tool.tora.plist`, else `/Library/Preferences/io.github.tora-tool.tora.plist` | `DisablePasswordSaving` = true |
+
+With the policy set:
+
+- **Remember passwords** in the connection dialog is greyed, and its
+  tooltip says that saving passwords is switched off by the administrator;
+- nothing is read from or written to the keychain;
+- **Export Connections** leaves passwords out, and **Import Connections**
+  does not take them;
+- passwords an earlier version of TOra left in its settings are removed at
+  the next start.

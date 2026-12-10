@@ -21,6 +21,7 @@ front (for example **Browser** while a Schema Browser is in front),
 | **New Connection** (Ctrl+G) | Opens the [New connection](newconnection.html) dialog. |
 | **Close Connection** | Closes the current connection and its tools. |
 | **Local Index** | The [local index](gettingstarted.html#localindex) of the current connection. |
+| **Import Connections**, **Export Connections** | Read saved connections from a file, or write them to one for another computer; see [To another computer](newconnection.html#export). |
 | **Commit Connection** (Ctrl+Shift+C), **Rollback Connection** | Commits or rolls back the current connection's transaction. |
 | **Current Connection** (Ctrl+Shift+U) | Moves to the connection selector, to choose the connection new tools open for. |
 | **Stop All Queries** (Ctrl+J) | Stops the queries running on the current connection. |
@@ -117,6 +118,20 @@ The **Assistant** panel lets an AI agent, such as Claude Code, work with
 TOra: it can look up tables and code, run queries, write into your editor
 and compile code, within limits set by the connection's type (DEV, TEST or
 PROD). It has its own pages in this manual.
+
+## Updates and bug reports {#updates}
+<!-- index: Check for Updates; updates; Report a Bug; bug reports -->
+
+**Help > Check for Updates** asks GitHub for the list of TOra's releases
+and says whether there is a newer one than yours, with a link to it. TOra
+downloads and installs nothing by itself. Once a day at its start TOra
+asks the same and tells you in the status bar; **Preferences > Global
+Settings** switches that off, and chooses whether test versions (alpha,
+beta) count.
+
+**Help > Report a Bug** opens a new bug report on TOra's GitHub page in
+your browser, filled in with your TOra version, system and database
+client. Nothing is sent before you submit the form there.
 
 ## About TOra {#about}
 <!-- index: About; license; version -->

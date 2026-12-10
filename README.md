@@ -24,6 +24,11 @@ source.
   queries, write and compile code, read the errors and fix them. TOra
   takes no API key. The agent never commits, and on a connection you mark
   as production TOra asks you before every change.
+- **PL/SQL debugger (experimental).** Breakpoints, stepping, the call
+  stack, variables and watches for stored code, through JDWP or
+  DBMS_DEBUG, whichever the database allows. Switched on in Preferences.
+- **Excel workbooks.** Result grids export to real `.xlsx` files on Linux,
+  Windows and macOS.
 - **Refreshed icons.** TOra's classic icons redrawn as SVG, with a choice
   of toolbar sizes.
 - **Join graph.** The QueryModel panel draws the tables of a query and
@@ -50,6 +55,8 @@ for Oracle, and they have had automated tests and test rounds, not long use.
 | Editing rows on the Data tab | yes | tables with a primary key | tables with a primary key | tables with a primary key |
 | Editing and compiling stored code | yes (PL/SQL Editor) | no | no | no |
 | PL/SQL debugger | experimental, complete | does not apply | does not apply | does not apply |
+| Export of result grids: text, CSV, HTML, SQL, Excel workbook (.xlsx) | yes | yes | yes | yes |
+| Import of table data from CSV and Excel | in progress | in progress | in progress | in progress |
 | Sessions, Statistics Manager, Security Manager | yes | yes | yes | yes |
 | Server Tuning | yes | yes | yes, less with performance_schema off (its default) | yes |
 | Storage Manager, AWR, other Oracle tools | yes | does not apply | does not apply | does not apply |
@@ -64,7 +71,9 @@ which works for a connection and what a DBA has to grant.
 
 Known limits: MySQL and MariaDB show a DATETIME(6) to the millisecond;
 after a CALL on MySQL TOra cannot tell whether the procedure committed.
-Not built yet for any database: import from CSV or Excel.
+The import of table data from CSV and Excel files is being built
+(`docs/IMPORT-PLAN.md`): the readers of the files are in, the window that
+loads them is not yet.
 
 ## Saved passwords
 

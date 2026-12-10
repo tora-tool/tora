@@ -31,6 +31,7 @@ tools.html Available tools
     datatab.html Editing data
     objectdescription.html Object description
   plsqleditor.html PL/SQL Editor
+    debugger.html PL/SQL Debugger
   security.html Security Manager
   storage.html Storage Manager
   rollback.html Rollback Segments
@@ -54,5 +55,6 @@ preferences.html Preferences
   database.html Database settings
   toolsetting.html Tool settings
   additionalhelp.html Additional help settings
+administrators.html For administrators
 extendingtora.html Extending TOra
 history.html History of TOra

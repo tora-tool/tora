@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/" >
         <file>help/additionalhelp.html</file>
+        <file>help/administrators.html</file>
         <file>help/analyze.html</file>
         <file>help/assistant.html</file>
         <file>help/backup.html</file>
@@ -8,6 +9,7 @@
         <file>help/charts.html</file>
         <file>help/common.html</file>
         <file>help/current.html</file>
+        <file>help/debugger.html</file>
         <file>help/database.html</file>
         <file>help/datatab.html</file>
         <file>help/editors.html</file>

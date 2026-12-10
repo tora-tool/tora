@@ -1,0 +1,107 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>PL/SQL Debugger - TOra manual</title><style>body { margin: 8px 12px; }
+h1 { font-size: x-large; margin-top: 4px; margin-bottom: 8px; }
+h2 { font-size: large; margin-top: 18px; margin-bottom: 6px; }
+h3 { font-size: medium; margin-top: 14px; margin-bottom: 4px; }
+p { margin-top: 4px; margin-bottom: 8px; }
+li { margin-top: 2px; margin-bottom: 2px; }
+table { margin-top: 4px; margin-bottom: 10px; }
+pre { margin-left: 16px; }
+code, pre { font-family: monospace; }
+.nav { font-size: small; }
+.note { margin-left: 16px; }
+.figure { margin-top: 8px; margin-bottom: 8px; }</style></head>
+<body>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="plsqleditor.html">PL/SQL Editor</a> &nbsp;|&nbsp; Next: <a href="security.html">Security Manager</a></p>
+<h1>PL/SQL Debugger</h1>
+<p>The PL/SQL Debugger runs a stored procedure, function or package routine a line at a time: it halts at breakpoints, steps, and shows the call stack and the values of variables. It works with Oracle only.</p>
+<table class="note" cellpadding="6" border="1" cellspacing="0" width="100%"><tr><td>Note: the debugger is complete but new, so it is switched off at first. Check <b>Preferences &gt; Global Settings</b>, <b>Enable PL/SQL debugger (experimental; next start)</b>, and start TOra again. Until then TOra shows neither the tool nor its <b>Debug</b> buttons.</td></tr></table>
+<h2><a name="needs"></a>What you need</h2>
+<ul><li>The privilege <code>DEBUG CONNECT SESSION</code>. Your own code needs nothing more; code of another schema needs <code>DEBUG</code> on that unit.</li><li>The code compiled with debug information. TOra checks this and offers to compile it for you; see <a href="#compile">Compiling for debugging</a>.</li><li>For the JDWP engine only: an entry in the database&#x27;s network access list, and a network path from the database server to your computer; see <a href="#engines">The two engines</a>.</li></ul>
+<p>What a DBA has to grant, statement by statement, is on the page <a href="administrators.html#debugger">For administrators</a>. <b>Test Debugging</b> in the debugger&#x27;s toolbar tells you what is missing for your connection.</p>
+<h2><a name="starting"></a>Starting</h2>
+<ul><li>In the <a href="plsqleditor.html">PL/SQL Editor</a>: <b>Debug</b> on the toolbar opens the debugger at the routine the cursor is in.</li><li>In the <a href="browser.html">Schema Browser</a>, on the <b>Code</b> page: choose a procedure, function or package and press <b>Debug</b>.</li><li><b>Database &gt; PL/SQL Debugger</b> opens the window by itself.</li></ul>
+<p>There is one debugger window for each connection.</p>
+<h3><a name="compile"></a>Compiling for debugging</h3>
+<p>The debugger can halt in a unit and read its variables only if the unit was compiled with debug information. When it was not, or when the text in the PL/SQL Editor is not the one compiled in the database, TOra asks before it compiles: <b>Compile with Debug Information and Continue</b>.</p>
+<p>Compiling changes the stored unit for everyone who uses it:</p>
+<ul><li>sessions that have used the package lose its state (its variables, its open cursors) and get ORA-04068 once;</li><li>code that depends on the unit is marked invalid and compiles again when it is next used;</li><li>the compile waits while another session is running the unit.</li></ul>
+<p>So debug on a development database. On a connection marked Production TOra asks once more before it compiles.</p>
+<h2><a name="window"></a>The window</h2>
+<p>At the top is the source of each unit the run reaches, a tab for each, read-only. The line the run is halted at is marked.</p>
+<p>Click in the left margin of a line, or press <b>F5</b>, to set a breakpoint or clear it. A breakpoint may be set before the run or while it is halted.</p>
+<p>The tabs underneath:</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Tab</th><th align="left">Shows</th></tr>
+<tr><td><b>Stack</b></td><td>The calls that led here, the innermost first. Click a frame to see its line and its variables.</td></tr>
+<tr><td><b>Variables</b></td><td>The parameters and variables of the frame chosen, with value and type. Expand a record or a collection to see its parts. Double-click a value to change it.</td></tr>
+<tr><td><b>Watches</b></td><td>Names you chose, read again at each halt: a variable, a parameter, a record field or <code>package.variable</code>. <b>Ctrl+F5</b> adds one; <b>Delete</b> removes the one chosen.</td></tr>
+<tr><td><b>Breakpoints</b></td><td>All breakpoints. Untick one to switch it off; double-click shows its line.</td></tr>
+<tr><td><b>Output</b></td><td>What the run wrote with <code>DBMS_OUTPUT</code>, and at the end the OUT parameters and the return value.</td></tr>
+</table>
+<p>A value of several lines is shown on one line, each line break as ↵; its tooltip shows the lines. Hold the mouse over a name in the source to see its value.</p>
+<p>The status line says what the debugger is doing, and at its right which engine is in use.</p>
+<h2><a name="running"></a>Running</h2>
+<p><b>Run</b> (<b>F11</b>) asks for the parameters of the routine: each with its mode and type, and a field for its value. An empty field is NULL; write dates as <code>YYYY-MM-DD HH24:MI:SS</code>, a BOOLEAN as <code>TRUE</code> or <code>FALSE</code>, a RAW in hexadecimal. <b>Default</b> leaves a parameter to its default. Underneath is the PL/SQL block that will be run; you may change it, and <b>Make the Block Again</b> undoes that. The values are remembered for each routine.</p>
+<p>For a package, Run first asks which of its routines to call.</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Button</th><th align="left">Key</th><th align="left">Does</th></tr>
+<tr><td><b>Run</b></td><td>F11</td><td>Starts the routine, asking for its parameters.</td></tr>
+<tr><td><b>Step Into</b></td><td>F7</td><td>Runs one line; goes into a routine the line calls.</td></tr>
+<tr><td><b>Step Over</b></td><td>F8</td><td>Runs one line, the routines it calls with it.</td></tr>
+<tr><td><b>Step Out</b></td><td>Shift+F8</td><td>Runs to the line after the call of this routine.</td></tr>
+<tr><td><b>Run to Cursor</b></td><td>F4</td><td>Runs to the line the cursor is on.</td></tr>
+<tr><td><b>Resume</b></td><td></td><td>Runs to the next breakpoint or to the end.</td></tr>
+<tr><td><b>Pause</b></td><td>Shift+F11</td><td>Halts running code at its next line (JDWP engine only).</td></tr>
+<tr><td><b>Stop</b></td><td>Shift+F5</td><td>Ends the run.</td></tr>
+<tr><td><b>Toggle Breakpoint</b></td><td>F5</td><td>Sets or clears a breakpoint on the line.</td></tr>
+<tr><td><b>Add Watch</b></td><td>Ctrl+F5</td><td>Adds a name to the Watches.</td></tr>
+<tr><td><b>Break on Exceptions</b></td><td>Ctrl+Alt+X</td><td>See <a href="#exceptions">Exceptions</a>.</td></tr>
+<tr><td><b>Commit</b>, <b>Rollback</b></td><td></td><td>See <a href="#changes">What a run changes</a>.</td></tr>
+<tr><td><b>Test Debugging</b></td><td></td><td>See <a href="#test">Test Debugging</a>.</td></tr>
+</table>
+<p>The keys act only while the keyboard is in the debugger window: in the SQL Editor F4, F5 and F8 keep their own meaning. Some desktops take F11 for &quot;full screen&quot; before a program sees it; use the button then.</p>
+<p>While the database has not answered, the stepping buttons are off, and the status line counts the seconds: &quot;Waiting for the database...&quot;, and when the code is inside a SQL statement, &quot;Running SQL in the debugged session&quot;. <b>Stop</b> is always available; while a statement runs it cancels the statement first.</p>
+<p>The first call of a package in a session runs the package&#x27;s own set-up first (the initial values of its variables, the BEGIN block of its body). <b>Step Into</b> halts there before it reaches the routine, and the Stack names that frame &quot;<i>PACKAGE</i> (initialization)&quot;. <b>Step Out</b> goes on to the routine.</p>
+<h3><a name="exceptions"></a>Exceptions</h3>
+<p>With <b>Break on Exceptions</b> on, the run halts on the line that raises an exception, handled or not, while the values can still be read. The status line shows the database&#x27;s message, and after the halt names the handler that takes the error (&quot;ORA-01476 handled at line 8&quot;). A change of the switch applies from the next run.</p>
+<p><b>Preferences &gt; PL/SQL Debugger</b> has the same switch and a list of <b>Errors that never halt</b>, for code that raises an error as a matter of course: add one by its ORA number, or <b>Add NO_DATA_FOUND (ORA-01403)</b>. Each error that is passed over still takes a round trip to the database, so a loop that raises thousands of them runs slower under the debugger.</p>
+<h3><a name="changes"></a>What a run changes</h3>
+<p>The routine runs in a session of its own, apart from your SQL Editor&#x27;s. What it changes is not committed, unless the code commits itself. <b>Commit</b> and <b>Rollback</b> on the debugger&#x27;s toolbar act on that session. Closing the window with changes not committed asks which you want; closing never commits by itself, and closing during a run rolls back.</p>
+<h2><a name="engines"></a>The two engines</h2>
+<p>Oracle offers two ways to debug PL/SQL, and TOra has both.</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left"></th><th align="left">JDWP</th><th align="left">DBMS_DEBUG</th></tr>
+<tr><td>How it works</td><td>For each run the database opens a network connection back to TOra.</td><td>Two sessions of your connection; nothing connects back.</td></tr>
+<tr><td>Needs</td><td><code>DEBUG CONNECT SESSION</code>, an entry in the network access list with the privilege <code>jdwp</code>, and a path from the database server to your computer.</td><td><code>DEBUG CONNECT SESSION</code>.</td></tr>
+<tr><td>Pause running code</td><td>yes</td><td>no</td></tr>
+<tr><td><code>DBMS_OUTPUT</code> in the Output tab</td><td>at the end of the run</td><td>at each halt</td></tr>
+<tr><td>CLOB variables</td><td>the first 127 characters; cannot be changed</td><td>whole</td></tr>
+</table>
+<p><b>Preferences &gt; PL/SQL Debugger</b>, <b>Engine</b> chooses: <b>Automatic</b> (JDWP, or DBMS_DEBUG where the database cannot connect back; this is the setting at first), <b>JDWP only</b> or <b>DBMS_DEBUG only</b>. The right end of the window&#x27;s status line says which is in use: &quot;Engine: JDWP&quot;, &quot;Engine: DBMS_DEBUG&quot;, or &quot;Engine: DBMS_DEBUG (the database cannot connect back)&quot;, whose tooltip gives the reason.</p>
+<p>Three things are limits of the database&#x27;s JDWP interface, not settings:</p>
+<ul><li><code>DBMS_OUTPUT</code> lines are shown when the run ends. The Output tab says so at the first halt of a run.</li><li>Of a CLOB the database gives the first 127 characters only. TOra shows them followed by …, with the real length in the Type column (&quot;CLOB, 40,000 characters&quot;) and a tooltip that says so. A CLOB cannot be changed from the debugger.</li><li>A pause can land in the block that makes the call; TOra then steps on to the next line of stored code by itself.</li></ul>
+<p>If you need one of these, choose <b>DBMS_DEBUG only</b>.</p>
+<h3><a name="fallback"></a>When the database cannot connect back</h3>
+<p>Under <b>Automatic</b>, a run for which the database could not connect back is started again with DBMS_DEBUG by TOra itself, and only if the routine had not started: nothing runs twice. The status line and the Output tab say so, with the database&#x27;s error and what to do about it. TOra then uses DBMS_DEBUG for that connection until a test in <b>Test Debugging</b> passes.</p>
+<p>If the debug connection is lost while the routine is running, nothing is run again. A message says that the routine may have run in part or to its end and what became of its changes, and offers <b>Run Again with DBMS_DEBUG</b>.</p>
+<h2><a name="test"></a>Test Debugging</h2>
+<p><b>Test Debugging</b> on the toolbar tries both engines with a call that does nothing, and says for each whether it works, with the database&#x27;s error and what to do when it does not. Its last line says which engine the debugger will use for the connection.</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Message</th><th align="left">Means</th></tr>
+<tr><td>ORA-01031</td><td>The login lacks <code>DEBUG CONNECT SESSION</code>. Both engines need it.</td></tr>
+<tr><td>ORA-24247</td><td>No entry in the network access list lets the database connect to your computer for debugging. The window shows the statement for a DBA, with the address and the user filled in, ready to copy.</td></tr>
+<tr><td>ORA-30683, ORA-30699</td><td>The database server could not reach your computer at the address and port: a firewall is in the way, or the address is not one the server can reach.</td></tr>
+<tr><td>No answer after 30 seconds</td><td>Most likely a firewall on your computer or on the way holds the connection back without refusing it.</td></tr>
+</table>
+<p>The window also sets where the database connects to:</p>
+<ul><li><b>Address the database connects to</b>: leave it empty, and TOra uses the address the database sees your computer as. Fill it in only when a VPN, a tunnel or address translation is in between.</li><li><b>Ports</b>: the first and last port TOra may listen on; &quot;any free&quot; when empty. A firewall has to let exactly these in. A range allows several debug runs at once.</li><li><b>For this connection only</b>: otherwise the values are those of <b>Preferences &gt; PL/SQL Debugger</b>, which has the same fields.</li></ul>
+<h3><a name="firewall"></a>Firewalls</h3>
+<p>With JDWP your computer accepts a connection from the database server, and the firewall of your system may be in the way.</p>
+<ul><li><b>Windows</b> blocks the first such connection and asks afterwards whether to allow TOra (an administrator has to answer). That first run or test fails; click <b>Allow</b>, then try again. If Windows did not ask, or the question was canceled: <b>Windows Security &gt; Firewall &amp; network protection &gt; Allow an app through firewall</b>, find TOra and tick the box of the network in use (Private or Public). The installer for all users can add the rule itself; see <a href="administrators.html#firewall">For administrators</a>.</li><li><b>macOS</b>: <b>System Settings &gt; Network &gt; Firewall &gt; Options</b>, and allow incoming connections for TOra.</li><li><b>Linux</b>: open the port range set in <b>Preferences &gt; PL/SQL Debugger</b> in firewalld or ufw.</li></ul>
+<h2><a name="preferences"></a>Preferences</h2>
+<p><b>Preferences &gt; PL/SQL Debugger</b>, shown when the debugger is switched on: the <b>Engine</b>; <b>Address the database connects to</b> and <b>Ports</b>; <b>Break on exceptions</b> and the <b>Errors that never halt</b>; and the list of the debugger&#x27;s keys.</p>
+<p>The debugger writes what it does to the <b>Logging</b> panel (<b>View &gt; Logging</b>) when <b>Log the PL/SQL debugger</b> is checked there: useful when you report a problem.</p>
+<hr>
+<p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="plsqleditor.html">PL/SQL Editor</a> &nbsp;|&nbsp; Next: <a href="security.html">Security Manager</a></p>
+</body></html>

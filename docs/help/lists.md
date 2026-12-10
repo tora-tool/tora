@@ -53,19 +53,40 @@ export window.
 | **HTML** | A table. |
 | **SQL** | `INSERT` statements. |
 | **XML spreadsheet (.xml)** | A spreadsheet that Excel and LibreOffice open. |
-| **Excel workbook (.xlsx)** | A real Excel workbook (when TOra was built with it). |
+| **Excel workbook (.xlsx)** | An Excel workbook, on Linux, Windows and macOS. See [Excel workbooks](#xlsx). |
 
-You choose which **rows** (all, after fetching every one; only those
-displayed; only those selected) and which **columns** (all, or only those
-selected), and whether to include **row numbers** and **column headers**.
-TOra remembers the last format.
+You choose which **rows** (**All (Full Fetch)**, after fetching every one;
+**Displayed Only**; **Selected Only**) and which **columns** (**All in
+Row**, or **Selected Only**), and whether to **Include Row Numbers** and
+**Include Column Headers**. TOra remembers the last format.
 
-## Known problems in this alpha {#knownproblems}
+Columns the grid keeps out of sight are left out of every format: the Data
+tab of the Schema Browser, for one, holds each row's key in hidden columns.
 
-- The **Excel workbook** export writes only the rows already fetched (use
-  **Read All** first), and ignores the choice of rows, columns and row
-  numbers.
-- The **SQL** export writes `INSERT INTO tablename`: replace `tablename`
-  with the table's name.
-- Exports of the Data tab include the hidden columns `ROWID` and
-  `ORA_ROWSCN`.
+The **SQL** format writes `INSERT` statements with every value as a
+literal the database reads back. From the Data tab they name the table,
+with its schema; from any other grid they say `INSERT INTO tablename`,
+because a query's result has no one table: replace `tablename` yourself.
+
+### Excel workbooks {#xlsx}
+<!-- index: Excel; xlsx; workbook -->
+
+In a workbook the headings are bold and stay in sight as you scroll, and
+the columns are as wide as what they hold. Numbers are written as numbers;
+a number with leading zeros, or with more digits than a cell keeps, is
+written as text so that nothing of it is lost. Binary values are written
+in hexadecimal, as the grid shows them, and a large text (CLOB) as its
+text.
+
+A sheet cannot hold everything a database can:
+
+- Control characters, which a cell may not hold, are left out.
+- A text longer than 32,767 characters is cut at that length.
+- A sheet holds 1,048,575 rows and 16,384 columns; a larger result is
+  refused.
+
+When a value was changed to fit, the status bar says how many cells and
+names the first of them.
+
+Reading Excel and CSV files into a table is being built and is not in this
+version.

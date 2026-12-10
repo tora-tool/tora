@@ -10,7 +10,7 @@ charts, and search and replace.
 
 Each tool you open is a tab in the middle of the window. Its label names
 the connection and the tool, for example
-`hr@//fedora:1521/demopdb [2300] SQL Editor`.
+`hr@//localhost:1521/FREEPDB1 [2300] SQL Editor`.
 
 - Click a tab to bring its tool to the front; **Ctrl+1** to **Ctrl+9**
   bring the first nine.
