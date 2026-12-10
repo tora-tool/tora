@@ -57,6 +57,7 @@
         <file>explainplan.svg</file>
         <file>fileopen.svg</file>
         <file>filesave.svg</file>
+        <file>filesaveas.svg</file>
         <file>filter.svg</file>
         <file>findnext.svg</file>
         <file>findprevious.svg</file>
@@ -209,6 +210,7 @@
         <file>16/explainplan.svg</file>
         <file>16/fileopen.svg</file>
         <file>16/filesave.svg</file>
+        <file>16/filesaveas.svg</file>
         <file>16/filter.svg</file>
         <file>16/findnext.svg</file>
         <file>16/findprevious.svg</file>

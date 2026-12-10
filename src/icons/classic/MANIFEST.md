@@ -73,6 +73,7 @@ marks a 16 pixel bitmap made for an icon that had no original of its own.
 | `explainplan.svg` | `explainplan.xpm` | `16/explainplan.xpm` | 1 |  |
 | `fileopen.svg` | `fileopen.xpm` | `16/fileopen.xpm` | 1 | Original is 16x13, drawn one pixel down. The yellow and white checker of the folder is filled with the color it averages to. |
 | `filesave.svg` | `filesave.xpm` | `16/filesave.xpm` | 1 | Original is 14x14, drawn one pixel in from the edges. |
+| `filesaveas.svg` | none | the SVG | 1 | No original: the action had no icon. Floppy of filesave.xpm with a pencil. |
 | `filter.svg` | `filter.xpm` | `16/filter.xpm` | 3 |  |
 | `findnext.svg` | `find_next.png` | `16/findnext.png`, unchanged | 6 |  |
 | `findprevious.svg` | `find_prev.png` | `16/findprevious.png`, unchanged | 6 | The chevron of find_next.png, upside down. |

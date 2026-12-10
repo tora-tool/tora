@@ -464,6 +464,17 @@ def file_save(style, S):
             (label, LIGHT_PAGE), (lines, BLUE_L)]
 
 
+def file_save_as(style, S):
+    """Save As: the floppy of file_save with a pencil across its lower right corner."""
+    if S == 24:
+        whole, pencil = _pencil((11, 23), (23, 11), 4.5)
+        cut = grow(whole, 1.5)
+    else:
+        whole, pencil = _pencil((7.5, 15.5), (15.5, 7.5), 3.2)
+        cut = grow(whole, 1)
+    return [(sub(layer[0], cut),) + tuple(layer[1:]) for layer in file_save(style, S)] + pencil
+
+
 def print_doc(style, S):
     if S == 24:
         paper_in = rect(6, 1, 12, 9)
@@ -2406,6 +2417,7 @@ ICONS = [
     ("new", new_file),
     ("fileopen", file_open),
     ("filesave", file_save),
+    ("filesaveas", file_save_as),
     ("print", print_doc),
     ("undo", undo),
     ("redo", redo),

@@ -93,6 +93,7 @@ batch at 16 and 24 pixels on both backgrounds, made by
 | `explainplan.svg` | `16/explainplan.svg` | original | GPL-2.0-or-later | 1 | Indented plan tree. |
 | `fileopen.svg` | `16/fileopen.svg` | original | GPL-2.0-or-later | 1 | Open folder. |
 | `filesave.svg` | `16/filesave.svg` | original | GPL-2.0-or-later | 1 | Floppy disk. |
+| `filesaveas.svg` | `16/filesaveas.svg` | original | GPL-2.0-or-later | 2 | Save As: `filesave.svg` with a pencil. |
 | `filter.svg` | `16/filter.svg` | original | GPL-2.0-or-later | 4 | Define a filter: a blue funnel. |
 | `findnext.svg` | `16/findnext.svg` | original | GPL-2.0-or-later | 7 | Find next (search bar): a green chevron pointing down. |
 | `findprevious.svg` | `16/findprevious.svg` | original | GPL-2.0-or-later | 7 | Find previous: the chevron pointing up. |
