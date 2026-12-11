@@ -1324,6 +1324,28 @@ void toSmokeTest::run()
     // whose Native choice is the Oracle lexer on an Oracle connection only
     if (alive)
     {
+        {
+            // the tabs of the tool windows: as wide as their words, the tool by name, the whole title as the tooltip
+            m_doing = "Window tabs";
+            const qsizetype had = toWorkSpaceSingle::Instance().toolWindowList().size();
+            for (toTool *tool : ToolsRegistrySing::Instance())
+                if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                    tool->createWindow();
+            waitUntil([&]() { return toWorkSpaceSingle::Instance().toolWindowList().size() > had; }, 10);
+            const QList<toToolWidget*> windows = toWorkSpaceSingle::Instance().toolWindowList();
+            QTabBar *bar = m_window->findChild<QTabBar*>("ToolWidgetArea");
+            QString said;
+            bool brief = bar && !bar->expanding() && !windows.isEmpty() && bar->count() == windows.size();
+            for (int i = 0; brief && i < bar->count(); ++i)
+            {
+                said += bar->tabText(i) + " | " + bar->tabToolTip(i) + "; ";
+                brief = !bar->tabText(i).isEmpty() && !bar->tabText(i).contains(m_connection->description())
+                        && bar->tabToolTip(i).contains(m_connection->description()) && bar->tabToolTip(i).endsWith(bar->tabText(i));
+            }
+            step("Window tabs: as wide as their words, named by the tool, with the whole title as the tooltip", brief, said);
+            if (!windows.isEmpty() && windows.size() > had)
+                toWorkSpaceSingle::Instance().closeToolWidget(windows.last());
+        }
         m_doing = "Syntax highlighting preference";
         toConfiguration &configuration = toConfigurationNewSingle::Instance();
         const QVariant before = configuration.option(ToConfiguration::Editor::SyntaxHighlightingInt);

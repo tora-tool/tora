@@ -437,6 +437,8 @@ QString toImportSession::decline(const toImportUser &, const QString &stepId)
                     return tr("The load %1 reads what step %2 makes").arg(load.id, stepId);
             const bool wasApplied = AppliedSteps.contains(stepId);
             say(tr("Declined by the user: step %1 (%2)").arg(stepId, Recipe.steps.at(i).op));
+            DeclinedSteps << QJsonObject { { "step", stepId }, { "op", Recipe.steps.at(i).op }, { "on", Recipe.steps.at(i).on },
+                                           { "keys", Recipe.steps.at(i).keys }, { "note", Recipe.steps.at(i).note }, { "state", "declined" } };
             Recipe.steps.removeAt(i);
             AppliedSteps.remove(stepId);
             Reasons.remove(stepId);
@@ -457,6 +459,7 @@ QString toImportSession::takeBack(const toImportUser &, const QString &stepId)
     if (!step)
         return tr("There is no step %1").arg(stepId);
     step->approved = toImportRecipe::Approval();
+    Reasons[stepId] = tr("the user took the approval back");
     say(tr("Taken back by the user: the approval of step %1").arg(stepId));
     Recipe.modified = now();
     if (!AppliedSteps.contains(stepId))

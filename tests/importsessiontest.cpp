@@ -220,6 +220,7 @@ int main(int argc, char **argv)
 
         // ---- taking a step back: what stood on it is measured again
         check(session.takeBack(user, "s1").isEmpty() && session.state(*session.recipe().step("s1")) == toImportSession::Pending, "the first step taken back");
+        check(session.reason("s1").contains("took the approval back"), "and it says why it waits again", session.reason("s1"));
         check(session.steps().rows("orders") == 309, "its rows are back");
         const toImportRecipe::Step *later = session.recipe().step(datesId);
         check(session.state(*later) == toImportSession::Pending && session.reason(datesId).contains("earlier step"),
@@ -229,6 +230,8 @@ int main(int argc, char **argv)
         check(session.state(*session.recipe().step(wordsId)) == toImportSession::Applied, "a step on another table measures the same and stays applied");
         check(session.decline(user, lookupId).isEmpty() && !session.recipe().step(lookupId) && session.steps().columns("orders").size() == 8,
               "a declined step leaves the recipe, and what it made is gone");
+        check(session.declined().size() == 1 && session.declined().at(0).value("step").toString() == lookupId && session.declined().at(0).value("state").toString() == "declined",
+              "and stays on record as declined, for the one who proposed it");
 
         // ---- rule one: the originals are as they were
         check(bytes(folder + "/customers.xlsx") == customersBefore && bytes(folder + "/orders.xlsx") == ordersBefore, "the originals are byte for byte as they were");

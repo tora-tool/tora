@@ -681,7 +681,7 @@ add_test(NAME importuser COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}/sr
 add_executable(importprofiletest importprofiletest.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportprofile.cpp
                ${PROJECT_SOURCE_DIR}/src/core/toimportsteps.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportrecipe.cpp
                ${PROJECT_SOURCE_DIR}/src/core/toimportscratch.cpp ${PROJECT_SOURCE_DIR}/src/core/toxlsxreader.cpp
-               ${PROJECT_SOURCE_DIR}/src/core/tozipreader.cpp)
+               ${PROJECT_SOURCE_DIR}/src/core/tozipreader.cpp ${PROJECT_SOURCE_DIR}/src/core/tocsvreader.cpp)
 target_include_directories(importprofiletest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(importprofiletest PRIVATE Qt6::Core ZLIB::ZLIB ${TORA_SQLITE})
 set_target_properties(importprofiletest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

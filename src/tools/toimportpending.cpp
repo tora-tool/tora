@@ -112,9 +112,10 @@ toImportPending::toImportPending(toImportAssist *assist, QWidget *parent)
     TakeBackButton->setToolTip(tr("Take the approval of the selected change back: the work copy is made again without it."));
     buttons->addWidget(ApproveButton);
     buttons->addWidget(TickButton);
-    buttons->addStretch(1);
-    buttons->addWidget(TakeBackButton);
+    buttons->addSpacing(16);
     buttons->addWidget(DeclineButton);
+    buttons->addWidget(TakeBackButton);
+    buttons->addStretch(1);
     layout->addLayout(buttons);
 
     connect(ApproveButton, &QPushButton::clicked, this, &toImportPending::approveTicked);
