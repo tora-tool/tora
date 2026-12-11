@@ -268,6 +268,9 @@ void toSmokeTest::watch()
     // as does the step of the debugger's window, which answers its own questions
     if (m_doing.startsWith("PL/SQL Debugger window") || m_doing.startsWith("PL/SQL Debugger keys"))
         return;
+    // the import window's question before Commit or Rollback: its step answers it
+    if (dialog->objectName() == "importEndQuestion")
+        return;
     dialog->setProperty("smokeSeen", true);
     // the step that wants this question open looks at it and answers it itself
     if (m_doing == "Run Script: the progress window during the error question"
@@ -7505,6 +7508,35 @@ void toSmokeTest::importTest()
     const bool waits = settled && window->hasTransaction() && !rollbackButton->isHidden() && rollbackButton->isEnabled() && !loadButton->isEnabled()
                        && otherSession(count) == "4";
     const QString waitsStatus = status->text();
+    const int waitsTone = status->property("tone").toInt();
+    // Rollback asks first: the question is the user's (the assistant cannot answer it), and Cancel leaves the rows waiting
+    QString asked;
+    bool gate = false;
+    const auto answer = [&](bool go)
+    {
+        QTimer::singleShot(300, this, [&, go]()
+        {
+            QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (!box || box->objectName() != "importEndQuestion")
+                return;
+            asked = box->text() + " / " + box->informativeText();
+            gate = box->property("assistantGate").toBool();
+            for (QAbstractButton *b : box->buttons())
+                if ((box->buttonRole(b) == QMessageBox::AcceptRole) == go)
+                    b->click();
+        });
+    };
+    answer(false);
+    rollbackButton->click();
+    wait(300);
+    const bool stillWaits = window->hasTransaction() && !rollbackButton->isHidden() && rollbackButton->isEnabled();
+    const QString keptAsked = asked;
+    step("Import window: Rollback asks first, naming the table; the question is the user's, and Cancel leaves the rows waiting",
+         stillWaits && gate && keptAsked.contains("Roll back the rows loaded into") && keptAsked.contains(table) && keptAsked.contains("1 rows wait"),
+         QString("kept %1, gate %2: %3").arg(stillWaits).arg(gate).arg(keptAsked));
+    step("Import window: rows that wait for a commit are said loudly in the bottom line", waitsTone == 2 && status->property("tone").toInt() == 2,
+         QString("tone %1, then %2: %3").arg(waitsTone).arg(status->property("tone").toInt()).arg(status->text()));
+    answer(true);
     rollbackButton->click();
     settled = settle();
     step("Import window: with \"don't commit\" the rows wait for Commit or Rollback, and Rollback takes them back",
@@ -7886,6 +7918,14 @@ void toSmokeTest::importTest()
         rest();
         const bool held = opened->hasTransaction() && otherSession(count) == "0";
         const QJsonObject meanwhile = tool("import_set_target", QJsonObject { { "table", "orders" }, { "into", table } });
+        // Rollback asks first: answered as the user would
+        QTimer::singleShot(300, this, []()
+        {
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+                for (QAbstractButton *b : box->buttons())
+                    if (box->objectName() == "importEndQuestion" && box->buttonRole(b) == QMessageBox::AcceptRole)
+                        b->click();
+        });
         opened->rollback();
         rest();
         const bool undone = !opened->hasTransaction() && otherSession(count) == "0";

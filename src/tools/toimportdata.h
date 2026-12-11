@@ -135,6 +135,9 @@ class toImportData : public toToolWidget
         QComboBox *ModeCombo, *LoadCombo, *CommitCombo, *BeforeCombo, *OutputCombo;
         QSpinBox *EverySpin;
         QLabel *Status;
+        enum Tone { Plain, Good, Waiting, Problem };
+        void say(const QString &text, Tone tone = Plain);
+        bool sure(bool committing);
         QPushButton *CheckButton, *LoadButton, *CancelButton, *CommitButton, *RollbackButton;
         QTimer *CheckTimer;
 
