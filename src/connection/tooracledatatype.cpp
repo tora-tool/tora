@@ -43,6 +43,30 @@
         ReThrowException(exc);                    \
     }                                             \
 
+// For the functions that give a value's text to a grid or an editor: they
+// are declared throw(), so an exception leaving them ends the program. A
+// LOB that cannot be read (a BFILE whose directory or file is not there, a
+// locator of a session that is gone) shows the reason in place of its text.
+#define ORA_SHOWN(text)                                                     \
+    catch (const ::trotl::OciException &exc)                                \
+    {                                                                       \
+        text += couldNotBeRead(exc);                                        \
+    }                                                                       \
+
+static QString couldNotBeRead(const ::trotl::OciException &exc)
+{
+    // the first line of the message that says something
+    const QStringList lines = QString::fromUtf8(exc.get_mesg()).split('\n', Qt::SkipEmptyParts);
+    QString reason;
+    for (const QString &line : lines)
+        if (!line.trimmed().isEmpty())
+        {
+            reason = line.trimmed();
+            break;
+        }
+    return QString("{could not be read: %1}").arg(reason.isEmpty() ? QString("ORA-%1").arg(exc.get_code(), 5, 10, QLatin1Char('0')) : reason);
+}
+
 #if 0
 // TODO do not know how to mark toConnectionSub to Broken
         if (exc.is_critical())                    \
@@ -73,7 +97,7 @@ QString const& toOracleClob::displayData() const throw()
         if (chars_read != data.length())
             _displayData += "...<truncated>";
     }
-    ORA_CATCH
+    ORA_SHOWN(_displayData)
     return _displayData;
 }
 
@@ -117,7 +141,7 @@ QString toOracleClob::editData() const throw()
         if (offset != data.length())
             retval += "\n...<TRUNCATED>";
     }
-    ORA_CATCH
+    ORA_SHOWN(retval)
     return retval;
 }
 
@@ -147,7 +171,7 @@ QString toOracleClob::userData() const throw()
         if (offset != data.length())
             retval += "\n...<TRUNCATED>";
     }
-    ORA_CATCH
+    ORA_SHOWN(retval)
     return retval;
 }
 
@@ -200,7 +224,7 @@ QString const& toOracleBlob::displayData() const throw()
         if (bytes_read >= MAXLOBSHOWN / 2)
             _displayData += "...<truncated>";
     }
-    ORA_CATCH
+    ORA_SHOWN(_displayData)
     return _displayData;
 }
 
@@ -250,13 +274,19 @@ QString toOracleBlob::editData() const throw()
         if (offset == MAXTOMAXLONG)
             retval += "\n...<TRUNCATED>";
     }
-    ORA_CATCH
+    ORA_SHOWN(retval)
     return retval;
 }
 
 QString toOracleBlob::userData() const throw()
 {
-    return QString("Datatype: Oracle BLOB\nSize: %1B\n").arg(data.length());
+    QString retval;
+    try
+    {
+        retval = QString("Datatype: Oracle BLOB\nSize: %1B\n").arg(data.length());
+    }
+    ORA_SHOWN(retval)
+    return retval;
 }
 
 QByteArray toOracleBlob::read(unsigned offset) const
