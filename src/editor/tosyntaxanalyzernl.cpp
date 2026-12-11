@@ -34,6 +34,8 @@
 
 #include "editor/tosyntaxanalyzernl.h"
 #include "core/toconfiguration.h"
+#include "core/toconnection.h"
+#include "core/toscriptsplit.h"
 #include "core/toeditorconfiguration.h"
 #include "core/tostyle.h"
 #include "editor/tosqltext.h"
@@ -64,6 +66,29 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
 
     toSqlText *editor = qobject_cast<toSqlText *>(parent());
     QString text(editor->text());
+
+    // Blank lines are part of a statement when the option says so: then it
+    // ends where a script's statement does, at its semicolon or at "/"
+    if (!toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool).toBool())
+    {
+        toScriptSplit::Dialect dialect = toScriptSplit::Oracle;
+        try
+        {
+            const toConnection &connection = toConnection::currentConnection(editor);
+            if (connection.providerIs("QMYSQL"))
+                dialect = toScriptSplit::MySql;
+            else if (connection.providerIs("QPSQL"))
+                dialect = toScriptSplit::Postgres;
+        }
+        catch (...)
+        {
+            // an editor without a connection
+        }
+        for (const toScriptSplit::Statement &each : toScriptSplit::split(text, dialect))
+            if (each.firstLine - 1 <= int(line) && int(line) <= each.lastLine - 1)
+                return statement(each.firstLine - 1, each.lastLine - 1);
+        return toSyntaxAnalyzer::statement();
+    }
 
     toSyntaxAnalyzer::statementList statements = getStatements(text, line);
 
@@ -204,6 +229,17 @@ void toSyntaxAnalyzerNL::sanitizeStatement(statement &stat)
     editor->SendScintilla(QsciScintilla::SCI_GETTEXTRANGE, stat.posFrom, stat.posTo, buf);
     stat.sql = editor->convertTextS2Q(buf);
     delete []buf;
+
+    // the semicolon that ends a query or a change of rows is not part of it
+    // (the last word was looked at above; after a number it is none)
+    if (stat.statementType == SELECT || stat.statementType == DML)
+    {
+        int last = stat.sql.size();
+        while (last > 0 && stat.sql.at(last - 1).isSpace())
+            --last;
+        if (last > 0 && stat.sql.at(last - 1) == QLatin1Char(';'))
+            stat.sql.truncate(last - 1);
+    }
 }
 
 QString toSyntaxAnalyzerNL::firstEditorWord(int posFrom, int posTo)
