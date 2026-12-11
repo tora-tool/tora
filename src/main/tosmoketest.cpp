@@ -4106,6 +4106,27 @@ void toSmokeTest::run()
                         n += table->isRowHidden(r) ? 0 : 1;
                     return n;
                 };
+                // the statement behind Pending Locks: it took a minute and more on a
+                // database without statistics on the fixed tables
+                {
+                    QElapsedTimer took;
+                    took.start();
+                    QString problem;
+                    try
+                    {
+                        toConnectionSubLoan other(*m_connection);
+                        toQuery locks(other, toSQL::string("toResultLock:Locks", *m_connection), toQueryParams() << mine.section(',', 0, 0));
+                        while (!locks.eof())
+                            locks.readValue();
+                    }
+                    catch (const QString &said)
+                    {
+                        problem = said;
+                    }
+                    step("Sessions on Oracle: the pending locks of a session are answered within ten seconds",
+                         problem.isEmpty() && took.elapsed() < 10000,
+                         problem.isEmpty() ? QString("%1 ms").arg(took.elapsed()) : problem);
+                }
                 // every session is in the list, not the first rows fetched (50); over
                 // a slow line the later rows come after the first ones are shown
                 const int there = otherSession("select count(*) from v$session").toInt();
