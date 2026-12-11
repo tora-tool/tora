@@ -7459,6 +7459,30 @@ void toSmokeTest::importTest()
              .arg(loaded.seconds > 0 ? qRound(loaded.done / loaded.seconds) : 0).arg(loaded.error));
     }
 
+    // ---- rows go many to a statement: one the database refuses is still named, and the others still go in
+    {
+        runAll(QStringList() << "delete from " + table << "insert into " + table + " (" + (m_pg ? "id, name" : "ID, NAME") + ") values (5003, 'there already')");
+        QString six = "ID,NAME\n";
+        for (int i = 5000; i < 5006; ++i)
+            six += QString("%1,row %1\n").arg(i);
+        file.path = write("six.csv", six);
+        const toImport::Mapping two = toImport::mapByHeading(described, QStringList() << "ID" << "NAME");
+        options = toImportOptions();
+        int before = signals_;
+        bool ran = engine.load(file, described, two, options, 2, QStringList() << "ID" << "NAME") && waitUntil([&]() { return signals_ > before; }, 60);
+        const bool named = ran && loaded.errorRow == 5 && loaded.error.contains("Row 5") && otherSession(count) == "1";
+        const QString saidAll = loaded.error;
+        options.goodOnly = true;
+        before = signals_;
+        ran = engine.load(file, described, two, options, 2, QStringList() << "ID" << "NAME") && waitUntil([&]() { return signals_ > before; }, 60);
+        QFile rejected(loaded.rejectFile);
+        const QString kept = rejected.open(QIODevice::ReadOnly) ? QString::fromUtf8(rejected.readAll()) : QString();
+        step("Import: of rows sent many to a statement, the one the database refuses is named by its row; with good rows only the others go in",
+             named && ran && loaded.done == 5 && loaded.rejected == 1 && kept.contains("5003,row 5003,5,") && otherSession(count) == "6",
+             QString("all or nothing: %1 | good rows only: %2 done, %3 rejected, %4 rows, %5 | %6").arg(saidAll).arg(loaded.done).arg(loaded.rejected)
+             .arg(otherSession(count), loaded.error, kept.simplified().right(120)));
+    }
+
     // ---- the window, driven as a user drives it
     runAll(QStringList() << "delete from " + table);
     toImportData *window = nullptr;

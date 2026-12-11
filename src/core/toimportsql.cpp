@@ -237,6 +237,89 @@ QString Statements::build(const QList<Converted> &values, QStringList *binds) co
     return sql;
 }
 
+bool Statements::batchable(const QList<Converted> &values) const
+{
+    if (Mode_ != Insert)
+        return false;
+    bool fromFile = false;
+    for (int i = 0; i < T.columns.size(); ++i)
+    {
+        const Source::Kind kind = M.sources.value(i).kind;
+        if (kind != Source::File && kind != Source::Constant)
+            continue;
+        fromFile = true;
+        if (T.dialect != Oracle)
+            continue;
+        // a query has no DEFAULT, and a CLOB made of pieces does not sit in a column of a UNION ALL beside plain texts
+        const Converted &value = values.at(i);
+        const Column &column = T.columns.at(i);
+        if (value.null && !column.nullable && column.hasDefault)
+            return false;
+        const bool characters = column.kind == Column::Text || column.kind == Column::Other || column.kind == Column::Enum || column.kind == Column::Set;
+        if (!value.null && characters && value.text.size() > Piece)
+            return false;
+    }
+    return fromFile;
+}
+
+Statement Statements::boundBatch(const QList<QList<Converted>> &rows) const
+{
+    Statement s;
+    const auto name = [&](int i) { return quoted(T.dialect, T.columns.at(i).name); };
+    QStringList columns;
+    QList<int> fed;         // the columns a row gives a value for
+    for (int i = 0; i < T.columns.size(); ++i)
+    {
+        const Source::Kind kind = M.sources.value(i).kind;
+        if (kind == Source::Nothing)
+            continue;
+        columns << name(i);
+        if (kind != Source::Sequence)
+            fed << i;
+    }
+    if (T.dialect == Oracle)
+    {
+        // INSERT INTO t (a, b, id) SELECT x.c1, x.c2, seq.NEXTVAL FROM (SELECT :b1 AS c1, :b2 AS c2 FROM dual UNION ALL SELECT ...) x
+        QStringList outer, branches;
+        for (int i = 0; i < T.columns.size(); ++i)
+        {
+            const Source::Kind kind = M.sources.value(i).kind;
+            if (kind == Source::Sequence)
+                outer << sequence(M.sources.at(i).text);
+            else if (kind != Source::Nothing)
+                outer << QStringLiteral("x.c%1").arg(fed.indexOf(i) + 1);
+        }
+        for (const QList<Converted> &row : rows)
+        {
+            QStringList items;
+            for (qsizetype k = 0; k < fed.size(); ++k)
+            {
+                const QString e = expression(T.columns.at(fed.at(k)), row.value(fed.at(k)), &s.values);
+                items << (branches.isEmpty() ? e + QStringLiteral(" AS c%1").arg(k + 1) : e);
+            }
+            branches << QStringLiteral("SELECT ") + items.join(QStringLiteral(", ")) + QStringLiteral(" FROM dual");
+        }
+        s.sql = QStringLiteral("INSERT INTO %1 (%2) SELECT %3 FROM (%4) x").arg(tableName(), columns.join(QStringLiteral(", ")), outer.join(QStringLiteral(", ")),
+                                                                              branches.join(QStringLiteral(" UNION ALL ")));
+        return s;
+    }
+    QStringList tuples;
+    for (const QList<Converted> &row : rows)
+    {
+        QStringList items;
+        for (int i = 0; i < T.columns.size(); ++i)
+        {
+            const Source::Kind kind = M.sources.value(i).kind;
+            if (kind == Source::Nothing)
+                continue;
+            items << (kind == Source::Sequence ? sequence(M.sources.at(i).text) : expression(T.columns.at(i), row.value(i), &s.values));
+        }
+        tuples << QLatin1Char('(') + items.join(QStringLiteral(", ")) + QLatin1Char(')');
+    }
+    s.sql = QStringLiteral("INSERT INTO %1 (%2) VALUES %3").arg(tableName(), columns.join(QStringLiteral(", ")), tuples.join(QStringLiteral(", ")));
+    return s;
+}
+
 Statement Statements::bound(const QList<Converted> &values) const
 {
     Statement s;

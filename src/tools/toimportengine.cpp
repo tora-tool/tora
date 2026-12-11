@@ -11,6 +11,7 @@
 #include "core/toimportscratchreader.h"
 
 #include "core/toconnection.h"
+#include <QtCore/QSettings>
 #include "core/toconnectionsub.h"
 #include "core/toconnectionsubloan.h"
 #include "core/toimportsql.h"
@@ -639,6 +640,107 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             toImportRow row;
             QElapsedTimer told;
             told.start();
+            // Rows are sent many to a statement where that can be (inserts):
+            // a round trip for hundreds of rows in place of one for each. A
+            // statement the database refuses is sent again row by row, so
+            // the row that fails is named and the others go in as before.
+            struct Waiting { toImportRow row; QList<Converted> values; };
+            QList<Waiting> waiting;
+            qint64 waitingBytes = 0;
+            const int batchRows = loan ? qBound(1, QSettings().value(QStringLiteral("Import/BatchRows"), table.dialect == Oracle ? 100 : 500).toInt(), 5000) : 1;
+            int usedColumns = 0;
+            for (const Source &source : mapping.sources)
+                usedColumns += source.kind == Source::File || source.kind == Source::Constant ? 1 : 0;
+            const auto committedEvery = [&](qint64 rows)
+            {
+                sinceCommit += rows;
+                if (options.commit == toImportOptions::EveryN && sinceCommit >= qMax(options.every, 1))
+                {
+                    (*loan)->commit();
+                    sinceCommit = 0;
+                    result.committed = result.done;
+                    result.committedTo = lastDoneRow;
+                }
+            };
+            const auto one = [&](const toImportRow &row, const QList<Converted> &values)
+            {
+                const Statement s = statements.bound(values);
+                toQueryParams params;
+                for (const QString &value : s.values)
+                    params << toQValue(value);
+                try
+                {
+                    if (savepoints)
+                        run(QStringLiteral("SAVEPOINT tora_import_row"));
+                    const qint64 changed = run(s.sql, params);
+                    if (savepoints)
+                        run(QStringLiteral("RELEASE SAVEPOINT tora_import_row"));
+                    ++result.done;
+                    lastDoneRow = row.number;
+                    if ((options.mode == Update || options.mode == Delete) && changed == 0)
+                        ++result.unmatched;
+                }
+                catch (const QString &error)
+                {
+                    if (state->cancel)
+                        return;
+                    if (!options.goodOnly)
+                    {
+                        result.errorRow = row.number;
+                        throw tr("Row %1 of the file: %2").arg(row.number).arg(firstLine(error));
+                    }
+                    if (savepoints)
+                        run(QStringLiteral("ROLLBACK TO SAVEPOINT tora_import_row"));
+                    reject(row, QStringList(firstLine(error)));
+                }
+                committedEvery(1);
+            };
+            const auto flush = [&]()
+            {
+                if (waiting.isEmpty())
+                    return;
+                const QList<Waiting> rows = waiting;
+                waiting.clear();
+                waitingBytes = 0;
+                if (rows.size() > 1)
+                {
+                    QList<QList<Converted>> values;
+                    for (const Waiting &each : rows)
+                        values << each.values;
+                    const Statement s = statements.boundBatch(values);
+                    toQueryParams params;
+                    for (const QString &value : s.values)
+                        params << toQValue(value);
+                    // PostgreSQL gives up the whole transaction at a statement that fails
+                    const bool guarded = table.dialect == PostgreSql;
+                    try
+                    {
+                        if (guarded)
+                            run(QStringLiteral("SAVEPOINT tora_import_rows"));
+                        run(s.sql, params);
+                        if (guarded)
+                            run(QStringLiteral("RELEASE SAVEPOINT tora_import_rows"));
+                        result.done += rows.size();
+                        lastDoneRow = rows.last().row.number;
+                        committedEvery(rows.size());
+                        return;
+                    }
+                    catch (const QString &)
+                    {
+                        if (state->cancel)
+                            return;
+                        if (guarded)
+                            run(QStringLiteral("ROLLBACK TO SAVEPOINT tora_import_rows"));
+                        // which row it was: each by itself
+                    }
+                }
+                for (const Waiting &each : rows)
+                {
+                    if (state->cancel)
+                        return;
+                    one(each.row, each.values);
+                }
+            };
             while (o.reader->next(row))
             {
                 if (state->cancel)
@@ -665,6 +767,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                         result.errorRow = row.number;
                         throw tr("Row %1 of the file fails the check: %2").arg(row.number).arg(reasons.join(QStringLiteral("; ")));
                     }
+                    flush();
                     reject(row, reasons);
                     continue;
                 }
@@ -673,47 +776,25 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     sql << statements.literal(r.values) << ";\n";
                     ++result.done;
                 }
+                else if (batchRows > 1 && statements.batchable(r.values))
+                {
+                    qint64 bytes = 0;
+                    for (const Converted &value : r.values)
+                        bytes += value.text.size();
+                    waiting << Waiting { row, r.values };
+                    waitingBytes += bytes;
+                    if (waiting.size() >= batchRows || waiting.size() * qMax(1, usedColumns) >= 20000 || waitingBytes > 2000000)
+                        flush();
+                }
                 else
                 {
-                    const Statement s = statements.bound(r.values);
-                    toQueryParams params;
-                    for (const QString &value : s.values)
-                        params << toQValue(value);
-                    try
-                    {
-                        if (savepoints)
-                            run(QStringLiteral("SAVEPOINT tora_import_row"));
-                        const qint64 changed = run(s.sql, params);
-                        if (savepoints)
-                            run(QStringLiteral("RELEASE SAVEPOINT tora_import_row"));
-                        ++result.done;
-                        lastDoneRow = row.number;
-                        if ((options.mode == Update || options.mode == Delete) && changed == 0)
-                            ++result.unmatched;
-                    }
-                    catch (const QString &error)
-                    {
-                        if (state->cancel)
-                        {
-                            result.canceled = true;
-                            break;
-                        }
-                        if (!options.goodOnly)
-                        {
-                            result.errorRow = row.number;
-                            throw tr("Row %1 of the file: %2").arg(row.number).arg(firstLine(error));
-                        }
-                        if (savepoints)
-                            run(QStringLiteral("ROLLBACK TO SAVEPOINT tora_import_row"));
-                        reject(row, QStringList(firstLine(error)));
-                    }
-                    if (options.commit == toImportOptions::EveryN && ++sinceCommit >= qMax(options.every, 1))
-                    {
-                        (*loan)->commit();
-                        sinceCommit = 0;
-                        result.committed = result.done;
-                        result.committedTo = lastDoneRow;
-                    }
+                    flush();
+                    one(row, r.values);
+                }
+                if (state->cancel)
+                {
+                    result.canceled = true;
+                    break;
                 }
                 if (told.elapsed() > 200)
                 {
@@ -721,6 +802,10 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     emit progress(result.rows, result.rejected, result.done);
                 }
             }
+            if (!result.canceled)
+                flush();
+            if (state->cancel)
+                result.canceled = true;
             if (!result.canceled && !o.reader->error().isEmpty())
                 throw o.reader->error();
             if (result.canceled)

@@ -68,6 +68,19 @@ void oracle()
     const Mapping m = files(t);
     const QList<Converted> row = { v("7"), v("O'Neil"), v("2024-02-29 00:00:00"), v("2024-02-29 13:05:09.250"), Converted(), Converted() };
 
+    {
+        // Oracle: many rows as a query of them. A row that takes a column's default, or a text in pieces, goes by itself.
+        const Statements insert(t, m, Insert);
+        const QList<Converted> plain = { v("7"), v("O'Neil"), v("2024-02-29 00:00:00"), Converted(), v("B"), Converted() };
+        same(insert.batchable(plain) && !insert.batchable(row) ? "yes" : "no", "yes", "Oracle: a row that takes a default is sent alone");
+        QList<Converted> lengthy = plain;
+        lengthy[5] = v(QString(5000, 'x'));
+        same(insert.batchable(lengthy) ? "yes" : "no", "no", "Oracle: a text past one bind is sent alone");
+        const Statement many = insert.boundBatch({ plain, { v("8"), Converted(), Converted(), Converted(), v("C"), v("note") } });
+        same(many.sql.startsWith("INSERT INTO \"HR\".\"EMP\" (\"ID\", \"NAME\", \"HIRED\", \"SEEN\", \"KIND\", \"NOTE\") SELECT x.c1, x.c2, x.c3, x.c4, x.c5, x.c6 FROM (SELECT TO_NUMBER(:b1<char[4000],in>")
+             && many.sql.contains(" AS c6 FROM dual UNION ALL SELECT TO_NUMBER(:b5<char[4000],in>") && many.sql.endsWith("FROM dual) x") && many.values.size() == 7 ? QString("yes") : many.sql,
+             "yes", "Oracle insert of two rows");
+    }
     Statement s = Statements(t, m, Insert).bound(row);
     same(s.sql, "INSERT INTO \"HR\".\"EMP\" (\"ID\", \"NAME\", \"HIRED\", \"SEEN\", \"KIND\", \"NOTE\") VALUES ("
          "TO_NUMBER(:b1<char[4000],in>, '99999999999999999999D99999999999999999999', 'NLS_NUMERIC_CHARACTERS=''.,'''), :b2<char[4000],in>, "
@@ -132,6 +145,14 @@ void mysql()
     Statement s = Statements(t, m, Insert).bound(row);
     same(s.sql, "INSERT INTO `shop`.`it``em` (`id`, `name`, `at`) VALUES (:b1<char[4000]>, :b2<char[4000]>, :b3<char[4000]>)", "MySQL insert, bound");
     same(Statements(t, m, Insert).literal(row), "INSERT INTO `shop`.`it``em` (`id`, `name`, `at`) VALUES (7, 'O''Neil', '2024-02-29 13:05:09')", "MySQL insert, literal");
+    {
+        // many rows in one statement
+        const Statement many = Statements(t, m, Insert).boundBatch({ row, { v("8"), Converted(), v("2024-03-01 00:00:00") } });
+        same(many.sql, "INSERT INTO `shop`.`it``em` (`id`, `name`, `at`) VALUES (:b1<char[4000]>, :b2<char[4000]>, :b3<char[4000]>), (:b4<char[4000]>, NULL, :b5<char[4000]>)",
+             "MySQL insert of two rows");
+        same(many.values.join("|"), "7|O'Neil|2024-02-29 13:05:09|8|2024-03-01 00:00:00", "its values in the order of the binds");
+        same(Statements(t, m, Insert).batchable(row) && !Statements(t, m, Update).batchable(row) ? "yes" : "no", "yes", "inserts go many to a statement, the other modes row by row");
+    }
     same(Statements(t, m, Merge).literal(row),
          "INSERT INTO `shop`.`it``em` (`id`, `name`, `at`) VALUES (7, 'O''Neil', '2024-02-29 13:05:09') ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `at` = VALUES(`at`)",
          "MySQL merge");
