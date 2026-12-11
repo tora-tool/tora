@@ -1437,6 +1437,16 @@ int toImportData::chosenMode() const
     return int(options().mode);
 }
 
+QJsonObject toImportData::chosenOptions() const
+{
+    const toImportOptions o = options();
+    QJsonObject out { { "good_rows_only", o.goodOnly ? "yes" : "no" },
+                      { "commit", o.commit == toImportOptions::AtEnd ? "end" : o.commit == toImportOptions::EveryN ? "every" : "none" } };
+    if (o.commit == toImportOptions::EveryN)
+        out.insert("every", o.every);
+    return out;
+}
+
 void toImportData::followBlock(const QString &file, qint64 headerRow, qint64 firstRow, qint64 lastRow)
 {
     if (!WorkTable.isEmpty() || Path.isEmpty() || QFileInfo(Path) != QFileInfo(file))

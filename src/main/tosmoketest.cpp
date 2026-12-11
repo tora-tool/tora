@@ -8024,8 +8024,11 @@ void toSmokeTest::importTest()
             step("Assistant, import: the saved recipe holds the table the work copy goes to, with the columns as mapped, and which TOra wrote it",
                  load.value("from").toString() == "orders" && load.value("table").toObject().value("name").toString().compare(table, Qt::CaseInsensitive) == 0
                  && load.value("mode").toString() == "insert" && load.value("columns").toObject().size() >= 3 && saved.contains("load_saved")
+                 && load.value("options").toObject().value("commit").toString() == "end"
+                 && kept.value("sources").toArray().at(0).toObject().value("csv").toObject().value("line_ends").toString() == "lf"
+                 && kept.value("sources").toArray().at(0).toObject().value("csv").toObject().value("byte_order_mark").toString() == "no"
                  && kept.value("written_by").toString().contains(QString::fromLatin1(TORAVERSION).section('-', 0, 0)) && kept.value("written_by").toString().size() > 5,
-                 text(load) + " written by " + kept.value("written_by").toString());
+                 text(load) + " written by " + kept.value("written_by").toString() + text(kept.value("sources").toArray().at(0).toObject().value("csv").toObject()));
         }
 
         // the administrator's policy: no values of the files for the assistant
@@ -8043,6 +8046,18 @@ void toSmokeTest::importTest()
                  !shapes.contains("Acme") && !shapes.contains("Bolt") && shapes.contains("\"shapes\"") && refused.contains("error"), shapes.left(600) + text(refused));
         }
 
+        {
+            // the window shows a file by the block of rows the import reads it by
+            opened->setFile(original);
+            rest();
+            opened->followBlock(original, 2, 4, 9);
+            rest();
+            QSpinBox *header = opened->findChild<QSpinBox*>("importHeaderRow"), *first = opened->findChild<QSpinBox*>("importFirstRow"),
+                     *last = opened->findChild<QSpinBox*>("importLastRow");
+            step("Assistant, import: the window follows the block of rows the import reads the file by",
+                 header && first && last && header->value() == 2 && first->value() == 4 && last->value() == 9,
+                 QString("%1 %2 %3").arg(header ? header->value() : -1).arg(first ? first->value() : -1).arg(last ? last->value() : -1));
+        }
         delete session;
         toWorkSpaceSingle::Instance().closeToolWidget(opened);
         wait(300);

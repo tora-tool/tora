@@ -148,6 +148,18 @@ QString toImportSession::readSource(toImportRecipe::Source &source)
             const toCsvReader::Format format = reader.format();
             static const char *const names[] = { "UTF-8", "UTF-16LE", "UTF-16BE", "windows-1252" };
             source.csv = QJsonObject { { "delimiter", QString(format.delimiter) }, { "quote", "\"" }, { "encoding", QLatin1String(names[format.encoding]) } };
+            // how the file begins and how its lines end, for whoever writes a file like it
+            QFile bytes(path);
+            if (bytes.open(QIODevice::ReadOnly))
+            {
+                const QByteArray head = bytes.read(1 << 20);
+                source.csv.insert("byte_order_mark", head.startsWith("\xef\xbb\xbf") || head.startsWith("\xff\xfe") || head.startsWith("\xfe\xff") ? "yes" : "no");
+                const bool wide = format.encoding == toCsvReader::Utf16LE || format.encoding == toCsvReader::Utf16BE;
+                const QByteArray plain = wide ? QByteArray(head).replace('\0', "") : head;
+                const qsizetype pairs = plain.count("\r\n"), feeds = plain.count('\n') - pairs, returns = plain.count('\r') - pairs;
+                const int kinds = (pairs > 0) + (feeds > 0) + (returns > 0);
+                source.csv.insert("line_ends", kinds == 0 ? "none" : kinds > 1 ? "mixed" : pairs ? "crlf" : feeds ? "lf" : "cr");
+            }
         }
         if (!reader.select(0))
             return tr("%1: %2").arg(source.file, reader.error());
@@ -596,7 +608,7 @@ QString toImportSession::outputPath(const QString &file, QString &error) const
 QString toImportSession::ProgramVersion;
 
 QString toImportSession::setLoad(const QString &from, const QString &schema, const QString &table, const QString &mode, const QStringList &keys,
-                                 const QList<LoadColumn> &columns)
+                                 const QList<LoadColumn> &columns, const QJsonObject &options)
 {
     if (!Steps->hasTable(from))
         return tr("There is no table %1").arg(from);
@@ -607,6 +619,7 @@ QString toImportSession::setLoad(const QString &from, const QString &schema, con
     load.name = table;
     load.mode = mode;
     load.keys = keys;
+    load.options = options;
     for (const LoadColumn &one : columns)
     {
         if (!one.sequence.isEmpty())

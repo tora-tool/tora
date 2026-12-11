@@ -79,6 +79,7 @@ class toImportRecipe
             QString mode;       // insert update merge delete
             QStringList keys;
             QJsonObject columns;    // table column -> {column} | {constant} | {sequence}
+            QJsonObject options;    // as chosen in the window: good_rows_only, commit, every
             QJsonObject evidence;
             Approval approved;
         };
