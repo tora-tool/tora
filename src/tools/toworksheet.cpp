@@ -1516,6 +1516,9 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                     // is asked. One not shown yet would come up by itself during the
                     // question (Qt shows it once its minimum duration has passed, by a
                     // timer): shown and hidden at once, Qt counts it as shown already
+                    // several statements selected and run: the first that fails ends it
+                    if (m_scriptStopsAtError)
+                        throw BatchExecException();
                     const bool progress = m_scriptProgress;
                     if (progress)
                     {
@@ -1647,13 +1650,27 @@ void toWorksheet::querySelection(execTypeEnum execType)
     const QList<toScriptSplit::Statement> statements = toScriptSplit::split(Editor->selectedText(), dialect);
     if (statements.isEmpty())
         return;
+    // several statements: each in its order, as a script, up to the first that fails
+    if (statements.size() > 1 && execType == Normal)
+    {
+        if (Result->running())
+        {
+            Utils::toStatusMessage(tr("A query of this worksheet is still running: stop it, or let it finish, before running the selection"));
+            return;
+        }
+        if (m_scriptProgress)
+        {
+            Utils::toStatusMessage(tr("Run Script is still running in this worksheet"));
+            return;
+        }
+        runScript(Editor->selectedText(), lineFrom, true);
+        return;
+    }
     toSyntaxAnalyzer::statement stat;
     classifyStatement(stat, statements.first(), dialect);
     // where an error of the database is shown
     stat.lineFrom = lineFrom + statements.first().firstLine - 1;
     stat.lineTo = lineFrom + statements.first().lastLine - 1;
-    if (statements.size() > 1)
-        Utils::toStatusMessage(tr("The selection holds %1 statements: the first runs. Run Script runs them all.").arg(statements.size()), false, false);
     query(stat, execType, DontSelectQueryEnum);
 }
 
@@ -1912,11 +1929,22 @@ void toWorksheet::slotExecuteAll()
         Utils::toStatusMessage(tr("Run Script is still running in this worksheet"));
         return;
     }
+    runScript(Editor->text(), 0, false);
+}
+
+// The statements of a text, one after the other, in the worksheet's session:
+// the whole editor for Run Script, or a selection of several statements
+// (then firstLine is the editor's line the text begins on, and the first
+// statement that fails ends it without a question). Gives how many ran.
+int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
+{
     const toScriptSplit::Dialect dialect = scriptDialect(connection());
-    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(Editor->text(), dialect);
+    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(text, dialect);
 
     // all of them, from the top, as the action says and Toad's F5 does
-    int cline = 0, lastLinePos = 0;
+    int cline = 0, lastLinePos = 0, ran = 0;
+    bool failed = false;
+    m_scriptStopsAtError = selection;
 
     QProgressDialog dialog(tr("Executing all statements"),
                            tr("Cancel"),
@@ -1934,16 +1962,16 @@ void toWorksheet::slotExecuteAll()
     int number = 0;
     // the question after a failed statement is asked with this out of the way
     m_scriptProgress = &dialog;
-    const auto forget = qScopeGuard([this] { m_scriptProgress = nullptr; });
+    const auto forget = qScopeGuard([this] { m_scriptProgress = nullptr; m_scriptStopsAtError = false; });
     for (const toScriptSplit::Statement &each : statements)
     {
         // the editor counts its lines from 0
-        const int lineFrom = each.firstLine - 1, lineTo = each.lastLine - 1;
+        const int lineFrom = firstLine + each.firstLine - 1, lineTo = firstLine + each.lastLine - 1;
         // which statement runs, by its number and its start
         QString start = each.sql.simplified();
         if (start.size() > 70)
             start = start.left(70) + QString::fromUtf8("\xe2\x80\xa6");
-        dialog.setLabelText(tr("Statement %1 of %2, line %3:\n%4").arg(++number).arg(statements.size()).arg(each.firstLine).arg(toPasswordMask::mask(start)));
+        dialog.setLabelText(tr("Statement %1 of %2, line %3:\n%4").arg(++number).arg(statements.size()).arg(lineFrom + 1).arg(toPasswordMask::mask(start)));
         dialog.setValue(lineFrom);
         // keys and clicks only once the window is up, which then takes them
         qApp->processEvents(dialog.isVisible() ? QEventLoop::AllEvents : QEventLoop::ExcludeUserInputEvents);
@@ -1966,8 +1994,10 @@ void toWorksheet::slotExecuteAll()
         catch ( BatchExecException const& e)
         {
             Q_UNUSED(e);
+            failed = true;
             break;
         }
+        ++ran;
 
         if (Current)
             if (toResultView *last = dynamic_cast<toResultView *>(Current))
@@ -1977,7 +2007,16 @@ void toWorksheet::slotExecuteAll()
         lastLinePos = lineTo;
     }
 
-    Editor->setSelection(cline, 0, lastLinePos+1, 0);
+    if (!selection)
+        Editor->setSelection(cline, 0, lastLinePos+1, 0);
+    else if (failed)
+        Utils::toStatusMessage(tr("%1 of the %2 selected statements ran; statement %3 failed and the rest did not run. Its error is in Messages.")
+                               .arg(ran).arg(statements.size()).arg(ran + 1), false, false);
+    else if (ran < statements.size())
+        Utils::toStatusMessage(tr("%1 of the %2 selected statements ran; stopped.").arg(ran).arg(statements.size()), false, false);
+    else
+        Utils::toStatusMessage(tr("All %1 selected statements ran.").arg(ran), false, false);
+    return ran;
 }
 
 // Checks the statement at the cursor on the server without running it, and
