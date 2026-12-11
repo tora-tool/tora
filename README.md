@@ -84,7 +84,7 @@ for Oracle, and they have had automated tests and test rounds, not long use.
 | Editing and compiling stored code | yes (PL/SQL Editor) | no | no | no |
 | PL/SQL debugger | experimental, complete | does not apply | does not apply | does not apply |
 | Export of result grids: text, CSV, HTML, SQL, Excel workbook (.xlsx) | yes | yes | yes | yes |
-| Import of table data from CSV and Excel | in progress | in progress | in progress | in progress |
+| Import of table data from CSV and Excel | yes; assisted import with the AI assistant: first stage | as Oracle | as Oracle | as Oracle |
 | Sessions, Statistics Manager, Security Manager | yes | yes | yes | yes |
 | Server Tuning | yes | yes | yes, less with performance_schema off (its default) | yes |
 | Storage Manager, AWR, other Oracle tools | yes | does not apply | does not apply | does not apply |
@@ -99,9 +99,12 @@ which works for a connection and what a DBA has to grant.
 
 Known limits: MySQL and MariaDB show a DATETIME(6) to the millisecond;
 after a CALL on MySQL TOra cannot tell whether the procedure committed.
-The import of table data from CSV and Excel files is being built
-(`docs/IMPORT-PLAN.md`): the readers of the files are in, the window that
-loads them is not yet.
+Import Table Data (Database > Import, or Import Data on a table in the
+Schema Browser) loads a CSV or Excel file into a table: it maps the
+columns, checks the rows against the table's columns before loading, and
+lists the rows that would fail. Assisted import, where the AI assistant
+works through an untidy file with you and every change waits for your
+approval in TOra, is in its first stage (`docs/ASSISTED-IMPORT-PLAN.md`).
 
 ## Saved passwords
 
