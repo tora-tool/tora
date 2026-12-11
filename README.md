@@ -34,6 +34,34 @@ source.
 - **Join graph.** The QueryModel panel draws the tables of a query and
   the joins between them.
 
+## The AI assistant
+
+**Not a chatbot. A closed-loop agentic workbench for Oracle.**
+
+Your own AI agent writes, compiles, reads the database's errors, fixes
+and retests, inside TOra. You approve what changes, and only you commit.
+Built for Oracle; works with MySQL, MariaDB and PostgreSQL.
+
+### The AI assistant is optional
+
+TOra 4 includes an optional AI assistant that can help with tasks like
+mapping an import, explaining a query, or working through a debugging
+session. We know that bringing an AI agent into your database tools is a
+big step, and plenty of experienced people would rather not take it.
+That's a reasonable choice.
+
+TOra works fully without the assistant. Every feature, from the SQL
+editor and schema browser to the PL/SQL debugger and the import tool, is
+built to be used on its own, the way TOra always has been. The assistant
+is a helper you can add, not something you need.
+
+If you do turn it on, you stay in control. The assistant works through
+the same screens and checks you do, it shows every step it takes, and it
+never commits a change to your database. Committing is always yours to
+do.
+
+Use it, ignore it, or try it later. TOra is yours either way.
+
 ## Status
 
 TOra 4.0 is an **alpha**. Use it against test and development databases,
