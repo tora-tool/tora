@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "main/tosmoketest.h"
+#include "tools/toinvalid.h"
 #include "tools/toimportassist.h"
 #include "tools/toimportdata.h"
 #include "tools/toimportpending.h"
@@ -1506,6 +1507,52 @@ void toSmokeTest::run()
             const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &national);
             step("SQL Editor: an NCLOB column is read", came && national.join(" ").contains("national text"), national.join(" | "));
             sheet->editor()->setModified(false);
+        }
+        if (alive)
+        {
+            // part of a line selected: that part runs, not the whole line
+            const QString dual = m_oracle ? " from dual" : "";
+            sheet->editor()->setText("select 'part' p" + dual + " where 1=2");
+            sheet->editor()->setSelection(0, 0, 0, int(QString("select 'part' p" + dual).size()));
+            sheet->editor()->setFocus();
+            wait(300);
+            QStringList part;
+            const bool ran = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &part);
+            step("SQL Editor: with part of a line selected, exactly that part runs", ran && part.join(" ").contains("part"), part.join(" | "));
+            sheet->editor()->setModified(false);
+        }
+        if (alive && m_oracle)
+        {
+            // an invalid synonym is compiled again; a public one by ALTER PUBLIC SYNONYM
+            const toConnectionTraits &traits = m_connection->getTraits();
+            const QString me = otherSession("select user from dual");
+            const auto run = [&](const QString &sql) -> QString
+            {
+                try
+                {
+                    toConnectionSubLoan other(*m_connection);
+                    other.execute(sql);
+                    return QString();
+                }
+                catch (const QString &problem) { return problem; }
+            };
+            run("drop synonym TORA_SYN_S");
+            run("drop table TORA_SYN_T");
+            QString problem = run("create table TORA_SYN_T (X number)");
+            problem += run("create synonym TORA_SYN_S for TORA_SYN_T");
+            problem += run("drop table TORA_SYN_T");
+            problem += run("create table TORA_SYN_T (X number)");
+            const QString status = "select status from user_objects where object_name = 'TORA_SYN_S'";
+            const QString before = otherSession(status);
+            const QString sql = toInvalid::recompileSql(me, "TORA_SYN_S", "SYNONYM", traits);
+            problem += run(sql);
+            const QString after = otherSession(status);
+            run("drop synonym TORA_SYN_S");
+            run("drop table TORA_SYN_T");
+            step("Invalid Objects: an invalid synonym is compiled again, a public one by ALTER PUBLIC SYNONYM",
+                 problem.isEmpty() && before == "INVALID" && after == "VALID"
+                 && toInvalid::recompileSql("PUBLIC", "Some Name", "SYNONYM", traits) == "ALTER PUBLIC SYNONYM \"Some Name\" COMPILE",
+                 QString("%1 -> %2 by %3 %4").arg(before, after, sql, problem));
         }
         if (alive && m_mysql)
         {
