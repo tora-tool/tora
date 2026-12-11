@@ -1495,6 +1495,18 @@ void toSmokeTest::run()
         step("SQL Editor: execute a query", rows, !triggered ? QString("the action \"Execute current statement\" was not found or is disabled")
              : rows ? row.join(" | ") : QString("no row came (%1)").arg(seen.problem.isEmpty() ? QString("the grid has %1 rows").arg(seen.rows.size()) : seen.problem));
         alive = look("execute a query");
+        if (alive && m_oracle)
+        {
+            // an NCLOB is read in the form of the national character set (ORA-24806 ended the program)
+            sheet->editor()->setText("select to_nclob('national text') n from dual");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            QStringList national;
+            const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &national);
+            step("SQL Editor: an NCLOB column is read", came && national.join(" ").contains("national text"), national.join(" | "));
+            sheet->editor()->setModified(false);
+        }
         if (alive && m_mysql)
         {
             // EXPLAIN FORMAT=JSON read into the plan tree: the query above

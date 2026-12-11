@@ -497,6 +497,15 @@ oraub8	SqlClob::read(dvoid* bufp, oraub8 buflen, oraub8 offset, oraub8 amount, o
 {
 	oraub8 char_amt = 0;
 	bool done = false;
+	// An NCLOB is read in the national character set's form: with the
+	// database's form Oracle answers ORA-24806 (LOB form mismatch). The
+	// locator says which it is.
+	if (csfrm == SQLCS_IMPLICIT || csfrm == 0)
+	{
+		ub1 form = SQLCS_IMPLICIT;
+		sword asked = OCICALL(OCILobCharSetForm(_conn._env, _conn._env._errh, _loc, &form));
+		csfrm = asked == OCI_SUCCESS && form != 0 ? form : (ub1)SQLCS_IMPLICIT;
+	}
 	while(!done)
 	{
 		sword res = OCICALL(OCILobRead2(
@@ -511,8 +520,8 @@ oraub8	SqlClob::read(dvoid* bufp, oraub8 buflen, oraub8 offset, oraub8 amount, o
 		                            OCI_ONE_PIECE, /* ub1 piece */
 		                            NULL, /* dvoid* ctxp */
 		                            NULL, /* sb4 (*cbfp)(dvoid*ctxp,CONST dvoid*bufp,oraub8*len,ub1*piece) */
-		                            0 /* csid */,
-		                            0 /* csfrm */
+		                            csid,
+		                            csfrm
 		                    ));
 		if( res != OCI_SUCCESS )
 		{
