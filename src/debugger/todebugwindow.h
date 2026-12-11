@@ -116,6 +116,7 @@ protected:
 private:
     void makeActions();
     void makeSession();
+        void showEngine();
     void updateActions();
     void tick();
     void setStatus(const QString &text);
