@@ -130,6 +130,21 @@ namespace
 
             void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
             {
+                if (element == CE_DockWidgetTitle && widget && baseStyle()->name() == QLatin1String("macos"))
+                {
+                    if (const auto *dock = qstyleoption_cast<const QStyleOptionDockWidget*>(option))
+                    {
+                        // Qt lays out dock titles with the widget font but Aqua paints
+                        // them with a smaller title font, which is hard to read when rotated.
+                        QStyleOptionDockWidget title(*dock);
+                        painter->save();
+                        painter->setFont(widget->font());
+                        title.fontMetrics = painter->fontMetrics();
+                        QProxyStyle::drawControl(element, &title, painter, widget);
+                        painter->restore();
+                        return;
+                    }
+                }
                 const QStyleOptionTab *tab = qstyleoption_cast<const QStyleOptionTab*>(option);
                 if (element == CE_TabBarTabShape && tab)
                 {
@@ -155,6 +170,16 @@ namespace
                     quiet.palette.setColor(QPalette::WindowText, between);
                     quiet.palette.setColor(QPalette::ButtonText, between);
                     QProxyStyle::drawControl(element, &quiet, painter, widget);
+                    return;
+                }
+                if (element == CE_TabBarTabLabel && tab && (tab->state & State_Selected)
+                        && !tab->documentMode && baseStyle()->name() == QLatin1String("macos"))
+                {
+                    // Aqua draws active selected labels in white for its filled tabs.
+                    // TOra's underline leaves the label on the normal window background.
+                    QStyleOptionTab flat(*tab);
+                    flat.state &= ~State_Active;
+                    QProxyStyle::drawControl(element, &flat, painter, widget);
                     return;
                 }
                 QProxyStyle::drawControl(element, option, painter, widget);
@@ -188,6 +213,20 @@ namespace
                 }
                 if (element == PE_FrameFocusRect && qobject_cast<const QTabBar*>(widget))
                     return;
+                if (element == PE_IndicatorTabClose && (option->state & State_Selected)
+                        && baseStyle()->name() == QLatin1String("macos"))
+                {
+                    const auto *bar = widget ? qobject_cast<const QTabBar*>(widget->parentWidget()) : nullptr;
+                    if (bar && !bar->documentMode()
+                            && bar->palette().color(QPalette::Window).lightness() > 127)
+                    {
+                        // Use Aqua's dark cross on a light, unfilled tab.
+                        QStyleOption flat(*option);
+                        flat.state &= ~State_Selected;
+                        QProxyStyle::drawPrimitive(element, &flat, painter, widget);
+                        return;
+                    }
+                }
                 QProxyStyle::drawPrimitive(element, option, painter, widget);
             }
 
