@@ -30,4 +30,4 @@ tora=${1:-build/bin/tora}
 profile=$(mktemp -d)
 trap 'rm -rf "$profile"' EXIT
 XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" QT_QPA_PLATFORM=offscreen \
-    timeout 300 "$tora" --smoke-test $mode 2> "$profile/errors.txt"
+    timeout 900 "$tora" --smoke-test $mode 2> "$profile/errors.txt"

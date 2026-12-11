@@ -464,6 +464,16 @@
             </property>
            </widget>
           </item>
+          <item row="25" column="0" colspan="3">
+           <widget class="QCheckBox" name="BlankLineEndsStatementBool">
+            <property name="text">
+             <string>A blank line ends the statement at the cursor</string>
+            </property>
+            <property name="toolTip">
+             <string>On, as Toad has it: the statement to execute ends at a blank line. Off: it ends at its semicolon or at a line with "/" alone, and blank lines inside it are part of it</string>
+            </property>
+           </widget>
+          </item>
           <item row="1" column="0" colspan="2">
            <widget class="QCheckBox" name="CaretLineBool">
             <property name="text">

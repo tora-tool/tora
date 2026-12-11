@@ -1563,6 +1563,34 @@ void toSmokeTest::run()
         }
         if (alive)
         {
+            // blank lines inside a statement: its end by default, part of it with the option off
+            toConfiguration &configuration = toConfigurationNewSingle::Instance();
+            const QVariant before = configuration.option(ToConfiguration::Editor::BlankLineEndsStatementBool);
+            const QString dual = m_oracle ? "\n\nfrom dual" : "";
+            const QString text = "select 'blank' b\n" + dual + "\n\nwhere 1 = 1;\n\nselect 'next' n" + (m_oracle ? " from dual" : "") + ";\n";
+            const auto at = [&](bool ends) {
+                configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, QVariant(ends));
+                sheet->editor()->setText(text);
+                sheet->editor()->setCursorPosition(0, 3);
+                // the kind of a statement is read from the colors of its words
+                wait(500);
+                return sheet->editor()->currentStatement().sql.simplified();
+            };
+            const QString cut = at(true);
+            const QString whole = at(false);
+            QStringList row;
+            sheet->editor()->setFocus();
+            wait(300);
+            const bool ran = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &row);
+            configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, before);
+            step("SQL Editor: a blank line ends the statement at the cursor, and with the option off it is part of it",
+                 before.toBool() && cut == "select 'blank' b" && whole == QString("select 'blank' b %1where 1 = 1").arg(m_oracle ? "from dual " : "")
+                 && ran && row.join(" ").contains("blank"),
+                 QString("on: [%1]; off: [%2]; run: %3").arg(cut, whole, row.join(" | ")));
+            sheet->editor()->setModified(false);
+        }
+        if (alive)
+        {
             // several statements selected: each runs in its order, and the first that fails ends it
             const QString dual = m_oracle ? " from dual" : "";
             const auto selected = [&](const QString &text)
@@ -2475,19 +2503,28 @@ void toSmokeTest::run()
             run("create table TORA_DDL_COMMENTS (ID number, NAME varchar2(20))");
             run("comment on table TORA_DDL_COMMENTS is 'a table of the smoke test'");
             run("comment on column TORA_DDL_COMMENTS.NAME is 'what it is called'");
-            QJsonObject result;
-            bool answered = false;
-            toAssistantTools::find("generate_ddl")->run(QJsonObject { { "objects", QJsonArray { "TABLE TORA_DDL_COMMENTS" } } }, *session,
-                                                        [&](const QJsonObject &given) { result = given; answered = true; });
-            for (int waited = 0; !answered && waited < 30000; waited += 100)
-                wait(100);
+            // as the Schema Browser's DDL tab asks for it
+            QString ddl;
+            try
+            {
+                toExtract extract(*m_connection, nullptr);
+                extract.setHeading(false);
+                extract.setPrompt(false);
+                QList<QPair<QString, toCache::ObjectRef> > objects;
+                const QString owner = m_connection->user().toUpper();
+                objects.append(QPair<QString, toCache::ObjectRef>("TABLE", toCache::ObjectRef(owner, "TORA_DDL_COMMENTS", owner)));
+                ddl = extract.create(objects);
+            }
+            catch (const QString &thrown)
+            {
+                ddl = thrown;
+            }
             run("drop table TORA_DDL_COMMENTS purge");
-            const QString ddl = result.value("ddl").toString();
             if (ddl.contains("CREATE TABLE") && ddl.contains("COMMENT ON TABLE") && ddl.contains("a table of the smoke test")
                     && ddl.contains("COMMENT ON COLUMN") && ddl.contains("what it is called"))
-                seen << "generate_ddl with the table's comments";
+                seen << "the DDL of a table with its comments";
             else
-                failed << "generate_ddl without the comments (" + (ddl.isEmpty() ? QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(200) : ddl.right(300)) + ")";
+                failed << "the DDL of a table without its comments (" + ddl.simplified().right(300) + ")";
         }
         // PostgreSQL: a query may change rows (WITH ... DELETE ... RETURNING),
         // and no check of its text stops it: the read-only transaction does

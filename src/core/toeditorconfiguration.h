@@ -76,6 +76,7 @@ namespace ToConfiguration
                 , MatchBracesBool       // highlight the parenthesis matching the one at the cursor
                 , StatementLineNumbersBool // a margin numbering the lines of each statement from 1
                 , WrapLinesBool         // lines wider than the editor go on in the next row, the text unchanged
+                , BlankLineEndsStatementBool // the statement at the cursor ends at a blank line (Toad: "Treat blank line as statement terminator")
                 // 3rd tab Indent
                 , IndentLineWidthInt = 3500
                 , IndentWidthInt
