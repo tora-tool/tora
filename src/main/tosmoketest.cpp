@@ -6172,7 +6172,9 @@ void toSmokeTest::debuggerTest()
         for (int i = 0; i < 8 && result.ends.isEmpty(); ++i)
         {
             const int count = result.halts.size();
-            waitUntil([&] { return result.halts.size() > count || !result.ends.isEmpty(); }, 120);
+            // each exception passed by costs a round trip to the server: 10,000 of them
+            // took two minutes and more from a machine a dozen milliseconds away
+            waitUntil([&] { return result.halts.size() > count || !result.ends.isEmpty(); }, 360);
             if (!result.ends.isEmpty() || result.halts.size() <= count)
                 break;
             probe->resume();
