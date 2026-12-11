@@ -36,6 +36,7 @@
 #include "core/tosingletonimpl.h"
 #include "widgets/totoolwidget.h"
 #include "core/totool.h"
+#include "core/toconnection.h"
 #include "core/toglobalevent.h"
 #include "core/utils.h"
 #include "ts_log/ts_log_utils.h"
@@ -64,6 +65,10 @@ toWorkSpace::toWorkSpace(QWidget *parent)
     m_tabBar->setObjectName(QString::fromUtf8("MainToolBar"));
     m_tabBar->setTabsClosable(true);
     m_tabBar->setMovable(true);
+    // as wide as what they say, not stretched over the window
+    m_tabBar->setExpanding(false);
+    m_tabBar->setUsesScrollButtons(true);
+    m_tabBar->setElideMode(Qt::ElideMiddle);
     m_tabBar->setFocusPolicy(Qt::NoFocus);
     connect(m_tabBar, &QTabBar::currentChanged   , this, &toWorkSpace::slotCurrentIndexChanged);
     connect(m_tabBar, &QTabBar::tabMoved     , this, &toWorkSpace::slotTabMoved);
@@ -99,6 +104,7 @@ void toWorkSpace::addToolWidget(toToolWidget *toolWidget)
     // associate the tab with some useful QVariant data
     QVariant data = QVariant::fromValue(static_cast<QWidget*>(toolWidget));
     m_tabBar->setTabData(i.TabBarIndex, data);
+    retitle();
     // the tab bar made the first tab current as it was inserted, before it
     // had its widget (slotCurrentIndexChanged did nothing then)
     if (m_tabBar->currentIndex() == i.TabBarIndex)
@@ -193,6 +199,7 @@ void toWorkSpace::slotTabCloseRequested(int idx)
         Q_ASSERT_X(i == 1, qPrintable(__QHERE__), "m_toolsRegistry.remove() <> 1");
 
         delete w;
+        retitle();
 #if defined(TORA_EXPERIMENTAL)
         m_label->setText(QString("*%1->%2").arg(idx).arg(m_tabBar->currentIndex()));
 #endif
@@ -205,11 +212,53 @@ void toWorkSpace::slotToolCaptionChanged(QWidget *w)
     toToolWidget *tool = dynamic_cast<toToolWidget*>(w);
     Q_ASSERT_X(tool != NULL, qPrintable(__QHERE__), "signal has unknown source");
 
-    int index = m_toolsRegistry.value(tool).TabBarIndex;
-    QString caption = m_tabBar->tabText(index);
-    if ( caption != tool->windowTitle())
-        m_tabBar->setTabText(index, tool->windowTitle());
+    retitle();
     //m_tabBar->setTabIcon(index, tool->windowIcon());
+}
+
+void toWorkSpace::retitle()
+{
+    struct Tab { int index; QString whole, connection, user, database; };
+    QList<Tab> tabs;
+    QSet<QString> connections;
+    for (int at = 0; at < m_tabBar->count(); ++at)
+    {
+        toToolWidget *window = dynamic_cast<toToolWidget*>(m_tabBar->tabData(at).value<QWidget*>());
+        if (!window || !m_toolsRegistry.contains(window))
+            continue;
+        Tab tab { at, window->windowTitle(), QString(), QString(), QString() };
+        try
+        {
+            const toConnection &connection = window->connection();
+            tab.connection = connection.description();
+            tab.user = connection.user();
+            tab.database = connection.database();
+            connections << tab.connection;
+        }
+        catch (...)
+        {
+            // a window of no connection: its title as it is
+        }
+        tabs << tab;
+    }
+    for (const Tab &tab : std::as_const(tabs))
+    {
+        if (tab.index < 0 || tab.index >= m_tabBar->count())
+            continue;
+        QString text = tab.whole;
+        if (!tab.connection.isEmpty() && text.startsWith(tab.connection + QLatin1Char(' ')))
+        {
+            text = text.mid(tab.connection.size() + 1);
+            // the service of "//host:1521/SERVICE", the alias of a TNS name
+            const QString database = tab.database.section(QLatin1Char('/'), -1);
+            if (connections.size() > 1)
+                text = QStringLiteral("%1@%2: %3").arg(tab.user.toUpper(), database, text);
+        }
+        if (m_tabBar->tabText(tab.index) != text)
+            m_tabBar->setTabText(tab.index, text);
+        if (m_tabBar->tabToolTip(tab.index) != tab.whole)
+            m_tabBar->setTabToolTip(tab.index, tab.whole);
+    }
 }
 
 QList<toToolWidget*> toWorkSpace::toolWindowList() const
@@ -293,6 +342,7 @@ bool toWorkSpace::closeToolWidget(toToolWidget* tool)
         Q_ASSERT_X(i == 1, qPrintable(__QHERE__), "m_toolsRegistry.remove() <> 1");
 
         delete tool;
+        retitle();
 #if defined(TORA_EXPERIMENTAL)
         m_label->setText(QString("*%1").arg(idx));
 #endif
