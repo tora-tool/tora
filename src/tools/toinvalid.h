@@ -40,6 +40,8 @@
 class toResultCode;
 class toResultTableView;
 
+class toConnectionTraits;
+
 class toInvalid : public toToolWidget
 {
         Q_OBJECT;
@@ -51,6 +53,11 @@ class toInvalid : public toToolWidget
         virtual void changeSelection(void);
         virtual void refresh(void);
         void recompileSelected(void);
+
+    public:
+        // The statement that compiles an invalid object again
+        static QString recompileSql(const QString &owner, const QString &name, const QString &type, const toConnectionTraits &traits);
+
     private slots:
         virtual void slotWindowActivated(toToolWidget*) {};
     private:

@@ -154,6 +154,22 @@ toInvalid::toInvalid(QWidget *main, toConnection &connection)
     setFocusProxy(Objects);
 }
 
+QString toInvalid::recompileSql(const QString &owner, const QString &name, const QString &type, const toConnectionTraits &traits)
+{
+    if (type == "INDEX")
+        return QString("ALTER INDEX %1.%2 REBUILD").arg(traits.quote(owner), traits.quote(name));
+    if (type == "PACKAGE BODY")
+        return QString("ALTER PACKAGE %1.%2 COMPILE BODY").arg(traits.quote(owner), traits.quote(name));
+    if (type == "TYPE BODY")
+        return QString("ALTER TYPE %1.%2 COMPILE BODY").arg(traits.quote(owner), traits.quote(name));
+    // a public synonym has no owner to name: ALTER PUBLIC SYNONYM, which
+    // needs CREATE PUBLIC SYNONYM and DROP PUBLIC SYNONYM; without them the
+    // database says so for that synonym and the others go on
+    if (type == "SYNONYM" && owner == "PUBLIC")
+        return QString("ALTER PUBLIC SYNONYM %1 COMPILE").arg(traits.quote(name));
+    return QString("ALTER %1 %2.%3 COMPILE").arg(type, traits.quote(owner), traits.quote(name));
+}
+
 void toInvalid::recompileSelected(void)
 {
     QProgressDialog progress(tr("Recompiling all invalid"),
@@ -182,38 +198,7 @@ void toInvalid::recompileSelected(void)
         QString type  = Objects->model()->data((*it).row(), 3).toString();
         QString owner = Objects->model()->data((*it).row(), 1).toString();
         QString name  = Objects->model()->data((*it).row(), 2).toString();
-        QString sql;
-        if (type == "INDEX")
-            sql = QString("ALTER INDEX %1.%2 REBUILD")
-            .arg(traits.quote(owner))
-            .arg(traits.quote(name));
-        else if (type == "PACKAGE BODY")
-            sql = QString("ALTER PACKAGE %1.%2 COMPILE BODY")
-            .arg(traits.quote(owner))
-            .arg(traits.quote(name));
-        else if (type == "TYPE BODY")
-            sql = QString("ALTER TYPE %1.%2 COMPILE BODY")
-            .arg(traits.quote(owner))
-            .arg(traits.quote(name));
-        else if ((type == "SYNONYM") && (Objects->model()->data((*it).row(), 1).toString() == "PUBLIC"))
-        {
-            // only SYS user is allowed to do ALTER PUBLIC SYNONYM ...
-            // other users can only do CREATE OR REPLACE PUBLIC SYNONYM ...
-            QList<QPair<QString,toCache::ObjectRef> > objects;
-            toExtract extract(const_cast<toConnection&>(conn.ParentConnection), NULL);
-            extract.setCode(true);
-            extract.setHeading(false);
-            extract.setPrompt(false);
-            extract.setReplace(true); // get create OR REPLACE statement
-            objects.append(QPair<QString,toCache::ObjectRef>(type, toCache::ObjectRef("PUBLIC", name, "")));
-            sql = extract.create(objects);
-            throw tr("recompileSelected SYNONYM not implement yet");
-        }
-        else
-            sql = QString("ALTER %1 %2.%3 COMPILE")
-            .arg(type)
-            .arg(traits.quote(owner))
-            .arg(traits.quote(name));
+        const QString sql = recompileSql(owner, name, type, traits);
 
         try
         {
