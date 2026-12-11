@@ -5989,6 +5989,31 @@ static toSQL SQLDbmsMetadataGetDdl("toOracleExtract:DbmsMetadataGetDdl",
                                    "                             :sch<char[100]>) FROM dual",
                                    "Get object creation ddl using dbms_metadata package");
 
+static toSQL SQLDbmsMetadataComments("toOracleExtract:DbmsMetadataComments",
+                                     "SELECT dbms_metadata.get_dependent_ddl('COMMENT',\n"
+                                     "                                       :nam<char[100]>,\n"
+                                     "                                       :sch<char[100]>) FROM dual",
+                                     "Get the comments on a table or view and on its columns using dbms_metadata package");
+
+// The COMMENT ON statements of a table, view or materialized view and of its
+// columns, to follow its CREATE statement (asked for upstream, issue #81).
+// One without comments has none: DBMS_METADATA says that with ORA-31608.
+static QString commentsDdl(toConnectionSubLoan &conn, const QString &owner, const QString &name, const QRegularExpression &leading)
+{
+    try
+    {
+        toQuery inf(conn, SQLDbmsMetadataComments, toQueryParams() << name << owner);
+        if (inf.eof())
+            return QString();
+        const QString text = inf.readValue().userData().replace(leading, "").trimmed();
+        return text.isEmpty() ? QString() : text + "\n";
+    }
+    catch (QString const &)
+    {
+        return QString();
+    }
+}
+
 static toSQL SQLDbmsMetadataGetDir("toOracleExtract:DbmsMetadataGetDir",
                                    "SELECT dbms_metadata.get_ddl(:typ<char[100]>,\n"
                                    "                             :nam<char[100]>) FROM dual",
@@ -6167,6 +6192,9 @@ QString toOracleExtract::createMetadata( const QString &owner, const QString &na
 
             // TODO TABLE REFERWENCES
 
+            const QString comments = commentsDdl(conn, owner, name, leading_space);
+            if (!comments.isEmpty())
+                ret += "\n\n" + comments;
             ret += "\n\n\n";
         } break;
         case T::TABLE_CONTENTS:
@@ -6195,6 +6223,12 @@ QString toOracleExtract::createMetadata( const QString &owner, const QString &na
                       .arg(ddl.startsWith("CREATE OR REPLACE", Qt::CaseInsensitive) ? QString("CREATE OR REPLACE") : QString("CREATE"))
                       .arg(typeString, quote(owner), quote(name));
             ret += ddl;
+            if (typeEnum == T::TABLE || typeEnum == T::VIEW || typeEnum == T::MATERIALIZED_VIEW)
+            {
+                const QString comments = commentsDdl(conn, owner, name, leading_space);
+                if (!comments.isEmpty())
+                    ret += "\n\n" + comments;
+            }
             ret += "\n\n\n";
         }
     }

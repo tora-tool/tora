@@ -121,6 +121,8 @@ QVariant ToConfiguration::Editor::defaultValue(int option) const
             return QVariant((bool) true);
         case StatementLineNumbersBool:
             return QVariant((bool) true);
+        case WrapLinesBool:
+            return QVariant((bool) false);
         // 3rd tab
         case IndentLineWidthInt: return QVariant((int) 100);
         case IndentWidthInt:  return QVariant((int) 4);

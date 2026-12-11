@@ -450,6 +450,9 @@ void toSqlText::applyTheme()
     SendScintilla(QsciScintilla::SCI_SETEXTRAASCENT, spacing - spacing / 2);
     SendScintilla(QsciScintilla::SCI_SETEXTRADESCENT, spacing / 2);
 
+    // long lines go on in the next row when asked for; the text is as it was
+    setWordWrap(toConfigurationNewSingle::Instance().option(Editor::WrapLinesBool).toBool());
+
     if (toConfigurationNewSingle::Instance().option(Editor::MatchBracesBool).toBool())
     {
         setBraceMatching(QsciScintilla::SloppyBraceMatch);
