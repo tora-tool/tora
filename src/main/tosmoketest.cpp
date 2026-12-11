@@ -1586,6 +1586,43 @@ void toSmokeTest::run()
             step("SQL Editor: an NCLOB column is read", came && national.join(" ").contains("national text"), national.join(" | "));
             sheet->editor()->setModified(false);
         }
+        if (alive && m_oracle)
+        {
+            // A LOB that cannot be read (a BFILE in a directory that is not
+            // there) shows the reason in its cell: reading it ended the program
+            sheet->editor()->setText("select 'before' b, bfilename('TORA_NO_SUCH_DIRECTORY', 'none.bin') f, 'after' a from dual");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20);
+            wait(500);
+            const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
+            const QString all = grid.rows.isEmpty() ? grid.problem : grid.rows.first().join(" | ");
+            step("SQL Editor: a LOB that cannot be read shows the reason in its cell",
+                 came && all.contains("before") && all.contains("after") && all.contains("could not be read") && all.contains("ORA-"), all);
+            sheet->editor()->setModified(false);
+        }
+        if (alive && m_oracle)
+        {
+            // A column of a type TOra has no reader for (an object type): the
+            // query runs, the column shows the name of its type, and the
+            // columns around it and every row come (issues #90, #138)
+            sheet->editor()->setText("select level n, sys.aq$_agent('a', null, null) agent, 'after' || level t from dual connect by level <= 3");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20);
+            wait(500);
+            const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
+            QStringList lines;
+            for (const QStringList &line : grid.rows)
+                lines << line.join(" | ");
+            const QString all = lines.join(" / ");
+            step("SQL Editor: a query with an object type column runs, the column showing its type",
+                 came && grid.rows.size() == 3 && all.count("{SYS.AQ$_AGENT}") == 3 && all.contains("after1") && all.contains("after3"),
+                 came ? all : grid.problem);
+            sheet->editor()->setModified(false);
+        }
         if (alive)
         {
             // part of a line selected: that part runs, not the whole line
@@ -2619,6 +2656,25 @@ void toSmokeTest::run()
             catch (const QString &thrown)
             {
                 ddl = thrown;
+            }
+            // and as the assistant's get_ddl and generate_ddl give it
+            QString told;
+            for (const char *name : { "get_ddl", "generate_ddl" })
+            {
+                QJsonObject result;
+                bool answered = false;
+                const QJsonObject input = QString(name) == "get_ddl"
+                    ? QJsonObject { { "type", "TABLE" }, { "name", "TORA_DDL_COMMENTS" } }
+                    : QJsonObject { { "objects", QJsonArray { "TABLE TORA_DDL_COMMENTS" } } };
+                toAssistantTools::find(name)->run(input, *session, [&](const QJsonObject &given) { result = given; answered = true; });
+                for (int waited = 0; !answered && waited < 30000; waited += 100)
+                    wait(100);
+                const QString all = QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
+                if (all.contains("CREATE TABLE") && all.contains("COMMENT ON TABLE") && all.contains("what it is called"))
+                    seen << QString("%1 with a table's comments").arg(name);
+                else
+                    failed << QString("%1 without a table's comments (%2)").arg(name, all.right(300));
+                // one without comments still comes
             }
             run("drop table TORA_DDL_COMMENTS purge");
             if (ddl.contains("CREATE TABLE") && ddl.contains("COMMENT ON TABLE") && ddl.contains("a table of the smoke test")
@@ -4323,6 +4379,32 @@ void toSmokeTest::run()
                      QString("clipboard setting %1, next export %2").arg(clipboard).arg(kept));
                 again.includeRowHeaderCheck->setChecked(false);
                 again.accept();
+                // A CSV file starts with a byte order mark unless the box is unticked;
+                // a copy to the clipboard never does
+                {
+                    QTemporaryDir folder;
+                    const auto bytesOf = [&](bool mark)
+                    {
+                        toResultListFormat csv(numbered, toResultListFormat::TypeExport);
+                        csv.formatCombo->setCurrentIndex(2);
+                        csv.csvByteOrderMarkCheck->setChecked(mark);
+                        const QString name = folder.filePath(mark ? "marked.csv" : "plain.csv");
+                        Utils::toWriteFile(name, numbered->exportAsText(csv.exportSettings()));
+                        QFile file(name);
+                        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+                    };
+                    toResultListFormat fresh(numbered, toResultListFormat::TypeExport);
+                    const bool byDefault = fresh.csvByteOrderMarkCheck->isChecked();
+                    const QByteArray marked = bytesOf(true), plain = bytesOf(false);
+                    toResultListFormat copy(numbered, toResultListFormat::TypeCopy);
+                    copy.formatCombo->setCurrentIndex(2);
+                    const bool clip = copy.exportSettings().byteOrderMark;
+                    step("Export: a CSV file starts with a UTF-8 byte order mark by default, and without it when unticked",
+                         byDefault && marked.startsWith("\xef\xbb\xbf") && !marked.mid(3).startsWith("\xef\xbb\xbf")
+                         && !plain.isEmpty() && !plain.startsWith("\xef\xbb\xbf") && marked.mid(3) == plain && !clip,
+                         QString("default %1; marked file starts %2; plain starts %3; copy %4").arg(byDefault)
+                         .arg(QString::fromLatin1(marked.left(4).toHex()), QString::fromLatin1(plain.left(4).toHex())).arg(clip));
+                }
             }
             // Copy As and Export are one dialog with a destination; each
             // destination has its own formats and remembers its own choices
@@ -6533,8 +6615,7 @@ void toSmokeTest::debuggerEngineTest(const QString &owner, bool jdwpWorks)
     const QString forced = label();
     toDebugSettings::setEngine(toDebugSettings::Automatic);
     step(name + ": the engine set in Preferences is the one the next run uses",
-         // (where the database cannot connect back the label goes on to say so)
-         forced.startsWith("Engine: DBMS_DEBUG") && !action("debuggerPause")->isVisible(), QString("engine: %1; %2").arg(forced, why));
+         forced == "Engine: DBMS_DEBUG" && !action("debuggerPause")->isVisible(), QString("engine: %1; %2").arg(forced, why));
     if (action("debuggerStop")->isEnabled())
     {
         action("debuggerStop")->trigger();
