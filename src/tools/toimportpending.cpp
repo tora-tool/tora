@@ -205,6 +205,17 @@ void toImportPending::refresh()
         }
         top->setExpanded(true);
     }
+    // what the user declined stays on the list, as the assistant is told it
+    for (const QString &gone : now.declined)
+    {
+        QTreeWidgetItem *top = new QTreeWidgetItem(Tree);
+        top->setText(0, gone);
+        top->setText(2, tr("Declined"));
+        top->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+        top->setToolTip(0, tr("Declined by you: it is not part of the import, and the assistant is told so"));
+        for (int c = 0; c < 4; ++c)
+            top->setForeground(c, Tree->palette().brush(QPalette::Disabled, QPalette::Text));
+    }
     for (int c = 0; c < 3; ++c)
         Tree->resizeColumnToContents(c);
     if (Tree->columnWidth(0) > 520)
@@ -214,12 +225,13 @@ void toImportPending::refresh()
 
     if (!now.stopped.isEmpty())
         Note->setText(QStringLiteral("<b>%1</b>").arg(now.stopped.toHtmlEscaped()));
-    else if (now.steps.isEmpty())
+    else if (now.steps.isEmpty() && now.declined.isEmpty())
         Note->setText(tr("Nothing has been proposed. Changes to the files of this import are listed here with what TOra measured, and wait "
                          "for your approval. The original files are never changed."));
     else
         Note->setText(tr("%1 waiting for you, %2 applied to the work copy%3. Nothing is ticked until you tick it.")
-                      .arg(waiting).arg(applied).arg(approved ? tr(", %1 approved and not applied yet").arg(approved) : QString()));
+                      .arg(waiting).arg(applied).arg(approved ? tr(", %1 approved and not applied yet").arg(approved) : QString())
+                      + (now.declined.isEmpty() ? QString() : QLatin1Char(' ') + tr("%1 declined.").arg(now.declined.size())));
     ApproveButton->setEnabled(waiting > 0 && now.stopped.isEmpty());
     TickButton->setEnabled(waiting > 0 && now.stopped.isEmpty());
     showDetail();

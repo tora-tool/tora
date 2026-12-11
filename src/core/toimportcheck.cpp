@@ -1029,10 +1029,13 @@ static Converted convertPlain(const Table &table, const Column &column, const Tr
         Digits d;
         if (digitsOf(v.text, d) && d.whole.size() > 15 && d.fraction.isEmpty())
         {
+            // Excel leaves zeros there; a writer that keeps the whole floating
+            // point number leaves other digits, as far from the real ones.
+            // Above 2^53 no whole number is sure in a cell, whatever it shows.
             bool zeros = true;
             for (qsizetype i = 15; i < d.whole.size(); ++i)
                 zeros = zeros && d.whole.at(i) == QLatin1Char('0');
-            if (zeros)
+            if (zeros || d.whole.size() > 16 || d.whole > QLatin1String("9007199254740992"))
                 return failed(Failure::DigitsLost, tr("a number of %1 digits: the sheet kept 15, the rest are not the real ones").arg(d.whole.size()));
         }
     }

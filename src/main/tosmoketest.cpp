@@ -7573,7 +7573,8 @@ void toSmokeTest::importTest()
     const int waitsTone = status->property("tone").toInt();
     // Rollback asks first: the question is the user's (the assistant cannot answer it), and Cancel leaves the rows waiting
     QString asked;
-    bool gate = false;
+    bool gate = false, toldGate = false;
+    QPointer<toAssistantSession> asking = new toAssistantSession(*m_connection, nullptr);
     const auto answer = [&](bool go)
     {
         QTimer::singleShot(300, this, [&, go]()
@@ -7583,6 +7584,9 @@ void toSmokeTest::importTest()
                 return;
             asked = box->text() + " / " + box->informativeText();
             gate = box->property("assistantGate").toBool();
+            // as the assistant is told of it: open, and not its to answer
+            const toAssistantContext::Dialog read = asking ? asking->readDialog() : toAssistantContext::Dialog();
+            toldGate = read.open && read.gate;
             for (QAbstractButton *b : box->buttons())
                 if ((box->buttonRole(b) == QMessageBox::AcceptRole) == go)
                     b->click();
@@ -7594,8 +7598,9 @@ void toSmokeTest::importTest()
     const bool stillWaits = window->hasTransaction() && !rollbackButton->isHidden() && rollbackButton->isEnabled();
     const QString keptAsked = asked;
     step("Import window: Rollback asks first, naming the table; the question is the user's, and Cancel leaves the rows waiting",
-         stillWaits && gate && keptAsked.contains("Roll back the rows loaded into") && keptAsked.contains(table) && keptAsked.contains("1 rows wait"),
-         QString("kept %1, gate %2: %3").arg(stillWaits).arg(gate).arg(keptAsked));
+         stillWaits && gate && toldGate && keptAsked.contains("Roll back 1 row loaded into") && keptAsked.contains(table),
+         QString("kept %1, gate %2, told %3: %4").arg(stillWaits).arg(gate).arg(toldGate).arg(keptAsked));
+    delete asking;
     step("Import window: rows that wait for a commit are said loudly in the bottom line", waitsTone == 2 && status->property("tone").toInt() == 2,
          QString("tone %1, then %2: %3").arg(waitsTone).arg(status->property("tone").toInt()).arg(status->text()));
     answer(true);
@@ -7607,7 +7612,8 @@ void toSmokeTest::importTest()
     pick("importCommit", 0);
 
     // no heading row: mapped by position
-    window->setFile(write("bare.csv", "50,fifty,5.5\n51,fifty-one,\n"));
+    const QString bare = write("bare.csv", "50,fifty,5.5\n51,fifty-one,\n");
+    window->setFile(bare);
     settled = settle();
     const bool byPosition = settled && window->findChild<QSpinBox*>("importHeaderRow")->value() == 0 && sources() == "0,1,2,-,-,-,-"
                             && window->checkResult().rows == 2 && window->checkResult().failingRows == 0;
@@ -7616,6 +7622,31 @@ void toSmokeTest::importTest()
     step("Import window: a file without headings is mapped by position",
          byPosition && settled && otherSession(count) == "6" && otherSession("select NAME from " + table + " where ID = 51") == "fifty-one",
          QString("by position %1 (%2), rows %3: %4").arg(byPosition).arg(sources(), otherSession(count), status->text()));
+
+    {
+        // a mapping made by hand stays when the same columns are read again;
+        // another file takes the rows and failures of the old one from the window
+        QComboBox *second = window->findChild<QComboBox*>("importSource1");
+        if (second)
+        {
+            second->setCurrentIndex(3);     // file column C
+            emit second->activated(3);
+        }
+        settle();
+        const QString made = sources();
+        window->setFile(bare);
+        settle();
+        const QString kept = sources();
+        QTableWidget *shownRows = window->findChild<QTableWidget*>("importRows");
+        const int before = shownRows ? shownRows->rowCount() : -1;
+        window->setFile(write("strange.csv", "X,Y\n1,2\n"));
+        settle();
+        step("Import window: a mapping made by hand stays when the same columns are read again",
+             made == "0,2,2,-,-,-,-" && kept == made, made + " then " + kept);
+        step("Import window: another file takes the rows of the old one from the window",
+             before == 2 && shownRows && shownRows->rowCount() == 0 && sources() != made,
+             QString("%1 rows, then %2; %3").arg(before).arg(shownRows ? shownRows->rowCount() : -1).arg(sources()));
+    }
 
     // Update, by the table's key
     window->setFile(write("update.csv", "ID,NAME\n51,changed\n99,nobody\n"));
@@ -7806,6 +7837,32 @@ void toSmokeTest::importTest()
         calm();
         step("Assisted import: an approval taken back is undone in the work copy", offered && value("SELECT c1 FROM w_places WHERE _row = 2") == "Alpha "
              && value("SELECT c2 FROM w_places WHERE _row = 3") == "Bonn" && pending->pending() == 2, pending->lastMessage());
+
+        // a step with items taken back: its items wait again with it
+        tree->topLevelItem(1)->child(0)->setCheckState(0, Qt::Checked);
+        approve->click();
+        calm();
+        tree->setCurrentItem(tree->topLevelItem(1));
+        const QString itemBefore = tree->topLevelItem(1)->child(0)->text(2);
+        const bool itemWas = itemBefore == "Applied" || itemBefore == "Approved";
+        if (takeBack)
+            takeBack->click();
+        calm();
+        QTreeWidgetItem *pairsNow = tree->topLevelItem(1);
+        step("Assisted import: a step taken back takes the approval of its items with it",
+             itemWas && pairsNow && pairsNow->childCount() == 2 && pairsNow->child(0)->text(2) == "Pending"
+             && pairsNow->child(1)->text(2) == "Pending" && pendingNote->text().startsWith("3 waiting"),
+             QString("was %1: %2 | %3").arg(itemBefore).arg(pairsNow && pairsNow->childCount() ? pairsNow->child(0)->text(2) : QString("?"), pendingNote->text()));
+
+        // declined: it leaves the import and stays on the list as declined
+        tree->setCurrentItem(tree->topLevelItem(0));
+        if (QPushButton *declineButton = window->findChild<QPushButton*>("importPendingDecline"))
+            declineButton->click();
+        calm();
+        bool listed = false;
+        for (int i = 0; i < tree->topLevelItemCount(); ++i)
+            listed = listed || (tree->topLevelItem(i)->text(2) == "Declined" && tree->topLevelItem(i)->text(0).contains("trim"));
+        step("Assisted import: a declined step stays on the list as declined", listed && pendingNote->text().contains("1 declined"), pendingNote->text());
 
         // the original was never written to
         QFile unchanged(original);
@@ -8055,8 +8112,10 @@ void toSmokeTest::importTest()
             QSpinBox *header = opened->findChild<QSpinBox*>("importHeaderRow"), *first = opened->findChild<QSpinBox*>("importFirstRow"),
                      *last = opened->findChild<QSpinBox*>("importLastRow");
             step("Assistant, import: the window follows the block of rows the import reads the file by",
-                 header && first && last && header->value() == 2 && first->value() == 4 && last->value() == 9,
-                 QString("%1 %2 %3").arg(header ? header->value() : -1).arg(first ? first->value() : -1).arg(last ? last->value() : -1));
+                 header && first && last && header->value() == 2 && first->value() == 4 && last->value() == 9
+                 && opened->findChild<QLabel*>("importFileNote")->text().contains("Headings in row 2"),
+                 QString("%1 %2 %3: %4").arg(header ? header->value() : -1).arg(first ? first->value() : -1).arg(last ? last->value() : -1)
+                 .arg(opened->findChild<QLabel*>("importFileNote")->text()));
         }
         delete session;
         toWorkSpaceSingle::Instance().closeToolWidget(opened);

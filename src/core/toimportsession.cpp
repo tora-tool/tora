@@ -481,6 +481,19 @@ QString toImportSession::takeBack(const toImportUser &, const QString &stepId)
     if (!step)
         return tr("There is no step %1").arg(stepId);
     step->approved = toImportRecipe::Approval();
+    // the items of the step were approved under it: they wait again with it
+    for (const char *key : { "pairs", "matches" })
+        if (step->keys.contains(QLatin1String(key)) && (step->op == QLatin1String("map") || step->op == QLatin1String("lookup")))
+        {
+            QJsonArray list = step->keys.value(QLatin1String(key)).toArray();
+            for (qsizetype i = 0; i < list.size(); ++i)
+            {
+                QJsonObject item = list.at(i).toObject();
+                item.remove(QLatin1String("approved"));
+                list[i] = item;
+            }
+            step->keys[QLatin1String(key)] = list;
+        }
     Reasons[stepId] = tr("the user took the approval back");
     say(tr("Taken back by the user: the approval of step %1").arg(stepId));
     Recipe.modified = now();

@@ -232,6 +232,7 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
     };
     QList<Column> columns(ids.size());
     QList<qint64> sparse, titleLike, headingAgain, absent;
+    QSet<QString> totalWords;   // what the total lines say: labels, no values of the data
     qint64 before = -1;
     QHash<qint64, size_t> rowHash;
     QHash<QString, QList<qint64>> wholeRows;
@@ -404,7 +405,12 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
         if (filled >= 2 && asHeading == filled)
             headingAgain << row;
         else if (total)
+        {
             titleLike << row;
+            const QStringList said = whole.split(QChar(0x1f), Qt::SkipEmptyParts);
+            for (const QString &each : said)
+                totalWords << each;
+        }
         else if (ids.size() >= 3 && filled * 3 <= ids.size())
             sparse << row;
         if (wholeRows.size() < 200000 || wholeRows.contains(whole))
@@ -601,7 +607,8 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
             {
                 Name name { it.key(), QString(), QString() };
                 lettersAndDigits(it.key(), name.letters, name.digits);
-                if (name.letters.size() >= 6)
+                // "Subtotal June" and "Subtotal July" are labels of total lines, not two spellings of a thing
+                if (name.letters.size() >= 6 && !totalWords.contains(it.key()))
                     names << name;
             }
             std::sort(names.begin(), names.end(), [](const Name &a, const Name &b) { return a.text < b.text; });
@@ -653,9 +660,10 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
                                         { "rows", rowsOf }, { "the_rows", differ ? "differ in other columns" : "are the same throughout" } };
             }
             if (!groups.isEmpty())
-                findings << QJsonObject { { "what", "values that come twice where nearly all are different: a key written twice?" }, { "count", groups.size() },
+                findings << QJsonObject { { "what", "values that come twice where nearly all are different" }, { "count", groups.size() },
                                           { "the_same_row_again", sameRows }, { "rows_that_differ", otherRows }, { "values", groups },
-                                          { "note", "rows that differ under one key need the user to say which stands" } };
+                                          { "note", "if this column is the key of the rows, a key is written twice, and rows that differ under one key need the user to say which stands; "
+                                                    "in any other column it only shows which rows share the value" } };
         }
         if (!findings.isEmpty())
             one["findings"] = findings;
@@ -741,6 +749,7 @@ QJsonObject layout(toImportScratch &scratch, const QString &sourceId, int rows, 
     out["source"] = sourceId;
     out["columns"] = ids.size();
     out["rows_of_the_sheet"] = scratch.rowCount(name);
+    out["rows_of_the_sheet_note"] = "the rows that hold something; empty rows of the sheet are not counted, so the last row's number can be higher";
     out["first_rows"] = shown;
     out["kinds"] = QStringLiteral("one letter a cell: t text, n number, d date, m date and time, i time, b boolean, e error, . empty");
     return out;

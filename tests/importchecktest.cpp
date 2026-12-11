@@ -142,6 +142,9 @@ void oracle()
     // a number the sheet cut to 15 digits is never loaded as if its zeros were real
     expect(out(t, v20c, num("955504976602581000")), bad(Failure::DigitsLost), "an 18-digit number of a sheet, its last digits zeros: digits lost");
     expect(out(t, v20c, num("123456789012345")), "=123456789012345", "15 digits are whole");
+    expect(out(t, v20c, num("759314808819773100")), bad(Failure::DigitsLost), "the same from a writer that kept the floating point number's own digits");
+    expect(out(t, v20c, num("9007199254740993")), bad(Failure::DigitsLost), "16 digits above what a cell holds exactly");
+    expect(out(t, v20c, num("1234567890123456")), "=1234567890123456", "16 digits a cell holds exactly are whole");
     expect(out(t, v20c, text("955504976602581000")), "=955504976602581000", "the same as a text is what the file says");
     toImportValue error = toImportValue::ofError("#N/A");
     expect(out(t, v20c, error), bad(Failure::CellError), "an error cell");

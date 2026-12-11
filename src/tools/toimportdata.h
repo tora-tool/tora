@@ -100,6 +100,9 @@ class toImportData : public toToolWidget
         void fileSettingsChanged();
         void changed();
         void showRows();
+        void showNote();
+        void remap();
+        void forget();
 
     private:
         void pump();
@@ -154,6 +157,7 @@ class toImportData : public toToolWidget
         bool AutoHeader = true;     // the heading row is TOra's guess until the user sets it
         bool Filling = false;       // widgets are being set by the program
         QStringList Headings;
+        QStringList MappedShape;    // the table and file columns the mapping in the grid was made for
         toImport::Table Table;
         QList<toImport::Transform> Transforms;
         QStringList Notes;          // per table column: what a suggestion assumed
