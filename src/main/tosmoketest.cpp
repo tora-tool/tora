@@ -7399,7 +7399,19 @@ void toSmokeTest::importTest()
              running && midway && stopped && loaded.canceled && loaded.committed == 0 && otherSession(count) == before && !engine.uncommitted(),
              QString("midway %1 after %2 rows, canceled %3, committed %4, rows %5 (were %6) %7").arg(midway).arg(sent).arg(loaded.canceled)
              .arg(loaded.committed).arg(otherSession(count), before, loaded.error));
-        const bool whole = done(engine.load(file, described, wide, options, 4, QStringList() << "ID" << "NAME" << "AMOUNT" << "HIRED"));
+        // Over a slow line a row is a round trip each: the load is given time for as
+        // long as rows keep going.
+        qint64 going = 0, seen = -1;
+        const QMetaObject::Connection counting = connect(&engine, &toImportEngine::progress, this, [&](qint64, qint64, qint64 rowsDone) { going = rowsDone; });
+        const int signalsThen = signals_;
+        bool whole = engine.load(file, described, wide, options, 4, QStringList() << "ID" << "NAME" << "AMOUNT" << "HIRED");
+        while (whole && signals_ == signalsThen && going != seen)
+        {
+            seen = going;
+            waitUntil([&]() { return signals_ > signalsThen; }, 60);
+        }
+        whole = whole && signals_ > signalsThen;
+        disconnect(counting);
         step("Import: a file of many rows is loaded after it",
              whole && loaded.error.isEmpty() && loaded.done == many && otherSession(count) == QString::number(before.toInt() + many),
              QString("%1 rows in %2 s, %3 rows a second %4").arg(loaded.done).arg(loaded.seconds, 0, 'f', 1)
