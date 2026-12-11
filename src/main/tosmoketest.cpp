@@ -4151,6 +4151,46 @@ void toSmokeTest::run()
                 step("Sessions on Oracle: Previous Statement shows the statement the session ran before", text.contains("v$session", Qt::CaseInsensitive),
                      tabs ? QString("the tab holds: %1").arg(text.left(120).simplified()) : QString("no such tab"));
 
+                // Open Cursors: a cursor chosen in the list shows its statement beside it (issue #91)
+                {
+                    int cursorsTab = -1;
+                    for (int i = 0; tabs && i < tabs->count(); ++i)
+                        if (tabs->tabText(i).remove('&') == "Open Cursors")
+                            cursorsTab = i;
+                    QString statement, chosen;
+                    int cursors = 0;
+                    if (cursorsTab >= 0)
+                    {
+                        tabs->setCurrentIndex(cursorsTab);
+                        QTableView *open = nullptr;
+                        waitUntil([&]
+                        {
+                            for (QTableView *view : tabs->widget(cursorsTab)->findChildren<QTableView*>())
+                                if (view->model() && view->model()->rowCount() > 0 && view->model()->columnCount() >= 4)
+                                    open = view;
+                            return open != nullptr;
+                        }, 20);
+                        if (open)
+                        {
+                            cursors = open->model()->rowCount();
+                            chosen = open->model()->index(0, 1).data().toString().left(60).simplified();
+                            // (the list is read once more after the tab comes to the front, which lets go of a selection)
+                            wait(2500);
+                            open->selectionModel()->setCurrentIndex(open->model()->index(0, 1), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                            const auto shown = [&]
+                            {
+                                for (QsciScintilla *editor : tabs->widget(cursorsTab)->findChildren<QsciScintilla*>())
+                                    if (!editor->text().trimmed().isEmpty())
+                                        statement = editor->text().trimmed();
+                                return !statement.isEmpty();
+                            };
+                            waitUntil(shown, 20);
+                        }
+                    }
+                    step("Sessions on Oracle: a cursor chosen under Open Cursors shows its statement", cursors > 0 && !statement.isEmpty(),
+                         cursorsTab < 0 ? QString("no such tab") : QString("%1 cursors; chosen: %2; beside it: %3").arg(cursors).arg(chosen, statement.left(80).simplified()));
+                }
+
                 // the Refresh interval reads the list again, not only the tabs
                 int reads = 0;
                 const QMetaObject::Connection counting = connect(table->model(), &QAbstractItemModel::modelReset, this, [&reads] { ++reads; });
