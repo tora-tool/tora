@@ -24,11 +24,33 @@ source.
   queries, write and compile code, read the errors and fix them. TOra
   takes no API key. The agent never commits, and on a connection you mark
   as production TOra asks you before every change.
-- **PL/SQL debugger (experimental).** Breakpoints, stepping, the call
-  stack, variables and watches for stored code, through JDWP or
-  DBMS_DEBUG, whichever the database allows. Switched on in Preferences.
+- **PL/SQL debugger.** Breakpoints, stepping in, over and out, running to
+  a line, the call stack, variables with their record and collection
+  parts, watches, changing a value, and halting on exceptions, for stored
+  procedures, functions and packages. It works through JDWP or
+  DBMS_DEBUG, whichever the database allows, and Test Debugging names any
+  grant a DBA has to give. Both engines are built, JDWP first with
+  DBMS_DEBUG when the database cannot connect back, and tested against
+  Oracle 19c and 26ai on Linux, Windows and macOS. It is off by default
+  until it has had wider use: switch it on in Preferences.
+- **Import from CSV and Excel.** Import Table Data loads a CSV file, an
+  Excel workbook or the clipboard into a table: insert, update, merge or
+  delete, columns matched by name, every row checked against the table
+  before loading, failed rows written to a reject file, rows sent many to
+  a statement. With the assistant, an untidy file can be worked into shape
+  first; this is a first stage (see [Assisted import](#assisted-import)).
 - **Excel workbooks.** Result grids export to real `.xlsx` files on Linux,
   Windows and macOS.
+- **Oracle 19c.** Tested against Oracle 19c as well as 26ai, servers and
+  clients; statements are sent in the form 19c accepts.
+- **Long-standing issues fixed.** Among them: running exactly the
+  selected text, invalid public synonyms recompiled, table and column
+  comments in the DDL, a query with an XMLTYPE or object column no longer
+  failing, Open Cursors showing the chosen cursor, a new tablespace
+  created, connection colors kept.
+- **Display fixes** by Ivan Březina: result grids follow the program's
+  font (they were held at a small size, blurred on Retina displays), and
+  tab and dock titles read clearly on macOS.
 - **Refreshed icons.** TOra's classic icons redrawn as SVG, with a choice
   of toolbar sizes.
 - **Join graph.** The QueryModel panel draws the tables of a query and
@@ -62,6 +84,43 @@ do.
 
 Use it, ignore it, or try it later. TOra is yours either way.
 
+### Assisted import (first stage)
+
+Real spreadsheets are rarely ready to load: a title row above the
+headings, dates written three ways in one column, "N/A" in a number
+column, invisible spaces, account numbers Excel has cut to fifteen digits,
+customers and orders on separate sheets. Import tools have expected the
+file to fit the table. With the assistant, TOra works the file into shape
+with you.
+
+- **Your file is never changed.** TOra reads it, checks that it stays the
+  same, and works on its own copy.
+- **A profile of the file.** TOra reads every column for the agent: the
+  kinds of values, the date formats, numbers written as text, near-duplicate
+  names, values Excel may have cut short, invisible characters shown as
+  [NBSP].
+- **The agent proposes, you approve.** The agent reads the file through
+  TOra's tools and proposes each correction with its evidence: how many
+  rows, which ones, examples, and what TOra measured when it tried the
+  correction on its copy. Each proposal waits in the **Pending Changes**
+  tab of the import window. Nothing is applied until you approve it there,
+  one by one, or as a group for mechanical fixes; TOra never takes the
+  agent's word that you said yes.
+- **No guessing.** The agent is instructed to flag a value it cannot
+  read, never to fill it with a plausible guess, and to report only the
+  numbers TOra measured. After each change TOra counts again itself.
+- **Sheets combined.** Sheets and files can be joined on a key in a
+  scratch database on your computer.
+- **A rehearsal before the real thing.** The corrected rows load into the
+  table without a commit, and TOra tells you how long the rows have been
+  waiting. Commit and Rollback stay yours.
+- **A recipe to keep.** The corrections are saved as a readable recipe
+  beside the files, to read and keep.
+
+Planned for the later stages: a corrected copy of the workbook, a file
+of only the rows that need fixing by hand, and replaying a recipe on next
+month's file with a report of what changed.
+
 ## Status
 
 TOra 4.0 is an **alpha**. Use it against test and development databases,
@@ -82,29 +141,25 @@ for Oracle, and they have had automated tests and test rounds, not long use.
 | Schema Browser | yes | tables (views are listed among them), indexes, code; fewer tabs for each than for Oracle | as MySQL | tables, views, indexes, sequences, code; fewer tabs for each than for Oracle |
 | Editing rows on the Data tab | yes | tables with a primary key | tables with a primary key | tables with a primary key |
 | Editing and compiling stored code | yes (PL/SQL Editor) | no | no | no |
-| PL/SQL debugger | experimental, complete | does not apply | does not apply | does not apply |
+| PL/SQL debugger | yes (switched on in Preferences) | does not apply | does not apply | does not apply |
 | Export of result grids: text, CSV, HTML, SQL, Excel workbook (.xlsx) | yes | yes | yes | yes |
-| Import of table data from CSV and Excel | yes; assisted import with the AI assistant: first stage | as Oracle | as Oracle | as Oracle |
+| Import of table data from CSV and Excel | yes | yes | yes | yes |
+| Assisted import with the AI assistant | first stage | first stage | first stage | first stage |
 | Sessions, Statistics Manager, Security Manager | yes | yes | yes | yes |
 | Server Tuning | yes | yes | yes, less with performance_schema off (its default) | yes |
 | Storage Manager, AWR, other Oracle tools | yes | does not apply | does not apply | does not apply |
 | Assistant tools | yes | yes | yes | yes |
 | Packages | Linux, Windows, macOS | Linux; Windows and macOS from 4.0.0-alpha.6 | as MySQL | as MySQL |
 
-The PL/SQL debugger is complete and waits for wider testing: switch it on
-in Preferences, Global Settings, "Enable PL/SQL debugger (experimental)",
-and restart. It debugs through JDWP where the database may connect back to
+The PL/SQL debugger is off until you switch it on in Preferences, Global
+Settings, "Enable PL/SQL debugger (experimental)", and restart. It debugs through JDWP where the database may connect back to
 TOra and through DBMS_DEBUG otherwise; Test Debugging in its window says
 which works for a connection and what a DBA has to grant.
 
 Known limits: MySQL and MariaDB show a DATETIME(6) to the millisecond;
 after a CALL on MySQL TOra cannot tell whether the procedure committed.
-Import Table Data (Database > Import, or Import Data on a table in the
-Schema Browser) loads a CSV or Excel file into a table: it maps the
-columns, checks the rows against the table's columns before loading, and
-lists the rows that would fail. Assisted import, where the AI assistant
-works through an untidy file with you and every change waits for your
-approval in TOra, is in its first stage (`docs/ASSISTED-IMPORT-PLAN.md`).
+Import Table Data is under Database > Import, and on a table's page in
+the Schema Browser.
 
 ## Saved passwords
 

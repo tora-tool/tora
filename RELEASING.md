@@ -163,3 +163,14 @@ gh release upload v<version> -R tora-tool/tora <files> SHA256SUMS
 Add the notes, download the files again and verify them against
 `SHA256SUMS`, then publish the release (as a pre-release for alpha, beta
 and rc versions).
+
+## 9. The website
+
+The site (tora-tool/website, tora-project.org) reads the newest release,
+pre-releases included, from GitHub when the page opens, so a release
+needs no change there to show its name and files. After publishing:
+
+- open the site and check it names the new release and lists its files;
+- if the release adds or changes a feature the site describes, or a new
+  kind of package whose file name the page does not recognize, update
+  `index.html` in tora-tool/website in the same week.
