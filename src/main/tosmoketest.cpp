@@ -7423,18 +7423,27 @@ void toSmokeTest::importTest()
         big.reserve(many * 40);
         for (int i = 0; i < many; ++i)
             big += QString("%1,name %1,%2.25,2024-%3-%4\n").arg(100000 + i).arg(i % 1000).arg(1 + i % 12, 2, 10, QChar('0')).arg(1 + i % 28, 2, 10, QChar('0'));
-        file.path = write("big.csv", big);
+        // the file a Cancel is to catch in the middle is long whatever the timed one is, and goes row by row
+        QString longer = big;
+        for (int i = many; i < 200000; ++i)
+            longer += QString("%1,name %1,1.25,2024-01-01\n").arg(100000 + i);
+        const QString timed = write("big.csv", big);
+        file.path = write("longer.csv", longer);
         options = toImportOptions();
         toImport::Mapping wide = toImport::mapByHeading(described, QStringList() << "ID" << "NAME" << "AMOUNT" << "HIRED");
         const QString before = otherSession(count);
         qint64 sent = 0;
         const QMetaObject::Connection watching = connect(&engine, &toImportEngine::progress, this, [&](qint64, qint64, qint64 rowsDone) { sent = rowsDone; });
         const int signalsBefore = signals_;
+        // row by row for this one: rows sent many to a statement are in before a Cancel can reach a short file
+        QSettings().setValue("Import/BatchRows", 1);
         const bool started = engine.load(file, described, wide, options, 4, QStringList() << "ID" << "NAME" << "AMOUNT" << "HIRED");
         const bool running = started && waitUntil([&]() { return sent > 0 || signals_ > signalsBefore; }, 60);
         const bool midway = signals_ == signalsBefore;
         engine.cancel();
         const bool stopped = waitUntil([&]() { return signals_ > signalsBefore; }, 30);
+        QSettings().remove("Import/BatchRows");
+        file.path = timed;
         disconnect(watching);
         step("Import: Cancel in the middle of a load stops it and leaves the table as it was",
              running && midway && stopped && loaded.canceled && loaded.committed == 0 && otherSession(count) == before && !engine.uncommitted(),
