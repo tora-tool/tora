@@ -204,6 +204,9 @@ public:
 	bool DisplayChildCombo;
 	QString planId;
 	QPointer<toEventQuery> explainQuery;
+	// the query that reads the plan of the explain in progress: only its end
+	// ends the explain (a cursor's plan read meanwhile is another query)
+	QPointer<toEventQuery> explainView;
 	QString mysqlPlan;  // MySQL's plan as JSON, read as it comes
 protected:
 	bool Explaining;

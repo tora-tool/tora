@@ -43,6 +43,7 @@
 #include "assistant/toassistantlogview.h"
 #include "assistant/toassistantgui.h"
 #include "assistant/toassistantsession.h"
+#include "tools/toresultplan.h"
 #include "assistant/toassistanttools.h"
 #include "result/toresulttabledata.h"
 #include "tools/toresulttableviewedit.h"
@@ -2075,6 +2076,31 @@ void toSmokeTest::run()
                 text += line.join(" ") + " / ";
             step("SQL Editor: explain plan", explained && text.contains("SELECT STATEMENT", Qt::CaseInsensitive),
                  !explained ? QString("the action was not found or is disabled") : text.isEmpty() ? QString("the plan is empty") : text);
+
+            // an explain and a cursor's plan read in the same widget at once:
+            // the cursor's end let the explain's session go, and the explain
+            // then read its plan on none (TOra ended, SIGSEGV)
+            {
+                QString sqlId = otherSession("select sql_id || ',' || child_number from v$sql "
+                                             "where sql_text like 'select sysdate, user from dual%' and rownum = 1");
+                toResultPlanAbstr *plan = nullptr;
+                for (toResultPlanAbstr *each : sheet->findChildren<toResultPlanAbstr*>())
+                    plan = plan ? plan : each;
+                int rounds = 0;
+                if (plan && sqlId.contains(','))
+                    for (; rounds < 5 && alive; ++rounds)
+                    {
+                        plan->queryPlanTable(toQueryParams() << QString("select * from dual"));
+                        plan->queryCursorPlan(toQueryParams() << sqlId.section(',', 0, 0) << sqlId.section(',', 1, 1));
+                        wait(2500);
+                        alive = look("explain with a cursor's plan read at the same time");
+                    }
+                if (plan && sqlId.contains(','))
+                    step("SQL Editor: an explain and a cursor's plan read at once in the same plan widget leave TOra running",
+                         alive && rounds == 5, QString("%1 rounds").arg(rounds));
+                else
+                    printf("SKIP  SQL Editor: an explain and a cursor's plan read at once: %s\n", plan ? "no cursor of the test's statement in V$SQL" : "no plan widget");
+            }
 
             // a statement never run is explained, not the one last executed
             // (the plan of that one came, or nothing)

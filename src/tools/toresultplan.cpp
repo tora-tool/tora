@@ -505,7 +505,7 @@ void toResultPlanAbstr::queryCursorPlan(toQueryParams const& params)
     Query->start();
 }
 
-void toResultPlanAbstr::queryDone(toEventQuery*)
+void toResultPlanAbstr::queryDone(toEventQuery *q)
 {
 	// explain query finished resize view columns
 	planTreeView->expandAll();
@@ -534,8 +534,12 @@ void toResultPlanAbstr::queryDone(toEventQuery*)
 		}
 		TOCATCH;
 	}
-	if (Explaining)
+	// Only the explain's own end lets its session go. Another query of this
+	// widget ending meanwhile (a cursor's plan) let it go too early: the
+	// explain then read its plan on no session, and TOra ended (SIGSEGV).
+	if (Explaining && !explainQuery && (!explainView || q == explainView))
 	{
+		explainView = nullptr;
 		if (!LockedConnection)
 			;
 		else if (toConnection::currentConnection(this).providerIs("Oracle")
@@ -656,7 +660,9 @@ void toResultPlanConnection::query(const QString &, toQueryParams const& params)
 
 void toResultPlanAbstr::explainDone(toEventQuery*q)
 {
-    Q_ASSERT_X(explainQuery == q, qPrintable(__QHERE__), "Double explain detected");
+    // the end of an explain this widget no longer waits for
+    if (q != explainQuery)
+        return;
     explainData(q);
     disconnect(explainQuery, 0, this, 0);
     explainQuery->stop();
@@ -703,6 +709,13 @@ void toResultPlanAbstr::explainDone(toEventQuery*q)
 #ifndef TO_NO_ORACLE
     if (conn.providerIs("Oracle"))
     {
+    	if (!LockedConnection)
+    	{
+    		// its session was let go meanwhile: no plan rather than a crash
+    		Explaining = false;
+    		Utils::toStatusMessage(tr("The plan could not be read: its session was closed. Explain again."));
+    		return;
+    	}
     	toEventQuery *Query = new toEventQuery(this
     	                                       , LockedConnection
     	                                       // Since EXPLAIN PLAN is always to conn.user() plan_table
@@ -712,6 +725,7 @@ void toResultPlanAbstr::explainDone(toEventQuery*q)
     	                                       , toEventQuery::READ_ALL);
 
     	model = new toResultPlanModel(Query, this);
+    	explainView = Query;
     	connect(model.data(), &toResultPlanModel::queryDone, this, &toResultPlanAbstr::queryDone);
     	planTreeView->setModel(model);
 
