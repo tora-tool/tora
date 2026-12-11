@@ -1637,15 +1637,23 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
 
 void toWorksheet::querySelection(execTypeEnum execType)
 {
-    toSyntaxAnalyzer *analyzer = Editor->analyzer();
-
+    // Exactly what is selected runs, not the whole lines it lies on: with
+    // "select * from dual" selected in "select * from dual where 1=2" the
+    // condition is left out. The text is cut by the rules of a script, so a
+    // semicolon at its end is not sent.
     int lineFrom, indexFrom, lineTo, indexTo;
     Editor->getSelection(&lineFrom, &indexFrom, &lineTo, &indexTo);
-
-    if (indexTo == 0)
-        lineTo = (std::max)(lineFrom, lineTo-1);
-    toSyntaxAnalyzer::statement stat(lineFrom, lineTo);
-    analyzer->sanitizeStatement(stat);
+    const toScriptSplit::Dialect dialect = scriptDialect(connection());
+    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(Editor->selectedText(), dialect);
+    if (statements.isEmpty())
+        return;
+    toSyntaxAnalyzer::statement stat;
+    classifyStatement(stat, statements.first(), dialect);
+    // where an error of the database is shown
+    stat.lineFrom = lineFrom + statements.first().firstLine - 1;
+    stat.lineTo = lineFrom + statements.first().lastLine - 1;
+    if (statements.size() > 1)
+        Utils::toStatusMessage(tr("The selection holds %1 statements: the first runs. Run Script runs them all.").arg(statements.size()), false, false);
     query(stat, execType, DontSelectQueryEnum);
 }
 
