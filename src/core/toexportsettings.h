@@ -79,6 +79,9 @@ class toExportSettings
         QString extension;
         QString owner; // owner (schema) of the object
         QString objectName; // name of object data of which is being exported
+        // CSV to a file: the text starts with a byte order mark and the file
+        // is written as UTF-8, which is how Excel knows it is UTF-8
+        bool byteOrderMark = false;
 
         QModelIndexList selected;
         // columns the grid keeps out of sight (the Data tab's row keys:

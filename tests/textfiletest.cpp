@@ -43,6 +43,13 @@ int main()
     const QByteArray utf8 = toTextFile::encode(chinese, "UTF-8", &asUtf8);
     check(!asUtf8 && utf8 == chinese.toUtf8(), "UTF-8 of the settings gets no mark");
 
+    // a text that starts with a byte order mark (a CSV export for Excel)
+    const QString marked = QChar(0xFEFF) + western;
+    const QByteArray excel = toTextFile::encode(marked, "ISO-8859-1", &asUtf8);
+    check(!asUtf8 && excel == QByteArray("\xef\xbb\xbf") + western.toUtf8(), "a text with a mark is written as UTF-8 with one mark, whatever the encoding");
+    check(toTextFile::encode(marked, "UTF-8") == excel, "and the same with UTF-8 in the settings");
+    check(toTextFile::decode(excel, "ISO-8859-1") == western, "read back without the mark");
+
     std::printf("%d failed\n", failures);
     return failures ? 1 : 0;
 }
