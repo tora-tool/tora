@@ -1588,6 +1588,40 @@ void toSmokeTest::run()
         }
         if (alive && m_oracle)
         {
+            // What the result grid looks like here: its font, the height of a
+            // row, the alternating rows. Said in the step (the look depends on
+            // the platform, its fonts and Qt); TORA_SMOKE_PICTURES keeps a picture.
+            sheet->editor()->setText("select level n, 'row ' || level t, to_char(sysdate + level, 'YYYY-MM-DD') d, level * 1.5 x from dual connect by level <= 14");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20);
+            wait(700);
+            QTableView *grid = nullptr;
+            for (QTableView *view : sheet->findChildren<QTableView*>())
+                if (view->isVisible() && view->model() && view->model()->rowCount() >= 14)
+                    grid = view;
+            QString look = "no grid";
+            if (grid)
+            {
+                const QFontInfo font(grid->font());
+                look = QString("%1 %2 pt (%3 px), UI font %4 pt, row %5 px, text %6 px high, alternating rows %7, style %8, Qt %9")
+                       .arg(font.family()).arg(font.pointSizeF()).arg(font.pixelSize()).arg(QFontInfo(QApplication::font()).pointSizeF())
+                       .arg(grid->rowHeight(0)).arg(grid->fontMetrics().height()).arg(grid->alternatingRowColors() ? "on" : "off")
+                       .arg(QApplication::style()->name(), QString::fromLatin1(qVersion()));
+            }
+            step("Result grid: rows alternate, and a row is as high as its text needs",
+                 came && grid && grid->alternatingRowColors() && grid->rowHeight(0) >= grid->fontMetrics().height() && grid->rowHeight(0) <= grid->fontMetrics().height() + 8, look);
+            if (qEnvironmentVariableIsSet("TORA_SMOKE_PICTURES"))
+            {
+                sheet->window()->resize(1300, 800);
+                wait(500);
+                sheet->window()->grab().save(QString::fromLocal8Bit(qgetenv("TORA_SMOKE_PICTURES")) + "/result-grid.png");
+            }
+            sheet->editor()->setModified(false);
+        }
+        if (alive && m_oracle)
+        {
             // A LOB that cannot be read (a BFILE in a directory that is not
             // there) shows the reason in its cell: reading it ended the program
             sheet->editor()->setText("select 'before' b, bfilename('TORA_NO_SUCH_DIRECTORY', 'none.bin') f, 'after' a from dual");
