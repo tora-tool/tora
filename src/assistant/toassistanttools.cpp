@@ -250,7 +250,9 @@ const toAssistantStatement Statements[] =
     },
     {
         "locks",
-        "select sid, type, lmode, request, block, id1, id2, ctime from v$lock\n"
+        // the hint: without statistics on the fixed objects (a new or copied
+        // database) Oracle 19c takes a minute for V$LOCK, with it no time
+        "select /*+ ordered */ sid, type, lmode, request, block, id1, id2, ctime from v$lock\n"
         " where block > 0 or request > 0\n"
         " order by id1, id2, block desc",
         "sid type held_mode requested_mode blocks_others id1 id2 seconds", false
