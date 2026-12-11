@@ -32,6 +32,13 @@ namespace toImport
         // Its text depends on which values are null and which are long:
         // rows alike share one text.
         Statement bound(const QList<Converted> &values) const;
+        // Many rows in one statement, for the round trips it saves: an
+        // INSERT of several rows (Oracle: of a query of them). Insert only.
+        // A row that cannot go with others (Oracle: one that takes a
+        // column's default, or a text past 4,000 bytes) is not batchable
+        // and goes by itself. The statement fails or succeeds as a whole.
+        bool batchable(const QList<Converted> &values) const;
+        Statement boundBatch(const QList<QList<Converted>> &rows) const;
         // The same with the values written in, without a ";"
         QString literal(const QList<Converted> &values) const;
 

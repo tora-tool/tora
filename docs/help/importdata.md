@@ -93,7 +93,26 @@ stops a check or a load.
 
 With **don't commit** the rows are in a session that belongs to this
 window: other windows do not see them until you press **Commit**. Closing
-the window rolls them back, after asking.
+the window rolls them back, after asking. **Commit** and **Rollback** ask
+first, naming the table and how many rows wait.
+
+The line at the bottom is colored by what it says: green when a check or a
+load went through, amber while rows wait for Commit or Rollback or will be
+left out, red for a failure.
+
+Inserts are sent many rows to a statement, which is what makes a large
+file quick over a network. When the database refuses such a statement its
+rows are sent again one by one: the failing row is named by its row of the
+file, and with **good rows only** the others go in. Update, Merge and
+Delete are sent row by row.
+
+A number of more than 15 digits in a spreadsheet cell fails the check:
+the sheet keeps 15 digits, and what follows them in the file is zeros, not
+the number that was typed. Format such columns as text in the spreadsheet
+before the values are entered. A CHECK constraint that lists the values of
+a column (`ACTIVE in ('Y', 'N')`) is checked before the load; other CHECK
+constraints are the database's, and a row it refuses is reported with the
+database's message.
 
 With MySQL and MariaDB, Merge goes by the table's own primary and unique
 keys, whatever is ticked under **Key**.
