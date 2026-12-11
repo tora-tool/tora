@@ -62,6 +62,10 @@ class toImportData : public toToolWidget
         // left it. false: there is no such table.
         bool setWorkTable(const QString &id);
         QString workTable() const { return WorkTable; }
+        // the mode chosen in the window: 0 insert, 1 update, 2 merge, 3 delete
+        int chosenMode() const;
+        // The assisted import reads the file by another block of rows: shown here when it is the file in the window
+        void followBlock(const QString &file, qint64 headerRow, qint64 firstRow, qint64 lastRow);
         bool hasTable() const { return HaveTable; }
         const toImport::Table &targetTable() const { return Table; }
         // The file chosen in the window, or nothing

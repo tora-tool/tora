@@ -59,6 +59,7 @@ namespace toImport
         bool generated = false; // the database always fills it itself: it takes no value
         bool key = false;       // part of the primary key
         QStringList values;     // Enum, Set
+        QStringList allowed;    // a column of characters: the values a CHECK of the table lets in, when it is a plain list
 
         // NOT NULL with nothing to fill it: the file, a constant or a sequence has to
         bool required() const
@@ -153,6 +154,12 @@ namespace toImport
     };
 
     Converted convert(const Table &table, const Column &column, const Transform &transform, const toImportValue &value);
+
+    // A CHECK constraint as the dictionary writes it. One that only lists
+    // the values of one column - c IN ('Y', 'N'), and what the databases
+    // make of that - fills that column's `allowed`; any other is left to
+    // the database, which refuses the row when it is loaded. True when taken.
+    bool takeCheck(Table &table, const QString &condition);
 
     // The value as the user sees it in a failure
     QString shown(const toImportValue &value);

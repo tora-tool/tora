@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "tools/toimportassist.h"
+#include "core/toraversion.h"
 
 #include <QtCore/QDir>
 #include <QtCore/QJsonArray>
@@ -37,6 +38,7 @@ toImportAssist::toImportAssist(const QString &folder, QObject *parent)
     , Folder(QDir(folder).absolutePath())
     , There(new QObject)
 {
+    toImportSession::ProgramVersion = QString::fromLatin1(TORAVERSION);
     // what a TOra that ended badly left behind, once for the program
     static const int swept = toImportScratch::sweep(scratchFolder());
     Q_UNUSED(swept);

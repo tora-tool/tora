@@ -357,6 +357,17 @@ Table toImportEngine::readTable(toConnection &connection, const QString &schema,
                 c.key = key.contains(c.name);
                 t.columns << c;
             }
+            try
+            {
+                for (const QStringList &row : rowsOf(loan, QStringLiteral(
+                            "SELECT search_condition_vc FROM sys.all_constraints\n"
+                            " WHERE owner = :o<char[128],in> AND table_name = :t<char[128],in> AND constraint_type = 'C' AND status = 'ENABLED'"), names, 1))
+                    toImport::takeCheck(t, row.at(0));
+            }
+            catch (const QString &)
+            {
+                // before 12c the condition is a LONG only: its checks are the database's to make
+            }
             for (const QStringList &row : rowsOf(loan, QStringLiteral("SELECT value FROM nls_database_parameters WHERE parameter = 'NLS_CHARACTERSET'"), toQueryParams(), 1))
                 t.byteCount = oracleByteCount(row.at(0));
             for (const QStringList &row : rowsOf(loan, QStringLiteral(
@@ -388,6 +399,11 @@ Table toImportEngine::readTable(toConnection &connection, const QString &schema,
                 t.columns << c;
             }
             for (const QStringList &row : rowsOf(loan, QStringLiteral(
+                        "SELECT pg_catalog.pg_get_expr(k.conbin, k.conrelid) FROM pg_catalog.pg_constraint k\n"
+                        "  JOIN pg_catalog.pg_class c ON c.oid = k.conrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace\n"
+                        " WHERE n.nspname = :s<char[128]> AND c.relname = :t<char[128]> AND k.contype = 'c'"), names, 1))
+                toImport::takeCheck(t, row.at(0));
+            for (const QStringList &row : rowsOf(loan, QStringLiteral(
                         "SELECT n.nspname || '.' || c.relname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace\n"
                         " WHERE c.relkind = 'S' AND n.nspname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1"), toQueryParams(), 1))
                 t.sequences << row.at(0);
@@ -407,6 +423,19 @@ Table toImportEngine::readTable(toConnection &connection, const QString &schema,
                 if (c.nullable)
                     c.hasDefault = false;
                 t.columns << c;
+            }
+            try
+            {
+                for (const QStringList &row : rowsOf(loan, QStringLiteral(
+                            "SELECT cc.check_clause FROM information_schema.table_constraints tc\n"
+                            "  JOIN information_schema.check_constraints cc ON cc.constraint_schema = tc.constraint_schema AND cc.constraint_name = tc.constraint_name\n"
+                            " WHERE tc.table_schema = :s<char[128]> AND tc.table_name = :t<char[128]> AND tc.constraint_type = 'CHECK'"),
+                            toQueryParams() << toQValue(schema) << toQValue(table), 1))
+                    toImport::takeCheck(t, row.at(0));
+            }
+            catch (const QString &)
+            {
+                // MySQL before 8.0.16 has no checks to ask about
             }
         }
         // the reads above began a transaction where the session has no autocommit

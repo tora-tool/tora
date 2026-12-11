@@ -144,6 +144,15 @@ class toImportSession
         QString outputPath(const QString &file, QString &error) const;
 
         toImportRecipe &recipe() { return Recipe; }
+        // The version of the program, as a recipe names the one that wrote it
+        static QString ProgramVersion;
+        // The load of a working table into a table of the database, as the
+        // import window has it now: kept in the recipe in place of an
+        // earlier one from that working table. columns: by table column,
+        // the position of the working table's column, a constant or a sequence.
+        struct LoadColumn { QString name; int column = -1; QString constant, sequence; };
+        QString setLoad(const QString &from, const QString &schema, const QString &table, const QString &mode, const QStringList &keys,
+                        const QList<LoadColumn> &columns);
         toImportSteps &steps() { return *Steps; }
         toImportScratch &scratch() { return Scratch; }
         QString folder() const { return Folder; }

@@ -472,15 +472,49 @@ void toImportAssistTools::call(toImportData *window, const QString &what, const 
         return QString();
     };
     else if (what == QLatin1String("save"))
-        work = [result, input, folder](toImportSession &session)
+    {
+        // where the window loads the work copy to, as it stands there now: kept with the steps
+        const QString from = window->workTable();
+        const toImport::Table target = window->hasTable() ? window->targetTable() : toImport::Table();
+        const toImport::Mapping mapping = window->mapping();
+        static const char *const modes[] = { "insert", "update", "merge", "delete" };
+        const QString mode = QLatin1String(modes[qBound(0, window->chosenMode(), 3)]);
+        work = [result, input, folder, from, target, mapping, mode](toImportSession &session)
     {
         const QString name = input.value("name").toString();
+        bool withLoad = false;
+        if (!from.isEmpty() && !target.columns.isEmpty() && mapping.sources.size() == target.columns.size())
+        {
+            QList<toImportSession::LoadColumn> columns;
+            QStringList keys;
+            for (qsizetype i = 0; i < target.columns.size(); ++i)
+            {
+                const toImport::Source &source = mapping.sources.at(i);
+                toImportSession::LoadColumn one;
+                one.name = target.columns.at(i).name;
+                if (source.kind == toImport::Source::File)
+                    one.column = source.column;
+                else if (source.kind == toImport::Source::Constant)
+                    one.constant = source.text.isNull() ? QStringLiteral("") : source.text;
+                else if (source.kind == toImport::Source::Sequence)
+                    one.sequence = source.text;
+                else
+                    continue;
+                columns << one;
+                if (i < mapping.keys.size() && mapping.keys.at(i))
+                    keys << one.name;
+            }
+            withLoad = session.setLoad(from, target.schema, target.name, mode, keys, columns).isEmpty();
+        }
         const QString error = session.save(name);
         if (error.isEmpty())
             *result = QJsonObject { { "saved_as", QDir(folder).filePath(name + QStringLiteral(".tora-recipe.json")) },
                                     { "note", "the recipe holds real values of the files (examples, pairs); approvals in it count only on this user's TOra" } };
+        if (error.isEmpty() && withLoad)
+            result->insert("load_saved", QJsonObject { { "from", from }, { "table", target.schema + QLatin1Char('.') + target.name }, { "mode", mode } });
         return error;
     };
+    }
     else
     {
         done(QJsonObject { { "error", "not a call of the assisted import: " + what } });
@@ -488,8 +522,13 @@ void toImportAssistTools::call(toImportData *window, const QString &what, const 
     }
     const std::shared_ptr<Answer> answer = std::make_shared<Answer>();
     answer->done = done;
-    assist->run(work, window, [answer, result](const QString &error)
+    const QPointer<toImportData> shown(window);
+    assist->run(work, window, [answer, result, what, shown, folder](const QString &error)
     {
+        // the window shows the file with the block the import now reads it by
+        if (error.isEmpty() && what == QLatin1String("set_block") && shown)
+            shown->followBlock(QDir(folder).filePath(result->value("file").toString()), result->value("header_row").toInteger(),
+                               result->value("first_row").toInteger(), result->value("last_row").toInteger());
         answer->give(error.isEmpty() ? *result : QJsonObject { { "error", error } });
     });
 }
