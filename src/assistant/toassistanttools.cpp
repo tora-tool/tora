@@ -118,11 +118,14 @@ const toAssistantStatement Statements[] =
     {
         // A table's, view's or materialized view's comments belong to its
         // definition: DBMS_METADATA gives them apart (ORA-31608: it has none).
-        // A function of the query, so that each bind is named once.
+        // A function of the query, so that each bind is named once. Each
+        // statement ends with its terminator (";", "/" after PL/SQL), so the
+        // text runs as a script; the session's setting is put back after.
         "ddl",
         "with function tora_ddl(t varchar2, n varchar2, s varchar2) return clob is\n"
         "  d clob;\n"
         "begin\n"
+        "  dbms_metadata.set_transform_param(dbms_metadata.session_transform, 'SQLTERMINATOR', true);\n"
         "  d := dbms_metadata.get_ddl(t, n, s);\n"
         "  if t in ('TABLE', 'VIEW', 'MATERIALIZED_VIEW') then\n"
         "    begin\n"
@@ -131,7 +134,11 @@ const toAssistantStatement Statements[] =
         "      if sqlcode != -31608 then raise; end if;\n"
         "    end;\n"
         "  end if;\n"
+        "  dbms_metadata.set_transform_param(dbms_metadata.session_transform, 'SQLTERMINATOR', false);\n"
         "  return d;\n"
+        "exception when others then\n"
+        "  dbms_metadata.set_transform_param(dbms_metadata.session_transform, 'SQLTERMINATOR', false);\n"
+        "  raise;\n"
         "end;\n"
         "select tora_ddl(:1, :2, :3) from dual",
         "ddl", false

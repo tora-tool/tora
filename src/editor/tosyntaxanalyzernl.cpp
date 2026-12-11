@@ -95,6 +95,24 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
     if (!statements.isEmpty() && statements.last().lineFrom <= line && statements.last().lineTo >= line)
         return statements.last();
 
+    // A comment line is no part of a statement here. With the cursor on
+    // comments right above a statement (no blank line between), that
+    // statement is the one meant, as in Toad: it ran nothing before (the
+    // assistant's replace leaves the cursor on the first line, often a comment).
+    static const QRegularExpression blank(QRegularExpression::anchoredPattern("\\s*"));
+    const QStringList lines = text.split(QRegularExpression("\\r?\\n"));
+    if (int(line) < lines.size() && !blank.match(lines.at(line)).hasMatch())
+        for (const statement &each : getStatements(text, 0))
+            if (each.lineFrom > line)
+            {
+                bool joined = true;
+                for (unsigned between = line; between < each.lineFrom && joined; ++between)
+                    joined = !blank.match(lines.at(between)).hasMatch();
+                if (joined)
+                    return each;
+                break;
+            }
+
     return toSyntaxAnalyzer::statement();
 }
 
@@ -198,6 +216,11 @@ void toSyntaxAnalyzerNL::sanitizeStatement(statement &stat)
     toSqlText *editor = qobject_cast<toSqlText *>(parent());
     stat.posFrom = editor->SendScintilla(QsciScintilla::SCI_POSITIONFROMLINE, stat.lineFrom);
     stat.posTo = editor->SendScintilla(QsciScintilla::SCI_GETLINEENDPOSITION, stat.lineTo);
+    // The words are read by their colors below. Text just written (by the
+    // assistant, a paste) is colored only when it is drawn, so the colors
+    // could still be the old text's: the first word was then none, and
+    // Execute ran nothing.
+    editor->SendScintilla(QsciScintilla::SCI_COLOURISE, 0, stat.posTo);
 
     char *buf = new char[stat.posTo - stat.posFrom + 1];
 

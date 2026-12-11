@@ -47,6 +47,7 @@
 #include "core/tologger.h"
 #include "core/utils.h"
 #include "core/toconfiguration.h"
+#include "core/toeditorconfiguration.h"
 #include "editor/toworksheettext.h"
 #include "core/tosyntaxanalyzer.h"
 #include "core/toscriptsplit.h"
@@ -921,6 +922,12 @@ void toSqlText::process()
     {
         // an editor outside a connection's window: the analyzer's
     }
+    // Blank lines part of a statement (the option off): the statements as
+    // Execute takes them, cut where a script's are (the blank-line analyzer
+    // numbered only up to the first blank line)
+    if (dialect < 0 && m_currentAnalyzer && m_currentAnalyzer == m_analyzerNL
+            && !toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool).toBool())
+        dialect = toScriptSplit::Oracle;
     emit parsingRequested(sql, m_currentAnalyzer, ++m_parseSerial, dialect);
 }
 

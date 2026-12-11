@@ -1860,6 +1860,17 @@ void toSmokeTest::run()
             };
             const QString cut = at(true);
             const QString whole = at(false);
+            // and the statement margin numbers the statement's lines as the option cuts it
+            const int whereLine = text.left(text.indexOf("where")).count('\n');
+            QString numbered;
+            waitUntil([&]() {
+                char buffer[32] = {};
+                const long length = sheet->editor()->SendScintilla(QsciScintilla::SCI_MARGINGETTEXT, whereLine, (long) 0);
+                if (length > 0 && length < 30)
+                    sheet->editor()->SendScintilla(QsciScintilla::SCI_MARGINGETTEXT, whereLine, buffer);
+                numbered = QString::fromLatin1(buffer);
+                return numbered == QString::number(whereLine + 1);
+            }, 5);
             QStringList row;
             sheet->editor()->setFocus();
             wait(300);
@@ -1867,8 +1878,8 @@ void toSmokeTest::run()
             configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, before);
             step("SQL Editor: a blank line ends the statement at the cursor, and with the option off it is part of it",
                  before.toBool() && cut == "select 'blank' b" && whole == QString("select 'blank' b %1where 1 = 1").arg(m_oracle ? "from dual " : "")
-                 && ran && row.join(" ").contains("blank"),
-                 QString("on: [%1]; off: [%2]; run: %3").arg(cut, whole, row.join(" | ")));
+                 && ran && row.join(" ").contains("blank") && numbered == QString::number(whereLine + 1),
+                 QString("on: [%1]; off: [%2]; run: %3; statement margin at \"where\": %4").arg(cut, whole, row.join(" | "), numbered));
             sheet->editor()->setModified(false);
         }
         if (alive)
@@ -1892,6 +1903,46 @@ void toSmokeTest::run()
             step("SQL Editor: several statements selected run in their order, and the first that fails ends it",
                  both.startsWith("All 2 selected statements ran") && broken.startsWith("1 of the 3 selected statements ran; statement 2 failed"),
                  both + " || " + broken);
+            // a selection of only a comment runs nothing, and says so
+            const QString comment = selected("-- only a comment here\n");
+            step("SQL Editor: a selection with nothing to run in it says so",
+                 comment.startsWith("Nothing to run"), comment);
+            // text the assistant writes leaves no selection behind: Execute ran
+            // the statement the last run had highlighted, now other text
+            {
+                toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+                QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+                QStringList left;
+                const QList<QPair<QString, toAssistantContext::WriteMode>> modes {
+                    { "replace", toAssistantContext::ReplaceAll },
+                    { "insert", toAssistantContext::InsertAtCursor },
+                    { "replace_selection", toAssistantContext::ReplaceSelection } };
+                for (const auto &mode : modes)
+                {
+                    sheet->editor()->setText("select 1 a" + dual + ";\n\nselect 2 b" + dual + ";\n");
+                    sheet->editor()->setSelection(2, 0, 2, 10);
+                    session->writeEditor("-- written\nselect 3 c" + dual + ";\n", mode.second);
+                    if (sheet->editor()->hasSelectedText())
+                        left << mode.first + ": [" + sheet->editor()->selectedText() + "]";
+                }
+                // and Execute right after a replace runs the new text's statement
+                sheet->editor()->setText("select 1 a" + dual + ";\n\nselect 2 b" + dual + ";\n");
+                sheet->editor()->setCursorPosition(2, 3);
+                sheet->editor()->setFocus();
+                wait(300);
+                trigger(sheet, "Execute current statement");
+                wait(1500);
+                session->writeEditor("-- written\nselect 3 c" + dual + ";\n", toAssistantContext::ReplaceAll);
+                QStringList row;
+                const bool ran = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &row);
+                const QString status = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+                left << QString("after replace: selected [%1] ran [%2] status [%3]")
+                        .arg(sheet->editor()->selectedText(), row.join(" | "), status);
+                delete session.data();
+                sheet->editor()->setModified(false);
+                step("Assistant: text written into the editor leaves no selection that Execute would run",
+                     left.size() == 1 && ran && row.join(" ").contains("3"), left.join("; "));
+            }
             // the steps after this one work on the statement the editor began with
             sheet->editor()->setText(m_mysql ? "select now(), current_user()" : m_pg ? "select now(), current_user" : "select sysdate, user from dual");
             sheet->editor()->setCursorPosition(0, 5);
@@ -2814,8 +2865,11 @@ void toSmokeTest::run()
                 for (int waited = 0; !answered && waited < 30000; waited += 100)
                     wait(100);
                 const QString all = QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
-                if (all.contains("CREATE TABLE") && all.contains("COMMENT ON TABLE") && all.contains("what it is called"))
-                    seen << QString("%1 with a table's comments").arg(name);
+                // each statement ends with its terminator, so the text runs as a script
+                static const QRegularExpression ended(";(\\s|\\\\n)*COMMENT ON TABLE");
+                if (all.contains("CREATE TABLE") && all.contains("COMMENT ON TABLE") && all.contains("what it is called")
+                        && all.contains(ended))
+                    seen << QString("%1 with a table's comments, each statement ended").arg(name);
                 else
                     failed << QString("%1 without a table's comments (%2)").arg(name, all.right(300));
                 // one without comments still comes

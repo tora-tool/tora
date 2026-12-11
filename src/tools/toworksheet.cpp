@@ -1313,7 +1313,10 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
             << statement.sql.toStdString() << std::endl;
 
     if (statement.firstWord.trimmed().isEmpty())
+    {
+        Utils::toStatusMessage(tr("Nothing to run at the cursor: only comments or blank lines"), false, false);
         return;
+    }
 
     // Imitate something like "create or replace" syntax for MySQL
     //if (connection().providerIs("QMYSQL") && code && toConfigurationNewSingle::Instance().createAction() > 0)
@@ -1654,7 +1657,10 @@ void toWorksheet::querySelection(execTypeEnum execType)
     const toScriptSplit::Dialect dialect = scriptDialect(connection());
     const QList<toScriptSplit::Statement> statements = toScriptSplit::split(Editor->selectedText(), dialect);
     if (statements.isEmpty())
+    {
+        Utils::toStatusMessage(tr("Nothing to run in the selection: it holds only comments or blank lines"), false, false);
         return;
+    }
     // several statements: each in its order, as a script, up to the first that fails
     if (statements.size() > 1 && execType == Normal)
     {
