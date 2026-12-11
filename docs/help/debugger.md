@@ -137,7 +137,10 @@ switch applies from the next run.
 **Errors that never halt**, for code that raises an error as a matter of
 course: add one by its ORA number, or **Add NO_DATA_FOUND (ORA-01403)**.
 Each error that is passed over still takes a round trip to the database,
-so a loop that raises thousands of them runs slower under the debugger.
+so a loop that raises thousands of them runs slower under the debugger,
+and much slower over a distant network: 10,000 took over two minutes from
+a computer a dozen milliseconds from the database. Turn **Break on
+Exceptions** off for such a run, or set a breakpoint after the loop.
 
 ### What a run changes {#changes}
 <!-- index: commit, debugger; rollback, debugger -->
