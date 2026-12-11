@@ -96,14 +96,17 @@ void ConnectionColorsDialog::deleteItem()
 
 void ConnectionColorsDialog::accept()
 {
-    ConnectionColors newMap;
+    // in the type the option has, a map of values: a map of strings was
+    // read back as an empty one, and was never written to the settings, so
+    // a color added was gone when the dialog opened again (issue #88)
+    QMap<QString, QVariant> newMap;
     QTreeWidgetItemIterator it(treeWidget);
     while (*it)
     {
-        newMap[(*it)->text(2)] = (*it)->text(1);
+        newMap[(*it)->text(2)] = QVariant((*it)->text(1));
         ++it;
     }
-    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::ColorizedConnectionsMap, newMap);
+    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::ColorizedConnectionsMap, QVariant(newMap));
     QDialog::accept();
 }
 

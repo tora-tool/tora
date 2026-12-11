@@ -9,6 +9,7 @@
 #include "main/tosmoketest.h"
 #include "tools/todescribe.h"
 #include "tools/toinvalid.h"
+#include "widgets/toglobalsetting.h"
 #include "tools/tostorage.h"
 #include "tools/tofilesize.h"
 #include "tools/toimportassist.h"
@@ -1408,6 +1409,40 @@ void toSmokeTest::run()
              native == wanted && plain == QString::number(int(toSqlText::QsciSql))
                  && (picked == wanted + QString(" picked %1").arg(int(toSqlText::None)) || picked == wanted + " pick not possible"),
              QString("Native: %1 (wanted %2); QsciSQL: %3; Native, then None picked in the status bar and shown again: %4").arg(native, wanted, plain, picked));
+    }
+    if (alive)
+    {
+        // a color added in "Connection colors" is there when the dialog opens
+        // again, and is in the settings saved (issue #88)
+        m_doing = "Connection colors";
+        toConfiguration &configuration = toConfigurationNewSingle::Instance();
+        const QVariant before = configuration.option(ToConfiguration::Global::ColorizedConnectionsMap);
+        {
+            ConnectionColorsDialog dialog(m_window);
+            QTreeWidgetItem *item = new QTreeWidgetItem(dialog.treeWidget);
+            item->setText(1, "Smoke test color");
+            item->setText(2, "#123456");
+            QMetaObject::invokeMethod(&dialog, "accept");
+        }
+        QStringList again;
+        {
+            ConnectionColorsDialog dialog(m_window);
+            for (int i = 0; i < dialog.treeWidget->topLevelItemCount(); ++i)
+                again << dialog.treeWidget->topLevelItem(i)->text(2) + " " + dialog.treeWidget->topLevelItem(i)->text(1);
+        }
+        configuration.saveAll();
+        QString saved;
+        {
+            QSettings file(configuration.settingsFileName(), QSettings::defaultFormat());
+            for (const QString &key : file.allKeys())
+                if (key.contains("ColorizedConnectionsMap"))
+                    saved += key + "=" + file.value(key).toString() + QStringList(file.value(key).toMap().keys()).join(",") + " ";
+        }
+        configuration.setOption(ToConfiguration::Global::ColorizedConnectionsMap, before);
+        configuration.saveAll();
+        step("Connection colors: a color added is there when the dialog opens again, and in the settings saved",
+             again.contains("#123456 Smoke test color") && saved.contains("123456"),
+             QString("dialog again: %1; saved: %2").arg(again.join(", "), saved.isEmpty() ? QString("nothing") : saved.left(300)));
     }
     if (alive)
     {
