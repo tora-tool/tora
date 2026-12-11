@@ -36,6 +36,8 @@
 
 #include "core/utils.h"
 #include "core/toconnection.h"
+#include "core/toconnectionsub.h"
+#include "core/toconnectionsubloan.h"
 #include <QtCore/QSettings>
 #include <QtGui/QHideEvent>
 #include <QtGui/QCloseEvent>
@@ -110,7 +112,28 @@ void toDescribe::changeParams(const toCache::ObjectRef &obj)
             objectType = cacheEntry->type;
         }
         else
+        {
             objectType = toCache::TABLE;
+            // Not in the list of objects kept here (another schema's, or made
+            // since it was read): a synonym is still followed to what it
+            // names, and a name without an owner is in the schema worked in.
+            // The name as typed described nothing (issue #118).
+            try
+            {
+                toConnectionSubLoan conn(toConnection::currentConnection(this));
+                const toCache::ObjectRef target = conn->resolve(obj);
+                if (!target.second.isEmpty())
+                {
+                    schema = target.first;
+                    object = target.second;
+                }
+            }
+            catch (...)
+            {
+            }
+            if (schema.isEmpty())
+                schema = obj.context;
+        }
         // TODO emit signal to request object description (if it was not found)
         // if ( !cacheEntry) // only check if object was not found in already cached list
         // {
