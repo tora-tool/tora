@@ -1,3 +1,14 @@
+tora (4.0.0~alpha.8-1) unstable; urgency=medium
+
+  * TOra 4.0.0-alpha.8. Import Table Data from CSV and Excel files;
+    assisted import, first stage.
+  * Excel export on every platform; one Copy or Export window.
+  * Oracle 19c servers tested beside 26ai; a column of an object type
+    shows its type name instead of failing the query.
+  * Display fixes by Ivan Brezina; editor colors and font easier to read.
+
+ -- Mark <166924096+mark97753@users.noreply.github.com>  Fri, 11 Dec 2026 12:00:00 -0800
+
 tora (4.0.0~alpha.7-1) unstable; urgency=medium
 
   * TOra 4.0.0-alpha.7. PL/SQL debugger for Oracle (in progress):
