@@ -705,31 +705,39 @@ void toDebugger::makeActions()
 
 }
 
-void toDebugger::makeSession()
+// The engine in use, and why: also asked at each run, since the reason can
+// change while the session stays (DBMS_DEBUG by fallback, then DBMS_DEBUG
+// set in Preferences: the label still said the database cannot connect back)
+void toDebugger::showEngine()
 {
-    m_jdwp = toDebugSettings::usesJdwp(connection()) && !(m_dbmsChosen && toDebugSettings::engine() == toDebugSettings::Automatic);
-    const QString fallback = toDebugSettings::engine() == toDebugSettings::Automatic ? toDebugSettings::fallback(connection()) : QString();
-    m_callback = callbackText(toDebugSettings::callback(connection()));
     if (m_jdwp)
     {
-        m_session = new toDebugSession(new toDebugEngineJdwp(connection(), toDebugSettings::callback(connection())), this);
         m_engine->setText(tr("Engine: JDWP"));
         m_engine->setToolTip(tr("JDWP: the database connects back to TOra for the debug run. It needs DEBUG CONNECT SESSION and a network "
                                 "access control entry for 'jdwp'; Test Debugging says what is missing."));
+        return;
     }
+    const QString fallback = toDebugSettings::engine() == toDebugSettings::Automatic ? toDebugSettings::fallback(connection()) : QString();
+    m_engine->setText(!fallback.isEmpty() ? tr("Engine: DBMS_DEBUG (the database cannot connect back)")
+                      : m_dbmsChosen && toDebugSettings::engine() == toDebugSettings::Automatic ? tr("Engine: DBMS_DEBUG (chosen after a lost debug connection)")
+                                                                                                : tr("Engine: DBMS_DEBUG"));
+    m_engine->setToolTip(fallback.isEmpty()
+                             ? tr("DBMS_DEBUG: the database's own debugging package, run over two sessions of this connection. It needs DEBUG "
+                                  "CONNECT SESSION.")
+                             : tr("DBMS_DEBUG is used because the database could not connect back to TOra for JDWP:\n%1\nTest Debugging "
+                                  "says what is missing; a test that passes makes the debugger use JDWP again.")
+                                   .arg(fallback));
+}
+
+void toDebugger::makeSession()
+{
+    m_jdwp = toDebugSettings::usesJdwp(connection()) && !(m_dbmsChosen && toDebugSettings::engine() == toDebugSettings::Automatic);
+    m_callback = callbackText(toDebugSettings::callback(connection()));
+    if (m_jdwp)
+        m_session = new toDebugSession(new toDebugEngineJdwp(connection(), toDebugSettings::callback(connection())), this);
     else
-    {
         m_session = new toDebugSession(new toDebugEngineDbmsDebug(connection()), this);
-        m_engine->setText(!fallback.isEmpty() ? tr("Engine: DBMS_DEBUG (the database cannot connect back)")
-                          : m_dbmsChosen && toDebugSettings::engine() == toDebugSettings::Automatic ? tr("Engine: DBMS_DEBUG (chosen after a lost debug connection)")
-                                                                                                    : tr("Engine: DBMS_DEBUG"));
-        m_engine->setToolTip(fallback.isEmpty()
-                                 ? tr("DBMS_DEBUG: the database's own debugging package, run over two sessions of this connection. It needs DEBUG "
-                                      "CONNECT SESSION.")
-                                 : tr("DBMS_DEBUG is used because the database could not connect back to TOra for JDWP:\n%1\nTest Debugging "
-                                      "says what is missing; a test that passes makes the debugger use JDWP again.")
-                                       .arg(fallback));
-    }
+    showEngine();
     connect(m_session, &toDebugSession::stateChanged, this, [this](toDebugSession::State state, toDebugSession::State) {
         if (state == toDebugSession::Running || state == toDebugSession::Starting || state == toDebugSession::Stopping)
             m_tick.start();
@@ -901,6 +909,8 @@ bool toDebugger::start(const toDebugCall &call, QString *why)
 {
     if (!m_session || m_session->state() == toDebugSession::Dead || sessionOutdated())
         remakeSession();
+    else
+        showEngine();
     m_lastCall = call;
     QString refused;
     m_outputNoted = false;
