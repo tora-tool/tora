@@ -94,5 +94,5 @@ A sheet cannot hold everything a database can:
 When a value was changed to fit, the status bar says how many cells and
 names the first of them.
 
-Reading Excel and CSV files into a table is being built and is not in this
-version.
+To read an Excel or CSV file into a table, see
+[Import Table Data](importdata.html).

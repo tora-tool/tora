@@ -46,7 +46,7 @@ large (several weeks).
 | Keys as in Toad | done | F9, F5, F4, Ctrl+E, Ctrl+Enter; selectable. Unseen | small (a look) | beta |
 | PL/SQL debugger | done, hidden | DBMS_DEBUG and JDWP engines, fallback, window, keys, Test Debugging; smoke steps on all three platforms. Off unless Preferences, Global, "Enable PL/SQL debugger (experimental)" (77bfd8bb); support table says "experimental, complete" | none for the beta | beta, switched off |
 | Export | done | Text, CSV, HTML, SQL, Excel XML, real .xlsx on all three platforms (libxlsxwriter: vcpkg, Homebrew, the distribution): headings optional, long numbers as text, control characters left out and texts past 32,767 characters cut (both said), binary data as hexadecimal, LOBs as their text, hidden columns left out | - | - |
-| Import (CSV, .xlsx) | missing | Plan in docs/IMPORT-PLAN.md, waiting for approval | large | when done |
+| Import (CSV, .xlsx) | done | Import Table Data and the assisted import (first stage) built; smoke steps on all four databases and three platforms. Corrected workbook, fix-it file and recipe replay are stage 2 | none | beta |
 | Visual query builder | missing | QueryModel draws a query, does not edit one | large | 4.1 |
 | Tuning advice | missing | Planned through the assistant, without the Tuning Pack | medium | 4.1 |
 | Local index | done | Built against a schema of 9,275 objects (2.7 s); smoke step; completion and the assistant read it | none | beta |
@@ -86,5 +86,5 @@ Undo for automatic undo management; schema compare and its report mode;
 Data Pump and SQL*Loader front ends; multitenant DBA screens; 23ai/26ai
 types beyond display (browser, DDL); wallet, OS and proxy logins (unless a
 tester needs them); the rest of code completion; visual query builder;
-tuning advice; the menu entries of Toad's that TOra lacks; update check;
-translations; import, if Mark decides it is not in the beta.
+tuning advice; the menu entries of Toad's that TOra lacks; translations;
+the second stage of the assisted import.
