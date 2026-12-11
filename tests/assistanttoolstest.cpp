@@ -320,7 +320,8 @@ int main(int argc, char **argv)
         const QString id = QString::fromLatin1(statement.id), sql = QString::fromLatin1(statement.sql);
         check(usedStatements.contains(id), "a tool uses the statement " + id);
         check(!licensed.match(sql).hasMatch(), id + " reads nothing that needs the Diagnostics or Tuning Pack");
-        const bool query = sql.startsWith("select ", Qt::CaseInsensitive);
+        // (a query may start with a function of its own: "with function ... select")
+        const bool query = sql.startsWith("select ", Qt::CaseInsensitive) || sql.startsWith("with ", Qt::CaseInsensitive);
         check(statement.writes != query, id + " is a query unless it is marked as writing");
         check(!statement.writes || id.startsWith("plan_"), id + ": only the statements around EXPLAIN PLAN write");
         check(!QRegularExpression("\\b(insert|update|delete|merge|drop|alter|create|truncate|grant)\\b",

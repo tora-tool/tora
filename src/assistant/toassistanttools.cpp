@@ -116,8 +116,24 @@ const toAssistantStatement Statements[] =
         "name uniqueness type status columns", false
     },
     {
+        // A table's, view's or materialized view's comments belong to its
+        // definition: DBMS_METADATA gives them apart (ORA-31608: it has none).
+        // A function of the query, so that each bind is named once.
         "ddl",
-        "select dbms_metadata.get_ddl(:1, :2, :3) from dual",
+        "with function tora_ddl(t varchar2, n varchar2, s varchar2) return clob is\n"
+        "  d clob;\n"
+        "begin\n"
+        "  d := dbms_metadata.get_ddl(t, n, s);\n"
+        "  if t in ('TABLE', 'VIEW', 'MATERIALIZED_VIEW') then\n"
+        "    begin\n"
+        "      d := d || dbms_metadata.get_dependent_ddl('COMMENT', n, s);\n"
+        "    exception when others then\n"
+        "      if sqlcode != -31608 then raise; end if;\n"
+        "    end;\n"
+        "  end if;\n"
+        "  return d;\n"
+        "end;\n"
+        "select tora_ddl(:1, :2, :3) from dual",
         "ddl", false
     },
     {
