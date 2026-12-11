@@ -230,9 +230,20 @@ void toSyntaxAnalyzerNL::sanitizeStatement(statement &stat)
     stat.sql = editor->convertTextS2Q(buf);
     delete []buf;
 
-    // the semicolon that ends a query or a change of rows is not part of it
-    // (the last word was looked at above; after a number it is none)
-    if (stat.statementType == SELECT || stat.statementType == DML)
+    // The semicolon that ends a statement is not part of it: a query, a
+    // change of rows, and DDL other than CREATE (which may hold PL/SQL that
+    // ends with one). The last word was looked at above, by the styles of
+    // the editor: after a number it is none, and an editor that was never
+    // shown has no styles, so the first word is then read from the text.
+    // Oracle before 23ai refuses the semicolon (ORA-00933, ORA-00922).
+    QString first = stat.firstWord;
+    if (first.isEmpty() || stat.statementType == UNKNOWN)
+    {
+        static const QRegularExpression word("^\\s*(\\w+)");
+        first = word.match(stat.sql).captured(1);
+    }
+    const statementClassEnum kind = stat.statementType == UNKNOWN ? statementClass(first) : stat.statementType;
+    if (kind == SELECT || kind == DML || (kind == DDL && first.compare(QLatin1String("CREATE"), Qt::CaseInsensitive) != 0))
     {
         int last = stat.sql.size();
         while (last > 0 && stat.sql.at(last - 1).isSpace())

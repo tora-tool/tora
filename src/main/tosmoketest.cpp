@@ -6533,7 +6533,8 @@ void toSmokeTest::debuggerEngineTest(const QString &owner, bool jdwpWorks)
     const QString forced = label();
     toDebugSettings::setEngine(toDebugSettings::Automatic);
     step(name + ": the engine set in Preferences is the one the next run uses",
-         forced == "Engine: DBMS_DEBUG" && !action("debuggerPause")->isVisible(), QString("engine: %1; %2").arg(forced, why));
+         // (where the database cannot connect back the label goes on to say so)
+         forced.startsWith("Engine: DBMS_DEBUG") && !action("debuggerPause")->isVisible(), QString("engine: %1; %2").arg(forced, why));
     if (action("debuggerStop")->isEnabled())
     {
         action("debuggerStop")->trigger();
