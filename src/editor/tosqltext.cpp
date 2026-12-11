@@ -61,6 +61,8 @@
 #endif
 
 #include <QMenu>
+#include <QToolTip>
+#include <QHelpEvent>
 #include <QListWidget>
 #include <QVBoxLayout>
 #include <QApplication>
@@ -816,6 +818,41 @@ void toSqlText::setStatementLineNumbers(bool show)
     clearMarginText();
     setMarginWidth(STATEMENT_MARGIN, 0);
     m_statementMarginDigits = 0;
+}
+
+QString toSqlText::marginToolTip(int x) const
+{
+    // the margins lie side by side from the left edge, in their order
+    int left = 0;
+    for (int margin = 0; margin <= STATEMENT_MARGIN; ++margin)
+    {
+        const int width = marginWidth(margin);
+        if (x >= left && x < left + width)
+        {
+            if (margin == 0)
+                return tr("Line numbers of the file");
+            if (margin == STATEMENT_MARGIN)
+                return tr("Line numbers within each statement: the line Oracle names in an error and the debugger shows");
+            return QString();
+        }
+        left += width;
+    }
+    return QString();
+}
+
+bool toSqlText::viewportEvent(QEvent *e)
+{
+    if (e->type() == QEvent::ToolTip)
+    {
+        const QHelpEvent *help = static_cast<QHelpEvent*>(e);
+        const QString said = marginToolTip(help->pos().x());
+        if (!said.isEmpty())
+        {
+            QToolTip::showText(help->globalPos(), said, viewport());
+            return true;
+        }
+    }
+    return super::viewportEvent(e);
 }
 
 #ifdef TORA_EXPERIMENTAL
