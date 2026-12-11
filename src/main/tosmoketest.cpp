@@ -2764,6 +2764,14 @@ void toSmokeTest::run()
                                     : QList<Expected>(std::begin(checks), std::end(checks));
         for (const Expected &check : all)
         {
+            // BOOLEAN, the JSON type as a result and VECTOR came with Oracle 21 and 23
+            const QByteArray expression(check.expression);
+            if (m_oracle && m_connection->version() < "23"
+                    && (expression == "true" || expression.contains("returning json") || expression.contains("to_vector")))
+            {
+                read << QString("%1: not in Oracle %2").arg(QString::fromUtf8(expression).left(12), m_connection->version());
+                continue;
+            }
             const QString got = value(QString::fromUtf8(check.expression));
             read << got.left(50);
             // A client older than 21 does not know the JSON type: the
@@ -3362,7 +3370,8 @@ void toSmokeTest::run()
         wait(4500);
         const bool openAfter = sheet->hasTransaction();
         QStringList row;
-        run("select 3 as still_open");
+        // (a query without FROM is Oracle 23ai's; 19c wants DUAL)
+        run(QString("select 3 as still_open") + (m_oracle ? " from dual" : ""));
         const bool alive3 = waitForRows(sheet, 10, &row) && row.value(0) == "3";
         const QString said = main && main->statusBar() ? main->statusBar()->currentMessage() : QString();
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::FirewallModeBool, before);
