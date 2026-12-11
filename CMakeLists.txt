@@ -7,8 +7,8 @@ project(TOra
   LANGUAGES CXX)
 
 # What follows the number in the version TOra shows, for a pre-release. The
-# git tag of a release is "v" + number + suffix, here v4.0.0-alpha.7.
-set(TORA_VERSION_SUFFIX "-alpha.7")
+# git tag of a release is "v" + number + suffix, here v4.0.0-alpha.8.
+set(TORA_VERSION_SUFFIX "-alpha.8")
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 

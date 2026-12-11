@@ -6,9 +6,9 @@
 # later (Instant Client or a full client): it is not part of the package.
 
 %global tora_version 4.0.0
-%global tora_suffix  alpha.7
-# the pre-release in Release, as 0.alpha7, so that it sorts before 4.0.0-1
-%global tora_prerelease alpha7
+%global tora_suffix  alpha.8
+# the pre-release in Release, as 0.alpha8, so that it sorts before 4.0.0-1
+%global tora_prerelease alpha8
 %{!?oracle_home: %global oracle_home %{getenv:ORACLE_HOME}}
 
 # the Oracle client's libraries are the user's: not something a Fedora
@@ -90,6 +90,12 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %{_datadir}/icons/hicolor/scalable/apps/tora.svg
 
 %changelog
+* Fri Dec 11 2026 Mark Williams - 4.0.0-0.alpha8
+- Import Table Data from CSV and Excel files; assisted import, first stage
+- Excel export on every platform; one Copy or Export window
+- Oracle 19c servers tested beside 26ai; a column of an object type shows
+  its type name instead of failing the query
+- Display fixes by Ivan Brezina; editor colors and font easier to read
 * Tue Dec 08 2026 Mark Williams - 4.0.0-0.alpha7
 - PL/SQL debugger for Oracle (in progress): DBMS_DEBUG_JDWP, with DBMS_DEBUG
   where the database cannot connect back
