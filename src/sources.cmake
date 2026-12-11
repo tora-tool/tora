@@ -87,6 +87,7 @@ set(TORA_HEADERS
   core/topgpassword.h
   core/toxlsxreader.h
   core/toxlsxwriter.h
+  core/totextfile.h
   core/tozipreader.h
   core/tosqlid.h
   core/tonamefilter.h
@@ -366,6 +367,7 @@ set(TORA_SOURCES
   core/topgpassword.cpp
   core/toxlsxreader.cpp
   core/toxlsxwriter.cpp
+  core/totextfile.cpp
   core/tozipreader.cpp
   core/tonamefilter.cpp
   core/tometadataindexer.cpp

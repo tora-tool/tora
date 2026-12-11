@@ -436,6 +436,13 @@ if(XLSXWRITER_FOUND)
   add_test(NAME xlsx COMMAND xlsxtest)
 endif()
 
+# The bytes of a text file: nothing lost to an encoding that cannot hold the text.
+add_executable(textfiletest textfiletest.cpp ${PROJECT_SOURCE_DIR}/src/core/totextfile.cpp)
+target_include_directories(textfiletest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(textfiletest PRIVATE Qt6::Core)
+set_target_properties(textfiletest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME textfile COMMAND textfiletest)
+
 # The readers of the import of table data: zip files, workbooks, delimited text.
 add_executable(zipreadertest zipreadertest.cpp ${PROJECT_SOURCE_DIR}/src/core/tozipreader.cpp)
 target_include_directories(zipreadertest PRIVATE ${PROJECT_SOURCE_DIR}/src)
