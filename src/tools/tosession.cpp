@@ -1680,8 +1680,23 @@ void toSession::slotChangeTab(int index)
 
 void toSession::slotChangeCursor()
 {
-    QModelIndex sql_id_item = OpenCursors->selectedIndex(3);
-    QModelIndex cursor_item = OpenCursors->selectedIndex(2);
+    // The two hidden columns, found by their names: by position they were
+    // the columns of the statement for Oracle before 11g, and with today's
+    // (two more columns) the statement's text and plan stayed empty (issue #91)
+    int sqlId = -1, child = -1;
+    for (int c = 0; OpenCursors->model() && c < OpenCursors->model()->columnCount(); ++c)
+    {
+        // (the grid writes " sql_id" as " Sql Id")
+        const QString heading = OpenCursors->model()->headerData(c, Qt::Horizontal, Qt::DisplayRole).toString().toLower().remove(' ').remove('_');
+        if (heading == QLatin1String("sqlid"))
+            sqlId = c;
+        else if (heading == QLatin1String("childnumber"))
+            child = c;
+    }
+    if (sqlId < 0 || child < 0)
+        return;
+    QModelIndex sql_id_item = OpenCursors->selectedIndex(sqlId);
+    QModelIndex cursor_item = OpenCursors->selectedIndex(child);
     if (sql_id_item.isValid() && cursor_item.isValid())
         OpenStatement->changeAddress(toQueryParams() << sql_id_item.data().toString() << cursor_item.data().toString());
 }
