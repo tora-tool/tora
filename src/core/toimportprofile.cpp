@@ -146,6 +146,44 @@ QString visible(const QString &text)
 }
 }
 
+namespace
+{
+// letters of a value without case, and its digits: two names that differ by a
+// letter or two, with the same digits, may be one thing written twice
+void lettersAndDigits(const QString &text, QString &letters, QString &digits)
+{
+    for (const QChar ch : text)
+        if (ch.isDigit())
+            digits += ch;
+        else if (ch.isLetter())
+            letters += ch.toCaseFolded();
+}
+
+// the edits from one to the other, counted up to `most`; more is most + 1
+int editsBetween(const QString &a, const QString &b, int most)
+{
+    if (qAbs(a.size() - b.size()) > most)
+        return most + 1;
+    QList<int> before(b.size() + 1), now(b.size() + 1);
+    for (qsizetype j = 0; j <= b.size(); ++j)
+        before[j] = int(j);
+    for (qsizetype i = 1; i <= a.size(); ++i)
+    {
+        now[0] = int(i);
+        int least = now[0];
+        for (qsizetype j = 1; j <= b.size(); ++j)
+        {
+            now[j] = qMin(qMin(before[j] + 1, now[j - 1] + 1), before[j - 1] + (a.at(i - 1) == b.at(j - 1) ? 0 : 1));
+            least = qMin(least, now[j]);
+        }
+        if (least > most)
+            return most + 1;
+        before.swap(now);
+    }
+    return before[b.size()];
+}
+}
+
 QStringList dateFormatsOf(const QString &text)
 {
     QStringList formats;
@@ -187,15 +225,21 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
         qint64 texts = 0, numberCells = 0, dateCells = 0, numberLike = 0, dateLike = 0;
         QHash<QString, QString> folded;     // a value without case and spaces -> its first spelling
         QHash<int, Finding> digitLengths;   // of values that are all digits
-        Finding notNumber, notDate;
-        qint64 ambiguousDates = 0;
+        Finding notNumber, notDate, commaNumbers;
+        qint64 ambiguousDates = 0, eitherWayNumbers = 0;
+        QHash<QString, qint64> onlyFormat, firstOfTwo;  // dates that read in one format only; in two, by the first
+        QHash<QString, QList<qint64>> booleanRows;      // by the way yes or no is written
     };
     QList<Column> columns(ids.size());
-    QList<qint64> sparse, titleLike;
+    QList<qint64> sparse, titleLike, headingAgain, absent;
+    qint64 before = -1;
+    QHash<qint64, size_t> rowHash;
     QHash<QString, QList<qint64>> wholeRows;
     qint64 rows = 0;
     static const QJsonObject loose { { "decimal", "." }, { "thousands", "," }, { "currency", QJsonArray { "$", "USD", "EUR", "GBP", QString(QChar(0x20ac)), QString(QChar(0xa3)) } },
                                      { "parentheses", true }, { "trailing_minus", true }, { "percent", "keep" } };
+    static const QJsonObject looseComma { { "decimal", "," }, { "thousands", "." }, { "currency", loose.value("currency") },
+                                          { "parentheses", true }, { "trailing_minus", true }, { "percent", "keep" } };
     static const QRegularExpression scientific(QStringLiteral("^[0-9](\\.[0-9]+)?[eE]\\+?[0-9]+$"));
     static const QRegularExpression allDigits(QStringLiteral("^[0-9]+$"));
     static const QRegularExpression totalWord(QStringLiteral("^\\s*(sub)?-?\\s*totals?\\b|^\\s*(grand total|sum|summe|gesamt)\\b"), QRegularExpression::CaseInsensitiveOption);
@@ -203,7 +247,11 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
     {
         ++rows;
         const qint64 row = query->integer(0);
-        int filled = 0;
+        // rows of the sheet between two of the table: empty there, or left out by a step
+        for (qint64 gone = before + 1; before >= 0 && gone < row && absent.size() < 5000; ++gone)
+            absent << gone;
+        before = row;
+        int filled = 0, asHeading = 0;
         QString whole;
         bool total = false;
         for (qsizetype c = 0; c < ids.size(); ++c)
@@ -233,8 +281,20 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
                 column.errors.add(row, text, text);
                 continue;
             }
+            if (kind == QLatin1String("b") && column.booleanRows.size() < 50)
+            {
+                const QString form = (text == QLatin1String("true") ? QStringLiteral("TRUE") : QStringLiteral("FALSE")) + QStringLiteral(" (a real true or false of the sheet)");
+                column.booleans.add(row, QString(), form);
+                column.booleanRows[form] << row;
+            }
             if (kind == QLatin1String("n"))
             {
+                if ((text == QLatin1String("1") || text == QLatin1String("0")) && column.booleanRows.size() < 50)
+                {
+                    const QString form = text + QStringLiteral(" (a number)");
+                    column.booleans.add(row, QString(), form);
+                    column.booleanRows[form] << row;
+                }
                 ++column.numberCells;
                 // a long number the sheet holds as 1.23457E+17 has lost its last digits
                 if (scientific.match(text).hasMatch())
@@ -254,6 +314,8 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
             if (column.shapes.size() < 2000 || column.shapes.contains(toImportSteps::shapeOf(text)))
                 ++column.shapes[toImportSteps::shapeOf(text)];
             const QString trimmed = text.trimmed();
+            if (!trimmed.isEmpty() && trimmed.compare(headings.value(ids.at(c)).trimmed(), Qt::CaseInsensitive) == 0)
+                ++asHeading;
             if (totalWord.match(text).hasMatch())
                 total = true;
             if (!text.isEmpty() && (text.at(0) == QLatin1Char(' ') || text.at(text.size() - 1) == QLatin1Char(' ')))
@@ -269,15 +331,28 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
                 continue;
             }
             if (booleanWords().contains(trimmed.toLower()))
-                column.booleans.add(row, QString(), trimmed);
+            {
+                column.booleans.add(row, QString(), text);
+                if (column.booleanRows.size() < 50 || column.booleanRows.contains(text))
+                    column.booleanRows[text] << row;
+            }
             QString plain;
             QStringList forms;
             if (toImportSteps::readNumber(text, loose, plain, forms))
             {
                 ++column.numberLike;
+                // a cell is counted once, whatever number of forms it shows
                 if (forms != QStringList(QStringLiteral("plain")))
-                    for (const QString &form : std::as_const(forms))
-                        column.numberText.add(row, text, form);
+                {
+                    column.numberText.add(row, text, forms.first());
+                    for (qsizetype f = 1; f < forms.size(); ++f)
+                        ++column.numberText.detail[forms.at(f)];
+                }
+                // 1.234 is one and a bit with a decimal point, and over a thousand with a decimal comma
+                QString other;
+                QStringList otherForms;
+                if (trimmed.contains(QLatin1Char('.')) && toImportSteps::readNumber(text, looseComma, other, otherForms) && other != plain)
+                    ++column.eitherWayNumbers;
                 if (allDigits.match(trimmed).hasMatch())
                 {
                     column.digitLengths[int(trimmed.size())].add(row, trimmed);
@@ -286,7 +361,17 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
                 }
             }
             else
-                column.notNumber.add(row, text);
+            {
+                QString comma;
+                QStringList commaForms;
+                if (trimmed.contains(QLatin1Char(',')) && toImportSteps::readNumber(text, looseComma, comma, commaForms))
+                {
+                    ++column.numberLike;
+                    column.commaNumbers.add(row, text);
+                }
+                else
+                    column.notNumber.add(row, text);
+            }
             const QStringList formats = dateFormatsOf(text);
             if (formats.isEmpty())
                 column.notDate.add(row, text);
@@ -298,7 +383,12 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
                 column.dateTexts.add(row, text, formats.first());
                 const QString exchanged = toImportSteps::dayMonthExchanged(formats.first());
                 if (!exchanged.isEmpty() && formats.contains(exchanged))
+                {
                     ++column.ambiguousDates;
+                    ++column.firstOfTwo[formats.first()];
+                }
+                else
+                    ++column.onlyFormat[formats.first()];
             }
             const QString folded = toImportSteps::compared(text, { QStringLiteral("trim"), QStringLiteral("runs"), QStringLiteral("case"), QStringLiteral("invisible") });
             const auto it = column.folded.constFind(folded);
@@ -310,7 +400,10 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
             else if (it.value() != text)
                 column.caseOnly.add(row, visible(text) + QStringLiteral(" / ") + visible(it.value()));
         }
-        if (total)
+        rowHash.insert(row, qHash(whole));
+        if (filled >= 2 && asHeading == filled)
+            headingAgain << row;
+        else if (total)
             titleLike << row;
         else if (ids.size() >= 3 && filled * 3 <= ids.size())
             sparse << row;
@@ -397,14 +490,38 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
                                      QStringLiteral("the sheet holds 15 digits of a number; the digits after them are gone from the file and cannot be recovered from it"));
         if (reads == QLatin1String("number") && column.numberText.count)
             findings << shownFinding("numbers written as text", column.numberText, options, QStringLiteral("by form: see number_format"), true);
+        if (reads == QLatin1String("number") && column.commaNumbers.count)
+        {
+            QJsonObject finding = shownFinding("numbers written with a decimal comma", column.commaNumbers, options,
+                                               QStringLiteral("they read as numbers only with the comma as the decimal sign: number_format with decimal \",\" and thousands \".\""));
+            // with a comma column, a value such as 1.234 is over a thousand, not one and a bit
+            finding["with_a_point_that_reads_two_ways"] = column.eitherWayNumbers;
+            findings << finding;
+        }
         if (reads == QLatin1String("number") && column.notNumber.count)
             findings << shownFinding("texts that are no number", column.notNumber, options);
         if (reads == QLatin1String("date"))
         {
+            QJsonObject settled;
+            for (auto it = column.firstOfTwo.begin(); it != column.firstOfTwo.end(); ++it)
+            {
+                const QString other = toImportSteps::dayMonthExchanged(it.key());
+                if (column.onlyFormat.value(it.key()) == 0 && column.onlyFormat.value(other) > 0)
+                {
+                    // none reads in this order only, and some read only in the other: counted there
+                    column.dateTexts.detail[other] += it.value();
+                    column.dateTexts.detail[it.key()] -= it.value();
+                    if (column.dateTexts.detail.value(it.key()) <= 0)
+                        column.dateTexts.detail.remove(it.key());
+                    settled.insert(other, column.onlyFormat.value(other));
+                }
+            }
             if (column.dateTexts.count)
             {
                 QJsonObject finding = shownFinding("dates written as text", column.dateTexts, options, QStringLiteral("by the first format each reads in: see date_format, which measures the ambiguity"), true);
                 finding["read_two_ways"] = column.ambiguousDates;
+                if (!settled.isEmpty())
+                    finding["order_settled_by_rows_that_read_one_way"] = settled;
                 findings << finding;
             }
             if (column.dateCells && column.dateTexts.count)
@@ -447,9 +564,99 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
             }
         }
         if (reads == QLatin1String("boolean") && column.booleans.detail.size() > 2)
-            findings << shownFinding("yes and no written several ways", column.booleans, options);
+        {
+            // the most frequent way of yes and of no is the usual one; the rows of the finding are the others
+            static const QSet<QString> yes { "y", "yes", "true", "t", "1", "on" };
+            QString usualYes, usualNo;
+            for (auto it = column.booleanRows.begin(); it != column.booleanRows.end(); ++it)
+            {
+                QString &usual = yes.contains(it.key().section(QLatin1String(" ("), 0, 0).trimmed().toLower()) ? usualYes : usualNo;
+                if (usual.isEmpty() || it.value().size() > column.booleanRows.value(usual).size())
+                    usual = it.key();
+            }
+            Finding others;
+            others.detail = column.booleans.detail;
+            for (auto it = column.booleanRows.begin(); it != column.booleanRows.end(); ++it)
+                if (it.key() != usualYes && it.key() != usualNo)
+                    others.rows += it.value();
+            std::sort(others.rows.begin(), others.rows.end());
+            others.count = others.rows.size();
+            QJsonObject finding = shownFinding("yes and no written several ways", others, options,
+                                               QStringLiteral("count and rows are the cells not written the usual way; by: every way with its cells"), true);
+            QJsonArray usual;
+            for (const QString &one : { usualYes, usualNo })
+                if (!one.isEmpty())
+                    usual << visible(one).replace(QLatin1Char(' '), QChar(0xb7));
+            finding["usual"] = usual;
+            findings << finding;
+        }
         if (column.caseOnly.count && reads == QLatin1String("text"))
             findings << shownFinding("the same value in several spellings (case, spaces)", column.caseOnly, options);
+        // names that differ by a letter or two: perhaps one thing written twice. Never the same for sure.
+        if (reads == QLatin1String("text") && !column.manyValues && column.values.size() >= 2 && column.values.size() <= 3000)
+        {
+            struct Name { QString text, letters, digits; };
+            QList<Name> names;
+            for (auto it = column.values.begin(); it != column.values.end(); ++it)
+            {
+                Name name { it.key(), QString(), QString() };
+                lettersAndDigits(it.key(), name.letters, name.digits);
+                if (name.letters.size() >= 6)
+                    names << name;
+            }
+            std::sort(names.begin(), names.end(), [](const Name &a, const Name &b) { return a.text < b.text; });
+            QJsonArray pairs;
+            qint64 found = 0;
+            for (qsizetype a = 0; a < names.size(); ++a)
+                for (qsizetype b = a + 1; b < names.size(); ++b)
+                {
+                    const Name &x = names.at(a), &y = names.at(b);
+                    if (x.digits != y.digits || editsBetween(x.letters, y.letters, 2) > 2)
+                        continue;
+                    // case and spaces alone are the finding above
+                    if (toImportSteps::compared(x.text, { QStringLiteral("trim"), QStringLiteral("runs"), QStringLiteral("case"), QStringLiteral("invisible") })
+                            == toImportSteps::compared(y.text, { QStringLiteral("trim"), QStringLiteral("runs"), QStringLiteral("case"), QStringLiteral("invisible") }))
+                        continue;
+                    ++found;
+                    if (options.values && pairs.size() < 20)
+                        pairs << QJsonArray { visible(x.text), visible(y.text) };
+                }
+            if (found)
+            {
+                QJsonObject finding { { "what", "values that differ by a letter or two, or by punctuation" }, { "count", found },
+                                      { "note", "they may be one thing written twice, or two things: only the user can say. Never merged without them." } };
+                if (!pairs.isEmpty())
+                    finding["pairs"] = pairs;
+                findings << finding;
+            }
+        }
+        // a column whose values are nearly all different, and a few come twice: a key written twice?
+        if (!column.manyValues && column.filled >= 20 && column.values.size() < column.filled && column.values.size() * 100 >= column.filled * 95)
+        {
+            auto twice = scratch.prepare(QStringLiteral("SELECT %1, group_concat(_row) FROM \"%2\" WHERE %1 IS NOT NULL GROUP BY %1 HAVING count(*) > 1 ORDER BY min(_row) LIMIT 30")
+                                         .arg(ids.at(c), name));
+            QJsonArray groups;
+            qint64 sameRows = 0, otherRows = 0;
+            while (twice && twice->step())
+            {
+                QJsonArray rowsOf;
+                QSet<size_t> hashes;
+                const QStringList listed = twice->text(1).split(QLatin1Char(','));
+                for (const QString &each : listed)
+                {
+                    rowsOf << each.toLongLong();
+                    hashes << rowHash.value(each.toLongLong());
+                }
+                const bool differ = hashes.size() > 1;
+                ++(differ ? otherRows : sameRows);
+                groups << QJsonObject { { options.values ? "value" : "shape", options.values ? visible(twice->text(0)) : toImportSteps::shapeOf(twice->text(0)) },
+                                        { "rows", rowsOf }, { "the_rows", differ ? "differ in other columns" : "are the same throughout" } };
+            }
+            if (!groups.isEmpty())
+                findings << QJsonObject { { "what", "values that come twice where nearly all are different: a key written twice?" }, { "count", groups.size() },
+                                          { "the_same_row_again", sameRows }, { "rows_that_differ", otherRows }, { "values", groups },
+                                          { "note", "rows that differ under one key need the user to say which stands" } };
+        }
         if (!findings.isEmpty())
             one["findings"] = findings;
         shownColumns << one;
@@ -460,6 +667,11 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
     qint64 more = 0;
     if (!titleLike.isEmpty())
         rowsLike << QJsonObject { { "what", "a total or subtotal line" }, { "count", titleLike.size() }, { "rows", ranges(titleLike, options.rowsListed, more) } };
+    if (!headingAgain.isEmpty())
+        rowsLike << QJsonObject { { "what", "the heading row again" }, { "count", headingAgain.size() }, { "rows", ranges(headingAgain, options.rowsListed, more) } };
+    if (!absent.isEmpty())
+        rowsLike << QJsonObject { { "what", "rows of the sheet that are not in this table: empty there, or left out by a step" }, { "count", absent.size() },
+                                  { "rows", ranges(absent, options.rowsListed, more) } };
     if (!sparse.isEmpty() && sparse.size() * 5 < rows)
         rowsLike << QJsonObject { { "what", "nearly empty: a title, a note or a line between blocks" }, { "count", sparse.size() },
                                   { "rows", ranges(sparse, options.rowsListed, more) } };

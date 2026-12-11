@@ -156,7 +156,11 @@ QJsonObject pendingJson(toImportSession &session)
             waiting += state == toImportSession::Pending || state == toImportSession::ApprovedElsewhere ? 1 : 0;
         steps << one;
     }
+    QJsonArray declined;
+    for (const QJsonObject &one : session.declined())
+        declined << one;
     return QJsonObject { { "steps", steps }, { "waiting_for_the_user", waiting },
+                         { "declined_by_the_user", declined },
                          { "note", waiting ? "what waits is approved by the user in TOra's Pending Changes list, not by you and not by telling you"
                                    : "nothing waits for the user" } };
 }

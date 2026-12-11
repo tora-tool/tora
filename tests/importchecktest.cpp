@@ -109,6 +109,10 @@ void oracle()
     expect(out(t, v20c, text("abc"), upper), "=ABC", "upper case");
     expect(out(t, v20c, num("1250.7500000000002")), "=1250.75", "a spreadsheet number into a text");
     expect(out(t, v20c, day(2024, 2, 29)), "=2024-02-29", "a date into a text");
+    // a number the sheet cut to 15 digits is never loaded as if its zeros were real
+    expect(out(t, v20c, num("955504976602581000")), bad(Failure::DigitsLost), "an 18-digit number of a sheet, its last digits zeros: digits lost");
+    expect(out(t, v20c, num("123456789012345")), "=123456789012345", "15 digits are whole");
+    expect(out(t, v20c, text("955504976602581000")), "=955504976602581000", "the same as a text is what the file says");
     toImportValue error = toImportValue::ofError("#N/A");
     expect(out(t, v20c, error), bad(Failure::CellError), "an error cell");
 

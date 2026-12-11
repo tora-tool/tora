@@ -131,7 +131,7 @@ namespace toImport
         enum Kind
         {
             None, Required, TooLong, NotNumber, TooManyDigits, TooManyDecimals, OutOfRange, NotDate, NotTime, TimeLost,
-            NotBoolean, NotInList, CellError, Duplicate, KeyEmpty, RowShape, Unsupported
+            NotBoolean, NotInList, CellError, Duplicate, KeyEmpty, RowShape, Unsupported, DigitsLost
         };
         Kind kind = None;
         qint64 row = 0;     // of the file

@@ -120,6 +120,8 @@ class toImportSession
         State state(const toImportRecipe::Step &step, const QJsonObject &item) const;
         // Why a step is pending again ("changed by an earlier step"), or nothing
         QString reason(const QString &stepId) const { return Reasons.value(stepId); }
+        // Steps the user declined: gone from the recipe, and told to the one who proposed them
+        const QList<QJsonObject> &declined() const { return DeclinedSteps; }
 
         // ---- applying what is approved
         struct Result
@@ -179,5 +181,6 @@ class toImportSession
         QHash<QString, Seen> Files;         // by source id
         QSet<QString> AppliedSteps;
         QHash<QString, QString> Reasons;
+        QList<QJsonObject> DeclinedSteps;   // what the user declined, for the one who proposed it to see
         QString Stopped;                    // rule one broken: why nothing runs
 };

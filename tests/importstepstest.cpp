@@ -361,6 +361,12 @@ int main(int argc, char **argv)
         bad.keys["into"] = "other";
         bad.keys["sql"] = "SELECT o.c2 FROM w_orders o";
         check(!steps.test(bad).ok() && steps.test(bad).error.contains("from_orders"), "rows that cannot be traced are refused", steps.test(bad).error);
+        bad.keys["sql"] = "SELECT min(o._from) AS from_orders, min(c._from) AS from_customers, o.c3 FROM w_orders o JOIN w_customers c ON c.c2 = o.c3 GROUP BY o.c3";
+        check(!steps.test(bad).ok() && steps.test(bad).error.contains("GROUP BY"), "rows folded into one by GROUP BY are refused", steps.test(bad).error);
+        bad.keys["sql"] = "SELECT DISTINCT o._from AS from_orders, c._from AS from_customers, o.c3 FROM w_orders o JOIN w_customers c ON c.c2 = o.c3";
+        check(!steps.test(bad).ok() && steps.test(bad).error.contains("DISTINCT"), "and by DISTINCT", steps.test(bad).error);
+        bad.keys["sql"] = "SELECT o._from AS from_orders, c._from AS from_customers, o.c3 AS \"group\", 'having' AS word FROM w_orders o JOIN w_customers c ON c.c2 = o.c3 -- group by\n";
+        check(!steps.test(bad).error.contains("folds"), "the words in a name, a text or a comment are not the query's", steps.test(bad).error);
         bad.keys["sql"] = "SELECT 'orders:1' AS from_orders, 'customers:999' AS from_customers, o.c2 FROM w_orders o";
         check(!steps.test(bad).ok(), "lineage that is made up is refused", steps.test(bad).error);
         bad.keys["sql"] = "SELECT o._from AS from_orders, c._from AS from_customers, count(*) FROM w_orders o, w_customers c";

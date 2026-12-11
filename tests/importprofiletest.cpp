@@ -13,6 +13,7 @@
 //   importprofiletest <tests/import/assisted>
 
 #include "core/toimportprofile.h"
+#include "core/tocsvreader.h"
 #include "core/toxlsxreader.h"
 
 #include <QtCore/QCoreApplication>
@@ -153,6 +154,29 @@ int main(int argc, char **argv)
           && profile.value("rows_the_same").toObject().value("rows").toArray().at(0).toArray() == orders.value("ref_exact_duplicate_rows").toArray(),
           "rows that are the same in every column", text(profile.value("rows_the_same")));
 
+    const auto like = [&](const QJsonObject &of, const QString &what)
+    {
+        for (const QJsonValue &v : of.value("rows_like").toArray())
+            if (v.toObject().value("what").toString().startsWith(what))
+                return v.toObject();
+        return QJsonObject();
+    };
+    check(spread(like(profile, "rows of the sheet that are not in this table").value("rows").toArray()) == orders.value("blank_rows").toArray(),
+          "the empty rows of the sheet are named, not dropped in silence", text(profile.value("rows_like")));
+    {
+        const QJsonObject twice = finding(columns.at(1).toObject(), "values that come twice");
+        QJsonArray differing;
+        for (const QJsonValue &v : twice.value("values").toArray())
+            if (v.toObject().value("the_rows").toString().startsWith("differ"))
+                differing = v.toObject().value("rows").toArray();
+        check(twice.value("count").toInt() == 2 && twice.value("rows_that_differ").toInt() == 1 && differing == orders.value("ref_conflicting_duplicate_rows").toArray(),
+              "an order number written twice with other values: found, with its rows", text(columns.at(1)));
+        const QJsonObject price = columns.at(4).toObject();
+        check(finding(price, "numbers written as text").value("count").toInt() == finding(price, "numbers written as text").value("rows").toArray().size()
+              || spread(finding(price, "numbers written as text").value("rows").toArray()).size() == finding(price, "numbers written as text").value("count").toInt(),
+              "numbers written as text are counted by cells, each once", text(price));
+    }
+
     // ---- customers
     const QJsonObject other = toImportProfile::table(scratch, "w_customers", {}, options, error);
     const QJsonArray c = other.value("columns").toArray();
@@ -164,6 +188,43 @@ int main(int argc, char **argv)
           "postal codes that may have lost a zero in front: flagged as a guess", text(c.at(3)));
     check(c.at(6).toObject().value("reads_as").toString() == "boolean" && !finding(c.at(6).toObject(), "yes and no written several ways").isEmpty(),
           "yes and no in several spellings", text(c.at(6)));
+    check(spread(finding(c.at(6).toObject(), "yes and no written several ways").value("rows").toArray()) == customers.value("active_variants").toArray(),
+          "the cells not written the usual way, real true or false and the number 1 among them", text(c.at(6)));
+    {
+        const QJsonArray near = finding(c.at(1).toObject(), "values that differ by a letter or two").value("pairs").toArray();
+        const QJsonArray planted = expected.value("customers").toObject().value("near_duplicate_names").toArray().at(0).toArray();
+        bool found = false;
+        for (const QJsonValue &pair : near)
+            found = found || (text(pair).contains(planted.at(0).toString()) && text(pair).contains(planted.at(1).toString()));
+        check(found, "two names that differ by a letter and a dot are put before the user", text(c.at(1)));
+    }
+
+    // ---- the branch's file: semicolons, numbers with a decimal comma, days first
+    {
+        toCsvReader west;
+        check(west.open(fixtures + "/orders-west.csv") && scratch.loadSource("west", west).error.isEmpty() && scratch.resetWorking("west", 1, 2, 0), "the csv file");
+        QHash<QString, QString> heads;
+        const QStringList ids = scratch.columnIds("w_west");
+        const QJsonObject planted = expected.value("orders_west").toObject().value("planted_rows").toObject();
+        const QJsonObject layoutWest = toImportProfile::layout(scratch, "west", 1, options, error);
+        const QJsonArray cells = layoutWest.value("first_rows").toArray().at(0).toObject().value("cells").toArray();
+        for (qsizetype i = 0; i < ids.size() && i < cells.size(); ++i)
+            heads.insert(ids.at(i), cells.at(i).toString());
+        const QJsonObject westProfile = toImportProfile::table(scratch, "w_west", heads, options, error);
+        check(spread(like(westProfile, "the heading row again").value("rows").toArray()) == planted.value("repeated_heading").toArray()
+              && like(westProfile, "a total or subtotal line").value("rows").toArray() != like(westProfile, "the heading row again").value("rows").toArray(),
+              "the heading row written again is called that, not a total", text(westProfile.value("rows_like")));
+        bool comma = false, days = false;
+        for (const QJsonValue &v : westProfile.value("columns").toArray())
+        {
+            const QJsonObject commas = finding(v.toObject(), "numbers written with a decimal comma");
+            comma = comma || commas.value("count").toInt() >= planted.value("european_thousands").toArray().size();
+            const QJsonObject by = finding(v.toObject(), "dates written as text").value("by").toObject();
+            days = days || (by.size() == 1 && by.begin().value().toInt() == expected.value("orders_west").toObject().value("order_rows").toInt());
+        }
+        check(comma, "numbers with a decimal comma are a finding", text(westProfile));
+        check(days, "dates that all fit day first are counted as day first: the rows that read one way settle the others", text(westProfile));
+    }
     check(finding(c.at(1).toObject(), "characters that cannot be seen").value("by").toObject().value("zero_width").toInt()
           == customers.value("name_zero_width").toArray().size(), "a character of no width in a name", text(c.at(1)));
 

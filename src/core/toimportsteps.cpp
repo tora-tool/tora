@@ -829,19 +829,61 @@ struct toImportSteps::Run
     }
 };
 
+// GROUP BY, HAVING or DISTINCT among the words of a query, outside its
+// texts, quoted names and comments; nothing when it has none
+static QString foldingWord(const QString &sql)
+{
+    QString word;
+    const auto judged = [&]() -> QString
+    {
+        const QString upper = word.toUpper();
+        word.clear();
+        return upper == QLatin1String("GROUP") ? QStringLiteral("GROUP BY") : upper == QLatin1String("HAVING") || upper == QLatin1String("DISTINCT") ? upper : QString();
+    };
+    for (qsizetype i = 0; i <= sql.size(); ++i)
+    {
+        const QChar c = i < sql.size() ? sql.at(i) : QChar(u' ');
+        if (c.isLetterOrNumber() || c == QLatin1Char('_'))
+        {
+            word += c;
+            continue;
+        }
+        const QString found = judged();
+        if (!found.isEmpty())
+            return found;
+        const QChar close = c == QLatin1Char('\'') || c == QLatin1Char('"') || c == QLatin1Char('`') ? c : c == QLatin1Char('[') ? QChar(u']') : QChar();
+        if (!close.isNull())
+        {
+            for (++i; i < sql.size() && sql.at(i) != close; ++i) {}
+        }
+        else if (c == QLatin1Char('-') && i + 1 < sql.size() && sql.at(i + 1) == QLatin1Char('-'))
+        {
+            while (i < sql.size() && sql.at(i) != QLatin1Char('\n'))
+                ++i;
+        }
+        else if (c == QLatin1Char('/') && i + 1 < sql.size() && sql.at(i + 1) == QLatin1Char('*'))
+        {
+            const qsizetype end = sql.indexOf(QLatin1String("*/"), i + 2);
+            i = end < 0 ? sql.size() : end + 1;
+        }
+    }
+    return QString();
+}
+
 toImportSteps::Outcome toImportSteps::run(const toImportRecipe::Step &step, bool keep, const Items &items)
 {
     Run run { step, items, Outcome(), QString(), QStringList(), Condition() };
-    const QString problem = toImportRecipe::stepProblem(step);
-    if (!problem.isEmpty())
-    {
-        run.out.error = problem;
-        return run.out;
-    }
+    // said before the keys are judged: nobody should have to get the keys of a step right to hear it cannot run
     static const QSet<QString> later { "split_column", "fill_down", "stack" };
     if (later.contains(step.op))
     {
         run.out.error = tr("%1 is not built into this version of TOra yet").arg(step.op);
+        return run.out;
+    }
+    const QString problem = toImportRecipe::stepProblem(step);
+    if (!problem.isEmpty())
+    {
+        run.out.error = problem;
         return run.out;
     }
     if (!step.on.isEmpty())
@@ -2045,6 +2087,15 @@ void toImportSteps::perform(Run &run)
             out.error = tr("There is a table %1 already").arg(into);
         if (!out.error.isEmpty())
             return;
+        // Rows folded into one cannot be traced to the row each came from: refused in this version.
+        // (What the query may do at all is SQLite's to enforce; this is about what a combine means.)
+        const QString folds = foldingWord(step.keys.value("sql").toString());
+        if (!folds.isEmpty())
+        {
+            out.error = tr("A combine keeps every row traceable to the rows it came from: %1 folds rows into one and is not allowed in it. "
+                           "Join or stack the rows here; totals are checked with import_query").arg(folds);
+            return;
+        }
         // The query runs on a connection of its own that can only read, so
         // it sees what is committed: a combine is tested between steps,
         // never inside one. Its rows are kept here and written after.

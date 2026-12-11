@@ -3020,11 +3020,15 @@ QList<toAssistantTool> makeTools()
     add("import_test_step",
         "Run one step of a recipe on the work copy without keeping it, and get what TOra measured: how many rows it would change, "
         "what it could not do and in which rows, samples before and after, and whether it is mechanical (follows from a rule) or needs "
-        "the user's judgment. The operations and their keys are those of TOra's recipe format: skip_rows, drop_duplicates, keep_columns, "
-        "drop_columns, rename_column, add_constant, join_columns, trim (columns, what: ends | ends_and_runs), clean_characters (columns, "
-        "remove, to_space, to_plain), normalize, change_case, replace_pattern, date_format (columns, from: [formats], to), serial_date, "
-        "number_format, empty_words (columns, words), map (column, pairs: [{from, to}]), pad, lookup, combine. A step that is wrong in "
-        "form is refused with the reason: read it and correct the step.",
+        "the user's judgment. The operations and their keys are those of TOra's recipe format: skip_rows (why: a word for what the rows "
+        "are, such as total, title, blank; with where), drop_duplicates, keep_columns, drop_columns, rename_column, add_constant, "
+        "join_columns, trim (columns, what: ends | ends_and_runs), clean_characters (columns, remove, to_space, to_plain), normalize, "
+        "change_case, replace_pattern, date_format (column - one column - from: [formats], to), serial_date, number_format (columns, "
+        "decimal, thousands, currency, parentheses, trailing_minus), empty_words (columns, words), map (column, pairs: [{from, to}]), "
+        "pad, lookup, combine (reads: the working tables it reads, named w_<id> in the query; sql: one SELECT that gives for every "
+        "table read a column from_<id> holding that table's _from; into: the new table; no GROUP BY, HAVING, DISTINCT or totals in it). "
+        "Not built yet: split_column, fill_down, stack. A step that is wrong in form is refused with the reason, which names the key: "
+        "read it and correct the step.",
         inputSchema({ { "op!", "string", "The operation." },
                       { "on", "string", "The table it works on (not for combine)." },
                       { "keys", "object", "The keys of the operation, as the recipe format names them." },
@@ -3038,7 +3042,8 @@ QList<toAssistantTool> makeTools()
         true, {}, import("propose"));
     add("import_pending",
         "The steps of the import and where each stands: pending, approved, applied - or approved elsewhere, which TOra does not count. "
-        "With the items of a map or lookup step each by itself, and the reason when a step waits again.",
+        "With the items of a map or lookup step each by itself, the reason when a step waits again, and the steps the user declined "
+        "(they are gone from the recipe: do not propose the same again unless the user asks).",
         inputSchema({}), true, {}, import("pending"));
     add("import_apply",
         "Make the work copy again from the user's files with every step the user approved, in order. Steps that are pending are passed "

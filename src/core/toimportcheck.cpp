@@ -959,6 +959,22 @@ Converted convert(const Table &table, const Column &column, const Transform &tra
         return Converted();
     }
 
+    // A sheet keeps 15 digits of a number. A longer one comes out of it with
+    // zeros where its last digits were: an identifier that is no longer the
+    // real one, and must never be loaded as if it were.
+    if (v.kind == toImportValue::Number)
+    {
+        Digits d;
+        if (digitsOf(v.text, d) && d.whole.size() > 15 && d.fraction.isEmpty())
+        {
+            bool zeros = true;
+            for (qsizetype i = 15; i < d.whole.size(); ++i)
+                zeros = zeros && d.whole.at(i) == QLatin1Char('0');
+            if (zeros)
+                return failed(Failure::DigitsLost, tr("a number of %1 digits: the sheet kept 15, the rest are not the real ones").arg(d.whole.size()));
+        }
+    }
+
     switch (column.kind)
     {
         case Column::Text:
@@ -1502,6 +1518,7 @@ QString kindName(Failure::Kind kind)
         case Failure::KeyEmpty: return tr("key empty");
         case Failure::RowShape: return tr("row not sound");
         case Failure::Unsupported: return tr("type not loadable");
+        case Failure::DigitsLost: return tr("digits lost in the sheet");
         case Failure::None: break;
     }
     return QString();
