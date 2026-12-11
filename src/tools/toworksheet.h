@@ -272,6 +272,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void query(QString const& text, execTypeEnum type);
         void query(toSyntaxAnalyzer::statement const&, execTypeEnum type, selectionModeEnum = SelectQueryEnum);
         void querySelection(execTypeEnum type);
+        int runScript(const QString &text, int firstLine, bool selection);
 
         bool checkSave();
         void saveDefaults(void);
@@ -332,6 +333,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
 
         QWidget *Current;
         QPointer<QProgressDialog> m_scriptProgress; // Run Script's, while it runs
+        bool m_scriptStopsAtError = false;          // several selected statements run: the first that fails ends it
         std::map<int, QWidget *> History;
         int LastID;
 

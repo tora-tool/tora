@@ -1521,6 +1521,28 @@ void toSmokeTest::run()
             step("SQL Editor: with part of a line selected, exactly that part runs", ran && part.join(" ").contains("part"), part.join(" | "));
             sheet->editor()->setModified(false);
         }
+        if (alive)
+        {
+            // several statements selected: each runs in its order, and the first that fails ends it
+            const QString dual = m_oracle ? " from dual" : "";
+            const auto selected = [&](const QString &text)
+            {
+                sheet->editor()->setText(text);
+                sheet->editor()->selectAll();
+                sheet->editor()->setFocus();
+                wait(300);
+                trigger(sheet, "Execute current statement");
+                wait(1500);
+                waitUntil([&]() { return !QApplication::activeModalWidget(); }, 20);
+                sheet->editor()->setModified(false);
+                return m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+            };
+            const QString both = selected("select 1 a" + dual + ";\nselect 2 b" + dual + ";\n");
+            const QString broken = selected("select 1 a" + dual + ";\nselect * from tora_no_such_table_here;\nselect 3 c" + dual + ";\n");
+            step("SQL Editor: several statements selected run in their order, and the first that fails ends it",
+                 both.startsWith("All 2 selected statements ran") && broken.startsWith("1 of the 3 selected statements ran; statement 2 failed"),
+                 both + " || " + broken);
+        }
         if (alive && m_oracle)
         {
             // an invalid synonym is compiled again; a public one by ALTER PUBLIC SYNONYM
