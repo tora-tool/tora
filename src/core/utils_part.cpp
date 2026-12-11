@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/utils.h"
+#include "core/totextfile.h"
 #include <QtCore/QSaveFile>
 #include <QtCore/QRegularExpression>
 #include "core/toconfiguration.h"
@@ -323,8 +324,7 @@ namespace Utils
 
     QString toReadFile(const QString &filename)
     {
-        QStringDecoder decoder = toGetConverter<QStringDecoder>();
-        return decoder(toReadFileB(filename));
+        return toTextFile::decode(toReadFileB(filename), toConfigurationNewSingle::Instance().option(ToConfiguration::Main::Encoding).toString());
     }
 
     QByteArray toReadFileB(const QString &filename)
@@ -346,8 +346,14 @@ namespace Utils
 // encoded according to the configured file encoding
     bool toWriteFile(const QString &filename, const QString &data)
     {
-        QStringEncoder encoder = toGetConverter<QStringEncoder>();
-        return toWriteFile(filename, QByteArray(encoder(data)));
+        // a text the encoding cannot hold is written as UTF-8: its characters
+        // became question marks (an export of Chinese on Windows, issue #61)
+        bool asUtf8 = false;
+        const QByteArray bytes = toTextFile::encode(data, toConfigurationNewSingle::Instance().option(ToConfiguration::Main::Encoding).toString(), &asUtf8);
+        const bool written = toWriteFile(filename, bytes);
+        if (written && asUtf8)
+            toStatusMessage(qApp->translate("toWriteFile", "%1 was written as UTF-8: the text has characters the file encoding of this system cannot hold").arg(filename), false, false);
+        return written;
     }
 
 // saves a QByteArray (binary data) to filename
