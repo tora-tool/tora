@@ -524,6 +524,11 @@ toStorageDialog::toStorageDialog(const QString &tablespace, QWidget *parent, boo
         connect(Tablespace, qOverload<bool>(&toStorageTablespace::allowStorage), this, &toStorageDialog::allowStorage);
         connect(Tablespace, &toStorageTablespace::tempFile, Datafile, &toStorageDatafile::setTempFile);
         connect(Datafile, &toStorageDatafile::validContent, this, &toStorageDialog::validContent);
+        // A new tablespace manages its extents itself, as the database makes
+        // one by default. The dialog began with "dictionary", which no
+        // database whose SYSTEM tablespace is locally managed takes
+        // (ORA-12913): every database made since 9i (issue #27).
+        Tablespace->LocalAuto->setChecked(true);
     }
 
 }
