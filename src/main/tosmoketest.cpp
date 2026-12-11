@@ -1484,6 +1484,37 @@ void toSmokeTest::run()
              && !before.toBool(),
              QString("on: %1; off: %2; default %3").arg(wrapped, plain, before.toBool() ? "on" : "off"));
     }
+    if (alive)
+    {
+        // the editor's colors and font: a word of each kind, the cursor on line 3
+        m_doing = "Editor colors";
+        QSet<toToolWidget*> known;
+        for (toToolWidget *window : toWorkSpaceSingle::Instance().toolWindowList())
+            known.insert(window);
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                tool->createWindow();
+        wait(1000);
+        for (toToolWidget *window : toWorkSpaceSingle::Instance().toolWindowList())
+            if (toWorksheet *sheet = qobject_cast<toWorksheet*>(window); sheet && !known.contains(window))
+            {
+                sheet->editor()->setText("-- departments with more than :minimum people\n"
+                                         "select d.department_name as \"Department\",\n"
+                                         "       count(*) + 1 as people, upper(d.location) as place\n"
+                                         "  from departments d join employees e on e.department_id = d.department_id\n"
+                                         " where d.status = 'OPEN'\n"
+                                         " group by d.department_name, d.location;\n");
+                sheet->window()->resize(1300, 800);
+                sheet->editor()->setCursorPosition(2, 10);
+                sheet->editor()->setFocus();
+                wait(800);
+                if (qEnvironmentVariableIsSet("TORA_SMOKE_PICTURES"))
+                    sheet->editor()->grab(QRect(0, 0, 900, 150)).save(QString::fromLocal8Bit(qgetenv("TORA_SMOKE_PICTURES")) + "/editor.png");
+                sheet->editor()->setModified(false);
+                toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+                wait(300);
+            }
+    }
     if (alive && m_oracle)
         debuggerTest();
     // TORA_SMOKE_ONLY=import: the import of table data alone, to work on it
