@@ -207,8 +207,9 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
             Filling = false;
         }
         readHeadings();
-        if (HaveTable)
-            fillMapping(Headings.isEmpty() ? toImport::mapByPosition(Table, Preview.columns) : toImport::mapByHeading(Table, Headings));
+        if (HavePreview)
+            showNote();
+        remap();
         changed();
     });
     connect(FirstSpin, &QSpinBox::valueChanged, this, &toImportData::changed);
@@ -606,8 +607,7 @@ void toImportData::setFile(const QString &path)
         FileEdit->setText(Path);
         Filling = false;
     }
-    HavePreview = false;
-    Checked = false;
+    forget();
     AutoHeader = true;
     Filling = true;
     SheetCombo->clear();
@@ -678,8 +678,7 @@ void toImportData::fileSettingsChanged()
 {
     if (Filling || Path.isEmpty())
         return;
-    HavePreview = false;
-    Checked = false;
+    forget();
     WantPreview = true;
     Engine->cancel();
     pump();
@@ -698,6 +697,58 @@ void toImportData::readHeadings()
         if (row.number == header)
             for (const toImportValue &v : row.values)
                 Headings << shown(v).trimmed();
+}
+
+// What the file was read as, under the boxes that say it
+void toImportData::showNote()
+{
+    QString note;
+    if (!Preview.error.isEmpty())
+        note = Preview.error;
+    else if (Preview.rows.isEmpty())
+        note = tr("The file has no rows.");
+    else if (!WorkTable.isEmpty())
+        note = tr("%1 columns, from the work copy of the assisted import: the files as the approved changes left them.").arg(Preview.columns);
+    else if (!toImportFile::isWorkbook(Path))
+    {
+        static const char *const encodings[] = { "UTF-8", "UTF-16 LE", "UTF-16 BE", "Windows-1252" };
+        const QChar d = Preview.format.delimiter;
+        note = tr("%1 columns, separated by %2, %3.").arg(Preview.columns)
+               .arg(d == QLatin1Char('\t') ? tr("tabs") : d == QLatin1Char(',') ? tr("commas") : d == QLatin1Char(';') ? tr("semicolons") : tr("\"%1\"").arg(d))
+               .arg(QLatin1String(encodings[qBound(0, int(Preview.format.encoding), 3)]));
+    }
+    else
+        note = tr("%1 columns.").arg(Preview.columns);
+    if (HavePreview)
+        note += WorkTable.isEmpty() ? QLatin1Char(' ') + (Headings.isEmpty() ? tr("No heading row.") : tr("Headings in row %1.").arg(HeaderSpin->value()))
+                : QString();
+    FileNote->setText(note);
+}
+
+// The mapping for the columns as they are read now. One the user made stays
+// while the table and the columns of the file are the same: a work copy read
+// again after a step, the same block read again.
+void toImportData::remap()
+{
+    if (!HaveTable)
+        return;
+    QStringList shape;
+    shape << TableEdit->text().trimmed() << QString::number(Table.columns.size()) << QString::number(Preview.columns) << Headings;
+    if (shape == MappedShape && Map->rowCount() == Table.columns.size())
+        fillMapping(mapping());
+    else
+        fillMapping(Headings.isEmpty() ? toImport::mapByPosition(Table, Preview.columns) : toImport::mapByHeading(Table, Headings));
+    MappedShape = shape;
+}
+
+// Another file, or the same read another way: what was checked is of the old one
+void toImportData::forget()
+{
+    HavePreview = false;
+    Checked = false;
+    Check = toImportCheckResult();
+    showRows();
+    showFailures();
 }
 
 void toImportData::previewed(const toImportPreview &preview)
@@ -723,29 +774,8 @@ void toImportData::previewed(const toImportPreview &preview)
     }
     Filling = false;
     readHeadings();
-    QString note;
-    if (!preview.error.isEmpty())
-        note = preview.error;
-    else if (preview.rows.isEmpty())
-        note = tr("The file has no rows.");
-    else if (!WorkTable.isEmpty())
-        note = tr("%1 columns, from the work copy of the assisted import: the files as the approved changes left them.").arg(preview.columns);
-    else if (!toImportFile::isWorkbook(Path))
-    {
-        static const char *const encodings[] = { "UTF-8", "UTF-16 LE", "UTF-16 BE", "Windows-1252" };
-        const QChar d = preview.format.delimiter;
-        note = tr("%1 columns, separated by %2, %3.").arg(preview.columns)
-               .arg(d == QLatin1Char('\t') ? tr("tabs") : d == QLatin1Char(',') ? tr("commas") : d == QLatin1Char(';') ? tr("semicolons") : tr("\"%1\"").arg(d))
-               .arg(QLatin1String(encodings[qBound(0, int(preview.format.encoding), 3)]));
-    }
-    else
-        note = tr("%1 columns.").arg(preview.columns);
-    if (HavePreview)
-        note += WorkTable.isEmpty() ? QLatin1Char(' ') + (Headings.isEmpty() ? tr("No heading row.") : tr("Headings in row %1.").arg(HeaderSpin->value()))
-                : QString();
-    FileNote->setText(note);
-    if (HaveTable)
-        fillMapping(Headings.isEmpty() ? toImport::mapByPosition(Table, Preview.columns) : toImport::mapByHeading(Table, Headings));
+    showNote();
+    remap();
     changed();
     pump();
 }
@@ -779,7 +809,7 @@ void toImportData::described(const toImport::Table &table)
         Filling = false;
         readHeadings();
     }
-    fillMapping(Headings.isEmpty() ? toImport::mapByPosition(Table, Preview.columns) : toImport::mapByHeading(Table, Headings));
+    remap();
     changed();
     pump();
 }
@@ -1118,6 +1148,16 @@ void toImportData::showChecks()
         item->setToolTip(item->text());
         item->setForeground(bad ? QBrush(QColor(0xC0, 0x20, 0x20)) : QBrush());
     }
+    // what the check says is read whole: the column is as wide as its words,
+    // and takes the room that is left when they are short
+    QHeaderView *header = Map->horizontalHeader();
+    header->setStretchLastSection(false);
+    Map->resizeColumnToContents(MapCheck);
+    int others = 0;
+    for (int column = 0; column < MapCheck; ++column)
+        others += header->sectionSize(column);
+    if (others + header->sectionSize(MapCheck) < Map->viewport()->width())
+        header->setStretchLastSection(true);
 }
 
 void toImportData::showRows()
@@ -1284,6 +1324,12 @@ void toImportData::load()
     pump();
 }
 
+// "1 row", "25 rows"
+static QString rowsText(qint64 rows)
+{
+    return rows == 1 ? toImportData::tr("1 row") : toImportData::tr("%1 rows").arg(grouped(rows));
+}
+
 void toImportData::loadDone(const toImportLoadResult &result)
 {
     Running.clear();
@@ -1306,21 +1352,22 @@ void toImportData::loadDone(const toImportLoadResult &result)
             HeldTimer->start();
         }
         if (result.uncommitted)
-            says << tr("%1 rows read, %2 %3, not committed: Commit or Rollback.").arg(grouped(result.rows), grouped(result.done - result.unmatched), verb);
+            says << tr("%1 read, %2 %3 in %4 s, not committed: Commit or Rollback.").arg(rowsText(result.rows), grouped(result.done - result.unmatched), verb)
+                 .arg(result.seconds, 0, 'f', 1);
         else if (result.error.isEmpty() && !result.canceled)
-            says << tr("%1 rows read, %2 %3 and committed in %4 s.").arg(grouped(result.rows), grouped(result.committed - result.unmatched), verb)
+            says << tr("%1 read, %2 %3 and committed in %4 s.").arg(rowsText(result.rows), grouped(result.committed - result.unmatched), verb)
                  .arg(result.seconds, 0, 'f', 1);
         else if (result.committed > 0)
             says << tr("%1 rows are committed, up to row %2 of the file; the rest was rolled back.").arg(grouped(result.committed), grouped(result.committedTo));
         else
             says << tr("Nothing was loaded: the table is as it was.");
         if (result.unmatched > 0)
-            says << tr("%1 rows of the file matched no row of the table.").arg(grouped(result.unmatched));
+            says << tr("%1 of the file matched no row of the table.").arg(rowsText(result.unmatched));
         if (result.emptied >= 0 && result.error.isEmpty() && !result.canceled)
             says << tr("The table had %1 rows before it was emptied.").arg(grouped(result.emptied));
     }
     if (result.rejected > 0)
-        says << tr("%1 rows left out, written with their reasons to %2.").arg(grouped(result.rejected), result.rejectFile);
+        says << tr("%1 left out, written with their reasons to %2.").arg(rowsText(result.rejected), result.rejectFile);
     say(says.join(QLatin1Char(' ')), result.uncommitted ? Waiting : !result.error.isEmpty() || result.canceled || result.rejected > 0 ? Problem : Good);
     // the table changed under the keys the check compared: another check before another load
     Checked = false;
@@ -1366,13 +1413,13 @@ void toImportData::say(const QString &text, Tone tone)
 bool toImportData::sure(bool committing)
 {
     QMessageBox box(QMessageBox::Question, committing ? tr("Commit the import") : tr("Roll back the import"),
-                    committing ? tr("Commit the rows loaded into %1?").arg(TableEdit->text().trimmed())
-                               : tr("Roll back the rows loaded into %1?").arg(TableEdit->text().trimmed()),
+                    committing ? tr("Commit %1 to %2?").arg(rowsText(Loaded.done - Loaded.unmatched), TableEdit->text().trimmed())
+                               : tr("Roll back %1 loaded into %2?").arg(rowsText(Loaded.done - Loaded.unmatched), TableEdit->text().trimmed()),
                     QMessageBox::NoButton, this);
     box.setObjectName("importEndQuestion");
     box.setProperty("assistantGate", true);
-    box.setInformativeText(committing ? tr("%1 rows wait in the import's session. Once committed they cannot be taken back from here.").arg(grouped(Loaded.done - Loaded.unmatched))
-                                      : tr("%1 rows wait in the import's session. The table will be as it was before the load.").arg(grouped(Loaded.done - Loaded.unmatched)));
+    box.setInformativeText(committing ? tr("They become a lasting part of the table. After the commit a rollback no longer removes them.")
+                                      : tr("They are removed again. The table will be as it was before the load."));
     QPushButton *go = box.addButton(committing ? tr("Commit") : tr("Roll Back"), QMessageBox::AcceptRole);
     box.setDefaultButton(box.addButton(QMessageBox::Cancel));
     box.exec();
@@ -1464,8 +1511,7 @@ bool toImportData::setWorkTable(const QString &id)
     WorkGeneration = Assist->snapshot().generation;
     Path = QDir(Assist->folder()).filePath(id + QStringLiteral(".work"));
     Clipboard.reset();
-    HavePreview = false;
-    Checked = false;
+    forget();
     AutoHeader = false;
     Filling = true;
     FileEdit->setText(tr("(work copy) %1").arg(id));
@@ -1497,8 +1543,7 @@ void toImportData::workChanged()
         say(tr("The work copy has no table %1 any more.").arg(WorkTable));
         return;
     }
-    HavePreview = false;
-    Checked = false;
+    forget();
     Preview = toImportPreview();
     WantPreview = true;
     Engine->cancel();

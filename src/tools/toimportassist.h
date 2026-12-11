@@ -51,6 +51,7 @@ class toImportAssist : public QObject
         struct Snapshot
         {
             QList<Row> steps;
+            QStringList declined;   // "s1  trim on orders", the steps the user declined
             QStringList sources;    // "orders: orders.xlsx, 297 rows"
             QString stopped;        // an original was changed: why nothing runs
             QString scratch;        // the file of the scratch database

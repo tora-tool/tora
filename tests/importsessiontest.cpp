@@ -228,6 +228,15 @@ int main(int argc, char **argv)
         check(one(session, "SELECT COUNT(*) FROM w_orders WHERE k1 = 'd'") == "5", "and is not applied");
         check(session.state(*session.recipe().step(cleanId)) == toImportSession::Pending, "so has the other step on that table: it now sees 12 rows more");
         check(session.state(*session.recipe().step(wordsId)) == toImportSession::Applied, "a step on another table measures the same and stays applied");
+        {
+            // a step taken back takes the approval of its items with it
+            const bool had = session.recipe().step(lookupId)->keys.value("matches").toArray().at(0).toObject().contains("approved");
+            check(session.takeBack(user, lookupId).isEmpty(), "the lookup taken back");
+            bool none = true;
+            for (const QJsonValue &item : session.recipe().step(lookupId)->keys.value("matches").toArray())
+                none = none && !item.toObject().contains("approved") && session.state(*session.recipe().step(lookupId), item.toObject()) == toImportSession::Pending;
+            check(had && none, "and its items wait again with it");
+        }
         check(session.decline(user, lookupId).isEmpty() && !session.recipe().step(lookupId) && session.steps().columns("orders").size() == 8,
               "a declined step leaves the recipe, and what it made is gone");
         check(session.declined().size() == 1 && session.declined().at(0).value("step").toString() == lookupId && session.declined().at(0).value("state").toString() == "declined",
