@@ -110,6 +110,14 @@ namespace ToConfiguration
 
 namespace Sessions
 {
+    class TableView : public Views::toTableView
+    {
+    public:
+        using Views::toTableView::toTableView;
+        int sizeHintForColumn(int column) const override;
+        void fitSessionColumns();
+    };
+
     struct Traits : public MVCTraits
     {
         static const bool AlternatingRowColorsEnabled = true;
@@ -123,7 +131,7 @@ namespace Sessions
         // they could not be seen, counted, filtered or disconnected
         static const toEventQuery::FETCH_MODE FetchMode = toEventQuery::READ_ALL;
 
-        typedef Views::toTableView View;
+        typedef TableView View;
     };
 
     class MVC
