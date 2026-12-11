@@ -456,6 +456,16 @@ BindPar::BindPar(unsigned int pos, SqlStatement &stmt, DescribeColumn *ct)
 	_bind_type = DEFINE_SELECT;
 };
 
+BindParSkipped::BindParSkipped(unsigned int pos, SqlStatement &stmt, DescribeColumn *ct, const tstring &type)
+	: BindPar(pos, stmt, ct)
+	, _placeholder("{" + type + "}")
+{
+	// no buffer and no define: dty 0 is no type of Oracle's
+	dty = 0;
+	value_sz = 0;
+	_type_name = type;
+}
+
 /* Placeholder for Bind operations */
 BindPar::BindPar(unsigned int pos, SqlStatement &stmt, BindVarDecl &decl)
 	: valuep(NULL)

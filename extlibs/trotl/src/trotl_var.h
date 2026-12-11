@@ -315,6 +315,25 @@ struct TROTL_EXPORT BindPar
 	friend class SqlStatement;
 }; // class BindPar
 
+/** A column of a query whose data type has no reader here (an object type,
+ *  a collection of objects, XMLTYPE without Oracle's XML library, ...).
+ *  Nothing is defined for it: OCI leaves a column without a define out of
+ *  the fetch, so the other columns of the row are read as usual. Its value
+ *  is the name of the type in braces, the same for every row: whether the
+ *  value is null is not known.
+ **/
+struct TROTL_EXPORT BindParSkipped : public BindPar
+{
+	BindParSkipped(unsigned int pos, SqlStatement &stmt, DescribeColumn *ct, const tstring &type);
+
+	virtual tstring get_string(unsigned int) const
+	{
+		return _placeholder;
+	}
+
+	tstring _placeholder;
+};
+
 /** Factory for creating instantions of BindPar structure.
  *  Name of datatype is used as a key
  *  each constructor takes three arguments - position,  SqlStatement, BindVarDecl

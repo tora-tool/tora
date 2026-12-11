@@ -265,15 +265,16 @@ void SqlStatement::define_all()
 			                             *this,
 			                             dc );
 
+		// A type without a reader: the column is left out of the fetch (no
+		// define) and shows the name of its type; the query runs
 		if(_all_defines[dpos].get() == NULL)
-			throw_oci_exception(OciException(__TROTL_HERE__, "DefinePar: Data type not registered: %s(%d:%d:%d:%s:%s)\n")
-			                    .arg(_columns[dpos]->_type_name)
-			                    .arg(_columns[dpos]->_data_type)
-			                    .arg(_columns[dpos]->_typecode)
-			                    .arg(_columns[dpos]->_collection_typecode)
-			                    .arg(_columns[dpos]->_collection_data_type)
-			                    .arg(_columns[dpos]->_reg_name)
-			                   );
+		{
+			tstring type = _columns[dpos]->_reg_name.empty() ? _columns[dpos]->_type_name : _columns[dpos]->_reg_name;
+			if (type.empty())
+				type = _columns[dpos]->typeName();
+			_all_defines[dpos].reset(new BindParSkipped(dpos, *this, dc, type));
+			continue;
+		}
 		define(*_all_defines[dpos]);
 
 		// When using piecewise callbacks fetch rows one by one
