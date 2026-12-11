@@ -1328,6 +1328,11 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
     Current = Result;
     if (curr == Columns)
         ResultTab->setCurrentIndex(ResultTab->indexOf(Result));
+    // a page that is not the one in front stays out of sight: shown, the
+    // result grid lay over the page in front (over the plan, explained with
+    // Messages in front after a script)
+    if (ResultTab->indexOf(Result) >= 0 && ResultTab->currentWidget() != Result)
+        Result->hide();
 
     if (connection().providerIs("Oracle") && statement.firstWord.startsWith("EXEC", Qt::CaseInsensitive))
     {

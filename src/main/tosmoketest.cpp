@@ -1542,6 +1542,12 @@ void toSmokeTest::run()
             step("SQL Editor: several statements selected run in their order, and the first that fails ends it",
                  both.startsWith("All 2 selected statements ran") && broken.startsWith("1 of the 3 selected statements ran; statement 2 failed"),
                  both + " || " + broken);
+            // the steps after this one work on the statement the editor began with
+            sheet->editor()->setText(m_mysql ? "select now(), current_user()" : m_pg ? "select now(), current_user" : "select sysdate, user from dual");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            sheet->editor()->setModified(false);
+            wait(500);
         }
         if (alive && m_oracle)
         {
