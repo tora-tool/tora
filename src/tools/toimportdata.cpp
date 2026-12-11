@@ -608,6 +608,7 @@ void toImportData::setFile(const QString &path)
         Filling = false;
     }
     forget();
+    say(QString());     // what the bottom line said was about the file before
     AutoHeader = true;
     Filling = true;
     SheetCombo->clear();
