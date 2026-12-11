@@ -135,5 +135,8 @@ QString toListViewFormatterCSV::getFormattedString(toExportSettings &settings,
         endLine(output);
     }
 
+    // to a file, for Excel: the mark makes the file UTF-8 (toTextFile::encode)
+    if (settings.byteOrderMark)
+        output.prepend(QChar(0xFEFF));
     return output;
 }

@@ -41,6 +41,10 @@ QByteArray toTextFile::encode(const QString &text, const QString &encoding, bool
 {
     if (asUtf8)
         *asUtf8 = false;
+    // text that starts with a byte order mark asks for UTF-8 with the mark
+    // (a CSV export for Excel), whatever the file encoding is
+    if (text.startsWith(QChar(0xFEFF)))
+        return QByteArray(Mark) + QStringView(text).mid(1).toUtf8();
     QStringEncoder encoder = converter<QStringEncoder>(encoding);
     const QByteArray bytes = encoder(text);
     if (!encoder.hasError())

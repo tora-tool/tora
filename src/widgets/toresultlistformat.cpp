@@ -101,6 +101,7 @@ void toResultListFormat::showDestination()
         useColumnHeaders = own.value("Export/ColumnHeaders", true).toBool();
         useRowHeaders = own.value("Export/RowNumbers", false).toBool();
     }
+    csvByteOrderMarkCheck->setChecked(own.value("Export/CsvByteOrderMark", true).toBool());
     // the format used last may be one this destination does not offer
     if (num < 0 || num >= formatCombo->count())
         num = 0;
@@ -127,13 +128,15 @@ toExportSettings toResultListFormat::exportSettings()
     else c = toExportSettings::ColumnsAll;
 
 
-    return toExportSettings(r,
-                            c,
-                            formatCombo->currentIndex(),
-                            includeRowHeaderCheck->isChecked(),
-                            includeColumnHeaderCheck->isChecked(),
-                            separatorEdit->text(),
-                            delimiterEdit->text());
+    toExportSettings settings(r,
+                              c,
+                              formatCombo->currentIndex(),
+                              includeRowHeaderCheck->isChecked(),
+                              includeColumnHeaderCheck->isChecked(),
+                              separatorEdit->text(),
+                              delimiterEdit->text());
+    settings.byteOrderMark = Type == TypeExport && formatCombo->currentIndex() == 2 && csvByteOrderMarkCheck->isChecked();
+    return settings;
 }
 
 toExportSettings toResultListFormat::plaintextCopySettings()
@@ -151,6 +154,7 @@ void toResultListFormat::formatChanged(int pos)
 {
     separatorEdit->setEnabled(pos == 2);
     delimiterEdit->setEnabled(pos == 2);
+    csvByteOrderMarkCheck->setEnabled(pos == 2 && Type == TypeExport);
 }
 
 
@@ -162,6 +166,7 @@ void toResultListFormat::accept()
         own.setValue("Export/Format", formatCombo->currentIndex());
         own.setValue("Export/ColumnHeaders", includeColumnHeaderCheck->isChecked());
         own.setValue("Export/RowNumbers", includeRowHeaderCheck->isChecked());
+        own.setValue("Export/CsvByteOrderMark", csvByteOrderMarkCheck->isChecked());
     }
     else
     {

@@ -127,6 +127,16 @@
         </property>
        </widget>
       </item>
+      <item row="5" column="0">
+       <widget class="QCheckBox" name="csvByteOrderMarkCheck">
+        <property name="toolTip">
+         <string>A CSV file is written as UTF-8 and starts with a byte order mark. Excel reads accented letters and other alphabets right only with it.</string>
+        </property>
+        <property name="text">
+         <string>CSV file as &amp;UTF-8 with a byte order mark (for Excel)</string>
+        </property>
+       </widget>
+      </item>
      </layout>
     </widget>
    </item>
