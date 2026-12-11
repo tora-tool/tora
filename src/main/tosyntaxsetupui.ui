@@ -454,6 +454,16 @@
             </property>
            </widget>
           </item>
+          <item row="24" column="0" colspan="3">
+           <widget class="QCheckBox" name="WrapLinesBool">
+            <property name="text">
+             <string>Wrap long lines in the editor</string>
+            </property>
+            <property name="toolTip">
+             <string>A line wider than the editor goes on in the next row. The text itself is not changed: no line break is put into it</string>
+            </property>
+           </widget>
+          </item>
           <item row="1" column="0" colspan="2">
            <widget class="QCheckBox" name="CaretLineBool">
             <property name="text">

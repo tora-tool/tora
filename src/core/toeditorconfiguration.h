@@ -75,6 +75,7 @@ namespace ToConfiguration
                 , LineSpacingInt        // extra pixels between lines
                 , MatchBracesBool       // highlight the parenthesis matching the one at the cursor
                 , StatementLineNumbersBool // a margin numbering the lines of each statement from 1
+                , WrapLinesBool         // lines wider than the editor go on in the next row, the text unchanged
                 // 3rd tab Indent
                 , IndentLineWidthInt = 3500
                 , IndentWidthInt

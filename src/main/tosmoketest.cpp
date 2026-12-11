@@ -1406,6 +1406,46 @@ void toSmokeTest::run()
                  && (picked == wanted + QString(" picked %1").arg(int(toSqlText::None)) || picked == wanted + " pick not possible"),
              QString("Native: %1 (wanted %2); QsciSQL: %3; Native, then None picked in the status bar and shown again: %4").arg(native, wanted, plain, picked));
     }
+    if (alive)
+    {
+        // long lines wrap in a new editor when the option says so; the text is not changed
+        m_doing = "Wrap long lines preference";
+        toConfiguration &configuration = toConfigurationNewSingle::Instance();
+        const QVariant before = configuration.option(ToConfiguration::Editor::WrapLinesBool);
+        const QString longLine = QString("select ") + QString("'a long line that is wider than the editor', ").repeated(30) + "1 from dual";
+        auto opened = [&](bool wrap) {
+            configuration.setOption(ToConfiguration::Editor::WrapLinesBool, QVariant(wrap));
+            QSet<toToolWidget*> known;
+            for (toToolWidget *window : toWorkSpaceSingle::Instance().toolWindowList())
+                known.insert(window);
+            for (toTool *tool : ToolsRegistrySing::Instance())
+                if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                    tool->createWindow();
+            wait(1000);
+            QString result = "no editor";
+            for (toToolWidget *window : toWorkSpaceSingle::Instance().toolWindowList())
+                if (toWorksheet *sheet = qobject_cast<toWorksheet*>(window); sheet && !known.contains(window))
+                {
+                    sheet->editor()->setText(longLine);
+                    wait(300);
+                    // the rows the one line takes on screen
+                    const int rows = int(sheet->editor()->SendScintilla(QsciScintilla::SCI_WRAPCOUNT, 0));
+                    result = QString("%1 line, %2 %3, text %4").arg(sheet->editor()->lines()).arg(rows).arg(rows == 1 ? "row" : "rows")
+                             .arg(sheet->editor()->text() == longLine ? "unchanged" : "CHANGED");
+                    sheet->editor()->setModified(false);
+                    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+                    wait(300);
+                }
+            return result;
+        };
+        const QString wrapped = opened(true);
+        const QString plain = opened(false);
+        configuration.setOption(ToConfiguration::Editor::WrapLinesBool, before);
+        step("Editor: with \"Wrap long lines\" a long line takes several rows and stays one line; without it, one row",
+             wrapped.startsWith("1 line, ") && !wrapped.contains(" 1 row,") && wrapped.endsWith("unchanged") && plain == "1 line, 1 row, text unchanged"
+             && !before.toBool(),
+             QString("on: %1; off: %2; default %3").arg(wrapped, plain, before.toBool() ? "on" : "off"));
+    }
     if (alive && m_oracle)
         debuggerTest();
     // TORA_SMOKE_ONLY=import: the import of table data alone, to work on it
@@ -2416,6 +2456,38 @@ void toSmokeTest::run()
                 seen << "search_schema";
             else
                 failed << "search_schema (" + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(200) + ")";
+        }
+        // the DDL of a table comes with the comments on it and on its columns
+        if (m_oracle)
+        {
+            const auto run = [&](const QString &sql)
+            {
+                try
+                {
+                    toConnectionSubLoan other(*m_connection);
+                    other.execute(sql);
+                }
+                catch (const QString &)
+                {
+                }
+            };
+            run("drop table TORA_DDL_COMMENTS purge");
+            run("create table TORA_DDL_COMMENTS (ID number, NAME varchar2(20))");
+            run("comment on table TORA_DDL_COMMENTS is 'a table of the smoke test'");
+            run("comment on column TORA_DDL_COMMENTS.NAME is 'what it is called'");
+            QJsonObject result;
+            bool answered = false;
+            toAssistantTools::find("generate_ddl")->run(QJsonObject { { "objects", QJsonArray { "TABLE TORA_DDL_COMMENTS" } } }, *session,
+                                                        [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 30000; waited += 100)
+                wait(100);
+            run("drop table TORA_DDL_COMMENTS purge");
+            const QString ddl = result.value("ddl").toString();
+            if (ddl.contains("CREATE TABLE") && ddl.contains("COMMENT ON TABLE") && ddl.contains("a table of the smoke test")
+                    && ddl.contains("COMMENT ON COLUMN") && ddl.contains("what it is called"))
+                seen << "generate_ddl with the table's comments";
+            else
+                failed << "generate_ddl without the comments (" + (ddl.isEmpty() ? QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(200) : ddl.right(300)) + ")";
         }
         // PostgreSQL: a query may change rows (WITH ... DELETE ... RETURNING),
         // and no check of its text stops it: the read-only transaction does
