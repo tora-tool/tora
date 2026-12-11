@@ -391,6 +391,8 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     Status = new QLabel(bottom);
     Status->setObjectName("importStatus");
     Status->setWordWrap(true);
+    Status->setMargin(5);
+    Status->setAutoFillBackground(true);
     Status->setTextInteractionFlags(Qt::TextSelectableByMouse);
     buttons->addWidget(Status, 1);
     const auto button = [&](const QString &text, const char *name, const QString &tip, void (toImportData::*slot)())
@@ -410,7 +412,7 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     bottomLayout->addLayout(buttons);
     layout()->addWidget(bottom);
 
-    Status->setText(tr("Choose a file and a table."));
+    say(tr("Choose a file and a table."));
     updateButtons();
 }
 
@@ -557,7 +559,7 @@ void toImportData::pump()
         Running = "describe";
         QString schema, table;
         toImportEngine::tableName(connection(), TableEdit->text(), schema, table);
-        Status->setText(tr("Reading the columns of %1.%2...").arg(schema, table));
+        say(tr("Reading the columns of %1.%2...").arg(schema, table));
         Engine->describe(schema, table);
     }
     else if (WantCheck && HavePreview && HaveTable)
@@ -571,14 +573,14 @@ void toImportData::pump()
             return;
         }
         Running = "check";
-        Status->setText(tr("Checking..."));
+        say(tr("Checking..."));
         Engine->check(file(), Table, mapping(), Mode(ModeCombo->currentData().toInt()), fileColumns());
     }
     else if (WantLoad && Checked)
     {
         WantLoad = false;
         Running = "load";
-        Status->setText(tr("Loading..."));
+        say(tr("Loading..."));
         toImportOptions o = options();
         o.sqlFile = property("importSqlFile").toString();
         Engine->load(file(), Table, mapping(), o, fileColumns(), Headings);
@@ -653,14 +655,14 @@ void toImportData::paste()
     const QString text = QApplication::clipboard()->text();
     if (text.trimmed().isEmpty())
     {
-        Status->setText(tr("The clipboard holds no text."));
+        say(tr("The clipboard holds no text."));
         return;
     }
     // rows copied from a spreadsheet are text with tabs: read as a file of its own
     auto file = std::make_unique<QTemporaryFile>(QDir::tempPath() + QStringLiteral("/tora-clipboard-XXXXXX.tsv"));
     if (!file->open())
     {
-        Status->setText(tr("The clipboard could not be written to a temporary file: %1").arg(file->errorString()));
+        say(tr("The clipboard could not be written to a temporary file: %1").arg(file->errorString()));
         return;
     }
     file->write(text.toUtf8());
@@ -761,7 +763,7 @@ void toImportData::described(const toImport::Table &table)
     if (!HaveTable)
     {
         Map->setRowCount(0);
-        Status->setText(table.problem);
+        say(table.problem);
         updateButtons();
         pump();
         return;
@@ -1002,7 +1004,7 @@ void toImportData::mapByHeading()
         return;
     if (Headings.isEmpty())
     {
-        Status->setText(tr("The file has no heading row to map by."));
+        say(tr("The file has no heading row to map by."));
         return;
     }
     fillMapping(toImport::mapByHeading(Table, Headings));
@@ -1050,9 +1052,9 @@ void toImportData::check()
 void toImportData::progress(qint64 rows, qint64 failing, qint64 done)
 {
     if (Running == "check")
-        Status->setText(tr("Checking: %1 rows, %2 failing...").arg(grouped(rows), grouped(failing)));
+        say(tr("Checking: %1 rows, %2 failing...").arg(grouped(rows), grouped(failing)));
     else if (Running == "load")
-        Status->setText(tr("Loading: %1 rows read, %2 done, %3 left out...").arg(grouped(rows), grouped(done), grouped(failing)));
+        say(tr("Loading: %1 rows read, %2 done, %3 left out...").arg(grouped(rows), grouped(done), grouped(failing)));
 }
 
 void toImportData::checkDone(const toImportCheckResult &result)
@@ -1062,7 +1064,7 @@ void toImportData::checkDone(const toImportCheckResult &result)
     {
         // something changed while it ran: its result is of the settings before
         if (result.canceled && !CheckTimer->isActive() && !WantCheck && !WantPreview && !WantDescribe)
-            Status->setText(tr("The check was stopped."));
+            say(tr("The check was stopped."));
         WantLoad = false;
         pump();
         return;
@@ -1226,27 +1228,27 @@ void toImportData::updateButtons()
     const QString what = o.mode == Insert ? tr("Load") : o.mode == Update ? tr("Update") : o.mode == Merge ? tr("Merge") : tr("Delete");
     LoadButton->setText(o.toFile ? tr("Write File...") : what);
     if (!p.isEmpty())
-        Status->setText(p.join(QLatin1Char('\n')));
+        say(p.join(QLatin1Char('\n')));
     else if (!HavePreview || !HaveTable)
     {
         if (HavePreview != HaveTable && Running.isEmpty() && !WantDescribe && !WantPreview)
-            Status->setText(!HavePreview ? (Preview.error.isEmpty() ? tr("Choose the file to load.") : Preview.error)
+            say(!HavePreview ? (Preview.error.isEmpty() ? tr("Choose the file to load.") : Preview.error)
                             : Table.problem.isEmpty() ? tr("Choose the table to load into.") : Table.problem);
     }
     else if (!Check.error.isEmpty() && !Checked && !CheckTimer->isActive())
-        Status->setText(Check.error);
+        say(Check.error, Problem);
     else if (Checked)
     {
         if (Check.rows == 0)
-            Status->setText(tr("The file has no rows of data."));
+            say(tr("The file has no rows of data."));
         else if (Check.failingRows == 0)
-            Status->setText(tr("%1 rows read, all good.").arg(grouped(Check.rows)));
+            say(tr("%1 rows read, all good.").arg(grouped(Check.rows)), Good);
         else if (o.goodOnly)
-            Status->setText(tr("%1 rows read, %2 good, %3 failing: the failing rows will be left out and written to the reject file.")
-                            .arg(grouped(Check.rows), grouped(Check.rows - Check.failingRows), grouped(Check.failingRows)));
+            say(tr("%1 rows read, %2 good, %3 failing: the failing rows will be left out and written to the reject file.")
+                            .arg(grouped(Check.rows), grouped(Check.rows - Check.failingRows), grouped(Check.failingRows)), Waiting);
         else
-            Status->setText(tr("%1 rows read, %2 good, %3 failing: nothing is loaded while a row fails. Fix the file or the mapping, or choose \"good rows only\".")
-                            .arg(grouped(Check.rows), grouped(Check.rows - Check.failingRows), grouped(Check.failingRows)));
+            say(tr("%1 rows read, %2 good, %3 failing: nothing is loaded while a row fails. Fix the file or the mapping, or choose \"good rows only\".")
+                            .arg(grouped(Check.rows), grouped(Check.rows - Check.failingRows), grouped(Check.failingRows)), Problem);
     }
 }
 
@@ -1319,7 +1321,7 @@ void toImportData::loadDone(const toImportLoadResult &result)
     }
     if (result.rejected > 0)
         says << tr("%1 rows left out, written with their reasons to %2.").arg(grouped(result.rejected), result.rejectFile);
-    Status->setText(says.join(QLatin1Char(' ')));
+    say(says.join(QLatin1Char(' ')), result.uncommitted ? Waiting : !result.error.isEmpty() || result.canceled || result.rejected > 0 ? Problem : Good);
     // the table changed under the keys the check compared: another check before another load
     Checked = false;
     CheckButton->setEnabled(!Engine->uncommitted());
@@ -1338,8 +1340,49 @@ void toImportData::cancel()
     Engine->cancel();
 }
 
+// What the bottom line says, and how loudly: rows that wait for a commit
+// and things that went wrong are not to be read past.
+void toImportData::say(const QString &text, Tone tone)
+{
+    Status->setTextFormat(Qt::PlainText);
+    Status->setText(text);
+    Status->setProperty("tone", int(tone));
+    QFont font = this->font();
+    font.setBold(tone != Plain);
+    Status->setFont(font);
+    QPalette colors = palette();
+    if (tone != Plain)
+    {
+        const QColor base = colors.color(QPalette::Window);
+        const QColor ink = tone == Good ? QColor(0x2e, 0x8b, 0x57) : tone == Waiting ? QColor(0xe0, 0x9b, 0x00) : QColor(0xd0, 0x3a, 0x2f);
+        const auto mix = [&](int a, int b) { return (a * 3 + b) / 4; };
+        colors.setColor(QPalette::Window, QColor(mix(base.red(), ink.red()), mix(base.green(), ink.green()), mix(base.blue(), ink.blue())));
+    }
+    Status->setPalette(colors);
+}
+
+// Commit and Rollback end what a load left waiting: asked first, with the
+// table by name. The question is the user's alone.
+bool toImportData::sure(bool committing)
+{
+    QMessageBox box(QMessageBox::Question, committing ? tr("Commit the import") : tr("Roll back the import"),
+                    committing ? tr("Commit the rows loaded into %1?").arg(TableEdit->text().trimmed())
+                               : tr("Roll back the rows loaded into %1?").arg(TableEdit->text().trimmed()),
+                    QMessageBox::NoButton, this);
+    box.setObjectName("importEndQuestion");
+    box.setProperty("assistantGate", true);
+    box.setInformativeText(committing ? tr("%1 rows wait in the import's session. Once committed they cannot be taken back from here.").arg(grouped(Loaded.done - Loaded.unmatched))
+                                      : tr("%1 rows wait in the import's session. The table will be as it was before the load.").arg(grouped(Loaded.done - Loaded.unmatched)));
+    QPushButton *go = box.addButton(committing ? tr("Commit") : tr("Roll Back"), QMessageBox::AcceptRole);
+    box.setDefaultButton(box.addButton(QMessageBox::Cancel));
+    box.exec();
+    return box.clickedButton() == go;
+}
+
 void toImportData::commit()
 {
+    if (!sure(true))
+        return;
     if (Engine->commit())
         Running = "commit";
     CommitButton->setEnabled(false);
@@ -1348,6 +1391,8 @@ void toImportData::commit()
 
 void toImportData::rollback()
 {
+    if (!sure(false))
+        return;
     if (Engine->rollback())
         Running = "rollback";
     CommitButton->setEnabled(false);
@@ -1362,7 +1407,8 @@ void toImportData::ended(bool committed, const QString &error)
     CommitButton->setVisible(false);
     RollbackButton->setVisible(false);
     CheckButton->setEnabled(HavePreview && HaveTable);
-    Status->setText(!error.isEmpty() ? error : committed ? tr("Committed.") : tr("Rolled back: the table is as it was."));
+    say(!error.isEmpty() ? error : committed ? tr("Committed.") : tr("Rolled back: the table is as it was."),
+        !error.isEmpty() ? Problem : committed ? Good : Plain);
 }
 
 // Rows loaded and not committed hold their locks: other sessions that
@@ -1382,7 +1428,7 @@ void toImportData::heldCheck()
         return;
     const QString held = tr("The rows loaded have been uncommitted for %n minute(s): they hold their locks, and other sessions that need "
                             "those rows wait. Commit or Rollback.", nullptr, int(minutes));
-    Status->setText(minutes >= warn ? QStringLiteral("<b>%1</b>").arg(held.toHtmlEscaped()) : held);
+    say(held, minutes >= warn ? Problem : Waiting);
     Status->setProperty("heldMinutes", int(minutes));
 }
 
@@ -1424,7 +1470,7 @@ void toImportData::workChanged()
     WorkGeneration = Assist->snapshot().generation;
     if (!Assist->snapshot().headings.contains(WorkTable))
     {
-        Status->setText(tr("The work copy has no table %1 any more.").arg(WorkTable));
+        say(tr("The work copy has no table %1 any more.").arg(WorkTable));
         return;
     }
     HavePreview = false;
