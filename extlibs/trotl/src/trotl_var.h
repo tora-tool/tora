@@ -325,6 +325,10 @@ struct TROTL_EXPORT BindPar
 struct TROTL_EXPORT BindParSkipped : public BindPar
 {
 	BindParSkipped(unsigned int pos, SqlStatement &stmt, DescribeColumn *ct, const tstring &type);
+	// not copied: an exported class gets its copy constructor made by MSVC,
+	// and BindPar's is declared only
+	BindParSkipped(const BindParSkipped &) = delete;
+	BindParSkipped &operator=(const BindParSkipped &) = delete;
 
 	virtual tstring get_string(unsigned int) const
 	{
