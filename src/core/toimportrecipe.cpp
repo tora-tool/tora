@@ -288,7 +288,7 @@ QStringList ordered(const QJsonObject &object, Shape shape)
             first = { "at", "how", "digest", "sources" };
             break;
         case LoadShape:
-            first = { "id", "from", "table", "mode", "keys", "columns", "evidence", "approved" };
+            first = { "id", "from", "table", "mode", "keys", "columns", "options", "evidence", "approved" };
             break;
         case OutputShape:
             first = { "id", "kind", "from", "file" };
@@ -494,6 +494,8 @@ QJsonObject loadToJson(const toImportRecipe::Load &load)
     object["mode"] = load.mode;
     object["keys"] = toArray(load.keys);
     object["columns"] = load.columns;
+    if (!load.options.isEmpty())
+        object["options"] = load.options;
     if (!load.evidence.isEmpty())
         object["evidence"] = load.evidence;
     if (load.approved.given())
@@ -936,6 +938,8 @@ bool toImportRecipe::read(const QByteArray &text, QString &error)
             csv.text("delimiter");
             csv.text("quote");
             csv.text("encoding");
+            csv.text("byte_order_mark", false);
+            csv.text("line_ends", false);
             if (error.isEmpty())
                 error = csv.finish();
         }
@@ -998,6 +1002,7 @@ bool toImportRecipe::read(const QByteArray &text, QString &error)
         load.mode = one.text("mode");
         load.keys = one.list("keys");
         load.columns = one.object("columns");
+        load.options = one.object("options", false);
         load.evidence = one.object("evidence", false);
         const QJsonObject approved = one.object("approved", false);
         error = one.finish();

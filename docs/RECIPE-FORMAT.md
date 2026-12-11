@@ -57,7 +57,7 @@ Each source becomes one working table. Keys in this order.
 | `file` | string | For `xlsx` and `csv`: the path relative to the recipe's folder, with `/`. An absolute path, a `..` part or a path that leaves the folder through a link is refused: everything a recipe reads or writes is inside its folder |
 | `sha256`, `size` | string, integer | Of the file as first seen. See "The two rules" in the plan: a mismatch stops everything |
 | `sheet` | string | `xlsx`: the sheet's name |
-| `csv` | object | `csv`: `delimiter` (one character), `quote`, `encoding` (`UTF-8`, `UTF-16LE`, `UTF-16BE`, `windows-1252`) as detected or as the user set |
+| `csv` | object | `csv`: `delimiter` (one character), `quote`, `encoding` (`UTF-8`, `UTF-16LE`, `UTF-16BE`, `windows-1252`) as detected or as the user set; and, as found in the file, for whoever writes a file like it: `byte_order_mark` (`yes`, `no`) and `line_ends` (`crlf`, `lf`, `cr`, `mixed`, `none`) |
 | `table` | object | `table`: `schema`, `name`, `columns` (names): only the columns a `lookup` names as `key` or `take` are read, never the whole table. Read from the database by a read-only query when the recipe runs. `session`: `own` (default) or `rehearsal` (see 9.3). TOra counts the rows first and asks the user before reading more than 500,000 (a setting); the answer for tables that large is the temporary tables of stage 3 |
 | `header_row` | integer | The row of the headings; 0 for none |
 | `first_row`, `last_row` | integer | The block of data; `last_row` 0 for the end |
@@ -401,12 +401,18 @@ output file. An array, in the order the loads run (parents first):
     "CREATED_BY": { "constant": "import" },
     "ROW_ID": { "sequence": "CUSTOMERS_SEQ" }
   },
+  "options": { "good_rows_only": "no", "commit": "end" },
   "evidence": { },
   "approved": { }
 }
 ```
 
 ### 9.1 Rules
+
+- `options` is what the user chose in the import window when the recipe
+  was saved, kept so the next load starts from the same choices:
+  `good_rows_only` (`yes`, `no`), `commit` (`end`, `every`, `none`) and,
+  with `every`, the number of rows as `every`. It may be left out.
 
 - `mode`: `insert`, `update`, `merge`, `delete`, as in Import Table Data.
 - A table column that is not named gets its default or NULL.

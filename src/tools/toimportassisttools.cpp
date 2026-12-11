@@ -479,7 +479,8 @@ void toImportAssistTools::call(toImportData *window, const QString &what, const 
         const toImport::Mapping mapping = window->mapping();
         static const char *const modes[] = { "insert", "update", "merge", "delete" };
         const QString mode = QLatin1String(modes[qBound(0, window->chosenMode(), 3)]);
-        work = [result, input, folder, from, target, mapping, mode](toImportSession &session)
+        const QJsonObject chosen = window->chosenOptions();
+        work = [result, input, folder, from, target, mapping, mode, chosen](toImportSession &session)
     {
         const QString name = input.value("name").toString();
         bool withLoad = false;
@@ -504,7 +505,7 @@ void toImportAssistTools::call(toImportData *window, const QString &what, const 
                 if (i < mapping.keys.size() && mapping.keys.at(i))
                     keys << one.name;
             }
-            withLoad = session.setLoad(from, target.schema, target.name, mode, keys, columns).isEmpty();
+            withLoad = session.setLoad(from, target.schema, target.name, mode, keys, columns, chosen).isEmpty();
         }
         const QString error = session.save(name);
         if (error.isEmpty())

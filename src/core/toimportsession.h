@@ -152,7 +152,7 @@ class toImportSession
         // the position of the working table's column, a constant or a sequence.
         struct LoadColumn { QString name; int column = -1; QString constant, sequence; };
         QString setLoad(const QString &from, const QString &schema, const QString &table, const QString &mode, const QStringList &keys,
-                        const QList<LoadColumn> &columns);
+                        const QList<LoadColumn> &columns, const QJsonObject &options = QJsonObject());
         toImportSteps &steps() { return *Steps; }
         toImportScratch &scratch() { return Scratch; }
         QString folder() const { return Folder; }
