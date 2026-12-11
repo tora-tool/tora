@@ -87,6 +87,10 @@ class toWorkSpace : public QWidget
         void slotToolCaptionChanged(QWidget*);
 
     private:
+        // The tabs say what a window is, in few words: the connection is
+        // named on them only while windows of several are open; the whole
+        // title is the tab's tooltip.
+        void retitle();
         QTabBar *m_tabBar;
 #if defined(TORA_EXPERIMENTAL)
         QLabel *m_label;
