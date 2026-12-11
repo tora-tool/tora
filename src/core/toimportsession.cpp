@@ -268,6 +268,16 @@ QString toImportSession::test(const toImportRecipe::Step &given, QString &testId
     tested.step.evidence = QJsonObject();
     tested.step.approved = toImportRecipe::Approval();
     tested.step.note.clear();
+    // a pair of a map that changes nothing is nothing to ask the user about
+    if (tested.step.op == QLatin1String("map"))
+    {
+        QJsonArray pairs;
+        for (const QJsonValue &pair : tested.step.keys.value("pairs").toArray())
+            if (pair.toObject().value("from") != pair.toObject().value("to"))
+                pairs << pair;
+        if (!pairs.isEmpty())
+            tested.step.keys["pairs"] = pairs;
+    }
     tested.outcome = Steps->test(tested.step);
     outcome = tested.outcome;
     if (!outcome.ok())
@@ -583,6 +593,37 @@ QString toImportSession::outputPath(const QString &file, QString &error) const
     return path;
 }
 
+QString toImportSession::ProgramVersion;
+
+QString toImportSession::setLoad(const QString &from, const QString &schema, const QString &table, const QString &mode, const QStringList &keys,
+                                 const QList<LoadColumn> &columns)
+{
+    if (!Steps->hasTable(from))
+        return tr("There is no table %1").arg(from);
+    const QList<toImportSteps::Column> has = Steps->columns(from);
+    toImportRecipe::Load load;
+    load.from = from;
+    load.schema = schema;
+    load.name = table;
+    load.mode = mode;
+    load.keys = keys;
+    for (const LoadColumn &one : columns)
+    {
+        if (!one.sequence.isEmpty())
+            load.columns.insert(one.name, QJsonObject { { "sequence", one.sequence } });
+        else if (one.column >= 0 && one.column < has.size())
+            load.columns.insert(one.name, QJsonObject { { "column", has.at(one.column).id } });
+        else if (one.column < 0 && !one.constant.isNull())
+            load.columns.insert(one.name, QJsonObject { { "constant", one.constant } });
+    }
+    Recipe.loads.removeIf([&](const toImportRecipe::Load &had) { return had.from == from; });
+    Recipe.loads << load;
+    for (qsizetype i = 0; i < Recipe.loads.size(); ++i)
+        Recipe.loads[i].id = QStringLiteral("l%1").arg(i + 1);
+    Recipe.modified = now();
+    return QString();
+}
+
 QString toImportSession::save(const QString &name)
 {
     const QString stopped = checkSources(true);
@@ -592,7 +633,8 @@ QString toImportSession::save(const QString &name)
         return tr("\"%1\" is no name for a recipe").arg(name);
     Recipe.name = name;
     if (Recipe.writtenBy.isEmpty())
-        Recipe.writtenBy = QCoreApplication::applicationVersion().isEmpty() ? QStringLiteral("4.0.0") : QCoreApplication::applicationVersion();
+        Recipe.writtenBy = !ProgramVersion.isEmpty() ? ProgramVersion
+                           : QCoreApplication::applicationVersion().isEmpty() ? QStringLiteral("4.0.0") : QCoreApplication::applicationVersion();
     Recipe.modified = now();
     const QString problem = Recipe.problem();
     if (!problem.isEmpty())

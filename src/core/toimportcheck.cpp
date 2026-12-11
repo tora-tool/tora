@@ -931,7 +931,69 @@ bool parseTime(const QString &text, QTime &time)
     return timeAt(text.trimmed(), 0, time, fraction);
 }
 
+static Converted convertPlain(const Table &table, const Column &column, const Transform &transform, const toImportValue &v);
+
 Converted convert(const Table &table, const Column &column, const Transform &transform, const toImportValue &v)
+{
+    Converted out = convertPlain(table, column, transform, v);
+    // what a CHECK of the table lets into the column, where it is a plain list of values
+    if (out.failed == Failure::None && !out.null && !column.allowed.isEmpty() && (column.kind == Column::Text || column.kind == Column::Other))
+    {
+        // a CHAR column compares without the spaces at its end
+        QString stored = out.text;
+        while (stored.endsWith(QLatin1Char(' ')))
+            stored.chop(1);
+        bool found = false;
+        for (const QString &one : column.allowed)
+            found = found || one == stored || (table.dialect == MySql && one.compare(stored, Qt::CaseInsensitive) == 0);
+        if (!found)
+            return failed(Failure::NotInList, tr("not one of the values the table's check allows (%1)").arg(column.allowed.join(QStringLiteral(", "))));
+    }
+    return out;
+}
+
+bool takeCheck(Table &table, const QString &condition)
+{
+    // ((active = ANY (ARRAY['Y'::bpchar, 'N'::bpchar])))   "ACTIVE" in ('Y','N')   (`active` in (_utf8mb4'Y',_utf8mb4'N'))
+    static const QRegularExpression head(QStringLiteral("^[\\s(]*[\"`]?(\\w+)[\"`]?\\s*\\)?(?:::\\w+(?:\\s+varying)?)?\\s*\\)*\\s*(?:IN\\b|=\\s*ANY\\b)"),
+                                         QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression literal(QStringLiteral("'((?:[^']|'')*)'"));
+    static const QRegularExpression rest(QStringLiteral("::\\w+(?:\\s+varying)?(?:\\(\\d+\\))?(?:\\[\\])?|\\bARRAY\\b|\\b_\\w+(?=\\s*$|\\s*[,)\\]])|[\\s,()\\[\\]]"),
+                                         QRegularExpression::CaseInsensitiveOption);
+    // MySQL writes the quotes of its texts with a backslash before each
+    const QString written = table.dialect == MySql ? QString(condition).replace(QLatin1String("\\'"), QLatin1String("'")) : condition;
+    const QRegularExpressionMatch start = head.match(written);
+    if (!start.hasMatch())
+        return false;
+    QString list = written.mid(start.capturedEnd());
+    QStringList values;
+    auto it = literal.globalMatch(list);
+    while (it.hasNext())
+        values << it.next().captured(1).replace(QLatin1String("''"), QLatin1String("'"));
+    // a character set before a text (_utf8mb4'Y') goes with the text
+    list.replace(QRegularExpression(QStringLiteral("(?:\\b_\\w+)?'(?:[^']|'')*'")), QString());
+    list.remove(rest);
+    if (values.isEmpty() || !list.isEmpty())
+        return false;
+    for (Column &column : table.columns)
+        if (column.name.compare(start.captured(1), table.dialect == Oracle || table.dialect == MySql ? Qt::CaseInsensitive : Qt::CaseSensitive) == 0)
+        {
+            if (column.kind != Column::Text && column.kind != Column::Other)
+                return false;
+            for (QString &one : values)
+                while (one.endsWith(QLatin1Char(' ')))
+                    one.chop(1);
+            // two checks on a column: what both let in
+            if (column.allowed.isEmpty())
+                column.allowed = values;
+            else
+                column.allowed.removeIf([&](const QString &had) { return !values.contains(had); });
+            return true;
+        }
+    return false;
+}
+
+static Converted convertPlain(const Table &table, const Column &column, const Transform &transform, const toImportValue &v)
 {
     if (v.kind == toImportValue::Error)
         return failed(Failure::CellError, v.text.startsWith(QLatin1Char('#')) ? tr("the cell holds the error %1").arg(v.text) : v.text);

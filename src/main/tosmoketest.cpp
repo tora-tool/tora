@@ -7243,6 +7243,22 @@ void toSmokeTest::importTest()
     QString schema, name;
     toImportEngine::tableName(*m_connection, table, schema, name);
     const bool gotTable = done(engine.describe(schema, name));
+    {
+        // a CHECK that lists a column's values is read from the dictionary: the check of the file knows it
+        const QString flags = m_pg ? "tora_import_chk" : "TORA_IMPORT_CHK";
+        otherSession("drop table " + flags);
+        const QString madeFlags = runAll(QStringList() << "create table " + flags + " (" + (m_pg ? "id" : "ID") + " int primary key, "
+                                         + (m_pg ? "active" : "ACTIVE") + " char(1) check (" + (m_pg ? "active" : "ACTIVE") + " in ('Y','N')))");
+        const toImport::Table flagged = toImportEngine::readTable(*m_connection, schema, flags);
+        const QStringList allowed = flagged.columns.size() == 2 ? flagged.columns.at(1).allowed : QStringList();
+        const toImport::Converted one = flagged.columns.size() == 2
+                                        ? toImport::convert(flagged, flagged.columns.at(1), toImport::Transform(), toImportValue::ofText("1")) : toImport::Converted();
+        // MySQL before 8.0.16 keeps no checks: nothing to read there
+        const bool none = !m_oracle && !m_pg && allowed.isEmpty() && madeFlags.isEmpty() && otherSession("select count(*) from information_schema.check_constraints") .isEmpty();
+        step("Import: a CHECK that lists a column's values is known to the check of the file", none || (allowed == QStringList({ "Y", "N" }) && one.failed == toImport::Failure::NotInList),
+             madeFlags + flagged.problem + " allowed " + allowed.join("|") + ": " + one.reason);
+        otherSession("drop table " + flags);
+    }
     QStringList columnNames;
     for (const toImport::Column &c : std::as_const(described.columns))
         columnNames << c.name.toUpper();
@@ -7976,6 +7992,17 @@ void toSmokeTest::importTest()
              QFile::exists(project.filePath("monthly/orders monthly.tora-recipe.json")) && over.contains("error")
              && unchanged.open(QIODevice::ReadOnly) && unchanged.readAll() == bytes, text(saved) + text(over));
         unchanged.close();
+        {
+            // where the window loads the work copy to is kept with the steps
+            QFile recipe(project.filePath("monthly/orders monthly.tora-recipe.json"));
+            const QJsonObject kept = recipe.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(recipe.readAll()).object() : QJsonObject();
+            const QJsonObject load = kept.value("load").toArray().at(0).toObject();
+            step("Assistant, import: the saved recipe holds the table the work copy goes to, with the columns as mapped, and which TOra wrote it",
+                 load.value("from").toString() == "orders" && load.value("table").toObject().value("name").toString().compare(table, Qt::CaseInsensitive) == 0
+                 && load.value("mode").toString() == "insert" && load.value("columns").toObject().size() >= 3 && saved.contains("load_saved")
+                 && kept.value("written_by").toString().contains(QString::fromLatin1(TORAVERSION).section('-', 0, 0)) && kept.value("written_by").toString().size() > 5,
+                 text(load) + " written by " + kept.value("written_by").toString());
+        }
 
         // the administrator's policy: no values of the files for the assistant
         {

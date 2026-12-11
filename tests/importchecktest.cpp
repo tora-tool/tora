@@ -109,6 +109,36 @@ void oracle()
     expect(out(t, v20c, text("abc"), upper), "=ABC", "upper case");
     expect(out(t, v20c, num("1250.7500000000002")), "=1250.75", "a spreadsheet number into a text");
     expect(out(t, v20c, day(2024, 2, 29)), "=2024-02-29", "a date into a text");
+    // ---- a CHECK that lists a column's values, as each database writes it
+    {
+        Table checked = t;
+        Column flag = v5b;
+        flag.name = "ACTIVE";
+        checked.columns = { flag };
+        expect(takeCheck(checked, "ACTIVE in ('Y','N')") ? checked.columns.at(0).allowed.join("|") : "no", "Y|N", "Oracle's condition");
+        expect(out(checked, checked.columns.at(0), text("Y")), "=Y", "a value the check lets in");
+        expect(out(checked, checked.columns.at(0), num("1")), bad(Failure::NotInList), "a value the check refuses fails here, not in the database");
+        Table pg = checked;
+        pg.dialect = PostgreSql;
+        pg.columns[0].allowed.clear();
+        pg.columns[0].name = "active";
+        expect(takeCheck(pg, "((active = ANY (ARRAY['Y'::bpchar, 'N'::bpchar])))") ? pg.columns.at(0).allowed.join("|") : "no", "Y|N", "PostgreSQL's");
+        pg.columns[0].allowed.clear();
+        expect(takeCheck(pg, "(((active)::text = ANY ((ARRAY['Y'::character varying, 'it''s'::character varying])::text[])))") ? pg.columns.at(0).allowed.join("|") : "no",
+               "Y|it's", "PostgreSQL's of a varchar, a quote in a value");
+        Table my = checked;
+        my.dialect = MySql;
+        my.columns[0].allowed.clear();
+        expect(takeCheck(my, "(`active` in (_utf8mb4'Y',_utf8mb4'N'))") ? my.columns.at(0).allowed.join("|") : "no", "Y|N", "MySQL's");
+        my.columns[0].allowed.clear();
+        expect(takeCheck(my, "(`ACTIVE` in (_latin1\\'Y\\',_latin1\\'N\\'))") ? my.columns.at(0).allowed.join("|") : "no", "Y|N", "MySQL's as its dictionary writes it");
+        my.columns[0].allowed.clear();
+        expect(takeCheck(my, "`ACTIVE` in ('Y','N')") ? my.columns.at(0).allowed.join("|") : "no", "Y|N", "MariaDB's");
+        Table other = checked;
+        other.columns[0].allowed.clear();
+        expect(takeCheck(other, "ACTIVE in ('Y','N') or AMOUNT > 0") || takeCheck(other, "\"ACTIVE\" IS NOT NULL") || takeCheck(other, "length(ACTIVE) in (1, 2)")
+               || takeCheck(other, "ACTIVE in (select x from y)") ? "taken" : "left", "left", "any other condition is left to the database");
+    }
     // a number the sheet cut to 15 digits is never loaded as if its zeros were real
     expect(out(t, v20c, num("955504976602581000")), bad(Failure::DigitsLost), "an 18-digit number of a sheet, its last digits zeros: digits lost");
     expect(out(t, v20c, num("123456789012345")), "=123456789012345", "15 digits are whole");

@@ -1432,6 +1432,20 @@ void toImportData::heldCheck()
     Status->setProperty("heldMinutes", int(minutes));
 }
 
+int toImportData::chosenMode() const
+{
+    return int(options().mode);
+}
+
+void toImportData::followBlock(const QString &file, qint64 headerRow, qint64 firstRow, qint64 lastRow)
+{
+    if (!WorkTable.isEmpty() || Path.isEmpty() || QFileInfo(Path) != QFileInfo(file))
+        return;
+    HeaderSpin->setValue(int(headerRow));
+    FirstSpin->setValue(int(qMax<qint64>(1, firstRow)));
+    LastSpin->setValue(int(lastRow));
+}
+
 bool toImportData::setWorkTable(const QString &id)
 {
     if (!Assist || !Assist->snapshot().headings.contains(id))
