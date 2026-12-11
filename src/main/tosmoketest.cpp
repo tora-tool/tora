@@ -4106,9 +4106,11 @@ void toSmokeTest::run()
                         n += table->isRowHidden(r) ? 0 : 1;
                     return n;
                 };
-                const int all = shown();
-                // every session is in the list, not the first rows fetched (50)
+                // every session is in the list, not the first rows fetched (50); over
+                // a slow line the later rows come after the first ones are shown
                 const int there = otherSession("select count(*) from v$session").toInt();
+                waitUntil([&] { return shown() >= there - 5; }, 20);
+                const int all = shown();
                 step("Sessions on Oracle: the list holds every session with \"All\"", there <= 50 ? all >= there - 3 : all > 50 && all >= there - 5,
                      QString("%1 rows listed, %2 sessions in V$SESSION").arg(all).arg(there));
                 if (filter)
