@@ -21,6 +21,8 @@
 #include "core/topolicy.h"
 #include "main/toconnectionexport.h"
 #include "core/toglobalconfiguration.h"
+#include "core/toeditortheme.h"
+#include <cmath>
 #include <QtWidgets/QSpinBox>
 #include <QtGui/QStandardItemModel>
 #include <QtCore/QProcess>
@@ -1508,6 +1510,55 @@ void toSmokeTest::run()
                 sheet->editor()->setCursorPosition(2, 10);
                 sheet->editor()->setFocus();
                 wait(800);
+                {
+                    // the font used when none is chosen, and what the editor shows
+                    const QFontInfo standard(toEditorTheme::defaultCodeFont());
+#if defined(Q_OS_WIN)
+                    const bool right = standard.family() == "Cascadia Mono" || standard.family() == "Consolas";
+#elif defined(Q_OS_MACOS)
+                    const bool right = standard.family() == "Menlo";
+#else
+                    const bool right = standard.fixedPitch();
+#endif
+                    const QFontInfo shown(sheet->editor()->lexer() ? sheet->editor()->lexer()->font(toSyntaxAnalyzer::Keyword) : sheet->editor()->font());
+                    step("Editor: the font used when none is chosen is a fixed font the system draws well, and the editor's words use it",
+                         right && shown.family() == standard.family(), QString("default %1 %2 pt, fixed pitch %3; the editor shows %4 %5 pt")
+                                    .arg(standard.family()).arg(standard.pointSizeF()).arg(standard.fixedPitch() ? "yes" : "no")
+                                    .arg(shown.family()).arg(shown.pointSizeF()));
+                    // the light scheme: every word's color 4.5:1 or more against white and
+                    // against the current line's tint at its default strength (WCAG AA)
+                    const auto luminance = [](const QColor &color) {
+                        const auto part = [](double c) { return c <= 0.03928 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
+                        return 0.2126 * part(color.redF()) + 0.7152 * part(color.greenF()) + 0.0722 * part(color.blueF());
+                    };
+                    const auto contrast = [&](const QColor &a, const QColor &b) {
+                        const double x = luminance(a), y = luminance(b);
+                        return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
+                    };
+                    const QColor white(Qt::white);
+                    const QColor tint("#3daee9");
+                    const int alpha = toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::CaretLineAlphaInt).toInt();   // the test starts with no settings: the default
+                    const QColor line = QColor::fromRgbF(1 - (1 - tint.redF()) * alpha / 255.0, 1 - (1 - tint.greenF()) * alpha / 255.0,
+                                                         1 - (1 - tint.blueF()) * alpha / 255.0);
+                    const toStylesMap light = toEditorTheme::builtinStyles(false, toEditorTheme::defaultCodeFont());
+                    double worst = 99;
+                    QString weakest;
+                    QStringList short_;
+                    for (auto it = light.begin(); it != light.end(); ++it)
+                    {
+                        const double least = std::min(contrast(it.value().FGColor, white), contrast(it.value().FGColor, line));
+                        if (least < worst)
+                        {
+                            worst = least;
+                            weakest = it.value().Name + " " + it.value().FGColor.name();
+                        }
+                        if (least < 4.5)
+                            short_ << QString("%1 %2 %3").arg(it.value().Name, it.value().FGColor.name()).arg(least, 0, 'f', 2);
+                    }
+                    step("Editor: in the light colors every kind of word reads at 4.5:1 or more, on the current line too",
+                         short_.isEmpty(), short_.isEmpty() ? QString("lowest %1:1 (%2), current line %3").arg(worst, 0, 'f', 2).arg(weakest, line.name())
+                                                            : "short: " + short_.join(", "));
+                }
                 if (qEnvironmentVariableIsSet("TORA_SMOKE_PICTURES"))
                     sheet->editor()->grab(QRect(0, 0, 900, 150)).save(QString::fromLocal8Bit(qgetenv("TORA_SMOKE_PICTURES")) + "/editor.png");
                 sheet->editor()->setModified(false);

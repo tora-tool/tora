@@ -31,17 +31,19 @@ namespace
     // for the language, green for text, amber for numbers and quoted names.
     // SQL*Plus keywords are left plain: the SQL lexer of QScintilla takes
     // abbreviations such as "ap" and "a" for them, which are common aliases.
+    // The light colors keep a contrast of 4.5:1 or more (WCAG AA) against
+    // white and against the current line's tint at its default strength
     const ClassColor CLASS_COLORS[] =
     {
         { toSyntaxAnalyzer::Keyword,            "#0550ae", "#79c0ff" },
-        { toSyntaxAnalyzer::KeywordSet5,        "#8250df", "#d2a8ff" }, // builtin functions
-        { toSyntaxAnalyzer::PlusPrompt,         "#6e7781", "#8b949e" }, // SQL*Plus command lines
+        { toSyntaxAnalyzer::KeywordSet5,        "#7c47dd", "#d2a8ff" }, // builtin functions
+        { toSyntaxAnalyzer::PlusPrompt,         "#616972", "#8b949e" }, // SQL*Plus command lines
         { toSyntaxAnalyzer::SingleQuotedString, "#0a7d32", "#7ee787" },
         { toSyntaxAnalyzer::DoubleQuotedString, "#953800", "#ffa657" }, // "quoted identifier"
         { toSyntaxAnalyzer::QuotedIdentifier,   "#953800", "#ffa657" },
-        { toSyntaxAnalyzer::Number,             "#b35900", "#e3b341" },
-        { toSyntaxAnalyzer::Comment,            "#6e7781", "#8b949e" },
-        { toSyntaxAnalyzer::BindVariable,       "#bf3989", "#f778ba" },
+        { toSyntaxAnalyzer::Number,             "#a45100", "#e3b341" },
+        { toSyntaxAnalyzer::Comment,            "#616972", "#8b949e" },
+        { toSyntaxAnalyzer::BindVariable,       "#b33581", "#f778ba" },
     };
 
     int schemeOption()
@@ -82,7 +84,20 @@ bool toEditorTheme::isDark()
 
 QFont toEditorTheme::defaultCodeFont()
 {
+    // The fixed font each system draws well: Windows names Courier New, whose
+    // thin strokes come out faded; on macOS Menlo, the Terminal's font
     QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+#if defined(Q_OS_WIN)
+    for (const char *family : {"Cascadia Mono", "Consolas"})
+        if (QFontDatabase::hasFamily(QString::fromLatin1(family)))
+        {
+            font = QFont(QString::fromLatin1(family));
+            break;
+        }
+#elif defined(Q_OS_MACOS)
+    if (QFontDatabase::hasFamily(QStringLiteral("Menlo")))
+        font = QFont(QStringLiteral("Menlo"));
+#endif
     font.setPointSize(11);
     return font;
 }
