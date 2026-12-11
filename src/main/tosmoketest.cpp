@@ -23,6 +23,7 @@
 #include "core/toglobalconfiguration.h"
 #include "core/toeditortheme.h"
 #include <cmath>
+#include <QtGui/QFontDatabase>
 #include <QtWidgets/QSpinBox>
 #include <QtGui/QStandardItemModel>
 #include <QtCore/QProcess>
@@ -278,6 +279,11 @@ void toSmokeTest::watch()
     // the import window's question before Commit or Rollback: its step answers it
     if (dialog->objectName() == "importEndQuestion")
         return;
+    // the answer of the connection dialog's Test: its step reads it (on Windows
+    // this timer came first and took it away)
+    if (m_doing == "Test in the connection dialog")
+        if (const QMessageBox *box = qobject_cast<const QMessageBox*>(dialog); box && box->text().startsWith("Connection"))
+            return;
     dialog->setProperty("smokeSeen", true);
     // the step that wants this question open looks at it and answers it itself
     if (m_doing == "Run Script: the progress window during the error question"
@@ -298,7 +304,9 @@ void toSmokeTest::watch()
         leave(1);
     }
     // the offer to build the local index of a database seen for the first time is TOra's way
-    if (says.contains("index", Qt::CaseInsensitive) && m_doing == "connect")
+    // (its question comes after the database has said who it is, which may be
+    // during the next steps)
+    if (says.contains("Build a local index") || (says.contains("index", Qt::CaseInsensitive) && m_doing == "connect"))
         step("connect: the local index is offered", true, says);
     // a tool that needs tables of its own asks before it makes them; the test says no
     else if (says.contains("tables doesn't exist", Qt::CaseInsensitive) || says.contains("table doesn't exist", Qt::CaseInsensitive))
@@ -1194,7 +1202,10 @@ void toSmokeTest::run()
         QTimer boxes;
         connect(&boxes, &QTimer::timeout, this, [&answer]()
         {
-            if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+            // only the dialog's own answer: another box (the offer of a local index)
+            // is the watcher's
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                    box && (box->windowTitle().startsWith("Connection") || box->text().startsWith("Connection")))   // macOS: no title
             {
                 answer = box->text();
                 box->accept();
@@ -1521,6 +1532,10 @@ void toSmokeTest::run()
                     const bool right = standard.fixedPitch();
 #endif
                     const QFontInfo shown(sheet->editor()->lexer() ? sheet->editor()->lexer()->font(toSyntaxAnalyzer::Keyword) : sheet->editor()->font());
+                    // Qt's offscreen platform on Windows has no fonts at all
+                    if (QFontDatabase::families().isEmpty())
+                        printf("SKIP  Editor: the default font: this platform (%s) has no fonts\n", qPrintable(QGuiApplication::platformName()));
+                    else
                     step("Editor: the font used when none is chosen is a fixed font the system draws well, and the editor's words use it",
                          right && shown.family() == standard.family(), QString("default %1 %2 pt, fixed pitch %3; the editor shows %4 %5 pt")
                                     .arg(standard.family()).arg(standard.pointSizeF()).arg(standard.fixedPitch() ? "yes" : "no")
@@ -1558,6 +1573,19 @@ void toSmokeTest::run()
                     step("Editor: in the light colors every kind of word reads at 4.5:1 or more, on the current line too",
                          short_.isEmpty(), short_.isEmpty() ? QString("lowest %1:1 (%2), current line %3").arg(worst, 0, 'f', 2).arg(weakest, line.name())
                                                             : "short: " + short_.join(", "));
+                }
+                {
+                    // the two number margins say which numbers they give
+                    toSqlText *editor = sheet->editor();
+                    const int fileX = editor->marginWidth(0) / 2;
+                    int statementX = 0;
+                    for (int m = 0; m < 2; ++m)
+                        statementX += editor->marginWidth(m);
+                    statementX += editor->marginWidth(2) / 2;
+                    const QString file = editor->marginToolTip(fileX), statement = editor->marginToolTip(statementX);
+                    step("Editor: the file's line numbers and the statement's line numbers each say which they are",
+                         file.contains("file") && statement.contains("statement") && editor->marginWidth(2) > 0,
+                         QString("left margin: \"%1\"; statement margin (%2 px): \"%3\"").arg(file).arg(editor->marginWidth(2)).arg(statement));
                 }
                 if (qEnvironmentVariableIsSet("TORA_SMOKE_PICTURES"))
                     sheet->editor()->grab(QRect(0, 0, 900, 150)).save(QString::fromLocal8Bit(qgetenv("TORA_SMOKE_PICTURES")) + "/editor.png");

@@ -140,6 +140,9 @@ class toSqlText : public toScintilla
          *  as Oracle counts them in its error messages. Off by default; the SQL
          *  Editor shows it when the option Editor::StatementLineNumbersBool is set. */
         void setStatementLineNumbers(bool show);
+
+        /** What the margin at x (in the viewport) shows, said in its tooltip; empty outside the two number margins */
+        QString marginToolTip(int x) const;
         HighlighterTypeEnum getHighlighter(void);
 
         /**
@@ -186,6 +189,8 @@ class toSqlText : public toScintilla
         void focusOutEvent(QFocusEvent *e) override;
         /** At its first show the editor is in its tool window: the highlighter of the preference is applied */
         void showEvent(QShowEvent *e) override;
+        /** Tooltips on the margins: which line numbers each one gives */
+        bool viewportEvent(QEvent *e) override;
 
         //void contextMenuEvent(QContextMenuEvent *) override;
 
