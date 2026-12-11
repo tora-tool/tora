@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "main/tosmoketest.h"
+#include "tools/todescribe.h"
 #include "tools/toinvalid.h"
 #include "tools/toimportassist.h"
 #include "tools/toimportdata.h"
@@ -1559,6 +1560,69 @@ void toSmokeTest::run()
             QStringList part;
             const bool ran = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &part);
             step("SQL Editor: with part of a line selected, exactly that part runs", ran && part.join(" ").contains("part"), part.join(" | "));
+            sheet->editor()->setModified(false);
+        }
+        if (alive && m_oracle)
+        {
+            // Describe (F4) on a public synonym of a table: the table's columns, no error
+            const auto run = [&](const QString &sql)
+            {
+                try
+                {
+                    toConnectionSubLoan other(*m_connection);
+                    other.execute(sql);
+                }
+                catch (const QString &)
+                {
+                }
+            };
+            run("drop public synonym TORA_F4_SYN");
+            run("drop table TORA_F4_T purge");
+            run("create table TORA_F4_T (ID number, F4_NAME varchar2(20))");
+            run("create public synonym TORA_F4_SYN for TORA_F4_T");
+            sheet->editor()->setText("select * from TORA_F4_SYN");
+            sheet->editor()->setCursorPosition(0, 18);
+            sheet->editor()->setFocus();
+            wait(500);
+            const bool described = trigger(sheet, "Describe under cursor");
+            // the description opens in a window of its own (the default) or in the Columns tab
+            QString seen, said;
+            for (int waited = 0; waited < 15000 && !seen.contains("F4_NAME") && said.isEmpty(); waited += 500)
+            {
+                wait(500);
+                seen.clear();
+                QList<QAbstractItemView*> views = sheet->findChildren<QAbstractItemView*>();
+                for (const QAbstractItemView *view : std::as_const(views))
+                    if (view->model())
+                        for (int row = 0; row < qMin(view->model()->rowCount(), 20); ++row)
+                            for (int column = 0; column < qMin(view->model()->columnCount(), 4); ++column)
+                                seen += view->model()->index(row, column).data().toString() + " ";
+                if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+                {
+                    said = box->text();
+                    box->close();
+                }
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                        if (message->isVisible())
+                        {
+                            said = message->Message->text();
+                            message->Message->clear();
+                            message->hide();
+                        }
+            }
+            // the window goes again: the steps after this read the worksheet's own grids
+            for (toDescribe *window : sheet->findChildren<toDescribe*>())
+            {
+                window->close();
+                delete window;
+            }
+            wait(300);
+            run("drop public synonym TORA_F4_SYN");
+            run("drop table TORA_F4_T purge");
+            step("SQL Editor: Describe on a public synonym of a table shows the table's columns",
+                 described && seen.contains("F4_NAME") && said.isEmpty(),
+                 !described ? QString("the action was not found or is disabled") : said.isEmpty() ? seen.left(300) : said.left(300));
             sheet->editor()->setModified(false);
         }
         if (alive)
