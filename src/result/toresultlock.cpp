@@ -72,8 +72,11 @@ toResultLock::~toResultLock()
 {
 }
 
+// The hint: without statistics on the fixed tables (the state of many databases)
+// Oracle chose a plan that took a minute and more on 19c; with them the hinted
+// order is as fast as the plan chosen freely.
 static toSQL SQLLock("toResultLock:Locks",
-                     "select b.sid                                                                                 as \"Session\", \n"
+                     "select /*+ ordered */ b.sid                                                                                 as \"Session\", \n"
                      "       b.schemaname                                                                          as Schema,  \n"
                      "       b.osuser                                                                              as Osuser,  \n"
                      "       b.program                                                                             as Program, \n"
