@@ -72,7 +72,15 @@ class toOracleClob: public toQValue::complexType
         {
             if (!_toolTipData.isNull())
                 return _toolTipData;
-            _toolTipData = QString("Datatype: Oracle [N]CLOB\n" "Size: %1B\n").arg(getLength());
+            try
+            {
+                _toolTipData = QString("Datatype: Oracle [N]CLOB\n" "Size: %1B\n").arg(getLength());
+            }
+            catch (const ::trotl::OciException &)
+            {
+                // (throw(): an exception leaving here ends the program)
+                _toolTipData = QString("Datatype: Oracle [N]CLOB\n");
+            }
             return _toolTipData;
         }
 
@@ -139,7 +147,14 @@ class toOracleBlob: public toQValue::complexType
         {
             if (!_toolTipData.isNull())
                 return _toolTipData;
-            _toolTipData = QString("Datatype: Oracle BLOB\nSize: %1B\n").arg(data.length());
+            try
+            {
+                _toolTipData = QString("Datatype: Oracle BLOB\nSize: %1B\n").arg(data.length());
+            }
+            catch (const ::trotl::OciException &)
+            {
+                _toolTipData = QString("Datatype: Oracle BLOB\n");
+            }
             return _toolTipData;
         }
 
