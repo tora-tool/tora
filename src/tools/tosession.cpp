@@ -798,6 +798,13 @@ toSession::toSession(QWidget *main, toConnection &connection)
     refreshAct->setShortcut(QKeySequence::Refresh);
 
     connect(this, qOverload<>(&toSession::connectionChange), this, &toSession::slotRefresh);
+    // A connection of TOra that closes takes its sessions with it: the list
+    // is read again (a moment later, when the server has let them go). It
+    // went on showing them until the next refresh.
+    connect(&toConnectionRegistrySing::Instance(), &QAbstractItemModel::rowsRemoved, this, [this]
+    {
+        QTimer::singleShot(1000, this, &toSession::slotRefresh);
+    });
 
     Select = nullptr;
     Transaction = nullptr;

@@ -4630,6 +4630,38 @@ void toSmokeTest::run()
                 disconnect(counting2);
                 step("Sessions on Oracle: the Refresh interval reads the session list again", interval && reads > 0,
                      interval ? QString("the list changed %1 times in the interval").arg(reads) : QString("no Refresh list"));
+                // Another connection of TOra closes: the list is read again
+                // (it kept the closed connection's sessions)
+                {
+                    wait(1500);
+                    toConnection *other = nullptr;
+                    QString why;
+                    try
+                    {
+                        toConnectionOptions second = m_connection->connectionOptions();
+                        second.color = "#010203";   // the same login twice: told apart by this
+                        other = new toConnection(second);
+                        toConnectionRegistrySing::Instance().addConnection(other);
+                    }
+                    catch (const QString &error)
+                    {
+                        why = error;
+                        other = nullptr;
+                    }
+                    wait(3000);
+                    int reread = 0;
+                    const QMetaObject::Connection a = connect(table->model(), &QAbstractItemModel::modelReset, this, [&reread] { ++reread; });
+                    const QMetaObject::Connection b = connect(table->model(), &QAbstractItemModel::rowsInserted, this, [&reread] { ++reread; });
+                    if (other)
+                        toConnectionRegistrySing::Instance().removeConnection(other);
+                    waitUntil([&] { return reread > 0; }, 8);
+                    disconnect(a);
+                    disconnect(b);
+                    step("Sessions on Oracle: the list is read again when another connection of TOra closes", other && reread > 0,
+                         other ? QString("the list changed %1 times after the close").arg(reread) : QString("no second connection: %1").arg(why));
+                    toWorkSpaceSingle::Instance().setCurrentTool(sessions);
+                    wait(1000);
+                }
                 wait(1500);
 
                 // Disconnect: the test's own second session, where the login may (ALTER SYSTEM)
