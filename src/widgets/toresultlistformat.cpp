@@ -48,7 +48,10 @@ toResultListFormat::toResultListFormat(QWidget *parent, DialogType type, const c
     using namespace ToConfiguration;
 
     setupUi(this);
-    connect(formatCombo, &QComboBox::activated, this, &toResultListFormat::formatChanged);
+    // every change of the format, also one not made by a click (the
+    // assistant's tools, the keys): with "activated" only, the CSV box stayed
+    // greyed after such a change
+    connect(formatCombo, &QComboBox::currentIndexChanged, this, &toResultListFormat::formatChanged);
     setModal(true);
 
     // One dialog for both: "Copy As" opens it set to the clipboard, "Export"

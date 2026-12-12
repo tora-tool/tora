@@ -2139,6 +2139,27 @@ void toSmokeTest::run()
                                 message->hide();
                             }
                     alive = look("a plan read that fails");
+                    // an explain that fails says the database's error, not that
+                    // its session was closed (the explain's end, which follows
+                    // the error, said that over it)
+                    if (m_window && m_window->statusBar())
+                        m_window->statusBar()->clearMessage();
+                    plan->queryPlanTable(toQueryParams() << QString("select * from tora_no_such_table_x"));
+                    QString failed;
+                    waitUntil([&]() { failed = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString(); return failed.contains("ORA-00942"); }, 30);
+                    wait(1500);
+                    const QString later = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+                    // and the next explain shows its plan
+                    plan->queryPlanTable(toQueryParams() << QString("select * from dual"));
+                    QTreeView *tree = nullptr;
+                    for (QTreeView *each : plan->findChildren<QTreeView*>())
+                        tree = tree ? tree : each;
+                    int next = -1;
+                    waitUntil([&]() { next = tree && tree->model() ? tree->model()->rowCount() : -2; return next > 0; }, 30);
+                    step("Plan pane: an explain that fails says the database's error, and the next explain shows its plan",
+                         failed.contains("ORA-00942") && !later.contains("session was closed") && next > 0,
+                         QString("status [%1], then [%2]; next plan: %3 rows").arg(failed.left(80), later.left(80)).arg(next));
+                    alive = look("an explain that fails");
                 }
                 if (plan && sqlId.contains(','))
                     step("SQL Editor: an explain and a cursor's plan read at once in the same plan widget leave TOra running, and a cursor's plan fills the tree",
@@ -4784,6 +4805,14 @@ void toSmokeTest::run()
                     };
                     toResultListFormat fresh(numbered, toResultListFormat::TypeExport);
                     const bool byDefault = fresh.csvByteOrderMarkCheck->isChecked();
+                    // the box follows the format however it is set: a change not
+                    // made by a click (the assistant's tools) left it greyed
+                    fresh.formatCombo->setCurrentIndex(0);
+                    const bool greyedText = !fresh.csvByteOrderMarkCheck->isEnabled();
+                    fresh.formatCombo->setCurrentIndex(2);
+                    const bool activeCsv = fresh.csvByteOrderMarkCheck->isEnabled();
+                    step("Export: the CSV box follows the format chosen, also when it is set without a click",
+                         greyedText && activeCsv, QString("greyed for text: %1; active for CSV: %2").arg(greyedText).arg(activeCsv));
                     const QByteArray marked = bytesOf(true), plain = bytesOf(false);
                     toResultListFormat copy(numbered, toResultListFormat::TypeCopy);
                     copy.formatCombo->setCurrentIndex(2);

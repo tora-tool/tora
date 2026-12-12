@@ -744,8 +744,17 @@ void toResultPlanAbstr::explainData(toEventQuery *q)
         mysqlPlan += (QString)q->readValue();
 }
 
-void toResultPlanAbstr::queryError(toEventQuery*, toConnection::exception  const &str)
+void toResultPlanAbstr::queryError(toEventQuery *q, toConnection::exception  const &str)
 {
+    // the explain that failed is over: its end, which follows the error,
+    // must not read a plan on the session let go below (it then said "its
+    // session was closed" over the real error)
+    if (q && q == explainQuery)
+    {
+        disconnect(explainQuery, 0, this, 0);
+        explainQuery->stop();
+        explainQuery = NULL;
+    }
     // the plan shown was of another statement: not left standing as this one's
     planTreeView->setModel(nullptr);
     planTreeText->clear();
