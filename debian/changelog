@@ -1,3 +1,14 @@
+tora (4.0.0~alpha.10-1) unstable; urgency=medium
+
+  * TOra 4.0.0-alpha.10. Schema Browser: the DBA_ dictionary views for
+    logins that can read them.
+  * Session Manager: a session's statement by the address of its cursor;
+    cluster databases (written for RAC, not tested on one).
+  * Oracle statements with text the scanner for bind variables refused now
+    reach the database.
+
+ -- Mark <166924096+mark97753@users.noreply.github.com>  Sat, 12 Dec 2026 18:00:00 -0800
+
 tora (4.0.0~alpha.9-1) unstable; urgency=medium
 
   * TOra 4.0.0-alpha.9. Windows: OpenSSL is loaded from TOra's own folder

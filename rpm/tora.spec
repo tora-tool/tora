@@ -6,9 +6,9 @@
 # later (Instant Client or a full client): it is not part of the package.
 
 %global tora_version 4.0.0
-%global tora_suffix  alpha.9
-# the pre-release in Release, as 0.alpha9, so that it sorts before 4.0.0-1
-%global tora_prerelease alpha9
+%global tora_suffix  alpha.10
+# the pre-release in Release, as 0.alpha10, so that it sorts before 4.0.0-1
+%global tora_prerelease alpha10
 %{!?oracle_home: %global oracle_home %{getenv:ORACLE_HOME}}
 
 # the Oracle client's libraries are the user's: not something a Fedora
@@ -90,6 +90,11 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %{_datadir}/icons/hicolor/scalable/apps/tora.svg
 
 %changelog
+* Sat Dec 12 2026 Mark Williams - 4.0.0-0.alpha10
+- Schema Browser: the DBA_ views for logins that can read them
+- Session Manager: cursors by address, cluster databases (not tested on RAC)
+- Oracle statements with text the bind scanner refused now reach the database
+
 * Sat Dec 12 2026 Mark Williams - 4.0.0-0.alpha9
 - Windows: OpenSSL is loaded from TOra's own folder only
 - Session Manager, Stop All Queries, lists that stopped at 50 rows, MySQL
