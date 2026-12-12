@@ -1125,6 +1125,17 @@ void toSmokeTest::run()
         m_connection = new toConnection(options);
         toConnectionRegistrySing::Instance().addConnection(m_connection);
         step("connect", true, m_connection->version());
+        // Which Oracle client was loaded, and from where. With
+        // TORA_TEST_ORACLE_CLIENT_IN the run is one of a way to find the
+        // client (PATH, ORACLE_HOME, Preferences): it has to be the one there
+        if (!m_mysql && !m_pg)
+        {
+            const QString library = QDir::toNativeSeparators(toConnectionProviderRegistrySing::Instance().loaded("Oracle").value("LIBPATH").toString());
+            const QString wanted = QDir::toNativeSeparators(QString::fromLocal8Bit(qgetenv("TORA_TEST_ORACLE_CLIENT_IN")));
+            step("Oracle client: the one loaded", !library.isEmpty() && (wanted.isEmpty() || library.startsWith(wanted, Qt::CaseInsensitive)),
+                 QString("%1, version %2%3").arg(library, toBugReport::oracleClientVersion(library),
+                                                 wanted.isEmpty() ? QString() : QString("; wanted one in %1").arg(wanted)));
+        }
     }
     catch (const QString &problem)
     {
@@ -1190,7 +1201,7 @@ void toSmokeTest::run()
         const QString off = encrypted("disable"), required = encrypted("require");
         // a server without SSL refuses "require"; one with it encrypts
         step("PostgreSQL: sslmode is a choice of the connection dialog (prefer by default) and reaches the server login",
-             offered && chosen && off == "f" && (required == "t" || required.contains("SSL", Qt::CaseInsensitive)),
+             offered && chosen && off == "f" && (required == "t" || (required.contains("SSL", Qt::CaseInsensitive) && !qEnvironmentVariableIsSet("TORA_TEST_PG_SSL"))),
              QString("offered %1; chosen as an option %2; disable: encrypted %3; require: %4").arg(shown.isEmpty() ? "nothing" : shown, chosen ? "yes" : "no", off, required));
     }
 
@@ -3671,6 +3682,19 @@ void toSmokeTest::run()
              menu && newer && told.contains("v99.0.0") && told.contains(asset) && told.contains("Smoke notes") && label && label->text().contains("TOra 99.0.0 is out"),
              QString("menu %1, newer %2, status bar %3; ").arg(menu).arg(newer).arg(label ? label->text() : QString("none")) + told.left(160).simplified());
         delete label;
+        // and for a run that may use the network (TORA_TEST_UPDATE_LIVE): the
+        // real list, read from GitHub over an encrypted connection
+        if (qEnvironmentVariableIsSet("TORA_TEST_UPDATE_LIVE"))
+        {
+            QString live;
+            const auto ended = connect(&updater, &toUpdater::updatingFinished, this, [&live](const QString &text) { live = text; });
+            updater.check();
+            waitUntil([&live]() { return !live.isEmpty(); }, 30);
+            disconnect(ended);
+            delete m_window->findChild<QLabel*>("newerVersion");
+            step("Help: Check for Updates reads the list of releases from GitHub",
+                 live.contains("4.0.0") && !live.contains("could not reach") && !live.contains("HTTP"), live.left(200).simplified());
+        }
     }
 
     // Keep idle sessions open (Firewall Mode, Preferences, Database): a

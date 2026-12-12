@@ -443,7 +443,7 @@ target_link_libraries(textfiletest PRIVATE Qt6::Core)
 set_target_properties(textfiletest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME textfile COMMAND textfiletest)
 
-# A library of TOra's own is loaded by full path from its folder, never by bare name
+# Windows: a library in the current folder is not loaded by its bare name
 add_executable(ownlibrarytest ownlibrarytest.cpp ${PROJECT_SOURCE_DIR}/src/core/toownlibrary.cpp)
 target_include_directories(ownlibrarytest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(ownlibrarytest PRIVATE Qt6::Core)

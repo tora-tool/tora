@@ -8,26 +8,12 @@
 
 #include "core/toownlibrary.h"
 
-#include <QtCore/QCoreApplication>
-#include <QtCore/QDir>
-#include <QtCore/QFileInfo>
 
 #ifdef Q_OS_WIN
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #endif
-
-QString toOwnLibrary(const QString &name, const QString &folder)
-{
-    if (name.isEmpty() || name.contains('/') || name.contains('\\') || name == "." || name == "..")
-        return QString();
-    const QString own = folder.isEmpty() ? QCoreApplication::applicationDirPath() : folder;
-    if (own.isEmpty())
-        return QString();
-    const QFileInfo file(QDir(own), name);
-    return file.isFile() ? QDir::toNativeSeparators(file.absoluteFilePath()) : QString();
-}
 
 void toSafeLibrarySearch()
 {

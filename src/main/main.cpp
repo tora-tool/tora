@@ -298,22 +298,15 @@ int main(int argc, char **argv)
             splash.show();
 
             QList<QString> plugins;
+            // The smoke test, for the client folder set in Preferences: its
+            // settings are its own and empty, so the folder comes this way
+            if (QCoreApplication::arguments().contains("--smoke-test") && qEnvironmentVariableIsSet("TORA_TEST_ORACLE_HOME_PREFERENCE"))
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::OracleHomeDirectory,
+                                                              QString::fromLocal8Bit(qgetenv("TORA_TEST_ORACLE_HOME_PREFERENCE")));
 #ifdef Q_OS_WIN
-            // OpenSSL 1.0, wanted first by old clients: from TOra's own
-            // folder only, never by bare name (the current folder and PATH)
-            for (const char *name : { "libeay32.dll", "ssleay32.dll" })
-            {
-                const QString own = toOwnLibrary(QString::fromLatin1(name));
-                if (own.isEmpty())
-                    continue;
-                try
-                {
-                    QLibrary library(own);
-                    library.load();
-                }
-                TOCATCH;
-            }
-
+            // (OpenSSL 1.0's two libraries were loaded here by bare name
+            // for Qt 5's network classes. Qt 6 cannot use them, and no
+            // package of 4.x holds them: the load is gone.)
 #if 1
             QString mysqlHome(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::MysqlHomeDirectory).toString());
             QDir mysqlHomeDir(mysqlHome);
