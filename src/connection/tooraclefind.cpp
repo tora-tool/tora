@@ -596,7 +596,11 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams> toOracleFinder::find
 
 #ifdef Q_OS_WIN32
     QSettings settings("HKEY_LOCAL_MACHINE\\Software\\ORACLE", QSettings::NativeFormat);
-    for (const auto childGroups = settings.childGroups(); const QString &key : childGroups)
+    // (the smoke test can leave the registered clients out: a full client is
+    // taken before an Instant Client, so on a machine that has one the ways
+    // an Instant Client is found, PATH and ORACLE_HOME, could not be tested)
+    const bool registered = !(QCoreApplication::arguments().contains("--smoke-test") && qEnvironmentVariableIsSet("TORA_TEST_SKIP_REGISTERED_CLIENTS"));
+    for (const auto childGroups = registered ? settings.childGroups() : QStringList(); const QString &key : childGroups)
     {
         QString sHome = settings.value(key + '/' + "ORACLE_HOME").toString();
         if ( sHome.isEmpty())
