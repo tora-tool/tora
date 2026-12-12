@@ -9,8 +9,9 @@
 #include "tools/tooraclecluster.h"
 
 #include "core/toconnection.h"
-#include "core/toconnectionsubloan.h"
-#include "core/toquery.h"
+#include "core/toeventquery.h"
+#include "core/tolog.h"
+#include "core/tooraclefacts.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QRegularExpression>
@@ -21,45 +22,79 @@ namespace
     const char *const Known = "toOracleClusterKnown";
     const char *const Cluster = "toOracleCluster";
     const char *const Own = "toOracleClusterOwn";
+    const char *const GaveUp = "toOracleClusterGaveUp";
 
-    // One question for a connection: how many instances are open, and which is ours
+    // A GV$ view as TOra's own cluster statements name it: with the mark kept
+    const QRegularExpression &marked()
+    {
+        static const QRegularExpression view("(?<![A-Za-z0-9_$#])gv_?\\$[A-Za-z0-9_$#]+\\s*/\\*g\\*/", QRegularExpression::CaseInsensitiveOption);
+        return view;
+    }
+
+    // A cluster statement that fails is not shown as an error: the
+    // connection reads the V$ views from then on, and the log says why
+    void watchErrors()
+    {
+        static bool watching = false;
+        if (watching)
+            return;
+        watching = true;
+        toEventQuery::setErrorFilter([](toEventQuery &query, const QString &message)
+        {
+            toConnection &connection = const_cast<toConnection&>(query.connection());
+            // (after the way back as well: a statement may report its error
+            // twice, and others were on their way when the first one failed)
+            if ((!connection.property(Cluster).toBool() && !connection.property(GaveUp).toBool()) || !marked().match(query.sql()).hasMatch())
+                return false;
+            toOracleCluster::giveUp(connection, message);
+            return true;
+        });
+    }
+
+    // What was asked in the background when the connection was made
     void ask(toConnection &connection)
     {
         if (connection.property(Known).toBool())
             return;
-        connection.setProperty(Known, true);
         connection.setProperty(Cluster, false);
         connection.setProperty(Own, QString());
         if (!connection.providerIs("Oracle"))
+        {
+            connection.setProperty(Known, true);
             return;
-        try
-        {
-            toConnectionSubLoan loan(connection);
-            toQuery query(loan, QString::fromLatin1("SELECT (SELECT COUNT(*) FROM gv$instance), SYS_CONTEXT('USERENV', 'INSTANCE') FROM dual"), toQueryParams());
-            if (!query.eof())
-            {
-                const int instances = ((QString) query.readValue()).toInt();
-                const QString own = ((QString) query.readValue()).trimmed();
-                connection.setProperty(Cluster, instances > 1);
-                connection.setProperty(Own, own);
-            }
         }
-        catch (...)
-        {
-            // GV$INSTANCE not readable: the V$ statements, as on one instance
-        }
+        toOracleFacts::Facts facts;
+        if (!toOracleFacts::get(connection, &facts))
+            return;     // not answered yet: one instance for now, asked again next time
+        connection.setProperty(Known, true);
+        connection.setProperty(Own, facts.OwnInstance);
         // The smoke test runs the cluster statements against the GV$ views of
         // a database of one instance. Only together with --smoke-test.
-        if (QCoreApplication::arguments().contains("--smoke-test") && qEnvironmentVariableIsSet("TORA_TEST_FORCE_CLUSTER")
-                && !connection.property(Own).toString().isEmpty())
-            connection.setProperty(Cluster, true);
+        const bool forced = QCoreApplication::arguments().contains("--smoke-test") && qEnvironmentVariableIsSet("TORA_TEST_FORCE_CLUSTER")
+                            && !facts.OwnInstance.isEmpty();
+        if (facts.Instances <= 1 && !forced)
+            return;
+        if (!facts.GlobalViews)
+        {
+            toLog::instance().append(QString::fromLatin1("%1: a cluster database of %2 instances, but its GV$ views cannot be read (%3): the V$ views of instance %4 are read")
+                                     .arg(connection.description(false)).arg(facts.Instances).arg(facts.GlobalViewsError, facts.OwnInstance));
+            return;
+        }
+        connection.setProperty(Cluster, true);
+        watchErrors();
     }
+}
+
+toOracleClusterWatch &toOracleClusterWatch::instance()
+{
+    static toOracleClusterWatch watch;
+    return watch;
 }
 
 bool toOracleCluster::is(toConnection &connection)
 {
     ask(connection);
-    return connection.property(Cluster).toBool();
+    return connection.property(Cluster).toBool() && !connection.property(GaveUp).toBool();
 }
 
 QString toOracleCluster::own(toConnection &connection)
@@ -68,10 +103,26 @@ QString toOracleCluster::own(toConnection &connection)
     return connection.property(Own).toString();
 }
 
+void toOracleCluster::giveUp(toConnection &connection, const QString &reason)
+{
+    if (connection.property(GaveUp).toBool())
+        return;
+    connection.setProperty(GaveUp, true);
+    connection.setProperty(Cluster, false);
+    toLog::instance().append(QString::fromLatin1("%1: a statement on the GV$ views failed (%2): the V$ views of instance %3 are read from now on")
+                             .arg(connection.description(false), reason.simplified().left(200), connection.property(Own).toString()));
+    emit toOracleClusterWatch::instance().fellBack(&connection);
+}
+
+bool toOracleCluster::gaveUp(toConnection &connection)
+{
+    return connection.property(GaveUp).toBool();
+}
+
 QString toOracleCluster::sql(const QString &written, bool cluster)
 {
     QString text = written;
-    static const QRegularExpression view("(?<![A-Za-z0-9_$#])(v_?\\$[A-Za-z0-9_$#]+)\\s*/\\*g\\*/", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression view("(?<![A-Za-z0-9_$#])(v_?\\$[A-Za-z0-9_$#]+)(\\s*/\\*g\\*/)", QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression line("^([ \\t]*)--rac", QRegularExpression::MultilineOption);
     if (!cluster)
     {
@@ -82,8 +133,9 @@ QString toOracleCluster::sql(const QString &written, bool cluster)
         text.replace(view, "\\1");
         return text;
     }
-    // v$name /*g*/  ->  gv$name          sys.v_$name /*g*/  ->  sys.gv_$name
-    text.replace(view, "g\\1");
+    // v$name /*g*/  ->  gv$name /*g*/      sys.v_$name /*g*/  ->  sys.gv_$name /*g*/
+    // (the mark stays: by it a failed statement is known as one of these)
+    text.replace(view, "g\\1\\2");
     // --rac at the start of a line: the line takes part
     text.replace(line, "\\1     ");
     return text;
@@ -95,7 +147,7 @@ QString toOracleCluster::withInstance(const QString &written, const QString &vie
     if (!name.match(written).hasMatch())
         return QString();
     QString text = written;
-    text.replace(name, "g" + view);
+    text.replace(name, "g" + view + " /*g*/");
     return text.trimmed() + "\n" + condition + "\n";
 }
 

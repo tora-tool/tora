@@ -46,6 +46,9 @@
 #include "tools/toresultplan.h"
 #include "tools/tosgastatement.h"
 #include "tools/tooraclecluster.h"
+#include "core/tooraclefacts.h"
+#include "widgets/toresultcombo.h"
+#include "core/toeventquery.h"
 #include "core/todbaviews.h"
 #include "tools/tosession.h"
 #include "widgets/toworkingwidget.h"
@@ -4802,7 +4805,7 @@ void toSmokeTest::run()
                     const bool killProc = toConfigurationNewSingle::Instance().option(ToConfiguration::Session::KillProcUseKillProcBool).toBool();
                     step("Oracle cluster: a statement's marks give its text for one instance and for a cluster; a session of a cluster is ended by its instance",
                          !one.contains("rac") && !one.contains("/*g*/") && !one.contains(":inst") && one.contains("from v$session a, v$parameter p")
-                         && many.contains("from gv$session a, v$parameter p") && many.contains("and a.inst_id = :inst<char[10],in>") && !many.contains("--rac")
+                         && many.contains("from gv$session /*g*/ a, v$parameter p") && many.contains("and a.inst_id = :inst<char[10],in>") && !many.contains("--rac")
                          && toOracleCluster::planFilter("2", "77mtwmnd4c4pk", "0") == "inst_id = 2 AND sql_id = '77mtwmnd4c4pk' AND child_number = 0"
                          && toOracleCluster::planFilter("2", "x' or 1=1 --", "0").isEmpty() && toOracleCluster::planFilter("2 or 1=1", "77mtwmnd4c4pk", "0").isEmpty()
                          && toOracleCluster::withInstance("select 1 from v$sql_monitor\n where sql_id = :a<char[16],in>", "v$sql_monitor", " and inst_id = :inst<char[10],in>")
@@ -4909,6 +4912,50 @@ void toSmokeTest::run()
             }
             // ended or not, this session is not for the pool again
             victim->setBroken();
+        }
+        // A cluster statement that fails (TOra's, known by its mark): shown to
+        // nobody, the connection reads the V$ views from then on, the log
+        // says why, and Session Manager reads its list again without the
+        // instance. Last of the cluster steps: it ends them for this run.
+        if (sessions && qEnvironmentVariableIsSet("TORA_TEST_FORCE_CLUSTER") && toOracleCluster::is(*m_connection))
+        {
+            bool errored = false, ended = false;
+            auto *query = new toEventQuery(sessions, *m_connection, QString("select count(*) from gv$tora_no_such_view /*g*/"), toQueryParams(), toEventQuery::READ_ALL);
+            connect(query, &toEventQuery::error, this, [&errored](toEventQuery *, const toConnection::exception &) { errored = true; });
+            connect(query, &toEventQuery::done, this, [&ended](toEventQuery *, unsigned long) { ended = true; });
+            // (a statement of the user's with a GV$ view is none of this: its error is its own)
+            bool usersErrored = false, usersEnded = false;
+            auto *users = new toEventQuery(sessions, *m_connection, QString("select count(*) from gv$tora_no_such_view"), toQueryParams(), toEventQuery::READ_ALL);
+            connect(users, &toEventQuery::error, this, [&usersErrored](toEventQuery *, const toConnection::exception &) { usersErrored = true; });
+            connect(users, &toEventQuery::done, this, [&usersEnded](toEventQuery *, unsigned long) { usersEnded = true; });
+            users->start();
+            waitUntil([&] { return usersErrored || usersEnded; }, 20);
+            const bool stillCluster = toOracleCluster::is(*m_connection);
+            query->start();
+            waitUntil([&] { return errored || ended; }, 20);
+            wait(4000);
+            waitIdle(sessions, 20);
+            bool instShown = false;
+            int rows = 0;
+            for (QTableView *view : sessions->findChildren<QTableView*>())
+                if (view->model() && view->model()->rowCount() > rows)
+                {
+                    rows = view->model()->rowCount();
+                    instShown = false;
+                    for (int c = 0; c < view->model()->columnCount(); ++c)
+                        if (view->model()->headerData(c, Qt::Horizontal).toString() == "Inst")
+                            instShown = true;
+                }
+            QString said;
+            for (const QString &line : toLog::instance().lines())
+                if (line.contains("a statement on the GV$ views failed"))
+                    said = line;
+            step("Oracle cluster: a cluster statement that fails is shown to nobody, the connection reads the V$ views from then on and the log says why",
+                 ended && !errored && usersErrored && stillCluster && !toOracleCluster::is(*m_connection) && toOracleCluster::gaveUp(*m_connection)
+                 && !said.isEmpty() && rows > 0 && !instShown,
+                 QString("TOra's statement: %1; a user's GV$ statement: %2, cluster statements after it %3; after TOra's: %4; list: %5 rows, Inst column %6; log: %7")
+                 .arg(errored ? "ERROR SHOWN" : ended ? "ended quietly" : "no end", usersErrored ? "its own error" : "NO ERROR", stillCluster ? "still on" : "OFF",
+                      toOracleCluster::is(*m_connection) ? "STILL ON" : "off").arg(rows).arg(instShown ? "STILL SHOWN" : "gone").arg(said.left(200)));
         }
         if (sessions)
         {
@@ -6143,6 +6190,76 @@ void toSmokeTest::rollBack(toWorksheet *sheet)
 // each holds what the DBA_ view holds, where the ALL_ view holds nothing.
 void toSmokeTest::catalogRoleTest()
 {
+    // What TOra asks of an Oracle connection once (the DBA_ views the login
+    // can read, the instances): in the background, never by the interface
+    {
+        m_doing = "Oracle connection: its questions asked in the background";
+        waitUntil([&] { return toOracleFacts::known(*m_connection); }, 60);
+        toOracleFacts::Facts facts;
+        const bool known = toOracleFacts::get(*m_connection, &facts);
+        step("Oracle connection: which dictionary views the login can read, and the instances, are asked in the background",
+             known && toOracleFacts::askedOnInterfaceThread() == 0 && !facts.OwnInstance.isEmpty(),
+             QString("answered: %1; asked by the interface's thread: %2 statements; %3 DBA_ views readable, %4 instance(s), this one %5")
+             .arg(known ? "yes" : "NO").arg(toOracleFacts::askedOnInterfaceThread()).arg(facts.DbaViews.size()).arg(facts.Instances).arg(facts.OwnInstance));
+        // a cluster whose GV$ views the login cannot read: the V$ views, and the log says why
+        if (qEnvironmentVariableIsSet("TORA_TEST_FORCE_CLUSTER") && qEnvironmentVariableIsSet("TORA_TEST_GV_UNREADABLE"))
+        {
+            const bool cluster = toOracleCluster::is(*m_connection);
+            QString said;
+            for (const QString &line : toLog::instance().lines())
+                if (line.contains("GV$ views cannot be read"))
+                    said = line;
+            step("Oracle cluster: GV$ views that cannot be read leave the connection on the V$ views, said in the log only",
+                 !cluster && !said.isEmpty(), QString("cluster statements: %1; log: %2").arg(cluster ? "ON" : "off", said.left(220)));
+        }
+    }
+    // A drop-down list whose read fails: said, logged, and the list usable again
+    {
+        m_doing = "A drop-down list whose read fails";
+        toToolWidget *holder = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Schema Browser" && !holder)
+                holder = tool->createWindow();
+        if (holder)
+        {
+            wait(1000);
+            auto *list = new toResultCombo(holder);
+            list->setLogName("Smoke list");
+            list->setSQL(QString("select tora_no_such_column from dual"));
+            if (m_window && m_window->statusBar())
+                m_window->statusBar()->clearMessage();
+            list->refresh();
+            QString failed, schemaRead;
+            waitUntil([&]
+            {
+                for (const QString &line : toLog::instance().lines())
+                    if (line.startsWith("Smoke list") && line.contains("read failed"))
+                        failed = line;
+                return !failed.isEmpty();
+            }, 20);
+            for (const QString &line : toLog::instance().lines())
+                if (line.startsWith("Schema list") && (line.contains("entries")))
+                    schemaRead = line;
+            // and said: TOra's window of warnings holds the database's answer (taken away here: it is this step's)
+            bool said = false;
+            wait(500);
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (toMessage *message = qobject_cast<toMessage*>(top))
+                    if (message->isVisible() && message->Message->text().contains("TORA_NO_SUCH_COLUMN"))
+                    {
+                        said = true;
+                        message->Message->clear();
+                        message->hide();
+                    }
+            step("Drop-down lists: a read that fails is said and logged and leaves the list usable; the schema list logs its reads",
+                 !failed.isEmpty() && said && !list->signalsBlocked() && !schemaRead.isEmpty(),
+                 QString("log: %1; shown to the user: %4; signals %2; schema list: %3").arg(failed.left(160), list->signalsBlocked() ? "BLOCKED" : "free", schemaRead.left(120), said ? "yes" : "NO"));
+            toWorkSpaceSingle::Instance().closeToolWidget(holder);
+            wait(500);
+        }
+        else
+            step("Drop-down lists: a read that fails is said and logged and leaves the list usable; the schema list logs its reads", false, "no Schema Browser window");
+    }
     const QString user = qEnvironmentVariable("TORA_TEST_CATALOG_USER");
     const QString pass = qEnvironmentVariable("TORA_TEST_CATALOG_PASS");
     if (user.isEmpty() || pass.isEmpty())
@@ -6209,6 +6326,7 @@ void toSmokeTest::catalogRoleTest()
         }
     };
 
+    waitUntil([&] { return toOracleFacts::known(*other); }, 60);
     const QSet<QString> can = toDbaViews::readable(*other);
     step("Dictionary login: TOra finds that it may read the DBA_ views", can.size() == toDbaViews::views().size(),
          QString("%1 of %2 views readable").arg(can.size()).arg(toDbaViews::views().size()));

@@ -32,7 +32,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toconnection.h"
-#include "core/todbaviews.h"
+#include "core/tooraclefacts.h"
 #include "core/toconnectionsub.h"
 #include "core/toconnectiontraits.h"
 #include "core/utils.h"
@@ -92,6 +92,8 @@ toConnection::toConnection(const QString &provider,
             pCache->readCache();
     }
     startKeepAlive();
+    // what the login can read, and the instances: asked in the background
+    toOracleFacts::start(*this);
 }
 
 toConnection::toConnection(const toConnectionOptions &opts)
@@ -129,6 +131,8 @@ toConnection::toConnection(const toConnectionOptions &opts)
             pCache->readCache();
     }
     startKeepAlive();
+    // what the login can read, and the instances: asked in the background
+    toOracleFacts::start(*this);
 }
 
 toConnectionSub* toConnection::addConnection()
@@ -184,7 +188,7 @@ void toConnection::cancelAll(void)
 
 toConnection::~toConnection()
 {
-    toDbaViews::forget(*this);
+    toOracleFacts::forget(*this);
     emit closing();
     Utils::toBusy busy;
     Abort = true;

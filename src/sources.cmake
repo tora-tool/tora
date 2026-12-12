@@ -85,6 +85,7 @@ set(TORA_HEADERS
   core/topasswordmask.h
   core/tosqlliteral.h
   core/todbaviews.h
+  core/tooraclefacts.h
   core/topgpassword.h
   core/toxlsxreader.h
   core/toxlsxwriter.h
@@ -433,6 +434,7 @@ set(TORA_SOURCES
   core/tosettingtab.cpp
   core/tosql.cpp
   core/todbaviews.cpp
+  core/tooraclefacts.cpp
   core/tostyle.cpp
   core/tosyntaxanalyzer.cpp
   core/totablemodel.cpp

@@ -10,6 +10,8 @@
 
 #include <QtCore/QString>
 
+#include <QtCore/QObject>
+
 class toConnection;
 
 /** Oracle Real Application Clusters: one database, several instances.
@@ -24,6 +26,8 @@ class toConnection;
  * cluster form differs:
  *
  *   v$session / *g* /    (without the spaces) the view read as GV$ on a cluster
+ *                        (the mark stays behind the GV$ name: by it a failed
+ *                        statement is known as one of TOra's cluster statements)
  *   --rac ...            a line that takes part only on a cluster, usually
  *                        "and x.inst_id = :inst<char[10],in>" as the LAST bind
  *
@@ -33,14 +37,39 @@ class toConnection;
  *
  * Written for RAC and run against the GV$ views of single-instance
  * databases (19c, 26ai), where they hold one instance. Not run against a
- * cluster: there was none to test with.
+ * cluster: there was none to test with. For that reason, and because a
+ * login may read V$ and not GV$, the V$ statements are the way back: a
+ * connection whose GV$ views cannot be read when it is made, or one of
+ * whose cluster statements fails later, reads the V$ views of its own
+ * instance from then on. Nothing is shown; the log says what happened.
  */
+/** Tells the tools that a connection went back to the V$ views. */
+class toOracleClusterWatch : public QObject
+{
+        Q_OBJECT
+    public:
+        static toOracleClusterWatch &instance();
+    signals:
+        void fellBack(const toConnection *connection);
+    private:
+        toOracleClusterWatch() = default;
+};
+
 namespace toOracleCluster
 {
     /** Whether the database of this connection has more than one open
-     * instance. Asked once for a connection and remembered. False when the
-     * login may not read GV$INSTANCE, and for other databases than Oracle. */
+     * instance, and its GV$ views are read. Asked in the background when
+     * the connection is made (core/tooraclefacts.h) and false until that
+     * is answered; false when the login may not read the GV$ views, after
+     * giveUp(), and for other databases than Oracle. */
     bool is(toConnection &connection);
+
+    /** A cluster statement failed: this connection reads the V$ views from
+     * now on. Logged; toOracleClusterWatch tells the tools. */
+    void giveUp(toConnection &connection, const QString &reason);
+
+    /** Whether giveUp() was called for the connection. */
+    bool gaveUp(toConnection &connection);
 
     /** The number of the instance this connection is on ("1"); empty when unknown. */
     QString own(toConnection &connection);

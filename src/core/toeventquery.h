@@ -42,6 +42,7 @@
 //#include "widgets/toresultstats.h"
 #include "core/toqvalue.h"
 
+#include <functional>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
 #include <QtCore/QSharedPointer>
@@ -156,6 +157,16 @@ class toEventQuery : public QObject
          * thread only, as the whole class.
          */
         static QList<QPointer<toEventQuery> > running(const toConnection &conn);
+
+        /**
+         * A look at every error before it is reported: when the filter says
+         * true the statement ends as one that gave no rows (done), and its
+         * error is shown to nobody. One filter for the program; it runs in
+         * the main thread. Used for the cluster statements of an Oracle
+         * database, which are read again from the V$ views when a GV$ view
+         * fails (tools/tooraclecluster.h).
+         */
+        static void setErrorFilter(std::function<bool(toEventQuery &, const QString &)> filter);
 
         /** The connection the statement runs on */
         const toConnection &connection() const;

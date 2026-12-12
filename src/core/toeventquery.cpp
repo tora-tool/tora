@@ -374,6 +374,20 @@ void toEventQuery::slotDesc(toQColumnDescriptionList &desc, int columns)
     emit descriptionAvailable(this);
 }
 
+namespace
+{
+    std::function<bool(toEventQuery &, const QString &)> &errorFilter()
+    {
+        static std::function<bool(toEventQuery &, const QString &)> filter;
+        return filter;
+    }
+}
+
+void toEventQuery::setErrorFilter(std::function<bool(toEventQuery &, const QString &)> filter)
+{
+    errorFilter() = std::move(filter);
+}
+
 void toEventQuery::slotError(const toConnection::exception &msg)
 {
     TLOG(7, toDecorator, __HERE__) << "toEventQuery slot error" << std::endl;
@@ -387,6 +401,15 @@ void toEventQuery::slotError(const toConnection::exception &msg)
     if (Stopped)
     {
         TLOG(7, toDecorator, __HERE__) << "toEventQuery error after stop, dropped" << std::endl;
+        return;
+    }
+    if (errorFilter() && errorFilter()(*this, msg))
+    {
+        // taken care of: over, with no rows
+        WorkDone = true;
+        disconnect(this, &toEventQuery::consumed, nullptr, nullptr);
+        disconnect(this, &toEventQuery::dataRequested, nullptr, nullptr);
+        emit done(this, Processed);
         return;
     }
     emit error(this, msg);

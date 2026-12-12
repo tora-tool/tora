@@ -210,6 +210,7 @@ class toSession : public toToolWidget
         // Oracle with more than one instance (tooraclecluster.h): the lists read
         // GV$, and a session is its SID on its instance
         bool Cluster = false;
+        void clusterStatements();
         QString OwnInstance;
         // the instance of a row of the session list; empty on one instance
         QString instanceOf(const QModelIndex &session) const;
@@ -267,6 +268,7 @@ class toSession : public toToolWidget
         void slotCursorsRead();
         void slotRefresh(void);
         void slotRefreshTabs(void);
+        void slotClusterChanged(const toConnection *changed);
         void slotEnableStatistics(void)
         {
             enableStatistics(true);

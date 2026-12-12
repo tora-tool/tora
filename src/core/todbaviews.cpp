@@ -8,6 +8,8 @@
 
 #include "core/todbaviews.h"
 
+#include "core/tooraclefacts.h"
+
 #include "core/toconnection.h"
 #include "core/toconnectionsubloan.h"
 #include "core/toquery.h"
@@ -16,36 +18,6 @@
 #include <QtCore/QRegularExpression>
 #include <QtCore/QHash>
 #include <QtCore/QMutex>
-
-namespace
-{
-    // What each connection can read, asked once. A statement's text is
-    // looked up on the interface's thread and on the thread that reads the
-    // cache of object names alike, so this is kept here under a lock and
-    // not as a property of the connection.
-    QRecursiveMutex Lock;
-    QHash<const toConnection*, QStringList> Known;
-
-    // parsed only: no row is read from any of them
-    bool parses(toConnection &connection, const QStringList &names)
-    {
-        QStringList parts;
-        for (const QString &name : names)
-            parts << QString::fromLatin1("SELECT 1 FROM sys.dba_%1 WHERE 1 = 0").arg(name.toLower());
-        try
-        {
-            toConnectionSubLoan loan(connection);
-            toQuery query(loan, QString::fromLatin1("SELECT COUNT(*) FROM (%1)").arg(parts.join(" UNION ALL ")), toQueryParams());
-            if (!query.eof())
-                query.readValue();
-            return true;
-        }
-        catch (...)
-        {
-            return false;
-        }
-    }
-}
 
 const QStringList &toDbaViews::views()
 {
@@ -80,32 +52,13 @@ bool toDbaViews::covers(const QString &statement)
     return false;
 }
 
-QSet<QString> toDbaViews::readable(const toConnection &given)
+QSet<QString> toDbaViews::readable(const toConnection &connection)
 {
-    toConnection &connection = const_cast<toConnection&>(given);
-    if (!connection.providerIs("Oracle"))
+    // asked in the background when the connection was made (tooraclefacts.h)
+    toOracleFacts::Facts facts;
+    if (!toOracleFacts::get(connection, &facts))
         return QSet<QString>();
-    QMutexLocker locker(&Lock);
-    const auto known = Known.constFind(&given);
-    if (known != Known.constEnd())
-        return QSet<QString>(known->begin(), known->end());
-    Known.insert(&given, QStringList());    // (first: the question is a statement itself)
-    QStringList can;
-    if (parses(connection, views()))
-        can = views();                      // the usual case: all of them, in one question
-    else if (parses(connection, QStringList() << "OBJECTS"))
-        // some of them granted one by one: each asked for
-        for (const QString &name : views())
-            if (parses(connection, QStringList() << name))
-                can << name;
-    Known.insert(&given, can);
-    return QSet<QString>(can.begin(), can.end());
-}
-
-void toDbaViews::forget(const toConnection &connection)
-{
-    QMutexLocker locker(&Lock);
-    Known.remove(&connection);
+    return QSet<QString>(facts.DbaViews.begin(), facts.DbaViews.end());
 }
 
 QString toDbaViews::rewritten(const QString &sql, const QSet<QString> &can)

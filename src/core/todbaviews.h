@@ -43,12 +43,10 @@ namespace toDbaViews
     TORA_EXPORT bool covers(const QString &statement);
 
     /** The DBA_ views of the list this connection can read, without the
-     * prefix. Asked once for a connection, by whichever thread looks up a
-     * statement of the browser first; empty for other databases than Oracle. */
+     * prefix. Asked once, in the background, when the connection is made
+     * (tooraclefacts.h); empty until that is answered when the interface's
+     * thread asks, and for other databases than Oracle. */
     TORA_EXPORT QSet<QString> readable(const toConnection &connection);
-
-    /** The connection is going away: what was known of it is dropped. */
-    TORA_EXPORT void forget(const toConnection &connection);
 
     /** The text with ALL_X read as SYS.DBA_X for the views given. */
     TORA_EXPORT QString rewritten(const QString &sql, const QSet<QString> &views);

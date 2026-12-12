@@ -27,8 +27,8 @@ On Oracle the lists come from the `DBA_` dictionary views when your login
 may read them (through `SELECT_CATALOG_ROLE`, `SELECT ANY DICTIONARY` or a
 grant on the views), and then show every object of the schema. Otherwise
 they come from the `ALL_` views, which show only the objects your login has
-a privilege on. TOra finds out which it is once, when the connection is
-first used; the same choice holds for the pages of an object (columns,
+a privilege on. TOra finds out which it is once, in the background,
+when the connection is made; the same choice holds for the pages of an object (columns,
 indexes, constraints, dependencies, the DDL) and for the code tree.
 
 ## Filtering the list {#filter}

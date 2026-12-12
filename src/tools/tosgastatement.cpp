@@ -204,7 +204,7 @@ void toSGAStatement::changeTab(int index)
             if (!filter.isEmpty())
             {
                 PlanNew->setStatement(QString::fromLatin1(
-                    "SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(table_name => 'gv$sql_plan_statistics_all', statement_id => NULL,"
+                    "SELECT * FROM /* gv$sql_plan_statistics_all /*g*/ TABLE(DBMS_XPLAN.DISPLAY(table_name => 'gv$sql_plan_statistics_all', statement_id => NULL,"
                     " filter_preds => :filter<char[200],in>, format => :format<char[20],in>))"));
                 PlanNew->refreshWithParams(toQueryParams() << filter);
             }

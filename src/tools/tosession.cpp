@@ -1186,7 +1186,6 @@ toSession::toSession(QWidget *main, toConnection &connection)
         ResultTab->addTab(PreviousStatement, tr("Previous Statement"));
 
         Transaction = new toResultItem(2, true, ResultTab, "SessionTXN");
-        Transaction->setSQL(toOracleCluster::sql(toSQL::string(SQLSessionTXN, connection), Cluster));
         ResultTab->addTab(Transaction, tr("Transaction"));
 
         QString sql = toSQL::string(TOSQL_LONGOPS, connection);
@@ -1213,7 +1212,6 @@ toSession::toSession(QWidget *main, toConnection &connection)
         ResultTab->addTab(Waits, tr("Wait events"));
 
         ConnectInfo = new toResultItem(1, true, ResultTab);
-        ConnectInfo->setSQL(toOracleCluster::sql(toSQL::string(SQLConnectInfo, connection), Cluster));
         ResultTab->addTab(ConnectInfo, tr("Connect Info"));
 
         PendingLocks = new toResultLock(ResultTab);
@@ -1221,16 +1219,14 @@ toSession::toSession(QWidget *main, toConnection &connection)
 
         LockedObjects = new toResultTableView(false, false, ResultTab);
         ResultTab->addTab(LockedObjects, tr("Locked Objects"));
-        LockedObjects->setSQL(toOracleCluster::sql(toSQL::string(SQLLockedObject, connection), Cluster));
 
         AccessedObjects = new toResultTableView(false, false, ResultTab);
-        AccessedObjects->setSQL(toOracleCluster::sql(toSQL::string(SQLAccessedObjects, connection), Cluster));
         ResultTab->addTab(AccessedObjects, tr("Accessing"));
 
         OpenSplitter = new QSplitter(Qt::Horizontal, ResultTab);
         ResultTab->addTab(OpenSplitter, tr("Open Cursors"));
         OpenCursors = new toResultTableView(true, false, OpenSplitter);
-        OpenCursors->setSQL(toOracleCluster::sql(toSQL::string(SQLOpenCursors, connection), Cluster));
+        clusterStatements();   // of this tab and the four before it
         // the whole list: one row for each open cursor, not the first screen of them
         OpenCursors->setReadAll(true);
         OpenCursors->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -1295,7 +1291,40 @@ toSession::toSession(QWidget *main, toConnection &connection)
     }
 #endif
 
+    // queued: it is told from inside the failed statement's own end
+    connect(&toOracleClusterWatch::instance(), &toOracleClusterWatch::fellBack,
+            this, &toSession::slotClusterChanged, Qt::QueuedConnection);
+
     setFocusProxy(Sessions->view());
+}
+
+// The statements that differ on a cluster database, as they are to run now
+void toSession::clusterStatements()
+{
+    toConnection &conn = connection();
+    if (!conn.providerIs("Oracle"))
+        return;
+    Transaction->setSQL(toOracleCluster::sql(toSQL::string(SQLSessionTXN, conn), Cluster));
+    ConnectInfo->setSQL(toOracleCluster::sql(toSQL::string(SQLConnectInfo, conn), Cluster));
+    LockedObjects->setSQL(toOracleCluster::sql(toSQL::string(SQLLockedObject, conn), Cluster));
+    AccessedObjects->setSQL(toOracleCluster::sql(toSQL::string(SQLAccessedObjects, conn), Cluster));
+    OpenCursors->setSQL(toOracleCluster::sql(toSQL::string(SQLOpenCursors, conn), Cluster));
+}
+
+// One of the cluster statements failed on this connection (or the answer
+// whether it is a cluster came after the window was made): the statements
+// are set again, and the list read again
+void toSession::slotClusterChanged(const toConnection *changed)
+{
+    if (changed != &connection() || !connection().providerIs("Oracle"))
+        return;
+    const bool now = toOracleCluster::is(connection());
+    if (now == Cluster)
+        return;
+    Cluster = now;
+    OwnInstance = toOracleCluster::own(connection());
+    clusterStatements();
+    slotRefresh();
 }
 
 toSession::~toSession()
@@ -1431,6 +1460,14 @@ void toSession::slotRefresh(void)
 {
     try
     {
+        // (whether the database is a cluster is asked in the background when
+        // the connection is made: the answer may have come since)
+        if (connection().providerIs("Oracle") && toOracleCluster::is(connection()) != Cluster)
+        {
+            Cluster = !Cluster;
+            OwnInstance = toOracleCluster::own(connection());
+            clusterStatements();
+        }
         QModelIndex item = Sessions->view()->currentIndex();
         if (item.isValid())
         {

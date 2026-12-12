@@ -84,6 +84,11 @@ The cluster statements have been run against the GV$ views of
 single-instance databases (19c and 26ai). They have not been run on a
 cluster: if you have one, please report what you see.
 
+If the login cannot read the GV$ views, or one of these statements fails,
+TOra goes back to the V$ views of the instance it is connected to, for the
+rest of the connection. Nothing is shown; the Logging pane says what
+happened (**View | Logging**).
+
 ## MySQL, MariaDB and PostgreSQL {#others}
 <!-- index: MySQL sessions; PostgreSQL sessions; KILL QUERY; pg_cancel_backend; pg_terminate_backend -->
 
