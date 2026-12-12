@@ -166,6 +166,16 @@ Add the notes, download the files again and verify them against
 `SHA256SUMS`, then publish the release (as a pre-release for alpha, beta
 and rc versions).
 
+When a new pre-release is published, delete the release pages of the older
+pre-releases, with their files; their tags stay:
+
+```sh
+gh release delete v<older version> -R tora-tool/tora --yes   # the tag is kept
+```
+
+Only the newest pre-release is offered for download. Final releases (such
+as 3.2) are never deleted.
+
 ## 9. The website
 
 The site (tora-tool/website, tora-project.org) reads the newest release,
