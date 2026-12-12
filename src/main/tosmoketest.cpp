@@ -1335,8 +1335,9 @@ void toSmokeTest::run()
             step("Windows: the OpenSSL libraries in the process are those of TOra's own folder, loaded at the start",
                  crypto.startsWith(folder, Qt::CaseInsensitive) && ssl.startsWith(folder, Qt::CaseInsensitive)
                  && said.size() == 2 && said.value(0).contains(": loaded ") && said.value(1).contains(": loaded "),
-                 QString("in the process: %1, %2; at the start: %3; MySQL client folder in Preferences: %4")
-                     .arg(crypto, ssl, said.join(" / "), QString::fromLocal8Bit(qgetenv("TORA_TEST_MYSQL_HOME_PREFERENCE"))));
+                 QString("in the process: %1, %2; MySQL client of the Preferences folder: %3; at the start: %4")
+                     .arg(crypto, ssl, qEnvironmentVariableIsSet("TORA_TEST_MYSQL_HOME_PREFERENCE") ? toLoadedLibraryPath("libmysql.dll") : QString("none set"),
+                          said.join(" / ")));
         }
 #endif
         const QPlainTextEdit *text = logging->findChild<QPlainTextEdit *>();
