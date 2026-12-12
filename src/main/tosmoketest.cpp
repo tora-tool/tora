@@ -128,6 +128,7 @@
 #include "tools/toresulttableview.h"
 #include "tools/toresultcols.h"
 #include "tools/toworksheet.h"
+#include "core/toownlibrary.h"
 #include "result/toresultlock.h"
 #include "widgets/toworkspace.h"
 
@@ -1324,6 +1325,20 @@ void toSmokeTest::run()
                  .arg(allowed).arg(int(under)).arg(there.width()).arg(there.height())
                  .arg(int(window->dockWidgetArea(logging))).arg(int(before)));
         }
+#ifdef Q_OS_WIN
+        // Windows: the OpenSSL in the process is TOra's own, loaded at the
+        // start by full path, whatever a client's folder holds
+        {
+            const QString folder = QDir::toNativeSeparators(QCoreApplication::applicationDirPath());
+            const QString crypto = toLoadedLibraryPath("libcrypto-3-x64.dll"), ssl = toLoadedLibraryPath("libssl-3-x64.dll");
+            const QStringList said = toOwnLibrariesLog();
+            step("Windows: the OpenSSL libraries in the process are those of TOra's own folder, loaded at the start",
+                 crypto.startsWith(folder, Qt::CaseInsensitive) && ssl.startsWith(folder, Qt::CaseInsensitive)
+                 && said.size() == 2 && said.value(0).contains(": loaded ") && said.value(1).contains(": loaded "),
+                 QString("in the process: %1, %2; at the start: %3; MySQL client folder in Preferences: %4")
+                     .arg(crypto, ssl, said.join(" / "), QString::fromLocal8Bit(qgetenv("TORA_TEST_MYSQL_HOME_PREFERENCE"))));
+        }
+#endif
         const QPlainTextEdit *text = logging->findChild<QPlainTextEdit *>();
 #ifdef TORA_EXPERIMENTAL
         const QStringList lines = text ? text->toPlainText().split('\n', Qt::SkipEmptyParts) : QStringList();

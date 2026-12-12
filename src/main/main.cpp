@@ -304,9 +304,21 @@ int main(int argc, char **argv)
                 toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::OracleHomeDirectory,
                                                               QString::fromLocal8Bit(qgetenv("TORA_TEST_ORACLE_HOME_PREFERENCE")));
 #ifdef Q_OS_WIN
-            // (OpenSSL 1.0's two libraries were loaded here by bare name
-            // for Qt 5's network classes. Qt 6 cannot use them, and no
-            // package of 4.x holds them: the load is gone.)
+            // TOra's own OpenSSL is loaded first, before any database
+            // client's library. The reasoning is Ivan Březina's, who wrote
+            // the first form of this in 2016: Windows keeps one library of
+            // a name in a process, and a MySQL or PostgreSQL client may
+            // bring an OpenSSL of its own; whichever is loaded first is the
+            // one every library in the process gets. So TOra's are loaded
+            // here: by full path from TOra's own folder, never by bare name
+            // (which is looked for on PATH too). Files that are not there
+            // are said in the log and the start goes on.
+            for (const QString &line : toLoadOwnLibraries({ QStringLiteral("libcrypto-3-x64.dll"), QStringLiteral("libssl-3-x64.dll") }))
+                TLOG(5, toDecoratorNC, __HERE__) << "OpenSSL, " << line << std::endl;
+            // (the smoke test, for a MySQL client folder set in Preferences)
+            if (QCoreApplication::arguments().contains("--smoke-test") && qEnvironmentVariableIsSet("TORA_TEST_MYSQL_HOME_PREFERENCE"))
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::MysqlHomeDirectory,
+                                                              QString::fromLocal8Bit(qgetenv("TORA_TEST_MYSQL_HOME_PREFERENCE")));
 #if 1
             QString mysqlHome(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::MysqlHomeDirectory).toString());
             QDir mysqlHomeDir(mysqlHome);

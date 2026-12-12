@@ -14,6 +14,7 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
+#include <QtCore/QFileInfo>
 #include <QtCore/QLibrary>
 #include <QtCore/QTemporaryDir>
 
@@ -66,11 +67,44 @@ int main(int argc, char **argv)
             full.unload();
     }
     QDir::setCurrent(QCoreApplication::applicationDirPath());
+    {
+        // TOra's own: loaded by full path from the folder given, and found
+        // in the process there; one that is not in the folder is said and
+        // not looked for elsewhere (the current folder holds one of the name)
+        QTemporaryDir own, elsewhere;
+        QFile::copy(real, own.filePath("toraownone.dll"));
+        QFile::copy(real, elsewhere.filePath("toraowntwo.dll"));
+        QDir::setCurrent(elsewhere.path());
+        const QStringList said = toLoadOwnLibraries({ "toraownone.dll", "toraowntwo.dll" }, own.path());
+        QDir::setCurrent(QCoreApplication::applicationDirPath());
+        const QString where = toLoadedLibraryPath("toraownone.dll");
+        check(said.size() == 2 && said.value(0).contains(": loaded ") && said.value(1).contains("not in TOra's folder")
+              && where.startsWith(QDir::toNativeSeparators(QFileInfo(own.path()).absoluteFilePath()), Qt::CaseInsensitive)
+              && toLoadedLibraryPath("toraowntwo.dll").isEmpty() && toOwnLibrariesLog() == said,
+              "a library of TOra's own is loaded from its folder by full path; one missing there is not loaded from elsewhere",
+              said.join(" / ") + " ; in the process: " + where);
+    }
 #else
     // nothing is changed elsewhere: the call is there and does nothing
     toSafeLibrarySearch();
-    check(true, "not Windows: the search for libraries is left as it is");
+    check(toLoadedLibraryPath("libc.so.6").isEmpty(), "not Windows: the search for libraries is left as it is");
 #endif
+    {
+        // the lookup itself, everywhere: only the folder given, never a name with a folder in it
+        QTemporaryDir own;
+        QFile file(own.filePath("libcrypto-3-x64.dll"));
+        if (file.open(QIODevice::WriteOnly))
+            file.write("not a library");
+        file.close();
+        const QString found = toOwnLibrary("libcrypto-3-x64.dll", own.path());
+        check(QFileInfo(found).isAbsolute() && QFileInfo(found).absolutePath() == QFileInfo(own.path()).absoluteFilePath(),
+              "a library in TOra's own folder is taken by its full path there", found);
+        check(toOwnLibrary("libssl-3-x64.dll", own.path()).isEmpty(), "one that is not there is not taken");
+        check(toOwnLibrary("../libcrypto-3-x64.dll", own.path()).isEmpty() && toOwnLibrary("sub/x.dll", own.path()).isEmpty()
+              && toOwnLibrary("sub\\x.dll", own.path()).isEmpty() && toOwnLibrary("..", own.path()).isEmpty()
+              && toOwnLibrary(QString(), own.path()).isEmpty(),
+              "a name with a folder in it is refused");
+    }
     std::printf("%d failed\n", failures);
     return failures ? 1 : 0;
 }
