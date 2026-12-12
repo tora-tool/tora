@@ -148,6 +148,9 @@ signals:
 	 private slots:
 	 void receiveData(toEventQuery*);
 	 void slotQueryDone(toEventQuery*);
+	void slotQueryError(toEventQuery*, toConnection::exception const &);
+private:
+	void endFailed(toEventQuery*);
 
 	 protected:
 	 void cleanup();

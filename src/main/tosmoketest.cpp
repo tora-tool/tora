@@ -44,6 +44,7 @@
 #include "assistant/toassistantgui.h"
 #include "assistant/toassistantsession.h"
 #include "tools/toresultplan.h"
+#include "widgets/toworkingwidget.h"
 #include "assistant/toassistanttools.h"
 #include "result/toresulttabledata.h"
 #include "tools/toresulttableviewedit.h"
@@ -2095,9 +2096,53 @@ void toSmokeTest::run()
                         wait(2500);
                         alive = look("explain with a cursor's plan read at the same time");
                     }
+                // and a cursor's plan alone fills the tree
+                int planRows = -1;
+                if (plan && sqlId.contains(',') && alive)
+                {
+                    plan->queryCursorPlan(toQueryParams() << sqlId.section(',', 0, 0) << sqlId.section(',', 1, 1));
+                    QTreeView *tree = nullptr;
+                    for (QTreeView *each : plan->findChildren<QTreeView*>())
+                        tree = tree ? tree : each;
+                    waitUntil([&]() { planRows = tree && tree->model() ? tree->model()->rowCount() : -2; return planRows > 0; }, 10);
+                }
+                // a read of a plan that fails ends too: the pane waited for it for
+                // good, blank, and the error was never said ("x" is no child number)
+                if (plan && sqlId.contains(',') && alive)
+                {
+                    if (m_window && m_window->statusBar())
+                        m_window->statusBar()->clearMessage();
+                    plan->queryCursorPlan(toQueryParams() << sqlId.section(',', 0, 0) << QString("x"));
+                    QString said;
+                    waitUntil([&]() { said = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString(); return said.contains("ORA-"); }, 10);
+                    wait(600);
+                    plan->grab();   // draws it: a pane still waiting puts its cover up here
+                    bool covered = false;
+                    for (toWorkingWidget *cover : plan->findChildren<toWorkingWidget*>())
+                        covered = covered || cover->isVisible();
+                    // and the next plan is shown
+                    plan->queryCursorPlan(toQueryParams() << sqlId.section(',', 0, 0) << sqlId.section(',', 1, 1));
+                    wait(2500);
+                    plan->grab();
+                    bool coveredAfter = false;
+                    for (toWorkingWidget *cover : plan->findChildren<toWorkingWidget*>())
+                        coveredAfter = coveredAfter || cover->isVisible();
+                    step("Plan pane: a read of a plan that fails says its error and leaves the pane ready",
+                         said.contains("ORA-") && !covered && !coveredAfter,
+                         QString("status [%1]; still covered after the failure: %2; after the next plan: %3").arg(said.left(80), covered ? "yes" : "no", coveredAfter ? "yes" : "no"));
+                    // the error the step asked for, in TOra's window of warnings: taken away
+                    for (QWidget *top : QApplication::topLevelWidgets())
+                        if (toMessage *message = qobject_cast<toMessage*>(top))
+                            if (message->isVisible() && message->Message->text().contains("ORA-01722"))
+                            {
+                                message->Message->clear();
+                                message->hide();
+                            }
+                    alive = look("a plan read that fails");
+                }
                 if (plan && sqlId.contains(','))
-                    step("SQL Editor: an explain and a cursor's plan read at once in the same plan widget leave TOra running",
-                         alive && rounds == 5, QString("%1 rounds").arg(rounds));
+                    step("SQL Editor: an explain and a cursor's plan read at once in the same plan widget leave TOra running, and a cursor's plan fills the tree",
+                         alive && rounds == 5 && planRows > 0, QString("%1 rounds; cursor %2: %3 rows in the tree").arg(rounds).arg(sqlId).arg(planRows));
                 else
                     printf("SKIP  SQL Editor: an explain and a cursor's plan read at once: %s\n", plan ? "no cursor of the test's statement in V$SQL" : "no plan widget");
             }
@@ -4402,6 +4447,63 @@ void toSmokeTest::run()
                     }
                     step("Sessions on Oracle: a cursor chosen under Open Cursors shows its statement", cursors > 0 && !statement.isEmpty(),
                          cursorsTab < 0 ? QString("no such tab") : QString("%1 cursors; chosen: %2; beside it: %3").arg(cursors).arg(chosen, statement.left(80).simplified()));
+                    // and its plan, as a tree, on the tab beside the statement
+                    if (cursorsTab >= 0 && !statement.isEmpty())
+                    {
+                        QString planTold = "no Execution plan tab";
+                        int planShown = -1;
+                        for (QTabWidget *beside : tabs->widget(cursorsTab)->findChildren<QTabWidget*>())
+                            for (int i = 0; i < beside->count(); ++i)
+                                if (beside->tabText(i).remove('&') == "Execution plan")
+                                {
+                                    beside->setCurrentIndex(i);
+                                    QTreeView *tree = beside->widget(i)->findChild<QTreeView*>();
+                                    // the operations the tree shows, at every depth
+                                    QStringList operations;
+                                    const std::function<void(const QModelIndex &)> walk = [&](const QModelIndex &parent)
+                                    {
+                                        for (int row = 0; tree && tree->model() && row < tree->model()->rowCount(parent); ++row)
+                                        {
+                                            const QModelIndex each = tree->model()->index(row, 0, parent);
+                                            if (!each.data().toString().trimmed().isEmpty())
+                                                operations << each.data().toString().trimmed();
+                                            walk(each);
+                                        }
+                                    };
+                                    waitUntil([&] { operations.clear(); walk(tree ? tree->rootIndex() : QModelIndex()); return operations.join(" ").contains("STATEMENT"); }, 15);
+                                    planShown = operations.join(" ").contains("STATEMENT") ? int(operations.size()) : 0;
+                                    planTold = QString("%1 operations in the tree: %2").arg(operations.size()).arg(operations.join(" / ").left(120));
+                                    // cursors chosen one right after another, the plan in front:
+                                    // the tree shows the plan of the last, and of one chosen after
+                                    QTableView *open = nullptr;
+                                    for (QTableView *view : tabs->widget(cursorsTab)->findChildren<QTableView*>())
+                                        if (view->model() && view->model()->rowCount() > 0 && view->model()->columnCount() >= 4 && !qobject_cast<QTreeView*>(view))
+                                            open = view;
+                                    int burstShown = -1, slowShown = -1;
+                                    if (open && planShown > 0)
+                                    {
+                                        const int rows = open->model()->rowCount();
+                                        for (int n = 0; n < 8; ++n)
+                                        {
+                                            open->selectionModel()->setCurrentIndex(open->model()->index((n * 3 + 1) % rows, 1),
+                                                                                    QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                                            wait(60);
+                                        }
+                                        waitUntil([&] { operations.clear(); walk(tree->rootIndex()); return operations.join(" ").contains("STATEMENT"); }, 20);
+                                        burstShown = operations.join(" ").contains("STATEMENT") ? int(operations.size()) : 0;
+                                        wait(1500);
+                                        open->selectionModel()->setCurrentIndex(open->model()->index(2 % rows, 1), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                                        wait(500);
+                                        waitUntil([&] { operations.clear(); walk(tree->rootIndex()); return operations.join(" ").contains("STATEMENT"); }, 20);
+                                        slowShown = operations.join(" ").contains("STATEMENT") ? int(operations.size()) : 0;
+                                        planTold += QString("; after eight quick choices %1 operations; after one more %2").arg(burstShown).arg(slowShown);
+                                        if (burstShown <= 0 || slowShown <= 0)
+                                            planShown = 0;
+                                    }
+                                    beside->setCurrentIndex(0);
+                                }
+                        step("Sessions on Oracle: a cursor chosen under Open Cursors shows its plan as a tree", planShown > 0, planTold);
+                    }
                 }
 
                 // the Refresh interval reads the list again, not only the tabs

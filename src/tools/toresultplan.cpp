@@ -297,6 +297,7 @@ toResultPlanModel::toResultPlanModel(toEventQuery *query, QObject *parent)
     {
         connect(Query, &toEventQuery::dataAvailable, this, &toResultPlanModel::receiveData);
         connect(Query, &toEventQuery::done, this, &toResultPlanModel::slotQueryDone);
+        connect(Query, &toEventQuery::error, this, &toResultPlanModel::slotQueryError);
     }
 }
 
@@ -906,12 +907,30 @@ void toResultPlanModel::receiveData(toEventQuery*Query)
     catch (const QString &str)
     {
         Utils::toStatusMessage(str);
-        disconnect(Query, 0, this, 0);
-        Query->stop();
-        Query->deleteLater();
-        Query = NULL;
-        stack.clear();
+        endFailed(Query);
     }
+}
+
+// A read of the plan that failed is over as well: the view waited for its
+// end for good (a blank pane, no error said), and an explain kept its
+// session and refused every explain after it.
+void toResultPlanModel::slotQueryError(toEventQuery *q, toConnection::exception const &str)
+{
+    if (this->Query != q)
+        return;
+    Utils::toStatusMessage(str);
+    endFailed(q);
+}
+
+void toResultPlanModel::endFailed(toEventQuery *q)
+{
+    disconnect(q, 0, this, 0);
+    q->stop();
+    q->deleteLater();
+    this->Query = NULL;
+    stack.clear();
+    emit layoutChanged();
+    emit queryDone(q);
 }
 
 void toResultPlanModel::slotQueryDone(toEventQuery*q)
