@@ -66,6 +66,17 @@ static toSQL SQLcheckVSQL(
     "Check whether plan for the statement with specified addres exists in V$SQL_PLAN",
     "0900");
 
+// The text by SQL ID and, when it is known, by the address of the cursor: two
+// parent cursors of one SQL ID (one of them obsolete) gave every piece twice
+static toSQL SQLCursorText(
+    "toSGAStatement:SQLText",
+    "SELECT SQL_Text\n"
+    "  FROM V$SQLText_With_Newlines\n"
+    " WHERE SQL_ID = :f1<char[100],in>\n"
+    "   AND Address = NVL(HEXTORAW(:f2<char[40],in>), Address)\n"
+    " ORDER BY Piece",
+    "Get the text of a statement by its SQL ID and the address of its cursor");
+
 static toSQL SQLBackendSql(
     "toSGAStatement:BackendSql",
     "SELECT pg_stat_get_backend_activity ( :backend<int> )",
@@ -94,7 +105,10 @@ toSGAStatement::toSGAStatement(QWidget *parent, const char* name)
         setObjectName(name);
 
     SQLText = new toResultSql(this);
-    SQLText->setSQLName("Global:SQLTextSQLID");
+    if (toConnection::currentConnection(this).providerIs("Oracle"))
+        SQLText->setSQL(SQLCursorText);
+    else
+        SQLText->setSQLName("Global:SQLTextSQLID");
     addTab(SQLText->view(), tr("SQL"));
 
     if (toConnection::currentConnection(this).providerIs("Oracle"))
@@ -139,26 +153,35 @@ toSGAStatement::toSGAStatement(QWidget *parent, const char* name)
 
 void toSGAStatement::changeTab(int index)
 {
-    if (Address.isEmpty() || Address == QString::fromLatin1("00:0"))
+    if (Cursor.SqlId.isEmpty() || Cursor.SqlId == QString::fromLatin1("00:0"))
         return;
 
     CurrentTab = QTabWidget::widget(index);
     try
     {
+        // Every live lookup takes the address after its other values; an
+        // empty one means "any cursor of that SQL ID", as before
         if (CurrentTab == SQLText->view())
-            SQLText->refreshWithParams(toQueryParams() << Address);
+        {
+            if (toConnection::currentConnection(this).providerIs("Oracle"))
+                SQLText->refreshWithParams(toQueryParams() << Cursor.SqlId << Cursor.Address);
+            else
+                SQLText->refreshWithParams(toQueryParams() << Cursor.SqlId);
+        }
         else if (CurrentTab == Plan)
-            Plan->queryCursorPlan(toQueryParams() << Address << ChildNumber);
+            Plan->queryCursorPlan(toQueryParams() << Cursor.SqlId << Cursor.Child << Cursor.Address);
         else if (CurrentTab == PlanNew)
-            PlanNew->refreshWithParams(toQueryParams() << Address << ChildNumber);
+            // DBMS_XPLAN.DISPLAY_CURSOR takes the SQL ID and the child number only
+            PlanNew->refreshWithParams(toQueryParams() << Cursor.SqlId << Cursor.Child);
         else if (CurrentTab == Resources)
-            Resources->refreshWithParams(toQueryParams() << Address);
+            Resources->refreshWithParams(toQueryParams() << Cursor.SqlId << Cursor.Address);
         else if (PlanHistory && CurrentTab == PlanHistory)
-            PlanHistory->refreshWithParams(toQueryParams() << Address);
+            // AWR: the SQL ID is what outlives the cursor
+            PlanHistory->refreshWithParams(toQueryParams() << Cursor.SqlId);
         else if (CurrentTab == SQLTables->view())
-            SQLTables->refreshWithParams(toQueryParams() << Address << ChildNumber);
+            SQLTables->refreshWithParams(toQueryParams() << Cursor.SqlId << Cursor.Child << Cursor.Address);
         else if (CurrentTab == Binds->view())
-            Binds->refreshWithParams(toQueryParams() << Address);
+            Binds->refreshWithParams(toQueryParams() << Cursor.SqlId);
     }
     TOCATCH;
 }
@@ -166,7 +189,11 @@ void toSGAStatement::changeTab(int index)
 void toSGAStatement::changeAddress(toQueryParams const& sqlid)
 {
     Q_ASSERT_X( sqlid.size() == 2, qPrintable(__QHERE__), "Expecting sql_id + child_id");
-    Address = sqlid[0];
-    ChildNumber  = sqlid[1];
+    changeAddress(toSqlCursor(sqlid[0], sqlid[1]));
+}
+
+void toSGAStatement::changeAddress(const toSqlCursor &cursor)
+{
+    Cursor = cursor;
     changeTab(QTabWidget::indexOf(CurrentTab));
 }

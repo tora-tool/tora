@@ -229,7 +229,7 @@ void toWorksheet::viewResources(void)
     try
     {
 		QString sql_id = Utils::toSQLToSql_Id(m_lastQuery.sql);
-		Resources->refreshWithParams(toQueryParams() /*<< sid*/ << sql_id);
+		Resources->refreshWithParams(toQueryParams() /*<< sid*/ << sql_id << QString());   // (any cursor of that SQL ID)
 
 		if (LockedConnection)
 		{

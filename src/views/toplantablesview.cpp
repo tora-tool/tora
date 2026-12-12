@@ -89,6 +89,7 @@ static toSQL toStatementTables("toStatementTables:ListTables",
 " and object# is not null  \n"
 " and sql_id = :sql_id<char[20],in> \n"
 " and child_number = :child<int,in> \n"
+" and p.address = nvl(hextoraw(:addr<char[40],in>), p.address) \n"
 ,"List locks in a session"
 ,"1000"
 ,"Oracle"

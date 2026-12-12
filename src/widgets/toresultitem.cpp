@@ -94,7 +94,8 @@ static toSQL SQLResource(
 		" WHERE 1=1       											    \n"
         "   AND a.parsing_user_id = b.user_id                           \n"
         "   AND a.Parsing_Schema_Id = c.user_id                         \n"
-		"   AND SQL_ID = :f1<char[100]>                                 \n",
+		"   AND SQL_ID = :f1<char[100]>                                 \n"
+		"   AND a.Address = NVL(HEXTORAW(:f2<char[40],in>), a.Address)  \n",
 		"Display information about an SQL statement",
 		"1000",
 		"Oracle");

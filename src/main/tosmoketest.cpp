@@ -44,6 +44,7 @@
 #include "assistant/toassistantgui.h"
 #include "assistant/toassistantsession.h"
 #include "tools/toresultplan.h"
+#include "tools/tosgastatement.h"
 #include "widgets/toworkingwidget.h"
 #include "assistant/toassistanttools.h"
 #include "result/toresulttabledata.h"
@@ -4529,6 +4530,18 @@ void toSmokeTest::run()
                 }
                 step("Sessions on Oracle: Previous Statement shows the statement the session ran before", text.contains("v$session", Qt::CaseInsensitive),
                      tabs ? QString("the tab holds: %1").arg(text.left(120).simplified()) : QString("no such tab"));
+                {
+                    // issue #41: by the address of the cursor (V$SESSION.PREV_SQL_ADDR), and the list shows the SQL ID
+                    toSGAStatement *pane = tabs ? qobject_cast<toSGAStatement*>(tabs->widget(previous)) : nullptr;
+                    bool sqlIdShown = false;
+                    for (int c = 0; c < table->model()->columnCount(); ++c)
+                        if (table->model()->headerData(c, Qt::Horizontal).toString().compare("SQL ID", Qt::CaseInsensitive) == 0 && !table->isColumnHidden(c))
+                            sqlIdShown = true;
+                    step("Sessions on Oracle: the previous statement is looked up by its cursor's address, and the list has a SQL ID column (issue #41)",
+                         pane && pane->cursor().Address.size() >= 8 && !pane->cursor().SqlId.isEmpty() && sqlIdShown,
+                         pane ? QString("SQL ID %1, child %2, address [%3]; SQL ID column %4").arg(pane->cursor().SqlId, pane->cursor().Child, pane->cursor().Address, sqlIdShown ? "shown" : "not shown")
+                              : QString("no statement pane on that tab"));
+                }
 
                 // Open Cursors: a cursor chosen in the list shows its statement beside it (issue #91)
                 {
@@ -4597,6 +4610,59 @@ void toSmokeTest::run()
                              QString("before [%1], after [%2]; %3 rows after, %4 with that text").arg(before.left(50).simplified(), after.left(50).simplified())
                              .arg(open ? open->model()->rowCount() : -1).arg(there));
                     }
+                    // issue #41: the statement beside the list is looked up by the
+                    // address of the cursor as well, since SQL ID and child number
+                    // are not a key of V$SQL; and each open cursor is one row
+                    if (cursors > 0 && !statement.isEmpty())
+                    {
+                        QTableView *open = nullptr;
+                        for (QTableView *view : tabs->widget(cursorsTab)->findChildren<QTableView*>())
+                            if (view->model() && view->model()->columnCount() >= 4 && !qobject_cast<QTreeView*>(view))
+                                open = view;
+                        toSGAStatement *pane = tabs->widget(cursorsTab)->findChild<toSGAStatement*>();
+                        const auto text = [&]
+                        {
+                            QString found;
+                            for (QsciScintilla *editor : tabs->widget(cursorsTab)->findChildren<QsciScintilla*>())
+                                if (!editor->text().trimmed().isEmpty())
+                                    found = editor->text().trimmed();
+                            return found;
+                        };
+                        const toSqlCursor real = pane ? pane->cursor() : toSqlCursor();
+                        QString other = "?", again;
+                        if (pane && !real.Address.isEmpty())
+                        {
+                            // the same SQL ID and child number at an address no cursor has: nothing to show
+                            pane->changeAddress(toSqlCursor(real.SqlId, real.Child, "00000000000000A1"));
+                            waitUntil([&] { return text().isEmpty(); }, 10);
+                            other = text();
+                            pane->changeAddress(real);
+                            waitUntil([&] { return !text().isEmpty(); }, 10);
+                            again = text();
+                        }
+                        step("Sessions on Oracle: the statement of a cursor is looked up by the cursor's address too (issue #41)",
+                             pane && real.Address.size() >= 8 && !real.SqlId.isEmpty() && other.isEmpty() && !again.isEmpty(),
+                             QString("SQL ID %1, child %2, address %3; at another address: [%4]; at its own: [%5]")
+                             .arg(real.SqlId, real.Child, real.Address, other.left(40).simplified(), again.left(40).simplified()));
+                        // one row for each open cursor: V$OPEN_CURSOR's own count for the session
+                        int visibleId = -1;
+                        for (int c = 0; open && c < open->model()->columnCount(); ++c)
+                            if (open->model()->headerData(c, Qt::Horizontal).toString().compare("SQL ID", Qt::CaseInsensitive) == 0 && !open->isColumnHidden(c))
+                                visibleId = c;
+                        QString counted = "?";
+                        try
+                        {
+                            toConnectionSubLoan loan(*m_connection);
+                            toQuery q(loan, QString("SELECT COUNT(*) FROM v$open_cursor WHERE sid = %1").arg(mine.section(',', 0, 0)), toQueryParams());
+                            counted = q.eof() ? QString("?") : (QString) q.readValue();
+                        }
+                        catch (const QString &error) { counted = error; }
+                        const int listed = open ? open->model()->rowCount() : -1;
+                        step("Sessions on Oracle: Open Cursors lists each open cursor once, with its SQL ID (issue #41)",
+                             visibleId >= 0 && counted.toInt() > 0 && qAbs(listed - counted.toInt()) <= 3,
+                             QString("%1 rows listed, V$OPEN_CURSOR holds %2 for the session; SQL ID column %3").arg(listed).arg(counted)
+                             .arg(visibleId >= 0 ? "shown" : "not shown"));
+                    }
                     // and its plan, as a tree, on the tab beside the statement
                     if (cursorsTab >= 0 && !statement.isEmpty())
                     {
@@ -4630,19 +4696,34 @@ void toSmokeTest::run()
                                         if (view->model() && view->model()->rowCount() > 0 && view->model()->columnCount() >= 4 && !qobject_cast<QTreeView*>(view))
                                             open = view;
                                     int burstShown = -1, slowShown = -1;
-                                    if (open && planShown > 0)
+                                    // (the cursors that have a plan: queries and DML with a child
+                                    // number; the list holds PL/SQL blocks and cursors whose child
+                                    // has left the shared pool as well)
+                                    QList<int> withPlan;
+                                    for (int r = 0, child = -1; open && r < open->model()->rowCount(); ++r)
                                     {
-                                        const int rows = open->model()->rowCount();
+                                        for (int c = 0; child < 0 && c < open->model()->columnCount(); ++c)
+                                            if (open->model()->headerData(c, Qt::Horizontal).toString().toLower().remove(' ').remove('_') == "childnumber")
+                                                child = c;
+                                        const QString word = open->model()->index(r, 1).data().toString().trimmed().section(QRegularExpression("\\s"), 0, 0).toLower();
+                                        if (child >= 0 && !open->model()->index(r, child).data().toString().trimmed().isEmpty()
+                                                && open->model()->index(r, child).data().toString() != "{null}"
+                                                && (word == "select" || word == "with" || word == "insert" || word == "update" || word == "delete" || word == "merge"))
+                                            withPlan << r;
+                                    }
+                                    if (open && planShown > 0 && !withPlan.isEmpty())
+                                    {
+                                        const int rows = withPlan.size();
                                         for (int n = 0; n < 8; ++n)
                                         {
-                                            open->selectionModel()->setCurrentIndex(open->model()->index((n * 3 + 1) % rows, 1),
+                                            open->selectionModel()->setCurrentIndex(open->model()->index(withPlan.at((n * 3 + 1) % rows), 1),
                                                                                     QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
                                             wait(60);
                                         }
                                         waitUntil([&] { operations.clear(); walk(tree->rootIndex()); return operations.join(" ").contains("STATEMENT"); }, 20);
                                         burstShown = operations.join(" ").contains("STATEMENT") ? int(operations.size()) : 0;
                                         wait(1500);
-                                        open->selectionModel()->setCurrentIndex(open->model()->index(2 % rows, 1), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                                        open->selectionModel()->setCurrentIndex(open->model()->index(withPlan.at(2 % rows), 1), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
                                         wait(500);
                                         waitUntil([&] { operations.clear(); walk(tree->rootIndex()); return operations.join(" ").contains("STATEMENT"); }, 20);
                                         slowShown = operations.join(" ").contains("STATEMENT") ? int(operations.size()) : 0;

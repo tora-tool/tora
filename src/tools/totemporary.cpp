@@ -172,5 +172,8 @@ void toTemporary::changeItem()
 	QString child_id = Objects->model()->data(selection2, Qt::EditRole).toString();
 	if (sql_id.isEmpty() || child_id.isEmpty())
 		return;
-	Statement->changeAddress(toQueryParams() << sql_id << child_id);
+	// with the address of the cursor (hidden column "address:hash value"),
+	// as SQL ID and child number are not a key of V$SQL (issue #41)
+	const QString address = Objects->model()->data(Objects->selectedIndex(7), Qt::EditRole).toString().section(':', 0, 0).trimmed();
+	Statement->changeAddress(toSqlCursor(sql_id, child_id, address));
 }

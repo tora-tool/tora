@@ -57,6 +57,7 @@
 static toSQL SQLVSQLChildSel("toResultPlan:VSQLChildSel",
                              "SELECT distinct to_char(child_number)||' ('||to_char(plan_hash_value)||')' cn_disp, child_number, sql_id, plan_hash_value\n"
                              "FROM V$SQL_PLAN WHERE sql_id = :sql_id<char[40],in> \n"
+                             " AND address = NVL(HEXTORAW(:addr<char[40],in>), address) \n"
                              "ORDER BY child_number",
                              "Get list of child plans for cursor",
                              "1000");
@@ -74,7 +75,8 @@ static toSQL SQLViewVSQLPlan("toResultPlan:ViewVSQLPlan",
                              "  , Cardinality  \n"
                              "  , partition_start, partition_stop \n"
                              "  , temp_space,time,access_predicates,filter_predicates \n"
-                             "FROM (SELECT * FROM V$SQL_PLAN WHERE sql_id = :sqlid<char[40],in> and child_number = :chld<char[10],in> ) \n"
+                             "FROM (SELECT * FROM V$SQL_PLAN WHERE sql_id = :sqlid<char[40],in> and child_number = :chld<char[10],in> \n"
+                             "        AND address = NVL(HEXTORAW(:addr<char[40],in>), address) ) \n"
                              //"WHERE sql_id = :sqlid<char[40],in> and child_number = :chld<char[10],in> \n"
                              "START WITH id = 0 \n"
                              "CONNECT BY PRIOR id = parent_id and prior address=address and prior nvl(hash_value, 0) = nvl(hash_value, 0) \n",
@@ -484,8 +486,14 @@ toResultPlanAbstr::toResultPlanAbstr(QWidget *parent)
     setLayout(mainLayout);
 }
 
-void toResultPlanAbstr::queryCursorPlan(toQueryParams const& params)
+void toResultPlanAbstr::queryCursorPlan(toQueryParams const& given)
 {
+    // SQL ID, child number and the address of the cursor (issue #41: the
+    // first two are not a key of V$SQL_PLAN, and two cursors' rows read as
+    // one plan are no tree). Without an address: any cursor of that SQL ID.
+    toQueryParams params(given);
+    while (params.size() < 3)
+        params << QString();
     // Prepare the query
     toConnection &c = toConnection::currentConnection(this);
     toEventQuery *Query = new toEventQuery(this
@@ -501,6 +509,7 @@ void toResultPlanAbstr::queryCursorPlan(toQueryParams const& params)
 	planTreeView->queryStarted();
 	sql_id = params.at(0);
 	child_id = params.at(1);
+	cursor_address = params.at(2);
 	DisplayChildCombo = true;
     // Start the query
     Query->start();
@@ -531,7 +540,7 @@ void toResultPlanAbstr::queryDone(toEventQuery *q)
 		connect(CursorChildSel, &toResultCombo::done, this, &toResultPlanAbstr::childComboReady); //Wait for cursor children combo to fill
 		try
 		{
-			CursorChildSel->refreshWithParams(toQueryParams() << sql_id);
+			CursorChildSel->refreshWithParams(toQueryParams() << sql_id << cursor_address);
 		}
 		TOCATCH;
 	}

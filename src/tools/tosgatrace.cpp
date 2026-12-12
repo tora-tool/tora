@@ -409,5 +409,8 @@ void toSGATrace::updateSchemas(void)
 void toSGATrace::changeItem()
 {
 	QString sql_id = Trace->model()->data(Trace->selectedIndex().row(), " SQL_ID").toString();
-	Statement->changeAddress(toQueryParams() << sql_id << QString("0"));
+	// with the address of the cursor (hidden column "address:hash value"),
+	// as SQL ID and child number are not a key of V$SQL (issue #41)
+	const QString address = Trace->model()->data(Trace->selectedIndex().row(), " ").toString().section(':', 0, 0).trimmed();
+	Statement->changeAddress(toSqlCursor(sql_id, QString("0"), address));
 }

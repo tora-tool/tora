@@ -332,7 +332,7 @@ static toSQL SQLConnectInfoPg(
 
 static toSQL SQLOpenCursors(
     "toSession:OpenCursor",
-	" select SQL_Text SQL, CURSOR_TYPE, c.SQL_ID  as \" sql_id\", child_number as \" child_number\" \n"
+	" select SQL_Text SQL, CURSOR_TYPE, c.SQL_ID  as \" sql_id\", child_number as \" child_number\", rawtohex(c.ADDRESS) as \" address\" \n"
 	" from v$open_cursor c \n"
 	" join (select distinct ADDRESS, HASH_VALUE, SQL_ID, child_number from v$sql_plan) p on c.ADDRESS = p.ADDRESS and c.HASH_VALUE = p.HASH_VALUE and c.sql_id = p.sql_id \n"
 	" where sid = :f1<char[101]>",
@@ -346,11 +346,34 @@ static toSQL SQLOpenCursors11g(
         "       , SQL_EXEC_ID                        \n"
         "       , c.SQL_ID     as \" sql_id\"        \n"
         "       , child_number as \" child_number\"  \n"
+        "       , rawtohex(c.ADDRESS) as \" address\" \n"
         " from v$open_cursor c \n"
         " join (select distinct ADDRESS, HASH_VALUE, SQL_ID, child_number from v$sql_plan) p on c.ADDRESS = p.ADDRESS and c.HASH_VALUE = p.HASH_VALUE and c.sql_id = p.sql_id \n"
         " where sid = :f1<char[101]>",
         "",
         "1101");
+
+// Since 12.2 V$OPEN_CURSOR names the child cursor that is open (CHILD_ADDRESS),
+// so each open cursor is one row with its own child number (issue #41). The
+// join above lists a cursor once for every child of its statement that has a
+// plan, whichever of them the session has open, and leaves out what has no
+// plan (PL/SQL blocks). A cursor whose child has left the shared pool keeps
+// its row, without a child number: its text can still be read.
+static toSQL SQLOpenCursors122(
+    "toSession:OpenCursor",
+        " select c.SQL_Text SQL                      \n"
+        "       , c.CURSOR_TYPE                      \n"
+        "       , c.LAST_SQL_ACTIVE_TIME             \n"
+        "       , c.SQL_EXEC_ID                      \n"
+        "       , c.SQL_ID     as \"SQL ID\"         \n"
+        "       , c.SQL_ID     as \" sql_id\"        \n"
+        "       , s.child_number as \" child_number\" \n"
+        "       , rawtohex(c.ADDRESS) as \" address\" \n"
+        " from v$open_cursor c \n"
+        " left join v$sql s on s.child_address = c.child_address \n"
+        " where c.sid = :f1<char[101]>",
+        "",
+        "1202");
 
 static toSQL SQLSessionWait(
     TO_SESSION_WAIT,
@@ -446,6 +469,7 @@ static toSQL SQLSessions(
     "       a.Process \"Cl. PID\",\n"
     "       e.SPid \"Srv. PID\",\n"
     "       d.sql_text \"Current statement\",\n"
+    "       a.SQL_ID \"SQL ID\",\n"
     "       a.SQL_Address||':'||a.SQL_Hash_Value \" SQL Address\",          \n"
     "       a.Prev_SQL_Addr||':'||a.Prev_Hash_Value \" Prev SQl Address\",  \n"
     "       a.SQL_ID as            \" SQL_ID\",                             \n"
@@ -1188,6 +1212,8 @@ toSession::toSession(QWidget *main, toConnection &connection)
         ResultTab->addTab(OpenSplitter, tr("Open Cursors"));
         OpenCursors = new toResultTableView(true, false, OpenSplitter);
         OpenCursors->setSQL(SQLOpenCursors);
+        // the whole list: one row for each open cursor, not the first screen of them
+        OpenCursors->setReadAll(true);
         OpenCursors->setSelectionBehavior(QAbstractItemView::SelectRows);
 
         connect(OpenCursors,
@@ -1622,14 +1648,15 @@ void toSession::slotChangeTab(int index)
             // an address before 11g and a date since, and right after the
             // read was started, in a list still empty: every refresh of the
             // list let go of the cursor and its statement.
-            int sqlId = -1, child = -1;
+            int sqlId = -1, child = -1, address = -1;
             KeptCursor.clear();
             // (the list read up to now says it is done when it is given up:
             // that is not the new list)
             KeptModel = OpenCursors->model();
-            if (cursorColumns(sqlId, child) && OpenCursors->selectedIndex(sqlId).isValid())
+            if (cursorColumns(sqlId, child, address) && OpenCursors->selectedIndex(sqlId).isValid())
                 KeptCursor << connectionId << OpenCursors->selectedIndex(sqlId).data().toString()
-                           << OpenCursors->selectedIndex(child).data().toString();
+                           << OpenCursors->selectedIndex(child).data().toString()
+                           << (address < 0 ? QString() : OpenCursors->selectedIndex(address).data().toString());
             OpenCursors->clearParams();
             OpenCursors->refreshWithParams(toQueryParams() << connectionId);
         }
@@ -1640,7 +1667,9 @@ void toSession::slotChangeTab(int index)
             int idx2 = Sessions->headers().indexOf(" SQL_CHILD_NUMBER");
             QString sql_id = Sessions->data(item.siblingAtColumn(idx1)).toString();
             QString cursor = Sessions->data(item.siblingAtColumn(idx2)).toString();
-            CurrentStatement->changeAddress(toQueryParams() << sql_id << cursor);
+            // with the address of the cursor (V$SESSION.SQL_ADDRESS): SQL ID
+            // and child number are not a key of V$SQL (issue #41)
+            CurrentStatement->changeAddress(toSqlCursor(sql_id, cursor, cursorAddress(item, " SQL Address")));
         }
         else if (CurrentTab == PreviousStatement)
         {
@@ -1650,7 +1679,7 @@ void toSession::slotChangeTab(int index)
             QString sql_id = Sessions->data(item.siblingAtColumn(idx1)).toString();
             QString cursor = Sessions->data(item.siblingAtColumn(idx2)).toString();
             // (it went to CurrentStatement: this tab stayed empty)
-            PreviousStatement->changeAddress(toQueryParams() << sql_id << cursor);
+            PreviousStatement->changeAddress(toSqlCursor(sql_id, cursor, cursorAddress(item, " Prev SQl Address")));
         }
         else if (CurrentTab == AccessedObjects)
         {
@@ -1683,9 +1712,21 @@ void toSession::slotChangeTab(int index)
     }
 }
 
-bool toSession::cursorColumns(int &sqlId, int &child) const
+// The address of a session's cursor from the hidden column that holds it as
+// "address:hash value"; empty when the list has no such column (Oracle 7) or
+// the session runs nothing ("00:0")
+QString toSession::cursorAddress(const QModelIndex &session, const QString &heading) const
 {
-    sqlId = child = -1;
+    const int column = Sessions->headers().indexOf(heading);
+    if (column < 0)
+        return QString();
+    const QString address = Sessions->data(session.siblingAtColumn(column)).toString().section(':', 0, 0).trimmed();
+    return address.count('0') == address.size() ? QString() : address;
+}
+
+bool toSession::cursorColumns(int &sqlId, int &child, int &address) const
+{
+    sqlId = child = address = -1;
     for (int c = 0; OpenCursors && OpenCursors->model() && c < OpenCursors->model()->columnCount(); ++c)
     {
         // (the grid writes " sql_id" as " Sql Id")
@@ -1694,6 +1735,8 @@ bool toSession::cursorColumns(int &sqlId, int &child) const
             sqlId = c;
         else if (heading == QLatin1String("childnumber"))
             child = c;
+        else if (heading == QLatin1String("address"))
+            address = c;
     }
     return sqlId >= 0 && child >= 0;
 }
@@ -1702,18 +1745,19 @@ bool toSession::cursorColumns(int &sqlId, int &child) const
 // the same session, is chosen again
 void toSession::slotCursorsRead()
 {
-    if (KeptCursor.size() != 3 || !OpenCursors || !OpenCursors->model() || OpenCursors->model() == KeptModel)
+    if (KeptCursor.size() != 4 || !OpenCursors || !OpenCursors->model() || OpenCursors->model() == KeptModel)
         return;
     const QModelIndex session = Sessions->view()->currentIndex();
-    int sqlId = -1, child = -1;
+    int sqlId = -1, child = -1, address = -1;
     if (!session.isValid()
             || Sessions->data(session.siblingAtColumn(Sessions->headers().indexOf("SID"))).toString() != KeptCursor.at(0)
-            || !cursorColumns(sqlId, child))
+            || !cursorColumns(sqlId, child, address))
         return;
     QAbstractItemModel *cursors = OpenCursors->model();
     for (int row = 0; row < cursors->rowCount(); ++row)
         if (cursors->index(row, sqlId).data().toString() == KeptCursor.at(1)
-                && cursors->index(row, child).data().toString() == KeptCursor.at(2))
+                && cursors->index(row, child).data().toString() == KeptCursor.at(2)
+                && (address < 0 || cursors->index(row, address).data().toString() == KeptCursor.at(3)))
         {
             KeptCursor.clear();
             OpenCursors->selectionModel()->setCurrentIndex(cursors->index(row, 1),
@@ -1727,13 +1771,15 @@ void toSession::slotChangeCursor()
     // The two hidden columns, found by their names: by position they were
     // the columns of the statement for Oracle before 11g, and with today's
     // (two more columns) the statement's text and plan stayed empty (issue #91)
-    int sqlId = -1, child = -1;
-    if (!cursorColumns(sqlId, child))
+    int sqlId = -1, child = -1, address = -1;
+    if (!cursorColumns(sqlId, child, address))
         return;
     QModelIndex sql_id_item = OpenCursors->selectedIndex(sqlId);
     QModelIndex cursor_item = OpenCursors->selectedIndex(child);
     if (sql_id_item.isValid() && cursor_item.isValid())
-        OpenStatement->changeAddress(toQueryParams() << sql_id_item.data().toString() << cursor_item.data().toString());
+        // by the address of the cursor too (issue #41)
+        OpenStatement->changeAddress(toSqlCursor(sql_id_item.data().toString(), cursor_item.data().toString(),
+                                                 address < 0 ? QString() : OpenCursors->selectedIndex(address).data().toString()));
 }
 
 // MySQL: KILL QUERY stops what a session runs, KILL ends the session.

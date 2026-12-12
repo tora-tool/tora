@@ -207,7 +207,8 @@ class toSession : public toToolWidget
         // list of open cursors was last read anew
         QStringList        KeptCursor;
         QPointer<QAbstractItemModel> KeptModel;
-        bool cursorColumns(int &sqlId, int &child) const;
+        bool cursorColumns(int &sqlId, int &child, int &address) const;
+        QString cursorAddress(const QModelIndex &session, const QString &heading) const;
         QMenu             *ToolMenu;
         toRefreshCombo    *Refresh;
         QLabel            *Total;
