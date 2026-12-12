@@ -1,6 +1,5 @@
 blank_issues_enabled: false
-# When Discussions are enabled for the repository, uncomment:
-# contact_links:
-#   - name: Question or help with TOra
-#     url: https://github.com/tora-tool/tora/discussions
-#     about: Ask here instead of opening an issue.
+contact_links:
+  - name: Question or help with TOra
+    url: https://github.com/tora-tool/tora/discussions
+    about: Ask here instead of opening an issue.
