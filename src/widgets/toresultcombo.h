@@ -117,6 +117,13 @@ class toResultCombo : public QComboBox, public toResult
 
     private slots:
         void receiveData(void);
+    public:
+        /** Names the list for the log (see LogName) */
+        void setLogName(const QString &name) { LogName = name; }
+
+    private slots:
+        /** The list could not be read: said, and the list left usable */
+        void slotQueryError(const QString &error);
         void slotChangeSelected(void);
 
     protected:
@@ -125,4 +132,9 @@ class toResultCombo : public QComboBox, public toResult
         QStringList Additional;
         bool SelectedFound;       // Selected field was either retrieved from DB(true) or is member of Additional fields(false)
         toEventQuery *Query;
+        /** A name for the log ("Schema list"): with it, each read of the list
+         * leaves its start, its end with the number of entries, and any
+         * error in TOra's log. Empty: nothing is logged. */
+        QString LogName;
+        void logRead(const QString &what);
 };

@@ -37,6 +37,7 @@
 #include "core/utils.h"
 #include "core/toconnection.h"
 #include "core/toeventquery.h"
+#include "core/tolog.h"
 #include "core/tosql.h"
 #include "core/totool.h"
 
@@ -66,6 +67,7 @@ void toResultCombo::query(const QString &sql, toQueryParams const& param)
 
     try
     {
+        logRead(QString::fromLatin1("read from the database started"));
         SelectedFound = false;
         blockSignals(true); // Do not emit currentIndexChanged when 1st field is inserted
         clear();
@@ -73,6 +75,7 @@ void toResultCombo::query(const QString &sql, toQueryParams const& param)
         for (int i = 0; i < Additional.count(); i++)
             if (Additional[i] == Selected)
                 setCurrentIndex(i);
+        try
         {
             //Q_ASSERT_X(Query == NULL , qPrintable(__QHERE__), "toResultCombo query while BG is running");
             if (Query)
@@ -84,11 +87,50 @@ void toResultCombo::query(const QString &sql, toQueryParams const& param)
             Query = new toEventQuery(this, connection(), sql, param, toEventQuery::READ_ALL);
             auto c1 = connect(Query, &toEventQuery::dataAvailable, this, &toResultCombo::receiveData);
             auto c2 = connect(Query, &toEventQuery::done, this, [=, this](toEventQuery *q, unsigned long) { slotQueryDone(); });
+            // A read that failed was heard by nobody: the list stayed empty,
+            // with its signals blocked, and nothing said why
+            connect(Query, &toEventQuery::error, this, [this](toEventQuery *, const toConnection::exception &error) { slotQueryError(error); });
             //connect(Query, SIGNAL(done(toEventQuery*, unsigned long)), this, SLOT(slotQueryDone()));
             Query->start();
         }
+        catch (const QString &error)
+        {
+            logRead(QString::fromLatin1("read could not be started: %1").arg(error.simplified().left(200)));
+            blockSignals(false);
+            throw;
+        }
     }
     TOCATCH
+}
+
+void toResultCombo::logRead(const QString &what)
+{
+    if (LogName.isEmpty())
+        return;
+    QString where;
+    try
+    {
+        where = connection().description(false);
+    }
+    catch (...)
+    {
+    }
+    toLog::instance().append(QString::fromLatin1("%1 (%2): %3").arg(LogName, where, what));
+}
+
+void toResultCombo::slotQueryError(const QString &error)
+{
+    logRead(QString::fromLatin1("read failed with %1 entries so far: %2").arg(count()).arg(error.simplified().left(200)));
+    blockSignals(false);
+    if (Query)
+    {
+        Query->disconnect(this);
+        Query->deleteLater();
+        Query = NULL;
+    }
+    emit currentTextChanged(currentText());
+    emit done();
+    Utils::toStatusMessage(error);
 }
 
 void toResultCombo::clearAdditional()
@@ -175,6 +217,7 @@ void toResultCombo::receiveData(void)
 
 void toResultCombo::slotQueryDone(void)
 {
+    logRead(QString::fromLatin1("read ended, %1 entries").arg(count()));
     blockSignals(false);
     switch (SelectionPolicy)
     {

@@ -46,6 +46,7 @@ toResultSchema::toResultSchema(QWidget *parent, const char *name)
         setObjectName("toResultSchema");
 
     setToolTip(tr("Schema"));
+    LogName = QString::fromLatin1("Schema list");
     setSQL(toSQL::sql(toSQL::TOSQL_USERLIST));
 
     toConnection &conn = toConnection::currentConnection(parent);
@@ -147,6 +148,7 @@ void toResultSchema::slotUsersFromCache(void)
             SelectedFound = true;
         }
     }
+    logRead(QString::fromLatin1("filled from the names TOra holds, %1 entries").arg(count()));
     fallBackToOwn();
     toResultCombo::slotQueryDone(); // Combo list changed => do select the right field
 }
@@ -223,6 +225,7 @@ void toResultSchema::refresh(void)
     }
     catch (...)
     {
+        logRead(QString::fromLatin1("read ended with an exception"));
         TLOG(1,toDecorator,__HERE__) << "       Ignored exception." << std::endl;
     }
 }
