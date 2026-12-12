@@ -6190,6 +6190,32 @@ void toSmokeTest::rollBack(toWorksheet *sheet)
 // each holds what the DBA_ view holds, where the ALL_ view holds nothing.
 void toSmokeTest::catalogRoleTest()
 {
+    // Statements the scanner for bind variables used to refuse ("Parsing
+    // failed") before the database saw them, or read a bind into
+    {
+        m_doing = "Oracle statements the bind scanner used to refuse";
+        const auto first = [&](const QString &sql)
+        {
+            try
+            {
+                toConnectionSubLoan loan(*m_connection);
+                toQuery query(loan, sql, toQueryParams());
+                return query.eof() ? QString("(no row)") : (QString) query.readValue();
+            }
+            catch (const QString &error)
+            {
+                return "ERROR " + error.simplified().left(90);
+            }
+        };
+        const QString alias = first(QString::fromUtf8("select größe from (select 7 größe from dual)"));
+        const QString amp = first("select 'a & b' || chr(38) from dual where 1 = 1 /* & { ? */");
+        const QString comment = first("select 5 from dual -- no line end behind this :notabind");
+        const QString quoted = first("select q'[it's :not a bind]' from dual");
+        const QString open = first("select 'never closed from dual");
+        step("Oracle: a name outside ASCII, a comment at the very end and a q-quoted string run; an unclosed string gets the database's own error",
+             alias == "7" && amp == "a & b&" && comment == "5" && quoted == "it's :not a bind" && open.contains("ORA-01756") && !open.contains("Parsing failed"),
+             QString::fromUtf8("größe: %1; with &: %2; comment with a colon at the end: %3; q-quoted: %4; unclosed string: %5").arg(alias, amp, comment, quoted, open));
+    }
     // What TOra asks of an Oracle connection once (the DBA_ views the login
     // can read, the instances): in the background, never by the interface
     {

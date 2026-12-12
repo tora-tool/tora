@@ -1,0 +1,34 @@
+select :id, name as größe from t where größe > :min
+@@
+select 'a & b' from dual where x = :x
+@@
+select &column from &table where id = :id
+@@
+select {fn now()}, :x from dual
+@@
+select :before from dual where name = 'never closed :inside
+@@
+select :before, "Never closed :inside from dual
+@@
+select :before from dual /* never closed :inside
+@@
+select :before from dual -- at the end, no line end :inside
+@@
+select :before from dual -- with a line end :inside
+where 1 = :after
+@@
+select :before from t where PROMPT = :after
+@@
+select a ? b : c, :x from dual
+@@
+select 1 from dual where a != :a and b ^= :b and c ~= :c and d | e
+@@
+select q'[it's :notbind]' , :x from dual
+@@
+select `tick`, #hash, _under, a\\b, :x from dual
+@@
+select q'{a 'b' :notbind}', nq'!it's!', Q'(x)', q'<y>', :x from dual
+@@
+select q'[never closed :inside
+@@
+select seq'x', q 'plain', :x from dual

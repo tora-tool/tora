@@ -15,7 +15,6 @@ end;]
 bind b1 type= direction=in size=1,1
 #4 accepted
 [select 1 from dual -- trailing comment without a line end :b]
-bind b type= direction=in size=1,1
 #5 accepted
 [PROMPT hello :x
 select 1 from dual]
@@ -28,14 +27,14 @@ select 1 from dual]
 [select $$plsql_unit, a#b, c$d from dual]
 #9 accepted
 [select a from t where a != 1 and b ^= 2 and c ~= 3 and d >= 4]
-#10 rejected
-[select ]
-#11 rejected
-[select a ]
-#12 rejected
-[select ]
-#13 rejected
-[select caf]
+#10 accepted
+[select 'unterminated from dual]
+#11 accepted
+[select a & b from dual]
+#12 accepted
+[select {fn now()} from dual]
+#13 accepted
+[select café from dual]
 #14 accepted
 [select 'café' from dual]
 #15 accepted

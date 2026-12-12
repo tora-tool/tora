@@ -224,6 +224,34 @@ class Scanner
 			p = q;
 			return true;
 		}
+		// q'[ ... ]'  Q'{ ... }'  nq'< ... >'  q'! ... !'
+		// Oracle's other way to write a string: it ends at the closing
+		// character followed by a quote, and quotes inside it are text. One
+		// that is never closed runs to the end of the text. (Read as a word
+		// and an ordinary string, a quote inside it ended the string, and a
+		// ":name" behind that quote was bound.)
+		bool quotedString(const char *&p) const
+		{
+			const char *q = p;
+			if (more(q) && (at(q) == 'n' || at(q) == 'N'))
+				++q;
+			if (!more(q) || (at(q) != 'q' && at(q) != 'Q'))
+				return false;
+			++q;
+			if (!ch(q, '\'') || !more(q))
+				return false;
+			const char open = at(q);
+			if (open == ' ' || open == '\t' || open == '\r' || open == '\n')
+				return false;
+			++q;
+			const char close = open == '[' ? ']' : open == '{' ? '}' : open == '(' ? ')' : open == '<' ? '>' : open;
+			while (more(q) && !(at(q) == close && more(q + 1) && at(q + 1) == '\''))
+				++q;
+			if (more(q))
+				q += 2;
+			p = q;
+			return true;
+		}
 		bool inOut(const char *&p) const
 		{
 			return str(p, "inout") || str(p, "out") || str(p, "in");
@@ -260,11 +288,11 @@ class Scanner
 			{
 				while (more(q) && !startsWith(q, "*/"))
 					++q;
-				if (str(q, "*/"))
-				{
-					p = q;
-					return true;
-				}
+				// one that is never closed runs to the end of the text: the
+				// database says so (ORA-01742), and nothing in it is a bind
+				str(q, "*/");
+				p = q;
+				return true;
 			}
 			for (const char *open : { "--", "PROMPT" })
 			{
@@ -273,8 +301,11 @@ class Scanner
 					continue;
 				while (more(q) && !atEol(q))
 					++q;
-				// a comment at the very end, without a line end, is not one
-				if (eol(q))
+				// A "--" comment ends with its line or with the text. (It
+				// was not one at the very end without a line end: a ":name"
+				// in it was then bound.) "PROMPT" at the very end without a
+				// line end stays a word, as it was.
+				if (eol(q) || (!more(q) && open[0] == '-'))
 				{
 					p = q;
 					return true;
@@ -363,6 +394,8 @@ bool SimplePlsqlParser::parse (const tstring &statement)
 		const char *begin = p;
 		if (s.comment(p))
 			token_callback("comment", begin, p);
+		else if (s.quotedString(p))
+			token_callback("string", begin, p);
 		else if (s.wordToken(p))
 			token_callback("word", begin, p);
 		else if (s.quotedWord(p))
@@ -377,8 +410,24 @@ bool SimplePlsqlParser::parse (const tstring &statement)
 			token_callback("number", begin, p);
 		else if (s.delimiter(p))
 			token_callback("character", begin, p);
+		else if (*p == '\'' || *p == '"')
+		{
+			// A string or a quoted name that is never closed: the rest of
+			// the text, with no bind in it. The database reports it
+			// (ORA-01756, ORA-01740) in its own words.
+			p = end;
+			token_callback(*begin == '\'' ? "string" : "qword", begin, p);
+		}
 		else
-			break;
+		{
+			// Anything else is text for the database to judge, passed on as
+			// it is: a letter outside ASCII (each byte of it), "&", "{",
+			// "?", a ":" that starts no bind. The scanner's work is to find
+			// the binds, not to refuse statements; this used to end in
+			// "Parsing failed" before the database saw the statement.
+			++p;
+			token_callback("character", begin, p);
+		}
 	}
 	const bool matched = p == end;
 

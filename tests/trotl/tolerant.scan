@@ -1,0 +1,56 @@
+#0 accepted
+[select :id, name as größe from t where größe > :min]
+bind id type= direction=in size=1,1
+bind min type= direction=in size=1,1
+#1 accepted
+[select 'a & b' from dual where x = :x]
+bind x type= direction=in size=1,1
+#2 accepted
+[select &column from &table where id = :id]
+bind id type= direction=in size=1,1
+#3 accepted
+[select {fn now()}, :x from dual]
+bind x type= direction=in size=1,1
+#4 accepted
+[select :before from dual where name = 'never closed :inside]
+bind before type= direction=in size=1,1
+#5 accepted
+[select :before, "Never closed :inside from dual]
+bind before type= direction=in size=1,1
+#6 accepted
+[select :before from dual /* never closed :inside]
+bind before type= direction=in size=1,1
+#7 accepted
+[select :before from dual -- at the end, no line end :inside]
+bind before type= direction=in size=1,1
+#8 accepted
+[select :before from dual -- with a line end :inside
+where 1 = :after]
+bind before type= direction=in size=1,1
+bind after type= direction=in size=1,1
+#9 accepted
+[select :before from t where PROMPT = :after]
+bind before type= direction=in size=1,1
+bind after type= direction=in size=1,1
+#10 accepted
+[select a ? b : c, :x from dual]
+bind x type= direction=in size=1,1
+#11 accepted
+[select 1 from dual where a != :a and b ^= :b and c ~= :c and d | e]
+bind a type= direction=in size=1,1
+bind b type= direction=in size=1,1
+bind c type= direction=in size=1,1
+#12 accepted
+[select q'[it's :notbind]' , :x from dual]
+bind x type= direction=in size=1,1
+#13 accepted
+[select `tick`, #hash, _under, a\\b, :x from dual]
+bind x type= direction=in size=1,1
+#14 accepted
+[select q'{a 'b' :notbind}', nq'!it's!', Q'(x)', q'<y>', :x from dual]
+bind x type= direction=in size=1,1
+#15 accepted
+[select q'[never closed :inside]
+#16 accepted
+[select seq'x', q 'plain', :x from dual]
+bind x type= direction=in size=1,1
