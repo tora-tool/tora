@@ -5,6 +5,8 @@ a schema browser, a PL/SQL editor, and tools for sessions, storage,
 security and tuning. It runs on Linux, Windows and macOS, and it is open
 source.
 
+**Testers wanted:** see [Help test TOra 4.0](https://github.com/tora-tool/tora/issues/172).
+
 ## What's new in 4.0
 
 - **Qt 6.** Rebuilt on Qt 6 and C++20, with sharp icons at any size and

@@ -106,6 +106,9 @@ maintainers run Windows and macOS.
 ## Commits and pull requests
 
 - Open pull requests against `tora4`, one topic each.
+- Before you open one, build it and run the unit tests (`ctest`), and the
+  smoke test against the databases your change touches. A pull request
+  that does not compile is not reviewed.
 - Commit subjects are short and plain, saying what changed for the user,
   for example `Export: a CSV file keeps the row numbers`. The body, if any,
   says why and what was tried.
