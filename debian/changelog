@@ -1,3 +1,13 @@
+tora (4.0.0~alpha.9-1) unstable; urgency=medium
+
+  * TOra 4.0.0-alpha.9. Windows: OpenSSL is loaded from TOra's own folder
+    only.
+  * Fixes: Session Manager (the cursor chosen, the list after a connection
+    closes), Stop All Queries, lists that stopped at 50 rows, MySQL scripts
+    under DELIMITER, the message of a failed explain.
+
+ -- Mark <166924096+mark97753@users.noreply.github.com>  Sat, 12 Dec 2026 12:00:00 -0800
+
 tora (4.0.0~alpha.8-1) unstable; urgency=medium
 
   * TOra 4.0.0-alpha.8. Import Table Data from CSV and Excel files;
