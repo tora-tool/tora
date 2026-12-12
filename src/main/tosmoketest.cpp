@@ -4063,6 +4063,47 @@ void toSmokeTest::run()
                  again && alone == QStringList("Cancelled."),
                  QString("Messages \"%1\"%2").arg(alone.join(" / "), again ? QString() : QString("; Stop was greyed")));
         }
+
+        // File > Stop All Queries: lit while a statement of the connection
+        // runs, and it stops it. It was never lit, and what it called was
+        // not written.
+        {
+            QAction *all = nullptr;
+            for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+                if (found.described.text == "Stop All Queries")
+                    all = found.action;
+            waitIdle(sheet, 30);
+            waitUntil([&] { return all && !all->isEnabled(); }, 20);
+            const bool unlit = all && !all->isEnabled();
+            run(m_pg ? "select pg_sleep(27)" : m_mysql ? "select sleep(27)" : "begin dbms_session.sleep(27); end;");
+            waitUntil([&] { return all && all->isEnabled(); }, 5);
+            wait(1000);
+            const bool lit = all && all->isEnabled();
+            QElapsedTimer stopping;
+            stopping.start();
+            if (all && lit)
+                all->trigger();
+            waitUntil([&] { return !sheet->stopEnabled(); }, 35);
+            const qint64 took = stopping.elapsed();
+            waitIdle(sheet, 30);
+            waitUntil([&] { return all && !all->isEnabled(); }, 20);
+            const bool after = all && !all->isEnabled();
+            QStringList said;
+            for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (tabs->tabText(i).remove('&') == "Messages")
+                        if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                            for (int j = 0; j < list->topLevelItemCount(); ++j)
+                                if (list->topLevelItem(j)->text(0).contains("sleep(27)"))
+                                    said << list->topLevelItem(j)->text(1);
+            step("File menu: Stop All Queries is lit while a statement runs, stops it, and is greyed again",
+                 unlit && lit && took <= 5000 && after && said == QStringList("Cancelled."),
+                 QString("greyed before: %1; lit while a 27 s sleep runs: %2; stopped in %3 ms; greyed after: %4; Messages \"%5\"")
+                     .arg(unlit).arg(lit).arg(took).arg(after).arg(said.join(" / ")));
+            if (sheet->hasTransaction())
+                rollBack(sheet);
+            wait(500);
+        }
         sheet->editor()->setModified(false);
     }
 

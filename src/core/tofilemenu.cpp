@@ -41,6 +41,7 @@
 #include "core/toglobalconfiguration.h"
 #include "core/toglobalevent.h"
 #include "core/toeditwidget.h"
+#include "core/toeventquery.h"
 #include "ts_log/ts_log_utils.h"
 
 
@@ -56,6 +57,12 @@ toFileMenu::toFileMenu()
     // Save and Open on the toolbar, and their keys, follow the window the
     // keyboard is in (they were set only when this menu opened)
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) { if (now) focusMoved(now); });
+    // Stop All Queries follows the statements that run: it was never lit
+    // (and what it called was not written). Queued: a statement's start and
+    // end are told from inside its own code.
+    connect(&toEventQueryWatch::instance(), &toEventQueryWatch::changed, this, &toFileMenu::updateStop, Qt::QueuedConnection);
+    connect(&toConnectionRegistrySing::Instance(), qOverload<int>(&toConnectionRegistry::activeConnectionChanged),
+            this, &toFileMenu::updateStop, Qt::QueuedConnection);
 
     newConnAct = new QAction(toIcons::icon("connect"), tr("&New Connection..."), this);
     newConnAct->setShortcut(Qt::CTRL | Qt::Key_G);
@@ -95,6 +102,7 @@ toFileMenu::toFileMenu()
     stopAct = new QAction(toIcons::icon("stop"), tr("Stop All Queries"), this);
 
     stopAct->setToolTip(tr("Cancel every statement that is running on the current connection"));
+    stopAct->setEnabled(false);
     stopAct->setShortcut(Qt::CTRL | Qt::Key_J);
 
     refreshAct = new QAction(toIcons::icon("refresh"), tr("Reread Object Cache"), this);
@@ -196,7 +204,7 @@ void toFileMenu::menuAboutToShow()
         rollbackAct->setEnabled(false);
     }
     currentAct ->setEnabled(hasconnection);
-    stopAct->setDisabled(true);
+    updateStop();
     refreshAct ->setEnabled(hasconnection && toConfigurationNewSingle::Instance().option(ToConfiguration::Global::CacheDiskBool).toBool());
     //
     focusMoved(QApplication::focusWidget());
@@ -233,6 +241,20 @@ toEditWidget *toFileMenu::saveTarget(QWidget *now)
             if (toEditWidget *editor = dynamic_cast<toEditWidget *>(child); editor && editor->flagSet().Save)
                 return editor;
     return edit;
+}
+
+void toFileMenu::updateStop()
+{
+    bool runs = false;
+    try
+    {
+        toConnectionRegistry &all = toConnectionRegistrySing::Instance();
+        runs = !all.isEmpty() && !toEventQuery::running(all.currentConnection()).isEmpty();
+    }
+    catch (...)
+    {
+    }
+    stopAct->setEnabled(runs);
 }
 
 void toFileMenu::focusMoved(QWidget *now)

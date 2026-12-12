@@ -42,6 +42,45 @@
 #include "core/toconnectionsubloan.h"
 #include "core/toconnectiontraits.h"
 
+// The statements that run: entered by start(), taken out when one is over
+// (its end, its error, a stop, its deletion). Only the main thread touches it.
+static QSet<toEventQuery*> &runningQueries()
+{
+    static QSet<toEventQuery*> set;
+    return set;
+}
+
+static void setRunning(toEventQuery *query, bool on)
+{
+    const bool changed = on ? !runningQueries().contains(query) : runningQueries().contains(query);
+    if (on)
+        runningQueries().insert(query);
+    else
+        runningQueries().remove(query);
+    if (changed)
+        emit toEventQueryWatch::instance().changed();
+}
+
+toEventQueryWatch &toEventQueryWatch::instance()
+{
+    static toEventQueryWatch watch;
+    return watch;
+}
+
+QList<QPointer<toEventQuery> > toEventQuery::running(const toConnection &conn)
+{
+    QList<QPointer<toEventQuery> > of;
+    for (toEventQuery *query : std::as_const(runningQueries()))
+        if (&query->connection() == &conn)
+            of << QPointer<toEventQuery>(query);
+    return of;
+}
+
+const toConnection &toEventQuery::connection() const
+{
+    return Connection->ParentConnection;
+}
+
 toEventQuery::toEventQuery(QObject *parent
                            , toConnection &conn
                            , QString const& sql
@@ -109,6 +148,7 @@ toEventQuery::~toEventQuery()
     TLOG(7, toDecorator, __HERE__) << "~toEventQuery a" << std::endl;
     // we request bg thread to stop, but do not really wait for thread finish
     stop();
+    setRunning(this, false);
 }
 
 void toEventQuery::start()
@@ -155,6 +195,7 @@ void toEventQuery::start()
     connect(this,   &toEventQuery::stopRequested,  Worker, &toEventQueryWorker::slotStop);      // main -> BG
 
     TLOG(7, toDecorator, __HERE__) << "toEventQuery start" << std::endl;
+    setRunning(this, true);
     // finally start the thread
     Thread->start();
 }
@@ -164,6 +205,8 @@ void toEventQuery::setFetchMode(FETCH_MODE m)
     if (Mode == READ_FIRST && m == READ_ALL)
     {
         Requested = true;
+        if (Started && !WorkDone)
+            setRunning(this, true);
         emit dataRequested();
     }
     Mode = m;
@@ -174,6 +217,7 @@ void toEventQuery::requestMore()
     if (Requested == false && Mode == READ_FIRST) // READ_ALL already should have a way how to request more data
     {
         Requested = true;
+        setRunning(this, true);
         emit dataRequested();
     }
 }
@@ -243,6 +287,7 @@ bool toEventQuery::hasMore(void) const
 void toEventQuery::stop(void)
 {
     TLOG(7, toDecorator, __HERE__) << "toEventQuery stop a" << std::endl;
+    setRunning(this, false);
     if (WorkDone)
         return;
     Stopped = true;
@@ -309,6 +354,10 @@ void toEventQuery::slotData(const ValuesList &values)
         Requested = true;
         emit consumed();
     }
+    else
+        // its first rows are here and nobody asked for more: an open cursor
+        // that waits is not a statement that runs
+        setRunning(this, false);
 
     // TODO: this signal can also be emitted asynchronically
     // from QTime - once per second
@@ -331,6 +380,7 @@ void toEventQuery::slotError(const toConnection::exception &msg)
     // the statement is over: stop() (which the receivers call, as a rule)
     // has nothing to cancel
     Failed = true;
+    setRunning(this, false);
     // a statement given up on (a new one in the same editor while this one
     // still fetched, a closed result) reported its cancel in TOra's window
     // of warnings: seen on the Mac against a database over the network
@@ -345,6 +395,7 @@ void toEventQuery::slotError(const toConnection::exception &msg)
 void toEventQuery::slotFinished()
 {
     TLOG(7, toDecorator, __HERE__) << "toEventQuery slot finish" << std::endl;
+    setRunning(this, false);
     WorkDone = true;
     disconnect(this, &toEventQuery::consumed, nullptr, nullptr);
     disconnect(this, &toEventQuery::dataRequested, nullptr, nullptr);

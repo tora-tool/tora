@@ -232,6 +232,12 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void slotSaveStatistics(void);
         void slotRefreshSetup(void);
         void slotStop(void);
+    public:
+        /** Whether its Stop button is lit: a statement of it runs */
+        bool stopEnabled() const { return stopAct->isEnabled(); }
+        /** Its Stop button, pressed for it (File > Stop All Queries) */
+        void stopStatement() { slotStop(); }
+    protected slots:
         void slotStoppedByUser(bool waiting);
         void stoppedWaiting(void);
         void slotLockConnection(bool);

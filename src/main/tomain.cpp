@@ -827,6 +827,12 @@ void toMain::commandCallback(QAction *action)
         try
         {
             toConnection &conn = toConnectionRegistrySing::Instance().currentConnection();
+            // a SQL Editor first, by its own Stop: it says "Cancelled." for
+            // a statement that had given nothing yet
+            for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+                if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool))
+                    if (&sheet->connection() == &conn && sheet->stopEnabled())
+                        sheet->stopStatement();
             conn.cancelAll();
             // Change the current override cursor back to a normal
             // cursor. This has no effect if there's no current
@@ -1023,7 +1029,6 @@ void toMain::setNeedCommit(toToolWidget *tool, bool needCommit)
     {
         fileMenu.commitAct->setDisabled(true);
         fileMenu.rollbackAct->setDisabled(true);
-        fileMenu.stopAct->setDisabled(true);
         PendingLabel->hide();
         Utils::toHighlightAction(fileMenu.commitAct, false);
         return;

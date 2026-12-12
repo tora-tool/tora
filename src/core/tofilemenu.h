@@ -56,6 +56,9 @@ public:
     void menuAboutToShow();
     /** Open, Save and Save As as the window the keyboard is in takes them. */
     void focusMoved(QWidget *now);
+    /** Stop All Queries is lit while a statement of the current connection
+     * runs in the background. */
+    void updateStop();
     /** The window Save and Save As act on while the keyboard is in @p now: the
      * text editor of its tool when there is one, else the pane itself. */
     static toEditWidget *saveTarget(QWidget *now);

@@ -52,6 +52,19 @@ class toEventQueryWorker;
 class BGThread;
 
 /**
+ * Says when the set of statements that run in the background changes
+ * (File > Stop All Queries is lit by it). One instance, in the main thread.
+ */
+class toEventQueryWatch : public QObject
+{
+        Q_OBJECT;
+    public:
+        static toEventQueryWatch &instance();
+    signals:
+        void changed();
+};
+
+/**
  * Run a query in the background without blocking. This class should
  * always be in the main thread, it uses toEventQueryWorker to actually
  * run the sql.
@@ -137,6 +150,15 @@ class toEventQuery : public QObject
                     );
 
         virtual ~toEventQuery();
+
+        /**
+         * The statements started and not yet over, of one connection. Main
+         * thread only, as the whole class.
+         */
+        static QList<QPointer<toEventQuery> > running(const toConnection &conn);
+
+        /** The connection the statement runs on */
+        const toConnection &connection() const;
 
         /**
          * Start the query.

@@ -40,6 +40,7 @@
 #include "core/toqvalue.h"
 #include "core/toquery.h"
 #include "core/toconnectionsubloan.h"
+#include "core/toeventquery.h"
 #include "widgets/totoolwidget.h"
 #include "core/toconfiguration.h"
 #include "core/toconnectionprovider.h"
@@ -173,8 +174,11 @@ QList<QString> toConnection::running(void) const
 
 void toConnection::cancelAll(void)
 {
-    throw exception("void toConnection::cancelAll Not implemented yet");
-    //conn ConnectionPool->cancelAll();
+    // every statement of this connection that runs in the background is
+    // stopped as its own Stop button stops it; its owner hears its end
+    for (const QPointer<toEventQuery> &query : toEventQuery::running(*this))
+        if (query)
+            query->stop();
 }
 
 toConnection::~toConnection()
