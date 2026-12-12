@@ -93,6 +93,11 @@ jobs:
       QSCINTILLA_VERSION: 2.14.1
       ANTLR_VERSION: 4.13.2
       VCPKG_DEFAULT_TRIPLET: x64-windows
+      # The vcpkg ports, and so the versions of the libraries that go into
+      # the Windows package, are fixed here: the runner image's own vcpkg
+      # changes with each image, and once took OpenSSL from 3.6 back to 3.5.
+      # Move it on purpose, and test an upgrade from the last release.
+      VCPKG_COMMIT: 21a7edb096ded9ffae1d68b8268d4213fb7cc451
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}\vcpkg-cache,readwrite
     steps:
       - uses: actions/checkout@v4
@@ -117,7 +122,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: vcpkg-cache
-          key: vcpkg-${{ runner.os }}-antlr4-libmariadb-libpq-openssl-libxlsxwriter-sqlite3-1
+          key: vcpkg-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-antlr4-libmariadb-libpq-openssl-libxlsxwriter-sqlite3
 
       # The ANTLR runtime, the client libraries of MySQL/MariaDB and
       # PostgreSQL that go into the package (see utils/windows/sqldrivers.ps1),
@@ -126,6 +131,10 @@ jobs:
       - name: ANTLR runtime, MariaDB Connector/C, libpq, libxlsxwriter
         shell: pwsh
         run: |
+          git -C "$env:VCPKG_INSTALLATION_ROOT" fetch --quiet origin $env:VCPKG_COMMIT
+          git -C "$env:VCPKG_INSTALLATION_ROOT" checkout --quiet $env:VCPKG_COMMIT
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg commit $env:VCPKG_COMMIT not found" }
+          & "$env:VCPKG_INSTALLATION_ROOT\bootstrap-vcpkg.bat" -disableMetrics
           New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install antlr4 libmariadb libpq openssl zlib libxlsxwriter sqlite3
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" list
@@ -135,7 +144,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: vcpkg-cache
-          key: vcpkg-${{ runner.os }}-antlr4-libmariadb-libpq-openssl-libxlsxwriter-sqlite3-1
+          key: vcpkg-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-antlr4-libmariadb-libpq-openssl-libxlsxwriter-sqlite3
 
       # The ANTLR tool needs Java 11 or later
       - uses: actions/setup-java@v4

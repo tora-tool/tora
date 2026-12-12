@@ -130,8 +130,10 @@ tora --smoke-test mysql
 tora --smoke-test postgres
 ```
 
-Also check an upgrade from the previous release's installer or package,
-the signatures of the Windows files (`Get-AuthenticodeSignature`) and, on
+Also check an upgrade from the previous release's installer or package
+(on Windows: the program starts from Program Files afterwards, with every
+file of the zip in place; a library that went back a version was once
+lost there), the signatures of the Windows files (`Get-AuthenticodeSignature`) and, on
 the Mac, a copy unpacked from a downloaded zip, which carries the
 quarantine attribute.
 

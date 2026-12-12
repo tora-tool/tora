@@ -56,6 +56,14 @@
          replace each other; an older version over a newer one is refused -->
     <MajorUpgrade AllowSameVersionUpgrades="yes"
                   DowngradeErrorMessage="A newer version of TOra is already installed." />
+
+    <!-- An upgrade puts in every file of this package, whatever the version
+         of the file it finds. By default Windows keeps a file of a higher
+         version, and the removal of the old TOra then deletes that file:
+         alpha.7 brought OpenSSL 3.6.5, alpha.8 went back to the 3.5 LTS
+         series, and an upgrade left TOra without its OpenSSL. Every file
+         here is TOra's own, in TOra's own folder. -->
+    <Property Id="REINSTALLMODE" Value="amus" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <!-- Installed apps (Programs and Features) -->
