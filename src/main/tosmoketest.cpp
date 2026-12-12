@@ -46,6 +46,7 @@
 #include "tools/toresultplan.h"
 #include "tools/tosgastatement.h"
 #include "tools/tooraclecluster.h"
+#include "core/todbaviews.h"
 #include "tools/tosession.h"
 #include "widgets/toworkingwidget.h"
 #include "assistant/toassistanttools.h"
@@ -1626,6 +1627,16 @@ void toSmokeTest::run()
                 toWorkSpaceSingle::Instance().closeToolWidget(sheet);
                 wait(300);
             }
+    }
+    // TORA_SMOKE_ONLY=catalog: the Schema Browser for a login that reads the dictionary only, alone
+    if (alive && m_oracle)
+        catalogRoleTest();
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("catalog"))
+    {
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
     }
     if (alive && m_oracle)
         debuggerTest();
@@ -4688,9 +4699,6 @@ void toSmokeTest::run()
                                             walk(each);
                                         }
                                     };
-                                    waitUntil([&] { operations.clear(); walk(tree ? tree->rootIndex() : QModelIndex()); return operations.join(" ").contains("STATEMENT"); }, 15);
-                                    planShown = operations.join(" ").contains("STATEMENT") ? int(operations.size()) : 0;
-                                    planTold = QString("%1 operations in the tree: %2").arg(operations.size()).arg(operations.join(" / ").left(120));
                                     // cursors chosen one right after another, the plan in front:
                                     // the tree shows the plan of the last, and of one chosen after
                                     QTableView *open = nullptr;
@@ -4713,6 +4721,15 @@ void toSmokeTest::run()
                                                 && (word == "select" || word == "with" || word == "insert" || word == "update" || word == "delete" || word == "merge"))
                                             withPlan << r;
                                     }
+                                    // (the first row may be a PL/SQL block, which has no plan: one that has is chosen)
+                                    if (open && !withPlan.isEmpty())
+                                    {
+                                        open->selectionModel()->setCurrentIndex(open->model()->index(withPlan.first(), 1), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                                        wait(300);
+                                    }
+                                    waitUntil([&] { operations.clear(); walk(tree ? tree->rootIndex() : QModelIndex()); return operations.join(" ").contains("STATEMENT"); }, 15);
+                                    planShown = operations.join(" ").contains("STATEMENT") ? int(operations.size()) : 0;
+                                    planTold = QString("%1 operations in the tree: %2").arg(operations.size()).arg(operations.join(" / ").left(120));
                                     if (open && planShown > 0 && !withPlan.isEmpty())
                                     {
                                         const int rows = withPlan.size();
@@ -6116,6 +6133,194 @@ void toSmokeTest::rollBack(toWorksheet *sheet)
     {
         step(m_doing + ": rolling back what the step left", false, problem);
     }
+}
+
+// Issue #62: a login that may read the dictionary (SELECT_CATALOG_ROLE) but
+// has no privilege on another schema's objects saw that schema empty in the
+// Schema Browser, which read the ALL_ views. With TORA_TEST_CATALOG_USER and
+// TORA_TEST_CATALOG_PASS (a login with CREATE SESSION and SELECT_CATALOG_ROLE
+// only) the browser's lists of the test login's schema are read as that login:
+// each holds what the DBA_ view holds, where the ALL_ view holds nothing.
+void toSmokeTest::catalogRoleTest()
+{
+    const QString user = qEnvironmentVariable("TORA_TEST_CATALOG_USER");
+    const QString pass = qEnvironmentVariable("TORA_TEST_CATALOG_PASS");
+    if (user.isEmpty() || pass.isEmpty())
+    {
+        step("Schema Browser for a login with SELECT_CATALOG_ROLE only: skipped", true, "TORA_TEST_CATALOG_USER and TORA_TEST_CATALOG_PASS are not set");
+        return;
+    }
+    m_doing = "Schema Browser for a login with SELECT_CATALOG_ROLE only";
+    const QString owner = m_connection->user().toUpper();
+    toConnection *other = nullptr;
+    QString why;
+    try
+    {
+        toConnectionOptions second = m_connection->connectionOptions();
+        second.username = user;
+        second.password = pass;
+        second.schema.clear();
+        other = new toConnection(second);
+        toConnectionRegistrySing::Instance().addConnection(other);
+    }
+    catch (const QString &error)
+    {
+        why = error;
+        other = nullptr;
+    }
+    step("Dictionary login: connected", other != nullptr, other ? QString("as %1").arg(user) : why);
+    if (!other)
+        return;
+
+    const auto count = [&](const QString &sql, const toQueryParams &params, QString *error = nullptr)
+    {
+        int rows = 0;
+        try
+        {
+            toConnectionSubLoan loan(*other);
+            toQuery query(loan, sql, params);
+            const int columns = qMax(1, int(query.columns()));
+            while (!query.eof())
+            {
+                for (int c = 0; c < columns; ++c)
+                    query.readValue();
+                ++rows;
+            }
+        }
+        catch (const QString &thrown)
+        {
+            if (error)
+                *error = thrown.left(120);
+            return -1;
+        }
+        return rows;
+    };
+    const auto number = [&](const QString &sql)
+    {
+        try
+        {
+            toConnectionSubLoan loan(*other);
+            toQuery query(loan, sql, toQueryParams());
+            return query.eof() ? -1 : ((QString) query.readValue()).toInt();
+        }
+        catch (const QString &)
+        {
+            return -1;
+        }
+    };
+
+    const QSet<QString> can = toDbaViews::readable(*other);
+    step("Dictionary login: TOra finds that it may read the DBA_ views", can.size() == toDbaViews::views().size(),
+         QString("%1 of %2 views readable").arg(can.size()).arg(toDbaViews::views().size()));
+    // the same question for the test's own login, whatever it may read: the lists then name the views it can
+    const QSet<QString> mine = toDbaViews::readable(*m_connection);
+    const QString minesTables = toSQL::string("toBrowser:ListTables", *m_connection);
+    step("Dictionary views: a login's lists read DBA_ exactly when it may",
+         mine.contains("ALL_TABLES") == minesTables.contains("DBA_ALL_TABLES", Qt::CaseInsensitive)
+         && toDbaViews::rewritten("select 1 from sys.all_tab_privs a, all_tables b, SYS.ALL_ALL_TABLES c, all_tables_x d", can)
+            .compare("select 1 from sys.all_tab_privs a, SYS.DBA_TABLES b, SYS.DBA_ALL_TABLES c, all_tables_x d", Qt::CaseInsensitive) == 0
+         && toDbaViews::rewritten("select 1 from all_tables", QSet<QString>()) == "select 1 from all_tables",
+         QString("the test's login: %1 of the views; its list of tables reads %2").arg(mine.size())
+         .arg(minesTables.contains("DBA_", Qt::CaseInsensitive) ? "DBA_ALL_TABLES" : "ALL_ALL_TABLES"));
+
+    // each list of the browser: the statement TOra runs for this login, against the two views
+    struct List { const char *what; const char *statement; const char *view; const char *where; };
+    const List lists[] =
+    {
+        { "tables",      "toBrowser:ListTables",      "all_tables", "owner = '%1' AND iot_name IS NULL" },
+        { "views",       "toBrowser:ListView",        "views",      "owner = '%1'" },
+        { "indexes",     "toBrowser:ListIndex",       "indexes",    "owner = '%1'" },
+        { "sequences",   "toBrowser:ListSequence",    "sequences",  "sequence_owner = '%1'" },
+        { "synonyms",    "toBrowser:ListSynonym",     "synonyms",   "table_owner = '%1' OR owner = '%1'" },
+        { "triggers",    "toBrowser:ListTrigger",     "triggers",   "owner = '%1'" },
+        { "directories", "toBrowser:ListDirectories", "directories", "owner = 'SYS' OR owner = '%1'" }
+    };
+    QStringList told, wrong;
+    for (const List &list : lists)
+    {
+        QString error;
+        const QString sql = toSQL::string(list.statement, *other);
+        const int listed = count(sql, toQueryParams() << owner << QString("%"), &error);
+        const int before = number(QString("SELECT COUNT(*) FROM sys.all_%1 WHERE %2").arg(list.view, QString(list.where).arg(owner)));
+        const int there = number(QString("SELECT COUNT(*) FROM sys.dba_%1 WHERE %2").arg(list.view, QString(list.where).arg(owner)));
+        told << QString("%1: %2 listed, DBA_ holds %3, ALL_ %4").arg(list.what).arg(listed).arg(there).arg(before);
+        if (listed < 0 || listed != there || sql.contains("ALL_" + QString(list.view), Qt::CaseInsensitive) || !error.isEmpty())
+            wrong << QString("%1 (%2 listed, %3 there%4)").arg(list.what).arg(listed).arg(there).arg(error.isEmpty() ? QString() : ": " + error);
+    }
+    const int tables = number(QString("SELECT COUNT(*) FROM sys.dba_all_tables WHERE owner = '%1' AND iot_name IS NULL").arg(owner));
+    const int seenBefore = number(QString("SELECT COUNT(*) FROM sys.all_all_tables WHERE owner = '%1'").arg(owner));
+    step("Dictionary login: every list of the Schema Browser holds what the DBA_ view holds (issue #62)",
+         wrong.isEmpty() && tables > 0 && seenBefore < tables,
+         told.join("; ") + (wrong.isEmpty() ? QString() : " || WRONG: " + wrong.join(", ")));
+
+    // the browser itself, as that login: the other schema's tables, and the columns of one
+    toBrowser *browser = nullptr;
+    toConnectionRegistrySing::Instance().changeConnection(*other);
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Schema Browser" && !browser)
+            browser = qobject_cast<toBrowser*>(tool->createWindow());
+    toConnectionRegistrySing::Instance().changeConnection(*m_connection);
+    int shown = -1, columns = -1;
+    QString chosen;
+    if (browser)
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        wait(1500);
+        toResultSchema *schema = browser->findChild<toResultSchema*>();
+        waitUntil([&] { return schema && schema->findText(owner) >= 0; }, 60);
+        if (schema && schema->findText(owner) >= 0)
+        {
+            schema->setCurrentIndex(schema->findText(owner));
+            emit schema->activated(schema->currentIndex());   // as a choice with the mouse
+        }
+        // (the names come from the cache of object names, read for that schema now)
+        QStringList first;
+        const bool listed = schema && schema->currentText() == owner && waitForRows(browser, 240, &first);
+        QTableView *names = nullptr;
+        for (QTableView *view : browser->findChildren<QTableView*>())
+            if (view->model() && view->model()->rowCount() > (names ? names->model()->rowCount() : 0)
+                    && QString(view->metaObject()->className()).contains("Schema"))
+                names = view;
+        if (listed && names)
+        {
+            wait(2000);
+            shown = names->model()->rowCount();
+            const int nameColumn = names->model()->columnCount() > 1 ? 1 : 0;
+            names->selectionModel()->setCurrentIndex(names->model()->index(0, nameColumn), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+            chosen = names->model()->index(0, nameColumn).data().toString();
+            waitUntil([&]
+            {
+                for (toResultCols *cols : browser->findChildren<toResultCols*>())
+                    for (QTableView *view : cols->findChildren<QTableView*>())
+                        if (view->model() && view->model()->rowCount() > 0)
+                            columns = view->model()->rowCount();
+                return columns > 0;
+            }, 60);
+        }
+    }
+    look("Dictionary login: the Schema Browser");
+    QString state;
+    if (browser && (shown <= 0 || columns <= 0))
+    {
+        QStringList combos, grids;
+        for (const QComboBox *combo : browser->findChildren<QComboBox*>())
+            if (combo->isVisible())
+                combos << QString("%1 of %2").arg(combo->currentText().left(30)).arg(combo->count());
+        for (QTableView *view : browser->findChildren<QTableView*>())
+            grids << QString("%1%2:%3").arg(view->metaObject()->className(), view->isVisible() ? "(v)" : "").arg(view->model() ? view->model()->rowCount() : -1);
+        state = QString("; its schema \"%1\", connection %2, drop-downs: %3; cache being read: %5; grids: %4")
+                .arg(browser->schema(), browser->connection().description(false), combos.join(", "), grids.join(" ").left(500),
+                     other->getCache().cacheRefreshRunning() ? "yes" : "no");
+    }
+    step("Dictionary login: the Schema Browser lists the other schema's tables and shows the columns of one (issue #62)",
+         browser && shown > 0 && columns > 0,
+         browser ? QString("schema %1: %2 tables shown (DBA_ holds %3, ALL_ %4); %5: %6 columns%7").arg(owner).arg(shown).arg(tables).arg(seenBefore).arg(chosen).arg(columns).arg(state)
+                 : QString("no browser window for that connection"));
+    if (browser)
+        toWorkSpaceSingle::Instance().closeToolWidget(browser);
+    wait(500);
+    toConnectionRegistrySing::Instance().removeConnection(other);
+    wait(1000);
 }
 
 void toSmokeTest::debuggerTest()

@@ -19,6 +19,7 @@ code, pre { font-family: monospace; }
 <p class="figure"><img src="images/schema-browser-columns.png" alt="The Schema Browser showing the columns of EMPLOYEES"></p>
 <h2><a name="listing"></a>Choosing what to list</h2>
 <ul><li>The <b>drop-down list</b> at the top left chooses the kind of object: DB Links, Directories, Functions, Indexes, Packages, Procedures, Sequences, Synonyms, Tables, Triggers, Types or Views. The browser opens on Tables. If you prefer tabs, right-click the list and choose <b>Show the kinds of object as tabs</b>; right-click the tabs to go back.</li><li>The <b>schema</b> list at the top right chooses whose objects are listed. It opens on the connection&#x27;s schema, or else your own.</li><li><b>Update from DB</b> (<b>F5</b>) reads the list again, after changes made elsewhere.</li></ul>
+<p>On Oracle the lists come from the <code>DBA_</code> dictionary views when your login may read them (through <code>SELECT_CATALOG_ROLE</code>, <code>SELECT ANY DICTIONARY</code> or a grant on the views), and then show every object of the schema. Otherwise they come from the <code>ALL_</code> views, which show only the objects your login has a privilege on. TOra finds out which it is once, when the connection is first used; the same choice holds for the pages of an object (columns, indexes, constraints, dependencies, the DDL) and for the code tree.</p>
 <h2><a name="filter"></a>Filtering the list</h2>
 <p>Type in the filter box above the list (its example reads <code>Filter names: emp*  *_hist</code>) to narrow the list as you type:</p>
 <ul><li>A plain word matches names containing it: <code>emp</code> finds EMPLOYEES and EMP_DETAILS_VIEW.</li><li>With <code>*</code> (any characters) or <code>?</code> (one character) the pattern must fit the whole name: <code>*_hist</code> finds names ending in _HIST.</li><li>Several words, separated by spaces or commas, find names matching any of them.</li></ul>
@@ -35,7 +36,7 @@ code, pre { font-family: monospace; }
 <tr><td><b>Grants</b></td><td>Who may do what with the table.</td></tr>
 <tr><td><b>Triggers</b></td><td>The table&#x27;s triggers and their events.</td></tr>
 <tr><td><b>Data</b></td><td>The rows, to view and edit; see <a href="datatab.html">Editing data</a>.</td></tr>
-<tr><td><b>Information</b></td><td>The table&#x27;s settings and statistics from <code>ALL_TABLES</code>.</td></tr>
+<tr><td><b>Information</b></td><td>The table&#x27;s settings and statistics from <code>ALL_TABLES</code> (or <code>DBA_TABLES</code>, see above).</td></tr>
 <tr><td><b>Statistics</b></td><td>The history of the table&#x27;s statistics (needs DBA rights).</td></tr>
 <tr><td><b>Partitions</b></td><td>The partitions of a partitioned table.</td></tr>
 <tr><td><b>Extents</b></td><td>Where the table is stored (needs DBA rights).</td></tr>

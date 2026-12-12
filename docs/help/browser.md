@@ -23,6 +23,14 @@ the object chosen in the list.
 - **Update from DB** (**F5**) reads the list again, after changes made
   elsewhere.
 
+On Oracle the lists come from the `DBA_` dictionary views when your login
+may read them (through `SELECT_CATALOG_ROLE`, `SELECT ANY DICTIONARY` or a
+grant on the views), and then show every object of the schema. Otherwise
+they come from the `ALL_` views, which show only the objects your login has
+a privilege on. TOra finds out which it is once, when the connection is
+first used; the same choice holds for the pages of an object (columns,
+indexes, constraints, dependencies, the DDL) and for the code tree.
+
 ## Filtering the list {#filter}
 <!-- index: filter, object list; quick filter -->
 
@@ -57,7 +65,7 @@ object list filter** (**Ctrl+Shift+H**) shows everything again.
 | **Grants** | Who may do what with the table. |
 | **Triggers** | The table's triggers and their events. |
 | **Data** | The rows, to view and edit; see [Editing data](datatab.html). |
-| **Information** | The table's settings and statistics from `ALL_TABLES`. |
+| **Information** | The table's settings and statistics from `ALL_TABLES` (or `DBA_TABLES`, see above). |
 | **Statistics** | The history of the table's statistics (needs DBA rights). |
 | **Partitions** | The partitions of a partitioned table. |
 | **Extents** | Where the table is stored (needs DBA rights). |

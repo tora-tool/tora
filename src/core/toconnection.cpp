@@ -32,6 +32,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toconnection.h"
+#include "core/todbaviews.h"
 #include "core/toconnectionsub.h"
 #include "core/toconnectiontraits.h"
 #include "core/utils.h"
@@ -183,6 +184,7 @@ void toConnection::cancelAll(void)
 
 toConnection::~toConnection()
 {
+    toDbaViews::forget(*this);
     emit closing();
     Utils::toBusy busy;
     Abort = true;

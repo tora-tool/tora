@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/tosql.h"
+#include "core/todbaviews.h"
 #include <QtCore/QRegularExpression>
 #include "core/utils.h"
 #include "core/toconnection.h"
@@ -231,7 +232,13 @@ QString toSQL::string(const QString &name, const toConnection &conn)
     		}
     	}
     	if (!retval.isEmpty())
+    	{
+    		// Oracle: the Schema Browser's statements read the DBA_ views
+    		// when the login may (issue #62, core/todbaviews.h)
+    		if (toDbaViews::covers(name) && conn.providerIs("Oracle"))
+    			return toDbaViews::rewritten(retval, toDbaViews::readable(conn));
     		return retval;
+    	}
     }
     throw qApp->translate("toSQL", "02: Tried to get unknown SQL (%1)").arg(QString(name));
 }
