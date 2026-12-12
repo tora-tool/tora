@@ -180,6 +180,15 @@ int main(int argc, char **argv)
     check(shape(cut) == "1-1 2-3 5-9 11-11", "a MySQL script: " + shape(cut));
     check(cut.size() == 4 && cut[0].sql == "set @a = 1" && cut[2].sql.startsWith("create procedure p()") && cut[2].sql.endsWith("end")
           && cut[3].sql == "call p()", "the statements of a MySQL script");
+    // under a DELIMITER of its own plain statements still end at their
+    // semicolon (each is run, each result shown); a body stays whole
+    cut = split("DELIMITER //\nselect 1; select 2//\ninsert into t values (1);\nselect 3//\n"
+                "create procedure p()\nbegin\n  select 1;\n  select 2;\nend//\n"
+                "begin not atomic\n  select 1;\n  select 2;\nend//\nDELIMITER ;\nselect 4;\n", MySql);
+    check(shape(cut) == "2-2 2-2 3-3 4-4 5-9 10-13 15-15", "statements under a DELIMITER of their own: " + shape(cut));
+    check(cut.size() == 7 && cut[0].sql == "select 1" && cut[1].sql == "select 2" && cut[2].sql == "insert into t values (1)"
+          && cut[3].sql == "select 3" && cut[4].sql.endsWith("end") && cut[5].sql.startsWith("begin not atomic") && cut[5].sql.endsWith("end"),
+          "the statements under a DELIMITER of their own");
     // a routine ended by "/", as in Oracle; BEGIN alone is a transaction
     cut = split("create definer=`root`@`%` procedure p()\nbegin\n  select 1;\nend;\n/\nbegin;\nselect 1;\n", MySql);
     check(shape(cut) == "1-4 6-6 7-7", "a MySQL routine ended by /: " + shape(cut));

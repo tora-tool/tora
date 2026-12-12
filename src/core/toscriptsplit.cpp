@@ -89,6 +89,15 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dial
             return false;
         return (dialect == MySql ? mysqlUnit : oracleUnit).match(bare(sql, dialect)).hasMatch();
     };
+    // MySQL under a DELIMITER of its own: text that may hold statements of
+    // its own (a routine, BEGIN NOT ATOMIC, an event's body) stays whole.
+    // Anything else still ends at its semicolon: "a; b//" went to the server
+    // as one text, both ran, and only the first one's result was read.
+    static const QRegularExpression mysqlWhole("^(?:CREATE|BEGIN|ALTER (?:DEFINER ?= ?\\S+ )?EVENT)\\b");
+    const auto staysWhole = [dialect](const QString &sql)
+    {
+        return mysqlWhole.match(bare(sql, dialect)).hasMatch();
+    };
     // MySQL: what ends a statement, as DELIMITER sets it
     static const QRegularExpression delimiterLine("^\\s*DELIMITER\\s+(\\S+)\\s*$", QRegularExpression::CaseInsensitiveOption);
     QString delimiter = ";";
@@ -291,7 +300,7 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dial
                         quoteEnd = c;
                         state = Name;
                     }
-                    else if (c == ';' && delimiter == ";" && !isUnit(current))
+                    else if (c == ';' && (delimiter == ";" ? !isUnit(current) : !staysWhole(current)))
                         close(false, lineNumber);
                     break;
                 }
