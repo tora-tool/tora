@@ -42,6 +42,7 @@
 
 #include "tools/toresulttableview.h"
 
+#include <QtCore/QPointer>
 #include <QLabel>
 #include <QMenu>
 #include <QAction>
@@ -202,6 +203,11 @@ class toSession : public toToolWidget
         toSGAStatement    *OpenStatement;
         toResultTableView *OpenCursors;
         QString            LastSession;
+        // session, SQL id and child number of the cursor chosen when the
+        // list of open cursors was last read anew
+        QStringList        KeptCursor;
+        QPointer<QAbstractItemModel> KeptModel;
+        bool cursorColumns(int &sqlId, int &child) const;
         QMenu             *ToolMenu;
         toRefreshCombo    *Refresh;
         QLabel            *Total;
@@ -245,6 +251,7 @@ class toSession : public toToolWidget
         void slotChangeTab(int);
         void slotChangeItem(const QModelIndex &current, const QModelIndex &previous);
         void slotChangeCursor();
+        void slotCursorsRead();
         void slotRefresh(void);
         void slotRefreshTabs(void);
         void slotEnableStatistics(void)

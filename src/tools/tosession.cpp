@@ -1187,6 +1187,8 @@ toSession::toSession(QWidget *main, toConnection &connection)
                 qOverload<>(&toResultTableView::selectionChanged),
                 this,
                 &toSession::slotChangeCursor);
+        connect(OpenCursors, &toResultTableView::done, this, &toSession::slotCursorsRead);
+        connect(OpenCursors, &toResultTableView::firstResult, this, &toSession::slotCursorsRead);
 
         OpenStatement = new toSGAStatement(OpenSplitter);
     }
@@ -1608,25 +1610,21 @@ void toSession::slotChangeTab(int index)
         }
         else if (CurrentTab == OpenSplitter)
         {
-            QModelIndex openitem = OpenCursors->selectedIndex(2);
-            QString address;
-            if (openitem.isValid())
-                address = openitem.data().toString();
+            // The cursor chosen is chosen again when the list has been read
+            // anew (slotCursorsRead). It was looked for by the third column,
+            // an address before 11g and a date since, and right after the
+            // read was started, in a list still empty: every refresh of the
+            // list let go of the cursor and its statement.
+            int sqlId = -1, child = -1;
+            KeptCursor.clear();
+            // (the list read up to now says it is done when it is given up:
+            // that is not the new list)
+            KeptModel = OpenCursors->model();
+            if (cursorColumns(sqlId, child) && OpenCursors->selectedIndex(sqlId).isValid())
+                KeptCursor << connectionId << OpenCursors->selectedIndex(sqlId).data().toString()
+                           << OpenCursors->selectedIndex(child).data().toString();
             OpenCursors->clearParams();
             OpenCursors->refreshWithParams(toQueryParams() << connectionId);
-            if (!address.isEmpty())
-            {
-                for (toResultTableView::iterator it(OpenCursors); (*it).isValid(); it++)
-                {
-                    if (address == OpenCursors->model()->data(*it).toString())
-                    {
-                        OpenCursors->selectionModel()->select(
-                            QItemSelection(*it, *it),
-                            QItemSelectionModel::ClearAndSelect);
-                        OpenCursors->setCurrentIndex(*it);
-                    }
-                }
-            }
         }
         else if (CurrentTab == CurrentStatement)
         {
@@ -1678,13 +1676,10 @@ void toSession::slotChangeTab(int index)
     }
 }
 
-void toSession::slotChangeCursor()
+bool toSession::cursorColumns(int &sqlId, int &child) const
 {
-    // The two hidden columns, found by their names: by position they were
-    // the columns of the statement for Oracle before 11g, and with today's
-    // (two more columns) the statement's text and plan stayed empty (issue #91)
-    int sqlId = -1, child = -1;
-    for (int c = 0; OpenCursors->model() && c < OpenCursors->model()->columnCount(); ++c)
+    sqlId = child = -1;
+    for (int c = 0; OpenCursors && OpenCursors->model() && c < OpenCursors->model()->columnCount(); ++c)
     {
         // (the grid writes " sql_id" as " Sql Id")
         const QString heading = OpenCursors->model()->headerData(c, Qt::Horizontal, Qt::DisplayRole).toString().toLower().remove(' ').remove('_');
@@ -1693,7 +1688,40 @@ void toSession::slotChangeCursor()
         else if (heading == QLatin1String("childnumber"))
             child = c;
     }
-    if (sqlId < 0 || child < 0)
+    return sqlId >= 0 && child >= 0;
+}
+
+// The list of cursors was read again: the cursor that was chosen before, of
+// the same session, is chosen again
+void toSession::slotCursorsRead()
+{
+    if (KeptCursor.size() != 3 || !OpenCursors || !OpenCursors->model() || OpenCursors->model() == KeptModel)
+        return;
+    const QModelIndex session = Sessions->view()->currentIndex();
+    int sqlId = -1, child = -1;
+    if (!session.isValid()
+            || Sessions->data(session.siblingAtColumn(Sessions->headers().indexOf("SID"))).toString() != KeptCursor.at(0)
+            || !cursorColumns(sqlId, child))
+        return;
+    QAbstractItemModel *cursors = OpenCursors->model();
+    for (int row = 0; row < cursors->rowCount(); ++row)
+        if (cursors->index(row, sqlId).data().toString() == KeptCursor.at(1)
+                && cursors->index(row, child).data().toString() == KeptCursor.at(2))
+        {
+            KeptCursor.clear();
+            OpenCursors->selectionModel()->setCurrentIndex(cursors->index(row, 1),
+                    QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+            return;
+        }
+}
+
+void toSession::slotChangeCursor()
+{
+    // The two hidden columns, found by their names: by position they were
+    // the columns of the statement for Oracle before 11g, and with today's
+    // (two more columns) the statement's text and plan stayed empty (issue #91)
+    int sqlId = -1, child = -1;
+    if (!cursorColumns(sqlId, child))
         return;
     QModelIndex sql_id_item = OpenCursors->selectedIndex(sqlId);
     QModelIndex cursor_item = OpenCursors->selectedIndex(child);

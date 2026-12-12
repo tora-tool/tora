@@ -4468,6 +4468,35 @@ void toSmokeTest::run()
                     }
                     step("Sessions on Oracle: a cursor chosen under Open Cursors shows its statement", cursors > 0 && !statement.isEmpty(),
                          cursorsTab < 0 ? QString("no such tab") : QString("%1 cursors; chosen: %2; beside it: %3").arg(cursors).arg(chosen, statement.left(80).simplified()));
+                    // the cursor stays chosen when the list is read anew (the
+                    // session's tabs are refreshed): it was let go each time
+                    if (cursors > 0 && !statement.isEmpty())
+                    {
+                        QTableView *open = nullptr;
+                        for (QTableView *view : tabs->widget(cursorsTab)->findChildren<QTableView*>())
+                            if (view->model() && view->model()->columnCount() >= 4)
+                                open = view;
+                        const QString before = open && open->currentIndex().isValid()
+                                               ? open->model()->index(open->currentIndex().row(), 1).data().toString() : QString();
+                        QMetaObject::invokeMethod(sessions, "slotRefreshTabs");
+                        wait(3000);
+                        waitIdle(sessions, 10);
+                        QString after;
+                        waitUntil([&]
+                        {
+                            after = open && open->selectionModel() && open->selectionModel()->hasSelection()
+                                    ? open->model()->index(open->selectionModel()->selectedIndexes().first().row(), 1).data().toString() : QString();
+                            return !after.isEmpty();
+                        }, 10);
+                        int there = 0;
+                        for (int r = 0; open && r < open->model()->rowCount(); ++r)
+                            if (open->model()->index(r, 1).data().toString() == before)
+                                ++there;
+                        step("Sessions on Oracle: the cursor chosen stays chosen when the list of open cursors is read anew",
+                             !before.isEmpty() && after == before,
+                             QString("before [%1], after [%2]; %3 rows after, %4 with that text").arg(before.left(50).simplified(), after.left(50).simplified())
+                             .arg(open ? open->model()->rowCount() : -1).arg(there));
+                    }
                     // and its plan, as a tree, on the tab beside the statement
                     if (cursorsTab >= 0 && !statement.isEmpty())
                     {
