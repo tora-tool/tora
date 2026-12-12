@@ -128,6 +128,7 @@
 #include "tools/toresulttableview.h"
 #include "tools/toresultcols.h"
 #include "tools/toworksheet.h"
+#include "result/toresultlock.h"
 #include "widgets/toworkspace.h"
 
 #include <Qsci/qsciscintilla.h>
@@ -4103,6 +4104,24 @@ void toSmokeTest::run()
             if (sheet->hasTransaction())
                 rollBack(sheet);
             wait(500);
+        }
+
+        // A list of the shared kind (Pending Locks, Wait Chains, plan tables,
+        // binds) holds every row of its statement, not the first 50.
+        {
+            toResultLock *list = new toResultLock(sheet);
+            list->setSQL(m_pg ? QString("select g as \"Session\", g as n from generate_series(1, 120) g")
+                         : m_mysql ? QString("with recursive r(n) as (select 1 union all select n + 1 from r where n < 120) select n as `Session`, n from r")
+                         : QString("select level as \"Session\", level as n from dual connect by level <= 120"));
+            list->refreshWithParams(toQueryParams());
+            waitUntil([&] { return list->rowCount(QModelIndex()) >= 120; }, 20);
+            wait(500);
+            const int rows = list->rowCount(QModelIndex());
+            step("Lists of the shared kind (Pending Locks, Wait Chains): every row of the statement is in the list",
+                 rows == 120, QString("%1 of 120 rows").arg(rows));
+            delete list;
+            if (sheet->hasTransaction())
+                rollBack(sheet);
         }
         sheet->editor()->setModified(false);
     }

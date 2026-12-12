@@ -78,7 +78,10 @@ struct MVCTraits
         CustomColumnResize
     };
 
-    static const toEventQuery::FETCH_MODE FetchMode = toEventQuery::READ_FIRST;
+    // The models of these lists never ask for more rows (their fetchMore is
+    // not written), so a list that read only the first rows stopped there:
+    // Pending Locks, Wait Chains, plan tables and binds showed 50 at most.
+    static const toEventQuery::FETCH_MODE FetchMode = toEventQuery::READ_ALL;
     static const int  SelectionBehavior = QAbstractItemView::SelectItems;
     static const int  SelectionMode = QAbstractItemView::NoSelection;
     static const bool AlternatingRowColorsEnabled = false;
