@@ -84,12 +84,15 @@
 #include <QApplication>
 #include "assistant/toassistantmcp.h"
 #include "assistant/toassistantgui.h"
+#include "core/toownlibrary.h"
 #include <cstdlib>
 #include <QMessageBox>
 #include <QtNetwork/QNetworkProxyFactory>
 
 int main(int argc, char **argv)
 {
+    toSafeLibrarySearch();
+
     // Started by an agent as its MCP server: carry its messages to the TOra
     // that is running and back. No window, no settings, nothing else.
     if (argc == 3 && !qstrcmp(argv[1], "--assistant-mcp"))
@@ -296,19 +299,20 @@ int main(int argc, char **argv)
 
             QList<QString> plugins;
 #ifdef Q_OS_WIN
-            bool success = false;
-            try
+            // OpenSSL 1.0, wanted first by old clients: from TOra's own
+            // folder only, never by bare name (the current folder and PATH)
+            for (const char *name : { "libeay32.dll", "ssleay32.dll" })
             {
-                QLibrary library("libeay32.dll");
-                success = library.load();
+                const QString own = toOwnLibrary(QString::fromLatin1(name));
+                if (own.isEmpty())
+                    continue;
+                try
+                {
+                    QLibrary library(own);
+                    library.load();
+                }
+                TOCATCH;
             }
-            TOCATCH;
-            try
-            {
-                QLibrary library("ssleay32.dll");
-                success = library.load();
-            }
-            TOCATCH;
 
 #if 1
             QString mysqlHome(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::MysqlHomeDirectory).toString());

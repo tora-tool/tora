@@ -443,6 +443,13 @@ target_link_libraries(textfiletest PRIVATE Qt6::Core)
 set_target_properties(textfiletest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME textfile COMMAND textfiletest)
 
+# A library of TOra's own is loaded by full path from its folder, never by bare name
+add_executable(ownlibrarytest ownlibrarytest.cpp ${PROJECT_SOURCE_DIR}/src/core/toownlibrary.cpp)
+target_include_directories(ownlibrarytest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(ownlibrarytest PRIVATE Qt6::Core)
+set_target_properties(ownlibrarytest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME ownlibrary COMMAND ownlibrarytest)
+
 # The readers of the import of table data: zip files, workbooks, delimited text.
 add_executable(zipreadertest zipreadertest.cpp ${PROJECT_SOURCE_DIR}/src/core/tozipreader.cpp)
 target_include_directories(zipreadertest PRIVATE ${PROJECT_SOURCE_DIR}/src)

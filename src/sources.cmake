@@ -368,6 +368,7 @@ set(TORA_SOURCES
   core/toxlsxreader.cpp
   core/toxlsxwriter.cpp
   core/totextfile.cpp
+  core/toownlibrary.cpp
   core/tozipreader.cpp
   core/tonamefilter.cpp
   core/tometadataindexer.cpp
