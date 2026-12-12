@@ -16,7 +16,7 @@ code, pre { font-family: monospace; }
 <h1>Sessions</h1>
 <p><b>Database &gt; Monitor &gt; Sessions</b> lists the sessions of the database: who is connected, from where, running what, and waiting for what. It works with Oracle, MySQL, MariaDB and PostgreSQL. With Oracle you need to read <code>V$</code> views such as <code>V$SESSION</code>; see <a href="whatprivileges.html">What privileges TOra needs</a>. For the others see <a href="#others">MySQL, MariaDB and PostgreSQL</a>.</p>
 <h2><a name="list"></a>The session list</h2>
-<p>Each row is a session: SID, serial number, user and schema, status, the machine and program it comes from, module and action, what it waits for, how long since its last call, and its current statement. The total above the list counts all, active and system sessions.</p>
+<p>Each row is a session: SID, serial number, user and schema, status, the machine and program it comes from, module and action, what it waits for, how long since its last call, its current statement and that statement&#x27;s SQL ID. The total above the list counts all, active and system sessions.</p>
 <p><b>Sessions to show</b> chooses which: <b>Only active users</b> (at first; no background and no inactive sessions), <b>All</b>, <b>No background</b>, <b>No system</b> (not SYS or SYSTEM), or the sessions of one schema. A second login of your own that is doing nothing is idle: choose <b>All</b> to see it. The first toolbar button (F5) reads the list again, and the <b>Refresh</b> list repeats that, with the tabs below, every few seconds. The <b>Filter</b> box keeps only the rows that hold its text in any column; <code>*</code> and <code>?</code> are wildcards.</p>
 <h2><a name="disconnect"></a>Disconnecting a session (Oracle)</h2>
 <p>Select one or more sessions and press <b>Disconnect selected session</b> (labeled <b>Kill</b> when the toolbar shows labels). A window shows the statements that will run, one per session, and lets you choose:</p>
@@ -39,8 +39,13 @@ code, pre { font-family: monospace; }
 <tr><td><b>Connect Info</b></td><td>How it is connected.</td></tr>
 <tr><td><b>Pending Locks</b>, <b>Locked Objects</b></td><td>Locks it waits for, and objects it has locked.</td></tr>
 <tr><td><b>Accessing</b></td><td>The objects it is using.</td></tr>
-<tr><td><b>Open Cursors</b></td><td>Its open cursors and their statements.</td></tr>
+<tr><td><b>Open Cursors</b></td><td>Its open cursors, one row each, with their SQL ID; choose one to see its statement and plan beside the list.</td></tr>
 </table>
+<p>TOra finds a statement in the shared pool by the address of its cursor as well as by SQL ID and child number, because the last two alone can name more than one cursor. The SQL ID is what you see, and what the plan history and the SQL monitoring data are read by.</p>
+<h2><a name="rac"></a>Cluster databases (Oracle RAC)</h2>
+<p>When the database has more than one open instance, the list shows the sessions of every instance, with an <b>Inst</b> column, and the tabs read the chosen session on its own instance. Three things differ:</p>
+<ul><li><b>Statistics</b>, <b>Wait events</b>, <b>Pending Locks</b> and <b>Long ops</b> show sessions of the instance TOra is connected to only. For a session of another instance they stay as they are, and the status bar says so.</li><li>Sessions are ended with <code>ALTER SYSTEM KILL SESSION &#x27;sid,serial#,@inst&#x27;</code>. <b>Disconnect</b> uses <code>KILL SESSION ... IMMEDIATE</code> too, because <code>DISCONNECT SESSION</code> cannot name an instance.</li><li>The plan text of a cursor of another instance comes from <code>DBMS_XPLAN.DISPLAY</code> over <code>GV$SQL_PLAN_STATISTICS_ALL</code>.</li></ul>
+<p>The cluster statements have been run against the GV$ views of single-instance databases (19c and 26ai). They have not been run on a cluster: if you have one, please report what you see.</p>
 <h2><a name="others"></a>MySQL, MariaDB and PostgreSQL</h2>
 <p>The same menu entry opens the sessions of a MySQL, MariaDB or PostgreSQL server. Two buttons act on the sessions selected in the list, and both ask first:</p>
 <table cellpadding="4" cellspacing="0" border="1">

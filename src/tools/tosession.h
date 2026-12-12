@@ -207,6 +207,18 @@ class toSession : public toToolWidget
         // list of open cursors was last read anew
         QStringList        KeptCursor;
         QPointer<QAbstractItemModel> KeptModel;
+        // Oracle with more than one instance (tooraclecluster.h): the lists read
+        // GV$, and a session is its SID on its instance
+        bool Cluster = false;
+        QString OwnInstance;
+        // the instance of a row of the session list; empty on one instance
+        QString instanceOf(const QModelIndex &session) const;
+        // the values for a statement of one session: its SID (and what else is
+        // given), then on a cluster its instance, which is every statement's last bind
+        toQueryParams ofSession(const QModelIndex &session, toQueryParams values) const;
+        // a tab that reads the instance connected to only: whether it may show
+        // this session; says so in the status bar when not
+        bool onOwnInstance(const QModelIndex &session, const QString &tab);
         bool cursorColumns(int &sqlId, int &child, int &address) const;
         QString cursorAddress(const QModelIndex &session, const QString &heading) const;
         QMenu             *ToolMenu;
@@ -298,7 +310,8 @@ class toSessionDisconnect : public QDialog, public Ui::toDisconnectDlg
 public:
     /** @param sessionView the list of sessions, of which the selected rows are ended
      * @param sidColumn, serialColumn the columns of the list that hold SID and Serial# */
-    toSessionDisconnect(QAbstractItemView *sessionView, int sidColumn, int serialColumn, QWidget *parent = 0, const char *name = 0);
+    // instanceColumn: the column that holds the instance on a cluster, or -1
+    toSessionDisconnect(QAbstractItemView *sessionView, int sidColumn, int serialColumn, int instanceColumn, QWidget *parent = 0, const char *name = 0);
 protected:
     enum ReturnType
     {
@@ -316,7 +329,7 @@ private:
     // the statements for the selected sessions, into the text
     void showStatements(ToConfiguration::Session::KillSessionModeEnum mode, bool immediate);
     QAbstractItemView *SessionView;
-    int SidColumn, SerialColumn;
+    int SidColumn, SerialColumn, InstanceColumn;
 };
 
 class toSessionSetting

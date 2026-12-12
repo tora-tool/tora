@@ -85,6 +85,14 @@ toResultPlanNew::~toResultPlanNew()
     toMainWindow::lookup()->statusBar()->removeWidget(explainFormat);
 }
 
+void toResultPlanNew::setStatement(const QString &sql)
+{
+    if (sql.isEmpty())
+        mvca->setSQLName("toResultPlan:DisplayCursor");
+    else
+        mvca->setSQL(sql);
+}
+
 void
 toResultPlanNew::refreshWithParams (const toQueryParams& params)
 {

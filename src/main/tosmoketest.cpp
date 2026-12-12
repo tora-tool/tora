@@ -45,6 +45,8 @@
 #include "assistant/toassistantsession.h"
 #include "tools/toresultplan.h"
 #include "tools/tosgastatement.h"
+#include "tools/tooraclecluster.h"
+#include "tools/tosession.h"
 #include "widgets/toworkingwidget.h"
 #include "assistant/toassistanttools.h"
 #include "result/toresulttabledata.h"
@@ -4735,6 +4737,87 @@ void toSmokeTest::run()
                                 }
                         step("Sessions on Oracle: a cursor chosen under Open Cursors shows its plan as a tree", planShown > 0, planTold);
                     }
+                }
+
+                // Every tab of a session reads without an error, as the statements
+                // are written for this database: with TORA_TEST_FORCE_CLUSTER their
+                // cluster forms (GV$ views, with the instance), which a database of
+                // one instance runs as well. Not a test on a cluster.
+                {
+                    const bool forced = qEnvironmentVariableIsSet("TORA_TEST_FORCE_CLUSTER");
+                    int instColumn = -1;
+                    for (int c = 0; c < table->model()->columnCount(); ++c)
+                        if (table->model()->headerData(c, Qt::Horizontal).toString() == "Inst")
+                            instColumn = c;
+                    const QString instance = instColumn < 0 ? QString() : table->model()->index(row, instColumn).data().toString();
+                    QStringList read, wrong;
+                    for (const QString &name : { "Connect Info", "Transaction", "Accessing", "Locked Objects", "Open Cursors", "Statistics",
+                                                 "Wait events", "Pending Locks", "Long ops", "Current Statement", "Previous Statement" })
+                        for (int i = 0; tabs && i < tabs->count(); ++i)
+                            if (tabs->tabText(i).remove('&') == name)
+                            {
+                                if (m_window && m_window->statusBar())
+                                    m_window->statusBar()->clearMessage();
+                                tabs->setCurrentIndex(i);
+                                wait(700);
+                                waitIdle(sessions, 20);
+                                const QString said = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+                                if (said.contains("ORA-") || said.contains("reads the instance"))
+                                    wrong << QString("%1: %2").arg(name, said.left(120));
+                                read << name;
+                            }
+                    look("Sessions on Oracle: the tabs of a session");
+                    step(forced ? "Sessions on Oracle, statements for a cluster: every tab of a session reads without an error, the session with its instance"
+                                : "Sessions on Oracle: every tab of a session reads without an error",
+                         read.size() >= 9 && wrong.isEmpty() && (forced ? !instance.isEmpty() : instColumn < 0),
+                         QString("%1 tabs read; %2; instance column: %3").arg(read.size()).arg(wrong.isEmpty() ? QString("no error") : wrong.join(" | "),
+                                 instColumn < 0 ? QString("none") : "\"" + instance + "\""));
+
+                    // the marks of a statement, and what ends a session of a cluster
+                    const QString written = "select 1 from v$session /*g*/ a, v$parameter p\n where a.sid = :f1<int>\n--rac and a.inst_id = :inst<char[10],in>\n order by 1";
+                    const QString one = toOracleCluster::sql(written, false), many = toOracleCluster::sql(written, true);
+                    QMap<QString, QString> who;
+                    who["SID"] = "12"; who["SERIAL"] = "345"; who["IMMEDIAT"] = "false";
+                    const QString plain = toSession::sessionKillProcOracle(ToConfiguration::Session::Kill, who);
+                    who["INST_ID"] = "2";
+                    const QString named = toSession::sessionKillProcOracle(ToConfiguration::Session::Kill, who);
+                    const QString instead = toSession::sessionKillProcOracle(ToConfiguration::Session::Disconnect, who);
+                    const bool killProc = toConfigurationNewSingle::Instance().option(ToConfiguration::Session::KillProcUseKillProcBool).toBool();
+                    step("Oracle cluster: a statement's marks give its text for one instance and for a cluster; a session of a cluster is ended by its instance",
+                         !one.contains("rac") && !one.contains("/*g*/") && !one.contains(":inst") && one.contains("from v$session a, v$parameter p")
+                         && many.contains("from gv$session a, v$parameter p") && many.contains("and a.inst_id = :inst<char[10],in>") && !many.contains("--rac")
+                         && toOracleCluster::planFilter("2", "77mtwmnd4c4pk", "0") == "inst_id = 2 AND sql_id = '77mtwmnd4c4pk' AND child_number = 0"
+                         && toOracleCluster::planFilter("2", "x' or 1=1 --", "0").isEmpty() && toOracleCluster::planFilter("2 or 1=1", "77mtwmnd4c4pk", "0").isEmpty()
+                         && toOracleCluster::withInstance("select 1 from v$sql_monitor\n where sql_id = :a<char[16],in>", "v$sql_monitor", " and inst_id = :inst<char[10],in>")
+                                .contains("from gv$sql_monitor")
+                         && toOracleCluster::withInstance("select 1 from my_view where sql_id = :a<char[16],in>", "v$sql_monitor", " and inst_id = :i<int>").isEmpty()
+                         && (killProc || (plain.contains("KILL SESSION '12,345'") && named.contains("KILL SESSION '12,345,@2'")
+                                          && instead.contains("KILL SESSION '12,345,@2' IMMEDIATE") && !instead.contains("DISCONNECT"))),
+                         QString("one instance: %1 || cluster: %2 || %3 || %4 || %5").arg(one.simplified(), many.simplified(), plain.simplified(), named.simplified(), instead.simplified()));
+
+                    // the plan text of a cursor of another instance comes from
+                    // DBMS_XPLAN.DISPLAY over GV$SQL_PLAN_STATISTICS_ALL: asked here
+                    // for a cursor of this instance, the only one there is
+                    QString planText = "no cursor with a plan found";
+                    try
+                    {
+                        toConnectionSubLoan loan(*m_connection);
+                        toQuery pick(loan, QString("SELECT inst_id, sql_id, child_number FROM gv$sql_plan WHERE id = 1 AND operation = 'FAST DUAL' AND ROWNUM = 1"), toQueryParams());
+                        if (!pick.eof())
+                        {
+                            const QString inst = (QString) pick.readValue(), id = (QString) pick.readValue(), child = (QString) pick.readValue();
+                            const QString filter = toOracleCluster::planFilter(inst, id, child);
+                            toQuery plan(loan, QString("SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(table_name => 'gv$sql_plan_statistics_all', statement_id => NULL,"
+                                                       " filter_preds => :filter<char[200],in>, format => :format<char[20],in>))"),
+                                         toQueryParams() << filter << QString("TYPICAL"));
+                            planText.clear();
+                            while (!plan.eof())
+                                planText += (QString) plan.readValue() + "\n";
+                        }
+                    }
+                    catch (const QString &error) { planText = error; }
+                    step("Oracle cluster: the plan text of a cursor named by its instance, from DBMS_XPLAN.DISPLAY over GV$SQL_PLAN_STATISTICS_ALL",
+                         planText.contains("FAST DUAL") && planText.contains("Plan hash value"), planText.left(200).simplified());
                 }
 
                 // the Refresh interval reads the list again, not only the tabs

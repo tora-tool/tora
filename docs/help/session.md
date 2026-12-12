@@ -11,8 +11,8 @@ For the others see [MySQL, MariaDB and PostgreSQL](#others).
 
 Each row is a session: SID, serial number, user and schema, status, the
 machine and program it comes from, module and action, what it waits for,
-how long since its last call, and its current statement. The total above
-the list counts all, active and system sessions.
+how long since its last call, its current statement and that statement's
+SQL ID. The total above the list counts all, active and system sessions.
 
 **Sessions to show** chooses which: **Only active users** (at first; no
 background and no inactive sessions), **All**, **No background**, **No
@@ -57,7 +57,32 @@ The tabs below show the session chosen in the list:
 | **Connect Info** | How it is connected. |
 | **Pending Locks**, **Locked Objects** | Locks it waits for, and objects it has locked. |
 | **Accessing** | The objects it is using. |
-| **Open Cursors** | Its open cursors and their statements. |
+| **Open Cursors** | Its open cursors, one row each, with their SQL ID; choose one to see its statement and plan beside the list. |
+
+TOra finds a statement in the shared pool by the address of its cursor as
+well as by SQL ID and child number, because the last two alone can name
+more than one cursor. The SQL ID is what you see, and what the plan
+history and the SQL monitoring data are read by.
+
+## Cluster databases (Oracle RAC) {#rac}
+<!-- index: RAC; Real Application Clusters; GV$SESSION; instance -->
+
+When the database has more than one open instance, the list shows the
+sessions of every instance, with an **Inst** column, and the tabs read
+the chosen session on its own instance. Three things differ:
+
+- **Statistics**, **Wait events**, **Pending Locks** and **Long ops**
+  show sessions of the instance TOra is connected to only. For a session
+  of another instance they stay as they are, and the status bar says so.
+- Sessions are ended with `ALTER SYSTEM KILL SESSION 'sid,serial#,@inst'`.
+  **Disconnect** uses `KILL SESSION ... IMMEDIATE` too, because
+  `DISCONNECT SESSION` cannot name an instance.
+- The plan text of a cursor of another instance comes from
+  `DBMS_XPLAN.DISPLAY` over `GV$SQL_PLAN_STATISTICS_ALL`.
+
+The cluster statements have been run against the GV$ views of
+single-instance databases (19c and 26ai). They have not been run on a
+cluster: if you have one, please report what you see.
 
 ## MySQL, MariaDB and PostgreSQL {#others}
 <!-- index: MySQL sessions; PostgreSQL sessions; KILL QUERY; pg_cancel_backend; pg_terminate_backend -->

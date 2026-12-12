@@ -38,6 +38,7 @@
 #include "core/toconfiguration.h"
 #include "core/utils.h"
 #include "core/tochangeconnection.h"
+#include "tools/tooraclecluster.h"
 #include "core/toconnectionregistry.h"
 #include "widgets/toresultschema.h"
 #include "widgets/toresultitem.h"
@@ -235,7 +236,8 @@ class toSessionFilter  : public toViewFilter
 static toSQL SQLConnectInfo(
     "toSession:ConnectInfo",
     "select * \n"
-    "  from v$session_connect_info where sid = :f1<char[101]>",
+    "  from v$session_connect_info /*g*/ where sid = :f1<char[101]>\n"
+    "--rac and inst_id = :inst<char[10],in>\n",
     "Get connection info for a session");
 
 static toSQL SQLLockedObject(
@@ -245,9 +247,10 @@ static toSQL SQLLockedObject(
     "       DECODE(a.locked_mode,0,'None',1,'Null',2,'Row-S',\n"
     "                            3,'Row-X',4,'Share',5,'S/Row-X',\n"
     "                            6,'Exclusive',a.Locked_Mode) \"Locked Mode\"\n"
-    "  from v$locked_object a,sys.all_objects b\n"
+    "  from v$locked_object /*g*/ a,sys.all_objects b\n"
     " where a.object_id = b.object_id\n"
-    "   and a.session_id = :f1<char[101]>",
+    "   and a.session_id = :f1<char[101]>\n"
+    "--rac and a.inst_id = :inst<char[10],in>\n",
     "Display info about objects locked by this session");
 
 static toSQL SQLLockedObjectPg(
@@ -369,9 +372,11 @@ static toSQL SQLOpenCursors122(
         "       , c.SQL_ID     as \" sql_id\"        \n"
         "       , s.child_number as \" child_number\" \n"
         "       , rawtohex(c.ADDRESS) as \" address\" \n"
-        " from v$open_cursor c \n"
-        " left join v$sql s on s.child_address = c.child_address \n"
-        " where c.sid = :f1<char[101]>",
+        " from v$open_cursor /*g*/ c \n"
+        " left join v$sql /*g*/ s on s.child_address = c.child_address \n"
+        "--rac                 and s.inst_id = c.inst_id \n"
+        " where c.sid = :f1<char[101]>\n"
+        "--rac and c.inst_id = :inst<char[10],in>\n",
         "",
         "1202");
 
@@ -423,20 +428,22 @@ static toSQL SQLSessionTXN(
     "           case when t.used_ublk is not null then t.used_ublk * TO_NUMBER(x.value)/1024/1024||'M'   \n"
     "	        else null end as \"Undo\",                                                          \n"
     "	   t.*                                                                                      \n"
-    "      FROM sys.v_$session     s,                                                               \n"
-    "           sys.v_$transaction t,                                                               \n"
+    "      FROM sys.v_$session /*g*/     s,                                                         \n"
+    "           sys.v_$transaction /*g*/ t,                                                         \n"
     "           sys.v_$parameter   x                                                                \n"
     "     WHERE s.taddr = t.addr(+)                                                                 \n"
     "       AND x.name  = 'db_block_size'                                                           \n"
-    "       AND SID = :f1<char[101]> AND SERIAL# = :f2<char[101]>                                   \n",
+    "       AND SID = :f1<char[101]> AND SERIAL# = :f2<char[101]>                                   \n"
+    "--rac  AND t.inst_id(+) = s.inst_id AND s.inst_id = :inst<char[10],in>                         \n",
     "Display transaction details");
 
 static toSQL SQLAccessedObjects(
     "toSession:AccessedObjects",
     "SELECT owner,\n"
     "       OBJECT,\n"
-    "       TYPE FROM v$access\n"
+    "       TYPE FROM v$access /*g*/\n"
     " WHERE sid=:f1<char[101]>\n"
+    "--rac AND inst_id = :inst<char[10],in>\n"
     " ORDER BY owner,\n"
     "   OBJECT,\n"
     "   TYPE",
@@ -446,6 +453,7 @@ static toSQL SQLSessions(
     "toSession:ListSession",
     "SELECT a.Sid \"SID\",\n"
     "       a.Serial# \"Serial#\",\n"
+    "--rac  a.Inst_Id \"Inst\",\n"
     "       a.UserName \"Username\",\n"
     "       a.SchemaName \"Schema\",\n"
     "       a.Status \"Status\",\n"
@@ -476,14 +484,20 @@ static toSQL SQLSessions(
     "       a.SQL_CHILD_NUMBER as  \" SQL_CHILD_NUMBER\",                   \n"
     "       a.PREV_SQL_ID as       \" PREV_SQL_ID\",                        \n"
     "       a.PREV_CHILD_NUMBER as \" PREV_CHILD_NUMBER\"                   \n"
-    "  FROM v$session a                                                    \n"
+    "  FROM v$session /*g*/ a                                              \n"
     "--io   left join v$sess_io b on ( a.sid = b.sid)                      \n"
     "--cpu  left join v$sesstat c on ( a.sid = c.sid)                      \n"
-    "       left join v$sql d on (a.sql_address = d.address and            \n"
+    "       left join v$sql /*g*/ d on (a.sql_address = d.address and      \n"
     "                             a.sql_hash_value=d.hash_value and        \n"
-    "                             a.sql_child_number = d.child_number)     \n"
-    "       left join v$process e on (a.paddr = e.addr)                    \n"
-    "       left join v$session_wait sw on (sw.sid = a.SID)                \n"
+    "                             a.sql_child_number = d.child_number      \n"
+    "--rac                        and d.inst_id = a.inst_id                \n"
+    "                            )                                         \n"
+    "       left join v$process /*g*/ e on (a.paddr = e.addr               \n"
+    "--rac                        and e.inst_id = a.inst_id                \n"
+    "                            )                                         \n"
+    "       left join v$session_wait /*g*/ sw on (sw.sid = a.SID           \n"
+    "--rac                        and sw.inst_id = a.inst_id               \n"
+    "                            )                                         \n"
     " WHERE 1=1                                                            \n"
 //    "       and (c.statistic# = 12 OR c.statistic# IS NULL)                \n"
     "%1 ORDER BY a.Sid",
@@ -810,6 +824,11 @@ toSession::toSession(QWidget *main, toConnection &connection)
                    "toSession")
     , SessionFilter(new toSessionFilter)
 {
+    if (connection.providerIs("Oracle"))
+    {
+        Cluster = toOracleCluster::is(connection);
+        OwnInstance = toOracleCluster::own(connection);
+    }
     QToolBar *toolbar = Utils::toAllocBar(this, tr("Session manager"));
     layout()->addWidget(toolbar);
 
@@ -1167,7 +1186,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
         ResultTab->addTab(PreviousStatement, tr("Previous Statement"));
 
         Transaction = new toResultItem(2, true, ResultTab, "SessionTXN");
-        Transaction->setSQL(SQLSessionTXN);
+        Transaction->setSQL(toOracleCluster::sql(toSQL::string(SQLSessionTXN, connection), Cluster));
         ResultTab->addTab(Transaction, tr("Transaction"));
 
         QString sql = toSQL::string(TOSQL_LONGOPS, connection);
@@ -1194,7 +1213,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
         ResultTab->addTab(Waits, tr("Wait events"));
 
         ConnectInfo = new toResultItem(1, true, ResultTab);
-        ConnectInfo->setSQL(SQLConnectInfo);
+        ConnectInfo->setSQL(toOracleCluster::sql(toSQL::string(SQLConnectInfo, connection), Cluster));
         ResultTab->addTab(ConnectInfo, tr("Connect Info"));
 
         PendingLocks = new toResultLock(ResultTab);
@@ -1202,16 +1221,16 @@ toSession::toSession(QWidget *main, toConnection &connection)
 
         LockedObjects = new toResultTableView(false, false, ResultTab);
         ResultTab->addTab(LockedObjects, tr("Locked Objects"));
-        LockedObjects->setSQL(SQLLockedObject);
+        LockedObjects->setSQL(toOracleCluster::sql(toSQL::string(SQLLockedObject, connection), Cluster));
 
         AccessedObjects = new toResultTableView(false, false, ResultTab);
-        AccessedObjects->setSQL(SQLAccessedObjects);
+        AccessedObjects->setSQL(toOracleCluster::sql(toSQL::string(SQLAccessedObjects, connection), Cluster));
         ResultTab->addTab(AccessedObjects, tr("Accessing"));
 
         OpenSplitter = new QSplitter(Qt::Horizontal, ResultTab);
         ResultTab->addTab(OpenSplitter, tr("Open Cursors"));
         OpenCursors = new toResultTableView(true, false, OpenSplitter);
-        OpenCursors->setSQL(SQLOpenCursors);
+        OpenCursors->setSQL(toOracleCluster::sql(toSQL::string(SQLOpenCursors, connection), Cluster));
         // the whole list: one row for each open cursor, not the first screen of them
         OpenCursors->setReadAll(true);
         OpenCursors->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -1320,7 +1339,16 @@ QString toSession::sessionKillProcOracle(Session::KillSessionModeEnum mode, cons
 
     if (!useKillProc)
     {
-        if (mode == Session::Disconnect)
+        // On a cluster the session is named with its instance: 'sid,serial#,@inst'.
+        // Only KILL SESSION takes that; DISCONNECT SESSION is for the instance
+        // connected to, so a session of a cluster is ended with KILL ... IMMEDIATE
+        // in its place (which ends it at once as well).
+        static const QRegularExpression number("^[0-9]+$");
+        const QString instance = params.value("INST_ID");
+        if (number.match(instance).hasMatch())
+            retval = ALTER.arg(params.value("SID")).arg(params.value("SERIAL") + ",@" + instance)
+                          .arg(mode == Session::Disconnect || params.value("IMMEDIAT") == "true" ? "IMMEDIATE" : "");
+        else if (mode == Session::Disconnect)
             retval = DISCONNECT.arg(params.value("SID")).arg(params.value("SERIAL")).arg(params.value("IMMEDIAT") == "true" ? "IMMEDIATE" : "POST_TRANSACTION");
         else
             retval = ALTER.arg(params.value("SID")).arg(params.value("SERIAL")).arg(params.value("IMMEDIAT") == "true" ? "IMMEDIATE" : "");
@@ -1438,7 +1466,8 @@ void toSession::slotRefresh(void)
                     extra = "   AND a.SchemaName = '" + Select->currentText().replace(QChar('\''), QLatin1String("''")) + "'\n";
                     break;
             }
-            sql = sql.arg(extra);
+            // on a cluster: every instance's sessions, with the instance as a column
+            sql = toOracleCluster::sql(sql, Cluster).arg(extra);
         }
         else if (connection().providerIs("QMYSQL"))
         {
@@ -1625,21 +1654,29 @@ void toSession::slotChangeTab(int index)
             int ses = connectionId.toInt();
             try
             {
-                SessionStatistics->slotChangeSession(ses);
+                if (onOwnInstance(item, tr("Statistics")))
+                    SessionStatistics->slotChangeSession(ses);
             }
             TOCATCH;
         }
         else if (CurrentTab == ConnectInfo)
         {
-            ConnectInfo->refreshWithParams(toQueryParams() << connectionId);
+            ConnectInfo->refreshWithParams(ofSession(item, toQueryParams() << connectionId));
         }
         else if (CurrentTab == LongOps)
         {
-            LongOps->refreshWithParams(toQueryParams() << connectionId << serial);
+            if (onOwnInstance(item, tr("Long ops")))
+                LongOps->refreshWithParams(toQueryParams() << connectionId << serial);
         }
         else if (PendingLocks && CurrentTab == PendingLocks->view())
         {
-            PendingLocks->refreshWithParams(toQueryParams() << connectionId);
+            if (onOwnInstance(item, tr("Pending Locks")))
+                PendingLocks->refreshWithParams(toQueryParams() << connectionId);
+        }
+        else if (Waits && CurrentTab == Waits)
+        {
+            // (the tab reads by itself, for the session given in slotChangeItem)
+            onOwnInstance(item, tr("Wait events"));
         }
         else if (CurrentTab == OpenSplitter)
         {
@@ -1658,7 +1695,7 @@ void toSession::slotChangeTab(int index)
                            << OpenCursors->selectedIndex(child).data().toString()
                            << (address < 0 ? QString() : OpenCursors->selectedIndex(address).data().toString());
             OpenCursors->clearParams();
-            OpenCursors->refreshWithParams(toQueryParams() << connectionId);
+            OpenCursors->refreshWithParams(ofSession(item, toQueryParams() << connectionId));
         }
         else if (CurrentTab == CurrentStatement)
         {
@@ -1669,7 +1706,7 @@ void toSession::slotChangeTab(int index)
             QString cursor = Sessions->data(item.siblingAtColumn(idx2)).toString();
             // with the address of the cursor (V$SESSION.SQL_ADDRESS): SQL ID
             // and child number are not a key of V$SQL (issue #41)
-            CurrentStatement->changeAddress(toSqlCursor(sql_id, cursor, cursorAddress(item, " SQL Address")));
+            CurrentStatement->changeAddress(toSqlCursor(sql_id, cursor, cursorAddress(item, " SQL Address"), instanceOf(item)));
         }
         else if (CurrentTab == PreviousStatement)
         {
@@ -1679,15 +1716,15 @@ void toSession::slotChangeTab(int index)
             QString sql_id = Sessions->data(item.siblingAtColumn(idx1)).toString();
             QString cursor = Sessions->data(item.siblingAtColumn(idx2)).toString();
             // (it went to CurrentStatement: this tab stayed empty)
-            PreviousStatement->changeAddress(toSqlCursor(sql_id, cursor, cursorAddress(item, " Prev SQl Address")));
+            PreviousStatement->changeAddress(toSqlCursor(sql_id, cursor, cursorAddress(item, " Prev SQl Address"), instanceOf(item)));
         }
         else if (CurrentTab == AccessedObjects)
         {
-            AccessedObjects->refreshWithParams(toQueryParams() << connectionId);
+            AccessedObjects->refreshWithParams(ofSession(item, toQueryParams() << connectionId));
         }
         else if (CurrentTab && CurrentTab == LockedObjects)
         {
-            LockedObjects->refreshWithParams(toQueryParams() << connectionId);
+            LockedObjects->refreshWithParams(ofSession(item, toQueryParams() << connectionId));
         }
         else if (MySqlStatement && CurrentTab == MySqlStatement->view())
         {
@@ -1707,9 +1744,36 @@ void toSession::slotChangeTab(int index)
             if (connection().providerIs("QMYSQL") || connection().providerIs("QPSQL"))
                 Transaction->refreshWithParams(toQueryParams() << connectionId);
             else
-                Transaction->refreshWithParams(toQueryParams() << connectionId << serial);
+                Transaction->refreshWithParams(ofSession(item, toQueryParams() << connectionId << serial));
         }
     }
+}
+
+QString toSession::instanceOf(const QModelIndex &session) const
+{
+    const int column = Cluster ? Sessions->headers().indexOf("Inst") : -1;
+    return column < 0 || !session.isValid() ? QString() : Sessions->data(session.siblingAtColumn(column)).toString().trimmed();
+}
+
+toQueryParams toSession::ofSession(const QModelIndex &session, toQueryParams values) const
+{
+    if (Cluster)
+        values << instanceOf(session);
+    return values;
+}
+
+// Statistics, Wait events, Pending Locks and Long ops read V$ views: the
+// instance TOra is connected to. On a cluster a session of another instance
+// has the SID of some other session here, whose numbers must not be shown as
+// its own: the tab is left as it is and the status bar says why.
+bool toSession::onOwnInstance(const QModelIndex &session, const QString &tab)
+{
+    const QString instance = instanceOf(session);
+    if (!Cluster || instance.isEmpty() || instance == OwnInstance)
+        return true;
+    Utils::toStatusMessage(tr("%1 reads the instance TOra is connected to (%2); this session is on instance %3")
+                           .arg(tab, OwnInstance, instance), false, false);
+    return false;
 }
 
 // The address of a session's cursor from the hidden column that holds it as
@@ -1779,7 +1843,8 @@ void toSession::slotChangeCursor()
     if (sql_id_item.isValid() && cursor_item.isValid())
         // by the address of the cursor too (issue #41)
         OpenStatement->changeAddress(toSqlCursor(sql_id_item.data().toString(), cursor_item.data().toString(),
-                                                 address < 0 ? QString() : OpenCursors->selectedIndex(address).data().toString()));
+                                                 address < 0 ? QString() : OpenCursors->selectedIndex(address).data().toString(),
+                                                 instanceOf(Sessions->view()->currentIndex())));
 }
 
 // MySQL: KILL QUERY stops what a session runs, KILL ends the session.
@@ -1864,7 +1929,7 @@ void toSession::disconnectSelected(bool ask)
     if (sid < 0 || serial < 0)
         return;
 
-    toSessionDisconnect dialog(Sessions->view(), sid, serial, this);
+    toSessionDisconnect dialog(Sessions->view(), sid, serial, Cluster ? Sessions->headers().indexOf("Inst") : -1, this);
     if (ask)
         dialog.exec();
     else
@@ -1879,7 +1944,10 @@ void toSession::slotChangeItem(const QModelIndex &current, const QModelIndex &pr
         return;
 
     QString item = Sessions->data(current.siblingAtColumn(1)).toString();
-    if (LastSession != item)
+    // (on a cluster a session is its SID on its instance)
+    const QString instance = instanceOf(current);
+    const bool own = !Cluster || instance.isEmpty() || instance == OwnInstance;
+    if (LastSession != item + '@' + instance)
     {
         if (!item.isEmpty())
         {
@@ -1889,11 +1957,14 @@ void toSession::slotChangeItem(const QModelIndex &current, const QModelIndex &pr
             if (IOBar)
                 IOBar->refreshWithParams(toQueryParams() << item);
 #endif
+            // the wait events are read from the instance connected to: a
+            // session of another instance of a cluster has none to show here
+            // (no session has the number -1)
             if (Waits)
-                Waits->setSession(item.toInt());
+                Waits->setSession(own ? item.toInt() : -1);
         }
 
-        LastSession = item;
+        LastSession = item + '@' + instance;
     }
 
     QWidget *t = CurrentTab;
@@ -1950,11 +2021,12 @@ bool toSession::eventFilter(QObject *obj, QEvent *event)
     return super::eventFilter(obj, event);
 }
 
-toSessionDisconnect::toSessionDisconnect(QAbstractItemView *sessionView, int sidColumn, int serialColumn, QWidget *parent, const char *name)
+toSessionDisconnect::toSessionDisconnect(QAbstractItemView *sessionView, int sidColumn, int serialColumn, int instanceColumn, QWidget *parent, const char *name)
     : QDialog(parent)
     , SessionView(sessionView)
     , SidColumn(sidColumn)
     , SerialColumn(serialColumn)
+    , InstanceColumn(instanceColumn)
 {
     Q_UNUSED(name);
     setupUi(this);
@@ -2004,6 +2076,8 @@ void toSessionDisconnect::showStatements(Session::KillSessionModeEnum mode, bool
         QMap<QString,QString> params;
         params["SID"] = item.siblingAtColumn(SidColumn).data().toString();
         params["SERIAL"] = item.siblingAtColumn(SerialColumn).data().toString();
+        if (InstanceColumn >= 0)
+            params["INST_ID"] = item.siblingAtColumn(InstanceColumn).data().toString();
         params["IMMEDIAT"] = immediate ? "true" : "false";
         sql += toSession::sessionKillProcOracle(mode, params);
         sql += "\n";

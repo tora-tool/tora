@@ -53,11 +53,13 @@
 
 #include "core/toeditorconfiguration.h"
 #include "connection/tooracleconfiguration.h"
+#include "tools/tooraclecluster.h"
 
 static toSQL SQLVSQLChildSel("toResultPlan:VSQLChildSel",
                              "SELECT distinct to_char(child_number)||' ('||to_char(plan_hash_value)||')' cn_disp, child_number, sql_id, plan_hash_value\n"
-                             "FROM V$SQL_PLAN WHERE sql_id = :sql_id<char[40],in> \n"
+                             "FROM V$SQL_PLAN /*g*/ WHERE sql_id = :sql_id<char[40],in> \n"
                              " AND address = NVL(HEXTORAW(:addr<char[40],in>), address) \n"
+                             "--rac AND inst_id = :inst<char[10],in> \n"
                              "ORDER BY child_number",
                              "Get list of child plans for cursor",
                              "1000");
@@ -75,8 +77,10 @@ static toSQL SQLViewVSQLPlan("toResultPlan:ViewVSQLPlan",
                              "  , Cardinality  \n"
                              "  , partition_start, partition_stop \n"
                              "  , temp_space,time,access_predicates,filter_predicates \n"
-                             "FROM (SELECT * FROM V$SQL_PLAN WHERE sql_id = :sqlid<char[40],in> and child_number = :chld<char[10],in> \n"
-                             "        AND address = NVL(HEXTORAW(:addr<char[40],in>), address) ) \n"
+                             "FROM (SELECT * FROM V$SQL_PLAN /*g*/ WHERE sql_id = :sqlid<char[40],in> and child_number = :chld<char[10],in> \n"
+                             "        AND address = NVL(HEXTORAW(:addr<char[40],in>), address) \n"
+                             "--rac   AND inst_id = :inst<char[10],in> \n"
+                             "     ) \n"
                              //"WHERE sql_id = :sqlid<char[40],in> and child_number = :chld<char[10],in> \n"
                              "START WITH id = 0 \n"
                              "CONNECT BY PRIOR id = parent_id and prior address=address and prior nvl(hash_value, 0) = nvl(hash_value, 0) \n",
@@ -491,14 +495,21 @@ void toResultPlanAbstr::queryCursorPlan(toQueryParams const& given)
     // SQL ID, child number and the address of the cursor (issue #41: the
     // first two are not a key of V$SQL_PLAN, and two cursors' rows read as
     // one plan are no tree). Without an address: any cursor of that SQL ID.
+    // A fourth value is the instance of a cluster the cursor is on: then
+    // GV$SQL_PLAN is read, with it (see tooraclecluster.h).
     toQueryParams params(given);
     while (params.size() < 3)
         params << QString();
+    cursor_instance = params.size() > 3 ? (QString) params.at(3) : QString();
+    while (params.size() > 3)
+        params.removeLast();
+    if (!cursor_instance.isEmpty())
+        params << cursor_instance;
     // Prepare the query
     toConnection &c = toConnection::currentConnection(this);
     toEventQuery *Query = new toEventQuery(this
     		, c
-			, toSQL::string(SQLViewVSQLPlan, c)
+			, toOracleCluster::sql(toSQL::string(SQLViewVSQLPlan, c), !cursor_instance.isEmpty())
     		, params
 			, toEventQuery::READ_ALL);
 
@@ -535,12 +546,15 @@ void toResultPlanAbstr::queryDone(toEventQuery *q)
 	{
 		// refresh child_number selection combo
 		CursorChildSel = new toResultCombo(planTreeView, "toResultPlan");
-		CursorChildSel->setSQL(SQLVSQLChildSel);
+		CursorChildSel->setSQL(toOracleCluster::sql(toSQL::string(SQLVSQLChildSel, toConnection::currentConnection(this)), !cursor_instance.isEmpty()));
 		CursorChildSel->setSelectedData(child_id);
 		connect(CursorChildSel, &toResultCombo::done, this, &toResultPlanAbstr::childComboReady); //Wait for cursor children combo to fill
 		try
 		{
-			CursorChildSel->refreshWithParams(toQueryParams() << sql_id << cursor_address);
+			toQueryParams children = toQueryParams() << sql_id << cursor_address;
+			if (!cursor_instance.isEmpty())
+				children << cursor_instance;
+			CursorChildSel->refreshWithParams(children);
 		}
 		TOCATCH;
 	}

@@ -201,7 +201,7 @@ public:
 	toResultCombo *CursorChildSel;
 	toEventQuery *Query;
 	// query parameters
-	QString sql_id, child_id, cursor_address, plan_hash;
+	QString sql_id, child_id, cursor_address, cursor_instance, plan_hash;
 	// used for sequence explain plan for, select * from plan_table
 	QSharedPointer<toConnectionSubLoan> LockedConnection;
 	bool DisplayChildCombo;

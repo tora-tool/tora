@@ -95,6 +95,11 @@ public:
 
     void refreshWithParams(toQueryParams const&);
 
+    /** Another statement than DBMS_XPLAN.DISPLAY_CURSOR by name (for a cursor
+     * of another instance of a cluster); empty: that one again. The format is
+     * its last bind either way. */
+    void setStatement(const QString &sql);
+
 protected:
     void showEvent(QShowEvent * event) override;
     void hideEvent(QHideEvent * event) override;

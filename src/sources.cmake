@@ -257,6 +257,7 @@ set(TORA_HEADERS
   tools/tosecuritytreemodel.h
   tools/tosession.h
   tools/tosgastatement.h
+  tools/tooraclecluster.h
   tools/tosgatrace.h
   tools/tostorage.h
   tools/totemporary.h
@@ -560,6 +561,7 @@ set(TORA_SOURCES
   tools/tosecuritytreemodel.cpp
   tools/tosession.cpp
   tools/tosgastatement.cpp
+  tools/tooraclecluster.cpp
   tools/tosgatrace.cpp
   tools/tostorage.cpp
   tools/tostoragedefinition.cpp
