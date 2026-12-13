@@ -52,7 +52,7 @@ with). You can change it there. The formats:
 | Format | Writes |
 |---|---|
 | **Text** | Columns lined up with spaces. |
-| **Tab delimited**, **CSV** | Values separated by tabs, or by **Separator** (`;` at first) and enclosed in **Delimiter** (`"` at first). |
+| **Tab delimited**, **CSV** | Values separated by tabs, or by **Separator** (a comma at first) and enclosed in **Delimiter** (`"` at first). |
 | **HTML** | A table. |
 | **SQL** | `INSERT` statements. |
 | **XML spreadsheet (.xml)** | A spreadsheet that Excel and LibreOffice open. To a file only. |

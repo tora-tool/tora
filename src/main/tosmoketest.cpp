@@ -3032,6 +3032,44 @@ void toSmokeTest::run()
              offered.join(',').toUpper().startsWith("ID,NAME"), text ? "offered: " + offered.join(", ") : QString("no editor"));
     }
 
+    // Run Script after a query that showed its first rows and holds the rest:
+    // it was refused ("A query of this worksheet is still running"), for as
+    // long as the grid had rows left to read, which for a large table is for good
+    if (alive && sheet && !editTable.isEmpty())
+    {
+        m_doing = "Run Script: after a query with rows left to read";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(300);
+        sheet->editor()->setText(m_oracle ? QString("select level n from dual connect by level <= 20000")
+                                 : m_pg ? QString("select n from generate_series(1, 20000) n")
+                                 : QString("select a.table_name from information_schema.columns a, information_schema.columns b limit 20000"));
+        sheet->editor()->setCursorPosition(0, 5);
+        sheet->editor()->setFocus();
+        wait(300);
+        const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 30);
+        wait(700);
+        bool held = false;
+        int shown = 0;
+        for (toResultTableView *view : sheet->findChildren<toResultTableView*>())
+            if (view->isVisible() && view->model() && view->model()->rowCount() > 0)
+            {
+                held = held || view->running();
+                shown = qMax(shown, view->model()->rowCount());
+            }
+        sheet->editor()->setText(QString("update %1 set name = name where id = 1;\n").arg(editTable));
+        QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+        waitUntil([&] { return sheet->hasTransaction(); }, 20);
+        const bool ran = sheet->hasTransaction();
+        if (ran)
+            rollBack(sheet);
+        step("Run Script: it runs after a query that has rows left to read", came && ran,
+             !came ? QString("the query gave no rows")
+             : QString("%1 rows shown, the grid %2; the script %3").arg(shown)
+               .arg(held ? "held more" : "had read them all (nothing to prove here)", ran ? "ran" : "did not run"));
+        sheet->editor()->setModified(false);
+        wait(500);
+    }
+
     // Run Script keeps what its statements changed, for the user to commit:
     // it ran them on sessions of the pool, which roll back when given back
     if (alive && sheet && !editTable.isEmpty())
@@ -6997,6 +7035,96 @@ void toSmokeTest::lookTest()
              message && first.contains("What is this?") && !first.contains("API key") && more.contains("API key") && more.contains("Less")
              && again == first,
              QString("at first %1 characters, with the rest %2").arg(first.size()).arg(more.size()));
+    }
+
+    // ---- the SQL Editor of a new profile: the results get the larger part,
+    // the schema is chosen in one place, and CSV is separated by commas
+    {
+        toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
+        toToolWidget *opened = nullptr;
+        if (!front)
+        {
+            for (toTool *tool : ToolsRegistrySing::Instance())
+                if (!opened && tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "SQL Editor")
+                    opened = tool->createWindow();
+            wait(800);
+            front = opened;
+        }
+        const auto shut = qScopeGuard([&] { if (opened) toWorkSpaceSingle::Instance().closeToolWidget(opened); });
+        QSplitter *split = nullptr;
+        if (front)
+            for (QSplitter *each : front->findChildren<QSplitter*>())
+                if (!split && each->orientation() == Qt::Vertical && each->count() == 2)
+                    split = each;
+        int boxes = 0;
+        if (front)
+            for (QComboBox *each : front->findChildren<QComboBox*>())
+                if (each->inherits("toResultSchema") && each->isVisible())
+                    ++boxes;
+        QComboBox *mainBox = m_window->findChild<QComboBox*>("mainSchemaBox");
+        const QString separator = toConfigurationNewSingle::Instance().option(ToConfiguration::Exporter::CsvSeparator).toString();
+        const QList<int> sizes = split ? split->sizes() : QList<int>();
+        step("SQL Editor of a new profile: the results get more of the height than the editor, one schema box, CSV separated by commas",
+             front && split && sizes.value(1) > sizes.value(0) && boxes == 0 && mainBox && mainBox->isVisible() && separator == ",",
+             !front ? QString("no tool in front")
+             : QString("editor %1, results %2; schema boxes in the editor's toolbar %3, in the main toolbar %4; separator \"%5\"")
+               .arg(sizes.value(0)).arg(sizes.value(1)).arg(boxes).arg(mainBox && mainBox->isVisible() ? "1" : "0", separator));
+    }
+
+    // ---- a docked panel's own close button closes it, in either layout and theme
+    {
+        toDocklet *connections = nullptr;
+        for (const auto all = toDocklet::docklets(); toDocklet *let : all)
+            if (let->inherits("toViewConnections"))
+                connections = let;
+        toMainWindow *main = toMainWindow::lookup();
+        QAction *classic = m_window->findChild<QAction*>("viewResetClassic"), *compact = m_window->findChild<QAction*>("viewResetCompact");
+        QStringList said;
+        bool all = connections && main && classic && compact;
+        for (int round = 0; all && round < 2; ++round)
+        {
+            if (round == 1)
+            {
+                // as a profile from before has it: every tool in a second row, the system's look
+                classic->trigger();
+                toLook::setModern(false);
+                toLook::apply();
+                wait(300);
+            }
+            main->showDocklet(connections, true);
+            wait(400);
+            QAbstractButton *closer = connections->findChild<QAbstractButton*>("qt_dockwidget_closebutton");
+            if (!closer)
+            {
+                all = false;
+                said << "no close button";
+                break;
+            }
+            const bool docked = connections->isVisible() && !connections->isFloating();
+            const QPoint at = closer->rect().center(), global = closer->mapToGlobal(at);
+            QWidget *hit = QApplication::widgetAt(global);
+            QWidget *target = hit ? hit : closer;
+            QMouseEvent down(QEvent::MouseButtonPress, target->mapFromGlobal(global), global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(target, &down);
+            QMouseEvent up(QEvent::MouseButtonRelease, target->mapFromGlobal(global), global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(target, &up);
+            wait(100);
+            const bool closed = !connections->isVisible();
+            wait(1200);
+            const bool stays = !connections->isVisible();
+            all = all && docked && hit == closer && closed && stays;
+            said << QString("%1: docked %2, under the pointer %3, closed %4, still closed after a second %5")
+                 .arg(round == 0 ? "Compact, Modern" : "Classic, System", docked ? "yes" : "no",
+                      hit ? QString::fromLatin1(hit->metaObject()->className()) : QString("nothing"), closed ? "yes" : "no", stays ? "yes" : "no");
+        }
+        step("Connections panel, docked: its close button closes it", all, said.join("; "));
+        if (compact)
+        {
+            toLook::setModern(true);
+            toLook::apply();
+            compact->trigger();
+        }
+        wait(400);
     }
 
     // ---- QueryModel: opens for a query that joins tables, and stays closed once closed by hand

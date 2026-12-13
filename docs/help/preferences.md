@@ -30,7 +30,7 @@ Some settings take effect only at the next start; their labels say so.
 
 | Setting | At first | Does |
 |---|---|---|
-| **Change current connection with active window** | on | The connection selector follows the tool in front. |
+| **Connection follows the active window** | on | The connection selector follows the tool in front. |
 | **Save passwords** | off | Keeps the passwords of saved connections in the keychain of your system; see [Saved passwords](newconnection.html#passwords). |
 | **Include DB in caption** | on | Shows the database in the window title. |
 | **Use Disk Caching** | on | Keeps the list of database objects on disk between runs. |

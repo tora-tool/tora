@@ -394,10 +394,10 @@ lib\libpq.dll</string>
       <item row="0" column="0">
        <widget class="QCheckBox" name="ChangeConnectionBool">
         <property name="toolTip">
-         <string>Change currently select connection to the connection of the new active window</string>
+         <string>The connection shown as current in the main toolbar changes to that of the window brought to the front</string>
         </property>
         <property name="text">
-         <string>Change current connection with active window</string>
+         <string>Connection follows the active window</string>
         </property>
        </widget>
       </item>

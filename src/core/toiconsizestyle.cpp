@@ -83,9 +83,9 @@ namespace
                 switch (metric)
                 {
                     case PM_TabBarTabHSpace:
-                        return 22;
+                        return toLook::modern() ? 26 : 22;
                     case PM_TabBarTabVSpace:
-                        return 10;
+                        return toLook::modern() ? 13 : 10;
                     case PM_TabBarTabShiftHorizontal:
                     case PM_TabBarTabShiftVertical:
                     case PM_TabBarTabOverlap:

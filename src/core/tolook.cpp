@@ -75,16 +75,18 @@ QString toLook::modernStyleSheet()
     // is. Tabs are not in it: TOra's style draws them (core/toiconsizestyle).
     return QStringLiteral(
                // toolbars: flat, with room; a button has a frame under the mouse only
-               "QToolBar { border: none; padding: 2px 3px; spacing: 1px; }\n"
+               "QToolBar { border: none; padding: 3px 4px; spacing: 2px; }\n"
                "QToolBar::separator:horizontal { width: 1px; margin: 5px 4px; background: palette(mid); }\n"
                "QToolBar::separator:vertical { height: 1px; margin: 4px 5px; background: palette(mid); }\n"
-               "QToolBar QToolButton { border: 1px solid transparent; border-radius: 4px; padding: 2px; }\n"
+               "QToolBar QToolButton { border: 1px solid transparent; border-radius: 4px; padding: 3px; }\n"
                "QToolBar QToolButton:hover:enabled { border-color: palette(mid); background: palette(base); }\n"
                "QToolBar QToolButton:pressed, QToolBar QToolButton:checked { border-color: palette(mid); background: palette(midlight); }\n"
                "QToolBar QToolButton[popupMode=\"1\"] { padding-right: 15px; }\n"
                "QToolBar QToolButton::menu-button { border: none; width: 14px; }\n"
                // (the button that shows what did not fit keeps the style's own drawing)
                "QToolBar QToolButton#qt_toolbar_ext_button { border: none; padding: 0px; border-radius: 0px; }\n"
+               // the headings of grids and lists: room round the text
+               "QHeaderView::section { padding: 4px 8px; }\n"
                // panels at the sides: a title with room and one thin line under it, no box
                "QDockWidget::title { padding: 5px 8px; background: palette(window); border: none; border-bottom: 1px solid palette(mid); }\n"
                // the lines between the panels and the work area: thin, the highlight color when taken

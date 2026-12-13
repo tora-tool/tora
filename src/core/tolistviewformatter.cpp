@@ -42,7 +42,8 @@ QVariant ToConfiguration::Exporter::defaultValue(int option) const
     switch (option)
     {
         case CsvSeparator:
-            return QVariant(QString(";"));
+            // a comma, as the name of the format says and Toad writes
+            return QVariant(QString(","));
         case CsvDelimiter:
             return QVariant(QString("\""));
         default:

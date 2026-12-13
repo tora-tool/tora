@@ -242,6 +242,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
     protected slots:
         void slotStoppedByUser(bool waiting);
         void stoppedWaiting(void);
+        bool resultGivesWay();
         void slotLockConnection(bool);
         void slotEnableOutput(bool);
         void slotRefreshModel(toResultModel*);

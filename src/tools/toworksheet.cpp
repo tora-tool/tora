@@ -500,8 +500,11 @@ void toWorksheet::setup(bool autoLoad)
     Started->setSizePolicy(QSizePolicy(QSizePolicy::MinimumExpanding,
                                        QSizePolicy::Minimum));
 
+    // The schema is chosen in the main toolbar's box, which shows and sets
+    // this one's (toMain::bindSchema). Shown here as well it stood on screen
+    // twice, so this one stays out of sight and goes on doing the work.
     Schema = new toResultSchema(workToolbar);
-    workToolbar->addWidget(Schema);
+    workToolbar->addWidget(Schema)->setVisible(false);
     connect(Schema, &QComboBox::currentTextChanged,
             this, &toWorksheet::slotSchemaChanged);
 
@@ -675,19 +678,36 @@ void toWorksheet::setup(bool autoLoad)
     ///setFocusProxy(Editor);
 
     // The results pane is shown from the start, as Toad shows it: a
-    // statement that returns no rows says what it did there. The sizes are
-    // the last ones used (the editor three fifths when there are none).
+    // statement that returns no rows says what it did there. The results get
+    // three fifths of the height, until the user moves the line between the
+    // two: the split set by hand is the one every editor opens with after.
+    // (Sizes saved before that was told apart were the old default's, the
+    // editor three fifths, written at every close: they are not taken.)
     QSettings s;
-    int v;
     s.beginGroup("toWorksheet");
-    v = s.value("EditSplitterSizes0", 30).toInt();
-    if (v == 0) v = 30;
-    EditSplitterSizes << v;
-    v = s.value("EditSplitterSizes1", 20).toInt();
-    if (v == 0) v = 20;
-    EditSplitterSizes << v;
+    int upper = 20, lower = 30;
+    if (s.value("EditSplitterSet", false).toBool())
+    {
+        upper = s.value("EditSplitterSizes0", upper).toInt();
+        lower = s.value("EditSplitterSizes1", lower).toInt();
+        if (upper <= 0 || lower <= 0)
+            upper = 20, lower = 30;
+    }
     s.endGroup();
+    EditSplitterSizes << upper << lower;
     EditSplitter->setSizes(EditSplitterSizes);
+    connect(EditSplitter, &QSplitter::splitterMoved, this, [this]()
+    {
+        // moved by hand (setSizes does not come here)
+        if (EditSplitter->sizes().value(1) <= 0)
+            return;
+        QSettings set;
+        set.beginGroup("toWorksheet");
+        set.setValue("EditSplitterSet", true);
+        set.setValue("EditSplitterSizes0", EditSplitter->sizes()[0]);
+        set.setValue("EditSplitterSizes1", EditSplitter->sizes()[1]);
+        set.endGroup();
+    });
 
     slotSetCaption();
 }
@@ -922,13 +942,8 @@ void toWorksheet::slotSchemaChanged(const QString &)
 
 void toWorksheet::closeEvent(QCloseEvent *event)
 {
-    QSettings s;
-    s.beginGroup("toWorksheet");
-    // a hidden pane keeps the size it had, for the next editor to show it at
-    const QList<int> sizes = EditSplitter->sizes()[1] > 0 ? EditSplitter->sizes() : EditSplitterSizes;
-    s.setValue("EditSplitterSizes0", sizes[0]);
-    s.setValue("EditSplitterSizes1", sizes[1]);
-    s.endGroup();
+    // (the split is saved when the user moves it, not here: closing an
+    // editor wrote the default as if it had been chosen)
 
     if (slotClose())
         event->accept();
@@ -1768,7 +1783,7 @@ void toWorksheet::querySelection(execTypeEnum execType)
     // several statements: each in its order, as a script, up to the first that fails
     if (statements.size() > 1 && execType == Normal)
     {
-        if (Result->running())
+        if (!resultGivesWay())
         {
             Utils::toStatusMessage(tr("A query of this worksheet is still running: stop it, or let it finish, before running the selection"));
             return;
@@ -2023,6 +2038,21 @@ void toWorksheet::slotToggleStatistic(void)
 }
 
 
+// A script needs the worksheet's session. A query that has shown its first
+// rows and only holds the rest for the grid to ask for is no reason to refuse
+// the script (nearly every query of a large table is in that state for good):
+// its reading ends here, the rows shown stay, as when Execute runs the next
+// statement. A statement the database is still working on is not ended.
+bool toWorksheet::resultGivesWay()
+{
+    if (!Result->running())
+        return true;
+    if (!m_FirstDataReceived)
+        return false;
+    Result->slotStop();
+    return true;
+}
+
 // Run Script: every statement of the editor, from the top, one after the
 // other, in the worksheet's own session. The script is cut by the rules of SQL*Plus
 // (toScriptSplit): a package body with blank lines in it is one statement,
@@ -2032,7 +2062,7 @@ void toWorksheet::slotExecuteAll()
 {
     // the script runs in the worksheet's session, which a query still
     // fetching its rows is using
-    if (Result->running())
+    if (!resultGivesWay())
     {
         Utils::toStatusMessage(tr("A query of this worksheet is still running: stop it, or let it finish, before running the script"));
         return;
