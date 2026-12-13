@@ -996,7 +996,9 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     Schema = new toResultSchema(toolbar);
     connect(Schema, &QComboBox::activated,
             this, &toBrowser::changeSchema);
-    toolbar->addWidget(Schema);
+    // chosen in the main toolbar's box, which shows and sets this one
+    // (toMain::bindSchema): on screen here as well it stood there twice
+    toolbar->addWidget(Schema)->setVisible(false);
 
     toolbar->addWidget(new QLabel(toolbar));
     new toChangeConnection(toolbar);

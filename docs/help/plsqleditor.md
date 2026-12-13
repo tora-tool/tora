@@ -25,7 +25,6 @@ is on.
 | Button | Keys | Does |
 |---|---|---|
 | **Refresh** | F5 | Reads the list of code again. |
-| Schema list | | Whose code is listed. |
 | **New Sheet** | | An empty editor tab. |
 | **Compile** | F9 | Compiles the code in the editor into the database. |
 | **Compile with Warnings** | | Compiles it with all PL/SQL warnings switched on. |

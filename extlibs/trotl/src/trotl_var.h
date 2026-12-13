@@ -338,6 +338,27 @@ struct TROTL_EXPORT BindParSkipped : public BindPar
 	tstring _placeholder;
 };
 
+/** A column of an object type nothing here reads, fetched all the same.
+ *  A query cannot be fetched with no column defined at all (ORA-24374), so
+ *  when every column of a query would be skipped one of them is taken as
+ *  the object it is: the client makes the objects, this gives them back
+ *  unread, and the cell shows the placeholder as a skipped column does. */
+struct TROTL_EXPORT BindParObjectHeld : public BindPar
+{
+	BindParObjectHeld(unsigned int pos, SqlStatement &stmt, DescribeColumn *ct, const tstring &type);
+	virtual ~BindParObjectHeld();
+	BindParObjectHeld(const BindParObjectHeld &) = delete;
+	BindParObjectHeld &operator=(const BindParObjectHeld &) = delete;
+
+	virtual void define_hook();
+	virtual tstring get_string(unsigned int row) const;
+
+	tstring _placeholder;
+	OCIType *_tdo;
+	mutable void **_objects;    // the object of each row of the fetch
+	void **_indicators;
+};
+
 /** Factory for creating instantions of BindPar structure.
  *  Name of datatype is used as a key
  *  each constructor takes three arguments - position,  SqlStatement, BindVarDecl

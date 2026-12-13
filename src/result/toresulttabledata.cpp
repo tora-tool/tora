@@ -59,7 +59,72 @@
 #include <QtGui/QCloseEvent>
 
 #include "result/toresultdatasingle.h"
+#include "core/toeventquery.h"
+
+#include <QTimer>
+#include <QSet>
 #include "tools/toresulttableviewedit.h"
+
+// A table the database gives no ORA_ROWSCN for (ORA-00904; seen on an
+// ordinary heap table), or no ROWID (ORA-01445, ORA-01446: what the cache
+// calls a table is a view over a join): the rows are read again without
+// it, instead of an error and an empty tab. Without ORA_ROWSCN a row is
+// found by its ROWID alone, so a change someone else made to it meanwhile
+// is not noticed; without ROWID the rows can be looked at and not changed.
+namespace
+{
+    QSet<toResultTableData*> &dataTabs()
+    {
+        static QSet<toResultTableData*> tabs;
+        return tabs;
+    }
+}
+
+void toResultTableData::watchRowKeys(toResultTableData *tab)
+{
+    dataTabs() << tab;
+    connect(tab, &QObject::destroyed, tab, [tab]() { dataTabs().remove(tab); });
+    static bool watching = false;
+    if (watching)
+        return;
+    watching = true;
+    toEventQuery::setErrorFilter([](toEventQuery &query, const QString &message)
+    {
+        const bool mark = message.contains("ORA-00904") && message.contains("ORA_ROWSCN");
+        const bool address = message.contains("ORA-01445") || message.contains("ORA-01446")
+                             || (message.contains("ORA-00904") && message.contains("\"ROWID\""));
+        if (!mark && !address)
+            return false;
+        // a statement may report its error twice: the second time of one
+        // taken care of is not shown either
+        static QSet<QString> taken;
+        if (taken.contains(query.sql()))
+            return true;
+        for (toResultTableData *tab : std::as_const(dataTabs()))
+        {
+            if (tab->SQL.isEmpty() || tab->SQL != query.sql() || !tab->SQL.contains("ROWID"))
+                continue;
+            toConnection &conn = const_cast<toConnection&>(query.connection());
+            QVariantMap refused = conn.property("toRowKeysRefused").toMap();
+            const QString name = tab->Owner + "." + tab->Table;
+            const int now = address ? 2 : 1;
+            if (refused.value(name).toInt() >= now)
+                return false;   // asked without it already: the error is another one
+            refused[name] = now;
+            conn.setProperty("toRowKeysRefused", refused);
+            taken << query.sql();
+            QTimer::singleShot(0, tab, [tab, now]()
+            {
+                tab->reload();
+                Utils::toStatusMessage(now == 1
+                                       ? tr("%1.%2 has no ORA_ROWSCN: its rows are found by ROWID alone, and a change made to a row by someone else meanwhile is not noticed").arg(tab->Owner, tab->Table)
+                                       : tr("%1.%2 gives no ROWID: its rows can be looked at, not changed").arg(tab->Owner, tab->Table), false, false);
+            });
+            return true;
+        }
+        return false;
+    });
+}
 
 toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags f)
     : QWidget(parent, f)
@@ -71,6 +136,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     setupUi(this);
     Logging->setHidden(true);
     ProgressBar->setHidden(true);
+    watchRowKeys(this);
 
     connect(Edit,
             &toResultTableViewEdit::firstResult,
@@ -244,10 +310,19 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     readOnly->setToolTip(tr("Look only: no cell can be changed, no row added or deleted"));
     autoRefresh = new QCheckBox(tr("Auto Refresh"), switches);
     autoRefresh->setToolTip(tr("Read the rows as soon as a table is chosen. Switched off, they are read on Refresh only"));
+    // Oracle: a row is found again by its ROWID and the mark of its last
+    // change (ORA_ROWSCN), so that an edit of a row someone else changed
+    // meanwhile is refused. A database that has no such mark for its tables
+    // is read without it by itself; switched off, it is never asked for.
+    changeMark = new QCheckBox(tr("Check Changes"), switches);
+    changeMark->setObjectName("dataChangeMark");
+    changeMark->setToolTip(tr("Oracle: refuse to save a row that someone else changed since it was read (by its ORA_ROWSCN).\n"
+                              "Switched off, a row is found by its ROWID alone. A table that has no ORA_ROWSCN is read without it anyway."));
     grid->addWidget(sortByKey, 0, 0);
     grid->addWidget(sortDescending, 0, 1);
     grid->addWidget(readOnly, 1, 0);
     grid->addWidget(autoRefresh, 1, 1);
+    grid->addWidget(changeMark, 0, 2);
     toolbar->addWidget(switches);
 
     {
@@ -257,6 +332,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
         sortDescending->setChecked(settings.value("Descending", false).toBool());
         readOnly->setChecked(settings.value("ReadOnly", false).toBool());
         autoRefresh->setChecked(settings.value("AutoRefresh", true).toBool());
+        changeMark->setChecked(settings.value("ChangeMark", true).toBool());
     }
     sortDescending->setEnabled(sortByKey->isChecked());
     EditTriggers = Edit->editTriggers();
@@ -285,6 +361,13 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     {
         keep("ReadOnly", on);
         applyReadOnly();
+    });
+    connect(changeMark, &QCheckBox::toggled, this, [this, keep](bool on)
+    {
+        // (the key columns are asked of the connection when the rows are read)
+        keep("ChangeMark", on);
+        if (maybeSave())
+            reload();
     });
     connect(autoRefresh, &QCheckBox::toggled, this, [this, keep](bool on)
     {
@@ -342,6 +425,7 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
     }
 
     toConnection &conn = connection();
+    changeMark->setVisible(conn.providerIs("Oracle"));
     QList<QString> priKeys = conn.getTraits().primaryKeys(conn, toCache::ObjectRef(Owner, Table, Owner));
     SQL = "SELECT ";
     for (const QString &c : std::as_const(priKeys))

@@ -71,8 +71,9 @@ toViewConnections::toViewConnections(QWidget *parent,
     TableView->horizontalHeader()->setHighlightSections(false);
     TableView->verticalHeader()->setVisible(false);
     TableView->hideColumn(0);
-    TableView->hideColumn(1);
     TableView->hideColumn(5);
+    // which kind of database a row is, after the columns it is found by
+    TableView->horizontalHeader()->moveSection(1, 4);
 
     TableView->setSelectionBehavior(QAbstractItemView::SelectRows);
     TableView->setSelectionMode(QAbstractItemView::ContiguousSelection);

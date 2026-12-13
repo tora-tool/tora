@@ -1825,6 +1825,27 @@ void toSmokeTest::run()
         }
         if (alive && m_oracle)
         {
+            // The same with nothing beside it: a query cannot be fetched
+            // with no column defined at all (it failed with ORA-24374), so
+            // the object is fetched and given back unread
+            sheet->editor()->setText("select sys.aq$_agent('a', null, null) agent from dual connect by level <= 3");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20);
+            wait(500);
+            const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
+            QStringList lines;
+            for (const QStringList &line : grid.rows)
+                lines << line.join(" | ");
+            const QString all = lines.join(" / ");
+            step("SQL Editor: a query of an object type column alone runs, showing its type",
+                 came && grid.rows.size() == 3 && all.count("{SYS.AQ$_AGENT}") == 3,
+                 came ? all : grid.problem.isEmpty() ? QString("no rows") : grid.problem);
+            sheet->editor()->setModified(false);
+        }
+        if (alive && m_oracle)
+        {
             // A column of a type TOra has no reader for (an object type): the
             // query runs, the column shows the name of its type, and the
             // columns around it and every row come (issues #90, #138)
@@ -6523,7 +6544,9 @@ void toSmokeTest::run()
                     if (other.isEmpty() && option.compare(ownSchema, Qt::CaseInsensitive) != 0 && option.compare(otherSchema, Qt::CaseInsensitive) == 0)
                     {
                         other = option;
-                        toAssistantGui::setControl(browser, control.id, option);
+                        const QString refusedBy = toAssistantGui::setControl(browser, control.id, option);
+                        if (!refusedBy.isEmpty())
+                            seenLists.prepend("choosing it: " + refusedBy.left(120));
                     }
         wait(1500);
         toWorksheet *fresh = nullptr;
@@ -6543,6 +6566,9 @@ void toSmokeTest::run()
             toWorkSpaceSingle::Instance().setCurrentTool(browser);
             wait(500);
             box << "browser " + mainBox->currentText();
+            for (const QComboBox *own : browser->findChildren<QComboBox*>())
+                if (own->inherits("toResultSchema"))
+                    seenLists << QString("the browser's own list stands on %1 (%2 entries)").arg(own->currentText()).arg(own->count());
             toWorkSpaceSingle::Instance().setCurrentTool(fresh);
             for (int waited = 0; mainBox->currentText().isEmpty() && waited < 5000; waited += 250)
                 wait(250);
@@ -6551,7 +6577,7 @@ void toSmokeTest::run()
         const bool follows = mainBox && fresh && box.value(0) == "browser " + other
                              && box.value(1).compare("editor " + ownSchema, Qt::CaseInsensitive) == 0;
         step("The main toolbar's schema box shows the schema of the tab in front", follows,
-             !mainBox ? QString("no schema box in the main toolbar") : box.join("; "));
+             !mainBox ? QString("no schema box in the main toolbar") : box.join("; ") + (follows ? QString() : "; " + seenLists.mid(0, 1).join("; ") + "; " + seenLists.filter("own list").join("; ")));
 
         // what a new tool starts in: the connection's schema, which the choice
         // in the browser must not have moved; and the new editor's own
@@ -7141,6 +7167,27 @@ void toSmokeTest::lookTest()
                       : connections->isFloating() ? "brought it back detached" : "did not show it");
         }
         step("Connections panel, docked: its close button closes it, its tab at the side shows it docked again and hides it", all, said.join("; "));
+
+        // its list tells two servers of one host apart: the port with the host, and the kind of database
+        QTableView *list = connections ? connections->findChild<QTableView*>() : nullptr;
+        QStringList headings, hosts;
+        if (list && list->model())
+        {
+            for (int at = 0; at < list->model()->columnCount(); ++at)
+            {
+                const int column = list->horizontalHeader()->logicalIndex(at);
+                if (!list->isColumnHidden(column))
+                    headings << list->model()->headerData(column, Qt::Horizontal).toString();
+            }
+            for (int row = 0; row < list->model()->rowCount(); ++row)
+                hosts << list->model()->index(row, 2).data().toString();
+        }
+        bool ported = !hosts.isEmpty();
+        for (const QString &host : std::as_const(hosts))
+            ported = ported && (host.isEmpty() || host.contains(QRegularExpression(":\\d+$")));
+        step("Connections panel: the host with its port, and the kind of database in a column",
+             list && headings == QStringList({ "Host", "Database", "Username", "Provider" }) && ported,
+             QString("columns %1; hosts %2").arg(headings.join(", "), hosts.join(", ")));
         if (compact)
         {
             toLook::setModern(true);
@@ -11254,4 +11301,80 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     step("edit: the table is left as it was found", otherSession(name + "2") == "two" && otherSession(count) == "3" && !data->hasUncommitted(),
          "row 2 is: " + otherSession(name + "2"));
     look("edit test");
+
+    // 7. Oracle: the mark of a row's last change (ORA_ROWSCN). "Check
+    // Changes" off reads without it; a table the database gives no such
+    // mark for (ORA-00904, on every table of some databases) is read again
+    // without it instead of an error and no rows, and its rows can be edited
+    if (m_oracle)
+    {
+        m_doing = "edit without ORA_ROWSCN";
+        const auto keys = [&]() { return grid->editModel() ? int(grid->editModel()->getPriKeys().size()) : -1; };
+        const auto warned = [&]()
+        {
+            QString text;
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (toMessage *message = qobject_cast<toMessage*>(top))
+                    if (message->isVisible())
+                    {
+                        text += message->Message->text().simplified().left(160);
+                        message->Message->clear();
+                        message->hide();
+                    }
+            return text;
+        };
+        QCheckBox *mark = data->findChild<QCheckBox*>("dataChangeMark");
+        const int with = keys();
+        if (mark)
+            mark->setChecked(false);
+        wait(500);
+        loaded();
+        const int switchedOff = keys();
+        const int rowsOff = grid->editModel()->rowCount();
+        if (mark)
+            mark->setChecked(true);
+        wait(500);
+        loaded();
+        const int switchedOn = keys();
+        step("edit: \"Check Changes\" off reads the rows by ROWID alone, on with the mark of their last change",
+             mark && !mark->isHidden() && with == 2 && switchedOff == 1 && rowsOff == 3 && switchedOn == 2,
+             QString("key columns: %1 at first, %2 switched off (%3 rows), %4 switched on").arg(with).arg(switchedOff).arg(rowsOff).arg(switchedOn));
+
+        warned();
+        qputenv("TORA_TEST_NO_ROWSCN_TABLE", table.toUtf8());
+        data->refreshWarn();
+        wait(1500);
+        waitUntil([&] { return keys() == 1 && grid->editModel()->rowCount() == 3; }, 20);
+        const QString window = warned();
+        const int refused = keys();
+        const int rowsRefused = grid->editModel()->rowCount();
+        toMainWindow *main = toMainWindow::lookup();
+        const QString said = main && main->statusBar() ? main->statusBar()->currentMessage() : QString();
+        bool edited = false;
+        if (refused == 1 && rowsRefused == 3 && rowOf("2") >= 0)
+        {
+            type("2", "two by rowid");
+            data->save();
+            wait(800);
+            waitUntil([&] { return !grid->editModel()->changed(); }, 15);
+            data->commitPosted();
+            wait(500);
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            loaded();
+            edited = otherSession(name + "2") == "two by rowid";
+            type("2", "two");
+            data->save();
+            wait(800);
+            waitUntil([&] { return !grid->editModel()->changed(); }, 15);
+            data->commitPosted();
+            wait(500);
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            loaded();
+        }
+        qunsetenv("TORA_TEST_NO_ROWSCN_TABLE");
+        step("edit: a table the database gives no ORA_ROWSCN for is read without it, says so, and can be edited",
+             refused == 1 && rowsRefused == 3 && window.isEmpty() && said.contains("ORA_ROWSCN") && edited && otherSession(name + "2") == "two",
+             QString("key columns %1, %2 rows; warning window: %3; status: %4; edit committed by ROWID: %5; row 2 is now: %6")
+             .arg(refused).arg(rowsRefused).arg(window.isEmpty() ? "none" : window, said.left(90), edited ? "yes" : "no", otherSession(name + "2")));
+    }
 }

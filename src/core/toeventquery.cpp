@@ -376,16 +376,25 @@ void toEventQuery::slotDesc(toQColumnDescriptionList &desc, int columns)
 
 namespace
 {
-    std::function<bool(toEventQuery &, const QString &)> &errorFilter()
+    typedef std::function<bool(toEventQuery &, const QString &)> ErrorFilter;
+    QList<ErrorFilter> &errorFilters()
     {
-        static std::function<bool(toEventQuery &, const QString &)> filter;
-        return filter;
+        static QList<ErrorFilter> filters;
+        return filters;
+    }
+    // the first that takes the error
+    bool errorTaken(toEventQuery &query, const QString &message)
+    {
+        for (const ErrorFilter &filter : std::as_const(errorFilters()))
+            if (filter && filter(query, message))
+                return true;
+        return false;
     }
 }
 
 void toEventQuery::setErrorFilter(std::function<bool(toEventQuery &, const QString &)> filter)
 {
-    errorFilter() = std::move(filter);
+    errorFilters() << std::move(filter);
 }
 
 void toEventQuery::slotError(const toConnection::exception &msg)
@@ -403,7 +412,7 @@ void toEventQuery::slotError(const toConnection::exception &msg)
         TLOG(7, toDecorator, __HERE__) << "toEventQuery error after stop, dropped" << std::endl;
         return;
     }
-    if (errorFilter() && errorFilter()(*this, msg))
+    if (errorTaken(*this, msg))
     {
         // taken care of: over, with no rows
         WorkDone = true;

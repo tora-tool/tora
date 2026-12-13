@@ -148,6 +148,7 @@ class toResultTableData
 
         // read the rows now, whatever Auto Refresh says
         void reload();
+        static void watchRowKeys(toResultTableData *tab);
         void applyReadOnly();
 
         void commitUpdate(toConnectionSubLoan &conn, const toQueryAbstr::Row &row, unsigned int &updated);
@@ -177,7 +178,7 @@ class toResultTableData
         QAction *sumAct;
 
         // the switches at the end of the toolbar
-        QCheckBox *sortByKey, *sortDescending, *readOnly, *autoRefresh;
+        QCheckBox *sortByKey, *sortDescending, *readOnly, *autoRefresh, *changeMark;
 
         // how cells are edited when the table is not read only
         QAbstractItemView::EditTriggers EditTriggers;

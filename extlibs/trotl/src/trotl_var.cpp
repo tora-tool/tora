@@ -466,6 +466,58 @@ BindParSkipped::BindParSkipped(unsigned int pos, SqlStatement &stmt, DescribeCol
 	_type_name = type;
 }
 
+BindParObjectHeld::BindParObjectHeld(unsigned int pos, SqlStatement &stmt, DescribeColumn *ct, const tstring &type)
+	: BindPar(pos, stmt, ct)
+	, _placeholder("{" + type + "}")
+	, _tdo(NULL)
+	, _objects(NULL)
+	, _indicators(NULL)
+{
+	free(valuep);
+	valuep = NULL;
+	dty = SQLT_NTY;
+	value_sz = 0;
+	_type_name = type;
+
+	sword res = OCICALL(OCITypeByName(_stmt._env, _stmt._errh, _stmt._conn._svc_ctx,
+	                                  (const oratext*)ct->_schema_name.c_str(), (ub4)ct->_schema_name.size(),
+	                                  (const oratext*)ct->_type_name.c_str(), (ub4)ct->_type_name.size(),
+	                                  0, 0,
+	                                  OCI_DURATION_SESSION, OCI_TYPEGET_HEADER,
+	                                  &_tdo));
+	oci_check_error(__TROTL_HERE__, _stmt._errh, res);
+	if(_tdo == NULL)
+		throw_oci_exception(OciException(__TROTL_HERE__, "Unknown datatype in the database"));
+	_objects = (void**) calloc(_cnt, sizeof(void*));
+	_indicators = (void**) calloc(_cnt, sizeof(void*));
+}
+
+BindParObjectHeld::~BindParObjectHeld()
+{
+	for(unsigned i = 0; _objects && i < _cnt; ++i)
+		if(_objects[i])
+			OCIObjectFree(_stmt._env, _stmt._errh, _objects[i], OCI_OBJECTFREE_FORCE);
+	free(_objects);
+	free(_indicators);
+}
+
+void BindParObjectHeld::define_hook()
+{
+	sword res = OCICALL(OCIDefineObject(defnpp, _stmt._errh, _tdo, _objects, 0, _indicators, 0));
+	oci_check_error(__TROTL_HERE__, _stmt._errh, res);
+}
+
+tstring BindParObjectHeld::get_string(unsigned int row) const
+{
+	// read once, as every cell is: the object goes back to the client
+	if(row < _cnt && _objects[row])
+	{
+		OCIObjectFree(_stmt._env, _stmt._errh, _objects[row], OCI_OBJECTFREE_FORCE);
+		_objects[row] = NULL;
+	}
+	return _placeholder;
+}
+
 /* Placeholder for Bind operations */
 BindPar::BindPar(unsigned int pos, SqlStatement &stmt, BindVarDecl &decl)
 	: valuep(NULL)

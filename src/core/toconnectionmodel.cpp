@@ -215,7 +215,8 @@ QVariant toConnectionModel::data(const QModelIndex & index, int role) const
                 case 1 :
                     return opt.provider;
                 case 2 :
-                    return opt.host;
+                    // with its port: two servers on one host read alike without it
+                    return opt.port > 0 && !opt.host.isEmpty() ? QString("%1:%2").arg(opt.host).arg(opt.port) : opt.host;
                 case 3 :
                     return opt.database;
                 case 4 :

@@ -410,7 +410,13 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                         }
                     }
 #endif
-                    if ( ::trotl::BindParANYDATA const *bpa = dynamic_cast<const trotl::BindParANYDATA *>(&BP))
+                    if (dynamic_cast<const trotl::BindParObjectHeld*>(&BP))
+                    {
+                        // an object fetched only so that the query has a column: the name of its type
+                        std::string s(BP.get_string(_last_buff_row));
+                        value = toQValue(QString::fromUtf8(s.c_str()));
+                    }
+                    else if ( ::trotl::BindParANYDATA const *bpa = dynamic_cast<const trotl::BindParANYDATA *>(&BP))
                     {
                         if ( bpa->_oan_buffer[_last_buff_row] == NULL)
                         {

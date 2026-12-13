@@ -501,7 +501,9 @@ namespace
         };
         for (QWidget *widget : tool->findChildren<QWidget*>())
         {
-            if (!widget->isVisible())
+            // (the tool's own schema list is kept out of sight, the main
+            // toolbar's box standing for it: it is still the tool's control)
+            if (!widget->isVisible() && !(widget->inherits("toResultSchema") && tool->isVisible()))
                 continue;
             // what is the user's alone to answer is no control of the agent's
             bool gate = false;
@@ -511,7 +513,9 @@ namespace
                 continue;
             ControlFound each;
             each.widget = widget;
-            each.described.enabled = widget->isEnabled();
+            // (a toolbar switches a widget it keeps out of sight off as well:
+            // the schema list still takes a choice, as the main toolbar's box gives it)
+            each.described.enabled = widget->isEnabled() || (!widget->isVisible() && widget->inherits("toResultSchema"));
             if (QComboBox *box = qobject_cast<QComboBox*>(widget))
             {
                 if (box->count() == 0)

@@ -18,7 +18,7 @@ the object chosen in the list.
   Sequences, Synonyms, Tables, Triggers, Types or Views. The browser opens
   on Tables. If you prefer tabs, right-click the list and choose **Show the
   kinds of object as tabs**; right-click the tabs to go back.
-- The **schema** list at the top right chooses whose objects are listed. It
+- The **Schema** box of the main toolbar chooses whose objects are listed. It
   opens on the connection's schema, or else your own.
 - **Update from DB** (**F5**) reads the list again, after changes made
   elsewhere.

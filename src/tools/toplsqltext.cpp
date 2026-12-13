@@ -205,8 +205,9 @@ toPLSQL::toPLSQL(QWidget *main, toConnection &connection)
 
     toolbar->addSeparator();
 
+    // chosen in the main toolbar's box, which shows and sets this one
     Schema = new toResultSchema(toolbar, "PLSQLEditorSchemaCombo");
-    toolbar->addWidget(Schema);
+    toolbar->addWidget(Schema)->setVisible(false);
     connect(Schema,
             &QComboBox::activated,
             this,

@@ -291,6 +291,28 @@ void SqlStatement::define_all()
 		if(_all_defines[dpos]->dty == SQLT_RDD)
 			_fetch_rows = std::min<ub4>(_fetch_rows, 2);
 	}
+	// Every column skipped: with no define at all the fetch is refused
+	// (ORA-24374). The first that is an object is fetched as one and
+	// given back unread; should that not work the query fails as before.
+	bool defined = false;
+	for(unsigned dpos = 1; dpos <= get_column_count() && !defined; ++dpos)
+		defined = dynamic_cast<BindParSkipped*>(_all_defines[dpos].get()) == NULL;
+	for(unsigned dpos = 1; dpos <= get_column_count() && !defined; ++dpos)
+	{
+		if(_columns[dpos]->_data_type != SQLT_NTY)
+			continue;
+		const tstring type = _all_defines[dpos]->_type_name;
+		try
+		{
+			std::unique_ptr<BindPar> held(new BindParObjectHeld(dpos, *this, _columns[dpos], type));
+			define(*held);
+			_all_defines[dpos] = std::move(held);
+			defined = true;
+		}
+		catch(...)
+		{
+		}
+	}
 	_state |= DEFINED;
 }
 

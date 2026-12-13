@@ -159,12 +159,14 @@ class toEventQuery : public QObject
         static QList<QPointer<toEventQuery> > running(const toConnection &conn);
 
         /**
-         * A look at every error before it is reported: when the filter says
+         * A look at every error before it is reported: when a filter says
          * true the statement ends as one that gave no rows (done), and its
-         * error is shown to nobody. One filter for the program; it runs in
-         * the main thread. Used for the cluster statements of an Oracle
-         * database, which are read again from the V$ views when a GV$ view
-         * fails (tools/tooraclecluster.h).
+         * error is shown to nobody. Each call adds a filter, for the life of
+         * the program; they run in the main thread, in the order they were
+         * added. Used for the cluster statements of an Oracle database,
+         * which are read again from the V$ views when a GV$ view fails
+         * (tools/tooraclecluster.h), and for the Data tab's query of a table
+         * that has no ORA_ROWSCN (result/toresulttabledata.cpp).
          */
         static void setErrorFilter(std::function<bool(toEventQuery &, const QString &)> filter);
 
