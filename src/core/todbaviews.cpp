@@ -27,7 +27,7 @@ const QStringList &toDbaViews::views()
         "ALL_TABLES", "TABLES", "OBJECTS", "VIEWS", "INDEXES", "IND_COLUMNS", "IND_EXPRESSIONS", "IND_PARTITIONS",
         "IND_SUBPARTITIONS", "SEQUENCES", "SYNONYMS", "TRIGGERS", "TRIGGER_COLS", "DB_LINKS", "DIRECTORIES", "SOURCE",
         "CONSTRAINTS", "CONS_COLUMNS", "DEPENDENCIES", "TAB_COMMENTS", "COL_COMMENTS", "TAB_COLUMNS", "TAB_PARTITIONS",
-        "TAB_SUBPARTITIONS", "PART_TABLES", "PART_INDEXES", "MVIEWS", "ERRORS"
+        "TAB_SUBPARTITIONS", "PART_TABLES", "PART_INDEXES", "MVIEWS", "ERRORS", "TAB_PRIVS"
     };
     return list;
 }
@@ -65,15 +65,25 @@ QString toDbaViews::rewritten(const QString &sql, const QSet<QString> &can)
 {
     if (can.isEmpty())
         return sql;
+    QString given = sql;
+    // DBA_TAB_PRIVS names the owner of the object OWNER where ALL_TAB_PRIVS
+    // says TABLE_SCHEMA: read through a view in the text that gives the
+    // column its other name too, so that the statements stay as written
+    if (can.contains("TAB_PRIVS"))
+    {
+        static const QRegularExpression privs("(?<![A-Za-z0-9_$#.])(?:sys\\s*\\.\\s*)?all_tab_privs(?![A-Za-z0-9_$#])",
+                                              QRegularExpression::CaseInsensitiveOption);
+        given.replace(privs, "(SELECT tora_p.*, tora_p.owner AS table_schema FROM SYS.DBA_TAB_PRIVS tora_p)");
+    }
     QStringList names;
     for (const QString &name : views())
-        if (can.contains(name))
+        if (can.contains(name) && name != "TAB_PRIVS")
             names << QRegularExpression::escape(name);
     if (names.isEmpty())
-        return sql;
+        return given;
     const QRegularExpression view("(?<![A-Za-z0-9_$#.])(?:sys\\s*\\.\\s*)?all_(" + names.join('|') + ")(?![A-Za-z0-9_$#])",
                                   QRegularExpression::CaseInsensitiveOption);
-    QString text = sql;
+    QString text = given;
     text.replace(view, "SYS.DBA_\\1");
     return text;
 }

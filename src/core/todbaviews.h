@@ -30,8 +30,9 @@ class toConnection;
  * ALL_X into SYS.DBA_X in the statements of the browser's families
  * (covers) for the views of the list below that the connection can read
  * (readable, asked once for a connection). The DBA_ view of each has the
- * columns of its ALL_ view; ALL_TAB_PRIVS is not in the list because
- * DBA_TAB_PRIVS names its columns differently.
+ * columns of its ALL_ view, but for DBA_TAB_PRIVS, where the object's owner
+ * is OWNER and not TABLE_SCHEMA: that one is read through a view written
+ * into the text, which gives the column both names.
  */
 namespace toDbaViews
 {

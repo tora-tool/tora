@@ -6375,7 +6375,7 @@ void toSmokeTest::catalogRoleTest()
     step("Dictionary views: a login's lists read DBA_ exactly when it may",
          mine.contains("ALL_TABLES") == minesTables.contains("DBA_ALL_TABLES", Qt::CaseInsensitive)
          && toDbaViews::rewritten("select 1 from sys.all_tab_privs a, all_tables b, SYS.ALL_ALL_TABLES c, all_tables_x d", can)
-            .compare("select 1 from sys.all_tab_privs a, SYS.DBA_TABLES b, SYS.DBA_ALL_TABLES c, all_tables_x d", Qt::CaseInsensitive) == 0
+            .compare("select 1 from (SELECT tora_p.*, tora_p.owner AS table_schema FROM SYS.DBA_TAB_PRIVS tora_p) a, SYS.DBA_TABLES b, SYS.DBA_ALL_TABLES c, all_tables_x d", Qt::CaseInsensitive) == 0
          && toDbaViews::rewritten("select 1 from all_tables", QSet<QString>()) == "select 1 from all_tables",
          QString("the test's login: %1 of the views; its list of tables reads %2").arg(mine.size())
          .arg(minesTables.contains("DBA_", Qt::CaseInsensitive) ? "DBA_ALL_TABLES" : "ALL_ALL_TABLES"));
@@ -6403,6 +6403,30 @@ void toSmokeTest::catalogRoleTest()
         told << QString("%1: %2 listed, DBA_ holds %3, ALL_ %4").arg(list.what).arg(listed).arg(there).arg(before);
         if (listed < 0 || listed != there || sql.contains("ALL_" + QString(list.view), Qt::CaseInsensitive) || !error.isEmpty())
             wrong << QString("%1 (%2 listed, %3 there%4)").arg(list.what).arg(listed).arg(there).arg(error.isEmpty() ? QString() : ": " + error);
+    }
+    // the Grants page of an object, and the grants of the DDL: DBA_TAB_PRIVS, its owner column under the name the statements use
+    {
+        QString granted;
+        try
+        {
+            toConnectionSubLoan loan(*other);
+            toQuery query(loan, QString("SELECT table_name FROM (SELECT table_name, COUNT(*) n FROM sys.dba_tab_privs WHERE owner = '%1' GROUP BY table_name ORDER BY n DESC, table_name) WHERE ROWNUM = 1").arg(owner), toQueryParams());
+            if (!query.eof())
+                granted = (QString) query.readValue();
+        }
+        catch (const QString &) {}
+        QString error;
+        const QString sql = toSQL::string("toBrowser:AnyGrants", *other);
+        const int listed = granted.isEmpty() ? -1 : count(sql, toQueryParams() << owner << granted, &error);
+        const int there = number(QString("SELECT COUNT(*) FROM sys.dba_tab_privs WHERE owner = '%1' AND table_name = '%2'").arg(owner, granted));
+        const int before = number(QString("SELECT COUNT(*) FROM sys.all_tab_privs WHERE table_schema = '%1' AND table_name = '%2'").arg(owner, granted));
+        if (granted.isEmpty())
+            step("Dictionary login: the Grants page skipped", true, QString("no object of %1 has a grant").arg(owner));
+        else
+            step("Dictionary login: the Grants page of another schema's object lists its grants",
+                 listed > 0 && listed == there && before < there && sql.contains("DBA_TAB_PRIVS") && error.isEmpty(),
+                 QString("%1.%2: %3 listed, DBA_TAB_PRIVS holds %4, ALL_TAB_PRIVS shows %5%6").arg(owner, granted).arg(listed).arg(there).arg(before)
+                 .arg(error.isEmpty() ? QString() : "; " + error));
     }
     const int tables = number(QString("SELECT COUNT(*) FROM sys.dba_all_tables WHERE owner = '%1' AND iot_name IS NULL").arg(owner));
     const int seenBefore = number(QString("SELECT COUNT(*) FROM sys.all_all_tables WHERE owner = '%1'").arg(owner));
