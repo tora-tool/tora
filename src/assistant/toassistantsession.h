@@ -95,6 +95,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QString editorStatement() const override;
         QString editorText() const override;
         QString editorSelection() const override;
+        toSubstitution::State editorSubstitution() const override;
         QString connectionLabel() const override;
         bool proposeSql(const QString &sql, const QString &note) override;
         void runQuery(const QString &sql, int maxRows, int timeoutSeconds, std::function<void(const Rows &)> done) override;

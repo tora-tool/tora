@@ -1661,6 +1661,15 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
     }
 }
 
+toSubstitution::State toWorksheet::substitutionState() const
+{
+    toSubstitution::State state = m_substitution;
+    if (!const_cast<toWorksheet*>(this)->connection().providerIs("Oracle")
+            || !toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::SubstitutionBool).toBool())
+        state.On = false;
+    return state;
+}
+
 // The progress window of a running script, out of the way of a question:
 // it stays on top of a modal window. One not shown yet would come up by
 // itself during the question (Qt shows it once its minimum duration has

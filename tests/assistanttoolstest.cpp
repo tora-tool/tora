@@ -785,6 +785,38 @@ int main(int argc, char **argv)
         QStringList cut;
         check(toAssistantTools::executionRefused("begin rollback; end;", cut).contains("committing and rolling back"),
               "trigger_action does not execute an editor whose block rolls back");
+        // substitution variables: a statement is judged as it would be sent
+        {
+            const toAssistantContext::Dialect oracle = toAssistantContext::Oracle;
+            toSubstitution::State tab;
+            check(!toAssistantTools::executionRefused("define x = commit\n&x;", cut, oracle, tab).isEmpty(),
+                  "a statement that is nothing but a variable is refused, whatever its value");
+            check(toAssistantTools::executionRefused("define x = 'update for'\nselect 1 from dual for &x;", cut, oracle, tab).isEmpty() == false
+                  && toAssistantTools::executionRefused("define x = 'for update'\nselect 1 from dual &x;", cut, oracle, tab).contains("FOR UPDATE"),
+                  "a FOR UPDATE brought in by a DEFINE of the text is refused");
+            check(toAssistantTools::executionRefused("define x = 'rollback;'\nbegin &x end;\n/", cut, oracle, tab).contains("committing and rolling back"),
+                  "as is a ROLLBACK put into a block that way");
+            check(toAssistantTools::executionRefused("define t = 'drop table'\n&t emp;", cut, oracle, tab).contains("execute_statement"),
+                  "and DDL put together from a DEFINE");
+            toSubstitution::State held;
+            held.Defined.insert("X", "for update");
+            check(toAssistantTools::executionRefused("select 1 from dual &x;", cut, oracle, held).contains("FOR UPDATE"),
+                  "a value the tab already holds is judged too");
+            check(toAssistantTools::executionRefused("define x = ''\nselect 1 from dual &x;", cut, oracle, held).contains("FOR UPDATE"),
+                  "also when a line of the text would give the name another value: Execute may run the statement alone");
+            check(toAssistantTools::executionRefused("set define ^\ndefine x = 'rollback;'\nbegin ^x end;\n/", cut, oracle, tab).contains("committing and rolling back"),
+                  "another prefix character is followed");
+            check(toAssistantTools::executionRefused("define dept = 10\nselect &dept, '&who' from dual;", cut, oracle, tab).isEmpty() && cut.size() == 1,
+                  "a harmless value passes, and a name the user is asked for");
+            check(toAssistantTools::executionRefused("define dept = 10", cut, oracle, tab).isEmpty() && cut.isEmpty(),
+                  "a line that only gives a value may be executed");
+            check(toAssistantTools::executionRefused("set serveroutput on", cut, oracle, tab) == "the editor has nothing to execute",
+                  "another SQL*Plus command alone is still nothing to execute");
+            toSubstitution::State off;
+            off.On = false;
+            check(toAssistantTools::executionRefused("define x = 'for update'\nselect 1 from dual &x;", cut, oracle, off).isEmpty(),
+                  "with the variables off the text is judged as written (the database gets &x)");
+        }
 
         // a commit that was not seen before (dynamic SQL) is reported as what it was
         fake.consent = toAssistantContext::Outcome();

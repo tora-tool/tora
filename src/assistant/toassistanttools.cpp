@@ -1772,7 +1772,7 @@ QList<toAssistantTool> makeTools()
             {
                 const QString selected = context.editorSelection();
                 const QString refusedToRun = toAssistantTools::executionRefused(selected.trimmed().isEmpty() ? context.editorText() : selected, runs,
-                                                                                  context.dialect());
+                                                                                  context.dialect(), context.editorSubstitution());
                 if (!refusedToRun.isEmpty())
                 {
                     done(error(QString("\"%1\" executes what is in the editor, and that is not run this way: %2").arg(action.text, refusedToRun)));
@@ -3427,30 +3427,73 @@ bool toAssistantTools::actionExecutes(const toAssistantContext::GuiAction &actio
     return what.contains("refresh") && editor.match((action.path + " | " + what).toLower()).hasMatch();
 }
 
+namespace
+{
+    // why one of the statements may not be executed through an action; empty if all may
+    QString statementsRefused(const QStringList &statements, toAssistantContext::Dialect dialect)
+    {
+        using namespace toAssistantTools;
+        for (const QString &statement : std::as_const(statements))
+        {
+            const Kind kind = classify(statement, dialect);
+            const QString start = statement.simplified().left(60);
+            toAssistantContext::Unit unit;
+            if (kind == Transaction)
+                return QString("\"%1\" - committing and rolling back are the user's to do").arg(start);
+            if (!transactionInBlock(statement).isEmpty())
+                return QString("\"%1 ...\" has %2 in it - committing and rolling back are the user's to do").arg(start, transactionInBlock(statement));
+            if (compileTarget(statement, unit))
+                return dialect == toAssistantContext::Oracle
+                       ? QString("\"%1 ...\" creates code, which goes through compile_object").arg(start)
+                       : QString("\"%1 ...\" creates code: use execute_statement for it, one statement at a time").arg(start);
+            if (commitsAtOnce(statement, dialect))
+                return QString("\"%1 ...\" is committed by the database at once: use execute_statement for it, one statement at a time").arg(start);
+            if (kind == Query && locksRows(statement))
+                return QString("\"%1 ...\" locks rows with FOR UPDATE").arg(start);
+        }
+        return QString();
+    }
+}
+
 QString toAssistantTools::executionRefused(const QString &editorText, QStringList &statements, toAssistantContext::Dialect dialect)
 {
     statements = splitScript(editorText, dialect);
     if (statements.isEmpty())
         return "the editor has nothing to execute";
-    for (const QString &statement : std::as_const(statements))
+    return statementsRefused(statements, dialect);
+}
+
+QString toAssistantTools::executionRefused(const QString &editorText, QStringList &statements, toAssistantContext::Dialect dialect,
+                                           const toSubstitution::State &tab)
+{
+    if (!tab.On)
+        return executionRefused(editorText, statements, dialect);
+    // Two readings of every statement, and both must pass: with the values
+    // the tab holds now (Execute runs one statement of the text, and the
+    // lines before it not at all), and with the DEFINE, UNDEFINE and SET
+    // DEFINE lines of the text carried out in their order (Run Script). A
+    // name without a value is what the user types into TOra's question.
+    statements.clear();
+    QStringList asNow, inOrder;
+    toSubstitution::State now = tab, running = tab;
+    bool commands = false;
+    for (const toScriptSplit::Statement &statement : toScriptSplit::split(editorText, scriptDialect(dialect)))
     {
-        const Kind kind = classify(statement, dialect);
-        const QString start = statement.simplified().left(60);
-        toAssistantContext::Unit unit;
-        if (kind == Transaction)
-            return QString("\"%1\" - committing and rolling back are the user's to do").arg(start);
-        if (!transactionInBlock(statement).isEmpty())
-            return QString("\"%1 ...\" has %2 in it - committing and rolling back are the user's to do").arg(start, transactionInBlock(statement));
-        if (compileTarget(statement, unit))
-            return dialect == toAssistantContext::Oracle
-                   ? QString("\"%1 ...\" creates code, which goes through compile_object").arg(start)
-                   : QString("\"%1 ...\" creates code: use execute_statement for it, one statement at a time").arg(start);
-        if (commitsAtOnce(statement, dialect))
-            return QString("\"%1 ...\" is committed by the database at once: use execute_statement for it, one statement at a time").arg(start);
-        if (kind == Query && locksRows(statement))
-            return QString("\"%1 ...\" locks rows with FOR UPDATE").arg(start);
+        if (toSubstitution::command(statement.sql, running).What != toSubstitution::Command::None)
+        {
+            commands = true;
+            continue;
+        }
+        if (statement.sqlplus)
+            continue;
+        statements << statement.sql;
+        asNow << toSubstitution::apply(statement.sql, QMap<QString, QString>(), now);
+        inOrder << toSubstitution::apply(statement.sql, QMap<QString, QString>(), running);
     }
-    return QString();
+    if (statements.isEmpty())
+        return commands ? QString() : QString("the editor has nothing to execute");
+    const QString refused = statementsRefused(asNow, dialect);
+    return refused.isEmpty() ? statementsRefused(inOrder, dialect) : refused;
 }
 
 bool toAssistantTools::locksRows(const QString &sql)

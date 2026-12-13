@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "core/tosubstitution.h"
+
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonObject>
 #include <QtCore/QList>
@@ -481,6 +483,13 @@ class toAssistantContext
         {
             return QString();
         }
+        /** The substitution variables ("&name") of the editor's tab; off where the editor replaces none */
+        virtual toSubstitution::State editorSubstitution() const
+        {
+            toSubstitution::State none;
+            none.On = false;
+            return none;
+        }
         /** The connection of the session, as the user knows it: user and database, never a password */
         virtual QString connectionLabel() const
         {
@@ -625,6 +634,13 @@ namespace toAssistantTools
      * @return why not, for the agent; empty if it may */
     QString executionRefused(const QString &editorText, QStringList &statements,
                              toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
+    /** The same where the editor replaces substitution variables ("&name")
+     * before a statement is sent: every statement is judged as it would be
+     * sent. A value given by DEFINE, in the text or earlier in the tab,
+     * could otherwise carry a COMMIT or DDL past the rules. @param tab what
+     * the editor's tab holds: its values, whether it is on, its prefix */
+    QString executionRefused(const QString &editorText, QStringList &statements,
+                             toAssistantContext::Dialect dialect, const toSubstitution::State &tab);
 
     /** A query that locks the rows it reads: SELECT ... FOR UPDATE */
     bool locksRows(const QString &sql);

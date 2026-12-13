@@ -494,6 +494,14 @@ QString toAssistantSession::editorSelection() const
     return code && code->hasSelectedText() ? code->selectedText() : QString();
 }
 
+toSubstitution::State toAssistantSession::editorSubstitution() const
+{
+    // only the SQL Editor replaces substitution variables
+    if (toWorksheet *sheet = worksheet())
+        return sheet->substitutionState();
+    return toAssistantContext::editorSubstitution();
+}
+
 // The SQL goes to the end of the editor as a block of its own, selected, for
 // the user to read. Nothing is run.
 bool toAssistantSession::proposeSql(const QString &sql, const QString &note)
