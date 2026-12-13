@@ -234,7 +234,6 @@ P_ERROR: '$ERROR';
 P_ID:    '$$' REGULAR_ID_FRAGMENT;
 
 PLSQL_RESERVED:
-        'A'                                                                     | /* A_KEY: */
         'ADD'                                                                   | /* ADD_KEY: */
         'ADVISE'                                                                | /* ADVISE_KEY: */
         'AFTER'                                                                 | /* AFTER_KEY: */
@@ -288,7 +287,6 @@ PLSQL_RESERVED:
         'BULK_ROWCOUNT'                                                         | /* PERCENT_BULK_ROWCOUNT_KEY: */
         'BY'                                                                    | /* SQL92_RESERVED_BY:*/ 
         'BYTE'                                                                  | /* BYTE_KEY: */
-        'C'                                                                     | /* C_KEY: */
         'CACHE'                                                                 | /* CACHE_KEY: */
         //'CALL'                                                                | /* CALL_KEY: */
         'CANONICAL'                                                             | /* CANONICAL_KEY: */
