@@ -1661,6 +1661,21 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
     }
 }
 
+// The progress window of a running script, out of the way of a question:
+// it stays on top of a modal window. One not shown yet would come up by
+// itself during the question (Qt shows it once its minimum duration has
+// passed, by a timer): shown and hidden at once, Qt counts it as shown
+// already. Gives whether there is one to show again.
+bool toWorksheet::scriptProgressAside()
+{
+    if (!m_scriptProgress)
+        return false;
+    if (!m_scriptProgress->isVisible())
+        m_scriptProgress->show();
+    m_scriptProgress->hide();
+    return true;
+}
+
 bool toWorksheet::substitutionCommand(toSyntaxAnalyzer::statement const& statement, execTypeEnum execType)
 {
     toSubstitution::Command command = toSubstitution::command(statement.sql, m_substitution);
@@ -1670,9 +1685,7 @@ bool toWorksheet::substitutionCommand(toSyntaxAnalyzer::statement const& stateme
     {
         QString value;
         // the progress window of a script stays on top of a modal question: out of the way meanwhile
-        const bool progress = m_scriptProgress && m_scriptProgress->isVisible();
-        if (progress)
-            m_scriptProgress->hide();
+        const bool progress = scriptProgressAside();
         const bool answered = toSubstitutionAsk::accept(this, command, value);
         if (progress)
             m_scriptProgress->show();
@@ -1700,9 +1713,7 @@ bool toWorksheet::substitute(toSyntaxAnalyzer::statement &statement, execTypeEnu
     QMap<QString, QString> values;
     if (!wanted.isEmpty())
     {
-        const bool progress = m_scriptProgress && m_scriptProgress->isVisible();
-        if (progress)
-            m_scriptProgress->hide();
+        const bool progress = scriptProgressAside();
         const bool answered = toSubstitutionAsk::values(this, wanted, m_substitution, values);
         if (progress)
             m_scriptProgress->show();

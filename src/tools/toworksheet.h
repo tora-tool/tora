@@ -343,6 +343,8 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         QPointer<QProgressDialog> m_scriptProgress; // Run Script's, while it runs
         /** Substitution variables of this tab: what DEFINE and "&&name" gave a value, SET DEFINE */
         toSubstitution::State m_substitution;
+        /** Hides the progress window of a running script for a question; true: there is one to show again */
+        bool scriptProgressAside();
         /** Carries out a command of the substitution (SET DEFINE, DEFINE, UNDEFINE, ACCEPT); false: the text is none */
         bool substitutionCommand(toSyntaxAnalyzer::statement const&, execTypeEnum);
         /** Replaces the statement's "&name" variables, asking for those without a value; false: the user backed out */

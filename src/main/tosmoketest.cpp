@@ -1835,9 +1835,10 @@ void toSmokeTest::run()
             // Substitution variables ("&name"): on Oracle a statement asks for
             // their values before it is sent, as SQL*Plus and Toad do; on the
             // other databases "&" is an operator and nothing is asked
-            struct Asked { int windows = 0; QStringList fields; };
+            struct Asked { int windows = 0; QStringList fields; QString intro; bool progressShown = false; };
             // runs "run" with a hand at the ready that fills in and answers the question when it comes
-            const auto answering = [&](const QMap<QString, QString> &answers, bool ok, const std::function<void()> &run)
+            // (waitTicks: tenths of a second the question stays open first)
+            const auto answering = [&](const QMap<QString, QString> &answers, bool ok, const std::function<void()> &run, int waitTicks = 0)
             {
                 Asked asked;
                 QTimer hand;
@@ -1846,8 +1847,20 @@ void toSmokeTest::run()
                     QDialog *dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
                     if (!dialog || dialog->objectName() != "substitutionDialog" || dialog->property("smokeAnswered").toBool())
                         return;
+                    const int ticks = dialog->property("smokeTicks").toInt();
+                    if (ticks < waitTicks)
+                    {
+                        dialog->setProperty("smokeTicks", ticks + 1);
+                        return;
+                    }
                     dialog->setProperty("smokeAnswered", true);
                     ++asked.windows;
+                    if (const QLabel *intro = dialog->findChild<QLabel*>("substitutionIntro"))
+                        asked.intro = intro->text();
+                    // the progress window of a script is out of the way while the question is asked
+                    for (QWidget *top : QApplication::topLevelWidgets())
+                        if (qobject_cast<QProgressDialog*>(top) && top->isVisible())
+                            asked.progressShown = true;
                     const QList<QLineEdit*> edits = dialog->findChildren<QLineEdit*>();
                     for (QLineEdit *edit : edits)
                     {
@@ -1899,8 +1912,9 @@ void toSmokeTest::run()
                                         [&] { execute("select '&smoke_a' a, &smoke_n n, '&Smoke_A' again from dual -- &not_asked"); });
                 QString row = firstRow("hello");
                 step("Substitution variables: a statement with &name asks for each name once and runs with the values",
-                     asked.windows == 1 && asked.fields == QStringList({"SMOKE_A", "SMOKE_N"}) && row.count("hello") == 2 && row.contains("42"),
-                     QString("windows %1, fields %2, row %3").arg(asked.windows).arg(asked.fields.join(","), row));
+                     asked.windows == 1 && asked.fields == QStringList({"SMOKE_A", "SMOKE_N"}) && row.count("hello") == 2 && row.contains("42")
+                     && asked.intro.contains("(&name)"),
+                     QString("windows %1, fields %2, row %3, text [%4]").arg(asked.windows).arg(asked.fields.join(","), row, asked.intro.left(60)));
 
                 // "&&name" keeps its value: the next statement is not asked
                 asked = answering(Answers{{"SMOKE_K", "kept"}}, true, [&] { execute("select '&&smoke_k' k from dual"); });
@@ -1952,7 +1966,7 @@ void toSmokeTest::run()
                 {
                     sheet->editor()->setText("define smoke_s = 5\nselect &smoke_s + &smoke_t total from dual;\nundefine smoke_s smoke_d\n");
                     QMetaObject::invokeMethod(sheet, "slotExecuteAll");
-                });
+                }, 15);     // long enough for the progress window to come up by its timer
                 // after a script its log is in front: it lists the statement as it was sent
                 QString sent;
                 waitUntil([&]()
@@ -1967,8 +1981,10 @@ void toSmokeTest::run()
                 Asked later = answering(Answers{{"SMOKE_S", "1"}}, true, [&] { execute("select &smoke_s + 1 s from dual"); });
                 const QString two = firstRow("2");
                 step("Substitution variables: Run Script carries out DEFINE and UNDEFINE and asks only for names without a value",
-                     asked.windows == 1 && asked.fields == QStringList({"SMOKE_T"}) && sent.contains("select 5 + 37 total") && later.windows == 1 && two.contains("2"),
-                     QString("windows %1, fields %2, log %3; after UNDEFINE asked %4, row %5").arg(asked.windows).arg(asked.fields.join(","), sent.left(300)).arg(later.windows).arg(two));
+                     asked.windows == 1 && asked.fields == QStringList({"SMOKE_T"}) && !asked.progressShown && sent.contains("select 5 + 37 total")
+                     && later.windows == 1 && two.contains("2"),
+                     QString("windows %1, fields %2, progress window beside the question: %3; after UNDEFINE asked %4, row %5")
+                     .arg(asked.windows).arg(asked.fields.join(","), asked.progressShown ? "yes" : "no").arg(later.windows).arg(two));
 
                 // switched off in Preferences: as before
                 toConfigurationNewSingle::Instance().setOption(ToConfiguration::Worksheet::SubstitutionBool, false);

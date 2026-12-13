@@ -21,12 +21,6 @@ namespace
     {
         return QCoreApplication::translate("toSubstitutionAsk", text);
     }
-
-    // a label shows "&" as the mark of a shortcut key: doubled, it is the character
-    QString shown(QString text)
-    {
-        return text.replace(QLatin1Char('&'), QLatin1String("&&"));
-    }
 }
 
 bool toSubstitutionAsk::values(QWidget *parent, const QList<toSubstitution::Wanted> &wanted, toSubstitution::State &state, QMap<QString, QString> &values)
@@ -36,8 +30,11 @@ bool toSubstitutionAsk::values(QWidget *parent, const QList<toSubstitution::Want
     dialog.setWindowTitle(tr("Substitution Variables"));
     QVBoxLayout *box = new QVBoxLayout(&dialog);
 
-    QLabel *intro = new QLabel(shown(tr("The statement holds substitution variables (%1name). What you type replaces "
-                                        "the variable in the statement as it is, before the statement is sent.").arg(state.Prefix)), &dialog);
+    // a label without a field of its own shows "&" as it is written
+    QLabel *intro = new QLabel(tr("The statement holds substitution variables (%1name). What you type replaces "
+                                  "the variable in the statement as it is, before the statement is sent.").arg(state.Prefix), &dialog);
+    intro->setObjectName("substitutionIntro");
+    intro->setTextFormat(Qt::PlainText);
     intro->setWordWrap(true);
     box->addWidget(intro);
 
@@ -51,14 +48,16 @@ bool toSubstitutionAsk::values(QWidget *parent, const QList<toSubstitution::Want
         edit->setMinimumWidth(320);
         edit->selectAll();
         if (each.Keep)
-            edit->setToolTip(shown(tr("Written %1%1%2: the value stays for this tab until UNDEFINE %2").arg(state.Prefix).arg(each.Name)));
-        QLabel *label = new QLabel(shown(each.Keep ? tr("%1 (kept)").arg(each.Name) : each.Name), &dialog);
+            edit->setToolTip(tr("Written %1%1%2: the value stays for this tab until UNDEFINE %2").arg(state.Prefix).arg(each.Name));
+        QLabel *label = new QLabel(each.Keep ? tr("%1 (kept)").arg(each.Name) : each.Name, &dialog);
+        label->setTextFormat(Qt::PlainText);
         label->setToolTip(edit->toolTip());
         form->addRow(label, edit);
         edits << edit;
     }
 
-    QLabel *hint = new QLabel(shown(tr("SET DEFINE OFF switches the variables off for this tab; Preferences, SQL Editor, for every tab.")), &dialog);
+    QLabel *hint = new QLabel(tr("SET DEFINE OFF switches the variables off for this tab; Preferences, SQL Editor, for every tab."), &dialog);
+    hint->setTextFormat(Qt::PlainText);
     hint->setWordWrap(true);
     hint->setEnabled(false);
     box->addWidget(hint);
@@ -86,7 +85,9 @@ bool toSubstitutionAsk::accept(QWidget *parent, const toSubstitution::Command &c
     dialog.setObjectName("substitutionDialog");
     dialog.setWindowTitle(tr("ACCEPT %1").arg(command.Name));
     QVBoxLayout *box = new QVBoxLayout(&dialog);
-    QLabel *prompt = new QLabel(shown(command.Prompt), &dialog);
+    QLabel *prompt = new QLabel(command.Prompt, &dialog);
+    prompt->setObjectName("substitutionIntro");
+    prompt->setTextFormat(Qt::PlainText);
     prompt->setWordWrap(true);
     box->addWidget(prompt);
     QLineEdit *edit = new QLineEdit(command.Default, &dialog);
