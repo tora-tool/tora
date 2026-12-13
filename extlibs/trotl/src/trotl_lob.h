@@ -83,6 +83,10 @@ protected:
 struct TROTL_EXPORT BindParClobText: public BindParClob
 {
 	BindParClobText(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct);
+	// not copied: an exported class gets its copy constructor made by MSVC,
+	// and BindParClob's is declared only
+	BindParClobText(const BindParClobText &) = delete;
+	BindParClobText &operator=(const BindParClobText &) = delete;
 
 	/** The text of the value of a row, read out of the fetched locator where
 	 *  it is: from 23ai these are value LOBs, which may be neither copied
