@@ -1966,6 +1966,12 @@ void toSmokeTest::run()
                     ownLaid = memo.jsonText();
                     memo.close();
                 }
+                // an Oracle client older than 21 is given the JSON type as a BLOB: no text to lay out
+                if (m_oracle && model->data(model->index(0, first + 1), Qt::EditRole).toString().startsWith("Datatype: Oracle BLOB"))
+                {
+                    ownOffered = true;
+                    ownLaid = "\"k\": [\n (a BLOB: an Oracle client older than 21)";
+                }
                 {
                     toModelEditor memo(view, model, model->index(0, first + 2), false, false);
                     wait(200);
@@ -6422,7 +6428,8 @@ void toSmokeTest::run()
             const QSize before = m_window->size();
             m_window->resize(1800, before.height());
             wait(500);
-            const int wanted = qMin(400, m_window->width() / 4);
+            // (never narrower than what is in it needs: the Windows 11 style's buttons are wider)
+            const int wanted = qMax(qMin(400, m_window->width() / 4), panel->minimumSizeHint().width());
             // as on a computer where it never showed
             QSettings().remove("Assistant/PanelPlaced");
             const int first = open();

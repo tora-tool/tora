@@ -37,6 +37,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <tlhelp32.h>
 #else
 #include <dlfcn.h>
 #endif
@@ -66,13 +67,26 @@ struct Functions
 	{
 		// in the library that holds the rest of OCI, wherever it was loaded from
 #ifdef _WIN32
+		// On Windows oci.dll is a thin front: the functions are in one of the
+		// libraries it loaded (orageneric19.dll in a full 19c client,
+		// oraociei.dll in an Instant Client), and the address of an OCI
+		// function seen from here may be a jump inside this library. So:
+		// the library the address is in first, then every library of the
+		// process that Oracle's client brought, by what it exports.
 		HMODULE client = NULL;
-		if(!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-		                       (LPCSTR)&OCIStmtFetch2, &client) || !client)
+		if(GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+		                      (LPCSTR)&OCIStmtFetch2, &client) && client)
+			take(client);
+		if(all())
 			return;
-		from = (StreamFromXml) GetProcAddress(client, "OCIXmlDbStreamFromXMLType");
-		read = (StreamRead) GetProcAddress(client, "OCIXmlDbStreamRead");
-		close = (StreamClose) GetProcAddress(client, "OCIXmlDbStreamClose");
+		HANDLE modules = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, GetCurrentProcessId());
+		if(modules == INVALID_HANDLE_VALUE)
+			return;
+		MODULEENTRY32W entry;
+		entry.dwSize = sizeof(entry);
+		for(BOOL more = Module32FirstW(modules, &entry); more && !all(); more = Module32NextW(modules, &entry))
+			take(entry.hModule);
+		CloseHandle(modules);
 #else
 		Dl_info where;
 		if(!dladdr((void*)&OCIStmtFetch2, &where) || !where.dli_fname)
@@ -90,6 +104,22 @@ struct Functions
 	{
 		return from && read && close;
 	}
+
+#ifdef _WIN32
+	// all three from one library, or none of them
+	void take(HMODULE library)
+	{
+		StreamFromXml f = (StreamFromXml) GetProcAddress(library, "OCIXmlDbStreamFromXMLType");
+		StreamRead r = (StreamRead) GetProcAddress(library, "OCIXmlDbStreamRead");
+		StreamClose c = (StreamClose) GetProcAddress(library, "OCIXmlDbStreamClose");
+		if(f && r && c)
+		{
+			from = f;
+			read = r;
+			close = c;
+		}
+	}
+#endif
 };
 
 const Functions &functions()
