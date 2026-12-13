@@ -2101,7 +2101,7 @@ toSessionDisconnect::toSessionDisconnect(QAbstractItemView *sessionView, int sid
 
 void toSessionDisconnect::showStatements(Session::KillSessionModeEnum mode, bool immediate)
 {
-    toConfigurationNewSingle::Instance().setOption(Session::KillSessionModeInt, mode);
+    toConfigurationNewSingle::Instance().setOption(Session::KillSessionModeInt, (int)mode);
 
     QString sql;
     const QModelIndexList selected = SessionView->selectionModel()->selectedRows();

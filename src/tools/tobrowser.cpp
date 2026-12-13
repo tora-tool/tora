@@ -266,7 +266,7 @@ class toBrowserFilter
             if (!empty)
                 readFilterSettings();
             else
-                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Browser::FilterType, FilterNone);  // No filter type
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Browser::FilterType, (int)FilterNone);  // No filter type
         }
 
         virtual ~toBrowserFilter() {};
@@ -288,7 +288,7 @@ class toBrowserFilter
             using namespace ToConfiguration;
             toConfigurationNewSingle::Instance().setOption(Browser::FilterIgnoreCase, IgnoreCase);
             toConfigurationNewSingle::Instance().setOption(Browser::FilterInvert, Invert);
-            toConfigurationNewSingle::Instance().setOption(Browser::FilterType, Type);
+            toConfigurationNewSingle::Instance().setOption(Browser::FilterType, (int)Type);
             toConfigurationNewSingle::Instance().setOption(Browser::FilterTablespaceType, TablespaceType);
             toConfigurationNewSingle::Instance().setOption(Browser::FilterText, Text);
             toConfigurationNewSingle::Instance().saveAll();

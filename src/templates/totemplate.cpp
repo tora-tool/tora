@@ -402,7 +402,7 @@ void toTemplateSetting::saveSetting(void)
             m[item->text(0)] = item->text(1);
     }
 
-    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Template::TemplateMap, m);
+    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Template::TemplateMap, QVariant(m));
     toSettingTab::saveSettings(this);
 }
 

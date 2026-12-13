@@ -124,7 +124,7 @@ void toHelpSetting::saveSetting()
         hMap[item->text(0)] = QVariant(item->text(1));
     }
 //     Tool->setConfig("Number", QString::number(i));
-    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Help::AdditionalHelpMap, hMap);
+    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Help::AdditionalHelpMap, QVariant(hMap));
     delete toHelp::Window;
 }
 

@@ -52,6 +52,9 @@
 #include "core/toeventquery.h"
 #include "core/todbaviews.h"
 #include "tools/tosession.h"
+#include "templates/totemplate.h"
+#include "widgets/tohelpsetup.h"
+#include "widgets/tohelp.h"
 #include "widgets/toworkingwidget.h"
 #include "assistant/toassistanttools.h"
 #include "result/toresulttabledata.h"
@@ -293,6 +296,9 @@ void toSmokeTest::watch()
         return;
     // the question for substitution variables: its steps answer it
     if (dialog->objectName() == "substitutionDialog")
+        return;
+    // the browser's filter dialog: its step fills it in
+    if (m_doing == "browser filter dialog")
         return;
     // the answer of the connection dialog's Test: its step reads it (on Windows
     // this timer came first and took it away)
@@ -5218,6 +5224,121 @@ void toSmokeTest::run()
              .arg(savedName, shownAtOpen, defaultKept ? "unchanged" : "CHANGED", cameBack ? "chosen again" : "NOT CHOSEN"));
     }
 
+    // Four more settings that were taken and never kept (setOption() dropped
+    // any type it had no version for): the template files, the additional
+    // help files, the way to end a session, the browser's filter type.
+    if (alive)
+    {
+        toConfiguration &conf = toConfigurationNewSingle::Instance();
+        // template files
+        const QVariant templatesBefore = conf.option(ToConfiguration::Template::TemplateMap);
+        bool templateKept = false;
+        {
+            toTemplateSetting page(nullptr, nullptr);
+            new toTreeWidgetItem(page.FileList, QString("Smoke templates"), QString("/tmp/tora-smoke.tpl"));
+            page.saveSetting();
+            templateKept = conf.option(ToConfiguration::Template::TemplateMap).toMap().value("Smoke templates").toString() == "/tmp/tora-smoke.tpl";
+        }
+        conf.setOption(ToConfiguration::Template::TemplateMap, templatesBefore);
+        // additional help
+        const QVariant helpBefore = conf.option(ToConfiguration::Help::AdditionalHelpMap);
+        bool helpKept = false;
+        {
+            toHelpSetting page(nullptr, nullptr);
+            new toTreeWidgetItem(page.FileList, QString("Smoke manual"), QString("/tmp/tora-smoke/toc.html"));
+            page.saveSetting();
+            helpKept = conf.option(ToConfiguration::Help::AdditionalHelpMap).toMap().value("Smoke manual").toString() == "/tmp/tora-smoke/toc.html";
+        }
+        conf.setOption(ToConfiguration::Help::AdditionalHelpMap, helpBefore);
+        // the way to end a session: the dialog's choice is the next dialog's
+        const QVariant killBefore = conf.option(ToConfiguration::Session::KillSessionModeInt);
+        bool killKept = false;
+        {
+            QStandardItemModel none(0, 3);
+            QTableView list;
+            list.setModel(&none);
+            conf.setOption(ToConfiguration::Session::KillSessionModeInt, (int)ToConfiguration::Session::KillImmediate);
+            {
+                toSessionDisconnect first(&list, 0, 1, -1);
+                emit first.KillRdio->pressed();
+            }
+            const int saved = conf.option(ToConfiguration::Session::KillSessionModeInt).toInt();
+            toSessionDisconnect second(&list, 0, 1, -1);
+            killKept = saved == ToConfiguration::Session::Kill && second.KillRdio->isChecked();
+        }
+        conf.setOption(ToConfiguration::Session::KillSessionModeInt, killBefore);
+        // the browser's object list filter: its kind is kept with its text
+        const QVariant typeBefore = conf.option(ToConfiguration::Browser::FilterType);
+        const QVariant textBefore = conf.option(ToConfiguration::Browser::FilterText);
+        QString filterSays = "no Schema Browser";
+        bool filterKept = false;
+        {
+            // the browser that is open (there is one for a connection, and
+            // the steps after this use it), or one of this step's own
+            toBrowser *browser = nullptr;
+            for (toToolWidget *window : toWorkSpaceSingle::Instance().toolWindowList())
+                if (toBrowser *found = qobject_cast<toBrowser*>(window))
+                    browser = found;
+            const bool own = !browser;
+            for (toTool *tool : ToolsRegistrySing::Instance())
+                if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Schema Browser" && !browser && tool->canHandle(*m_connection))
+                    browser = qobject_cast<toBrowser*>(tool->createWindow());
+            QAction *define = nullptr, *clear = nullptr;
+            if (browser)
+                for (QAction *act : browser->findChildren<QAction*>())
+                {
+                    if (act->text() == "&Object list filter...")
+                        define = act;
+                    else if (act->shortcut() == QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_H))
+                        clear = act;
+                }
+            if (browser && define && clear)
+            {
+                waitIdle(browser, 30);
+                const QString before = m_doing;
+                m_doing = "browser filter dialog";
+                bool answered = false;
+                QTimer answer;
+                connect(&answer, &QTimer::timeout, this, [&]()
+                {
+                    QDialog *dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                    if (!dialog || answered)
+                        return;
+                    QRadioButton *starts = dialog->findChild<QRadioButton*>("StartWith");
+                    QLineEdit *text = dialog->findChild<QLineEdit*>("String");
+                    if (!starts || !text)
+                        return;
+                    answered = true;
+                    starts->setChecked(true);
+                    text->setText("TORA_SMOKE_NO_SUCH");
+                    dialog->accept();
+                });
+                answer.start(100);
+                define->trigger();
+                answer.stop();
+                const int kind = conf.option(ToConfiguration::Browser::FilterType).toInt();
+                const QString text = conf.option(ToConfiguration::Browser::FilterText).toString();
+                waitIdle(browser, 30);
+                clear->trigger();
+                waitIdle(browser, 30);
+                const int cleared = conf.option(ToConfiguration::Browser::FilterType).toInt();
+                m_doing = before;
+                filterKept = answered && kind == 1 && text == "TORA_SMOKE_NO_SUCH" && cleared == 0;
+                filterSays = QString("dialog %1, kind saved %2 with text \"%3\", after Clear %4").arg(answered ? "answered" : "NOT SEEN").arg(kind).arg(text).arg(cleared);
+            }
+            else if (browser)
+                filterSays = "its filter actions were not found";
+            if (browser && own)
+                toWorkSpaceSingle::Instance().closeToolWidget(browser);
+        }
+        conf.setOption(ToConfiguration::Browser::FilterType, typeBefore.toInt());
+        conf.setOption(ToConfiguration::Browser::FilterText, textBefore.toString());
+        step("Preferences: template files, help files, the way to end a session and the browser's filter kind are kept",
+             templateKept && helpKept && killKept && filterKept,
+             QString("template files %1; additional help %2; way to end a session %3; browser filter: %4")
+             .arg(templateKept ? "kept" : "DROPPED", helpKept ? "kept" : "DROPPED", killKept ? "kept and chosen in the next dialog" : "DROPPED", filterSays));
+    }
+
     // Server Tuning on Oracle: the tabs chosen in the preferences are saved
     // (nothing was), and File I/O is read again by Refresh (it was read once)
     if (alive && m_oracle)
@@ -6194,11 +6315,16 @@ void toSmokeTest::run()
     // Closed as a user closes it: its grids go in the middle of the widgets
     // around them, which once took the program down (the Data tab heard from
     // its grid after its own buttons were gone)
+    // And closed while its lists are read again: a read under way said
+    // "done" to its grid as it went, and the grid went to the browser's
+    // filter, gone a moment before (that took the program down too).
     if (alive && browser)
     {
+        browser->refresh();
         const bool closed = toWorkSpaceSingle::Instance().closeToolWidget(browser);
         browser = nullptr;
-        step("Schema Browser: close it", closed, closed ? QString() : QString("it would not close"));
+        wait(500);
+        step("Schema Browser: close it, its lists being read", closed, closed ? QString() : QString("it would not close"));
     }
 
     // The connection closed while the assistant holds a session of it, as
