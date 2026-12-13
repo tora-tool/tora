@@ -2105,6 +2105,12 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
     dialog.setAutoClose(false);
     dialog.setAutoReset(false);
     int number = 0;
+    // A query that ends the script is run last and as Execute runs one, so
+    // that its rows are in the grid (Toad's F5 shows a script's rows too;
+    // a script of one query alone is then the same as Execute). It runs
+    // once: not with the others first and then again for the grid.
+    toSyntaxAnalyzer::statement tail;
+    bool haveTail = false;
     // the question after a failed statement is asked with this out of the way
     m_scriptProgress = &dialog;
     const auto forget = qScopeGuard([this] { m_scriptProgress = nullptr; m_scriptStopsAtError = false; });
@@ -2132,6 +2138,14 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
         stat.posTo = Editor->SendScintilla(QsciScintilla::SCI_GETLINEENDPOSITION, lineTo);
         classifyStatement(stat, each, dialect);
 
+        if (number == statements.size() && stat.statementType == toSyntaxAnalyzer::SELECT)
+        {
+            tail = stat;
+            haveTail = true;
+            lastLinePos = lineTo;
+            break;
+        }
+
         try
         {
             query(stat, Direct, DontSelectQueryEnum);
@@ -2150,6 +2164,18 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
                     if (last->firstChild())
                         History[LastID] = last;
         lastLinePos = lineTo;
+    }
+
+    if (haveTail && !dialog.wasCanceled())
+    {
+        // the progress window is done with; the query is the worksheet's own now
+        dialog.reset();
+        dialog.hide();
+        m_scriptProgress = nullptr;
+        if (!selection)
+            Editor->setSelection(cline, 0, lastLinePos+1, 0);
+        query(tail, Normal, DontSelectQueryEnum);
+        return ran + 1;
     }
 
     if (!selection)

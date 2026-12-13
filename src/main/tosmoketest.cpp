@@ -2352,7 +2352,11 @@ void toSmokeTest::run()
                 sheet->editor()->setModified(false);
                 return m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
             };
-            const QString both = selected("select 1 a" + dual + ";\nselect 2 b" + dual + ";\n");
+            // (the last being a query, its rows are in the grid)
+            selected("select 1 a" + dual + ";\nselect 2 b" + dual + ";\n");
+            QStringList lastRow;
+            waitForRows(sheet, 10, &lastRow);
+            const QString both = lastRow.value(0) == "2" ? QString("All 2 selected statements ran") : "the grid holds: " + lastRow.join(", ");
             const QString broken = selected("select 1 a" + dual + ";\nselect * from tora_no_such_table_here;\nselect 3 c" + dual + ";\n");
             step("SQL Editor: several statements selected run in their order, and the first that fails ends it",
                  both.startsWith("All 2 selected statements ran") && broken.startsWith("1 of the 3 selected statements ran; statement 2 failed"),
@@ -3207,6 +3211,44 @@ void toSmokeTest::run()
         wait(500);
     }
 
+    // Run Script ends on a query: its rows are in the grid, as Execute
+    // would show them, and the query ran once
+    if (alive && sheet)
+    {
+        m_doing = "Run Script: the rows of its last query";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(300);
+        const QString marker = QString("tora_f5_%1").arg(QDateTime::currentSecsSinceEpoch());
+        const QString dual = m_oracle ? " from dual" : "";
+        const QString last = QString("select '%1' as marker, 7 as seven%2").arg(marker, dual);
+        sheet->editor()->setText(QString("select 1%1;\n%2;\n").arg(dual, last));
+        QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+        QStringList row;
+        const bool shown = waitUntil([&]
+        {
+            if (QApplication::activeModalWidget())
+                return true;
+            const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
+            if (grid.problem.isEmpty() && !grid.rows.isEmpty())
+                row = grid.rows.first();
+            return row.value(0) == marker;
+        }, 15);
+        QString asked;
+        if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+        {
+            asked = box->text().simplified().left(200);
+            box->reject();
+        }
+        // on Oracle the shared pool says how often it ran
+        const QString times = m_oracle ? otherSession(QString("select sum(executions) from v$sql where sql_text like 'select ''%1''%'").arg(marker)) : QString("1");
+        step("Run Script: a query that ends the script shows its rows in the grid, and runs once",
+             shown && asked.isEmpty() && row.value(0) == marker && row.value(1) == "7" && (times == "1" || times.startsWith("error")),
+             QString("row %1, executions %2%3").arg(row.join(", "), times, asked.isEmpty() ? QString() : ", asked: " + asked));
+        waitIdle(sheet, 10);
+        sheet->editor()->setModified(false);
+        wait(300);
+    }
+
     // Run Script's progress window keeps out of the way of the question
     // after a failed statement: when it was up before the failure, and when
     // the failure came before Qt would show it (it did so by a timer, during
@@ -3219,8 +3261,8 @@ void toSmokeTest::run()
         const QString sleep = m_pg ? QString("select pg_sleep(5);\n")
                               : (m_mysql ? QString("select sleep(5);\n")
                                  : QString("begin dbms_session.sleep(5); end;\n/\n"));
-        const QString bad = m_pg || m_mysql ? QString("select no_such_column from no_such_table;\n")
-                            : QString("select no_such_column from dual;\n");
+        // (not a query: one that ends a script is run as Execute runs it, and asks nothing)
+        const QString bad = QString("update tora_no_such_table set a = 1;\n");
         QStringList problems;
         for (const QString &script : { bad, sleep + bad })
         {

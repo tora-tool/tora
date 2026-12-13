@@ -71,11 +71,13 @@ message "Ignoring SQL*Plus command" in the log. The commands for
 [substitution variables](#substitution) (`SET DEFINE`, `DEFINE`,
 `UNDEFINE`, `ACCEPT`) are carried out.
 
-Each statement of a script shows only a line in the **Messages** tab
-(such as "3 rows inserted."), not a grid. A progress window
-lets you cancel; on an error TOra asks whether to stop. A script does not
-start while a query of the same SQL Editor is still fetching rows; the
-status bar says so.
+Each statement of a script shows a line in the **Messages** tab (such as
+"3 rows inserted."). When the last statement of the script is a query,
+its rows are shown in the grid, as **Execute** shows them; the queries
+before it show their line only. A progress window lets you cancel; on an
+error TOra asks whether to stop. A script does not start while a query
+of the same SQL Editor is still being executed; one that only has rows
+left to read gives way to the script.
 
 ## Substitution variables {#substitution}
 <!-- index: substitution variables; &name; DEFINE; SET DEFINE; ACCEPT; ampersand -->
