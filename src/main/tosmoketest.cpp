@@ -9,6 +9,8 @@
 #include "main/tosmoketest.h"
 #include "tools/todescribe.h"
 #include "tools/toinvalid.h"
+#include "docklets/toquerymodel.h"
+#include "core/tolook.h"
 #include "core/tomainwindow.h"
 #include "widgets/toglobalsetting.h"
 #include "tools/tostorage.h"
@@ -24,6 +26,8 @@
 #include "core/toglobalconfiguration.h"
 #include "core/toeditortheme.h"
 #include <cmath>
+#include <QToolBar>
+#include <QProxyStyle>
 #include <QtGui/QFontDatabase>
 #include <QtWidgets/QSpinBox>
 #include <QtGui/QStandardItemModel>
@@ -1174,6 +1178,8 @@ void toSmokeTest::run()
     // TORA_SMOKE_ONLY=look: what a new user sees, and nothing else: the main
     // window of a new profile with a connection and a SQL Editor that has
     // run a query, as a picture in the folder TORA_TEST_PICTURES names
+    // what a new profile looks like, and the ways back and forth
+    lookTest();
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("look"))
     {
         lookPictures();
@@ -6350,8 +6356,8 @@ void toSmokeTest::run()
     if (alive && !helpFolder.isEmpty())
         helpPictures(sheet, browser, helpFolder);
 
-    // The assistant's panel opens a third of the window wide and no wider
-    // than 450 pixels (it took more than half), and once sized by the user
+    // The assistant's panel opens a quarter of the window wide and no wider
+    // than 400 pixels (it took more than half), and once sized by the user
     // it comes back as it was left
     if (alive)
     {
@@ -6378,7 +6384,7 @@ void toSmokeTest::run()
             const QSize before = m_window->size();
             m_window->resize(1800, before.height());
             wait(500);
-            const int wanted = qMin(450, m_window->width() / 3);
+            const int wanted = qMin(400, m_window->width() / 4);
             // as on a computer where it never showed
             QSettings().remove("Assistant/PanelPlaced");
             const int first = open();
@@ -6390,13 +6396,13 @@ void toSmokeTest::run()
             const int in = m_window->width();
             m_window->resize(before);
             wait(300);
-            step("Assistant panel: it opens a third of the window wide, 450 pixels at most, and a width the user gave it is kept",
+            step("Assistant panel: it opens a quarter of the window wide, 400 pixels at most, and a width the user gave it is kept",
                  first > 0 && qAbs(first - wanted) <= 20 && sized > first + 40 && qAbs(again - sized) <= 20,
                  QString("window %1 wide; opened %2 wide (wanted %3), sized to %4, opened again %5")
                  .arg(in).arg(first).arg(wanted).arg(sized).arg(again));
         }
         else
-            step("Assistant panel: it opens a third of the window wide, 450 pixels at most, and a width the user gave it is kept",
+            step("Assistant panel: it opens a quarter of the window wide, 400 pixels at most, and a width the user gave it is kept",
                  false, panel ? "no entry for it in the View menu" : "no such panel");
     }
 
@@ -6874,6 +6880,164 @@ void toSmokeTest::rollBack(toWorksheet *sheet)
 // TORA_TEST_CATALOG_PASS (a login with CREATE SESSION and SELECT_CATALOG_ROLE
 // only) the browser's lists of the test login's schema are read as that login:
 // each holds what the DBA_ view holds, where the ALL_ view holds nothing.
+void toSmokeTest::lookTest()
+{
+    m_doing = "look";
+    wait(500);
+    QMainWindow *window = qobject_cast<QMainWindow*>(m_window);
+    QToolBar *tools = window ? window->findChild<QToolBar*>("toolsToolbar") : nullptr;
+    QToolBar *connections = window ? window->findChild<QToolBar*>("connectionToolbar") : nullptr;
+    QAction *compact = window ? window->findChild<QAction*>("viewResetCompact") : nullptr;
+    QAction *classic = window ? window->findChild<QAction*>("viewResetClassic") : nullptr;
+    if (!tools || !connections || !compact || !classic)
+    {
+        step("A new profile: the compact layout and the Modern theme", false, "the toolbars or the Reset Layout entries were not found");
+        return;
+    }
+    // the tools that are offered and have an icon: each has a button in the classic layout
+    QList<QAction*> offered;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->offered() && !tool->getAction()->icon().isNull())
+            offered << tool->getAction();
+    const auto panels = [&]()
+    {
+        QStringList shown;
+        for (const auto all = toDocklet::docklets(); toDocklet *let : all)
+            if (let->isVisible())
+                shown << QString::fromLatin1(let->metaObject()->className());
+        shown.sort();
+        return shown.join(",");
+    };
+    const auto toolButtons = [&]()
+    {
+        int count = 0;
+        for (QAction *action : tools->actions())
+            if (offered.contains(action))
+                ++count;
+        return count;
+    };
+    const auto allTools = [&]() -> QToolButton *
+    {
+        return tools->findChild<QToolButton*>("allToolsButton");
+    };
+
+    // ---- a new profile
+    {
+        QToolButton *all = allTools();
+        int inMenu = 0;
+        if (all && all->menu())
+        {
+            QList<QAction*> open = all->menu()->actions();
+            while (!open.isEmpty())
+            {
+                QAction *action = open.takeFirst();
+                if (action->menu())
+                    open << action->menu()->actions();
+                else if (offered.contains(action))
+                    ++inMenu;
+            }
+        }
+        const QString shown = panels();
+        const bool themed = toLook::modern() && (toLook::modernStyle().isEmpty() ? !qApp->styleSheet().isEmpty()
+                            : qApp->style()->name().compare(toLook::modernStyle(), Qt::CaseInsensitive) == 0
+                              || (qobject_cast<QProxyStyle*>(qApp->style()) && qobject_cast<QProxyStyle*>(qApp->style())->baseStyle()->name().compare(toLook::modernStyle(), Qt::CaseInsensitive) == 0));
+        step("A new profile: the tools used most and a Tools button in the first row, the connections and the assistant beside the work area, the Modern theme",
+             all && toolButtons() >= 4 && toolButtons() <= 6 && inMenu == offered.size() && tools->y() == connections->y()
+             && shown == "toAssistantDock,toViewConnections" && themed && tools->iconSize().width() == 20 && toLook::compactTools(),
+             QString("%1 tool buttons and a menu of %2 of the %3 tools; tools toolbar at y %4, connections toolbar at y %5; panels shown: %6; "
+                     "theme %7, style sheet of %8 characters, toolbar icons %9 px")
+             .arg(toolButtons()).arg(inMenu).arg(offered.size()).arg(tools->y()).arg(connections->y()).arg(shown,
+                     toLook::modern() ? "Modern" : "System").arg(qApp->styleSheet().size()).arg(tools->iconSize().width()));
+    }
+
+    // ---- View, Reset Layout: classic and back
+    {
+        classic->trigger();
+        wait(800);
+        const int classicButtons = toolButtons();
+        const bool second = tools->y() > connections->y();
+        const QString classicPanels = panels();
+        const bool noMenu = !allTools();
+        const bool kept = !toLook::compactTools();
+        compact->trigger();
+        wait(800);
+        step("View, Reset Layout: Classic has a button for every tool in a second row and no panels, Compact is the new profile's again",
+             classicButtons == offered.size() && second && classicPanels.isEmpty() && noMenu && kept
+             && allTools() && toolButtons() <= 6 && tools->y() == connections->y() && panels() == "toAssistantDock,toViewConnections" && toLook::compactTools(),
+             QString("classic: %1 of %2 tool buttons, second row %3, panels \"%4\"; compact again: %5 buttons, same row %6, panels %7")
+             .arg(classicButtons).arg(offered.size()).arg(second).arg(classicPanels).arg(toolButtons()).arg(tools->y() == connections->y()).arg(panels()));
+    }
+
+    // ---- the theme: System takes the style sheet away, Modern puts it back
+    {
+        const QString modern = qApp->styleSheet();
+        toLook::setModern(false);
+        toLook::apply();
+        const QString system = qApp->styleSheet();
+        toLook::setModern(true);
+        toLook::apply();
+        step("Theme: System is the system's look, Modern is TOra's",
+             system.isEmpty() && qApp->styleSheet() == modern && modern == toLook::styleSheet(),
+             QString("style sheet: Modern %1 characters, System %2").arg(modern.size()).arg(system.size()));
+    }
+
+    // ---- the assistant's panel: one line and the buttons, the rest behind a link
+    {
+        QLabel *message = window->findChild<QLabel*>("assistantMessage");
+        const QString first = message ? message->text() : QString("no label");
+        if (message)
+            emit message->linkActivated("tora:what");
+        wait(200);
+        const QString more = message ? message->text() : QString();
+        if (message)
+            emit message->linkActivated("tora:what");
+        wait(200);
+        const QString again = message ? message->text() : QString();
+        step("Assistant panel: one line and the buttons; \"What is this?\" shows the rest and hides it again",
+             message && first.contains("What is this?") && !first.contains("API key") && more.contains("API key") && more.contains("Less")
+             && again == first,
+             QString("at first %1 characters, with the rest %2").arg(first.size()).arg(more.size()));
+    }
+
+    // ---- QueryModel: opens for a query that joins tables, and stays closed once closed by hand
+    {
+        toDocklet *model = nullptr;
+        for (const auto all = toDocklet::docklets(); toDocklet *let : all)
+            if (let->inherits("toQueryModel"))
+                model = let;
+        toMainWindow *main = toMainWindow::lookup();
+        const bool told = toQueryModel::joins("select * from a join b on a.x = b.x") && toQueryModel::joins("SELECT 1 FROM emp e, dept d WHERE e.d = d.d")
+                          && toQueryModel::joins("with q as (select 1 x from dual) select * from q join q r on q.x = r.x")
+                          && !toQueryModel::joins("select * from emp") && !toQueryModel::joins("update a set x = (select 1 from b join c on 1 = 1)")
+                          && !toQueryModel::joins("select f(a, b) from dual");
+        const bool before = toLook::queryModelOpens();
+        bool closedStays = false, openedAllows = false;
+        int found = 0;
+        QString seen;
+        if (model && main)
+        {
+            main->showDocklet(model, true);
+            wait(300);
+            toLook::setQueryModelOpens(true);
+            model->close();
+            wait(300);
+            closedStays = !model->isVisible() && !toLook::queryModelOpens();
+            // opened by hand again (its tab is still at the side), it may open by itself again
+            main->showDocklet(model, true);
+            found = 1;
+            wait(300);
+            openedAllows = model->isVisible() && toLook::queryModelOpens();
+            seen = QString("entries %1, visible %2, opens %3").arg(found).arg(model->isVisible()).arg(toLook::queryModelOpens());
+            main->showDocklet(model, false);
+            wait(300);
+            toLook::setQueryModelOpens(before);
+        }
+        step("QueryModel: a query of two tables is told from one of one; closed by hand it stays closed, opened by hand it may open by itself again",
+             model && told && closedStays && openedAllows,
+             QString("queries told apart %1; closed by hand stays closed %2; opened by hand allows it again %3").arg(told).arg(closedStays).arg(openedAllows) + " (" + seen + ")");
+    }
+}
+
 void toSmokeTest::lookPictures()
 {
     m_doing = "look";

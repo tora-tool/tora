@@ -33,6 +33,9 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "docklets/toquerymodel.h"
+#include "core/tolook.h"
+#include "core/tomainwindow.h"
+#include "core/utils.h"
 #include "core/toicons.h"
 #include <QtCore/QRegularExpression>
 #include "core/utils.h"
@@ -170,7 +173,10 @@ void toQueryModel::timerEvent(QTimerEvent *e)
         toDocklet::timerEvent(e);
     }
 
-    if (!isVisible())
+    // Closed, it opens for a query that joins tables, if the user has it so
+    // (it is theirs to close: closing it by hand ends that)
+    const bool closed = !isVisible();
+    if (closed && !toLook::queryModelOpens())
         return;
 
     m_currentEditor = toEditWidget::findEdit(QApplication::focusWidget());
@@ -191,6 +197,16 @@ void toQueryModel::timerEvent(QTimerEvent *e)
 
     if ( newText == m_lastText)
         return;
+
+    if (closed)
+    {
+        if (!joins(newText))
+            return;
+        if (toMainWindow *window = toMainWindow::lookup())
+            window->showDocklet(this, true);
+        if (!isVisible())
+            return;
+    }
 
     m_lastText = newText;
 
@@ -220,6 +236,35 @@ void toQueryModel::timerEvent(QTimerEvent *e)
     {
 
     }
+}
+
+bool toQueryModel::joins(const QString &sql)
+{
+    // A query of two tables or more: the word JOIN, or a comma in a FROM
+    // list. A quick look at the text; what is drawn comes from the parser.
+    static const QRegularExpression join("\\bjoin\\b", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression list("\\bfrom\\s+[\\w.$#\"]+(\\s+\\w+)?\\s*,\\s*[\\w.$#\"]+", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression query("^\\s*(select|with)\\b", QRegularExpression::CaseInsensitiveOption);
+    return query.match(sql).hasMatch() && (join.match(sql).hasMatch() || list.match(sql).hasMatch());
+}
+
+void toQueryModel::closeEvent(QCloseEvent *event)
+{
+    // closed by the user: it stays closed until they open it (View menu)
+    if (isVisible() && toLook::queryModelOpens())
+    {
+        toLook::setQueryModelOpens(false);
+        Utils::toStatusMessage(tr("QueryModel stays closed until you open it from the View menu"), false, false);
+    }
+    toDocklet::closeEvent(event);
+}
+
+void toQueryModel::showEvent(QShowEvent *event)
+{
+    // on screen (opened by hand from the View menu or its tab at the side,
+    // or by itself): from here on it may open by itself again
+    toLook::setQueryModelOpens(true);
+    toDocklet::showEvent(event);
 }
 
 QIcon toQueryModel::icon() const

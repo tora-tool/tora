@@ -11,6 +11,9 @@ service the agent uses.
 
 ![The Assistant panel before the agent starts](images/assistant-dock.png)
 
+Before the agent starts the panel shows one line and its buttons; **What is
+this?** in that line shows what is said above, in the panel.
+
 ## Starting {#starting}
 <!-- index: Claude Code; agents; assistant, starting -->
 

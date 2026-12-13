@@ -73,6 +73,7 @@ set(TORA_HEADERS
   core/tometadataindex.h
   core/toscriptsplit.h
   core/tojsonpretty.h
+  core/tolook.h
   core/tosubstitution.h
   core/torowsmessage.h
   core/tooracletns.h
@@ -358,6 +359,7 @@ set(TORA_SOURCES
   core/tometadataindex.cpp
   core/toscriptsplit.cpp
   core/tojsonpretty.cpp
+  core/tolook.cpp
   core/tosubstitution.cpp
   core/torowsmessage.cpp
   core/tooracletns.cpp

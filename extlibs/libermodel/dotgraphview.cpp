@@ -43,6 +43,7 @@
 ///#include "kgraphviewer_partsettings.h"
 ///#include "simpleprintingcommand.h"
 
+#include <QCoreApplication>
 #include <stdlib.h>
 #include <math.h>
 #include <iostream>
@@ -321,7 +322,9 @@ bool DotGraphView::initEmpty()
   m_yMargin = 50;
 
   QGraphicsScene* newCanvas = new QGraphicsScene();
-  QGraphicsSimpleTextItem* item = newCanvas->addSimpleText("no graph loaded");
+  // TOra: an empty view says what will show in it, in a quiet color that suits a dark window too
+  QGraphicsSimpleTextItem* item = newCanvas->addSimpleText(QCoreApplication::translate("DotGraphView", "The tables of the query at the cursor,\nand how it joins them"));
+  item->setBrush(palette().color(QPalette::Disabled, QPalette::WindowText));
 //   kDebug() << "Created canvas " << newCanvas;
   
   m_birdEyeView->setScene(newCanvas);

@@ -263,7 +263,11 @@ class toToolsRegistry: public QMap<QString, toTool *>
 {
     public:
         typedef QMap<QString, toTool*> super;
-        QToolBar* toolsToolbar(QToolBar *toolbar) const;
+        /** Fill the toolbar of the tools.
+         * @param compact the tools used most and a "Tools" button with the
+         *        menu of them all, instead of a button for every tool
+         */
+        QToolBar* toolsToolbar(QToolBar *toolbar, bool compact = false) const;
         /** Put the tools into the Database menu, grouped as Toad groups them,
          * and the general ones into the Utilities menu. */
         void toolsMenu(QMenu *database, QMenu *utilities) const;

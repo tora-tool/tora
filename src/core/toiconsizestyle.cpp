@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include "core/tolook.h"
 #include "core/toiconsizestyle.h"
 #include "core/toconfiguration.h"
 #include "core/toglobalconfiguration.h"
@@ -266,14 +267,18 @@ namespace
 
 int toIconSizeStyle::toolbarIconExtent()
 {
-    static const int extents[] = { 16, 24, 32 };
+    // (the Modern theme's medium is 20: one size for every toolbar, with room around it)
+    static const int extents[] = { 16, 24, 32 }, modern[] = { 16, 20, 32 };
     const int index = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ToolbarIconSizeInt).toInt();
-    return extents[qBound(0, index, 2)];
+    return (toLook::modern() ? modern : extents)[qBound(0, index, 2)];
 }
 
 bool toIconSizeStyle::setStyle(const QString &name)
 {
     QString key = name;
+    // the Modern theme names the style where the system has one made for it
+    if (toLook::modern() && !toLook::modernStyle().isEmpty())
+        key = toLook::modernStyle();
     if (key.isEmpty())
     {
         const QStyle *current = QApplication::style();

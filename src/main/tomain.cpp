@@ -32,7 +32,9 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include <QtCore/QSettings>
 #include <QtGui/QDesktopServices>
+#include "core/tolook.h"
 #include "core/tobugreport.h"
 #include "core/topasswordmask.h"
 #include "widgets/toresultschema.h"
@@ -127,9 +129,10 @@ toMain::toMain()
     const QByteArray savedState = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::MainWindowState).toByteArray();
     if (savedState.isEmpty())
     {
-        // A new profile starts with the whole window given to the work area.
-        // The panels are opened from the View menu, and from then on the
-        // saved layout decides.
+        // A new profile starts with the connections at the left and the
+        // assistant at the right of the work area (shown below, when the
+        // window has its size). The other panels are opened from the View
+        // menu, and from then on the saved layout decides.
         for (const auto docklets = toDocklet::docklets(); toDocklet *let : docklets)
         let->hide();
     }
@@ -190,6 +193,10 @@ toMain::toMain()
     show();
 
     createDockbars();           // keep after restoreState() and show(); the bars themselves come with createDocklets()
+
+    if (savedState.isEmpty())
+        // (when the window has its size and its layout: a panel's width is a part of the window's)
+        QTimer::singleShot(0, this, &toMain::showStartPanels);
 
     statusBar()->addPermanentWidget(BackgroundLabel, 0);
     BackgroundLabel->show();
@@ -350,9 +357,21 @@ void toMain::createMenus()
                 if (!let)
                     continue;
                 action->setCheckable(true);
-                action->setChecked(let->isVisible() || (leftDockbar && leftDockbar->contains(let)) || (rightDockbar && rightDockbar->contains(let)));
+                action->setChecked(dockletShown(let));
             }
         });
+
+        // Toolbars and panels back where a layout has them
+        viewMenu->addSeparator();
+        QMenu *reset = viewMenu->addMenu(tr("&Reset Layout"));
+        resetCompactAct = reset->addAction(tr("&Compact"));
+        resetCompactAct->setObjectName("viewResetCompact");
+        resetCompactAct->setToolTip(tr("The tools used most and a \"Tools\" button in the first row of toolbars; "
+                                       "the connections at the left, the assistant at the right"));
+        resetClassicAct = reset->addAction(tr("C&lassic (Toad-like)"));
+        resetClassicAct->setObjectName("viewResetClassic");
+        resetClassicAct->setToolTip(tr("A button for every tool in a second row of toolbars; the whole window for the work area"));
+        reset->setToolTipsVisible(true);
     }
 
     utilitiesMenu = menuBar()->addMenu(tr("&Utilities"));
@@ -439,7 +458,7 @@ void toMain::createToolbars()
     connectionToolbar->addSeparator();
 
     ConnectionSelection = new QComboBox(connectionToolbar);
-    ConnectionSelection->setMinimumWidth(300);
+    ConnectionSelection->setMinimumWidth(toLook::compactTools() ? 240 : 300);   // (the tools share the row)
     ConnectionSelection->setFocusPolicy(Qt::NoFocus);
     ConnectionSelection->setToolTip(tr("Connection used by new tools"));
     connectionToolbar->addWidget(ConnectionSelection);
@@ -473,11 +492,80 @@ void toMain::createToolbars()
     bindSchema(nullptr);
     connect(&toConnectionRegistrySing::Instance(), qOverload<QModelIndex>(&toConnectionRegistry::activeConnectionChanged), this, &toMain::connectionSelectionChanged);
 
-    addToolBarBreak();
+    // The tools: a button each in a row of their own, as TOra has had
+    // them, or the few used most and a "Tools" button with them all, at the
+    // end of the first row. A new profile has the short one; one that has
+    // been in use keeps what it had until View, Reset Layout says otherwise.
+    const bool compact = compactTools();
+    if (!compact)
+        addToolBarBreak();
 
     toolsToolbar = Utils::toAllocBar(this, tr("Tools"));
     toolsToolbar->setObjectName("toolsToolbar");
-    ToolsRegistrySing::Instance().toolsToolbar(toolsToolbar);
+    ToolsRegistrySing::Instance().toolsToolbar(toolsToolbar, compact);
+}
+
+bool toMain::compactTools()
+{
+    return toLook::compactTools();
+}
+
+bool toMain::startsShown(const toDocklet *let)
+{
+    // what a new profile and the compact layout show beside the work area
+    return let->inherits("toViewConnections") || let->inherits("toAssistantDock");
+}
+
+void toMain::showStartPanels()
+{
+    QList<QDockWidget*> sized;
+    QList<int> widths;
+    for (const auto docklets = toDocklet::docklets(); toDocklet *let : docklets)
+        if (startsShown(let))
+        {
+            setDockletShown(let, true);
+            if (let->defaultWidth() > 0)
+            {
+                sized << let;
+                widths << let->defaultWidth();
+            }
+        }
+    // their widths once all of them are in: a panel shown after another
+    // takes its room from the ones before
+    if (!sized.isEmpty())
+        resizeDocks(sized, widths, Qt::Horizontal);
+}
+
+void toMain::resetLayout(bool compact)
+{
+    toLook::setCompactTools(compact);
+
+    // the toolbars: back to the top, in their order, the tools in the first
+    // row when they are few
+    toolsToolbar->clear();
+    ToolsRegistrySing::Instance().toolsToolbar(toolsToolbar, compact);
+    removeToolBarBreak(toolsToolbar);
+    for (QToolBar *bar : { editToolbar, connectionToolbar, toolsToolbar })
+    {
+        if (bar == toolsToolbar && !compact)
+            addToolBarBreak(Qt::TopToolBarArea);
+        addToolBar(Qt::TopToolBarArea, bar);
+        bar->show();
+    }
+
+    // the panels: docked at their own side, shown or not
+    for (const auto docklets = toDocklet::docklets(); toDocklet *let : docklets)
+    {
+        setDockletShown(let, false);
+        let->setFloating(false);
+        let->setProperty("placedOnce", false);
+    }
+    if (compact)
+        showStartPanels();
+    // (closing the QueryModel panel above counted as the user's: in the
+    // compact layout it opens by itself, in the classic one by hand)
+    toLook::setQueryModelOpens(compact);
+    Utils::toStatusMessage(compact ? tr("Layout: compact") : tr("Layout: classic"), false, false);
 }
 
 void toMain::createStatusbar()
@@ -747,18 +835,36 @@ void toMain::statusCallback(QAction *action)
 
 void toMain::viewCallback(QAction *action)
 {
+    if (action == resetCompactAct || action == resetClassicAct)
+    {
+        resetLayout(action == resetCompactAct);
+        return;
+    }
     toDocklet *let = toDocklet::docklet(action->text());
     if (!let)
         return;
+    setDockletShown(let, !dockletShown(let));
+}
 
-    let->close();
-    if (leftDockbar->contains(let))
+bool toMain::dockletShown(toDocklet *let) const
+{
+    return let->isVisible() || (leftDockbar && leftDockbar->contains(let)) || (rightDockbar && rightDockbar->contains(let));
+}
+
+void toMain::setDockletShown(toDocklet *let, bool shown)
+{
+    // closed, with its tab still at the side: on screen again
+    if (shown && !let->isVisible() && dockletShown(let))
     {
-        leftDockbar->removeDocklet(let);
+        let->show();
         return;
     }
-    if (rightDockbar->contains(let))
+    if (shown == dockletShown(let))
+        return;
+    if (!shown)
     {
+        let->close();
+        leftDockbar->removeDocklet(let);
         rightDockbar->removeDocklet(let);
         return;
     }

@@ -38,6 +38,7 @@
 
 #include "core/totool.h"
 
+#include <QToolButton>
 #include <QtCore/QCoreApplication>
 #include "core/toicons.h"
 #include "core/tosingletonimpl.h"
@@ -181,7 +182,7 @@ void toTool::setActionVisible(bool en)
     getAction()->setVisible(en);
 }
 
-QToolBar* toToolsRegistry::toolsToolbar(QToolBar *toolbar) const
+QToolBar* toToolsRegistry::toolsToolbar(QToolBar *toolbar, bool compact) const
 {
     if (!toolbar)
         return toolbar;
@@ -190,6 +191,41 @@ QToolBar* toToolsRegistry::toolsToolbar(QToolBar *toolbar) const
     {
         int lastPriorityPix = 0;
         QMap<QString, QVariant> cfgTools = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::ToolsMap).toMap();
+
+        if (compact)
+        {
+            // The tools used most, then one button with all of them, in the
+            // groups of the Database menu. A tool switched off in the
+            // preferences, or not offered (the debugger until it is
+            // enabled), has no button here either.
+            static const char *const most[] = { "SQL Editor", "Schema Browser", "PL/SQL Editor", "Sessions", "Import Table Data", "PL/SQL Debugger" };
+            for (const char *name : most)
+                for (super::const_iterator i = super::begin(); i != super::end(); ++i)
+                    if (i.value()->name() == QLatin1String(name) && i.value()->iconName() && i.value()->offered()
+                            && cfgTools.value(i.key(), true).toBool())
+                        toolbar->addAction(i.value()->getAction());
+            toolbar->addSeparator();
+            QToolButton *all = new QToolButton(toolbar);
+            all->setObjectName("allToolsButton");
+            all->setText(QCoreApplication::translate("toToolsRegistry", "Tools") + QString::fromUtf8(" \u25be"));
+            all->setStyleSheet("QToolButton::menu-indicator { image: none; width: 0px; }");
+            all->setToolTip(QCoreApplication::translate("toToolsRegistry", "All tools"));
+            all->setToolButtonStyle(Qt::ToolButtonTextOnly);
+            all->setPopupMode(QToolButton::InstantPopup);
+            all->setAutoRaise(true);
+            QMenu *menu = new QMenu(all);
+            QMenu *utilities = new QMenu(QCoreApplication::translate("toToolsRegistry", "&Utilities"), menu);
+            toolsMenu(menu, utilities);
+            if (!utilities->isEmpty())
+            {
+                menu->addSeparator();
+                menu->addMenu(utilities);
+            }
+            menu->setToolTipsVisible(true);
+            all->setMenu(menu);
+            toolbar->addWidget(all);
+            return toolbar;
+        }
 
         for (super::const_iterator i = super::begin(); i != super::end(); ++i)
         {

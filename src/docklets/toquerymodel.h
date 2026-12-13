@@ -42,6 +42,7 @@
 class toEditWidget;
 class DotGraphView;
 class QTimerEvent;
+class QCloseEvent;
 
 class toQueryModel : public toDocklet
 {
@@ -68,6 +69,15 @@ class toQueryModel : public toDocklet
         virtual QString name() const;
 
         virtual void timerEvent(QTimerEvent *e);
+
+        /** A quick look: the text is a query of two tables or more */
+        static bool joins(const QString &sql);
+
+    protected:
+        void closeEvent(QCloseEvent *event) override;
+        void showEvent(QShowEvent *event) override;
+
+    public:
     public slots:
         void describeSlot(void);
 

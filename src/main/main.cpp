@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "main/tosmoketest.h"
+#include "core/tolook.h"
 #include "core/tooracleclientorder.h"
 #include "core/topasswordkeychain.h"
 #include "core/tosavedpasswords.h"
@@ -70,6 +71,7 @@
 #include <memory>
 #include <typeinfo>
 
+#include <QtGui/QPalette>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTimer>
 #include <QtCore/QString>
@@ -271,9 +273,41 @@ int main(int argc, char **argv)
 
     try
     {
+        // A new profile has the Modern theme and the compact layout; one
+        // that has been in use keeps its look until its user says otherwise
+        toLook::settle(!toConfigurationNewSingle::Instance().option(ToConfiguration::Main::MainWindowState).toByteArray().isEmpty());
         QString style(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::Style).toString());
         if (!toIconSizeStyle::setStyle(style))
             toIconSizeStyle::setStyle();  // no such style: keep the default one, with TOra's icon sizes
+        toLook::apply();
+        // The smoke test's pictures in the dark (TORA_TEST_DARK): off screen
+        // there is no system whose dark setting could be followed, so the
+        // test brings a dark palette, in place before any window is made
+        if (QCoreApplication::arguments().contains("--smoke-test") && qEnvironmentVariableIsSet("TORA_TEST_DARK"))
+        {
+            QPalette dark;
+            const QColor window(0x2b, 0x2d, 0x30), base(0x1e, 0x1f, 0x22), text(0xdf, 0xe1, 0xe5);
+            dark.setColor(QPalette::Window, window);
+            dark.setColor(QPalette::WindowText, text);
+            dark.setColor(QPalette::Base, base);
+            dark.setColor(QPalette::AlternateBase, window);
+            dark.setColor(QPalette::Text, text);
+            dark.setColor(QPalette::Button, window);
+            dark.setColor(QPalette::ButtonText, text);
+            dark.setColor(QPalette::ToolTipBase, window);
+            dark.setColor(QPalette::ToolTipText, text);
+            dark.setColor(QPalette::Mid, QColor(0x4e, 0x51, 0x57));
+            dark.setColor(QPalette::Midlight, QColor(0x3c, 0x3f, 0x41));
+            dark.setColor(QPalette::Dark, QColor(0x1a, 0x1b, 0x1d));
+            dark.setColor(QPalette::Light, QColor(0x45, 0x48, 0x4c));
+            dark.setColor(QPalette::Highlight, QColor(0x35, 0x74, 0xf0));
+            dark.setColor(QPalette::HighlightedText, Qt::white);
+            dark.setColor(QPalette::PlaceholderText, QColor(0x86, 0x8a, 0x91));
+            dark.setColor(QPalette::Disabled, QPalette::Text, QColor(0x6f, 0x73, 0x7a));
+            dark.setColor(QPalette::Disabled, QPalette::WindowText, QColor(0x6f, 0x73, 0x7a));
+            dark.setColor(QPalette::Disabled, QPalette::ButtonText, QColor(0x6f, 0x73, 0x7a));
+            qApp->setPalette(dark);
+        }
 
 
 // qt4        if (getenv("LANG"))

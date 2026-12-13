@@ -82,6 +82,7 @@ class toSmokeTest : public QObject
          * halted, and a run after it in the same session. Skipped without
          * DEBUG CONNECT SESSION. */
         void debuggerTest();
+        void lookTest();
         void lookPictures();
         void catalogRoleTest();
         bool debuggerJdwpTest(const QString &owner);

@@ -60,11 +60,16 @@ class ConnectionColorsDialog : public QDialog, public Ui::ConnectionColorsDialog
         void accept();
 };
 
+class QComboBox;
+
 class toGlobalSetting : public QWidget
     , public Ui::toGlobalSettingUI
     , public toSettingTab
 {
         Q_OBJECT;
+
+    public:
+        QComboBox *Theme = nullptr;   // Modern or System; beside the style
 
     public:
         toGlobalSetting(QWidget* parent = 0, const char* name = 0,

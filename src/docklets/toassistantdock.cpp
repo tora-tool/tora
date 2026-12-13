@@ -10,6 +10,8 @@
 #include "docklets/toassistantdock.h"
 #include "widgets/toworkspace.h"
 #include "widgets/totoolwidget.h"
+#include <QtCore/QUrl>
+#include <QtGui/QDesktopServices>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QPushButton>
 #include "assistant/toassistantlogview.h"
@@ -247,8 +249,21 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     m_message = new QLabel(messagePage);
     m_message->setWordWrap(true);
     m_message->setTextFormat(Qt::RichText);
-    m_message->setOpenExternalLinks(true);
+    m_message->setObjectName("assistantMessage");
     m_message->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    // links go to the browser, but for "What is this?", which shows or
+    // hides the longer text of the welcome
+    connect(m_message, &QLabel::linkActivated, this, [this](const QString &link)
+    {
+        if (link == QLatin1String("tora:what"))
+        {
+            m_whatShown = !m_whatShown;
+            if (!m_session)
+                welcome();
+        }
+        else
+            QDesktopServices::openUrl(QUrl(link));
+    });
     messageLayout->addWidget(m_message);
     m_start = new QPushButton(messagePage);
     messageLayout->addWidget(m_start, 0, Qt::AlignLeft);
@@ -506,13 +521,13 @@ Qt::DockWidgetArea toAssistantDock::defaultArea() const
     return Qt::RightDockWidgetArea;
 }
 
-// A third of the window, and no more than 450 pixels: beside it the tools
+// A quarter of the window, and no more than 400 pixels: beside it the tools
 // keep the room their toolbars need. Once the user has sized it the size
 // is the user's (toMain::viewCallback, and the window's saved state).
 int toAssistantDock::defaultWidth() const
 {
     const QWidget *window = parentWidget() ? parentWidget()->window() : nullptr;
-    return window ? qMin(450, window->width() / 3) : 450;
+    return window ? qMin(400, window->width() / 4) : 400;
 }
 
 // However it comes to show (the View menu, a text sent to the assistant, a
@@ -713,13 +728,17 @@ void toAssistantDock::agentChosen()
 void toAssistantDock::welcome()
 {
     const toAssistantAgent agent = toAssistantAgent::find(m_agentId);
-    say(tr("<p>The agent you choose above runs here, under your own login to it, with TOra's tools for the current connection: "
-           "it looks up tables, columns, keys, procedures and plans, runs queries, writes code into your editor, compiles it and "
-           "fixes what does not compile, and runs scripts. What its queries return goes to the service the agent runs on.</p>"
-           "<p>TOra has no API key and asks for none. In the terminal you type and TOra sends the agent nothing; "
-           "in the chat window TOra passes on what you type, and nothing else.</p>")
-        + (agent.note.isEmpty() ? QString() : "<p><i>" + agent.note.toHtmlEscaped() + "</i></p>"),
-        startText());
+    // One line and the buttons; the rest for whoever asks
+    QString text = tr("<p>An AI agent of your choice, working with TOra's tools on the current connection. "
+                      "<a href=\"tora:what\">%1</a></p>").arg(m_whatShown ? tr("Less") : tr("What is this?"));
+    if (m_whatShown)
+        text += tr("<p>The agent you choose above runs here, under your own login to it, with TOra's tools for the current connection: "
+                   "it looks up tables, columns, keys, procedures and plans, runs queries, writes code into your editor, compiles it and "
+                   "fixes what does not compile, and runs scripts. What its queries return goes to the service the agent runs on.</p>"
+                   "<p>TOra has no API key and asks for none. In the terminal you type and TOra sends the agent nothing; "
+                   "in the chat window TOra passes on what you type, and nothing else.</p>")
+                + (agent.note.isEmpty() ? QString() : "<p><i>" + agent.note.toHtmlEscaped() + "</i></p>");
+    say(text, startText());
 }
 
 // The command lines of an agent of the user's own

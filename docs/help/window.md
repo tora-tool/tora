@@ -64,7 +64,8 @@ toolbar. [Available tools](tools.html) describes each one.
 ### View, Utilities, Window, Help {#others}
 
 - **View** lists the panels; a check mark shows those that are open. See
-  [Panels](#panels).
+  [Panels](#panels). **Reset Layout** puts the toolbars and panels back as
+  a [layout](#layouts) has them.
 - **Utilities**: Project Manager, SQL Dictionary Editor and PL/SQL Unit
   Tester.
 - **Window**: **Close** and **Close All** for the tools, and the open tools,
@@ -78,17 +79,38 @@ toolbar. [Available tools](tools.html) describes each one.
 - **Application**: Open, Save, Undo, Redo, Cut, Copy, Paste and Find.
 - **Connections**: New and Close Connection, Commit and Rollback, Stop, and
   the **connection selector**, the connection new tools open for.
-- **Tools**: a button for each tool, on a row of its own.
+- **Tools**: the tools used most (SQL Editor, Schema Browser, PL/SQL
+  Editor, Sessions, Import Table Data, and the PL/SQL Debugger when it is
+  enabled) and a **Tools** button with all of them, in the groups of the
+  **Database** menu. In the Classic layout: a button for each tool, on a row
+  of its own.
 
-Under **Preferences > Global Settings** you choose the size of the toolbar
-icons (Small, Medium or Large) and whether buttons show icons, text or
-both.
+Under **Preferences > Global Settings** you choose the theme, the size of
+the toolbar icons (Small, Medium or Large) and whether buttons show icons,
+text or both.
+
+## Layouts {#layouts}
+<!-- index: layout; Reset Layout; Compact layout; Classic layout -->
+
+**View > Reset Layout** puts the toolbars back at the top and the panels at
+their own sides, in one of two layouts:
+
+| Layout | Toolbars | Panels |
+|---|---|---|
+| **Compact** | One row: the tools used most and the **Tools** button beside the other toolbars. | **Connections** at the left, the **Assistant** at the right. **QueryModel** opens by itself for a query that joins tables. |
+| **Classic (Toad-like)** | A button for every tool in a second row. | None: the whole window for the tools. |
+
+A new TOra starts in the Compact layout. A TOra that was in use before
+these layouts came keeps what it had until you choose one here. Nothing is
+taken away by either: every tool is in the **Database** and **Utilities**
+menus, every panel in the **View** menu.
 
 ## Panels {#panels}
 <!-- index: panels; Directory panel; Outline; Assistant; Connections panel -->
 
 Panels are small windows docked at the sides. Open and close them from the
-**View** menu; a new TOra starts with all of them closed.
+**View** menu; a new TOra starts with **Connections** and the **Assistant**
+open.
 
 | Panel | Shows |
 |---|---|
@@ -96,7 +118,7 @@ Panels are small windows docked at the sides. Open and close them from the
 | **Connections** | The open connections. |
 | **Directory** | A folder's SQL files, to open them in an editor. The folder button chooses the folder; a toggle shows all files instead of only SQL files. |
 | **Outline** | The procedures, functions, cursors, types and exceptions of the code in the editor in front, to jump to them. |
-| **QueryModel** | A diagram of the tables of the statement in the editor and how they are joined. |
+| **QueryModel** | A diagram of the tables of the statement in the editor and how they are joined. In the Compact layout it opens by itself when the statement at the cursor joins tables; once you close it, it stays closed until you open it again. It needs Graphviz. |
 
 Drag a panel by its title to dock it elsewhere or let it float as its own
 window. [Your workspace](workspace.html) says more about arranging tools

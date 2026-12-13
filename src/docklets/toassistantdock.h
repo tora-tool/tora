@@ -99,6 +99,7 @@ class toAssistantDock : public toDocklet
 
         QStackedWidget *m_pages;
         QLabel *m_message, *m_connectionLabel, *m_activity;
+        bool m_whatShown = false;   // the longer text of the welcome, behind "What is this?"
         QPushButton *m_start;
         QPointer<class toAssistantLogView> m_log;
         // start the agent with the conversation it had last in this folder, where the agent can

@@ -49,19 +49,27 @@ code, pre { font-family: monospace; }
 </table>
 <p>A tool opens for the connection chosen in the connection selector on the toolbar. <a href="tools.html">Available tools</a> describes each one.</p>
 <h3><a name="others"></a>View, Utilities, Window, Help</h3>
-<ul><li><b>View</b> lists the panels; a check mark shows those that are open. See <a href="#panels">Panels</a>.</li><li><b>Utilities</b>: Project Manager, SQL Dictionary Editor and PL/SQL Unit Tester.</li><li><b>Window</b>: <b>Close</b> and <b>Close All</b> for the tools, and the open tools, the first nine with <b>Ctrl+1</b> to <b>Ctrl+9</b>.</li><li><b>Help</b>: <b>Current Context</b> (F1) opens the page about the tool in front, <b>Contents</b> this manual, then <b>About</b> TOra and <b>About Qt</b>.</li></ul>
+<ul><li><b>View</b> lists the panels; a check mark shows those that are open. See <a href="#panels">Panels</a>. <b>Reset Layout</b> puts the toolbars and panels back as a <a href="#layouts">layout</a> has them.</li><li><b>Utilities</b>: Project Manager, SQL Dictionary Editor and PL/SQL Unit Tester.</li><li><b>Window</b>: <b>Close</b> and <b>Close All</b> for the tools, and the open tools, the first nine with <b>Ctrl+1</b> to <b>Ctrl+9</b>.</li><li><b>Help</b>: <b>Current Context</b> (F1) opens the page about the tool in front, <b>Contents</b> this manual, then <b>About</b> TOra and <b>About Qt</b>.</li></ul>
 <h2><a name="toolbars"></a>Toolbars</h2>
-<ul><li><b>Application</b>: Open, Save, Undo, Redo, Cut, Copy, Paste and Find.</li><li><b>Connections</b>: New and Close Connection, Commit and Rollback, Stop, and the <b>connection selector</b>, the connection new tools open for.</li><li><b>Tools</b>: a button for each tool, on a row of its own.</li></ul>
-<p>Under <b>Preferences &gt; Global Settings</b> you choose the size of the toolbar icons (Small, Medium or Large) and whether buttons show icons, text or both.</p>
+<ul><li><b>Application</b>: Open, Save, Undo, Redo, Cut, Copy, Paste and Find.</li><li><b>Connections</b>: New and Close Connection, Commit and Rollback, Stop, and the <b>connection selector</b>, the connection new tools open for.</li><li><b>Tools</b>: the tools used most (SQL Editor, Schema Browser, PL/SQL Editor, Sessions, Import Table Data, and the PL/SQL Debugger when it is enabled) and a <b>Tools</b> button with all of them, in the groups of the <b>Database</b> menu. In the Classic layout: a button for each tool, on a row of its own.</li></ul>
+<p>Under <b>Preferences &gt; Global Settings</b> you choose the theme, the size of the toolbar icons (Small, Medium or Large) and whether buttons show icons, text or both.</p>
+<h2><a name="layouts"></a>Layouts</h2>
+<p><b>View &gt; Reset Layout</b> puts the toolbars back at the top and the panels at their own sides, in one of two layouts:</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Layout</th><th align="left">Toolbars</th><th align="left">Panels</th></tr>
+<tr><td><b>Compact</b></td><td>One row: the tools used most and the <b>Tools</b> button beside the other toolbars.</td><td><b>Connections</b> at the left, the <b>Assistant</b> at the right. <b>QueryModel</b> opens by itself for a query that joins tables.</td></tr>
+<tr><td><b>Classic (Toad-like)</b></td><td>A button for every tool in a second row.</td><td>None: the whole window for the tools.</td></tr>
+</table>
+<p>A new TOra starts in the Compact layout. A TOra that was in use before these layouts came keeps what it had until you choose one here. Nothing is taken away by either: every tool is in the <b>Database</b> and <b>Utilities</b> menus, every panel in the <b>View</b> menu.</p>
 <h2><a name="panels"></a>Panels</h2>
-<p>Panels are small windows docked at the sides. Open and close them from the <b>View</b> menu; a new TOra starts with all of them closed.</p>
+<p>Panels are small windows docked at the sides. Open and close them from the <b>View</b> menu; a new TOra starts with <b>Connections</b> and the <b>Assistant</b> open.</p>
 <table cellpadding="4" cellspacing="0" border="1">
 <tr><th align="left">Panel</th><th align="left">Shows</th></tr>
 <tr><td><b>Assistant</b></td><td>The <a href="#assistant">AI Assistant</a>, on the right.</td></tr>
 <tr><td><b>Connections</b></td><td>The open connections.</td></tr>
 <tr><td><b>Directory</b></td><td>A folder&#x27;s SQL files, to open them in an editor. The folder button chooses the folder; a toggle shows all files instead of only SQL files.</td></tr>
 <tr><td><b>Outline</b></td><td>The procedures, functions, cursors, types and exceptions of the code in the editor in front, to jump to them.</td></tr>
-<tr><td><b>QueryModel</b></td><td>A diagram of the tables of the statement in the editor and how they are joined.</td></tr>
+<tr><td><b>QueryModel</b></td><td>A diagram of the tables of the statement in the editor and how they are joined. In the Compact layout it opens by itself when the statement at the cursor joins tables; once you close it, it stays closed until you open it again. It needs Graphviz.</td></tr>
 </table>
 <p>Drag a panel by its title to dock it elsewhere or let it float as its own window. <a href="workspace.html">Your workspace</a> says more about arranging tools and panels.</p>
 <h2><a name="statusbar"></a>The status bar</h2>

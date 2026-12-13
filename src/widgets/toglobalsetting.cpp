@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/tolook.h"
 #include "core/tooracletns.h"
 #include "core/toupdater.h"
 #include "widgets/toglobalsetting.h"
@@ -46,6 +47,9 @@
 #include "core/totool.h"
 #include "ts_log/ts_log_utils.h"
 
+#include <QComboBox>
+#include <QHBoxLayout>
+#include <QGridLayout>
 #include <QtCore/QString>
 #include <QtCore/QDebug>
 #include <QColorDialog>
@@ -138,6 +142,36 @@ toGlobalSetting::toGlobalSetting(QWidget *parent, const char *name, toWFlags fl)
 
     // style (load fields into ComboBox)
     Style->addItems(QStyleFactory::keys());
+
+    // The theme, in front of the style in its place on the form: Modern is
+    // TOra's own look, System leaves the look to the style chosen beside it
+    Theme = new QComboBox(this);
+    Theme->setObjectName("Theme");
+    Theme->addItems({ tr("Modern"), tr("System") });
+    Theme->setCurrentIndex(toLook::modern() ? 0 : 1);
+    Theme->setToolTip(tr("Modern: flat toolbars with room around their buttons, thin lines between the panels, "
+                         "light or dark as the system is.\nSystem: the look of the style chosen beside it."));
+    if (QGridLayout *grid = qobject_cast<QGridLayout*>(Style->parentWidget()->layout()))
+    {
+        int row = 0, column = 0, rows = 1, columns = 1;
+        grid->getItemPosition(grid->indexOf(Style), &row, &column, &rows, &columns);
+        grid->removeWidget(Style);
+        QWidget *both = new QWidget(Style->parentWidget());
+        QHBoxLayout *line = new QHBoxLayout(both);
+        line->setContentsMargins(0, 0, 0, 0);
+        line->addWidget(Theme);
+        line->addWidget(Style, 1);
+        grid->addWidget(both, row, column, rows, columns);
+        StyleLabel->setText(tr("Theme and &style"));
+        StyleLabel->setToolTip(tr("The theme, and the style of the system's look."));
+    }
+    // with the Modern theme the style is TOra's to choose where it names one
+    const auto styleFollows = [this]()
+    {
+        Style->setEnabled(Theme->currentIndex() == 1 || toLook::modernStyle().isEmpty());
+    };
+    connect(Theme, &QComboBox::currentIndexChanged, this, styleFollows);
+    styleFollows();
 
     // load values from toConfigurationNewSingle into Widgets  (if widget name == Config Option Name)
     toSettingTab::loadSettings(this);
@@ -302,7 +336,9 @@ void toGlobalSetting::saveSetting(void)
     else
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::DisplaySamplesInt, DisplaySamplesInt->value());
 
+    toLook::setModern(Theme->currentIndex() == 0);
     Utils::toSetSessionType(Style->currentText());
+    toLook::apply();
 }
 
 toToolSetting::toToolSetting(QWidget *parent, const char *name, toWFlags fl)

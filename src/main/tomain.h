@@ -103,6 +103,15 @@ class toMain : public toMainWindow
         void createDocklets();
         void createDockbars();
 
+        /** The tools toolbar is the short one (QSettings Look/ToolsToolbar) */
+        static bool compactTools();
+
+        /** Shows the panels of a new profile and of the compact layout */
+        void showStartPanels();
+
+        /** A panel a new profile and the compact layout show */
+        static bool startsShown(const toDocklet *let);
+
     public:
 
         /**
@@ -216,6 +225,16 @@ class toMain : public toMainWindow
         /** Handles moving docklet to new dockbar */
         void moveDocklet(toDocklet *let, Qt::DockWidgetArea area);
 
+        /** Show a panel at the side where it belongs, or take it away */
+        void setDockletShown(toDocklet *let, bool shown);
+        void showDocklet(toDocklet *let, bool shown) override
+        {
+            setDockletShown(let, shown);
+        }
+
+        /** Whether a panel is in the window: on screen, or a tab at a side */
+        bool dockletShown(toDocklet *let) const;
+
         /** Set if a connection needs to be committed. Also updates visual feedback in interface.
          */
         void setNeedCommit(toToolWidget *tool, bool needCommit = true);
@@ -264,6 +283,10 @@ class toMain : public toMainWindow
 
         /** handles callbacks for the view menu */
         void viewCallback(QAction *action);
+
+        /** View, Reset Layout: toolbars and panels as a new profile has them
+         * (compact), or as TOra has had them (classic) */
+        void resetLayout(bool compact);
 
         void updateStatusMenu(void);
 
@@ -331,6 +354,7 @@ class toMain : public toMainWindow
         toEditMenu &editMenu;
 
         /** View, Tools, Window, Help, Status menu. */
+        QAction *resetCompactAct = nullptr, *resetClassicAct = nullptr;
         QMenu *viewMenu, *databaseMenu, *utilitiesMenu, *windowsMenu, *connectionsMenu, *helpMenu, *statusMenu;
 
         /** Current column/row label - diplayed in bottom right,  updated by worksheet widget*/
