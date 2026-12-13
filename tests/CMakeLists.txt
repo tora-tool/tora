@@ -292,6 +292,13 @@ target_link_libraries(substitutiontest PRIVATE Qt6::Core)
 set_target_properties(substitutiontest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME substitution COMMAND substitutiontest)
 
+# JSON laid out for the cell editor: nothing of the value changed.
+add_executable(jsonprettytest jsonprettytest.cpp ${PROJECT_SOURCE_DIR}/src/core/tojsonpretty.cpp)
+target_include_directories(jsonprettytest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(jsonprettytest PRIVATE Qt6::Core)
+set_target_properties(jsonprettytest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME jsonpretty COMMAND jsonprettytest)
+
 add_executable(bugreporttest bugreporttest.cpp ${PROJECT_SOURCE_DIR}/src/core/tobugreport.cpp)
 target_include_directories(bugreporttest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(bugreporttest PRIVATE Qt6::Core)

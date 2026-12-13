@@ -42,7 +42,9 @@
 #include <QToolBar>
 #include <QtCore/QModelIndex>
 
+class QAction;
 class QCheckBox;
+class QsciScintilla;
 class QToolBar;
 class QAbstractItemModel;
 class toScintilla;
@@ -75,6 +77,15 @@ class toModelEditor : public QDialog
                       bool sql = false,
                       bool modal = true); // changed to true to prevent random crashes on tora exits with memo opened - petr vanek
 
+        /** The value is a JSON object or array: the JSON view is offered */
+        bool jsonOffered() const;
+
+        /** The JSON view is the one on screen */
+        bool jsonShown() const;
+
+        /** What the JSON view holds: the value laid out, nothing of it changed */
+        QString jsonText() const;
+
     protected:
         bool eventFilter(QObject *obj, QEvent *event) override;
 
@@ -84,6 +95,8 @@ class toModelEditor : public QDialog
         void readSettings(void);
         void writeSettings(void) const;
         virtual void setNull(bool);
+        void showJson(bool);
+        void foldJson(bool);
 
 #ifdef EDITOR_REFACTORING
     protected:
@@ -136,6 +149,14 @@ class toModelEditor : public QDialog
     private:
         // Editor of widget
         toScintilla *Editor;
+
+        // The value as JSON, laid out and folding at its objects and arrays;
+        // read-only, beside the editor, one of the two on screen
+        QsciScintilla *JsonView;
+        QAction *JsonAct, *JsonFoldAct;
+
+        // looks at the value: JSON or not, and shows the view that fits
+        void offerJson(const QString &value);
 
         QToolBar  *Toolbar;
         QLabel    *Label;

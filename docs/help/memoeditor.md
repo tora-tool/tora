@@ -22,3 +22,20 @@ example) the toolbar has:
 
 **Return** or **Esc** closes the window without saving: use **Save
 changes** first to keep your edits.
+
+## JSON values {#json}
+<!-- index: JSON; Memo Editor, JSON view -->
+
+When the value is a JSON object or array, whatever the type of its column
+and whichever database it comes from, the toolbar's **JSON** button shows it
+laid out: one member or element a line, indented by its depth, with colors
+for names, text and numbers. The boxes in the margin fold an object or an
+array into one line, and **Fold** folds or unfolds them all below the first
+level.
+
+Nothing of the value is changed by this: every number keeps its digits, and
+the names keep their order. The view is for reading; **JSON** switched off
+shows the text as it is stored, and that is what **Save changes** puts back.
+
+A value that cannot be changed opens in the JSON view (TOra remembers when
+you switch it off); a value that can be changed opens as its text.

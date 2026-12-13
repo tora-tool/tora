@@ -37,6 +37,8 @@
 #include "core/toglobalevent.h"
 #include "core/tomainwindow.h"
 #include "core/toqvalue.h"
+#include "core/tojsonpretty.h"
+#include "core/toeditortheme.h"
 #include "widgets/toscintilla.h"
 #include "editor/tosqltext.h"
 
@@ -47,6 +49,8 @@
 #include <QtCore/QAbstractItemModel>
 #include <QCheckBox>
 #include <QAction>
+#include <Qsci/qsciscintilla.h>
+#include <Qsci/qscilexerjson.h>
 
 
 void toModelEditor::openFile()
@@ -141,6 +145,46 @@ toModelEditor::toModelEditor(QWidget *parent,
     Editor->setFocus();
     Editor->setWordWrap(true);
 
+    // A value that is JSON can be read laid out: one member a line, folding
+    // at each object and array. A view of its own, read-only: the editor
+    // keeps the value as it is, and that is what is stored.
+    JsonView = new QsciScintilla(this);
+    JsonView->setObjectName("memoJson");
+    JsonView->setReadOnly(true);
+    JsonView->setUtf8(true);
+    {
+        const toEditorTheme::Colors colors = toEditorTheme::colors();
+        QsciLexerJSON *lexer = new QsciLexerJSON(JsonView);
+        lexer->setFont(Editor->font());
+        lexer->setDefaultPaper(colors.paper);
+        lexer->setPaper(colors.paper);
+        lexer->setDefaultColor(colors.text);
+        lexer->setColor(colors.text, QsciLexerJSON::Default);
+        lexer->setColor(colors.text, QsciLexerJSON::Operator);
+        if (toEditorTheme::isDark())
+        {
+            // the lexer's own colors are made for a white page
+            lexer->setColor(QColor(0x9c, 0xdc, 0xfe), QsciLexerJSON::Property);
+            lexer->setColor(QColor(0xce, 0x91, 0x78), QsciLexerJSON::String);
+            lexer->setColor(QColor(0xce, 0x91, 0x78), QsciLexerJSON::UnclosedString);
+            lexer->setColor(QColor(0xb5, 0xce, 0xa8), QsciLexerJSON::Number);
+            lexer->setColor(QColor(0x56, 0x9c, 0xd6), QsciLexerJSON::Keyword);
+            lexer->setColor(QColor(0xd7, 0xba, 0x7d), QsciLexerJSON::EscapeSequence);
+            lexer->setColor(QColor(0xf4, 0x47, 0x47), QsciLexerJSON::Error);
+        }
+        JsonView->setLexer(lexer);
+        JsonView->setMarginsBackgroundColor(colors.marginPaper);
+        JsonView->setMarginsForegroundColor(colors.marginText);
+        JsonView->setFoldMarginColors(colors.marginPaper, colors.marginPaper);
+        JsonView->setCaretForegroundColor(colors.text);
+    }
+    JsonView->setMarginWidth(1, 0);
+    JsonView->setFolding(QsciScintilla::BoxedTreeFoldStyle);
+    JsonView->setWrapMode(QsciScintilla::WrapWord);
+    JsonView->installEventFilter(this);
+    JsonView->hide();
+    vbox->addWidget(JsonView);
+
     QDialogButtonBox * buttonBox = new QDialogButtonBox(QDialogButtonBox::Close, Qt::Horizontal, this);
     vbox->addWidget(buttonBox);
     connect(buttonBox, &QDialogButtonBox::rejected, this, &QWidget::close);
@@ -189,12 +233,23 @@ toModelEditor::toModelEditor(QWidget *parent,
         Toolbar->addSeparator();
     }
 
+    // (of the view on screen: the editor or the JSON view)
     QAction *act =
         Toolbar->addAction(toIcons::icon("copy"),
                            tr("Copy to clipboard"),
-                           Editor,
-                           &toScintilla::copy);
+                           this,
+                           [this]()
+    {
+        if (JsonView->isVisible())
+            JsonView->copy();
+        else
+            Editor->copy();
+    });
     connect(Editor,
+            &QsciScintilla::copyAvailable,
+            act,
+            &QAction::setEnabled);
+    connect(JsonView,
             &QsciScintilla::copyAvailable,
             act,
             &QAction::setEnabled);
@@ -205,7 +260,34 @@ toModelEditor::toModelEditor(QWidget *parent,
     WordWrapAct->setCheckable(true);
     WordWrapAct->setChecked(true);
     connect(WordWrapAct, &QAction::toggled, Editor, &toScintilla::setWordWrap);
+    connect(WordWrapAct, &QAction::toggled, JsonView, [this](bool wrap)
+    {
+        JsonView->setWrapMode(wrap ? QsciScintilla::WrapWord : QsciScintilla::WrapNone);
+    });
     Toolbar->addAction(WordWrapAct);
+
+    Toolbar->addSeparator();
+    JsonAct = new QAction(tr("JSON"), Toolbar);
+    JsonAct->setObjectName("memoJsonView");
+    JsonAct->setCheckable(true);
+    JsonAct->setEnabled(false);
+    JsonAct->setToolTip(tr("Show the value as JSON, laid out: one member a line, "
+                           "objects and arrays fold at the margin. Nothing of the value is changed."));
+    connect(JsonAct, &QAction::triggered, this, [this](bool on)
+    {
+        // what the user chose is how the next JSON value opens
+        QSettings settings;
+        settings.setValue("memoEditor/jsonView", on);
+        showJson(on);
+    });
+    Toolbar->addAction(JsonAct);
+    JsonFoldAct = new QAction(tr("Fold"), Toolbar);
+    JsonFoldAct->setObjectName("memoJsonFold");
+    JsonFoldAct->setCheckable(true);
+    JsonFoldAct->setEnabled(false);
+    JsonFoldAct->setToolTip(tr("Fold every object and array below the first level, or unfold them all"));
+    connect(JsonFoldAct, &QAction::triggered, this, &toModelEditor::foldJson);
+    Toolbar->addAction(JsonFoldAct);
 
     if (Editable)
     {
@@ -263,7 +345,7 @@ toModelEditor::toModelEditor(QWidget *parent,
 
 bool toModelEditor::eventFilter(QObject *obj, QEvent *event)
 {
-    if (obj != Editor)
+    if (obj != Editor && obj != JsonView)
         return false;
     if(event->type() == QEvent::KeyPress)
     {
@@ -298,6 +380,67 @@ void toModelEditor::setText(const QString &str)
     Editor->setModified(false);
 }
 
+bool toModelEditor::jsonOffered() const
+{
+    return JsonAct->isEnabled();
+}
+
+bool toModelEditor::jsonShown() const
+{
+    return JsonAct->isChecked() && JsonAct->isEnabled();
+}
+
+QString toModelEditor::jsonText() const
+{
+    return JsonView->text();
+}
+
+void toModelEditor::offerJson(const QString &value)
+{
+    QString laid;
+    const bool json = toJsonPretty::format(value, laid);
+    JsonView->setReadOnly(false);
+    JsonView->setText(json ? laid : QString());
+    JsonView->setReadOnly(true);
+    JsonAct->setEnabled(json);
+    JsonFoldAct->setChecked(false);
+    // A value that cannot be changed here is opened to be read: as JSON,
+    // unless the user chose the text the last time. One that can be changed
+    // opens as the text that is stored, the JSON view a click away.
+    const bool wanted = json && !Editable && QSettings().value("memoEditor/jsonView", true).toBool();
+    JsonAct->setChecked(wanted);
+    showJson(wanted);
+}
+
+void toModelEditor::showJson(bool on)
+{
+    on = on && JsonAct->isEnabled();
+    JsonView->setVisible(on);
+    Editor->setVisible(!on);
+    JsonFoldAct->setEnabled(on);
+    if (on)
+        JsonView->setFocus();
+    else
+        Editor->setFocus();
+}
+
+void toModelEditor::foldJson(bool fold)
+{
+    // QScintilla's foldAll() is a switch of the state it finds; this is
+    // told which way: every fold point but the first line's. (The fold
+    // points of lines not yet drawn are found by styling the whole text.)
+    JsonView->SendScintilla(QsciScintilla::SCI_COLOURISE, 0, -1);
+    for (int line = 1; line < JsonView->lines(); ++line)
+    {
+        const long level = JsonView->SendScintilla(QsciScintilla::SCI_GETFOLDLEVEL, line);
+        if (!(level & QsciScintilla::SC_FOLDLEVELHEADERFLAG))
+            continue;
+        const bool open = JsonView->SendScintilla(QsciScintilla::SCI_GETFOLDEXPANDED, line);
+        if (open == fold)
+            JsonView->foldLine(line);
+    }
+}
+
 void toModelEditor::setNull(bool nul)
 {
     Editor->setModified(true);
@@ -328,6 +471,8 @@ void toModelEditor::changePosition(QModelIndex index)
 		{
 			toQValue::complexType *i = data.value<toQValue::complexType*>();
 			setText(i->editData());
+			// (the value itself, not the description the editor shows before it)
+			offerJson(i->isBinary() ? QString() : i->userData());
 			return;
 		}
 
@@ -337,6 +482,7 @@ void toModelEditor::changePosition(QModelIndex index)
 		{
 			setText(Model->data(Current, Qt::DisplayRole).toString());
 		}
+		offerJson(Editor->text());
 	}
 	TOCATCH
 }

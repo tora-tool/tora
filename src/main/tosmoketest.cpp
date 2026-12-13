@@ -132,6 +132,7 @@
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QTreeWidget>
 #include "editor/tosqltext.h"
+#include "editor/tomodeleditor.h"
 #include "core/todocklet.h"
 #include <QPlainTextEdit>
 #include <QTextEdit>
@@ -1875,6 +1876,98 @@ void toSmokeTest::run()
         }
         if (alive)
         {
+            // The cell editor shows a value that is JSON laid out, folding
+            // at its objects and arrays: text that is JSON on every
+            // database, and the database's own JSON type where it has one.
+            // Nothing of the value changes: the 20 digits stay.
+            const QString text = "{\"a\":1,\"b\":[1,2,{\"c\":null}],\"n\":12345678901234567890.5}";
+            const bool native = !m_oracle || !(m_connection->version() < "23");
+            const QString own = m_mysql ? "json_object('k', json_array(1, 2))"
+                                : m_pg ? "'{\"k\": [1, 2]}'::jsonb"
+                                : native ? "json('{\"k\":[1,2]}')" : "'{\"k\":[1,2]}'";
+            sheet->editor()->setText("select '" + text + "' j, " + own + " o, 'plain {text}' p" + QString(m_oracle ? " from dual" : ""));
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 30);
+            wait(500);
+            QString seen, laid, ownLaid, folded;
+            bool offered = false, shown = false, ownOffered = false, plainOffered = true, textKept = false, foldable = false, backToText = false;
+            for (toResultTableView *view : sheet->findChildren<toResultTableView*>())
+            {
+                QAbstractItemModel *model = view->model();
+                if (!view->isVisible() || !model || model->rowCount() != 1 || model->columnCount() < 4)
+                    continue;
+                seen = QString("[%1 x %2]").arg(model->rowCount()).arg(model->columnCount());
+                const int first = model->columnCount() - 3;
+                const bool before = QSettings().value("memoEditor/jsonView", true).toBool();
+                QSettings().remove("memoEditor/jsonView");
+                {
+                    toModelEditor memo(view, model, model->index(0, first), false, false);
+                    wait(200);
+                    offered = memo.jsonOffered();
+                    shown = memo.jsonShown() && memo.findChild<QsciScintilla*>("memoJson")->isVisible();
+                    laid = memo.jsonText();
+                    // the editor beside it holds the value as it came
+                    for (toScintilla *editor : memo.findChildren<toScintilla*>())
+                        textKept = textKept || editor->text() == text;
+                    // Fold: the lines below the first level go out of sight, and come back
+                    QsciScintilla *json = memo.findChild<QsciScintilla*>("memoJson");
+                    QAction *fold = memo.findChild<QAction*>("memoJsonFold"), *as = memo.findChild<QAction*>("memoJsonView");
+                    const auto visibleLines = [json]()
+                    {
+                        int count = 0;
+                        for (int line = 0; line < json->lines(); ++line)
+                            if (json->SendScintilla(QsciScintilla::SCI_GETLINEVISIBLE, line))
+                                ++count;
+                        return count;
+                    };
+                    const int all = visibleLines();
+                    if (fold)
+                        fold->trigger();
+                    wait(100);
+                    const int less = visibleLines();
+                    if (fold)
+                        fold->trigger();
+                    wait(100);
+                    foldable = fold && less < all && visibleLines() == all;
+                    folded = QString("%1 lines, %2 folded").arg(all).arg(less);
+                    // the JSON button off: the text as it is stored
+                    if (as)
+                        as->trigger();
+                    wait(100);
+                    backToText = as && !memo.jsonShown() && !json->isVisible();
+                    memo.close();
+                }
+                // the choice was kept by that click: put back for the next ones
+                QSettings().remove("memoEditor/jsonView");
+                {
+                    toModelEditor memo(view, model, model->index(0, first + 1), false, false);
+                    wait(200);
+                    ownOffered = memo.jsonOffered();
+                    ownLaid = memo.jsonText();
+                    memo.close();
+                }
+                {
+                    toModelEditor memo(view, model, model->index(0, first + 2), false, false);
+                    wait(200);
+                    plainOffered = memo.jsonOffered() || memo.jsonShown();
+                    memo.close();
+                }
+                QSettings().setValue("memoEditor/jsonView", before);
+            }
+            const QString expected = "{\n  \"a\": 1,\n  \"b\": [\n    1,\n    2,\n    {\n      \"c\": null\n    }\n  ],\n  \"n\": 12345678901234567890.5\n}";
+            step("Cell editor: a value that is JSON opens laid out and folds; other text opens as it is",
+                 came && offered && shown && laid == expected && textKept && foldable && backToText
+                 && ownOffered && ownLaid.contains("\"k\": [\n") && !plainOffered,
+                 came ? QString("grid %1; JSON offered %2, shown %3, text kept %4; %5; back to text %6; the database's own JSON offered %7: %8; plain text offered %9; laid out: %10")
+                 .arg(seen).arg(offered).arg(shown).arg(textKept).arg(folded).arg(backToText).arg(ownOffered)
+                 .arg(QString(ownLaid).replace('\n', ' ')).arg(plainOffered).arg(QString(laid).replace('\n', ' ').left(200))
+                 : toAssistantGui::readGrid(sheet, 5).problem);
+            sheet->editor()->setModified(false);
+        }
+        if (alive)
+        {
             // part of a line selected: that part runs, not the whole line
             const QString dual = m_oracle ? " from dual" : "";
             sheet->editor()->setText("select 'part' p" + dual + " where 1=2");
@@ -2028,7 +2121,7 @@ void toSmokeTest::run()
                 waitUntil([&]()
                 {
                     QStringList lines;
-                    const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 20);
+                    const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 500);   // (the log of the whole tab: this script's line is its last)
                     for (const QStringList &line : grid.rows)
                         lines << line.join(" | ");
                     sent = lines.join(" / ");
@@ -2039,8 +2132,8 @@ void toSmokeTest::run()
                 step("Substitution variables: Run Script carries out DEFINE and UNDEFINE and asks only for names without a value",
                      asked.windows == 1 && asked.fields == QStringList({"SMOKE_T"}) && !asked.progressShown && sent.contains("select 5 + 37 total")
                      && later.windows == 1 && two.contains("2"),
-                     QString("windows %1, fields %2, progress window beside the question: %3; after UNDEFINE asked %4, row %5")
-                     .arg(asked.windows).arg(asked.fields.join(","), asked.progressShown ? "yes" : "no").arg(later.windows).arg(two));
+                     QString("windows %1, fields %2, progress window beside the question: %3; after UNDEFINE asked %4, row %5; the log: %6")
+                     .arg(asked.windows).arg(asked.fields.join(","), asked.progressShown ? "yes" : "no").arg(later.windows).arg(two, sent.right(300)));
 
                 // "Turn Off Substitution" in the question: the statement runs as
                 // written (an &amp; of XML text), the tab asks no more, and
@@ -5506,9 +5599,13 @@ void toSmokeTest::run()
                     text->setText("TORA_SMOKE_NO_SUCH");
                     dialog->accept();
                 });
+                // the funnel is lit while there is a filter, and only then:
+                // a browser opened with "no filter" kept had it lit
+                const bool litAtFirst = define->isChecked();
                 answer.start(100);
                 define->trigger();
                 answer.stop();
+                const bool litWith = define->isChecked();
                 const int kind = conf.option(ToConfiguration::Browser::FilterType).toInt();
                 const QString text = conf.option(ToConfiguration::Browser::FilterText).toString();
                 waitIdle(browser, 30);
@@ -5516,8 +5613,12 @@ void toSmokeTest::run()
                 waitIdle(browser, 30);
                 const int cleared = conf.option(ToConfiguration::Browser::FilterType).toInt();
                 m_doing = before;
-                filterKept = answered && kind == 1 && text == "TORA_SMOKE_NO_SUCH" && cleared == 0;
-                filterSays = QString("dialog %1, kind saved %2 with text \"%3\", after Clear %4").arg(answered ? "answered" : "NOT SEEN").arg(kind).arg(text).arg(cleared);
+                const bool litAfter = define->isChecked();
+                filterKept = answered && kind == 1 && text == "TORA_SMOKE_NO_SUCH" && cleared == 0
+                             && (typeBefore.toInt() != 0 || !litAtFirst) && litWith && !litAfter;
+                filterSays = QString("dialog %1, kind saved %2 with text \"%3\", after Clear %4; funnel lit: at first %5 (kind kept then %6), with the filter %7, after Clear %8")
+                             .arg(answered ? "answered" : "NOT SEEN").arg(kind).arg(text).arg(cleared)
+                             .arg(litAtFirst).arg(typeBefore.toInt()).arg(litWith).arg(litAfter);
             }
             else if (browser)
                 filterSays = "its filter actions were not found";

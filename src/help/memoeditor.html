@@ -19,6 +19,10 @@ code, pre { font-family: monospace; }
 <p>When the value can be changed (in the Data tab of the Schema Browser, for example) the toolbar has:</p>
 <ul><li><b>Save changes</b>: puts the text back into the cell.</li><li><b>Open file</b> and <b>Save file</b>: load the value from a file, or write it to one.</li><li><b>Cut</b>, <b>Copy</b>, <b>Paste</b> and <b>Word Wrap</b>.</li><li><b>First</b>, <b>Previous</b>, <b>Next</b> and <b>Last column</b>: move to the other columns of the same row.</li><li><b>NULL</b>: set the value to NULL.</li></ul>
 <p><b>Return</b> or <b>Esc</b> closes the window without saving: use <b>Save changes</b> first to keep your edits.</p>
+<h2><a name="json"></a>JSON values</h2>
+<p>When the value is a JSON object or array, whatever the type of its column and whichever database it comes from, the toolbar&#x27;s <b>JSON</b> button shows it laid out: one member or element a line, indented by its depth, with colors for names, text and numbers. The boxes in the margin fold an object or an array into one line, and <b>Fold</b> folds or unfolds them all below the first level.</p>
+<p>Nothing of the value is changed by this: every number keeps its digits, and the names keep their order. The view is for reading; <b>JSON</b> switched off shows the text as it is stored, and that is what <b>Save changes</b> puts back.</p>
+<p>A value that cannot be changed opens in the JSON view (TOra remembers when you switch it off); a value that can be changed opens as its text.</p>
 <hr>
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="common.html">Other common elements</a> &nbsp;|&nbsp; Next: <a href="help.html">Using the help window</a></p>
 </body></html>
