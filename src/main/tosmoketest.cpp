@@ -7112,12 +7112,28 @@ void toSmokeTest::lookTest()
             const bool closed = !connections->isVisible();
             wait(1200);
             const bool stays = !connections->isVisible();
-            all = all && docked && hit == closer && closed && stays;
-            said << QString("%1: docked %2, under the pointer %3, closed %4, still closed after a second %5")
+            // its tab at the side brings it back where it was, docked, and hides it again
+            QAbstractButton *tab = nullptr;
+            for (QToolBar *bar : m_window->findChildren<QToolBar*>())
+                for (QAbstractButton *each : bar->findChildren<QAbstractButton*>())
+                    if (each->isVisible() && each->text().remove(QChar('&')) == connections->name())
+                        tab = each;
+            if (tab)
+                tab->click();
+            wait(400);
+            const bool back = tab && connections->isVisible() && !connections->isFloating();
+            if (tab)
+                tab->click();
+            wait(300);
+            const bool hidden = tab && !connections->isVisible();
+            all = all && docked && hit == closer && closed && stays && back && hidden;
+            said << QString("%1: docked %2, under the pointer %3, closed %4, still closed after a second %5; its tab %6")
                  .arg(round == 0 ? "Compact, Modern" : "Classic, System", docked ? "yes" : "no",
-                      hit ? QString::fromLatin1(hit->metaObject()->className()) : QString("nothing"), closed ? "yes" : "no", stays ? "yes" : "no");
+                      hit ? QString::fromLatin1(hit->metaObject()->className()) : QString("nothing"), closed ? "yes" : "no", stays ? "yes" : "no",
+                      !tab ? "not found" : back && hidden ? "shows it docked and hides it" : back ? "shows it docked, does not hide it"
+                      : connections->isFloating() ? "brought it back detached" : "did not show it");
         }
-        step("Connections panel, docked: its close button closes it", all, said.join("; "));
+        step("Connections panel, docked: its close button closes it, its tab at the side shows it docked again and hides it", all, said.join("; "));
         if (compact)
         {
             toLook::setModern(true);

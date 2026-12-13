@@ -94,15 +94,25 @@ void toDockbar::addDocklet(toDocklet *let, bool show)
     else
         let->hide();
 
-    connect(button,
-            &QAbstractButton::clicked,
-            let,
-            &toDocklet::showPopup);
-
-    connect(let,
-            &toDocklet::popupVisibleToggled,
-            button,
-            &QAbstractButton::setChecked);
+    // The tab shows the panel in its place at the side and hides it again.
+    // (It used to show it as a window of its own above the work area, gone
+    // with the next click elsewhere: a panel closed with its X came back
+    // detached. toDocklet::showPopup is still there for that.)
+    connect(button, &QAbstractButton::clicked, let, [let]()
+    {
+        if (let->isVisible() && !let->isFloating())
+        {
+            let->hide();
+            return;
+        }
+        let->showPopup(false);
+        let->setFloating(false);
+        let->show();
+        let->raise();
+        let->setFocus(Qt::OtherFocusReason);
+    });
+    connect(let, &QDockWidget::visibilityChanged, button, [button, let](bool) { button->setChecked(let->isVisible()); });
+    button->setChecked(let->isVisible());
 }
 
 
