@@ -65,15 +65,59 @@ The text is split as SQL*Plus splits it:
 - Comments and quoted text, also `q'[...]'`, are respected.
 - `EXEC procedure` runs as `BEGIN procedure; END;`.
 
-SQL*Plus commands such as `SET`, `PROMPT`, `SPOOL`, `DEFINE`, `COLUMN`,
+SQL*Plus commands such as `SET`, `PROMPT`, `SPOOL`, `COLUMN`,
 `WHENEVER`, `@file` and `CONNECT` are recognized and skipped, with the
-message "Ignoring SQL*Plus command" in the log.
+message "Ignoring SQL*Plus command" in the log. The commands for
+[substitution variables](#substitution) (`SET DEFINE`, `DEFINE`,
+`UNDEFINE`, `ACCEPT`) are carried out.
 
 Each statement of a script shows only a line in the **Messages** tab
 (such as "3 rows inserted."), not a grid. A progress window
 lets you cancel; on an error TOra asks whether to stop. A script does not
 start while a query of the same SQL Editor is still fetching rows; the
 status bar says so.
+
+## Substitution variables {#substitution}
+<!-- index: substitution variables; &name; DEFINE; SET DEFINE; ACCEPT; ampersand -->
+
+On an Oracle connection, a statement that holds `&name` asks for a value
+before it is sent, as in SQL*Plus and Toad. One window lists every name of
+the statement; what you type replaces the variable in the text as it is,
+so a text value needs its quotes in the statement (`'&name'`) or in what
+you type. **Cancel** runs nothing, and ends a script.
+
+- `&name` asks each time the statement runs, and offers what you typed
+  last. A name that stands several times in one statement is asked for
+  once.
+- `&&name` keeps its value for the SQL Editor tab; later statements use it
+  without asking.
+- A period ends a name and is taken away: `&owner..emp` becomes
+  `SCOTT.emp`.
+- Variables inside strings and quoted names are replaced too: `'AT&T'`
+  asks for `T`. Nothing inside a comment is replaced.
+
+These commands steer it. Each is a line of its own, run with the
+statement key or as part of a script, and answers in the status bar and
+the log:
+
+| Command | Does |
+|---|---|
+| `DEFINE name = value` | Gives the variable a value; it is not asked for any more. |
+| `DEFINE name`, `DEFINE` | Shows one value, or all of them. |
+| `UNDEFINE name ...` | Takes values away. |
+| `ACCEPT name PROMPT 'text'` | Asks with your text and keeps the answer. `DEFAULT value` and `HIDE` are read. |
+| `SET DEFINE OFF`, `SET DEFINE ON` | Switches the variables off and on for the tab. |
+| `SET DEFINE c` | Makes another character the mark instead of `&`. |
+
+The values belong to the SQL Editor tab and are gone when it closes.
+**Preferences > SQL Editor > Ask for the values of substitution
+variables** switches the feature off for every tab; `&` is then sent as it
+is written. MySQL, MariaDB and PostgreSQL have `&` as an operator: nothing
+is asked there.
+
+Different from SQL*Plus: variables in comments are left alone, a name
+used several times in a statement is asked for once, and `SET ESCAPE`,
+`SET CONCAT` and `SET VERIFY` are not read.
 
 ## The result area {#results}
 <!-- index: result grid; Messages tab; Logging tab; Information tab; Statistics tab; Results Pane -->
@@ -194,6 +238,7 @@ Under **Preferences > SQL Editor**:
 | **Save previous results** | off | Keeps the result grids of earlier statements. |
 | **Execute directly when selecting in log** | off | Runs a statement when you click it in the log. |
 | **Display column descriptions in own toplevel window** | on | Where F4 shows a description. |
+| **Ask for the values of substitution variables (&name)** | on | Oracle: see [Substitution variables](#substitution). |
 | **Default file** | none | A file to open in new SQL Editors. |
 
 ## Checking syntax {#checksyntax}

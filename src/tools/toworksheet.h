@@ -35,6 +35,7 @@
 #pragma once
 
 #include <functional>
+#include "core/tosubstitution.h"
 #include "core/toconnection.h"
 #include "core/toconfenum.h"
 #include "core/tosettingtab.h"
@@ -106,6 +107,7 @@ namespace ToConfiguration
                 , ToplevelDescribeBool    // #define CONF_TOPLEVEL_DESCRIBE
                 , AutoLoad                // #define CONF_AUTO_LOAD (Default file)
                 , KeyboardSchemeInt       // a value of KeyboardScheme
+                , SubstitutionBool        // "&name" asks for a value (Oracle), as SQL*Plus and Toad
             };
             Q_ENUM(OptionTypeEnum)
             /** Which keys run, explain and describe in the worksheet */
@@ -339,6 +341,12 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
 
         QWidget *Current;
         QPointer<QProgressDialog> m_scriptProgress; // Run Script's, while it runs
+        /** Substitution variables of this tab: what DEFINE and "&&name" gave a value, SET DEFINE */
+        toSubstitution::State m_substitution;
+        /** Carries out a command of the substitution (SET DEFINE, DEFINE, UNDEFINE, ACCEPT); false: the text is none */
+        bool substitutionCommand(toSyntaxAnalyzer::statement const&, execTypeEnum);
+        /** Replaces the statement's "&name" variables, asking for those without a value; false: the user backed out */
+        bool substitute(toSyntaxAnalyzer::statement &, execTypeEnum);
         bool m_scriptStopsAtError = false;          // several selected statements run: the first that fails ends it
         std::map<int, QWidget *> History;
         int LastID;

@@ -284,6 +284,14 @@ target_link_libraries(scriptsplittest PRIVATE Qt6::Core)
 set_target_properties(scriptsplittest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME scriptsplit COMMAND scriptsplittest)
 
+# Substitution variables (&name): names asked for, the text replaced, SET
+# DEFINE, DEFINE, UNDEFINE, ACCEPT.
+add_executable(substitutiontest substitutiontest.cpp ${PROJECT_SOURCE_DIR}/src/core/tosubstitution.cpp)
+target_include_directories(substitutiontest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(substitutiontest PRIVATE Qt6::Core)
+set_target_properties(substitutiontest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME substitution COMMAND substitutiontest)
+
 add_executable(bugreporttest bugreporttest.cpp ${PROJECT_SOURCE_DIR}/src/core/tobugreport.cpp)
 target_include_directories(bugreporttest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(bugreporttest PRIVATE Qt6::Core)

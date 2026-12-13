@@ -35,6 +35,7 @@
 #include "tools/toworksheet.h"
 #include "core/topasswordmask.h"
 #include "core/toscriptsplit.h"
+#include "tools/tosubstitutionask.h"
 #include "core/torowsmessage.h"
 #include "core/toicons.h"
 #include <QtWidgets/QToolButton>
@@ -128,6 +129,8 @@ namespace ToConfiguration
                 return QVariant(QString(""));
             case KeyboardSchemeInt:
                 return QVariant((int)ToadKeys);
+            case SubstitutionBool:
+                return QVariant((bool)true);
             default:
                 Q_ASSERT_X( false, qPrintable(__QHERE__), qPrintable(QString("Context Worksheet un-registered enum value: %1").arg(option)));
                 return QVariant();
@@ -1337,6 +1340,18 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
     if (ResultTab->indexOf(Result) >= 0 && ResultTab->currentWidget() != Result)
         Result->hide();
 
+    // Substitution variables, Oracle only ("&" is an operator in MySQL and
+    // PostgreSQL): the commands that steer them are carried out here, and
+    // "&name" in anything else is replaced before the statement goes on
+    if (connection().providerIs("Oracle")
+            && toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::SubstitutionBool).toBool())
+    {
+        if (substitutionCommand(statement, execType))
+            return;
+        if (statement.statementType != toSyntaxAnalyzer::SQLPLUS && !substitute(statement, execType))
+            return;
+    }
+
     if (connection().providerIs("Oracle") && statement.firstWord.startsWith("EXEC", Qt::CaseInsensitive))
     {
         Utils::toStatusMessage("Ignoring SQL*Plus command", true);
@@ -1644,6 +1659,64 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
             }
             break;
     }
+}
+
+bool toWorksheet::substitutionCommand(toSyntaxAnalyzer::statement const& statement, execTypeEnum execType)
+{
+    toSubstitution::Command command = toSubstitution::command(statement.sql, m_substitution);
+    if (command.What == toSubstitution::Command::None)
+        return false;
+    if (command.What == toSubstitution::Command::Ask)
+    {
+        QString value;
+        // the progress window of a script stays on top of a modal question: out of the way meanwhile
+        const bool progress = m_scriptProgress && m_scriptProgress->isVisible();
+        if (progress)
+            m_scriptProgress->hide();
+        const bool answered = toSubstitutionAsk::accept(this, command, value);
+        if (progress)
+            m_scriptProgress->show();
+        if (!answered)
+        {
+            Utils::toStatusMessage(tr("Aborted execution"), false, false);
+            if (execType == Direct)
+                throw BatchExecException();
+            return true;
+        }
+        toSubstitution::accepted(command.Name, value, m_substitution);
+        // a value typed hidden is not written into the log
+        command.Message = command.Hide ? tr("Substitution variable %1 has its value").arg(command.Name)
+                          : tr("Substitution variable %1 is \"%2\"").arg(command.Name, value);
+    }
+    Time.start(); // nothing ran on the database: its duration is none
+    slotFirstResult(statement.sql, toConnection::exception(command.Message), false);
+    Utils::toStatusMessage(command.Message, false, false);
+    return true;
+}
+
+bool toWorksheet::substitute(toSyntaxAnalyzer::statement &statement, execTypeEnum execType)
+{
+    const QList<toSubstitution::Wanted> wanted = toSubstitution::wanted(statement.sql, m_substitution);
+    QMap<QString, QString> values;
+    if (!wanted.isEmpty())
+    {
+        const bool progress = m_scriptProgress && m_scriptProgress->isVisible();
+        if (progress)
+            m_scriptProgress->hide();
+        const bool answered = toSubstitutionAsk::values(this, wanted, m_substitution, values);
+        if (progress)
+            m_scriptProgress->show();
+        if (!answered)
+        {
+            Utils::toStatusMessage(tr("Aborted execution"), false, false);
+            // a script ends where its question was turned down
+            if (execType == Direct)
+                throw BatchExecException();
+            return false;
+        }
+    }
+    statement.sql = toSubstitution::apply(statement.sql, values, m_substitution);
+    return true;
 }
 
 void toWorksheet::querySelection(execTypeEnum execType)

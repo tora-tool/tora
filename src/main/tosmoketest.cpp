@@ -290,6 +290,9 @@ void toSmokeTest::watch()
     // the import window's question before Commit or Rollback: its step answers it
     if (dialog->objectName() == "importEndQuestion")
         return;
+    // the question for substitution variables: its steps answer it
+    if (dialog->objectName() == "substitutionDialog")
+        return;
     // the answer of the connection dialog's Test: its step reads it (on Windows
     // this timer came first and took it away)
     if (m_doing == "Test in the connection dialog")
@@ -1825,6 +1828,164 @@ void toSmokeTest::run()
             QStringList part;
             const bool ran = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &part);
             step("SQL Editor: with part of a line selected, exactly that part runs", ran && part.join(" ").contains("part"), part.join(" | "));
+            sheet->editor()->setModified(false);
+        }
+        if (alive)
+        {
+            // Substitution variables ("&name"): on Oracle a statement asks for
+            // their values before it is sent, as SQL*Plus and Toad do; on the
+            // other databases "&" is an operator and nothing is asked
+            struct Asked { int windows = 0; QStringList fields; };
+            // runs "run" with a hand at the ready that fills in and answers the question when it comes
+            const auto answering = [&](const QMap<QString, QString> &answers, bool ok, const std::function<void()> &run)
+            {
+                Asked asked;
+                QTimer hand;
+                QObject::connect(&hand, &QTimer::timeout, &hand, [&]()
+                {
+                    QDialog *dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                    if (!dialog || dialog->objectName() != "substitutionDialog" || dialog->property("smokeAnswered").toBool())
+                        return;
+                    dialog->setProperty("smokeAnswered", true);
+                    ++asked.windows;
+                    const QList<QLineEdit*> edits = dialog->findChildren<QLineEdit*>();
+                    for (QLineEdit *edit : edits)
+                    {
+                        const QString name = edit->objectName().mid(int(strlen("substitution_")));
+                        asked.fields << name;
+                        if (answers.contains(name))
+                            edit->setText(answers.value(name));
+                    }
+                    if (ok)
+                        dialog->accept();
+                    else
+                        dialog->reject();
+                });
+                hand.start(100);
+                run();
+                wait(400);
+                hand.stop();
+                return asked;
+            };
+            // the statement at the cursor, run with Execute
+            const auto execute = [&](const QString &text)
+            {
+                sheet->editor()->setText(text);
+                sheet->editor()->setCursorPosition(0, 2);
+                sheet->editor()->setFocus();
+                wait(300);
+                trigger(sheet, "Execute current statement");
+            };
+            // the first row of the result, once it holds what is expected
+            const auto firstRow = [&](const QString &expected)
+            {
+                QString row;
+                waitUntil([&]()
+                {
+                    const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
+                    row = grid.rows.isEmpty() ? grid.problem : grid.rows.first().join(" | ");
+                    return row.contains(expected);
+                }, 20);
+                return row;
+            };
+            const auto status = [&]() { return m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString(); };
+            typedef QMap<QString, QString> Answers;
+
+            if (m_oracle)
+            {
+                m_doing = "Substitution variables";
+                // two variables, one of them inside a string: one window, a field each
+                Asked asked = answering(Answers{{"SMOKE_A", "hello"}, {"SMOKE_N", "41 + 1"}}, true,
+                                        [&] { execute("select '&smoke_a' a, &smoke_n n, '&Smoke_A' again from dual -- &not_asked"); });
+                QString row = firstRow("hello");
+                step("Substitution variables: a statement with &name asks for each name once and runs with the values",
+                     asked.windows == 1 && asked.fields == QStringList({"SMOKE_A", "SMOKE_N"}) && row.count("hello") == 2 && row.contains("42"),
+                     QString("windows %1, fields %2, row %3").arg(asked.windows).arg(asked.fields.join(","), row));
+
+                // "&&name" keeps its value: the next statement is not asked
+                asked = answering(Answers{{"SMOKE_K", "kept"}}, true, [&] { execute("select '&&smoke_k' k from dual"); });
+                firstRow("kept");
+                Asked again = answering(Answers(), true, [&] { execute("select '&smoke_k' || ' still' k from dual"); });
+                row = firstRow("kept still");
+                step("Substitution variables: a name written &&name keeps its value for the tab",
+                     asked.windows == 1 && again.windows == 0 && row.contains("kept still"),
+                     QString("windows %1 then %2, row %3").arg(asked.windows).arg(again.windows).arg(row));
+
+                // UNDEFINE takes the value away, DEFINE gives one
+                answering(Answers(), true, [&] { execute("undefine smoke_k"); });
+                const QString undefined = status();
+                Asked afterUndefine = answering(Answers{{"SMOKE_K", "new"}}, true, [&] { execute("select '&smoke_k' || ' value' k from dual"); });
+                row = firstRow("new value");
+                answering(Answers(), true, [&] { execute("define smoke_d = 7"); });
+                const QString defined = status();
+                Asked afterDefine = answering(Answers(), true, [&] { execute("select &smoke_d * 6 d from dual"); });
+                const QString product = firstRow("42");
+                step("Substitution variables: UNDEFINE takes a value away and DEFINE gives one, said in the status line",
+                     undefined.contains("SMOKE_K") && afterUndefine.windows == 1 && row.contains("new value")
+                     && defined.contains("SMOKE_D") && defined.contains("7") && afterDefine.windows == 0 && product.contains("42"),
+                     QString("undefine [%1], asked again %2, row %3; define [%4], asked %5, row %6")
+                     .arg(undefined).arg(afterUndefine.windows).arg(row, defined).arg(afterDefine.windows).arg(product));
+
+                // SET DEFINE OFF: "&" is text
+                answering(Answers(), true, [&] { execute("set define off"); });
+                const QString off = status();
+                asked = answering(Answers{{"T", "wrong"}}, true, [&] { execute("select 'AT&T' t from dual"); });
+                row = firstRow("AT&T");
+                answering(Answers(), true, [&] { execute("set define on"); });
+                step("Substitution variables: after SET DEFINE OFF nothing is asked and & is sent as written",
+                     off.contains("off") && asked.windows == 0 && row.contains("AT&T"),
+                     QString("status [%1], windows %2, row %3").arg(off).arg(asked.windows).arg(row));
+
+                // Cancel: the statement does not run
+                execute("select 'ran before' r from dual");
+                firstRow("ran before");
+                asked = answering(Answers{{"SMOKE_C", "x"}}, false, [&] { execute("select '&smoke_c' c from dual"); });
+                wait(1000);
+                const QString afterCancel = status();
+                row = firstRow("ran before");
+                step("Substitution variables: Cancel in the question runs nothing",
+                     asked.windows == 1 && afterCancel.contains("Aborted") && row.contains("ran before"),
+                     QString("windows %1, status [%2], result still %3").arg(asked.windows).arg(afterCancel, row));
+
+                // a script: DEFINE on a line of its own, then only the name without a value is asked for
+                asked = answering(Answers{{"SMOKE_T", "37"}}, true, [&]
+                {
+                    sheet->editor()->setText("define smoke_s = 5\nselect &smoke_s + &smoke_t total from dual;\nundefine smoke_s smoke_d\n");
+                    QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+                });
+                // after a script its log is in front: it lists the statement as it was sent
+                QString sent;
+                waitUntil([&]()
+                {
+                    QStringList lines;
+                    const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 20);
+                    for (const QStringList &line : grid.rows)
+                        lines << line.join(" | ");
+                    sent = lines.join(" / ");
+                    return sent.contains("select 5 + 37 total");
+                }, 20);
+                Asked later = answering(Answers{{"SMOKE_S", "1"}}, true, [&] { execute("select &smoke_s + 1 s from dual"); });
+                const QString two = firstRow("2");
+                step("Substitution variables: Run Script carries out DEFINE and UNDEFINE and asks only for names without a value",
+                     asked.windows == 1 && asked.fields == QStringList({"SMOKE_T"}) && sent.contains("select 5 + 37 total") && later.windows == 1 && two.contains("2"),
+                     QString("windows %1, fields %2, log %3; after UNDEFINE asked %4, row %5").arg(asked.windows).arg(asked.fields.join(","), sent.left(300)).arg(later.windows).arg(two));
+
+                // switched off in Preferences: as before
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Worksheet::SubstitutionBool, false);
+                asked = answering(Answers{{"B", "wrong"}}, true, [&] { execute("select 'A&B off' x from dual"); });
+                row = firstRow("A&B off");
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Worksheet::SubstitutionBool, true);
+                step("Substitution variables: with the preference off nothing is asked",
+                     asked.windows == 0 && row.contains("A&B off"), QString("windows %1, row %2").arg(asked.windows).arg(row));
+                m_doing.clear();
+            }
+            else
+            {
+                const Asked asked = answering(Answers{{"B", "wrong"}}, true, [&] { execute("select 'A&B' x, 5 & 3 y"); });
+                const QString row = firstRow("A&B");
+                step("SQL Editor: & is an operator here and asks for nothing",
+                     asked.windows == 0 && row.contains("A&B") && row.contains("1"), QString("windows %1, row %2").arg(asked.windows).arg(row));
+            }
             sheet->editor()->setModified(false);
         }
         if (alive && m_oracle)

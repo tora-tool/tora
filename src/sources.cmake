@@ -72,6 +72,7 @@ set(TORA_HEADERS
   core/tometadata.h
   core/tometadataindex.h
   core/toscriptsplit.h
+  core/tosubstitution.h
   core/torowsmessage.h
   core/tooracletns.h
   core/totunnel.h
@@ -227,6 +228,7 @@ set(TORA_HEADERS
   tools/toinvalid.h
   tools/tolinechart.h
   tools/toparamget.h
+  tools/tosubstitutionask.h
   tools/topiechart.h
   tools/toplsqleditor.h
   tools/toplsqltext.h
@@ -354,6 +356,7 @@ set(TORA_SOURCES
   core/tometadata.cpp
   core/tometadataindex.cpp
   core/toscriptsplit.cpp
+  core/tosubstitution.cpp
   core/torowsmessage.cpp
   core/tooracletns.cpp
   core/totunnel.cpp
@@ -533,6 +536,7 @@ set(TORA_SOURCES
   tools/toinvalid.cpp
   tools/tolinechart.cpp
   tools/toparamget.cpp
+  tools/tosubstitutionask.cpp
   tools/topiechart.cpp
   tools/toplsqleditor.cpp
   tools/toplsqltext.cpp
