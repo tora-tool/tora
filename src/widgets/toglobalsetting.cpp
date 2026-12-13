@@ -310,8 +310,9 @@ toToolSetting::toToolSetting(QWidget *parent, const char *name, toWFlags fl)
     , toSettingTab("toolsetting.html")
 {
     setupUi(this);
-    connect(Enabled, qOverload<>(&toTreeWidget::selectionChanged), this, &toToolSetting::changeEnable);
-
+    // a check box says whether a tool is on: a highlighted row said it
+    // before, which read as "the row I am on" and was switched by any click
+    Enabled->setSelectionMode(QAbstractItemView::NoSelection);
     Enabled->setSorting(0);
     QMap<QString, QVariant> tMap = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::ToolsMap).toMap();
     // loop over all registered tool names and check if they are enabled
@@ -328,37 +329,37 @@ toToolSetting::toToolSetting(QWidget *parent, const char *name, toWFlags fl)
                     menuName,
                     pTool->name(),
                     i.key());
-            item->setSelected(tMap[i.key()].toBool());
+            item->setFlags((item->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsSelectable);
+            item->setCheckState(0, tMap[i.key()].toBool() ? Qt::Checked : Qt::Unchecked);
         }
     }
+    connect(Enabled, &QTreeWidget::itemChanged, this, &toToolSetting::changeEnable);
 
-    // set the default tool to prevent overwriting when
-    // user does not change this combo box
-    QString defName(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::DefaultTool).toString());
-    int currIx = -1;
-    if (!defName.isEmpty())
-    {
-        toTool *def = ToolsRegistrySing::Instance().value(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::DefaultTool).toString());
-        if (def)
-            currIx = DefaultTool->findText(def->name());
-    }
-    DefaultTool->setCurrentIndex( (currIx == -1) ? 0 : currIx );
+    // The tool that opens with a connection is saved by its key; the list
+    // shows the menu names. (It was looked up by another name, never found,
+    // so the list stood on its first entry and Ok saved that one.)
+    const QString defKey(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::DefaultTool).toString());
+    for (QTreeWidgetItemIterator it(Enabled); (*it); it++)
+        if ((*it)->text(2) == defKey)
+            Wanted = (*it)->text(0);
+    // what the user picks is kept while tools are switched off and on
+    connect(DefaultTool, &QComboBox::activated, this, [this]() { Wanted = DefaultTool->currentText(); });
     changeEnable();
 }
 
 void toToolSetting::changeEnable(void)
 {
-    QString str = DefaultTool->currentText();
-
+    // the list offers the tools that are on; the chosen one stays chosen,
+    // and comes back when its tool is switched on again
     DefaultTool->clear();
     int id = 0;
     int sel = 0;
     for (QTreeWidgetItemIterator it(Enabled); (*it); it++)
     {
-        if ((*it)->isSelected())
+        if ((*it)->checkState(0) == Qt::Checked)
         {
             DefaultTool->insertItem(id, (*it)->text(0));
-            if ((*it)->text(0) == str)
+            if ((*it)->text(0) == Wanted)
                 sel = id;
             id++;
         }
@@ -371,11 +372,13 @@ void toToolSetting::saveSetting(void)
     QMap<QString, QVariant> tMap = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::ToolsMap).toMap();
     for (QTreeWidgetItemIterator it(Enabled); (*it); it++)
     {
-        tMap[(*it)->text(2)] = (*it)->isSelected();
+        tMap[(*it)->text(2)] = (*it)->checkState(0) == Qt::Checked;
         if (DefaultTool->currentText() == (*it)->text(0))
             toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::DefaultTool, (*it)->text(2));
 
     }
     //toSettingTab::saveSettings(this);
-    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::ToolsMap, tMap);
+    // as a QVariant: setOption() takes no map as such and dropped it without
+    // a word, so which tools are on was never saved
+    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::ToolsMap, QVariant(tMap));
 }

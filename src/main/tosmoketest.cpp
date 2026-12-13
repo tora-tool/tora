@@ -9,6 +9,7 @@
 #include "main/tosmoketest.h"
 #include "tools/todescribe.h"
 #include "tools/toinvalid.h"
+#include "core/tomainwindow.h"
 #include "widgets/toglobalsetting.h"
 #include "tools/tostorage.h"
 #include "tools/tofilesize.h"
@@ -5146,6 +5147,75 @@ void toSmokeTest::run()
             toWorkSpaceSingle::Instance().closeToolWidget(sessions);
             wait(500);
         }
+    }
+
+    // Preferences, Tools: which tools are on is a check box each. It was the
+    // highlight of the row, so a click on a row to look at it switched the
+    // tool off at the next start.
+    if (alive)
+    {
+        const QVariant toolsBefore = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::ToolsMap);
+        const QVariant defaultBefore = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::DefaultTool);
+        toToolSetting *page = new toToolSetting(nullptr);
+        QTreeWidget *tools = page->findChild<QTreeWidget*>("Enabled");
+        bool boxes = tools && tools->topLevelItemCount() > 5 && tools->selectionMode() == QAbstractItemView::NoSelection;
+        QString switched, key;
+        int ticked = 0;
+        if (tools)
+        {
+            for (int i = 0; i < tools->topLevelItemCount(); ++i)
+            {
+                QTreeWidgetItem *item = tools->topLevelItem(i);
+                boxes = boxes && (item->flags() & Qt::ItemIsUserCheckable) && !(item->flags() & Qt::ItemIsSelectable);
+                if (item->checkState(0) == Qt::Checked)
+                    ++ticked;
+            }
+            // a click on a row changes nothing; unticking its box switches the tool off
+            tools->setCurrentItem(tools->topLevelItem(0));
+            page->saveSetting();
+        }
+        const bool clickKept = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::ToolsMap) == toolsBefore;
+        // the tool that opens with a connection: the saved one is shown, Ok
+        // saves it again, and it comes back after its tool was off and on
+        QComboBox *chosen = page->findChild<QComboBox*>("DefaultTool");
+        QString savedName, shownAtOpen = chosen ? chosen->currentText() : QString();
+        QTreeWidgetItem *savedItem = nullptr;
+        for (int i = 0; tools && i < tools->topLevelItemCount(); ++i)
+            if (tools->topLevelItem(i)->text(2) == defaultBefore.toString())
+                savedItem = tools->topLevelItem(i);
+        if (savedItem)
+            savedName = savedItem->text(0);
+        const bool defaultKept = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::DefaultTool) == defaultBefore;
+        bool cameBack = false;
+        if (savedItem && chosen && savedItem->checkState(0) == Qt::Checked)
+        {
+            savedItem->setCheckState(0, Qt::Unchecked);
+            const bool gone = chosen->findText(savedName) < 0;
+            savedItem->setCheckState(0, Qt::Checked);
+            cameBack = gone && chosen->currentText() == savedName;
+        }
+        const bool defaultRight = !savedName.isEmpty() && shownAtOpen == savedName && defaultKept && cameBack;
+        if (tools && tools->topLevelItemCount())
+        {
+            QTreeWidgetItem *last = tools->topLevelItem(tools->topLevelItemCount() - 1);
+            switched = last->text(0);
+            key = last->text(2);
+            last->setCheckState(0, Qt::Unchecked);
+            page->saveSetting();
+        }
+        const bool off = !key.isEmpty() && !toConfigurationNewSingle::Instance().option(ToConfiguration::Main::ToolsMap).toMap().value(key).toBool();
+        // the list of default tools follows the boxes
+        const QComboBox *defaults = page->findChild<QComboBox*>("DefaultTool");
+        const bool followed = defaults && defaults->findText(switched) < 0 && defaults->count() == ticked - 1;
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::ToolsMap, toolsBefore);
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::DefaultTool, defaultBefore);
+        delete page;
+        step("Preferences, Tools: each tool has a check box; a click on a row switches nothing, the box does",
+             boxes && clickKept && off && followed && defaultRight,
+             QString("check boxes %1, %2 ticked; after a click on a row the saved tools are %3; \"%4\" unticked is saved %5; default tool list %6; "
+                     "default tool saved \"%7\", shown \"%8\", after Ok %9, after its tool was off and on %10")
+             .arg(boxes ? "yes" : "NO").arg(ticked).arg(clickKept ? "unchanged" : "CHANGED", switched, off ? "off" : "STILL ON", followed ? "follows" : "DOES NOT FOLLOW")
+             .arg(savedName, shownAtOpen, defaultKept ? "unchanged" : "CHANGED", cameBack ? "chosen again" : "NOT CHOSEN"));
     }
 
     // Server Tuning on Oracle: the tabs chosen in the preferences are saved

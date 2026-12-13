@@ -98,6 +98,9 @@ class toToolSetting : public QWidget
     public slots:
         virtual void saveSetting(void);
         virtual void changeEnable(void);
+    private:
+        QString Wanted;     // menu name of the tool chosen to open with a connection
+    public:
 };
 
 #endif

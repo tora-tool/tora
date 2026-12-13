@@ -217,7 +217,7 @@ QToolBar* toToolsRegistry::toolsToolbar(QToolBar *toolbar) const
                 toolbar->addAction(toolAct);
 
         } // for tools
-        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::ToolsMap, cfgTools);
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::ToolsMap, QVariant(cfgTools));
     }
     TOCATCH;
     return toolbar;
@@ -282,7 +282,7 @@ void toToolsRegistry::toolsMenu(QMenu *database, QMenu *utilities) const
             if (cfgTools[i.key()].toBool() && i.value()->menuItem() && i.value()->offered())
                 shown.insert(i.value()->name(), i.value());
         }
-        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::ToolsMap, cfgTools);
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::ToolsMap, QVariant(cfgTools));
 
         QMenu *group = nullptr;
         const char *groupName = "";
