@@ -1171,6 +1171,18 @@ void toSmokeTest::run()
         leave(1);
     }
 
+    // TORA_SMOKE_ONLY=look: what a new user sees, and nothing else: the main
+    // window of a new profile with a connection and a SQL Editor that has
+    // run a query, as a picture in the folder TORA_TEST_PICTURES names
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("look"))
+    {
+        lookPictures();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
+
     // PostgreSQL's sslmode: a choice among the options of the connection
     // dialog, which reaches libpq
     if (m_pg)
@@ -6862,6 +6874,34 @@ void toSmokeTest::rollBack(toWorksheet *sheet)
 // TORA_TEST_CATALOG_PASS (a login with CREATE SESSION and SELECT_CATALOG_ROLE
 // only) the browser's lists of the test login's schema are read as that login:
 // each holds what the DBA_ view holds, where the ALL_ view holds nothing.
+void toSmokeTest::lookPictures()
+{
+    m_doing = "look";
+    wait(1500);
+    picture("main-window-empty");
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    wait(1500);
+    bool came = false;
+    if (sheet)
+    {
+        sheet->editor()->setText(m_oracle ? "select level as id, 'row ' || level as name, sysdate + level as due\nfrom dual\nconnect by level <= 8;\n"
+                                 : m_pg ? "select n as id, 'row ' || n as name, current_date + n as due\nfrom generate_series(1, 8) n;\n"
+                                 : "select 1 as id, 'row 1' as name, current_date as due\nunion all\nselect 2, 'row 2', current_date + interval 1 day;\n");
+        sheet->editor()->setCursorPosition(0, 5);
+        sheet->editor()->setFocus();
+        wait(300);
+        came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 30);
+        wait(1000);
+        sheet->editor()->setModified(false);
+    }
+    picture("main-window");
+    step("The main window of a new profile, with a SQL Editor that ran a query", sheet && came,
+         QString("pictures in %1").arg(QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES"))));
+}
+
 void toSmokeTest::catalogRoleTest()
 {
     // The Oracle client in use, and the rule that chose it (core/tooracleclientorder.h).
