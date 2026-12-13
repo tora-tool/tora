@@ -225,6 +225,14 @@ toResultTableView::~toResultTableView()
     // widget around this one, which is being destroyed itself (the Data tab,
     // the worksheet) and would work on its parts already gone
     blockSignals(true);
+    // nor does this view hear the model end: a read still under way says
+    // "done" as it is destroyed, and the handler went to the filter, which
+    // belongs to the tool around and is gone by now (closing a Schema
+    // Browser while one of its lists was being read ended the program)
+    // (that one signal only: the view's own base class listens to the model too)
+    if (Model)
+        disconnect(Model, &toResultModel::done, this, &toResultTableView::slotHandleDone);
+    Filter = NULL;
     if (Model && running())
         Model->stop();
     freeModel();
