@@ -1723,9 +1723,18 @@ bool toWorksheet::substitute(toSyntaxAnalyzer::statement &statement, execTypeEnu
     if (!wanted.isEmpty())
     {
         const bool progress = scriptProgressAside();
+        const bool was = m_substitution.On;
         const bool answered = toSubstitutionAsk::values(this, wanted, m_substitution, values);
         if (progress)
             m_scriptProgress->show();
+        if (answered && was && !m_substitution.On)
+        {
+            // said where SET DEFINE OFF says it: the Messages tab keeps it,
+            // the status bar shows the statement's own result a moment later
+            const QString said = tr("Substitution variables are off for this tab. SET DEFINE ON turns them on again.");
+            slotFirstResult(QString("SET DEFINE OFF"), toConnection::exception(said), false);
+            Utils::toStatusMessage(said, false, false);
+        }
         if (!answered)
         {
             Utils::toStatusMessage(tr("Aborted execution"), false, false);

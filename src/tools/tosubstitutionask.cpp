@@ -10,6 +10,7 @@
 #include <QtCore/QCoreApplication>
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QDialogButtonBox>
+#include <QtWidgets/QPushButton>
 #include <QtWidgets/QFormLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
@@ -56,20 +57,35 @@ bool toSubstitutionAsk::values(QWidget *parent, const QList<toSubstitution::Want
         edits << edit;
     }
 
-    QLabel *hint = new QLabel(tr("SET DEFINE OFF switches the variables off for this tab; Preferences, SQL Editor, for every tab."), &dialog);
+    QLabel *hint = new QLabel(tr("Is the %1 part of the text (XML, HTML, a web address)? \"Turn Off Substitution\" runs the statement as it "
+                                 "is written and asks no more in this tab, as SET DEFINE OFF does (SET DEFINE ON turns it on again). "
+                                 "Preferences, SQL Editor, switches the variables off for every tab.").arg(state.Prefix), &dialog);
     hint->setTextFormat(Qt::PlainText);
     hint->setWordWrap(true);
     hint->setEnabled(false);
     box->addWidget(hint);
 
     QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    QPushButton *off = buttons->addButton(tr("Turn Off Substitution"), QDialogButtonBox::ActionRole);
+    off->setObjectName("substitutionOff");
+    off->setAutoDefault(false);
+    off->setToolTip(tr("Run the statement as it is written and ask no more in this tab (SET DEFINE OFF)"));
     box->addWidget(buttons);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    const int TurnedOff = QDialog::Accepted + 1;
+    QObject::connect(off, &QPushButton::clicked, &dialog, [&dialog, TurnedOff]() { dialog.done(TurnedOff); });
     if (!edits.isEmpty())
         edits.first()->setFocus();
 
-    if (dialog.exec() != QDialog::Accepted)
+    const int answer = dialog.exec();
+    if (answer == TurnedOff)
+    {
+        // as SET DEFINE OFF: the text is the statement, here and in what this tab runs next
+        state.On = false;
+        return true;
+    }
+    if (answer != QDialog::Accepted)
         return false;
     for (int i = 0; i < wanted.size(); ++i)
     {

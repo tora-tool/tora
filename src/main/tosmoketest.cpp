@@ -52,6 +52,7 @@
 #include "core/toeventquery.h"
 #include "core/todbaviews.h"
 #include "tools/tosession.h"
+#include "connection/tooracleconfiguration.h"
 #include "templates/totemplate.h"
 #include "widgets/tohelpsetup.h"
 #include "widgets/tohelp.h"
@@ -1824,6 +1825,54 @@ void toSmokeTest::run()
                  came ? all : grid.problem);
             sheet->editor()->setModified(false);
         }
+        if (alive && m_oracle)
+        {
+            // XMLTYPE: its text shows, without Oracle's XML library (it was
+            // "{SYS.XMLTYPE}", before that the query failed; issue #90). A
+            // short one, none, and one of some 300,000 characters among
+            // other columns.
+            sheet->editor()->setText("select level n,\n"
+                                     "       case level when 1 then xmltype('<a><b>1</b><c x=\"2\">text ' || chr(38) || 'amp; more</c></a>')\n"
+                                     "                  when 3 then (select xmlelement(\"r\", xmlagg(xmlelement(\"i\", rpad('z', 1000, 'z')))) from dual connect by level <= 300)\n"
+                                     "       end doc,\n"
+                                     "       'after' || level t\n"
+                                     "from dual connect by level <= 3");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 30);
+            wait(500);
+            QString first, second, third, tail, seen;
+            int length = -1;
+            for (toResultTableView *view : sheet->findChildren<toResultTableView*>())
+            {
+                const QAbstractItemModel *model = view->model();
+                if (!view->isVisible() || !model)
+                    continue;
+                seen += QString("[%1 x %2] ").arg(model->rowCount()).arg(model->columnCount());
+                if (model->rowCount() != 3 || model->columnCount() < 4)
+                    continue;
+                const int doc = model->columnCount() - 2;
+                first = model->data(model->index(0, doc), Qt::EditRole).toString();
+                second = model->data(model->index(1, doc), Qt::EditRole).toString();
+                third = model->data(model->index(2, doc), Qt::EditRole).toString();
+                tail = model->data(model->index(2, doc + 1), Qt::EditRole).toString();
+                length = third.size();
+            }
+            if (length < 0)
+                first = "no grid of 3 rows: " + seen + toAssistantGui::readGrid(sheet, 5).problem;
+            // the long one comes whole: the limit for LONG values is not for documents
+            const int most = toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::MaxLong).toInt();
+            const bool longRight = third.startsWith("<r><i>zzzz") && length > 300000 && third.endsWith("</i></r>");
+            step("SQL Editor: an XMLTYPE column shows its text",
+                 // (the client writes a document out with line breaks and indents)
+                 came && QString(first).remove(QRegularExpression(">\\s+<")).trimmed().isEmpty() == false
+                 && QString(first).replace(QRegularExpression(">\\s+<"), "><").trimmed() == "<a><b>1</b><c x=\"2\">text &amp; more</c></a>"
+                 && (second.isEmpty() || second == "{null}") && longRight && tail == "after3",
+                 QString("short \"%1\"; none \"%2\"; long %3 characters (LONG limit %4), begins \"%5\", ends \"%6\"; column after \"%7\"")
+                 .arg(first, second).arg(length).arg(most).arg(third.left(12), third.right(10), tail));
+            sheet->editor()->setModified(false);
+        }
         if (alive)
         {
             // part of a line selected: that part runs, not the whole line
@@ -1992,6 +2041,42 @@ void toSmokeTest::run()
                      && later.windows == 1 && two.contains("2"),
                      QString("windows %1, fields %2, progress window beside the question: %3; after UNDEFINE asked %4, row %5")
                      .arg(asked.windows).arg(asked.fields.join(","), asked.progressShown ? "yes" : "no").arg(later.windows).arg(two));
+
+                // "Turn Off Substitution" in the question: the statement runs as
+                // written (an &amp; of XML text), the tab asks no more, and
+                // SET DEFINE ON brings the question back
+                {
+                    bool pressed = false;
+                    QTimer hand;
+                    QObject::connect(&hand, &QTimer::timeout, &hand, [&]()
+                    {
+                        QDialog *dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                        if (!dialog || dialog->objectName() != "substitutionDialog" || pressed)
+                            return;
+                        if (QPushButton *off = dialog->findChild<QPushButton*>("substitutionOff"))
+                        {
+                            pressed = true;
+                            off->click();
+                        }
+                    });
+                    hand.start(100);
+                    execute("select '<a>x &amp; y</a>' x from dual");
+                    const QString asWritten = firstRow("&amp;");
+                    hand.stop();
+                    const bool offNow = !sheet->substitutionState().On;
+                    const Asked next = answering(Answers{{"Q", "wrong"}}, true, [&] { execute("select 'p&q' x from dual"); });
+                    const QString plain = firstRow("p&q");
+                    execute("set define on");
+                    wait(300);
+                    const Asked again = answering(Answers{{"SMOKE_ON", "7"}}, true, [&] { execute("select &smoke_on + 1 s from dual"); });
+                    const QString eight = firstRow("8");
+                    const bool onAgain = sheet->substitutionState().On;
+                    step("Substitution variables: \"Turn Off Substitution\" in the question runs the statement as written and asks no more in the tab",
+                         pressed && asWritten.contains("<a>x &amp; y</a>") && offNow && onAgain && next.windows == 0 && plain.contains("p&q")
+                         && again.windows == 1 && eight.contains("8"),
+                         QString("button %1; row %2; variables of the tab then %3; next statement asked %4 times, row %5; after SET DEFINE ON asked %6, row %7")
+                         .arg(pressed ? "pressed" : "NOT FOUND", asWritten, offNow ? "off" : "STILL ON").arg(next.windows).arg(plain).arg(again.windows).arg(eight));
+                }
 
                 // switched off in Preferences: as before
                 toConfigurationNewSingle::Instance().setOption(ToConfiguration::Worksheet::SubstitutionBool, false);
@@ -3500,6 +3585,114 @@ void toSmokeTest::run()
                    .arg(big, bigLength).arg(alone.size()).arg(aloneLength.value(0)).arg(firstOfTwo.size()).arg(firstLength.value(0))
                    .arg(afterShort.size()).arg(afterLength.value(1)));
         }
+    }
+
+    // Long values of the kinds read as text. A JSON value of over 32,767
+    // bytes failed the query (ORA-40478) and a VECTOR was cut there without
+    // a word: both come whole now. A LONG past the limit of the preferences
+    // is cut as before, and its cell says so.
+    if (alive && m_connection && m_oracle)
+    {
+        const auto one = [&](const QString &sql, QString &text)
+        {
+            try
+            {
+                toConnectionSubLoan session(*m_connection);
+                toQuery query(session, sql, toQueryParams());
+                if (!query.eof())
+                {
+                    toQValue got = query.readValue();
+                    text = got.isComplexType() ? got.userData() : (QString) got;
+                }
+                return QString();
+            }
+            catch (const QString &problem)
+            {
+                return problem;
+            }
+        };
+        QStringList says, wrong;
+        {
+            // a document with letters outside ASCII, read through toQuery
+            QString document;
+            const QString why = one(QString::fromUtf8("select xmltype('<d>\u00e9\u20ac \u4e2d</d>') x from dual"), document);
+            says << QString("XMLTYPE \"%1\"%2").arg(document.simplified(), why.isEmpty() ? QString() : ": " + why);
+            if (!why.isEmpty() || !document.contains(QString::fromUtf8("<d>\u00e9\u20ac \u4e2d</d>")))
+                wrong << "the XMLTYPE with letters outside ASCII";
+        }
+        if (m_connection->version() < "23")
+            says << QString("JSON and VECTOR: not in Oracle %1").arg(m_connection->version());
+        else
+        {
+            QString json, vector;
+            QString why = one("select json_arrayagg(rpad('z', 1000, 'z') returning json) j from dual connect by level <= 60", json);
+            if (json.startsWith("Datatype: Oracle BLOB"))
+                says << "JSON as a BLOB: an Oracle client older than 21";
+            else
+            {
+                says << QString("JSON of %1 characters%2").arg(json.size()).arg(why.isEmpty() ? QString() : ": " + why);
+                if (!why.isEmpty() || json.size() != 60181 || !json.startsWith("[\"zzzz") || !json.endsWith("zzzz\"]"))
+                    wrong << "the JSON value";
+            }
+            why = one("select to_vector('[' || rtrim(xmlcast(xmlagg(xmlelement(e, level || ',') order by level) as clob), ',') || ']') v "
+                      "from dual connect by level <= 8000", vector);
+            says << QString("VECTOR of %1 characters, %2 numbers%3").arg(vector.size()).arg(vector.count(',') + 1).arg(why.isEmpty() ? QString() : ": " + why);
+            if (!why.isEmpty() || vector.count(',') != 7999 || !vector.startsWith("[1") || !vector.endsWith("E+003]"))
+                wrong << "the VECTOR value";
+        }
+        const int most = toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::MaxLong).toInt();
+        // a view of the test's own whose text is longer than the limit (made here, dropped here)
+        if (most <= 0)
+            says << "LONG past the limit: there is no limit set, not tested";
+        else
+        {
+            const auto run = [&](const QString &sql)
+            {
+                try
+                {
+                    toConnectionSubLoan session(*m_connection);
+                    toQuery query(session, sql, toQueryParams());
+                    query.eof();
+                    return QString();
+                }
+                catch (const QString &problem)
+                {
+                    return problem;
+                }
+            };
+            QStringList columns;
+            for (int i = 0; i <= most / 100 + 20; ++i)
+                columns << QString("'%1' c%2").arg(QString(90, QChar('a' + i % 26))).arg(i);
+            QString why = run("create or replace view TORA_SMOKE_LONG_V as select " + columns.join(", ") + " from dual");
+            QString text, lengthSaid;
+            if (why.isEmpty())
+            {
+                one("select text_length from user_views where view_name = 'TORA_SMOKE_LONG_V'", lengthSaid);
+                try
+                {
+                    toConnectionSubLoan session(*m_connection);
+                    toQuery query(session, QString("select view_name, text from user_views where view_name = 'TORA_SMOKE_LONG_V'"), toQueryParams());
+                    if (!query.eof())
+                    {
+                        query.readValue();
+                        toQValue got = query.readValue();
+                        text = got.isComplexType() ? got.userData() : (QString) got;
+                    }
+                }
+                catch (const QString &problem)
+                {
+                    why = problem;
+                }
+            }
+            const QString dropped = run("drop view TORA_SMOKE_LONG_V");
+            const QString mark = QString(" {cut: the first %1 characters}").arg(QLocale(QLocale::English).toString(most));
+            says << QString("a LONG of %1 characters past the limit of %2: %3 characters read, ends \"%4\"%5%6").arg(lengthSaid).arg(most).arg(text.size())
+                    .arg(text.right(40).simplified(), why.isEmpty() ? QString() : ": " + why, dropped.isEmpty() ? QString() : "; drop: " + dropped);
+            if (!why.isEmpty() || !dropped.isEmpty() || lengthSaid.toInt() <= most || !text.endsWith(mark) || text.size() != most + mark.size())
+                wrong << "the LONG cut at the limit";
+        }
+        step("Long values on Oracle: JSON and VECTOR whole, a LONG cut at its limit says so", wrong.isEmpty(),
+             (wrong.isEmpty() ? QString() : "WRONG: " + wrong.join(", ") + ". ") + says.join("; "));
     }
 
     // Save last SQL, then Insert saved and Recall: their buttons open their

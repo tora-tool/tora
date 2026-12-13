@@ -84,7 +84,11 @@ On an Oracle connection, a statement that holds `&name` asks for a value
 before it is sent, as in SQL*Plus and Toad. One window lists every name of
 the statement; what you type replaces the variable in the text as it is,
 so a text value needs its quotes in the statement (`'&name'`) or in what
-you type. **Cancel** runs nothing, and ends a script.
+you type. **Cancel** runs nothing, and ends a script. **Turn Off
+Substitution** is for an `&` that is part of the text, such as `&amp;` in
+XML or HTML or a web address: the statement runs as it is written and the
+tab asks no more, as after `SET DEFINE OFF`; `SET DEFINE ON` turns the
+variables on again.
 
 - `&name` asks each time the statement runs, and offers what you typed
   last. A name that stands several times in one statement is asked for
