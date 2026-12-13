@@ -16,7 +16,8 @@ add_library(trotl SHARED
   src/trotl_spatial.cpp
   src/trotl_stat.cpp
   src/trotl_string.cpp
-  src/trotl_var.cpp)
+  src/trotl_var.cpp
+  src/trotl_xmltext.cpp)
 if(TARGET OCI::XML AND (APPLE OR WIN32))
   target_sources(trotl PRIVATE src/trotl_xml.cpp)
   target_link_libraries(trotl PUBLIC OCI::XML)

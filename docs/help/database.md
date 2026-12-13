@@ -51,7 +51,7 @@ session for it.
 |---|---|---|
 | **Default date format** | `YYYY-MM-DD HH24:MI:SS` | How dates are shown and read. |
 | **Default timestamp format** | `YYYY-MM-DD HH24:MI:SSXFF` | The same for timestamps. |
-| **Max long and LOB data length** | 30000 | How much of a LONG or LOB value is read; or **Unlimited**. |
+| **Max long and LOB data length** | 30000 | How much of a LONG or LOB value is read; or **Unlimited**. A LONG that is longer ends with `{cut: the first 30,000 characters}` in its cell, and in a copy or an export of it. XMLTYPE, JSON and VECTOR values are read whole whatever this is set to. |
 | **Explain plan table** | PLAN_TABLE | See [The plan table](explainplan.html#plantable); **Create Table** creates it. |
 | **Use DBMS_METADATA** | on | Writes DDL with Oracle's `DBMS_METADATA` instead of TOra's own code. |
 

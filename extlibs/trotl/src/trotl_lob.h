@@ -75,6 +75,25 @@ protected:
 	BindParClob(const BindParClob &other);
 };
 
+/** A JSON or VECTOR column, asked for as a CLOB: the database converts the
+ *  value to its text and hands it over whole. (Asked for as a string, a
+ *  JSON value of over 32,767 bytes fails the fetch with ORA-40478 and a
+ *  VECTOR is cut.) The caller reads the text out of the locator.
+ */
+struct TROTL_EXPORT BindParClobText: public BindParClob
+{
+	BindParClobText(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct);
+
+	/** The text of the value of a row, read out of the fetched locator where
+	 *  it is: from 23ai these are value LOBs, which may be neither copied
+	 *  (OCILobLocatorAssign) nor opened: ORA-24822.
+	 *  @param most the most bytes to return
+	 *  @param whole set to the length of the value in characters
+	 *  @param cut set when the end was left out
+	 */
+	tstring text(unsigned int row, size_t most, oraub8 &whole, bool &cut) const;
+};
+
 struct TROTL_EXPORT BindParBlob: public BindParLob
 {
 	BindParBlob(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct);

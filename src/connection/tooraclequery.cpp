@@ -316,6 +316,16 @@ QString oracleQuery::trotlQuery::numberText(const OCINumber *vnu)
     return number;
 }
 
+// What a cell says when the end of its value was left out. Part of the value:
+// it shows in the grid, in a copy and in an export, so a cut is never silent.
+static QString cutMark(qsizetype shown, qulonglong whole)
+{
+    const QLocale c(QLocale::English);
+    return whole
+           ? QString(" {cut: the first %1 of %2 characters}").arg(c.toString(shown), c.toString(whole))
+           : QString(" {cut: the first %1 characters}").arg(c.toString(shown));
+}
+
 void oracleQuery::trotlQuery::readValue(toQValue &value)
 {
     pre_read_value();
@@ -367,6 +377,22 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                 }
                 break;
             case SQLT_NTY:
+                if (const trotl::BindParXmlText *document = dynamic_cast<const trotl::BindParXmlText*>(&BP))
+                {
+                    // XMLTYPE: the document as text
+                    if (document->null(_last_buff_row))
+                        value = toQValue();
+                    else
+                    {
+                        bool cut = false;
+                        const std::string read = document->text(_last_buff_row, trotl::BindParXmlText::MostText, cut);
+                        QString shown = QString::fromUtf8(read.c_str(), (qsizetype)read.size());
+                        if (cut)
+                            shown += cutMark(shown.size(), 0);
+                        value = toQValue(shown);
+                    }
+                }
+                else
                 {
 #ifdef ORACLE_HAS_XML
                     if ( ::trotl::BindParXML const *bpx = dynamic_cast<const trotl::BindParXML *>(&BP))
@@ -437,6 +463,19 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                 break;
             case SQLT_CLOB:
             case SQLT_CFILE:
+                if (const trotl::BindParClobText *asText = dynamic_cast<const trotl::BindParClobText*>(&BP))
+                {
+                    // JSON, VECTOR: the text itself is the cell's value, read
+                    // here out of the CLOB the database made of it
+                    oraub8 whole = 0;
+                    bool cut = false;
+                    const std::string read = asText->text(_last_buff_row, trotl::BindParXmlText::MostText, whole, cut);
+                    QString shown = QString::fromUtf8(read.c_str(), (qsizetype)read.size());
+                    if (cut)
+                        shown += cutMark(shown.size(), whole);
+                    value = toQValue(shown);
+                }
+                else
                 {
                     toOracleClob *i = new toOracleClob(_conn);
                     trotl::ConvertorForRead c(_last_buff_row);
@@ -473,7 +512,11 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                 break;
             default:
                 std::string s(BP.get_string(_last_buff_row));
-                value = toQValue(QString::fromUtf8(s.c_str()));
+                QString shown = QString::fromUtf8(s.c_str());
+                // a LONG or an XMLTYPE longer than the limit: said in the cell
+                if (const trotl::BindParLong *longer = dynamic_cast<const trotl::BindParLong*>(&BP); longer && longer->cut(_last_buff_row))
+                    shown += cutMark(shown.size(), 0);
+                value = toQValue(shown);
                 //TLOG(4, toDecorator, __HERE__) << "Just read: \"" << s << "\"" << std::endl;
                 break;
         }

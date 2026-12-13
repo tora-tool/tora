@@ -33,6 +33,7 @@
 #include "trotl_common.h"
 #include "trotl_export.h"
 #include "trotl_stat.h"
+#include "trotl_xmltext.h"
 #include "trotl_error.h"
 #include "trotl_describe.h"
 #include "trotl_parser.h"
@@ -258,6 +259,10 @@ void SqlStatement::define_all()
 			                             *this,
 			                             dc
 			                     );
+#ifndef ORACLE_HAS_XML
+		else if(_columns[dpos]->_reg_name == "SYS.XMLTYPE" && !BindParXmlText::available())
+			;	// a client without the functions that write a document out: the placeholder below
+#endif
 		else
 			_all_defines[dpos] = CustDefineParFactTwoParmSing::Instance().create(
 			                             _columns[dpos]->_reg_name.c_str(),

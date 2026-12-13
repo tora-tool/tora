@@ -173,10 +173,21 @@ struct TROTL_EXPORT BindParLong: public BindPar
 		return s.at(row)->str();
 	}
 
+	/** The value of this row was longer than g_OCIPL_MAX_LONG and its end was left out */
+	bool cut(unsigned int row) const
+	{
+		return row < _cut.size() && _cut[row];
+	}
+
 protected:
 	BindParLong(const BindParLong &other);
 	std::vector<tostream*> s;
+	std::vector<bool> _cut;
+	/** The most bytes kept of one value; 0: g_OCIPL_MAX_LONG as it is at the fetch */
+	size_t _most = 0;
 };
+
+
 
 };
 

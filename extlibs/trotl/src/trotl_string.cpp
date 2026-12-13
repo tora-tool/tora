@@ -60,17 +60,13 @@ RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineTimestampTz(SQ
 RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineTimestampLtz(SQLT_TIMESTAMP_LTZ);
 RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineBinaryFloat(100);   // SQLT_IBFLOAT
 RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineBinaryDouble(101);  // SQLT_IBDOUBLE
-RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineJson(119);          // SQLT_JSON, Oracle 21
-RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineVector(127);        // SQLT_VEC, Oracle 23
+// (JSON and VECTOR: trotl_lob.cpp, through a CLOB)
 RegisterInFactory<BindParText, DefineParFactTwoParmSing> regDefineBoolean(252);       // SQLT_BOL, Oracle 23
 
 ub4 BindParText::width(ub2 dataType)
 {
 	switch (dataType)
 	{
-	case 119: // JSON and VECTOR: as much as a VARCHAR2 holds; more is cut
-	case 127:
-		return 32767;
 	case 252: // TRUE or FALSE
 		return 8;
 	default:  // a timestamp with its zone; a binary number
@@ -196,12 +192,20 @@ void BindParLong::fetch_hook(ub4 iter, ub4 idx, ub1 piece, ub4 alen, sb2 ind)
 	//           << "\t alen: " << alen
 	//           << "\t ind: " << ind
 	//           << std::endl;
+	if(_cut.size() <= iter)
+		_cut.resize(iter + 1, false);
 	if(piece == OCI_FIRST_PIECE)
 	{
 		s.at(iter)->clear();
 		s.at(iter)->str("");
+		_cut[iter] = false;
 	}
-	*s.at(iter) << tstring((char*)valuep, std::min<size_t>(g_OCIPL_MAX_LONG - (unsigned)s.at(iter)->tellp(), alen));
+	const size_t most = _most ? _most : (size_t)g_OCIPL_MAX_LONG;
+	const size_t kept = (size_t)s.at(iter)->tellp();
+	const size_t room = most > kept ? most - kept : 0;
+	if(alen > room)
+		_cut[iter] = true;
+	*s.at(iter) << tstring((char*)valuep, std::min<size_t>(room, alen));
 }
 
 // This is abandonned piece of code. for some unknown reason callback does not work well on LONG datatype

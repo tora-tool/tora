@@ -40,7 +40,7 @@ code, pre { font-family: monospace; }
 <tr><th align="left">Setting</th><th align="left">At first</th><th align="left">Does</th></tr>
 <tr><td><b>Default date format</b></td><td><code>YYYY-MM-DD HH24:MI:SS</code></td><td>How dates are shown and read.</td></tr>
 <tr><td><b>Default timestamp format</b></td><td><code>YYYY-MM-DD HH24:MI:SSXFF</code></td><td>The same for timestamps.</td></tr>
-<tr><td><b>Max long and LOB data length</b></td><td>30000</td><td>How much of a LONG or LOB value is read; or <b>Unlimited</b>.</td></tr>
+<tr><td><b>Max long and LOB data length</b></td><td>30000</td><td>How much of a LONG or LOB value is read; or <b>Unlimited</b>. A LONG that is longer ends with <code>{cut: the first 30,000 characters}</code> in its cell, and in a copy or an export of it. XMLTYPE, JSON and VECTOR values are read whole whatever this is set to.</td></tr>
 <tr><td><b>Explain plan table</b></td><td>PLAN_TABLE</td><td>See <a href="explainplan.html#plantable">The plan table</a>; <b>Create Table</b> creates it.</td></tr>
 <tr><td><b>Use DBMS_METADATA</b></td><td>on</td><td>Writes DDL with Oracle&#x27;s <code>DBMS_METADATA</code> instead of TOra&#x27;s own code.</td></tr>
 </table>

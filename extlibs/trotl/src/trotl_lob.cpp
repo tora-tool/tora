@@ -51,6 +51,8 @@ RegisterInFactory<BindParBFile, BindParFactTwoParmSing> regBindBFile("bfile");
 // Register Bind datatypes in factory(Define - SELECT)
 RegisterInFactory<BindParClob, DefineParFactTwoParmSing> regDefineNumberClob(SQLT_CLOB);
 RegisterInFactory<BindParBlob, DefineParFactTwoParmSing> regDefineNumberBlob(SQLT_BLOB);
+RegisterInFactory<BindParClobText, DefineParFactTwoParmSing> regDefineJson(119);    // SQLT_JSON, Oracle 21
+RegisterInFactory<BindParClobText, DefineParFactTwoParmSing> regDefineVector(127);  // SQLT_VEC, Oracle 23
 RegisterInFactory<BindParCFile, DefineParFactTwoParmSing> regDefineNumberCFile(SQLT_CFILEE);
 RegisterInFactory<BindParBFile, DefineParFactTwoParmSing> regDefineNumberBFile(SQLT_BFILEE);
 
@@ -158,6 +160,42 @@ BindParClob::BindParClob(unsigned int pos, SqlStatement &stmt, DescribeColumn* c
 	dty = SQLT_CLOB;
 	_type_name = ct->typeName();
 };
+
+BindParClobText::BindParClobText(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct) : BindParClob(pos, stmt, ct)
+{
+}
+
+tstring BindParClobText::text(unsigned int row, size_t most, oraub8 &whole, bool &cut) const
+{
+	OCILobLocator *loc = ((OCILobLocator**)valuep)[row];
+	tstring retval;
+	whole = 0;
+	cut = false;
+
+	sword res = OCICALL(OCILobGetLength2(_stmt._conn._svc_ctx, _env._errh, loc, &whole));
+	oci_check_error(__TROTL_HERE__, _env._errh, res);
+
+	const oraub8 piece = 0x20000;           // characters asked for at a time
+	std::vector<char> buffer(piece * 4);    // four bytes each at most
+	oraub8 offset = 0;
+	while(offset < whole)
+	{
+		if(retval.size() >= most)
+		{
+			cut = true;
+			break;
+		}
+		oraub8 bytes = 0, chars = std::min<oraub8>(piece, whole - offset);
+		res = OCICALL(OCILobRead2(_stmt._conn._svc_ctx, _env._errh, loc, &bytes, &chars, offset + 1,
+		                          buffer.data(), buffer.size(), OCI_ONE_PIECE, NULL, NULL, 0, SQLCS_IMPLICIT));
+		oci_check_error(__TROTL_HERE__, _env._errh, res);
+		if(chars == 0)
+			break;
+		retval.append(buffer.data(), (size_t)bytes);
+		offset += chars;
+	}
+	return retval;
+}
 
 BindParClob::BindParClob(unsigned int pos, SqlStatement &stmt, BindVarDecl &decl) : BindParLob(pos, stmt, decl)
 {

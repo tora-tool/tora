@@ -46,6 +46,7 @@
 #include "trotl_lob.h"
 #include "trotl_date.h"
 #include "trotl_string.h"
+#include "trotl_xmltext.h"
 #include "trotl_rid.h"
 #include "trotl_describe.h"
 
