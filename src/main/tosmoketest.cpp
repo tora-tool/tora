@@ -2157,9 +2157,16 @@ void toSmokeTest::run()
                 {
                     if (m_window && m_window->statusBar())
                         m_window->statusBar()->clearMessage();
-                    plan->queryCursorPlan(toQueryParams() << sqlId.section(',', 0, 0) << QString("x"));
+                    // the message is taken as it is shown: under load another message
+                    // may replace it before the status line is next looked at
                     QString said;
-                    waitUntil([&]() { said = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString(); return said.contains("ORA-"); }, 10);
+                    QMetaObject::Connection heard;
+                    if (m_window && m_window->statusBar())
+                        heard = QObject::connect(m_window->statusBar(), &QStatusBar::messageChanged, m_window->statusBar(),
+                                                 [&said](const QString &text) { if (text.contains("ORA-")) said = text; });
+                    plan->queryCursorPlan(toQueryParams() << sqlId.section(',', 0, 0) << QString("x"));
+                    waitUntil([&]() { return said.contains("ORA-"); }, 30);
+                    QObject::disconnect(heard);
                     wait(600);
                     plan->grab();   // draws it: a pane still waiting puts its cover up here
                     bool covered = false;
