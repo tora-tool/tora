@@ -6190,6 +6190,19 @@ void toSmokeTest::rollBack(toWorksheet *sheet)
 // each holds what the DBA_ view holds, where the ALL_ view holds nothing.
 void toSmokeTest::catalogRoleTest()
 {
+    // The Oracle client in use, and the rule that chose it (core/tooracleclientorder.h).
+    // TORA_TEST_CLIENT_CHOSEN_AS names the rule a run expects ("ORACLE_HOME").
+    {
+        m_doing = "Oracle client: which one, and why";
+        QString said;
+        for (const QString &line : toLog::instance().lines())
+            if (line.startsWith("Oracle client: ") && line.contains(", chosen as "))
+                said = line;
+        const QString expected = qEnvironmentVariable("TORA_TEST_CLIENT_CHOSEN_AS");
+        step("Oracle client: the log names the client loaded and the rule that chose it",
+             !said.isEmpty() && (expected.isEmpty() || said.endsWith(", chosen as " + expected)),
+             said.isEmpty() ? QString("no such line in the log") : said + (expected.isEmpty() ? QString() : "; expected: " + expected));
+    }
     // Statements the scanner for bind variables used to refuse ("Parsing
     // failed") before the database saw them, or read a bind into
     {

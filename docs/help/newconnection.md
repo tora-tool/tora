@@ -145,14 +145,19 @@ looking in this order:
 
 1. A client that came with TOra, in its own folder.
 2. The folder set under **Preferences > Global Settings**, **ORACLE_HOME**.
-3. The folder in the `ORACLE_HOME` environment variable.
-4. The folders in `LD_LIBRARY_PATH` (on Windows, `PATH`).
-5. The usual places: on Linux `~/oracle/instantclient*`,
+3. The folder in the `ORACLE_HOME` environment variable, whether it holds
+   a full client or an Instant Client. As with Oracle's own tools, it goes
+   before the clients registered on the computer.
+4. Full clients: on Windows, those registered by Oracle's installer.
+5. Instant Clients in the folders of `LD_LIBRARY_PATH` (on Windows, `PATH`).
+6. Instant Clients in the usual places: on Linux `~/oracle/instantclient*`,
    `/opt/oracle/instantclient*`, `/opt/instantclient*` and
    `/usr/lib/oracle/*/client64/lib` (where Oracle's packages install it); on Windows `C:\instantclient*` and
-   `C:\oracle\instantclient*` (also on drives D and E) and the clients
-   registered by Oracle's installer; on macOS `~/oracle/instantclient*`,
+   `C:\oracle\instantclient*` (also on drives D and E); on macOS `~/oracle/instantclient*`,
    `~/Downloads/instantclient*` and `/opt/oracle/instantclient*`.
+
+The Logging pane (**View | Logging**) names the client that was loaded and
+which of these rules chose it.
 
 If TOra finds no client, the Oracle providers are missing from the list.
 Set **ORACLE_HOME** in Preferences to the client's folder and start TOra

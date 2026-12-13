@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "main/tosmoketest.h"
+#include "core/tooracleclientorder.h"
 #include "core/topasswordkeychain.h"
 #include "core/tosavedpasswords.h"
 #include "core/topolicy.h"
@@ -408,68 +409,34 @@ int main(int argc, char **argv)
             label->setText(qApp->translate("main", "Examinating Oracle clients..."));
             qApp->processEvents();
 
-            // Loop over all providers found and try to load desired Oracle client.
-            // First the client that comes inside TOra, if this build has one;
-            // then the one the user set; then a full (TNS) client; then any Instant Client.
-            for (toConnectionProviderFinder::ConnectionProvirerParams const&params : std::as_const(allProviders))
+            // The Oracle client: the first of the clients found that loads, in
+            // the order of core/tooracleclientorder.h (the client inside TOra,
+            // the folder of Preferences, ORACLE_HOME, full clients, Instant
+            // Clients). ORACLE_HOME went after the registered full clients.
             {
-                if (params.value("PROVIDER").toString() != ORACLE_PROVIDER || !params.value("BUNDLED").toBool())
-                    continue;
-                try
+                const QString preferred = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::OracleHomeDirectory).toString();
+                const QString oracleHome = QString::fromLocal8Bit(qgetenv("ORACLE_HOME"));
+                const QList<toConnectionProviderFinder::ConnectionProvirerParams> clients(allProviders.begin(), allProviders.end());
+                for (const toOracleClientOrder::Choice &choice : toOracleClientOrder::order(clients, ORACLE_PROVIDER, preferred, oracleHome))
                 {
-                    label->setText(qApp->translate("main", "Loading provider %1").arg(params.value("PROVIDER").toString()));
-                    qApp->processEvents();
-                    TLOG(5, toDecoratorNC, __HERE__) << "Loading the client in the application: " << params.value("PATH").toString() << std::endl;
-                    toConnectionProviderRegistrySing::Instance().load(params);
-                    break;
+                    const toConnectionProviderFinder::ConnectionProvirerParams &params = clients.at(choice.Index);
+                    const QString providerName = params.value("PROVIDER").toString();
+                    if (toConnectionProviderRegistrySing::Instance().providers().contains(providerName))
+                        break;
+                    try
+                    {
+                        label->setText(qApp->translate("main", "Loading provider %1").arg(providerName));
+                        qApp->processEvents();
+                        TLOG(5, toDecoratorNC, __HERE__) << "Loading (" << choice.Why << "): " << params.value("PATH").toString() << std::endl;
+                        toConnectionProviderRegistrySing::Instance().load(params);
+                        toLog::instance().append(QString::fromLatin1("Oracle client: %1, chosen as %2")
+                                                 .arg(QDir::toNativeSeparators(params.value("LIBPATH").toString()), choice.Why));
+                        progress->setValue(progress->value()+1);
+                        qApp->processEvents();
+                        break;
+                    }
+                    TOCATCH;
                 }
-                TOCATCH;
-            }
-            QDir oHome = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::OracleHomeDirectory).toString();
-            for (toConnectionProviderFinder::ConnectionProvirerParams const&params : std::as_const(allProviders))
-            {
-                QString providerName = params.value("PROVIDER").toString();
-                if ( params.value("PROVIDER").toString() != ORACLE_PROVIDER)
-                    continue;
-                if (toConnectionProviderRegistrySing::Instance().providers().contains(providerName))
-                    continue;
-                QDir pHome(params.value("ORACLE_HOME").toString());
-                if (oHome != pHome)
-                    continue;
-                try
-                {
-                    label->setText(qApp->translate("main", "Loading provider %1").arg(providerName));
-                    qApp->processEvents();
-                    TLOG(5, toDecoratorNC, __HERE__) << "Loading: " << params.value("PATH").toString() << std::endl;
-                    toConnectionProviderRegistrySing::Instance().load(params);
-                    progress->setValue(progress->value()+1);
-                    qApp->processEvents();
-                    break;
-                }
-                TOCATCH;
-            }
-            for (toConnectionProviderFinder::ConnectionProvirerParams const&params : std::as_const(allProviders))
-            {
-                QString providerName = params.value("PROVIDER").toString();
-                if (params.value("PROVIDER").toString() != ORACLE_PROVIDER)
-                    continue;
-                if (params.value("IS INSTANT").toBool() == true)
-                    continue;
-                if (toConnectionProviderRegistrySing::Instance().providers().contains(providerName))
-                    continue;
-                try
-                {
-                    label->setText(qApp->translate("main", "Loading provider %1").arg(providerName));
-                    qApp->processEvents();
-                    TLOG(5, toDecoratorNC, __HERE__) << "Loading: " << params.value("PATH").toString() << std::endl;
-                    //! \todo This is unused variable and can be safely deleted from code:
-                    //QString providerName = params.value("PROVIDER").toString();
-                    toConnectionProviderRegistrySing::Instance().load(params);
-                    progress->setValue(progress->value()+1);
-                    qApp->processEvents();
-                    break;
-                }
-                TOCATCH;
             }
             // Load all remaining providers
             for (const toConnectionProviderFinder::ConnectionProvirerParams &provider : std::as_const(allProviders))
