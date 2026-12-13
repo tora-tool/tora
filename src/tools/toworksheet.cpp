@@ -1732,7 +1732,9 @@ bool toWorksheet::substitute(toSyntaxAnalyzer::statement &statement, execTypeEnu
             // said where SET DEFINE OFF says it: the Messages tab keeps it,
             // the status bar shows the statement's own result a moment later
             const QString said = tr("Substitution variables are off for this tab. SET DEFINE ON turns them on again.");
-            slotFirstResult(QString("SET DEFINE OFF"), toConnection::exception(said), false);
+            // (only the line: the statement that waits has its own result to come)
+            Time.start(); // nothing ran on the database: its duration is none
+            addLog(said, QString("SET DEFINE OFF"));
             Utils::toStatusMessage(said, false, false);
         }
         if (!answered)

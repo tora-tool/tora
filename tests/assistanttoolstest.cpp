@@ -810,6 +810,21 @@ int main(int argc, char **argv)
                   "a harmless value passes, and a name the user is asked for");
             check(toAssistantTools::executionRefused("define dept = 10", cut, oracle, tab).isEmpty() && cut.isEmpty(),
                   "a line that only gives a value may be executed");
+            // a tab with substitution switched off
+            toSubstitution::State tabOff;
+            tabOff.On = false;
+            tabOff.Defined.insert("X", "for update");
+            check(toAssistantTools::executionRefused("set define on", cut, oracle, tabOff).isEmpty() && cut.isEmpty()
+                  && toAssistantTools::executionRefused("set define off", cut, oracle, tab).isEmpty() && cut.isEmpty()
+                  && toAssistantTools::executionRefused("set define off", cut, oracle, tabOff).isEmpty(),
+                  "SET DEFINE ON and OFF may be executed, in a tab with substitution on or off");
+            check(toAssistantTools::executionRefused("select 'a &x b' from dual;", cut, oracle, tabOff).isEmpty() && cut.size() == 1
+                  && toAssistantTools::executionRefused("select 1 from dual for update;", cut, oracle, tabOff).contains("FOR UPDATE"),
+                  "with substitution off a statement is judged as it is written");
+            check(toAssistantTools::executionRefused("set define on\nselect 1 from dual &x;", cut, oracle, tabOff).contains("FOR UPDATE"),
+                  "and what follows a SET DEFINE ON of the text as it would then be sent");
+            check(toAssistantTools::executionRefused("", cut, oracle, tabOff).contains("nothing to execute"),
+                  "an empty editor is still nothing to execute");
             check(toAssistantTools::executionRefused("set serveroutput on", cut, oracle, tab) == "the editor has nothing to execute",
                   "another SQL*Plus command alone is still nothing to execute");
             toSubstitution::State off;

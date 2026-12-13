@@ -264,7 +264,12 @@ class toBrowserFilter
 
             Empty = empty;
             if (!empty)
+            {
                 readFilterSettings();
+                // what was kept may be "no filter": then there is none, and
+                // the funnel of the toolbar is not lit
+                Empty = Type == FilterNone && TablespaceType == 0;
+            }
             else
                 toConfigurationNewSingle::Instance().setOption(ToConfiguration::Browser::FilterType, (int)FilterNone);  // No filter type
         }

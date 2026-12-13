@@ -3466,8 +3466,9 @@ QString toAssistantTools::executionRefused(const QString &editorText, QStringLis
 QString toAssistantTools::executionRefused(const QString &editorText, QStringList &statements, toAssistantContext::Dialect dialect,
                                            const toSubstitution::State &tab)
 {
-    if (!tab.On)
-        return executionRefused(editorText, statements, dialect);
+    // (A tab with substitution off goes the same way: its statements are
+    // judged as written, and a SET DEFINE ON of the text is a line that may
+    // be executed, with what follows it judged as it would then be sent.)
     // Two readings of every statement, and both must pass: with the values
     // the tab holds now (Execute runs one statement of the text, and the
     // lines before it not at all), and with the DEFINE, UNDEFINE and SET
