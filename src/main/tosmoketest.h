@@ -83,6 +83,8 @@ class toSmokeTest : public QObject
          * DEBUG CONNECT SESSION. */
         void debuggerTest();
         void lookTest();
+        void auditTools();
+        void oldToolsTest(class toBrowser *browser);
         void lookPictures();
         void catalogRoleTest();
         bool debuggerJdwpTest(const QString &owner);

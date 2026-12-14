@@ -46,6 +46,20 @@ static toSQL SQLSequenceInfoPgSQL("toBrowser:SequenceInformation",
                                   "Display information about a sequence",
                                   "0701",
                                   "QPSQL");
+// PostgreSQL 10 keeps what a sequence is made of in the catalog; the
+// sequence read as a table, as above, gives its last value only (and the
+// statement above names it without its schema)
+static toSQL SQLSequenceInfoPg10("toBrowser:SequenceInformation",
+                                 "SELECT sequenceowner AS \"Owner\", schemaname AS \"Schema\", sequencename AS \"Sequence\",\n"
+                                 "       CAST(data_type AS text) AS \"Data type\", start_value AS \"Start\",\n"
+                                 "       min_value AS \"Minimum\", max_value AS \"Maximum\", increment_by AS \"Increment\",\n"
+                                 "       cycle AS \"Cycle\", cache_size AS \"Cache\", last_value AS \"Last value\"\n"
+                                 "  FROM pg_catalog.pg_sequences\n"
+                                 " WHERE schemaname = :f1<char[101]>\n"
+                                 "   AND sequencename = :f2<char[101]>",
+                                 "",
+                                 "1000",
+                                 "QPSQL");
 static toSQL SQLSequenceInfo("toBrowser:SequenceInformation",
                              "SELECT * FROM SYS.ALL_SEQUENCES\n"
                              " WHERE Sequence_Owner = :f1<char[101]>\n"

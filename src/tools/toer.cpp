@@ -75,7 +75,7 @@ static toSQL SQLALLRefs (
     " FROM REFS                                       \n"
     " CONNECT BY NOCYCLE PRIOR r_owner = owner AND PRIOR r_table_name = table_name \n",
     "Get list of all references",
-    "8000",
+    "0800",     // was "8000": above every version, so the statement was never found
     "Oracle");
 
 class toERSchemaTool : public toTool
@@ -138,7 +138,7 @@ toERSchema::toERSchema(/*toTool *tool,*/ QWidget *parent, toConnection &_connect
     QToolBar *toolbar = Utils::toAllocBar(this, tr("ER Schema"));
     layout()->addWidget(toolbar);
 
-    toolbar->addWidget(new QLabel("ER Schema view - TODO add some icons here:", toolbar));
+    toolbar->addWidget(new QLabel(tr("The tables of the login's schema and their foreign keys:") + " ", toolbar));
     toolbar->addAction(toIcons::icon("execute"),
                        tr("Start reversing"),
                        this,

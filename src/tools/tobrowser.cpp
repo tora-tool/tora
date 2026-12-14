@@ -884,8 +884,11 @@ static toSQL SQLListDirectories("toBrowser:ListDirectories",
                                 " UPPER(directory_name) like :f2<char[101]>"
                                 " ORDER BY directory_name",
                                 "List database external directories");
+// From the catalog, not SHOW TABLES FROM mysql: a login without rights on
+// that database gets an empty list here and no error at every look
 static toSQL SQLMySQLAccess("toBrowser:MySQLAcess",
-                            "SHOW TABLES FROM mysql",
+                            "SELECT table_name AS \"Tables_in_mysql\" FROM information_schema.tables\n"
+                            " WHERE table_schema = 'mysql' ORDER BY table_name",
                             "Show access tables for MySQL databases",
                             "0323",
                             "QMYSQL");
