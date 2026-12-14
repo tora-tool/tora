@@ -93,6 +93,8 @@ struct toImportLoadResult
     qint64 unmatched = 0;           // update, delete: rows of the file that matched no row of the table
     qint64 committed = 0;           // of `done`, in the table for good
     qint64 committedTo = 0;         // the last row of the file that is committed
+    bool commitFailed = false;      // a commit failed: the rows after committedTo, up to uncertainTo, may or may not be in the table
+    qint64 uncertainTo = 0;
     bool uncommitted = false;       // the session is kept: commit() or rollback() ends it
     QString rejectFile, sqlFile;
     qint64 emptied = -1;            // rows the table had before it was emptied; -1: not emptied

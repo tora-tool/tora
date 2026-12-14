@@ -1358,6 +1358,8 @@ void toImportData::loadDone(const toImportLoadResult &result)
         else if (result.error.isEmpty() && !result.canceled)
             says << tr("%1 read, %2 %3 and committed in %4 s.").arg(rowsText(result.rows), grouped(result.committed - result.unmatched), verb)
                  .arg(result.seconds, 0, 'f', 1);
+        else if (result.commitFailed)
+            ;   // the error has said what is known and what is not: nothing here may claim more
         else if (result.committed > 0)
             says << tr("%1 rows are committed, up to row %2 of the file; the rest was rolled back.").arg(grouped(result.committed), grouped(result.committedTo));
         else

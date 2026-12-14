@@ -18,6 +18,7 @@
 #include "core/toquery.h"
 #include "core/toxlsxreader.h"
 
+#include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
@@ -135,6 +136,9 @@ QString csvField(const toImportValue &value)
 }
 
 // what the database said, without the statement it quotes after it
+// thrown where a commit of the load fails; see the load
+struct CommitFailed { QString text; };
+
 QString firstLine(const QString &error)
 {
     return error.trimmed().section(QLatin1Char('\n'), 0, 0).trimmed();
@@ -651,12 +655,34 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             int usedColumns = 0;
             for (const Source &source : mapping.sources)
                 usedColumns += source.kind == Source::File || source.kind == Source::Constant ? 1 : 0;
+            // A commit that fails is not a statement that fails: what the
+            // database did with the rows since the last commit is not known
+            // (it may have kept them, or rolled all of them back), so the
+            // load stops there and says so. Nothing is ever sent again after
+            // it. The smoke test can have the nth commit of a load fail
+            // without being sent.
+            const int failingCommit = QCoreApplication::arguments().contains(QStringLiteral("--smoke-test"))
+                                      ? qEnvironmentVariableIntValue("TORA_TEST_IMPORT_COMMIT_FAILS") : 0;
+            int commits = 0;
+            const auto commitNow = [&]()
+            {
+                try
+                {
+                    if (++commits == failingCommit)
+                        throw QStringLiteral("the test had this commit fail");
+                    (*loan)->commit();
+                }
+                catch (const QString &error)
+                {
+                    throw CommitFailed { firstLine(error) };
+                }
+            };
             const auto committedEvery = [&](qint64 rows)
             {
                 sinceCommit += rows;
                 if (options.commit == toImportOptions::EveryN && sinceCommit >= qMax(options.every, 1))
                 {
-                    (*loan)->commit();
+                    commitNow();
                     sinceCommit = 0;
                     result.committed = result.done;
                     result.committedTo = lastDoneRow;
@@ -713,25 +739,43 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                         params << toQValue(value);
                     // PostgreSQL gives up the whole transaction at a statement that fails
                     const bool guarded = table.dialect == PostgreSql;
+                    // Only the statement is tried here. The rows go again one
+                    // by one when the database refused THEM, which it took
+                    // back by itself (PostgreSQL: to the savepoint); the
+                    // commit that may follow is outside, as it is for a
+                    // single row.
+                    bool sent = false, held = false;
                     try
                     {
                         if (guarded)
+                        {
                             run(QStringLiteral("SAVEPOINT tora_import_rows"));
+                            held = true;
+                        }
                         run(s.sql, params);
+                        sent = true;
                         if (guarded)
+                        {
+                            held = false;
                             run(QStringLiteral("RELEASE SAVEPOINT tora_import_rows"));
-                        result.done += rows.size();
-                        lastDoneRow = rows.last().row.number;
-                        committedEvery(rows.size());
-                        return;
+                        }
                     }
                     catch (const QString &)
                     {
                         if (state->cancel)
                             return;
-                        if (guarded)
+                        if (sent)
+                            throw;      // the rows are in: the savepoint's release failed, which is no reason to send them twice
+                        if (held)
                             run(QStringLiteral("ROLLBACK TO SAVEPOINT tora_import_rows"));
                         // which row it was: each by itself
+                    }
+                    if (sent)
+                    {
+                        result.done += rows.size();
+                        lastDoneRow = rows.last().row.number;
+                        committedEvery(rows.size());
+                        return;
                     }
                 }
                 for (const Waiting &each : rows)
@@ -816,13 +860,32 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     result.uncommitted = true;
                 else
                 {
-                    (*loan)->commit();
+                    commitNow();
                     result.committed = result.done;
                     result.committedTo = lastDoneRow;
                 }
             }
             else
                 result.committed = result.done;
+        }
+        catch (const CommitFailed &failed)
+        {
+            result.commitFailed = true;
+            result.uncertainTo = lastDoneRow;
+            result.error = result.committedTo > 0
+                           ? tr("The commit failed: %1. The rows up to row %2 of the file are committed. Whether the database kept "
+                                "the rows after it, up to row %3, is not known: look at the table before loading the file again.")
+                             .arg(failed.text).arg(result.committedTo).arg(lastDoneRow)
+                           : tr("The commit failed: %1. Whether the database kept the rows sent, up to row %2 of the file, is not "
+                                "known: look at the table before loading the file again.").arg(failed.text).arg(lastDoneRow);
+            // what the database still holds uncommitted is taken back; no row is sent again
+            try
+            {
+                (*loan)->rollback();
+            }
+            catch (...)
+            {
+            }
         }
         catch (const QString &error)
         {

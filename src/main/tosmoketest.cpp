@@ -10673,6 +10673,58 @@ void toSmokeTest::importTest()
     step("Import: with a commit every N rows a failure keeps the rows committed before it, and says up to which row",
          !loaded.error.isEmpty() && loaded.errorRow == 4 && loaded.committed == 2 && loaded.committedTo == 3 && otherSession(count) == "8",
          QString("%1 committed to row %2; %3").arg(loaded.committed).arg(loaded.committedTo).arg(loaded.error));
+    // A commit that fails is not a row that fails: the load stops and says
+    // what it does not know; no row is sent a second time. The test has the
+    // second commit fail without being sent, so the database still holds
+    // the rows, as after an answer lost on the way.
+    {
+        QString lines = "ID,NAME\n";
+        for (int i = 0; i < 6; ++i)
+            lines += QString("%1,commit %1\n").arg(30 + i);
+        file.path = write("commit.csv", lines);
+        const QString before = otherSession(count);
+        options.every = 2;
+        QSettings().setValue("Import/BatchRows", 2);
+        qputenv("TORA_TEST_IMPORT_COMMIT_FAILS", "2");
+        done(engine.load(file, described, byKey, options, 2, two_));
+        qunsetenv("TORA_TEST_IMPORT_COMMIT_FAILS");
+        QSettings().remove("Import/BatchRows");
+        const QString after = otherSession(count);
+        step("Import: a commit that fails stops the load, sends no row again, and says which rows are committed and which are not known",
+             loaded.commitFailed && loaded.errorRow == 0 && loaded.committed == 2 && loaded.committedTo == 3 && loaded.uncertainTo == 5
+             && after.toInt() == before.toInt() + 2 && loaded.error.contains("commit failed") && loaded.error.contains("row 3") && loaded.error.contains("row 5"),
+             QString("commit failed %1; %2 committed to row %3, not known to row %4; %5 rows before, %6 after; %7")
+             .arg(loaded.commitFailed).arg(loaded.committed).arg(loaded.committedTo).arg(loaded.uncertainTo).arg(before, after, loaded.error));
+        options.every = 1;
+        // the two rows that were committed go again: the steps after this count the table's rows
+        file.path = write("commit-undo.csv", "ID\n30\n31\n");
+        options.mode = toImport::Delete;
+        done(engine.load(file, described, toImport::mapByHeading(described, one_), options, 1, one_));
+        options.mode = toImport::Insert;
+    }
+    if (m_oracle)
+    {
+        // The real thing on Oracle: a deferred constraint fails at the
+        // commit, and Oracle rolls back everything since the last one.
+        otherSession("drop table TORA_IMPORT_DEFER");
+        const QString made = runAll(QStringList() << "create table TORA_IMPORT_DEFER (ID number, N number, "
+                                    "constraint TORA_IMPORT_DEFER_C check (N < 100) deferrable initially deferred)");
+        const toImport::Table deferred = toImportEngine::readTable(*m_connection, schema, "TORA_IMPORT_DEFER");
+        const QStringList heads = { "ID", "N" };
+        toImportFile data = file;
+        data.path = write("defer.csv", "ID,N\n1,1\n2,2\n3,3\n4,400\n5,5\n6,6\n");
+        QSettings().setValue("Import/BatchRows", 2);
+        options.every = 2;
+        done(engine.load(data, deferred, toImport::mapByHeading(deferred, heads), options, 2, heads));
+        QSettings().remove("Import/BatchRows");
+        options.every = 1;
+        const QString rows = otherSession("select count(*) || ' rows, ' || nvl(max(ID), 0) || ' the last' from TORA_IMPORT_DEFER");
+        step("Import: a commit the database refuses (a deferred constraint) leaves the rows committed before it and no others",
+             made.isEmpty() && loaded.commitFailed && loaded.committed == 2 && loaded.committedTo == 3 && rows == "2 rows, 2 the last"
+             && loaded.error.contains("ORA-02091"),
+             made + deferred.problem + QString(" %1 committed to row %2; table: %3; %4").arg(loaded.committed).arg(loaded.committedTo).arg(rows, loaded.error));
+        otherSession("drop table TORA_IMPORT_DEFER");
+    }
     options.commit = toImportOptions::AtEnd;
 
     // the table emptied first, and that taken back with the rest when the load fails
