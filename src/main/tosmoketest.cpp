@@ -2067,6 +2067,35 @@ void toSmokeTest::run()
                 step("SQL Editor: a statement over several lines runs whole from any of its lines, its WHERE with it",
                      problems.isEmpty(), problems.join("; "));
             }
+            // Opening the File menu lit Commit and Rollback for any open
+            // connection, and pressing them then took TOra down (issue 134):
+            // with nothing to commit they stay grey, menu opened or not
+            {
+                if (sheet->hasTransaction())
+                    rollBack(sheet);
+                wait(500);
+                QAction *commit = nullptr, *rollback = nullptr;
+                QMenu *fileMenu = nullptr;
+                for (QWidget *widget : QApplication::allWidgets())
+                    if (QMenu *menu = qobject_cast<QMenu*>(widget))
+                        for (QAction *action : menu->actions())
+                        {
+                            if (action->text().remove('&') == "Commit Connection")
+                            {
+                                commit = action;
+                                fileMenu = menu;
+                            }
+                            else if (action->text().remove('&') == "Rollback Connection")
+                                rollback = action;
+                        }
+                const bool before = commit && rollback && !commit->isEnabled() && !rollback->isEnabled();
+                if (fileMenu)
+                    emit fileMenu->aboutToShow();
+                wait(300);
+                const bool after = commit && rollback && !commit->isEnabled() && !rollback->isEnabled();
+                step("File menu: opening it does not light Commit and Rollback when nothing waits to be committed",
+                     before && after, QString("found: %1; grey before the menu opened: %2, after: %3").arg(commit && rollback).arg(before).arg(after));
+            }
             sheet->editor()->setModified(false);
         }
         if (alive)
