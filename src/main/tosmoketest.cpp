@@ -3776,6 +3776,39 @@ void toSmokeTest::run()
             else
                 seen << "run_query refuses a WITH ... DELETE (read-only transaction)";
         }
+        // Without its read-only transaction a query of the assistant's is
+        // not sent. The test has the transaction's start fail, and asks for
+        // a query whose trace no rollback takes away: a number of a
+        // sequence (Oracle), a lock of the session (the others).
+        {
+            if (m_oracle)
+            {
+                otherSession("drop sequence TORA_SMOKE_C2");
+                otherSession("create sequence TORA_SMOKE_C2 nocache");
+            }
+            const QString leaves = m_oracle ? "select TORA_SMOKE_C2.nextval from dual"
+                                   : m_pg ? "select pg_advisory_lock(471100)" : "select get_lock('tora_smoke_c2', 0)";
+            const QString trace = m_oracle ? "select last_number from user_sequences where sequence_name = 'TORA_SMOKE_C2'"
+                                  : m_pg ? "select count(*) from pg_locks where locktype = 'advisory' and objid = 471100"
+                                         : "select case when is_used_lock('tora_smoke_c2') is null then 0 else 1 end";
+            const QString before = otherSession(trace);
+            QJsonObject result;
+            bool answered = false;
+            qputenv("TORA_TEST_ASSISTANT_READONLY_FAILS", "1");
+            toAssistantTools::find("run_query")->run(QJsonObject { { "sql", leaves } }, *session, [&](const QJsonObject &given) { result = given; answered = true; });
+            qunsetenv("TORA_TEST_ASSISTANT_READONLY_FAILS");
+            for (int waited = 0; !answered && waited < 20000; waited += 100)
+                wait(100);
+            const QString after = otherSession(trace);
+            const QString said = result.value("error").toString();
+            if (m_oracle)
+                otherSession("drop sequence TORA_SMOKE_C2");
+            if (!said.contains("read-only transaction could not be started") || before != after || before.isEmpty() || before.startsWith("error"))
+                failed << QString("run_query without its read-only transaction: %1; trace of the query before %2, after %3")
+                              .arg(said.isEmpty() ? QString("no error") : said.left(160), before, after);
+            else
+                seen << "run_query sends nothing when its read-only transaction cannot be started";
+        }
         delete session.data();
         sheet->editor()->setModified(false);
         step("Assistant: its reading tools on the database", failed.isEmpty(),

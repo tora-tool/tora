@@ -162,6 +162,9 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
             bool scriptEnd = false;
             // reads the output of a script's statement (and reports it): run even after a failure
             bool output = false;
+            // set by a job before this one: when it says so, this one is
+            // not run at all, and is told so (its done() gets a failure)
+            std::shared_ptr<bool> unless;
             std::function<void(const Rows &)> done;
         };
         void next();

@@ -31,6 +31,7 @@
 #include "tools/toplsqleditor.h"
 #include "widgets/toworkspace.h"
 
+#include <QtCore/QCoreApplication>
 #include <QtGui/QTextDocument>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QPlainTextEdit>
@@ -276,6 +277,16 @@ void toAssistantSession::next()
     }
     if (job.scriptEnd)
         m_stopScriptAt.reset();
+    // a job that must not run without the one before it having worked
+    if (job.unless && *job.unless)
+    {
+        Rows rows;
+        rows.ok = false;
+        rows.error = QStringLiteral("not run");
+        job.done(rows);
+        next();
+        return;
+    }
     // a step with no statement: what it reports, at its place in the queue
     if (job.sql.isEmpty())
     {
@@ -544,7 +555,9 @@ bool toAssistantSession::proposeSql(const QString &sql, const QString &note)
 
 // The agent's own query. The transaction is read only for as long as it
 // runs, so that whatever the statement is, it changes nothing; the rollback
-// after it ends that transaction, whether the query worked or not.
+// after it ends that transaction, whether the query worked or not. Without
+// that transaction the query is not sent at all: it is the one thing that
+// keeps a statement that only looks like a query from changing anything.
 void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSeconds, std::function<void(const Rows &)> done)
 {
     QString statement = sql.trimmed();
@@ -568,11 +581,19 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
         unlimit.done = [](const Rows &) {};
     }
     readOnly.sql = mysql ? "start transaction read only" : "set transaction read only";
-    readOnly.done = [result](const Rows &rows)
+    // the smoke test can have this fail
+    if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_ASSISTANT_READONLY_FAILS"))
+        readOnly.sql += QStringLiteral(" tora_test_fails");
+    auto refused = std::make_shared<bool>(false);
+    readOnly.done = [result, refused](const Rows &rows)
     {
         if (!rows.ok)
-            *result = rows; // then the query is not to count
+        {
+            *result = rows; // then the query is not to count,
+            *refused = true; // and is not sent
+        }
     };
+    query.unless = refused;
     query.sql = statement;
     query.maxRows = maxRows;
     query.timeoutSeconds = timeoutSeconds;
@@ -582,7 +603,7 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
             *result = rows;
         else
         {
-            // no read-only transaction, so what came back is not handed on
+            // no read-only transaction, so the query was not sent
             result->rows.clear();
             result->error = "the read-only transaction could not be started: " + result->error;
         }
