@@ -3375,6 +3375,19 @@ void toSmokeTest::run()
              !question.isEmpty() && !written.contains(marker) && written.contains("1 row selected.") && written.contains("Error at line 2:")
              && written.indexOf("1 row selected.") < written.indexOf("Error at line 2:") && written.contains("tora_no_such_table", Qt::CaseInsensitive),
              QString("asked: %1; text: %2").arg(question, written.left(400).replace('\n', " | ")));
+        // a script whose LAST statement is a query that fails: its error comes
+        // after the run, and used to put Messages in front of Script Output
+        sheet->editor()->setText(QString("select 'tora_tail_ok' as name%1;\nselect * from tora_no_such_table;\n").arg(m_oracle ? " from dual" : ""));
+        QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+        waitUntil([&] { return output && output->toPlainText().contains("Error at line 2:"); }, 15);
+        wait(500);
+        if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+            box->reject();
+        written = output ? output->toPlainText() : QString();
+        step("Run Script: a query that ends the script and fails leaves Script Output in front, its error there",
+             written.contains("tora_tail_ok") && written.contains("Error at line 2:") && tabs && tabs->currentWidget() == output,
+             QString("in front: %1; text: %2").arg(tabs && tabs->currentWidget() ? tabs->tabText(tabs->currentIndex()) : QString("?"),
+                                                 written.left(300).replace('\n', " | ")));
         if (sheet->hasTransaction())
             rollBack(sheet);
         sheet->editor()->setModified(false);

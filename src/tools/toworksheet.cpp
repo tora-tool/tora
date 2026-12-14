@@ -1937,6 +1937,8 @@ void toWorksheet::slotFirstResult(const QString &sql,
 
     // the query that ended a script: what the grid got of it, or its error,
     // is the last piece of the script's output
+    // the query that ended a script: what it gave is in Script Output
+    const bool endedScript = m_scriptTail;
     if (m_scriptTail)
     {
         m_scriptTail = false;
@@ -1984,7 +1986,7 @@ void toWorksheet::slotFirstResult(const QString &sql,
         if (ResultTab && Logging)
         {
             slotUnhideResults();
-            ResultTab->setCurrentWidget(Logging);
+            ResultTab->setCurrentWidget(endedScript && ScriptOutput ? static_cast<QWidget*>(ScriptOutput) : static_cast<QWidget*>(Logging));
         }
         Utils::toStatusMessage(QString(result).trimmed().section('\n', 0, 0), false, false);
     }
