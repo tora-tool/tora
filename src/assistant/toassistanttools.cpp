@@ -2662,7 +2662,26 @@ QList<toAssistantTool> makeTools()
                       { "running_longops", who, 50, "long_operations", "V$SESSION_LONGOPS" },
                       { "running_plan", who, 500, "plan", "V$SQL_PLAN" } };
         }
-        runSteps(context, steps, 0, result, done);
+        // The statements above wait their turn in the assistant's one session:
+        // behind a long query of its own they are read many seconds after this
+        // call began. The seconds and whether it still runs are taken when the
+        // answer is given, so that they belong to what the session showed.
+        const QString sql = user.sql;
+        runSteps(context, steps, 0, result, [&context, sql, done](const QJsonObject &read)
+        {
+            QJsonObject answer = read;
+            const toAssistantContext::UserStatement now = context.userStatement();
+            if (now.running && now.sql == sql)
+                answer.insert("seconds_since_it_was_started", now.seconds);
+            else
+            {
+                answer.insert("running", false);
+                answer.remove("seconds_since_it_was_started");
+                answer.insert("note", "The statement ended while this was being read (your own session was busy first): what is given "
+                                      "here was read after its end and shows the session as it is now, not the statement at work.");
+            }
+            done(answer);
+        });
     });
 
     // what a result of rows carries while the user's tab holds uncommitted work

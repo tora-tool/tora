@@ -3817,6 +3817,35 @@ void toSmokeTest::run()
             else
                 seen << QString("running_statement: %1 s, %2").arg(result.value("seconds_since_it_was_started").toInt()).arg(waits.left(40));
         }
+        // asked behind a long query of the assistant's own (one session: the
+        // tool's statements wait their turn): the seconds are those of the
+        // moment of the answer, not of the moment the call began
+        if (problems.isEmpty())
+        {
+            const QString slow = m_pg ? QString("select pg_sleep(4)") : m_mysql ? QString("select sleep(4)")
+                                 : QString("select max(dbms_random.value) from (select level from dual connect by level <= 3000) a, "
+                                           "(select level from dual connect by level <= 3000) b");
+            bool queried = false, answered = false;
+            QString queryGave;
+            QJsonObject result;
+            QElapsedTimer took;
+            took.start();
+            toAssistantTools::find("run_query")->run(QJsonObject { { "sql", slow }, { "timeout_seconds", 60 } }, *session,
+                                                     [&](const QJsonObject &given) { queryGave = QString::fromUtf8(QJsonDocument(given).toJson(QJsonDocument::Compact)).left(120); queried = true; });
+            toAssistantTools::find("running_statement")->run(QJsonObject(), *session, [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 60000; waited += 50)
+                wait(50);
+            const qint64 ms = took.elapsed();
+            const int theirs = int(sheet->work().seconds);
+            const int said = result.value("seconds_since_it_was_started").toInt(-1);
+            if (!answered || !result.value("running").toBool() || ms < 2000 || said < theirs - 1 || said > theirs)
+                problems << QString("running_statement behind a query of the assistant's own: answered after %1 ms with %2 s, the tab's clock says %3 s%4")
+                         .arg(ms).arg(said).arg(theirs).arg(queried ? ", the query gave " + queryGave : ", the query not done");
+            else
+                seen << QString("behind an own query of %1 ms: %2 s of %3").arg(ms).arg(said).arg(theirs);
+            for (int waited = 0; !queried && waited < 60000; waited += 50)
+                wait(50);
+        }
         // and through TOra's own actions: neither Stop nor an action that
         // executes the editor is done for the assistant now
         if (problems.isEmpty())
