@@ -2035,6 +2035,38 @@ void toSmokeTest::run()
             QStringList part;
             const bool ran = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &part);
             step("SQL Editor: with part of a line selected, exactly that part runs", ran && part.join(" ").contains("part"), part.join(" | "));
+            // A statement over several lines, its semicolon on a line of its
+            // own, run with the cursor on its first line and on its second:
+            // the whole statement runs each time, its WHERE with it (issue
+            // 150: "From clause is missing", or the statement without its WHERE)
+            {
+                const QString from = m_pg ? QString("from (select 1) d") : QString("from dual");
+                QStringList problems;
+                const auto runAt = [&](const QString &text, int line, const QString &wanted)
+                {
+                    sheet->editor()->setText(text);
+                    sheet->editor()->setCursorPosition(line, 2);
+                    sheet->editor()->setFocus();
+                    wait(300);
+                    QStringList row;
+                    const bool ran = trigger(sheet, "Execute current statement");
+                    wait(1500);
+                    waitIdle(sheet, 20);
+                    const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
+                    const QString got = grid.rows.isEmpty() ? QString("(no rows)") : grid.rows.first().join(" ");
+                    if (!ran || !got.contains(wanted))
+                        problems << QString("cursor on line %1: %2").arg(line + 1).arg(got.left(80));
+                };
+                const QString three = "select 'whole' w\n" + from + "\nwhere 1 = 1\n;\n";
+                runAt(three, 0, "whole");
+                runAt(three, 1, "whole");
+                runAt(three, 2, "whole");
+                const QString two = "select 'unfiltered' u " + from + "\nwhere 1 = 2\n;\n";
+                runAt(two, 0, "(no rows)");
+                runAt(two, 1, "(no rows)");
+                step("SQL Editor: a statement over several lines runs whole from any of its lines, its WHERE with it",
+                     problems.isEmpty(), problems.join("; "));
+            }
             sheet->editor()->setModified(false);
         }
         if (alive)
