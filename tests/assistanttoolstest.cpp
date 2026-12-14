@@ -1050,7 +1050,9 @@ int main(int argc, char **argv)
               && fake.triggeredIds.size() == before, "nor what is disabled or not there; none of these reached TOra");
         using toAssistantTools::actionRefused;
         check(actionRefused(action("x", "Tools", "Schema Browser")).isEmpty() && actionRefused(action("x", "Edit", "Search Replace")).isEmpty()
-              && actionRefused(action("x", "File", "Stop All Queries")).isEmpty() && !actionRefused(action("x", "Tool", "Truncate table")).isEmpty()
+              && actionRefused(action("x", "File", "Stop Sampling")).isEmpty() && !actionRefused(action("x", "Tool", "Truncate table")).isEmpty()
+              // a statement that runs is the user's to stop
+              && !actionRefused(action("x", "File", "Stop All Queries")).isEmpty() && !actionRefused(action("x", "SQL Editor", "Stop execution")).isEmpty()
               && !actionRefused(action("file.change_connection", "File", "Change")).isEmpty(), "the rules refuse by what an action says or is called, and not more");
         check(!actionRefused(action("fileImportConnections", "File", "Import Connections...")).isEmpty()
               && !actionRefused(action("fileExportConnections", "File", "Export Connections...")).isEmpty(),

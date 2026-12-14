@@ -434,6 +434,16 @@ QString toAssistantSession::connectionLabel() const
 
 // The worksheet the user is in, if it is one of this connection: what
 // another connection's editor holds is not this agent's to read.
+// What a tool that needs the worksheet's session says while a statement of
+// the user's runs there. One wording, so that an agent learns it once.
+static QString sessionTaken()
+{
+    return "not run: the session of the worksheet is running a statement of the user's. Nothing was started, "
+           "and the statement was not touched: stopping it or waiting for it is not yours to do. Your reading tools "
+           "work meanwhile, in a session of their own (running_statement shows what the user's statement is doing). "
+           "Tell the user, and run this when their statement is done.";
+}
+
 toWorksheet *toAssistantSession::worksheet() const
 {
     toWorksheet *sheet = qobject_cast<toWorksheet*>(toWorkSpaceSingle::Instance().currentTool());
@@ -609,6 +619,14 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
         done(outcome);
         return;
     }
+    // Hands off a statement of the user's that runs: this would run in the
+    // same session, and starting it stopped theirs. Not waited for either.
+    if (sheet->working())
+    {
+        outcome.message = sessionTaken();
+        done(outcome);
+        return;
+    }
 
     // The ceiling of the connection's type: on production TOra asks, whatever
     // the agent's own mode; elsewhere asking is the agent's business. What
@@ -741,6 +759,24 @@ bool toAssistantSession::sampleRowsAllowed() const
 bool toAssistantSession::hasTransaction() const
 {
     return false; // the session of the tools is the assistant's own
+}
+
+// Any tool of the connection that holds work: a SQL Editor, or the Schema
+// Browser with rows posted on its Data tab. A worksheet whose statement
+// still runs answers with what it last knew, without asking its session.
+bool toAssistantSession::userHasUncommitted() const
+{
+    for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+        if (&tool->connection() == m_connection)
+            try
+            {
+                if (tool->hasTransaction())
+                    return true;
+            }
+            catch (...)
+            {
+            }
+    return false;
 }
 
 const toMetadataIndex *toAssistantSession::index() const
@@ -1234,6 +1270,12 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
         done(outcome);
         return;
     }
+    if (sheet->working())
+    {
+        outcome.refused = sessionTaken();
+        done(outcome);
+        return;
+    }
     if (statements.isEmpty())
     {
         outcome.refused = "there is no statement to run";
@@ -1442,11 +1484,13 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
     Triggered result;
     QAction *action = nullptr;
     QString what;
+    bool executes = false;
     for (const toAssistantGui::Found &found : toAssistantGui::actions(mainWindow(), toWorkSpaceSingle::Instance().currentTool()))
         if (found.described.id == id)
         {
             action = found.action;
             what = found.described.path + " > " + found.described.text;
+            executes = toAssistantTools::actionExecutes(found.described);
         }
     if (!action)
     {
@@ -1454,6 +1498,15 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
         done(result);
         return;
     }
+    // an action that executes what is in the editor would stop the statement
+    // that runs there and take its session
+    if (executes)
+        if (const toWorksheet *sheet = worksheet(); sheet && sheet->working())
+        {
+            result.message = sessionTaken();
+            done(result);
+            return;
+        }
     // A dialog that waits for the user stands before everything else in
     // TOra: an action triggered now would not be carried out, or not where
     // it is meant. Say so instead of "done".

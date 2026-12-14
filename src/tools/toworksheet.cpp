@@ -1023,11 +1023,23 @@ void toWorksheet::setNeedCommit(bool needCommit)
     toGlobalEventSingle::Instance().setNeedCommit(this, needCommit);
 }
 
+bool toWorksheet::working() const
+{
+    return m_scriptProgress || (stopAct->isEnabled() && !m_FirstDataReceived);
+}
+
 bool toWorksheet::hasTransaction() const
 {
-    if (LockedConnection)
-        return (*LockedConnection)->hasTransaction();
-    return false;
+    if (!LockedConnection)
+        return false;
+    // The session is asked, and it is at work on another thread: on Oracle
+    // the question is a statement of its own, which waited for the one that
+    // runs, and the window with it (43 seconds behind a 45 second block).
+    // What was last learned stands until the statement is done.
+    if (working())
+        return m_transactionSeen;
+    m_transactionSeen = (*LockedConnection)->hasTransaction();
+    return m_transactionSeen;
 }
 
 void toWorksheet::commitChanges()

@@ -2482,11 +2482,20 @@ QList<toAssistantTool> makeTools()
             runSteps(context, { { "sessions", {}, 500, "sessions", "V$SESSION" }, { "locks", {}, 500, "locks", "V$LOCK" } }, done);
     });
 
+    // what a result of rows carries while the user's tab holds uncommitted work
+    static const char *const UncommittedNotSeen =
+        "The user's tab has changes that are not committed. This ran in your own session, which does not see them: "
+        "rows they changed, added or deleted show here as they were before. Say that you cannot see uncommitted work; "
+        "do not report that a row does not exist or is unchanged.";
+
     add("run_query",
         "Run one query (SELECT, or WITH ... SELECT) and get its rows. It runs in a read-only transaction: it cannot change anything, "
         "and a statement that is not a query, or locks rows with FOR UPDATE, is refused. It is canceled if it runs too long. "
         "Returns the column names and the rows as arrays of text; null is an empty text. "
-        "No bind variables: write the values into the statement.",
+        "No bind variables: write the values into the statement. "
+        "It runs in a session of your own, not the user's: rows the user has changed, added or deleted and not committed "
+        "are not seen here, and the result says so (uncommitted_not_seen) when their tab holds such work. Then never "
+        "report that a row does not exist or was not changed: say that you cannot see uncommitted work from your session.",
         inputSchema({ { "sql!", "string", "The query, without a semicolon at the end." },
                       { "max_rows", "integer", "How many rows to return at most: 100 if left out, 1000 at most." },
                       { "timeout_seconds", "integer", "Cancel the query after this long: 30 if left out, 120 at most." } }),
@@ -2510,8 +2519,9 @@ QList<toAssistantTool> makeTools()
         else
         {
             const int Widest = 2000; // characters of one value
+            const bool unseen = context.userHasUncommitted();
             context.runQuery(sql, qBound(1, input.value("max_rows").toInt(100), 1000), qBound(1, input.value("timeout_seconds").toInt(30), 120),
-                             [done](const Rows &rows)
+                             [done, unseen](const Rows &rows)
             {
                 if (!rows.ok)
                 {
@@ -2536,6 +2546,8 @@ QList<toAssistantTool> makeTools()
                     result.insert("more_rows_exist", true);
                 if (cut)
                     result.insert("long_values_cut", true);
+                if (unseen)
+                    result.insert("uncommitted_not_seen", UncommittedNotSeen);
                 done(result);
             });
         }
@@ -2956,7 +2968,8 @@ QList<toAssistantTool> makeTools()
 
     add("sample_rows",
         "Up to 20 rows of a table, to see what its data looks like. Only available if the user has allowed rows of "
-        "tables to be read for this connection.",
+        "tables to be read for this connection. Read in a session of your own: what the user has not committed is not in them "
+        "(the result says uncommitted_not_seen when their tab holds such work).",
         inputSchema({ { "schema", "string", SchemaField }, { "table!", "string", "The name of the table." } }),
         false, { "sample_rows" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
@@ -2975,7 +2988,8 @@ QList<toAssistantTool> makeTools()
         const bool mysql = context.dialect() == toAssistantContext::MySql;
         const toAssistantStatement *statement = toAssistantTools::statement("sample_rows", context.dialect());
         context.run(*statement, QString::fromLatin1(statement->sql).arg(mysql ? backticked(schema) : '"' + schema + '"',
-                                                                        mysql ? backticked(table) : '"' + table + '"'), {}, 20, [done](const Rows &rows)
+                                                                        mysql ? backticked(table) : '"' + table + '"'), {}, 20,
+                    [done, unseen = context.userHasUncommitted()](const Rows &rows)
         {
             if (!rows.ok)
             {
@@ -2985,7 +2999,10 @@ QList<toAssistantTool> makeTools()
             QJsonArray array;
             for (const QStringList &row : rows.rows)
                 array << QJsonArray::fromStringList(row);
-            done(QJsonObject { { "rows", array } });
+            QJsonObject result { { "rows", array } };
+            if (unseen)
+                result.insert("uncommitted_not_seen", UncommittedNotSeen);
+            done(result);
         });
     });
 
@@ -3152,6 +3169,11 @@ QString toAssistantTools::instructions()
         "- The source an object had is saved before each compile, and the user can undo the last one.\n"
         "- You never commit and never roll back. Those are the user's, with TOra's Commit and Rollback buttons. "
         "DDL commits by itself; say so before you ask for it. After a change, tell the user it is uncommitted.\n"
+        "- Your reading tools (run_query, sample_rows, the plans, the lookups) run in a session of your own. They work while "
+        "a statement of the user's runs, and they do not see what the user has changed and not committed. Asked about rows the "
+        "user changed but has not committed, say that you cannot see uncommitted work from your session; never report on such a "
+        "result that the rows do not exist or are unchanged. A tool that needs the user's session (execute_statement, run_script) "
+        "is refused while a statement of theirs runs there: you do not stop it and do not wait for it.\n"
         "- Your own file tools work in the project folder get_context names. Keep to it.\n"
         "- Never say that something was compiled, run, changed or fixed unless a tool told you so.\n"
         "\n"
@@ -3351,6 +3373,9 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
         { "\\bcommit\\b", "committing is the user's to do, with TOra's Commit button" },
         { "\\brollback\\b|\\broll back\\b", "rolling back is the user's to do, with TOra's Rollback button" },
         { "\\bquit\\b|\\bexit\\b", "closing TOra is the user's to do" },
+        // a statement that runs is the user's: theirs to stop or to let finish
+        { "\\bstop execution\\b|\\bstop all queries\\b|\\bcancel every statement\\b",
+          "stopping a statement that runs is the user's to do, with TOra's Stop button" },
         { "\\bdisconnect\\b|close[_ ]connection|\\bnew[_ ]connection\\b|change[_ ]connection|\\bconnection[_ ]settings\\b"
           "|end[_ ]all[_ ]connections|database[_ ]session",
           "opening, closing and changing connections is the user's to do" },

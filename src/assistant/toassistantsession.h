@@ -125,6 +125,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         void runWithConsent(const QString &sql, int kind, const QString &reason, std::function<void(const Outcome &)> done) override;
         bool sampleRowsAllowed() const override;
         bool hasTransaction() const override;
+        bool userHasUncommitted() const override;
         const toMetadataIndex *index() const override;
 
         // toAssistantToolWatcher

@@ -240,6 +240,10 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         bool stopEnabled() const { return stopAct->isEnabled(); }
         /** Its Stop button, pressed for it (File > Stop All Queries) */
         void stopStatement() { slotStop(); }
+        /** A statement of this worksheet is at work in its session and has
+         * not answered yet, or Run Script runs: the session is taken. A
+         * query that has given rows and holds more is not at work. */
+        bool working() const;
     protected slots:
         void slotStoppedByUser(bool waiting);
         void stoppedWaiting(void);
@@ -351,6 +355,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
 
         QWidget *Current;
         QPointer<QProgressDialog> m_scriptProgress; // Run Script's, while it runs
+        mutable bool m_transactionSeen = false;     // what hasTransaction() last learned of the session
         /** Substitution variables of this tab: what DEFINE and "&&name" gave a value, SET DEFINE */
         toSubstitution::State m_substitution;
     public:

@@ -3609,6 +3609,162 @@ void toSmokeTest::run()
         alive = look("assistant tools");
     }
 
+    // The assistant while a statement of the worksheet runs: its reading
+    // tools answer from their own session, the window stays alive, and the
+    // statement goes on. The tools that need the worksheet's session say that
+    // it is taken, at once: they neither stop the statement nor wait for it.
+    if (alive && sheet && m_connection && !editTable.isEmpty())
+    {
+        m_doing = "assistant: while a statement of the worksheet runs";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        waitIdle(sheet, 30);
+        if (sheet->hasTransaction())
+            rollBack(sheet);
+        // Rows the user changed and has not committed: the assistant's own
+        // session does not see them, and its result says so
+        {
+            QPointer<toAssistantSession> reader = new toAssistantSession(*m_connection, nullptr);
+            const auto count = [&]
+            {
+                QJsonObject result;
+                bool answered = false;
+                toAssistantTools::find("run_query")->run(QJsonObject { { "sql", QString("select count(*) from %1 where id = 1").arg(editTable) } },
+                                                         *reader, [&](const QJsonObject &given) { result = given; answered = true; });
+                for (int waited = 0; !answered && waited < 15000; waited += 50)
+                    wait(50);
+                return result;
+            };
+            const QJsonObject clean = count();
+            sheet->editor()->setText(QString("delete from %1 where id = 1").arg(editTable));
+            sheet->editor()->setCursorPosition(0, 3);
+            QMetaObject::invokeMethod(sheet, "slotExecute");
+            wait(1500);
+            waitIdle(sheet, 30);
+            const bool open = sheet->hasTransaction();
+            const QJsonObject dirty = count();
+            rollBack(sheet);
+            wait(500);
+            const QString rows = dirty.value("rows").toArray().at(0).toArray().at(0).toString();
+            step("Assistant: a query of its own says that it cannot see what the user has not committed",
+                 open && !clean.contains("uncommitted_not_seen") && !clean.contains("error") && rows == "1"
+                 && dirty.value("uncommitted_not_seen").toString().contains("cannot see uncommitted"),
+                 QString("the user deleted the row, uncommitted: %1; the assistant counts %2 row; said before: \"%3\"; said then: \"%4\"")
+                     .arg(open).arg(rows, clean.value("uncommitted_not_seen").toString().left(40),
+                          dirty.value("uncommitted_not_seen").toString().left(90)));
+            delete reader.data();
+        }
+        const QString longOne = m_pg ? QString("select pg_sleep(45)") : m_mysql ? QString("select sleep(45)")
+                                : QString("begin dbms_session.sleep(45); end;");
+        sheet->editor()->setText(longOne);
+        sheet->editor()->setCursorPosition(0, 3);
+        QMetaObject::invokeMethod(sheet, "slotExecute");
+        waitUntil([&] { return sheet->stopEnabled(); }, 5);
+        wait(1500);
+        const bool started = sheet->stopEnabled();
+        // the window's own pulse: the longest time the interface thread was
+        // away while the tools were called
+        QElapsedTimer beat;
+        qint64 longest = 0;
+        QTimer pulse;
+        pulse.setInterval(50);
+        QObject::connect(&pulse, &QTimer::timeout, &pulse, [&] { longest = qMax(longest, beat.restart()); });
+        beat.start();
+        pulse.start();
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        struct Call
+        {
+            const char *tool;
+            QJsonObject input;
+            bool needsWorksheet;
+        };
+        const QList<Call> calls
+        {
+            { "get_context", QJsonObject(), false },
+            { "read_editor", QJsonObject(), false },
+            { "list_objects", QJsonObject { { "name_like", editTable } }, false },
+            { "describe_table", QJsonObject { { "table", editTable } }, false },
+            { "run_query", QJsonObject { { "sql", "select count(*) from " + editTable } }, false },
+            { "top_sql", QJsonObject { { "limit", 3 } }, false },
+            { "sessions_and_locks", QJsonObject(), false },
+            { "execute_statement", QJsonObject { { "sql", QString("update %1 set id = id where 1 = 0").arg(editTable) }, { "reason", "smoke test" } }, true },
+            { "run_script", QJsonObject { { "script", QString("update %1 set id = id where 1 = 0;\n").arg(editTable) }, { "reason", "smoke test" } }, true },
+        };
+        QStringList problems, seen;
+        for (const Call &each : calls)
+        {
+            const toAssistantTool *tool = toAssistantTools::find(each.tool);
+            QJsonObject result;
+            bool answered = false;
+            QElapsedTimer took;
+            took.start();
+            if (tool)
+                tool->run(each.input, *session, [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 15000; waited += 50)
+                wait(50);
+            const qint64 ms = took.elapsed();
+            const QString text = QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
+            const bool running = sheet->stopEnabled();
+            if (!answered)
+                problems << QString("%1: no answer in 15 s").arg(each.tool);
+            else if (!running)
+                problems << QString("%1: the statement of the worksheet no longer runs (%2)").arg(each.tool, text.left(160));
+            else if (each.needsWorksheet && (!text.contains("is running a statement") || ms > 2000))
+                problems << QString("%1: wanted a refusal at once, got %2 after %3 ms").arg(each.tool, text.left(200)).arg(ms);
+            else if (!each.needsWorksheet && result.contains("error")
+                     && !result.value("error").toString().startsWith("not permitted"))
+                problems << QString("%1: %2").arg(each.tool, result.value("error").toString().left(160));
+            else
+                seen << QString("%1 %2 ms").arg(each.tool).arg(ms);
+            if (!running)
+                break;
+        }
+        // and through TOra's own actions: neither Stop nor an action that
+        // executes the editor is done for the assistant now
+        if (problems.isEmpty())
+        {
+            QString stopId, executeId;
+            for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+            {
+                if (found.described.text == "Stop execution")
+                    stopId = found.described.id;
+                else if (executeId.isEmpty() && found.action->isEnabled() && found.described.path.contains("SQL Editor")
+                         && toAssistantTools::actionExecutes(found.described) && toAssistantTools::actionRefused(found.described).isEmpty())
+                    executeId = found.described.id;
+            }
+            for (const QString &id : { stopId, executeId })
+            {
+                QJsonObject result;
+                bool answered = false;
+                if (!id.isEmpty())
+                    toAssistantTools::find("trigger_action")->run(QJsonObject { { "id", id } }, *session,
+                                                                  [&](const QJsonObject &given) { result = given; answered = true; });
+                for (int waited = 0; !answered && waited < 10000; waited += 50)
+                    wait(50);
+                const QString text = QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
+                if (id.isEmpty() || !answered || !result.contains("error") || !sheet->stopEnabled())
+                    problems << QString("trigger_action %1: %2").arg(id.isEmpty() ? QString(&id == &stopId ? "(no Stop action)" : "(no executing action)") : id,
+                                                                     !answered ? QString("no answer") : text.left(200));
+                else
+                    seen << "trigger_action " + id + " refused";
+            }
+        }
+        pulse.stop();
+        const bool still = sheet->stopEnabled();
+        if (still)
+            sheet->stopStatement();
+        waitUntil([&] { return !sheet->stopEnabled(); }, 50);
+        waitIdle(sheet, 30);
+        delete session.data();
+        if (sheet->hasTransaction())
+            rollBack(sheet);
+        sheet->editor()->setModified(false);
+        step("Assistant while a statement of the worksheet runs: reading tools answer, the others say the session is taken, the statement goes on",
+             started && still && problems.isEmpty() && longest < 3000,
+             QString("statement started: %1, running at the end: %2; the window was away %3 ms at most; %4")
+                 .arg(started).arg(still).arg(longest).arg(problems.isEmpty() ? seen.join(", ") : problems.join(" | ")));
+        alive = look("assistant while a statement runs");
+    }
+
     // The agent's statement ends the user's transaction through dynamic SQL,
     // which no check of its text sees: the result says so. On the scratch
     // table: a lock opens the transaction, changing nothing; it is rolled back.
@@ -4105,10 +4261,23 @@ void toSmokeTest::run()
                     }
         };
         m_seen.clear();
-        run(m_pg ? "set idle_session_timeout = '2s'" : "set session wait_timeout = 2");
+        // the session is kept by the worksheet for this: with none kept and
+        // no transaction open, each statement takes any free session of the
+        // pool, and the setting went to one and the query to another
+        QAction *keep = nullptr;
+        for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+            if (found.described.text == "Lock connection to this worksheet")
+                keep = found.action;
+        const bool kept = keep && keep->isChecked();
+        if (keep && !kept)
+            keep->setChecked(true);
+        wait(300);
+        // PostgreSQL's time is longer than the test waits between its
+        // statements: the session was closed before the second setting
+        run(m_pg ? "set idle_session_timeout = '6s'" : "set session wait_timeout = 2");
         if (m_pg)
-            run("set idle_in_transaction_session_timeout = '2s'");
-        wait(4000);
+            run("set idle_in_transaction_session_timeout = '6s'");
+        wait(m_pg ? 8000 : 4000);
         run("select 1 as after_timeout");
         const QString said = main && main->statusBar() ? main->statusBar()->currentMessage() : QString();
         const bool told = said.contains("server closed this session");
@@ -4121,6 +4290,9 @@ void toSmokeTest::run()
              QString("said: %1; transaction left open: %2; next: %3%4").arg(said.left(160), open ? "yes" : "no", row.join(", "),
                      m_seen.isEmpty() ? QString() : "; window: " + m_seen));
         m_seen.clear();
+        if (keep && !kept)
+            keep->setChecked(false);
+        wait(300);
         sheet->editor()->setModified(false);
     }
 

@@ -506,6 +506,12 @@ class toAssistantContext
         /** Whether the session has uncommitted changes */
         virtual bool hasTransaction() const = 0;
 
+        /** Whether a tool of the user's on this connection (a SQL Editor
+         * tab, the Data tab of the Schema Browser) holds changes that are
+         * not committed. The reading tools run in a session of their own
+         * and do not see those. */
+        virtual bool userHasUncommitted() const { return false; }
+
         /** The local index of the connection's database, if it has one.
          * What a tool finds there it takes from there in place of asking
          * the database: the index is the one catalog of completion and the
