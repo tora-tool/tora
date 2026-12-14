@@ -33,6 +33,8 @@ int main()
     check(true, "call dbms_application_info.set_module('m', 'a')", Oracle);
     check(true, "exec dbms_session.set_role('R')", Oracle);
     check(true, "set role all", Oracle);
+    check(true, "create private temporary table ora$ptt_t (a number) on commit preserve definition", Oracle);
+    check(false, "create global temporary table t (a number)", Oracle);
     check(true, "<<outer>> begin null; end;", Oracle);
     check(false, "select 'alter session' from dual", Oracle);
     check(false, "update t set a = 1 -- begin", Oracle);

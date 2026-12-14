@@ -5295,6 +5295,39 @@ void toSmokeTest::run()
             if (otherSession(count) != "0")
                 step("SQL Editor: the row of the savepoint step removed again", false, "another session still counts " + otherSession(count));
         }
+        // MySQL, MariaDB: a temporary table is made and dropped without the
+        // commit that other DDL brings. The row inserted before it still
+        // waits, the tab says so, and Rollback takes it away.
+        if (!m_oracle && !m_pg)
+        {
+            const QString count = QString("select count(*) from %1 where %2 = 7").arg(table, id);
+            const auto then = [&](const QString &sql) { run(sql); wait(1500); waitIdle(sheet, 30); };
+            then(QString("insert into %1 (%2, %3) values (7, 'before a temporary table')").arg(table, id, nameColumn));
+            then("create temporary table tora_smoke_temp (id int)");
+            const bool afterCreate = sheet->hasTransaction();
+            then("drop temporary table tora_smoke_temp");
+            const bool afterDrop = sheet->hasTransaction();
+            rollBack(sheet);
+            wait(1000);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            const QString left = otherSession(count);
+            step("SQL Editor, MySQL: making and dropping a temporary table commits nothing; the changes before it still wait, and Rollback undoes them",
+                 afterCreate && afterDrop && left == "0",
+                 QString("uncommitted changes shown after CREATE TEMPORARY TABLE: %1, after DROP TEMPORARY TABLE: %2; rows left after Rollback: %3")
+                     .arg(afterCreate).arg(afterDrop).arg(left));
+            if (left != "0")
+            {
+                then(QString("delete from %1 where %2 = 7").arg(table, id));
+                sheet->commitChanges();
+                wait(1000);
+            }
+            // a temporary table is the session's: the tab kept its session
+            // for it. Let go again, for the steps that follow.
+            for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+                if (found.described.text == "Lock connection to this worksheet" && found.action->isChecked())
+                    found.action->setChecked(false);
+            wait(300);
+        }
         // MySQL, MariaDB: a session that goes back to the pool is rolled
         // back whatever TOra noted of its statements. Here one text holds
         // two statements, and only the first, a COMMIT, is seen: the insert

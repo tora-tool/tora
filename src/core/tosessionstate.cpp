@@ -31,6 +31,6 @@ bool toSessionState::changes(const QString &sql, toScriptSplit::Dialect dialect)
                           "|CREATE (?:OR REPLACE )?(?:(?:GLOBAL|LOCAL) )?(?:TEMPORARY|TEMP) (?:TABLE|VIEW|SEQUENCE|RECURSIVE VIEW)")
                    || QRegularExpression("\\bSET_CONFIG ?\\(").match(bare).hasMatch();
         default:
-            return starts("ALTER SESSION|SET ROLE|BEGIN|DECLARE|CALL|EXEC|EXECUTE|<<");
+            return starts("ALTER SESSION|SET ROLE|BEGIN|DECLARE|CALL|EXEC|EXECUTE|<<|CREATE PRIVATE TEMPORARY TABLE");
     }
 }

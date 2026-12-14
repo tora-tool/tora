@@ -328,6 +328,18 @@ void toQMySqlConnectionSub::noteStatement(const QString &sql)
             Changed = Open = false;
         return;
     }
+    if (word == QLatin1String("CREATE") || word == QLatin1String("DROP"))
+    {
+        // a TEMPORARY table is made and dropped without the commit that
+        // other DDL brings: what waits goes on waiting
+        static const QRegularExpression temporary(QString::fromLatin1("^(?:CREATE(?:\\s+OR\\s+REPLACE)?|DROP)\\s+TEMPORARY\\b"),
+                                                  QRegularExpression::CaseInsensitiveOption);
+        if (temporary.match(rest).hasMatch())
+        {
+            Open = true;
+            return;
+        }
+    }
     Open = !ending.contains(word);
     if (changing.contains(word))
     {
