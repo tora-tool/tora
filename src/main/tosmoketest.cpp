@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include "core/toquestion.h"
 #include "main/tosmoketest.h"
 #include "tools/todescribe.h"
 #include "tools/toinvalid.h"
@@ -284,7 +285,7 @@ static bool isScriptQuestion(const QWidget *dialog)
 
 void toSmokeTest::watch()
 {
-    QWidget *dialog = QApplication::activeModalWidget();
+    QWidget *dialog = toQuestion::open();
     // Run Script's progress window is modal to its worksheet while the script
     // runs: no question, and closing it would cancel the script
     if (qobject_cast<QProgressDialog*>(dialog))
@@ -313,7 +314,7 @@ void toSmokeTest::watch()
             return;
     dialog->setProperty("smokeSeen", true);
     // the step that wants this question open looks at it and answers it itself
-    if (m_doing == "Run Script: the progress window during the error question"
+    if ((m_doing == "Run Script: the progress window during the error question" || m_doing == "Run Script: the Assistant stays usable")
             && isScriptQuestion(dialog))
         return;
     // the step that changes the destination in the export dialog answers it itself
@@ -421,7 +422,7 @@ bool toSmokeTest::waitForRows(toToolWidget *tool, int seconds, QStringList *firs
     while (timer.elapsed() < seconds * 1000)
     {
         wait(250);
-        if (QApplication::activeModalWidget())
+        if (toQuestion::open())
             return false;
         const toAssistantContext::Grid grid = toAssistantGui::readGrid(tool, 5);
         if (grid.problem.isEmpty() && !grid.rows.isEmpty())
@@ -743,7 +744,7 @@ void toSmokeTest::run()
                 QTimer question;
                 connect(&question, &QTimer::timeout, this, [&asked]()
                 {
-                    QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                    QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
                     if (box && box->windowTitle() == "Saved passwords")
                     {
                         asked = true;
@@ -1041,7 +1042,7 @@ void toSmokeTest::run()
                     look.setInterval(20);
                     connect(&look, &QTimer::timeout, this, [&]()
                     {
-                        QWidget *dialog = QApplication::activeModalWidget();
+                        QWidget *dialog = toQuestion::open();
                         if (!dialog || dialog->property("smokeSeen").toBool())
                             return;
                         dialog->setProperty("smokeSeen", true);   // this step's own: not for watch()
@@ -1269,7 +1270,7 @@ void toSmokeTest::run()
         {
             // only the dialog's own answer: another box (the offer of a local index)
             // is the watcher's
-            if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
                     box && (box->windowTitle().startsWith("Connection") || box->text().startsWith("Connection")))   // macOS: no title
             {
                 answer = box->text();
@@ -2112,7 +2113,7 @@ void toSmokeTest::run()
                 QTimer hand;
                 QObject::connect(&hand, &QTimer::timeout, &hand, [&]()
                 {
-                    QDialog *dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                    QDialog *dialog = qobject_cast<QDialog*>(toQuestion::open());
                     if (!dialog || dialog->objectName() != "substitutionDialog" || dialog->property("smokeAnswered").toBool())
                         return;
                     const int ticks = dialog->property("smokeTicks").toInt();
@@ -2263,7 +2264,7 @@ void toSmokeTest::run()
                     QTimer hand;
                     QObject::connect(&hand, &QTimer::timeout, &hand, [&]()
                     {
-                        QDialog *dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                        QDialog *dialog = qobject_cast<QDialog*>(toQuestion::open());
                         if (!dialog || dialog->objectName() != "substitutionDialog" || pressed)
                             return;
                         if (QPushButton *off = dialog->findChild<QPushButton*>("substitutionOff"))
@@ -2344,7 +2345,7 @@ void toSmokeTest::run()
                         for (int row = 0; row < qMin(view->model()->rowCount(), 20); ++row)
                             for (int column = 0; column < qMin(view->model()->columnCount(), 4); ++column)
                                 seen += view->model()->index(row, column).data().toString() + " ";
-                if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+                if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
                 {
                     said = box->text();
                     box->close();
@@ -2423,7 +2424,7 @@ void toSmokeTest::run()
                 wait(300);
                 trigger(sheet, "Execute current statement");
                 wait(1500);
-                waitUntil([&]() { return !QApplication::activeModalWidget(); }, 20);
+                waitUntil([&]() { return !toQuestion::open(); }, 20);
                 sheet->editor()->setModified(false);
                 return m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
             };
@@ -3285,7 +3286,7 @@ void toSmokeTest::run()
         for (int i = 0; i < 20 && failed.isEmpty(); ++i)
         {
             wait(250);
-            if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
             {
                 failed = box->text().simplified().left(300);
                 box->button(QMessageBox::Yes) ? box->button(QMessageBox::Yes)->click() : box->reject();
@@ -3301,7 +3302,7 @@ void toSmokeTest::run()
             trigger(sheet, "Execute current statement");
             QElapsedTimer timer;
             timer.start();
-            while (timer.elapsed() < 10000 && row != wanted && !QApplication::activeModalWidget())
+            while (timer.elapsed() < 10000 && row != wanted && !toQuestion::open())
             {
                 wait(250);
                 const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
@@ -3335,12 +3336,12 @@ void toSmokeTest::run()
         for (QWidget *up = output ? output->parentWidget() : nullptr; up && !tabs; up = up->parentWidget())
             tabs = qobject_cast<QTabWidget*>(up);
         QString written;
-        waitUntil([&] { written = output ? output->toPlainText() : QString(); return written.contains(marker) || QApplication::activeModalWidget(); }, 15);
+        waitUntil([&] { written = output ? output->toPlainText() : QString(); return written.contains(marker) || toQuestion::open(); }, 15);
         const bool inFront = tabs && tabs->currentWidget() == output;
         QStringList row;
         const bool shown = waitUntil([&]
         {
-            if (QApplication::activeModalWidget())
+            if (toQuestion::open())
                 return true;
             frontTab(sheet, "Result");
             const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
@@ -3349,7 +3350,7 @@ void toSmokeTest::run()
             return row.value(0) == marker;
         }, 15);
         QString asked;
-        if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+        if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
         {
             asked = box->text().simplified().left(200);
             box->reject();
@@ -3403,13 +3404,90 @@ void toSmokeTest::run()
         QMetaObject::invokeMethod(sheet, "slotExecuteAll");
         waitUntil([&] { return output && output->toPlainText().contains("Error at line 2:"); }, 15);
         wait(500);
-        if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+        if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
             box->reject();
         written = output ? output->toPlainText() : QString();
         step("Run Script: a query that ends the script and fails leaves Script Output in front, its error there",
              written.contains("tora_tail_ok") && written.contains("Error at line 2:") && tabs && tabs->currentWidget() == output,
              QString("in front: %1; text: %2").arg(tabs && tabs->currentWidget() ? tabs->tabText(tabs->currentIndex()) : QString("?"),
                                                  written.left(300).replace('\n', " | ")));
+        if (sheet->hasTransaction())
+            rollBack(sheet);
+        sheet->editor()->setModified(false);
+        wait(300);
+    }
+
+    // The Assistant stays usable while Run Script runs and while its question
+    // is open: a key typed in the Assistant's panel arrives, one typed in the
+    // editor does not, and the main window does not close. (Both windows
+    // were modal: the user could not tell the assistant what TOra asked.)
+    if (alive && sheet && m_window)
+    {
+        m_doing = "Run Script: the Assistant stays usable";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(300);
+        QWidget *dock = nullptr;
+        for (QWidget *each : m_window->findChildren<QWidget*>())
+            if (each->property(toQuestion::StaysUsable).toBool())
+                dock = dock ? dock : each;
+        QLineEdit *typed = dock ? new QLineEdit(dock) : nullptr;
+        const QString sleep = m_pg ? QString("select pg_sleep(4);\n")
+                              : (m_mysql ? QString("select sleep(4);\n")
+                                 : QString("begin dbms_session.sleep(4); end;\n/\n"));
+        sheet->editor()->setText(sleep + "update tora_no_such_table set a = 1;\n" + QString("select 1%1;\n").arg(m_oracle ? " from dual" : ""));
+        const QString before = sheet->editor()->text();
+        // what a key does, sent as the application delivers one
+        const auto key = [](QWidget *to, int code, const QString &text)
+        {
+            QKeyEvent press(QEvent::KeyPress, code, Qt::NoModifier, text), release(QEvent::KeyRelease, code, Qt::NoModifier, text);
+            QApplication::sendEvent(to, &press);
+            QApplication::sendEvent(to, &release);
+        };
+        QStringList problems, seen;
+        bool running = false, asked = false;
+        QTimer during;
+        connect(&during, &QTimer::timeout, this, [&]()
+        {
+            QMessageBox *question = nullptr;
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (QMessageBox *box = qobject_cast<QMessageBox*>(top))
+                    if (box->isVisible() && isScriptQuestion(box))
+                        question = box;
+            if ((question && asked) || (!question && running) || !typed)
+                return;
+            const QString what = question ? "question" : "script";
+            (question ? asked : running) = true;
+            const int had = typed->text().size();
+            key(typed, Qt::Key_A, "a");
+            if (typed->text().size() != had + 1)
+                problems << what + ": a key in the Assistant's panel did not arrive";
+            key(sheet->editor(), Qt::Key_Z, "z");
+            if (sheet->editor()->text() != before)
+                problems << what + ": a key reached the editor";
+            QCloseEvent close;
+            QApplication::sendEvent(m_window, &close);
+            if (!m_window->isVisible())
+                problems << what + ": the main window closed";
+            if (question && toQuestion::open() != question)
+                problems << "the question is not the one to answer";
+            if (question && question->isModal())
+                problems << "the question is a modal window";
+            seen << what;
+            if (question)
+                question->button(QMessageBox::Yes)->click();    // stop the script
+        });
+        during.start(700);
+        QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+        during.stop();
+        wait(300);
+        // and afterwards everything takes input again
+        const QString afterText = sheet->editor()->text();
+        key(sheet->editor(), Qt::Key_End, QString());
+        const bool free = !toQuestion::waiting();
+        step("Run Script: while it runs and while it asks, the Assistant's panel takes input and nothing else does",
+             typed && running && asked && problems.isEmpty() && free && afterText == before,
+             QString("seen: %1; %2%3").arg(seen.join(", "), problems.join("; "), free ? "" : "; input still held after the run"));
+        delete typed;
         if (sheet->hasTransaction())
             rollBack(sheet);
         sheet->editor()->setModified(false);
@@ -3442,7 +3520,7 @@ void toSmokeTest::run()
             QTimer look;
             look.setInterval(250);
             QObject::connect(&look, &QTimer::timeout, [&] {
-                QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
                 if (!box || !isScriptQuestion(box))
                     return;
                 asked = true;
@@ -4573,10 +4651,10 @@ void toSmokeTest::run()
         clock.start();
         qint64 canceledAt = -1;
         QObject::connect(&look, &QTimer::timeout, [&] {
-            if (qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+            if (qobject_cast<QMessageBox*>(toQuestion::open()))
             {
                 asked = true;
-                QApplication::activeModalWidget()->close();
+                toQuestion::open()->close();
                 return;
             }
             for (QProgressDialog *progress : sheet->findChildren<QProgressDialog*>())
@@ -5456,10 +5534,10 @@ void toSmokeTest::run()
                     for (int waited = 0; waited < 3000; waited += 250)
                     {
                         wait(250);
-                        if (QApplication::activeModalWidget())
+                        if (toQuestion::open())
                         {
                             problems << name + ": a dialog came up";
-                            QApplication::activeModalWidget()->close();
+                            toQuestion::open()->close();
                             break;
                         }
                         QAbstractItemView *view = qobject_cast<QAbstractItemView*>(tabs->widget(i));
@@ -6207,7 +6285,7 @@ void toSmokeTest::run()
                 QTimer answer;
                 connect(&answer, &QTimer::timeout, this, [&]()
                 {
-                    QDialog *dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                    QDialog *dialog = qobject_cast<QDialog*>(toQuestion::open());
                     if (!dialog || answered)
                         return;
                     QRadioButton *starts = dialog->findChild<QRadioButton*>("StartWith");
@@ -6553,7 +6631,7 @@ void toSmokeTest::run()
                 m_answersFormat = false;
                 const QString copied = qApp->clipboard()->text();
                 step("Export with the destination changed to the clipboard copies, with no file asked for",
-                     went && copied != "nothing yet" && copied.contains('\n') && !QApplication::activeModalWidget(),
+                     went && copied != "nothing yet" && copied.contains('\n') && !toQuestion::open(),
                      QString("%1 characters on the clipboard").arg(copied.size()));
                 numbered->clearSelection();
 
@@ -6925,10 +7003,10 @@ void toSmokeTest::run()
                 for (int waited = 0; waited < 5000 && count == 0; waited += 250)
                 {
                     wait(250);
-                    if (QApplication::activeModalWidget())
+                    if (toQuestion::open())
                     {
                         problems << name + ": a dialog came up";
-                        QApplication::activeModalWidget()->close();
+                        toQuestion::open()->close();
                         break;
                     }
                     QWidget *page = tabs->widget(i);
@@ -8998,7 +9076,7 @@ void toSmokeTest::debuggerKeysTest(const QString &owner, bool jdwpWorks)
     QTimer closer;
     closer.setInterval(20);
     connect(&closer, &QTimer::timeout, this, [&dialogs] {
-        if (QWidget *dialog = QApplication::activeModalWidget(); dialog && !dialog->property("smokeSeen").toBool())
+        if (QWidget *dialog = toQuestion::open(); dialog && !dialog->property("smokeSeen").toBool())
         {
             dialog->setProperty("smokeSeen", true);
             dialogs.append(dialog->metaObject()->className());
@@ -9123,7 +9201,7 @@ void toSmokeTest::debuggerKeysTest(const QString &owner, bool jdwpWorks)
         const int listedAfter = window->session()->breakpoints().size();
         expect("F5 again", press(Qt::Key_F5), "debugger: debuggerBreakpoint");
         expect("Ctrl+F5", press(Qt::Key_F5, Qt::ControlModifier), "debugger: debuggerWatch");
-        waitUntil([&] { return QApplication::activeModalWidget() == nullptr; }, 10);
+        waitUntil([&] { return toQuestion::open() == nullptr; }, 10);
         source->setFocus();
         source->setCursorPosition(13, 0);
         expect("F4", press(Qt::Key_F4), "debugger: debuggerRunToCursor");
@@ -9156,7 +9234,7 @@ void toSmokeTest::debuggerKeysTest(const QString &owner, bool jdwpWorks)
         dialogs.clear();
         expect("F11", press(Qt::Key_F11), "debugger: debuggerRun");
         waitUntil([&] { return !dialogs.isEmpty(); }, 30);
-        waitUntil([&] { return QApplication::activeModalWidget() == nullptr && window->findChild<QAction*>("debuggerRun")->isEnabled(); }, 20);
+        waitUntil([&] { return toQuestion::open() == nullptr && window->findChild<QAction*>("debuggerRun")->isEnabled(); }, 20);
         step(name + ": in the debugger each key fires its own action and none of a SQL Editor's: F8, F7, Shift+F8, F5, Ctrl+F5, F4, Shift+F5, Ctrl+Alt+X, Shift+F11, F11",
              wrong.isEmpty() && over && toCursor && stopped && listedAfter == listedBefore + 1 && toggled && back && pausedByKey && dialogs.contains("toDebugCallDialog"),
              QString("%1; step over to 12: %2; after step out: %3; breakpoints %4 -> %5; run to cursor 14: %6; stopped: %7; exceptions toggled: %8, back: %9; paused by key: %10; F11 opened: %11")
@@ -9780,7 +9858,7 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
     QTimer answer;
     answer.setInterval(20);
     connect(&answer, &QTimer::timeout, this, [&]() {
-        QWidget *dialog = QApplication::activeModalWidget();
+        QWidget *dialog = toQuestion::open();
         if (!dialog || dialog->property("smokeSeen").toBool())
             return;
         dialog->setProperty("smokeSeen", true);
@@ -10803,7 +10881,7 @@ void toSmokeTest::importTest()
     {
         QTimer::singleShot(300, this, [&, go]()
         {
-            QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
             if (!box || box->objectName() != "importEndQuestion")
                 return;
             asked = box->text() + " / " + box->informativeText();
@@ -11264,7 +11342,7 @@ void toSmokeTest::importTest()
         // Rollback asks first: answered as the user would
         QTimer::singleShot(300, this, []()
         {
-            if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
                 for (QAbstractButton *b : box->buttons())
                     if (box->objectName() == "importEndQuestion" && box->buttonRole(b) == QMessageBox::AcceptRole)
                         b->click();

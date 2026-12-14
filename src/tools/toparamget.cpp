@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toquestion.h"
 #include "tools/toparamget.h"
 
 #include "core/utils.h"
@@ -132,7 +133,7 @@ toQueryParams toParamGet::getParam(toConnection &conn, QWidget *parent, QString 
     widget->Container->setRowStretch(num, 1);
 
     (*widget->Values.begin())->setFocus();
-    if (widget->exec())
+    if (toQuestion::exec(widget))
     {
         int ix = 0;
         for (const auto values = widget->Values; QComboBox *current : values)

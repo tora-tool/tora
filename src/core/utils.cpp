@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toquestion.h"
 #include "core/utils.h"
 #include "core/tosqlid.h"
 #include "core/todatabaseconfig.h"
@@ -299,7 +300,8 @@ namespace Utils
             box.setDefaultButton(qobject_cast<QPushButton*>(added.at(defaultButton)));
         if (escapeButton >= 0 && escapeButton < added.size())
             box.setEscapeButton(added.at(escapeButton));
-        box.exec();
+        // (asked so that the Assistant stays usable meanwhile: see toquestion.h)
+        toQuestion::exec(&box);
         return added.indexOf(box.clickedButton());
     }
 

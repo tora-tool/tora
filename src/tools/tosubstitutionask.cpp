@@ -5,6 +5,7 @@
 // Oracle Client libraries and distribute executables, as long as you follow
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
+#include "core/toquestion.h"
 #include "tools/tosubstitutionask.h"
 
 #include <QtCore/QCoreApplication>
@@ -78,7 +79,7 @@ bool toSubstitutionAsk::values(QWidget *parent, const QList<toSubstitution::Want
     if (!edits.isEmpty())
         edits.first()->setFocus();
 
-    const int answer = dialog.exec();
+    const int answer = toQuestion::exec(&dialog);
     if (answer == TurnedOff)
     {
         // as SET DEFINE OFF: the text is the statement, here and in what this tab runs next
@@ -117,7 +118,7 @@ bool toSubstitutionAsk::accept(QWidget *parent, const toSubstitution::Command &c
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     edit->setFocus();
-    if (dialog.exec() != QDialog::Accepted)
+    if (toQuestion::exec(&dialog) != QDialog::Accepted)
         return false;
     value = edit->text();
     return true;

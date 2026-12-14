@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include "core/toquestion.h"
 #include "assistant/toassistantsession.h"
 
 #include "assistant/toassistantgui.h"
@@ -680,7 +681,7 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
         box.setDefaultButton(no);
         box.setEscapeButton(no);
         emit activity(tr("Waiting for your answer about a statement ..."));
-        box.exec();
+        toQuestion::exec(&box);
         if (box.clickedButton() != run)
         {
             outcome.declined = true;
@@ -1119,7 +1120,7 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         box.setDefaultButton(no);
         box.setEscapeButton(no);
         emit activity(tr("Waiting for your answer about compiling %1 ...").arg(what));
-        box.exec();
+        toQuestion::exec(&box);
         if (box.clickedButton() != yes)
         {
             refused.declined = true;
@@ -1241,7 +1242,7 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
                     tr("Put back the source %1 had before the assistant's last compile?").arg(what), QMessageBox::Yes | QMessageBox::No);
     box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
     box.setDetailedText(source);
-    if (box.exec() != QMessageBox::Yes)
+    if (toQuestion::exec(&box) != QMessageBox::Yes)
     {
         done(QString());
         return;
@@ -1346,7 +1347,7 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
         box.setDefaultButton(no);
         box.setEscapeButton(no);
         emit activity(tr("Waiting for your answer about a script ..."));
-        box.exec();
+        toQuestion::exec(&box);
         if (box.clickedButton() != run)
         {
             outcome.declined = true;
@@ -1524,7 +1525,7 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
     // A dialog that waits for the user stands before everything else in
     // TOra: an action triggered now would not be carried out, or not where
     // it is meant. Say so instead of "done".
-    if (QWidget *dialog = QApplication::activeModalWidget())
+    if (QWidget *dialog = toQuestion::open())
     {
         QString says = dialog->windowTitle();
         if (const QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
@@ -1554,7 +1555,7 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
         QPushButton *no = box.addButton(tr("Don't"), QMessageBox::RejectRole);
         box.setDefaultButton(no);
         box.setEscapeButton(no);
-        box.exec();
+        toQuestion::exec(&box);
         if (box.clickedButton() != yes)
         {
             result.declined = true;
@@ -1582,7 +1583,7 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
     {
         Triggered triggered;
         triggered.done = true;
-        if (QWidget *dialog = QApplication::activeModalWidget())
+        if (QWidget *dialog = toQuestion::open())
         {
             triggered.dialog = dialog->windowTitle().isEmpty() ? QString("a dialog") : dialog->windowTitle();
             // what a message says is what went wrong, as a rule
@@ -1616,7 +1617,7 @@ namespace
 toAssistantContext::Dialog toAssistantSession::readDialog()
 {
     Dialog found;
-    QWidget *dialog = QApplication::activeModalWidget();
+    QWidget *dialog = toQuestion::open();
     if (!dialog)
         return found;
     found.open = true;
@@ -1671,7 +1672,7 @@ toAssistantContext::Dialog toAssistantSession::readDialog()
 
 QString toAssistantSession::pressDialogButton(const QString &wanted)
 {
-    QWidget *dialog = QApplication::activeModalWidget();
+    QWidget *dialog = toQuestion::open();
     if (!dialog)
         return "no dialog is open";
     for (QAbstractButton *button : answerButtons(dialog))
@@ -1698,7 +1699,7 @@ QList<toAssistantContext::Control> toAssistantSession::controls(int maxRows)
 QString toAssistantSession::setControl(const QString &id, const QString &value)
 {
     // a dialog waits for an answer: what is behind it is not to be changed
-    if (QWidget *dialog = QApplication::activeModalWidget())
+    if (QWidget *dialog = toQuestion::open())
         return QString("not done: the dialog \"%1\" is open and waits for an answer; read_dialog shows it").arg(dialog->windowTitle());
     const QString problem = toAssistantGui::setControl(toWorkSpaceSingle::Instance().currentTool(), id, value);
     if (problem.isEmpty())
@@ -1815,7 +1816,7 @@ QString toAssistantSession::screenshot(const QString &what, const QString &path,
     QWidget *widget = nullptr;
     if (what == "dialog")
     {
-        widget = QApplication::activeModalWidget();
+        widget = toQuestion::open();
         if (!widget)
             return "no dialog is open";
     }

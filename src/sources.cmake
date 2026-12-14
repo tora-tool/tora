@@ -71,6 +71,7 @@ set(TORA_HEADERS
   assistant/toassistanttools.h
   core/tometadata.h
   core/tometadataindex.h
+  core/toquestion.h
   core/toscriptoutput.h
   core/toscriptsplit.h
   core/tosessionstate.h
@@ -359,6 +360,7 @@ set(TORA_SOURCES
   assistant/toassistanttools.cpp
   core/tometadata.cpp
   core/tometadataindex.cpp
+  core/toquestion.cpp
   core/toscriptoutput.cpp
   core/toscriptsplit.cpp
   core/tosessionstate.cpp

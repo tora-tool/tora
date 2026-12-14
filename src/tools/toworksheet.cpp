@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toquestion.h"
 #include "tools/toworksheet.h"
 #include "core/topasswordmask.h"
 #include "core/toscriptoutput.h"
@@ -1684,9 +1685,9 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                             m_scriptProgress->show();
                         m_scriptProgress->hide();
                     }
-                    const bool stop = QMessageBox::question(this, tr("Direct Execute Error"),
-                                                            exc + "\n\n" + tr("Stop execution ('No' to continue)?"),
-                                                            QMessageBox::Yes, QMessageBox::No) == QMessageBox::Yes;
+                    const bool stop = toQuestion::ask(this, QMessageBox::Question, tr("Direct Execute Error"),
+                                                      exc + "\n\n" + tr("Stop execution ('No' to continue)?"),
+                                                      QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes;
                     if (progress && !stop)
                     {
                         // the next statement runs with the screen frozen: the window
@@ -2232,8 +2233,11 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
                            this);
     dialog.setWindowTitle(tr("Run Script"));
     // its title shows, it may be sized, and the worksheet waits for it: the
-    // statements run in the worksheet's session, nothing else may meanwhile
-    dialog.setWindowModality(Qt::WindowModal);
+    // statements run in the worksheet's session, nothing else may meanwhile.
+    // Not a modal window: TOra keeps the input to it and to the Assistant,
+    // so that the user can talk to the assistant while a script runs
+    dialog.setWindowModality(Qt::NonModal);
+    const toQuestion::Hold undisturbed(&dialog);
     dialog.setMinimumWidth(480);
     dialog.setSizeGripEnabled(true);
     dialog.setAutoClose(false);

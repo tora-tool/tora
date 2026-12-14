@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include "core/toquestion.h"
 #include "core/toglobalevent.h"
 #include "docklets/toassistantdock.h"
 #include "widgets/toworkspace.h"
@@ -66,6 +67,9 @@ REGISTER_VIEW("Assistant", toAssistantDock);
 toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     : toDocklet(tr("Assistant"), parent, flags)
 {
+    // a question of TOra's leaves this panel usable: the user can tell the
+    // assistant what the question says, or ask it what to answer
+    setProperty(toQuestion::StaysUsable, true);
     setObjectName("Assistant Docklet");
 
     QWidget *body = new QWidget(this);
