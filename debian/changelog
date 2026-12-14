@@ -1,3 +1,13 @@
+tora (4.0.0~alpha.11-1) unstable; urgency=medium
+
+  * TOra 4.0.0-alpha.11. Schema Browser, Data tab: a table the database
+    gives no ORA_ROWSCN for shows its rows.
+  * Run Script (F5) writes what each statement gave to a Script Output tab.
+  * Assistant: a statement of the user's that runs is left alone, and a
+    tool shows what it is doing.
+
+ -- Mark <166924096+mark97753@users.noreply.github.com>  Mon, 14 Dec 2026 09:00:00 -0800
+
 tora (4.0.0~alpha.10-1) unstable; urgency=medium
 
   * TOra 4.0.0-alpha.10. Schema Browser: the DBA_ dictionary views for
