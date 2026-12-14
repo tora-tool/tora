@@ -4547,6 +4547,9 @@ void toSmokeTest::run()
             : "alter session set nls_date_format = 'YYYY\"-held-\"MM'");
         const bool kept = sheet->keepsSession(), said = says && says->isVisible(), ticked = lock && lock->isChecked();
         const QString mine = sheet->work().session.join(",");
+        bool marked = false;
+        if (const QSharedPointer<toConnectionSubLoan> its = sheet->assistantLoan())
+            marked = (*its)->isAltered();
         // the sessions of the pool, taken one after the other: the tab's is
         // not among them, and what is taken goes back afterwards, so that
         // there are several to choose from
@@ -4591,6 +4594,41 @@ void toSmokeTest::run()
              QString("said before: %1; after the statement: keeps %2, says so %3, button ticked %4; its session in the pool: %5; "
                      "the next statement read \"%6\" in session %7 (was %8); released by the button: %9")
                  .arg(saidBefore).arg(kept).arg(said).arg(ticked).arg(pooled).arg(got.left(60), after, mine).arg(released));
+        // Nobody else is lent a session in which a statement of the user's
+        // has set something: nothing puts a session back as it was. The
+        // tab's session is marked so (read here before the button released
+        // it), and a session so marked is closed when it is given back.
+        // (A setting is the wrong witness on PostgreSQL, where the rollback
+        // of a returned session takes a SET with it; the session's id is not.)
+        {
+            const QString self = m_oracle ? "select sys_context('userenv', 'sid') || ',' || sys_context('userenv', 'sessionid') from dual"
+                                 : m_pg ? "select pg_backend_pid()" : "select connection_id()";
+            QString error, gone;
+            QStringList lent;
+            try
+            {
+                {
+                    toConnectionSubLoan one(*m_connection);
+                    toQuery who(one, self, toQueryParams());
+                    gone = (QString) who.readValue();
+                    one->setAltered();
+                }
+                std::vector<std::unique_ptr<toConnectionSubLoan>> loans;
+                for (int i = 0; i < 6; ++i)
+                {
+                    loans.emplace_back(new toConnectionSubLoan(*m_connection));
+                    toQuery who(*loans.back(), self, toQueryParams());
+                    lent << (QString) who.readValue();
+                }
+            }
+            catch (const QString &said)
+            {
+                error = said;
+            }
+            step("Session pool: a session in which a statement of the user's changed something is marked, and is closed when it is given back, not lent again",
+                 marked && error.isEmpty() && !gone.isEmpty() && lent.size() == 6 && !lent.contains(gone),
+                 QString("the tab's session marked: %1; a marked session %2 given back; lent after it: %3 %4").arg(marked).arg(gone, lent.join(" "), error));
+        }
         if (sheet->hasTransaction())
             rollBack(sheet);
         sheet->editor()->setModified(false);

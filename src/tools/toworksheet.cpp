@@ -1054,7 +1054,7 @@ bool toWorksheet::working() const
 // set (ALTER SESSION, SET search_path, USE) was not there for the next.
 void toWorksheet::keepSession(const QString &sql)
 {
-    if (lockConnectionActClicked || !LockedConnection)
+    if (!LockedConnection)
         return;
     toScriptSplit::Dialect dialect = toScriptSplit::Oracle;
     if (connection().providerIs("QMYSQL"))
@@ -1062,6 +1062,12 @@ void toWorksheet::keepSession(const QString &sql)
     else if (connection().providerIs("QPSQL"))
         dialect = toScriptSplit::Postgres;
     if (!toSessionState::changes(sql, dialect))
+        return;
+    // and nobody else gets this session after the tab: what the statement
+    // set would be there for them, and nothing puts a session back as it
+    // was. It is closed when the tab lets go of it.
+    (*LockedConnection)->setAltered();
+    if (lockConnectionActClicked)
         return;
     lockConnectionActClicked = true;
     const bool blocked = lockConnectionAct->blockSignals(true);

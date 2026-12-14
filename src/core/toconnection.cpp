@@ -563,7 +563,7 @@ void toConnection::returnSub(toConnectionSub *conn)
     {
     }
 
-    if (!clean || conn->isBroken())
+    if (!clean || conn->isBroken() || conn->isAltered())
     {
         delete conn;
     }

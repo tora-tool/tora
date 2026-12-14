@@ -123,6 +123,20 @@ class TORA_EXPORT toConnectionSub
             Broken = true;
         }
 
+        /** A statement of the user's that changes the state of the session
+         * (ALTER SESSION, SET, USE, a PL/SQL block ...) ran in it. Nothing
+         * puts a session back as it was, so such a session is never lent
+         * to anybody else: it is closed when it is given back. */
+        inline void setAltered()
+        {
+            Altered = true;
+        }
+
+        inline bool isAltered() const
+        {
+            return Altered;
+        }
+
         inline bool isInitialized()
         {
             return Initialized;
@@ -159,6 +173,7 @@ class TORA_EXPORT toConnectionSub
 
         toQueryAbstr *Query;
         bool Broken, Initialized;
+        bool Altered = false;
         QString Schema;
         QDateTime LastUsed; // last time this db connection was actually used
 
