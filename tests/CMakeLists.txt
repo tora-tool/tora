@@ -293,6 +293,14 @@ target_link_libraries(sessionstatetest PRIVATE Qt6::Core)
 set_target_properties(sessionstatetest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME sessionstate COMMAND sessionstatetest)
 
+# PostgreSQL: which statements only read and which need a transaction opened
+# before them, read from tokens (strings, comments, EXPLAIN's options).
+add_executable(pgstatementtest pgstatementtest.cpp ${PROJECT_SOURCE_DIR}/src/core/topgstatement.cpp)
+target_include_directories(pgstatementtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(pgstatementtest PRIVATE Qt6::Core)
+set_target_properties(pgstatementtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME pgstatement COMMAND pgstatementtest)
+
 # Substitution variables (&name): names asked for, the text replaced, SET
 # DEFINE, DEFINE, UNDEFINE, ACCEPT.
 add_executable(substitutiontest substitutiontest.cpp ${PROJECT_SOURCE_DIR}/src/core/tosubstitution.cpp)

@@ -35,6 +35,7 @@
 #include "connection/toqpsqlconnection.h"
 #include "connection/toqpsqlquery.h"
 #include "core/tosql.h"
+#include "core/topgstatement.h"
 
 #include <QtSql/QSqlError>
 #include <QtSql/QSqlQuery>
@@ -326,78 +327,12 @@ bool toQPSqlConnectionSub::hasTransaction()
     }
 }
 
-namespace
-{
-    // The statement's words, upper case, comments and parentheses left out
-    QStringList words(const QString &sql)
-    {
-        static const QRegularExpression comments(QString::fromLatin1("--[^\n]*|/\\*.*?\\*/"),
-                                                 QRegularExpression::DotMatchesEverythingOption);
-        QString text = sql;
-        text.remove(comments);
-        text.replace('(', ' ');
-        return text.toUpper().split(QRegularExpression(QString::fromLatin1("[\\s;]+")), Qt::SkipEmptyParts);
-    }
-
-    // What the user says to the transaction: TOra keeps out of it
-    bool controls(const QStringList &w)
-    {
-        static const QStringList control = {"BEGIN", "START", "COMMIT", "END", "ROLLBACK", "ABORT", "SAVEPOINT", "RELEASE"};
-        return !w.isEmpty() && (control.contains(w.at(0)) || (w.at(0) == "PREPARE" && w.value(1) == "TRANSACTION"));
-    }
-
-    // Statements PostgreSQL refuses inside a transaction block
-    bool outsideOnly(const QStringList &w)
-    {
-        if (w.isEmpty())
-            return false;
-        const QString first = w.at(0), second = w.value(1);
-        if (first == "VACUUM" || (first == "ALTER" && second == "SYSTEM") || (first == "DISCARD" && second == "ALL"))
-            return true;
-        if ((first == "CREATE" || first == "DROP") && (second == "DATABASE" || second == "TABLESPACE"))
-            return true;
-        if ((first == "CREATE" || first == "ALTER" || first == "DROP") && second == "SUBSCRIPTION")
-            return true;
-        return (first == "CREATE" || first == "DROP" || first == "REINDEX") && w.contains("CONCURRENTLY");
-    }
-
-    // DDL: committed at once, as on Oracle
-    bool definition(const QStringList &w)
-    {
-        static const QStringList ddl = {"CREATE", "ALTER", "DROP", "TRUNCATE", "COMMENT", "GRANT", "REVOKE",
-                                        "REINDEX", "CLUSTER", "SECURITY", "IMPORT"};
-        return !w.isEmpty() && ddl.contains(w.at(0));
-    }
-
-    // Statements that read only: they run by themselves when no transaction is open
-    bool readsOnly(const QStringList &w)
-    {
-        if (w.isEmpty())
-            return true;
-        const QString first = w.at(0);
-        // SET and RESET of a session's setting (not SET TRANSACTION, SET LOCAL ...)
-        if ((first == "SET" && w.value(1) != "TRANSACTION" && w.value(1) != "LOCAL" && w.value(1) != "CONSTRAINTS"
-             && w.value(1) != "SESSION")
-            || first == "RESET" || first == "SHOW")
-            return true;
-        if (first == "EXPLAIN")
-            return !w.mid(1, 4).contains("ANALYZE") && !w.mid(1, 4).contains("ANALYSE");
-        if (first == "SELECT" || first == "VALUES" || first == "TABLE" || first == "WITH")
-        {
-            static const QStringList writes = {"INSERT", "UPDATE", "DELETE", "MERGE", "INTO", "FOR"};
-            for (const QString &word : w)
-                if (writes.contains(word))
-                    return false;   // data-modifying WITH, SELECT INTO, FOR UPDATE/SHARE
-            return true;
-        }
-        return false;
-    }
-}
-
 void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
 {
     Began = Guarded = Earlier = false;
-    const QStringList w = words(sql);
+    using namespace toPgStatement;
+    const QStringList all = tokens(sql);
+    const QStringList w = words(all);
     QSqlQuery query(db);
     // A savepoint opens a transaction on Oracle; PostgreSQL wants one open
     // (the Data tab sets one before each post)
@@ -428,7 +363,7 @@ void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
     {
         case Idle:
             Open = Aborted = Savepoint = UserBegan = false;
-            if (readsOnly(w))
+            if (readsOnly(all))
                 return;
             if (!query.exec(QString::fromLatin1("BEGIN")))
                 throw ErrorString(query.lastError(), QString::fromLatin1("BEGIN"));
@@ -451,7 +386,9 @@ void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
 
 void toQPSqlConnectionSub::afterStatement(QSqlDatabase &db, bool failed, const QString &sql)
 {
-    const QStringList w = words(sql);
+    using namespace toPgStatement;
+    const QStringList all = tokens(sql);
+    const QStringList w = words(all);
     if (!failed && controls(w))
     {
         // COMMIT, ROLLBACK, ROLLBACK TO, RELEASE ... of the user's: TOra's
