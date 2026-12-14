@@ -34,6 +34,9 @@
 
 #include "tools/toworksheet.h"
 #include "core/topasswordmask.h"
+#include "core/toscriptoutput.h"
+#include <QFontDatabase>
+#include <QPlainTextEdit>
 #include "core/toscriptsplit.h"
 #include "tools/tosubstitutionask.h"
 #include "core/torowsmessage.h"
@@ -645,6 +648,16 @@ void toWorksheet::setup(bool autoLoad)
 
     Output = new toOutputWidget(this);
     ResultTab->addTab(Output, tr("Output"));
+
+    // Toad's name too: what each statement of Run Script gave, as SQL*Plus
+    // would write it: the rows of its queries as text, counts, errors
+    ScriptOutput = new QPlainTextEdit(ResultTab);
+    ScriptOutput->setObjectName(QStringLiteral("scriptOutput"));
+    ScriptOutput->setReadOnly(true);
+    ScriptOutput->setLineWrapMode(QPlainTextEdit::NoWrap);
+    ScriptOutput->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    ScriptOutput->setPlaceholderText(tr("Run Script (%1) writes here what each statement gave").arg(QStringLiteral("F5")));
+    ResultTab->addTab(ScriptOutput, tr("Script Output"));
 
     connect(ResultTab, &QTabWidget::currentChanged,
             this, &toWorksheet::slotChangeResult);
@@ -1457,12 +1470,44 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                         const QString sql = statement.sql;
                         QString failure;
                         bool failed = false;
+                        QString written;    // for Script Output
                         QThread *worker = QThread::create([&] {
                             try
                             {
                                 toQuery query(*loan, sql, toQueryParams());
-                                query.eof();
-                                buffer = toRowsMessage(sql, query.rowsProcessed());
+                                bool end = query.eof();
+                                const int columns = int(query.columns());
+                                if (columns > 0)
+                                {
+                                    // a query: its rows as text, the first of them
+                                    QStringList headings;
+                                    for (const toCache::ColumnDescription &column : query.describe())
+                                        headings << column.Name;
+                                    while (headings.size() < columns)
+                                        headings << QString();
+                                    QList<QStringList> rows;
+                                    QList<bool> numeric;
+                                    for (int c = 0; c < columns; c++)
+                                        numeric << true;
+                                    while (!end && rows.size() < ScriptOutputRows)
+                                    {
+                                        QStringList row;
+                                        for (int c = 0; c < columns; c++)
+                                        {
+                                            const toQValue value = query.readValue();
+                                            if (!value.isNull() && !value.isNumber())
+                                                numeric[c] = false;
+                                            row << (value.isNull() ? QString() : value.displayData());
+                                        }
+                                        rows << row;
+                                        end = query.eof();
+                                    }
+                                    written = toScriptOutput::table(headings, rows, numeric) + QLatin1Char('\n')
+                                              + toScriptOutput::counted(rows.size(), !end);
+                                    buffer = toScriptOutput::counted(rows.size(), !end);
+                                }
+                                else
+                                    buffer = toRowsMessage(sql, query.rowsProcessed());
                             }
                             catch (const QString &problem)
                             {
@@ -1514,6 +1559,8 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                         // (MySQL's SLEEP returns 1 when it is killed)
                         if (m_scriptProgress->wasCanceled())
                             buffer = tr("Cancelled.");
+                        scriptSay(written.isEmpty() || m_scriptProgress->wasCanceled()
+                                  ? (buffer.isEmpty() ? tr("Statement executed") : buffer) : written);
                     }
                     else
                     {
@@ -1535,6 +1582,8 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                 {
                     // the script's statement that failed, not the last one run alone
                     addLog(exc, statement.sql);
+                    if (m_scriptProgress)
+                        scriptSay(tr("Error at line %1:\n%2").arg(statement.lineFrom + 1).arg(toPasswordMask::mask(exc.trimmed())));
                     // the server closed the session: what the script did before is
                     // lost, so the rest is not run in a new one. The next run takes
                     // a new session
@@ -1863,6 +1912,17 @@ void toWorksheet::slotFirstResult(const QString &sql,
 
     m_FirstDataReceived = true;
 
+    // the query that ended a script: what the grid got of it, or its error,
+    // is the last piece of the script's output
+    if (m_scriptTail)
+    {
+        m_scriptTail = false;
+        if (error)
+            scriptSay(tr("Error at line %1:\n%2").arg(m_scriptTailLine + 1).arg(toPasswordMask::mask(((QString) result).trimmed())));
+        else
+            QTimer::singleShot(0, this, &toWorksheet::scriptSayGrid);
+    }
+
     if (m_assistantDone)
     {
         const auto tell = std::move(m_assistantDone);
@@ -2111,6 +2171,7 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
     // once: not with the others first and then again for the grid.
     toSyntaxAnalyzer::statement tail;
     bool haveTail = false;
+    ScriptOutput->clear();
     // the question after a failed statement is asked with this out of the way
     m_scriptProgress = &dialog;
     const auto forget = qScopeGuard([this] { m_scriptProgress = nullptr; m_scriptStopsAtError = false; });
@@ -2174,10 +2235,16 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
         m_scriptProgress = nullptr;
         if (!selection)
             Editor->setSelection(cline, 0, lastLinePos+1, 0);
+        // what the grid gets of it goes to Script Output as well, once
+        m_scriptTail = true;
+        m_scriptTailLine = tail.lineFrom;
         query(tail, Normal, DontSelectQueryEnum);
+        ResultTab->setCurrentWidget(ScriptOutput);
         return ran + 1;
     }
 
+    if (ran > 0 || failed)
+        ResultTab->setCurrentWidget(ScriptOutput);
     if (!selection)
         Editor->setSelection(cline, 0, lastLinePos+1, 0);
     else if (failed)
@@ -2979,6 +3046,49 @@ bool toWorksheet::checkUnlockConnection()
             return true;
     }
     return false;
+}
+
+// The fewest rows of a query a script writes out; the grid of the last
+// query holds them all.
+const int toWorksheet::ScriptOutputRows = 500;
+
+void toWorksheet::scriptSay(const QString &text)
+{
+    if (text.trimmed().isEmpty())
+        return;
+    // a blank line between what one statement gave and the next
+    ScriptOutput->appendPlainText((ScriptOutput->document()->isEmpty() ? QString() : QStringLiteral("\n")) + text.trimmed());
+}
+
+void toWorksheet::scriptSayGrid()
+{
+    QAbstractItemModel *model = Result->model();
+    if (!model)
+        return;
+    // the grid's first column is the row's number
+    QStringList headings;
+    QList<bool> numeric;
+    for (int c = 1; c < model->columnCount(); c++)
+    {
+        headings << model->headerData(c, Qt::Horizontal, Qt::DisplayRole).toString();
+        numeric << (model->rowCount() > 0
+                    && (model->data(model->index(0, c), Qt::TextAlignmentRole).toInt() & Qt::AlignRight));
+    }
+    if (headings.isEmpty())
+        return;
+    QList<QStringList> rows;
+    const int held = qMin(model->rowCount(), ScriptOutputRows);
+    for (int r = 0; r < held; r++)
+    {
+        QStringList row;
+        for (int c = 1; c < model->columnCount(); c++)
+            row << model->data(model->index(r, c), Qt::DisplayRole).toString();
+        rows << row;
+    }
+    const bool more = model->rowCount() > held || model->canFetchMore(QModelIndex());
+    scriptSay(toScriptOutput::table(headings, rows, numeric) + QLatin1Char('\n')
+              + (more ? tr("The first %1 rows are shown; all of them are in the Result tab.").arg(rows.size())
+                 : toScriptOutput::counted(rows.size(), false)));
 }
 
 void toWorksheet::addLog(const QString &result, const QString &statement)

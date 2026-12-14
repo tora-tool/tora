@@ -722,3 +722,10 @@ target_include_directories(importprofiletest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(importprofiletest PRIVATE Qt6::Core ZLIB::ZLIB ${TORA_SQLITE})
 set_target_properties(importprofiletest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME importprofile COMMAND importprofiletest ${CMAKE_CURRENT_SOURCE_DIR}/import/assisted)
+
+# The rows of a script's query as text, for the SQL Editor's Script Output.
+add_executable(scriptoutputtest scriptoutputtest.cpp ${PROJECT_SOURCE_DIR}/src/core/toscriptoutput.cpp)
+target_include_directories(scriptoutputtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(scriptoutputtest PRIVATE Qt6::Core)
+set_target_properties(scriptoutputtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME scriptoutput COMMAND scriptoutputtest)

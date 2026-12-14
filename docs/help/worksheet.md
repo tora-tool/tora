@@ -71,13 +71,24 @@ message "Ignoring SQL*Plus command" in the log. The commands for
 [substitution variables](#substitution) (`SET DEFINE`, `DEFINE`,
 `UNDEFINE`, `ACCEPT`) are carried out.
 
-Each statement of a script shows a line in the **Messages** tab (such as
-"3 rows inserted."). When the last statement of the script is a query,
-its rows are shown in the grid, as **Execute** shows them; the queries
-before it show their line only. A progress window lets you cancel; on an
-error TOra asks whether to stop. A script does not start while a query
-of the same SQL Editor is still being executed; one that only has rows
-left to read gives way to the script.
+What each statement gave is written to the **Script Output** tab, which
+comes to the front when the script ends: the rows of a query as a table
+of text, the count of a change ("3 rows inserted."), or the error with
+the line of the statement. The first 500 rows of a query are written;
+a line says so when there are more. Each statement also gets its line in
+the **Messages** tab.
+
+When the last statement of the script is a query, its rows are also in
+the grid of the **Result** tab, all of them, as **Execute** shows them.
+
+A progress window lets you cancel; on an error TOra asks whether to
+stop. A script does not start while a query of the same SQL Editor is
+still being executed; one that only has rows left to read gives way to
+the script.
+
+Unlike Toad's Script Output, a row is written on one line however wide
+it is, and there is no grid for each query of the script, only for the
+last.
 
 ## Substitution variables {#substitution}
 <!-- index: substitution variables; &name; DEFINE; SET DEFINE; ACCEPT; ampersand -->

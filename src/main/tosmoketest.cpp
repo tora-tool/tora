@@ -401,6 +401,19 @@ bool toSmokeTest::trigger(toToolWidget *tool, const QString &text)
     return false;
 }
 
+// After Run Script the SQL Editor shows Script Output: a step that reads the
+// grid or the list of messages puts that tab in front first, as a user would.
+static void frontTab(toToolWidget *tool, const QString &name)
+{
+    for (QTabWidget *tabs : tool->findChildren<QTabWidget*>())
+        for (int i = 0; i < tabs->count(); i++)
+            if (tabs->tabText(i).remove(QChar('&')) == name)
+            {
+                tabs->setCurrentIndex(i);
+                return;
+            }
+}
+
 bool toSmokeTest::waitForRows(toToolWidget *tool, int seconds, QStringList *firstRow)
 {
     QElapsedTimer timer;
@@ -2166,6 +2179,7 @@ void toSmokeTest::run()
                 waitUntil([&]()
                 {
                     QStringList lines;
+                    frontTab(sheet, "Messages");
                     const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 500);   // (the log of the whole tab: this script's line is its last)
                     for (const QStringList &line : grid.rows)
                         lines << line.join(" | ");
@@ -2354,6 +2368,7 @@ void toSmokeTest::run()
             };
             // (the last being a query, its rows are in the grid)
             selected("select 1 a" + dual + ";\nselect 2 b" + dual + ";\n");
+            frontTab(sheet, "Result");
             QStringList lastRow;
             waitForRows(sheet, 10, &lastRow);
             const QString both = lastRow.value(0) == "2" ? QString("All 2 selected statements ran") : "the grid holds: " + lastRow.join(", ");
@@ -3230,13 +3245,21 @@ void toSmokeTest::run()
         const QString marker = QString("tora_f5_%1").arg(QDateTime::currentSecsSinceEpoch());
         const QString dual = m_oracle ? " from dual" : "";
         const QString last = QString("select '%1' as marker, 7 as seven%2").arg(marker, dual);
-        sheet->editor()->setText(QString("select 1%1;\n%2;\n").arg(dual, last));
+        sheet->editor()->setText(QString("select 'tora_out_one' as name, 12 as n%1\nunion all select 'tora_out_longer', 3%1;\n%2;\n").arg(dual, last));
         QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+        QPlainTextEdit *output = sheet->findChild<QPlainTextEdit*>("scriptOutput");
+        QTabWidget *tabs = nullptr;
+        for (QWidget *up = output ? output->parentWidget() : nullptr; up && !tabs; up = up->parentWidget())
+            tabs = qobject_cast<QTabWidget*>(up);
+        QString written;
+        waitUntil([&] { written = output ? output->toPlainText() : QString(); return written.contains(marker) || QApplication::activeModalWidget(); }, 15);
+        const bool inFront = tabs && tabs->currentWidget() == output;
         QStringList row;
         const bool shown = waitUntil([&]
         {
             if (QApplication::activeModalWidget())
                 return true;
+            frontTab(sheet, "Result");
             const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
             if (grid.problem.isEmpty() && !grid.rows.isEmpty())
                 row = grid.rows.first();
@@ -3253,7 +3276,46 @@ void toSmokeTest::run()
         step("Run Script: a query that ends the script shows its rows in the grid, and runs once",
              shown && asked.isEmpty() && row.value(0) == marker && row.value(1) == "7" && (times == "1" || times.startsWith("error")),
              QString("row %1, executions %2%3").arg(row.join(", "), times, asked.isEmpty() ? QString() : ", asked: " + asked));
+        // Script Output: what each statement gave, as text, in front after the run
+        const QStringList lines = written.split('\n');
+        // the first query's table: heading, dashes, two rows with the number to the right
+        const int head = lines.indexOf(QRegularExpression("^name\\s+n$", QRegularExpression::CaseInsensitiveOption));
+        step("Run Script: Script Output holds what each statement gave, queries as a table of text, and is the tab in front",
+             head >= 0 && lines.value(head + 1) == "--------------- --" && lines.value(head + 2) == "tora_out_one    12"
+             && lines.value(head + 3) == "tora_out_longer  3" && written.contains("2 rows selected.") && written.contains("1 row selected.")
+             && written.indexOf("tora_out_one") < written.indexOf(marker) && inFront,
+             QString("in front: %1; text: %2").arg(inFront ? "yes" : "no", written.left(400).replace('\n', " | ")));
         waitIdle(sheet, 10);
+
+        // a statement that fails is written there with its line
+        // (the step's name is the one the watcher leaves the script's question to)
+        m_doing = "Run Script: the progress window during the error question";
+        sheet->editor()->setText(QString("select 5 as five%1;\nupdate tora_no_such_table set a = 1;\n").arg(dual));
+        // the script runs inside the call below and asks from there: the
+        // question is answered from a timer (stop the script)
+        QString question;
+        QTimer answer;
+        connect(&answer, &QTimer::timeout, this, [&question]()
+        {
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (QMessageBox *box = qobject_cast<QMessageBox*>(top))
+                    if (box->isVisible() && isScriptQuestion(box) && question.isEmpty())
+                    {
+                        question = box->text().simplified().left(100);
+                        box->button(QMessageBox::Yes) ? box->button(QMessageBox::Yes)->click() : box->reject();
+                    }
+        });
+        answer.start(200);
+        QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+        answer.stop();
+        wait(500);
+        written = output ? output->toPlainText() : QString();
+        step("Run Script: a statement that fails is in Script Output with its line and the error, after what ran before it",
+             !question.isEmpty() && !written.contains(marker) && written.contains("1 row selected.") && written.contains("Error at line 2:")
+             && written.indexOf("1 row selected.") < written.indexOf("Error at line 2:") && written.contains("tora_no_such_table", Qt::CaseInsensitive),
+             QString("asked: %1; text: %2").arg(question, written.left(400).replace('\n', " | ")));
+        if (sheet->hasTransaction())
+            rollBack(sheet);
         sheet->editor()->setModified(false);
         wait(300);
     }

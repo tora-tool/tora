@@ -66,6 +66,7 @@ class QSplitter;
 class QMdiSubWindow;
 
 class QProgressDialog;
+class QPlainTextEdit;
 class toWorksheetText;
 class toWorksheetEditor;
 class toHighlightedEditor;
@@ -282,6 +283,9 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void query(toSyntaxAnalyzer::statement const&, execTypeEnum type, selectionModeEnum = SelectQueryEnum);
         void querySelection(execTypeEnum type);
         int runScript(const QString &text, int firstLine, bool selection);
+        static const int ScriptOutputRows;
+        bool m_scriptTail = false;   // the query that ended a script is being read by the grid
+        int m_scriptTailLine = 0;
 
         bool checkSave();
         void saveDefaults(void);
@@ -295,6 +299,10 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void mySQLBeforeCreate(QString &chk);
 
         void addLog(const QString &result, const QString &statement = QString());
+        /** A piece of a script's output, into the Script Output tab. */
+        void scriptSay(const QString &text);
+        /** The rows the grid holds of the query that ended a script, as text. */
+        void scriptSayGrid();
 
         void queryStarted(const toSyntaxAnalyzer::statement &stat);
         void lockConnection();
@@ -316,6 +324,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
 #endif
         toListView        *Logging;
         toOutputWidget    *Output;
+        QPlainTextEdit    *ScriptOutput;    // what the statements of Run Script gave, as text
 
         //! Re-set EditSplitter sizes with settings.
         QList<int>        EditSplitterSizes;

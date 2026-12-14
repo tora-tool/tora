@@ -162,7 +162,9 @@ class toQueryAbstr : public QObject
         /** Get the number of columns in the resultset of the query.*/
         inline unsigned columns(void) const
         {
-            return m_Query->columns();
+            // the statement is given up at its end (eof()): none then, as
+            // for one that is no query
+            return m_Query ? m_Query->columns() : 0;
         }
 
     protected:

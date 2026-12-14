@@ -71,6 +71,7 @@ set(TORA_HEADERS
   assistant/toassistanttools.h
   core/tometadata.h
   core/tometadataindex.h
+  core/toscriptoutput.h
   core/toscriptsplit.h
   core/tojsonpretty.h
   core/tolook.h
@@ -357,6 +358,7 @@ set(TORA_SOURCES
   assistant/toassistanttools.cpp
   core/tometadata.cpp
   core/tometadataindex.cpp
+  core/toscriptoutput.cpp
   core/toscriptsplit.cpp
   core/tojsonpretty.cpp
   core/tolook.cpp
