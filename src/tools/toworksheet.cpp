@@ -507,7 +507,14 @@ void toWorksheet::setup(bool autoLoad)
                                 "(ALTER SESSION, SET, USE, package state, temporary tables) holds for the next.\n"
                                 "It began with \"Lock connection to this worksheet\", or with a statement that changes the session's state. "
                                 "That button releases the session again."));
-    KeepsSessionShown = workToolbar->addWidget(KeepsSession);
+    // right after the lock button: at the toolbar's end a narrow window
+    // moved it into the toolbar's overflow, unseen
+    {
+        const QList<QAction*> all = workToolbar->actions();
+        const int at = all.indexOf(lockConnectionAct);
+        KeepsSessionShown = at >= 0 && at + 1 < all.size() ? workToolbar->insertWidget(all.at(at + 1), KeepsSession)
+                                                             : workToolbar->addWidget(KeepsSession);
+    }
     KeepsSessionShown->setVisible(false);
 
     workToolbar->addWidget(Started = new QLabel(workToolbar));
