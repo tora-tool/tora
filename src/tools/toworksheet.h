@@ -244,6 +244,18 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
          * not answered yet, or Run Script runs: the session is taken. A
          * query that has given rows and holds more is not at work. */
         bool working() const;
+        /** What is at work, for a look at it from another session: the ids
+         * the server knows the worksheet's session by (as
+         * toConnectionSub::sessionId gives them, read while it was idle),
+         * the statement and how long it has run. */
+        struct Work
+        {
+            bool working = false;
+            QStringList session;
+            QString sql;
+            qint64 seconds = 0;
+        };
+        Work work() const;
     protected slots:
         void slotStoppedByUser(bool waiting);
         void stoppedWaiting(void);
@@ -356,6 +368,8 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         QWidget *Current;
         QPointer<QProgressDialog> m_scriptProgress; // Run Script's, while it runs
         mutable bool m_transactionSeen = false;     // what hasTransaction() last learned of the session
+        QStringList m_sessionIds;                   // of LockedConnection, read when it was taken
+        QString m_workSql;                          // the statement started last
         /** Substitution variables of this tab: what DEFINE and "&&name" gave a value, SET DEFINE */
         toSubstitution::State m_substitution;
     public:

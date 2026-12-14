@@ -69,6 +69,20 @@ you to commit them.
 > changes** in that session. TOra tells the agent when that happens.
 > Commit or roll back your work before asking the agent for DDL.
 
+**While a statement of yours runs.** The agent's reading tools use a
+session of their own, so you can go on asking it things while your
+statement runs in the SQL Editor. It can look at what your statement is
+doing: whether it works or waits, on what, who blocks it, and on Oracle
+its long operations and plan (from `V$SESSION`, `V$SESSION_LONGOPS` and
+`V$SQL_PLAN`, which need no extra license; Oracle's SQL monitor, which
+needs the Tuning Pack, is not read). It leaves the statement alone: it
+cannot stop it, and what it would run in your session (a statement, a
+script) is refused until yours is done.
+
+Because that session is its own, the agent does not see rows you have
+changed and not committed. Its queries show them as they were, and it is
+told so whenever your tab holds uncommitted work.
+
 Before compiling an object, TOra saves its source, and **Undo last
 compile** in the **⋯** menu puts it back.
 

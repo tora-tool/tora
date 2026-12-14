@@ -126,6 +126,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         bool sampleRowsAllowed() const override;
         bool hasTransaction() const override;
         bool userHasUncommitted() const override;
+        UserStatement userStatement() const override;
         const toMetadataIndex *index() const override;
 
         // toAssistantToolWatcher

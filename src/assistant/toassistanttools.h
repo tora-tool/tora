@@ -512,6 +512,19 @@ class toAssistantContext
          * and do not see those. */
         virtual bool userHasUncommitted() const { return false; }
 
+        /** The statement of the user's that is at work in the tab in front:
+         * not answered yet, or a script running. The ids are those the
+         * server knows its session by: SID and SERIAL# on Oracle, the
+         * connection id on MySQL, the backend's pid on PostgreSQL. */
+        struct UserStatement
+        {
+            bool running = false;
+            QStringList session;
+            QString sql;
+            int seconds = 0;
+        };
+        virtual UserStatement userStatement() const { return UserStatement(); }
+
         /** The local index of the connection's database, if it has one.
          * What a tool finds there it takes from there in place of asking
          * the database: the index is the one catalog of completion and the

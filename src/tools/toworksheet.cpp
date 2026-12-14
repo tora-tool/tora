@@ -1028,6 +1028,16 @@ bool toWorksheet::working() const
     return m_scriptProgress || (stopAct->isEnabled() && !m_FirstDataReceived);
 }
 
+toWorksheet::Work toWorksheet::work() const
+{
+    Work now;
+    now.working = working();
+    now.session = m_sessionIds;
+    now.sql = m_workSql;
+    now.seconds = now.working && Time.isValid() ? Time.elapsed() / 1000 : 0;
+    return now;
+}
+
 bool toWorksheet::hasTransaction() const
 {
     if (!LockedConnection)
@@ -1424,6 +1434,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
 
     Time.start(); // Setup query duration timer
     m_FirstDataReceived = false;
+    m_workSql = statement.sql;
 
     switch (execType)
     {
@@ -2982,6 +2993,19 @@ void toWorksheet::lockConnection()
     {
         QSharedPointer<toConnectionSubLoan> conn(new toConnectionSubLoan(connection(), schema()));
         this->LockedConnection = conn;
+        // how the server knows this session, read now that it is idle: it
+        // is asked for while a statement runs in it (the assistant's
+        // running_statement), and a busy session is not to be asked
+        m_sessionIds.clear();
+        try
+        {
+            for (const toQValue &id : (*LockedConnection)->sessionId())
+                m_sessionIds << id.displayData();
+        }
+        catch (...)
+        {
+            m_sessionIds.clear();
+        }
 
         //Utils::toBusy busy;
         //toQuery schema(*LockedConnection, toSQL::string("Global:CurrentSchema", connection()), toQueryParams());

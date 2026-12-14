@@ -3718,6 +3718,31 @@ void toSmokeTest::run()
             if (!running)
                 break;
         }
+        // what the statement is doing, read from the assistant's session
+        {
+            QJsonObject result;
+            bool answered = false;
+            toAssistantTools::find("running_statement")->run(QJsonObject(), *session, [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 15000; waited += 50)
+                wait(50);
+            const QString text = QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
+            const QJsonObject line = result.value("session").toArray().at(0).toObject();
+            // what each database says of a session that sleeps
+            const QString waits = line.value("waiting_on").toString() + line.value("state").toString();
+            const bool said = m_pg ? waits.contains("PgSleep") : m_mysql ? waits.contains("sleep", Qt::CaseInsensitive)
+                              : waits.contains("PL/SQL lock timer") || waits.contains("on CPU");
+            QStringList errors;
+            for (auto it = result.constBegin(); it != result.constEnd(); ++it)
+                if (it.key().endsWith("_error") && !it.value().toString().startsWith("not permitted")
+                        // a sleep has no plan to show: MySQL and MariaDB say so
+                        && it.key() != "plan_error")
+                    errors << it.key() + ": " + it.value().toString().left(120);
+            if (!answered || !result.value("running").toBool() || !result.value("statement").toString().contains("sleep")
+                    || result.value("seconds_since_it_was_started").toInt() < 1 || !said || !errors.isEmpty() || !sheet->stopEnabled())
+                problems << QString("running_statement: %1").arg(!answered ? QString("no answer") : text.left(700));
+            else
+                seen << QString("running_statement: %1 s, %2").arg(result.value("seconds_since_it_was_started").toInt()).arg(waits.left(40));
+        }
         // and through TOra's own actions: neither Stop nor an action that
         // executes the editor is done for the assistant now
         if (problems.isEmpty())
@@ -3754,6 +3779,16 @@ void toSmokeTest::run()
             sheet->stopStatement();
         waitUntil([&] { return !sheet->stopEnabled(); }, 50);
         waitIdle(sheet, 30);
+        // the statement stopped: nothing runs, and the tool says so
+        {
+            QJsonObject result;
+            bool answered = false;
+            toAssistantTools::find("running_statement")->run(QJsonObject(), *session, [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 15000; waited += 50)
+                wait(50);
+            if (!answered || !result.contains("running") || result.value("running").toBool())
+                problems << "running_statement after the stop: " + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(200);
+        }
         delete session.data();
         if (sheet->hasTransaction())
             rollBack(sheet);

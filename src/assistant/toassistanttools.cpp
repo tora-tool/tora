@@ -263,6 +263,50 @@ const toAssistantStatement Statements[] =
         TOP_SQL("buffer_gets"),
         "sql_id executions elapsed_seconds cpu_seconds buffer_gets disk_reads rows schema child_cursors text", false
     },
+    // running_statement: the session the user's statement runs in, seen from
+    // another one. None of these needs a pack: V$SESSION, V$SESSION_LONGOPS,
+    // V$SQL_PLAN and V$SQL_WORKAREA_ACTIVE. (V$SQL_MONITOR, which has the
+    // line of the plan for every statement, is the Tuning Pack's.)
+    {
+        "running_session",
+        "select s.status, s.sql_id, s.sql_child_number, to_char(s.sql_exec_start, 'YYYY-MM-DD HH24:MI:SS'),\n"
+        "       decode(s.state, 'WAITING', s.event, 'on CPU'), decode(s.state, 'WAITING', s.wait_class),\n"
+        "       decode(s.state, 'WAITING', round(s.wait_time_micro / 1000000)),\n"
+        "       s.blocking_session, s.final_blocking_session,\n"
+        "       (select substr(q.sql_text, 1, 1000) from v$sql q\n"
+        "         where q.sql_id = s.sql_id and q.child_number = s.sql_child_number and rownum = 1)\n"
+        "  from v$session s\n"
+        " where s.sid = :1 and s.serial# = :2",
+        "status sql_id child_number statement_started waiting_on wait_class seconds_in_wait blocked_by_sid final_blocker_sid "
+        "statement_now", false
+    },
+    {
+        "running_longops",
+        "select l.opname, l.target, l.sofar, l.totalwork, l.units, round(100 * l.sofar / nullif(l.totalwork, 0)),\n"
+        "       l.time_remaining, l.elapsed_seconds, l.sql_plan_line_id, l.message\n"
+        "  from v$session s, v$session_longops l\n"
+        " where s.sid = :1 and s.serial# = :2\n"
+        "   and l.sid = s.sid and l.serial# = s.serial# and l.sql_id = s.sql_id\n"
+        "   and (l.sql_exec_id = s.sql_exec_id or s.sql_exec_id is null)\n"
+        " order by l.start_time",
+        "operation target done total units percent seconds_remaining seconds_elapsed plan_line message", false
+    },
+    {
+        "running_plan",
+        "select p.id, p.parent_id, lpad(' ', p.depth) || p.operation || nvl2(p.options, ' ' || p.options, null),\n"
+        "       nvl2(p.object_name, p.object_owner || '.' || p.object_name, null), p.cardinality,\n"
+        "       (select 'yes' from v$session_longops l\n"
+        "         where l.sid = s.sid and l.serial# = s.serial# and l.sql_id = s.sql_id\n"
+        "           and (l.sql_exec_id = s.sql_exec_id or s.sql_exec_id is null)\n"
+        "           and l.sql_plan_line_id = p.id and l.sofar < l.totalwork and rownum = 1),\n"
+        "       (select 'yes' from v$sql_workarea_active w\n"
+        "         where w.sid = s.sid and w.sql_id = s.sql_id and w.operation_id = p.id and rownum = 1)\n"
+        "  from v$session s, v$sql_plan p\n"
+        " where s.sid = :1 and s.serial# = :2\n"
+        "   and p.sql_id = s.sql_id and p.child_number = s.sql_child_number\n"
+        " order by p.id",
+        "id parent operation object estimated_rows long_operation_running_here work_area_active_here", false
+    },
     {
         "sessions",
         "select sid, serial#, username, status, osuser, machine, program, sql_id, event, wait_class,\n"
@@ -454,6 +498,20 @@ const toAssistantStatement MySqlStatements[] =
         "top_sql_rows_examined",
         TOP_SQL_MYSQL("sum_rows_examined"),
         "digest executions elapsed_seconds lock_seconds rows_examined rows_sent schema first_seen last_seen text", false
+    },
+    // running_statement: the id is TOra's own, digits, and written into the
+    // text (EXPLAIN FOR CONNECTION takes no bind)
+    {
+        "running_session",
+        "select command, time, state, left(info, 1000)\n"
+        "  from performance_schema.processlist\n"
+        " where id = %1",
+        "command seconds state statement_now", false
+    },
+    {
+        "running_plan",
+        "explain for connection %1",
+        "id select_type table partitions type possible_keys key key_len ref rows filtered extra", false
     },
     {
         "sessions",
@@ -705,6 +763,36 @@ const toAssistantStatement PgStatements[] =
         TOP_SQL_PG("s.shared_blks_hit + s.shared_blks_read"),
         "query_id executions elapsed_seconds mean_milliseconds buffer_gets disk_reads rows user text", false
     },
+    // running_statement: the pid is TOra's own, digits, written into the text
+    {
+        "running_session",
+        "select state, wait_event_type || ' ' || wait_event,\n"
+        "       round(extract(epoch from now() - query_start)), round(extract(epoch from now() - xact_start)),\n"
+        "       array_to_string(pg_blocking_pids(pid), ', '), left(query, 1000)\n"
+        "  from pg_stat_activity\n"
+        " where pid = %1",
+        "state waiting_on statement_seconds transaction_seconds blocked_by statement_now", false
+    },
+    {
+        // what PostgreSQL reports progress for: 12 has these two
+        "running_progress",
+        "select 'VACUUM', phase, heap_blks_scanned, heap_blks_total, cast(cast(relid as regclass) as text)\n"
+        "  from pg_stat_progress_vacuum where pid = %1\n"
+        "union all\n"
+        "select command, phase, blocks_done, blocks_total, cast(cast(relid as regclass) as text)\n"
+        "  from pg_stat_progress_create_index where pid = %1",
+        "command phase blocks_done blocks_total object", false
+    },
+    {
+        // and 14 these
+        "running_progress_more",
+        "select 'ANALYZE', phase, sample_blks_scanned, sample_blks_total, cast(cast(relid as regclass) as text)\n"
+        "  from pg_stat_progress_analyze where pid = %1\n"
+        "union all\n"
+        "select command || ' ' || type, null, tuples_processed, null, cast(cast(relid as regclass) as text)\n"
+        "  from pg_stat_progress_copy where pid = %1",
+        "command phase done total object", false
+    },
     {
         // a session sees the statements of other users' sessions only with
         // pg_read_all_stats (or as superuser)
@@ -839,6 +927,19 @@ const toAssistantStatement MariaDbStatements[] =
         " group by index_name\n"
         " order by index_name",
         "name uniqueness type visibility columns", false
+    },
+    // running_statement: MariaDB counts the stages of ALTER TABLE and others
+    {
+        "running_session",
+        "select command, time, state, left(info, 1000), stage, max_stage, progress\n"
+        "  from information_schema.processlist\n"
+        " where id = %1",
+        "command seconds state statement_now stage stages percent_of_stage", false
+    },
+    {
+        "running_plan",
+        "show explain for %1",
+        "id select_type table type possible_keys key key_len ref rows extra", false
     },
     {
         "sessions",
@@ -1037,6 +1138,7 @@ struct Step
     int maxRows;
     QString key;   // of the part in the result
     QString reads; // what it reads, for the message when that is not permitted
+    QStringList args = {}; // written into the statement's text (%1, %2): ids of TOra's own, never text of the agent's
 };
 
 void runSteps(toAssistantContext &context, const QList<Step> &steps, qsizetype at, std::shared_ptr<QJsonObject> result, const Done &done)
@@ -1055,7 +1157,10 @@ void runSteps(toAssistantContext &context, const QList<Step> &steps, qsizetype a
         runSteps(context, steps, at + 1, result, done);
         return;
     }
-    context.run(*statement, QString::fromLatin1(statement->sql), step.binds, step.maxRows,
+    QString text = QString::fromLatin1(statement->sql);
+    for (const QString &arg : step.args)
+        text = text.arg(arg);
+    context.run(*statement, text, step.binds, step.maxRows,
                 [&context, steps, at, result, done, step, statement](const Rows &rows)
     {
         if (!rows.ok)
@@ -1353,6 +1458,9 @@ QList<toAssistantTool> makeTools()
         { "actual_plan", "WHEN: the statement has run and you want the plan it really used, with row counts. NEXT: compare estimated and actual rows." },
         { "top_sql", "WHEN: asked what is loading the database now. NEXT: actual_plan with the sql_id." },
         { "sessions_and_locks", "WHEN: something hangs or is blocked. NEXT: say who blocks whom; do not kill sessions." },
+        { "running_statement", "WHEN: the user asks what their query is doing, why it takes so long or how far it is, or a tool of yours was "
+                               "refused because their session is running a statement. NEXT: say what it waits on or works at, in plain words; "
+                               "if it is blocked, sessions_and_locks shows by whom. Stopping it is the user's, with the Stop button." },
         { "run_query", "WHEN: you need data to answer a question or to test a query you wrote. For structure use describe_table and search_schema instead. "
                        "NEXT: if the user wanted the query itself, also put it in the editor with write_editor." },
         { "execute_statement", "WHEN: one INSERT, UPDATE, DELETE, MERGE or DDL statement should run. For PL/SQL units use compile_object; for several statements run_script. "
@@ -2480,6 +2588,81 @@ QList<toAssistantTool> makeTools()
                                 { "metadata_locks", {}, 500, "metadata_locks", "sys.schema_table_lock_waits" } }, done);
         else
             runSteps(context, { { "sessions", {}, 500, "sessions", "V$SESSION" }, { "locks", {}, 500, "locks", "V$LOCK" } }, done);
+    });
+
+    add("running_statement",
+        "What the statement is doing that the user runs in the SQL Editor tab in front, looked at from your own session while it runs: "
+        "the statement, how long it has run, whether it works or waits and on what, and who blocks it. On Oracle also its long operations "
+        "with how far they are (V$SESSION_LONGOPS: full scans, sorts and the like that take over six seconds) and the plan of its cursor, "
+        "with the steps marked where a long operation or a work area is active now; a step that is not marked may still be the one at work "
+        "(Oracle shows the line for every statement only in its SQL monitor, which needs the Tuning Pack and is not read). On MySQL and "
+        "MariaDB its line of the process list and the plan it runs with; on PostgreSQL its line of pg_stat_activity and the progress of a "
+        "VACUUM, CREATE INDEX, ANALYZE or COPY. It only reads: the statement is not touched. Says running: false when nothing of the "
+        "user's is at work in that tab.",
+        inputSchema({}), true, { "running_session", "running_longops", "running_plan", "running_progress", "running_progress_more",
+                                 "locks", "metadata_locks" },
+        [](const QJsonObject &, toAssistantContext &context, const Done &done)
+    {
+        const toAssistantContext::UserStatement user = context.userStatement();
+        if (!user.running)
+        {
+            done(QJsonObject { { "running", false },
+                               { "note", "No statement of the user's is at work in the SQL Editor tab in front: nothing runs there, or its "
+                                         "last query has given its rows. (Another tab may be busy: this looks at the one in front.)" } });
+            return;
+        }
+        auto result = std::make_shared<QJsonObject>();
+        result->insert("running", true);
+        result->insert("statement", user.sql.left(4000));
+        result->insert("seconds_since_it_was_started", user.seconds);
+        result->insert("note", "Read from your own session; the statement is not touched. Stopping it is the user's to do.");
+        // the ids are TOra's own, from the session itself: numbers, or nothing is asked
+        bool numbers = !user.session.isEmpty();
+        for (const QString &id : user.session)
+        {
+            bool number = false;
+            id.toULongLong(&number);
+            numbers = numbers && number;
+        }
+        if (!numbers)
+        {
+            result->insert("session_error", "TOra does not know the id of the session the statement runs in; sessions_and_locks lists the sessions");
+            done(*result);
+            return;
+        }
+        QList<Step> steps;
+        if (context.dialect() == toAssistantContext::Postgres)
+        {
+            result->insert("backend_pid", user.session.first());
+            steps = { { "running_session", {}, 5, "session", "pg_stat_activity", { user.session.first() } },
+                      { "running_progress", {}, 20, "progress", "pg_stat_progress_vacuum", { user.session.first() } },
+                      { "running_progress_more", {}, 20, "progress_more", "pg_stat_progress_analyze", { user.session.first() } } };
+        }
+        else if (context.dialect() == toAssistantContext::MySql)
+        {
+            result->insert("connection_id", user.session.first());
+            steps = { { "running_session", {}, 5, "session", context.mariaDb() ? "information_schema.processlist" : "performance_schema.processlist",
+                        { user.session.first() } },
+                      { "running_plan", {}, 200, "plan", "the plan of the statement", { user.session.first() } },
+                      { "locks", {}, 500, "lock_waits", "sys.innodb_lock_waits" },
+                      { "metadata_locks", {}, 500, "metadata_lock_waits", "sys.schema_table_lock_waits" } };
+        }
+        else if (user.session.size() < 2)
+        {
+            result->insert("session_error", "TOra does not know SID and SERIAL# of the session the statement runs in");
+            done(*result);
+            return;
+        }
+        else
+        {
+            result->insert("sid", user.session.at(0));
+            result->insert("serial", user.session.at(1));
+            const QStringList who { user.session.at(0), user.session.at(1) };
+            steps = { { "running_session", who, 5, "session", "V$SESSION" },
+                      { "running_longops", who, 50, "long_operations", "V$SESSION_LONGOPS" },
+                      { "running_plan", who, 500, "plan", "V$SQL_PLAN" } };
+        }
+        runSteps(context, steps, 0, result, done);
     });
 
     // what a result of rows carries while the user's tab holds uncommitted work

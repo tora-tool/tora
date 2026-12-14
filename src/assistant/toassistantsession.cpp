@@ -761,6 +761,20 @@ bool toAssistantSession::hasTransaction() const
     return false; // the session of the tools is the assistant's own
 }
 
+toAssistantContext::UserStatement toAssistantSession::userStatement() const
+{
+    UserStatement now;
+    if (const toWorksheet *sheet = worksheet())
+    {
+        const toWorksheet::Work work = sheet->work();
+        now.running = work.working;
+        now.session = work.session;
+        now.sql = work.sql;
+        now.seconds = int(work.seconds);
+    }
+    return now;
+}
+
 // Any tool of the connection that holds work: a SQL Editor, or the Schema
 // Browser with rows posted on its Data tab. A worksheet whose statement
 // still runs answers with what it last knew, without asking its session.
