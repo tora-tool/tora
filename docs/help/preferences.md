@@ -66,7 +66,6 @@ Some settings take effect only at the next start; their labels say so.
 - The pages of the tools: [SQL Editor](worksheet.html#preferences),
   [Server Tuning](tuning.html#preferences), [Storage Manager](storage.html),
   Sessions, [PL/SQL Debugger](debugger.html#preferences) (when it is switched on),
-  [Rollback Segments](rollback.html#options),
   [SGA Trace](trace.html), [Project Manager](template.html#setup) and
   [Additional Help](additionalhelp.html).
 

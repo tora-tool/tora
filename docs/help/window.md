@@ -51,7 +51,7 @@ top, then the others grouped by purpose:
 
 | Submenu | Tools |
 |---|---|
-| **Administer** | Security Manager, Storage Manager, Rollback Segments, Backup Manager |
+| **Administer** | Security Manager, Storage Manager, Backup Manager |
 | **Compare** | DB Extraction/Compare/Search |
 | **Diagnose** | Invalid Objects, Temporary Objects |
 | **Monitor** | Sessions, Current Session, Server Tuning, SGA Trace, AWR Report |

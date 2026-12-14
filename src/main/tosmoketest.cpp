@@ -7907,6 +7907,37 @@ void toSmokeTest::rollBack(toWorksheet *sheet)
 // What the audit of the tools (auditTools) found broken, each as a step.
 void toSmokeTest::oldToolsTest(toBrowser *browser)
 {
+    // ---- Rollback Segments: it has opened for no connection since 2013 and
+    // is offered nowhere until it is revived; its code is still in the program
+    {
+        toTool *rollback = nullptr;
+        auto &tools = ToolsRegistrySing::Instance();
+        for (auto i = tools.begin(); i != tools.end(); ++i)
+            if (i.value() && i.value()->name() == QLatin1String("Rollback Segments"))
+                rollback = i.value();
+        QStringList found;
+        if (rollback && rollback->offered())
+            found << "offered";
+        for (QAction *action : m_window->findChildren<QAction*>())
+            if (action->text().remove('&') == "Rollback Segments")
+                for (QObject *holder : action->associatedObjects())
+                    if (qobject_cast<QMenu*>(holder) || qobject_cast<QToolBar*>(holder) || qobject_cast<QToolButton*>(holder))
+                        found << QString("in %1").arg(holder->metaObject()->className());
+        QWidget holder;
+        if (rollback && rollback->configurationTab(&holder))
+            found << "Preferences page";
+        {
+            toToolSetting page(&holder);
+            if (auto *list = page.findChild<QTreeWidget*>("Enabled"))
+                for (int i = 0; i < list->topLevelItemCount(); ++i)
+                    if (list->topLevelItem(i)->text(0) == "Rollback Segments")
+                        found << "Preferences, Tools";
+        }
+        step("Rollback Segments: kept in the program, offered nowhere (no menu entry, no button, no Preferences page, no line under Tools)",
+             rollback && found.isEmpty(),
+             !rollback ? QString("the tool is gone from the registry") : QString("found: [%1]").arg(found.join(", ")));
+    }
+
     // the first row of a list, chosen as a user would
     const auto choose = [](QAbstractItemView *view)
     {

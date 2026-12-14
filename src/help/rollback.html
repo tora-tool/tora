@@ -14,10 +14,10 @@ code, pre { font-family: monospace; }
 <body>
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="storage.html">Storage Manager</a> &nbsp;|&nbsp; Next: <a href="backup.html">Backup Manager</a></p>
 <h1>Rollback Segments</h1>
-<p>The Rollback Segments tool, under <b>Database &gt; Administer</b>, managed rollback segments: the storage for undo in databases that do not use automatic undo management. Current databases manage undo themselves, and the tool cannot be opened in this version of TOra; its menu entry is grayed out.</p>
+<p>The Rollback Segments tool managed rollback segments: the storage for undo in databases that do not use automatic undo management. Current databases manage undo themselves, and the tool is not offered in this version of TOra: it has no entry on the menus and no page in Preferences.</p>
 <p>To look at undo, query <code>V$UNDOSTAT</code> and <code>DBA_UNDO_EXTENTS</code> in a SQL Editor.</p>
 <h2><a name="options"></a>Options</h2>
-<p>The Rollback Segments page in Preferences has the tool&#x27;s settings: <b>Enable snapshot too old detection</b>, <b>Disregard start extent</b>, <b>Exclude first appearance</b>, <b>Must read buffers</b> and <b>Restart reexecuted statements</b>. They have no effect while the tool cannot be opened.</p>
+<p>The tool&#x27;s page in Preferences is not shown while the tool is not offered.</p>
 <hr>
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="storage.html">Storage Manager</a> &nbsp;|&nbsp; Next: <a href="backup.html">Backup Manager</a></p>
 </body></html>

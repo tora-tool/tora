@@ -1,10 +1,9 @@
 # Rollback Segments
 
-The Rollback Segments tool, under **Database > Administer**, managed
-rollback segments: the storage for undo in databases that do not use
-automatic undo management. Current databases manage undo themselves, and
-the tool cannot be opened in this version of TOra; its menu entry is
-grayed out.
+The Rollback Segments tool managed rollback segments: the storage for undo
+in databases that do not use automatic undo management. Current databases
+manage undo themselves, and the tool is not offered in this version of TOra:
+it has no entry on the menus and no page in Preferences.
 
 <!-- index: rollback segments; undo -->
 
@@ -13,7 +12,4 @@ Editor.
 
 ## Options {#options}
 
-The Rollback Segments page in Preferences has the tool's settings: **Enable
-snapshot too old detection**, **Disregard start extent**, **Exclude first
-appearance**, **Must read buffers** and **Restart reexecuted statements**.
-They have no effect while the tool cannot be opened.
+The tool's page in Preferences is not shown while the tool is not offered.

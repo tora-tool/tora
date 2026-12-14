@@ -30,7 +30,6 @@ SQL*Plus.
 | SQL Editor, PL/SQL Editor, Schema Browser | `ALL_` views: what the user owns or may see. |
 | Security Manager | `DBA_USERS`, `DBA_ROLES`, `DBA_PROFILES`, `DBA_SYS_PRIVS`, `DBA_ROLE_PRIVS`, `DBA_TS_QUOTAS` |
 | Storage Manager | `DBA_TABLESPACES`, `DBA_DATA_FILES`, `DBA_TEMP_FILES`, `DBA_FREE_SPACE`, `DBA_EXTENTS` |
-| Rollback Segments | `DBA_ROLLBACK_SEGS` |
 | Backup Manager | `V$BACKUP_DATAFILE`, `V$LOG_HISTORY`, `DBA_EXTENTS` |
 | Sessions, Current Session, Server Tuning, SGA Trace, Temporary Objects | `V$` views such as `V$SESSION`, `V$SQL`, `V$SQL_PLAN` |
 | AWR Report | `DBA_HIST_` views and the `DBMS_WORKLOAD_REPOSITORY` package |

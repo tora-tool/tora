@@ -357,7 +357,9 @@ toToolSetting::toToolSetting(QWidget *parent, const char *name, toWFlags fl)
             ++i)
     {
         toTool *pTool = i.value();
-        if (pTool && pTool->menuItem())
+        // a tool that is switched off as a whole (Rollback Segments; the
+        // PL/SQL Debugger until it is enabled) has no entry to tick here
+        if (pTool && pTool->menuItem() && !pTool->switchedOff())
         {
             QString menuName = qApp->translate("toTool", pTool->menuItem());
             DefaultTool->addItem(menuName);

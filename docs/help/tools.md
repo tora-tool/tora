@@ -22,7 +22,7 @@ and which one opens when you connect (the SQL Editor at first).
 |---|---|
 | [Security Manager](security.html) | Users, roles, privileges and quotas. |
 | [Storage Manager](storage.html) | Tablespaces and data files. |
-| [Rollback Segments](rollback.html) | Rollback segments (not available in this alpha). |
+| [Rollback Segments](rollback.html) | Rollback segments. Not on the menus: the tool is not offered in this version. |
 | [Backup Manager](backup.html) | Log switches, archived logs and backups. |
 
 ## Database > Compare, Diagnose {#compare}
