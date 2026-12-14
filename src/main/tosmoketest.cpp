@@ -4373,6 +4373,17 @@ void toSmokeTest::run()
             if (!why.isEmpty() || json.size() != 60181 || !json.startsWith("[\"zzzz") || !json.endsWith("zzzz\"]"))
                 wrong << "the JSON value";
             {
+                // a document read in several pieces, with letters of two
+                // bytes all along it: none is broken where a piece ends
+                QString wide;
+                why = one(QString::fromUtf8("select json_arrayagg(rpad('\u00e9', 999, '\u00e9') || level returning json) j from dual connect by level <= 400"), wide);
+                const qsizetype letters = wide.count(QChar(0x00e9)), broken = wide.count(QChar(0xfffd));
+                says << QString("JSON of %1 characters in several pieces: %2 letters of two bytes, %3 broken%4").arg(wide.size()).arg(letters).arg(broken)
+                        .arg(why.isEmpty() ? QString() : ": " + why);
+                if (!why.isEmpty() || letters != 400 * 999 || broken || !wide.endsWith("400\"]"))
+                    wrong << "the JSON value read in several pieces";
+            }
+            {
                 // letters outside ASCII in a document, and a BLOB of the
                 // user's own beside it, which stays a BLOB
                 QStringList row;
@@ -7999,13 +8010,27 @@ void toSmokeTest::oldToolsTest(toBrowser *browser)
                 return problem;
             }
         };
-        for (const char *table : { "TORA_ER_GRANDCHILD", "TORA_ER_CHILD", "TORA_ER_PARENT" })
-            run(QString("drop table %1 purge").arg(table));
-        QString why = run("create table TORA_ER_PARENT (id number primary key)");
-        if (why.isEmpty())
-            why = run("create table TORA_ER_CHILD (id number primary key, parent_id number references TORA_ER_PARENT)");
-        if (why.isEmpty())
-            why = run("create table TORA_ER_GRANDCHILD (id number primary key, child_id number references TORA_ER_CHILD)");
+        // Nothing is dropped beforehand: a table of one of these names that
+        // this run did not make is not the test's to drop. Where one is in
+        // the way the step is passed over, and says which.
+        QStringList made;
+        QString why;
+        const QList<QPair<QString, QString>> tables =
+        {
+            { "TORA_ER_PARENT", "create table TORA_ER_PARENT (id number primary key)" },
+            { "TORA_ER_CHILD", "create table TORA_ER_CHILD (id number primary key, parent_id number references TORA_ER_PARENT)" },
+            { "TORA_ER_GRANDCHILD", "create table TORA_ER_GRANDCHILD (id number primary key, child_id number references TORA_ER_CHILD)" },
+        };
+        for (const QPair<QString, QString> &table : tables)
+        {
+            if (!why.isEmpty())
+                break;
+            why = run(table.second);
+            if (why.isEmpty())
+                made.prepend(table.first);
+            else
+                why = table.first + ": " + why;
+        }
         toToolWidget *window = nullptr;
         if (why.isEmpty())
             for (toTool *tool : ToolsRegistrySing::Instance())
@@ -8040,7 +8065,7 @@ void toSmokeTest::oldToolsTest(toBrowser *browser)
             toWorkSpaceSingle::Instance().closeToolWidget(window);
             wait(500);
         }
-        for (const char *table : { "TORA_ER_GRANDCHILD", "TORA_ER_CHILD", "TORA_ER_PARENT" })
+        for (const QString &table : std::as_const(made))
             run(QString("drop table %1 purge").arg(table));
         toWorkSpaceSingle::Instance().setCurrentTool(browser);
         wait(300);
@@ -8052,13 +8077,16 @@ void toSmokeTest::oldToolsTest(toBrowser *browser)
 // tabs is shown, as a user going through the tool would. A line per tab
 // says how long it took to come to rest, how many rows each list holds and
 // what TOra said meanwhile (status line and the window of warnings).
-// TORA_AUDIT_ALL=1 also offers the tools that are off by default (the
-// debugger, and those that read the Diagnostics Pack's views).
+// TORA_AUDIT_ALL=1 also offers the debugger and Server Tuning's views that
+// are off by default. The tools that read the Diagnostics Pack's views
+// (a license) are offered only by a switch of their own,
+// TORA_AUDIT_DIAGNOSTICS_PACK=1.
 void toSmokeTest::auditTools()
 {
+    if (qEnvironmentVariableIsSet("TORA_AUDIT_DIAGNOSTICS_PACK"))
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::DiagnosticsPackBool, QVariant(true));
     if (qEnvironmentVariableIsSet("TORA_AUDIT_ALL"))
     {
-        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::DiagnosticsPackBool, QVariant(true));
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::DebuggerEnabledBool, QVariant(true));
         // Server Tuning's four views that work in the background, off by default
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Tuning::OverviewBool, QVariant(true));
