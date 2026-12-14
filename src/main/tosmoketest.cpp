@@ -5272,6 +5272,50 @@ void toSmokeTest::run()
             }
         }
 
+        // A session whose rollback failed when it was given back is closed,
+        // not lent again: nobody knows what it still holds.
+        {
+            const QString self = m_oracle ? "select sys_context('userenv', 'sid') || ',' || sys_context('userenv', 'sessionid') from dual"
+                                 : m_pg ? "select pg_backend_pid()" : "select connection_id()";
+            QString said, failed;
+            QStringList lentAfter;
+            try
+            {
+                {
+                    toConnectionSubLoan lent(*m_connection);
+                    toQuery who(lent, self, toQueryParams());
+                    failed = (QString) who.readValue();
+                    qputenv("TORA_TEST_POOL_ROLLBACK_FAILS", "1");
+                }
+                qunsetenv("TORA_TEST_POOL_ROLLBACK_FAILS");
+                std::vector<std::unique_ptr<toConnectionSubLoan>> all;
+                for (int i = 0; i < 6; i++)
+                    all.push_back(std::make_unique<toConnectionSubLoan>(*m_connection));
+                for (auto &each : all)
+                {
+                    toQuery who(*each, self, toQueryParams());
+                    lentAfter << (QString) who.readValue();
+                }
+            }
+            catch (const QString &error)
+            {
+                said = error;
+            }
+            qunsetenv("TORA_TEST_POOL_ROLLBACK_FAILS");
+            step("Session pool: a session whose rollback failed when it was given back is closed, not lent again",
+                 said.isEmpty() && !failed.isEmpty() && lentAfter.size() == 6 && !lentAfter.contains(failed),
+                 QString("session %1; lent after it: %2 %3").arg(failed, lentAfter.join(" "), said));
+            // the failure is told to the user; the test's own is taken away again
+            wait(500);
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (toMessage *message = qobject_cast<toMessage*>(top))
+                    if (message->Message->text().contains("the test had the rollback"))
+                    {
+                        message->Message->clear();
+                        message->hide();
+                    }
+        }
+
         // PostgreSQL: DDL is committed at once, as on Oracle; after the
         // user's own BEGIN it joins that transaction and waits
         if (m_pg)

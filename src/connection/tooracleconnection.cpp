@@ -349,7 +349,10 @@ void toOracleConnectionSub::commit()
     {
         if (exc.is_critical())
             Broken = true;
-        _hasTransaction = NO_TRANSACTION;
+        // What became of the transaction is not known from here (Oracle
+        // rolls back at some errors and not at others): the database is
+        // asked the next time somebody wants to know
+        _hasTransaction = exc.is_critical() ? NO_TRANSACTION : DIRTY_FLAG;
         ReThrowException(exc);
     }
     _hasTransaction = NO_TRANSACTION;
@@ -365,7 +368,10 @@ void toOracleConnectionSub::rollback()
     {
         if (exc.is_critical())
             Broken = true;
-        _hasTransaction = NO_TRANSACTION;
+        // What became of the transaction is not known from here (Oracle
+        // rolls back at some errors and not at others): the database is
+        // asked the next time somebody wants to know
+        _hasTransaction = exc.is_critical() ? NO_TRANSACTION : DIRTY_FLAG;
         ReThrowException(exc);
     }
     _hasTransaction = NO_TRANSACTION;

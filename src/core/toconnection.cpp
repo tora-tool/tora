@@ -542,14 +542,28 @@ void toConnection::returnSub(toConnectionSub *conn)
         return;
     }
 
+    // A session is lent again only when it is known to hold nothing of its
+    // last borrower. One whose rollback failed is in a state nobody knows:
+    // it is closed, whatever the reason. (The smoke test can have this
+    // cleanup fail.)
+    bool clean = false;
     try
     {
+        if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_POOL_ROLLBACK_FAILS"))
+            throw QStringLiteral("the test had the rollback of a returned session fail");
         if (conn->transactionOpen())
             conn->rollback();
+        clean = true;
     }
-    TOCATCH
+    catch (const QString &str)
+    {
+        Utils::toStatusMessage(str);
+    }
+    catch (...)
+    {
+    }
 
-    if (conn->isBroken())
+    if (!clean || conn->isBroken())
     {
         delete conn;
     }
