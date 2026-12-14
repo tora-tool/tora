@@ -103,6 +103,10 @@ class toImportData : public toToolWidget
         bool copyOffered() const;
         // Where it goes by default: beside the original, named _cleaned
         QString copyDefault() const;
+        // How a text file of it is written: as the original is, or - set
+        // in `other` - as UTF-8 with a byte order mark because a value of
+        // the rows does not fit the original's Windows-1252
+        toImportCopy::Text copyText(bool *other = nullptr) const;
         // Writes it to `file` (a name ending .xlsx: a workbook, else a text
         // file). Gives why not, or nothing: then `then` hears how it ended.
         // An original is never written over. A file that is there is

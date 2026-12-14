@@ -1757,15 +1757,21 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
         if (!loaded)
             return refuse("no import window is open on this connection");
         toWorkSpaceSingle::Instance().setCurrentTool(loaded);
-        loaded->saveCopyChosen([done](const QString &path, qint64 rows, const QString &error)
+        bool otherEncoding = false;
+        loaded->copyText(&otherEncoding);
+        loaded->saveCopyChosen([done, otherEncoding](const QString &path, qint64 rows, const QString &error)
         {
             if (path.isEmpty() || !error.isEmpty())
                 return done(QJsonObject { { "error", error.isEmpty() ? QString("no copy was written") : error } });
-            done(QJsonObject { { "file", QDir::toNativeSeparators(path) },
-                               { "link", QUrl::fromLocalFile(path).toString() },
-                               { "folder_link", QUrl::fromLocalFile(QFileInfo(path).absolutePath()).toString() },
-                               { "rows", double(rows) },
-                               { "holds", "exactly the rows that are in the table from this load, as they went in; rows left out are not in it" } });
+            QJsonObject given { { "file", QDir::toNativeSeparators(path) },
+                                { "link", QUrl::fromLocalFile(path).toString() },
+                                { "folder_link", QUrl::fromLocalFile(QFileInfo(path).absolutePath()).toString() },
+                                { "rows", double(rows) },
+                                { "holds", "exactly the rows that are in the table from this load, as they went in; rows left out are not in it" } };
+            if (otherEncoding && !toImportFile::isWorkbook(path))
+                given.insert("encoding", "written as UTF-8 with a byte-order mark, not in the original's Windows-1252: a value of the rows has a "
+                             "character that set lacks. Tell the user.");
+            done(given);
         });
         return;
     }

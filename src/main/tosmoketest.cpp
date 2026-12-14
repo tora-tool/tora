@@ -11721,6 +11721,36 @@ void toSmokeTest::importTest()
                   .arg(copyButton && copyButton->isHidden()).arg(copyButton && copyButton->isEnabled())));
         look("the cleaned copy");
     }
+    {
+        // A file in Windows-1252 (as Excel saves a CSV in the West): its
+        // copy is in Windows-1252 too, byte for byte what the file is, so
+        // Excel opens it as it opened the original.
+        m_doing = "Import window: cleaned copy of a Windows-1252 file";
+        const QByteArray latin("ID,NAME,AMOUNT\r\n45,M\xfcller \x80 \x93x\x94,5\r\n");
+        const QString latinFile = folder.filePath("latin.csv");
+        {
+            QFile file(latinFile);
+            if (file.open(QIODevice::WriteOnly))
+                file.write(latin);
+        }
+        window->setFile(latinFile);
+        settled = settle();
+        const QString readAs = window->findChild<QComboBox*>("importEncoding")->currentText();
+        loadButton->click();
+        settled = settle() && settled;
+        const QString inTable = otherSession("select NAME from " + table + " where ID = 45");
+        bool other = true;
+        window->copyText(&other);
+        const QString written = copyTo("default");
+        const QByteArray copy = bytesOf(written);
+        step("Import window: the cleaned copy of a file in Windows-1252 is in Windows-1252, byte for byte the rows of the file",
+             settled && inTable == QString::fromUtf8("M\u00fcller \u20ac \u201cx\u201d") && !other
+             && written == folder.filePath("latin_cleaned.csv") && copy == latin,
+             QString("read as %1; in the table [%2]; another encoding needed %3; %4: %5").arg(readAs, inTable).arg(other)
+             .arg(QFileInfo(written).fileName(), QString::fromLatin1(copy.toHex(' ')).left(200)));
+        runAll(QStringList() << "delete from " + table + " where ID = 45");
+        look("the cleaned copy of a Windows-1252 file");
+    }
 
     pick("importLoad", 0);
 

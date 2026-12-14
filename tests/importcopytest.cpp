@@ -98,6 +98,34 @@ QString read(toImportReader &reader)
     return lines.join("\n");
 }
 
+// A text file as Excel opens it by a double click: by its byte order mark
+// where it has one (UTF-8, UTF-16), else in the code page of Windows,
+// which is Windows-1252 in the West. It does not look whether a file
+// without a mark is valid UTF-8.
+QString asExcelOpens(const QByteArray &bytes)
+{
+    if (bytes.startsWith("\xef\xbb\xbf"))
+        return QString::fromUtf8(bytes.mid(3));
+    if (bytes.startsWith("\xff\xfe"))
+        return QString::fromUtf16(reinterpret_cast<const char16_t*>(bytes.constData() + 2), (bytes.size() - 2) / 2);
+    static const char16_t high[32] = { 0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,
+                                       0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178
+                                     };
+    QString text;
+    for (const char each : bytes)
+    {
+        const uchar c = uchar(each);
+        text += QChar(c >= 0x80 && c <= 0x9F ? high[c - 0x80] : char16_t(c));
+    }
+    return text;
+}
+
+QByteArray bytesOf(const QString &file)
+{
+    QFile raw(file);
+    return raw.open(QIODevice::ReadOnly) ? raw.readAll() : QByteArray();
+}
+
 // the rows of the tests: what an import holds after its repairs
 QList<QList<toImportValue>> rows()
 {
@@ -171,6 +199,57 @@ int main(int argc, char **argv)
         check(reader.open(file) && reader.format().encoding == toCsvReader::Utf16LE && reader.format().delimiter == QLatin1Char('\t'), "UTF-16 with tabs is found again");
         const QString back = read(reader);
         check(back.endsWith(QString::fromUtf8("T[00123]|T[Müller, \"Bo\"]|T[1250.75]|T[2026-03-15]|T[TRUE]")), "the UTF-16 file read back", back);
+    }
+    // ---- the copy of a file in Windows-1252, as Excel opens it
+    {
+        toImportCopy::Text original;
+        original.format.encoding = toCsvReader::Windows1252;
+        original.carriageReturns = true;
+        const QString fitting = QString::fromUtf8("M\u00fcller \u20ac 5 \u201cquoted\u201d \u0152uvre");
+        const QString beyond = QString::fromUtf8("\u4e2d\u6587 \u0141\u00f3d\u017a");
+        check(toImportCopy::fits1252(fitting) && !toImportCopy::fits1252(beyond), "which texts Windows-1252 holds");
+
+        // every value fits: the copy is in the original's encoding, without a mark
+        bool changed = true;
+        toImportCopy::Text written = toImportCopy::asWritten(original, true, &changed);
+        check(!changed && written.format.encoding == toCsvReader::Windows1252 && !written.byteOrderMark, "values that fit keep the original's encoding");
+        const QString kept = dir.filePath("kept.csv");
+        {
+            toImportCopy copy;
+            check(copy.open(kept, false, written).isEmpty(), "the Windows-1252 copy opens");
+            copy.headings({ "Name", "Note" });
+            copy.row({ toImportValue::ofText(fitting), toImportValue::ofText("plain") });
+            check(copy.close().isEmpty(), "the Windows-1252 copy closes");
+        }
+        const QByteArray keptBytes = bytesOf(kept);
+        check(!keptBytes.startsWith("\xef\xbb\xbf") && keptBytes.contains("M\xfcller \x80 5 \x93quoted\x94 \x8cuvre"), "its bytes are Windows-1252",
+              QString::fromLatin1(keptBytes.toHex(' ')));
+        check(asExcelOpens(keptBytes) == "Name,Note\r\n" + fitting + ",plain\r\n", "Excel reads the Windows-1252 copy right", asExcelOpens(keptBytes));
+        toCsvReader again;
+        check(again.open(kept) && again.format().encoding == toCsvReader::Windows1252, "and the import takes it for Windows-1252 again");
+
+        // a value does not fit: UTF-8 with a mark, and Excel reads it right
+        written = toImportCopy::asWritten(original, false, &changed);
+        check(changed && written.format.encoding == toCsvReader::Utf8 && written.byteOrderMark && written.carriageReturns,
+              "a value that does not fit makes the copy UTF-8 with a mark");
+        const QString marked = dir.filePath("marked.csv");
+        {
+            toImportCopy copy;
+            check(copy.open(marked, false, written).isEmpty(), "the marked copy opens");
+            copy.headings({ "Name", "Note" });
+            copy.row({ toImportValue::ofText(fitting), toImportValue::ofText(beyond) });
+            check(copy.close().isEmpty(), "the marked copy closes");
+        }
+        const QByteArray markedBytes = bytesOf(marked);
+        check(markedBytes.startsWith("\xef\xbb\xbf"), "the marked copy starts with the mark");
+        check(asExcelOpens(markedBytes) == "Name,Note\r\n" + fitting + "," + beyond + "\r\n", "Excel reads the marked copy right", asExcelOpens(markedBytes));
+        // what the mark is for: the same bytes without it are garbled there
+        check(asExcelOpens(markedBytes.mid(3)) != "Name,Note\r\n" + fitting + "," + beyond + "\r\n", "without the mark Excel would garble it");
+        // an original in UTF-8 or UTF-16 holds everything: never changed
+        toImportCopy::Text utf8;
+        utf8.format.encoding = toCsvReader::Utf8;
+        check(toImportCopy::asWritten(utf8, false, &changed).format.encoding == toCsvReader::Utf8 && !changed
+              && !toImportCopy::asWritten(utf8, false).byteOrderMark, "a UTF-8 original's copy is as the original");
     }
     // ---- a file that cannot be written
     {

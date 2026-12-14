@@ -47,6 +47,15 @@ class toImportCopy
         // What a text file is written like to be like another: its byte
         // order mark and line ends, read off its first bytes
         static void likeFile(const QString &original, Text &text);
+        // Whether Windows-1252 holds every character of a text
+        static bool fits1252(const QString &text);
+        // How the copy of a text file is written, given how the original
+        // is: in the original's encoding where every value fits it. Where
+        // one does not (the original is Windows-1252 and a repaired value
+        // holds a character that set lacks), as UTF-8 with a byte order
+        // mark, which a spreadsheet program reads right. @param changed
+        // set when that is so
+        static Text asWritten(const Text &original, bool allFit1252, bool *changed = nullptr);
         // The name a copy gets by default: beside the original, its name
         // with _cleaned before the extension
         static QString nameFor(const QString &original);

@@ -137,6 +137,8 @@ class toImportEngine : public QObject
         // updated or merged, and committed) can be written out as a copy
         // of the file: exactly those rows, as they went in.
         bool copyKnown() const;
+        // Whether Windows-1252 holds every value of those rows
+        bool copyFits1252() const;
         // Writes that copy: a workbook, or a text file as `text` says.
         // Ends with copySaved().
         bool saveCopy(const QString &path, bool workbook, const toImportCopy::Text &text);

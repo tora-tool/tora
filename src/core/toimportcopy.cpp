@@ -54,6 +54,50 @@ void toImportCopy::likeFile(const QString &original, Text &text)
     text.carriageReturns = start.contains('\r');
 }
 
+namespace
+{
+// Windows-1252 is Latin-1 but for these 32 places (0x80 to 0x9F). As the
+// reader of text files has them (core/tocsvreader.cpp): the five that hold
+// no character are the control characters of their number, so that a file
+// read and written again is the same bytes.
+const char16_t High1252[32] = { 0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,
+                                0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178
+                              };
+
+// the byte of a character in Windows-1252, or -1
+int byte1252(char16_t c)
+{
+    if (c < 0x80 || (c >= 0xA0 && c <= 0xFF))
+        return c;
+    for (int i = 0; i < 32; ++i)
+        if (High1252[i] == c)
+            return 0x80 + i;
+    return -1;
+}
+}
+
+bool toImportCopy::fits1252(const QString &text)
+{
+    for (const QChar c : text)
+        if (byte1252(c.unicode()) < 0)
+            return false;
+    return true;
+}
+
+toImportCopy::Text toImportCopy::asWritten(const Text &original, bool allFit1252, bool *changed)
+{
+    Text text = original;
+    const bool other = original.format.encoding == toCsvReader::Windows1252 && !allFit1252;
+    if (other)
+    {
+        text.format.encoding = toCsvReader::Utf8;
+        text.byteOrderMark = true;
+    }
+    if (changed)
+        *changed = other;
+    return text;
+}
+
 QString toImportCopy::nameFor(const QString &original)
 {
     const QFileInfo info(original);
@@ -183,9 +227,16 @@ void toImportCopy::line(const QStringList &fields)
         case toCsvReader::Utf16BE:
             bytes = QStringEncoder(QStringConverter::Utf16BE, QStringConverter::Flag::Stateless).encode(text);
             break;
+        case toCsvReader::Windows1252:
+            // the caller saw to it that every value fits (asWritten)
+            bytes.reserve(text.size());
+            for (const QChar c : text)
+            {
+                const int byte = byte1252(c.unicode());
+                bytes.append(byte < 0 ? '?' : char(byte));
+            }
+            break;
         default:
-            // Windows-1252 too: a repaired value may hold what that set does
-            // not, so the copy of such a file is written as UTF-8
             bytes = text.toUtf8();
             break;
     }

@@ -48,6 +48,7 @@ struct toImportEngine::State
         int columns = 0;
         QList<qint64> leftOut;      // rows rejected, ascending
         qint64 to = 0;
+        bool fits1252 = true;       // every value of the rows that passed the check, and the headings
     } loaded;
 };
 
@@ -587,6 +588,11 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
         QTextStream sql, rejects;
         qint64 sinceCommit = 0, lastDoneRow = 0;
         QList<qint64> leftOut;
+        // for the copy of a file in Windows-1252: whether that set holds
+        // every value that goes into the table
+        bool fits1252 = true;
+        for (const QString &heading : headings)
+            fits1252 = fits1252 && toImportCopy::fits1252(heading);
         {
             QMutexLocker locker(&state->lock);
             state->loaded = State::Loaded();
@@ -833,6 +839,13 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     reject(row, reasons);
                     continue;
                 }
+                if (fits1252)
+                    for (const toImportValue &value : std::as_const(row.values))
+                        if (!value.text.isEmpty() && !toImportCopy::fits1252(value.text))
+                        {
+                            fits1252 = false;
+                            break;
+                        }
                 if (options.toFile)
                 {
                     sql << statements.literal(r.values) << ";\n";
@@ -964,6 +977,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                 std::sort(leftOut.begin(), leftOut.end());
                 state->loaded.leftOut = leftOut;
                 state->loaded.to = to;
+                state->loaded.fits1252 = fits1252;
             }
         }
         loan.reset();
@@ -977,6 +991,12 @@ bool toImportEngine::copyKnown() const
 {
     QMutexLocker locker(&S->lock);
     return S->loaded.known && !S->loaded.pending;
+}
+
+bool toImportEngine::copyFits1252() const
+{
+    QMutexLocker locker(&S->lock);
+    return S->loaded.fits1252;
 }
 
 bool toImportEngine::saveCopy(const QString &path, bool workbook, const toImportCopy::Text &text)

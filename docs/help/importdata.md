@@ -135,8 +135,11 @@ others, to a file of your own to keep.
 - The file is of the kind of the original: a workbook's copy is a
   workbook, with the sheet's name, texts as texts (an account number keeps
   its leading zeros) and numbers as numbers; a text file's copy has its
-  delimiter and line ends. A copy of a text file is written as UTF-8 or,
-  where the original is UTF-16, in that.
+  delimiter, line ends and encoding. Only where a value does not fit the
+  original's encoding (a file in Windows-1252, and a repaired value with a
+  character that set lacks) is the copy written as UTF-8 with a byte-order
+  mark, which a spreadsheet program reads right; the save dialog says so
+  in its file type.
 - TOra proposes the name of the original with `_cleaned`, beside it. You
   choose the name and the folder. A file that is there is replaced only
   after you say so, and a file the rows were read from is never written

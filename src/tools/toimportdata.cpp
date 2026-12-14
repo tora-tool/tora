@@ -1511,6 +1511,11 @@ QString toImportData::copyDefault() const
     return QDir(last.isEmpty() ? QDir::homePath() : last).filePath(QStringLiteral("pasted_cleaned.csv"));
 }
 
+toImportCopy::Text toImportData::copyText(bool *other) const
+{
+    return toImportCopy::asWritten(CopyText, Engine->copyFits1252(), other);
+}
+
 QString toImportData::saveCopy(const QString &file, bool mayReplace, const std::function<void(const QString &, qint64, const QString &)> &then)
 {
     if (!Engine->copyKnown())
@@ -1550,7 +1555,7 @@ QString toImportData::saveCopy(const QString &file, bool mayReplace, const std::
             return tr("%1 is there already and was left as it is.").arg(QDir::toNativeSeparators(file));
     }
     CopyThen = then;
-    if (!Engine->saveCopy(file, workbook, CopyText))
+    if (!Engine->saveCopy(file, workbook, copyText()))
     {
         CopyThen = {};
         return tr("The import is busy: wait for it to end.");
@@ -1582,7 +1587,12 @@ void toImportData::saveCopyChosen(const std::function<void(const QString &, qint
     QStringList kinds;
     if (toImportCopy::workbooks())
         kinds << tr("Excel workbook (*.xlsx)");
-    kinds << tr("Text file (*.csv *.txt)");
+    // Said in the dialog, where the name is chosen: a text file that
+    // cannot be written in the original's encoding
+    bool other = false;
+    copyText(&other);
+    kinds << (other ? tr("Text file, as UTF-8 with a byte-order mark: a value does not fit the original's Windows-1252 (*.csv *.txt)")
+                    : tr("Text file (*.csv *.txt)"));
     if (!book && kinds.size() > 1)
         kinds.move(1, 0);
     // The smoke test names the file in place of the dialog, which no test
@@ -1613,7 +1623,14 @@ void toImportData::copySaved(const QString &path, qint64 rows, const QString &er
     if (!error.isEmpty())
         say(tr("The cleaned copy was not written: %1").arg(error), Problem);
     else
-        say(tr("Cleaned copy: %1 written to %2.").arg(rows == 1 ? tr("1 row") : tr("%1 rows").arg(grouped(rows)), QDir::toNativeSeparators(path)), Good);
+    {
+        bool other = false;
+        copyText(&other);
+        say(tr("Cleaned copy: %1 written to %2.").arg(rows == 1 ? tr("1 row") : tr("%1 rows").arg(grouped(rows)), QDir::toNativeSeparators(path))
+            + (other && !toImportFile::isWorkbook(path)
+               ? QLatin1Char(' ') + tr("It is written as UTF-8 with a byte-order mark: a value does not fit the original's Windows-1252.") : QString()),
+            Good);
+    }
     if (CopyThen)
     {
         const auto then = CopyThen;
