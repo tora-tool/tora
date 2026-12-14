@@ -1012,6 +1012,11 @@ bool toImportEngine::saveCopy(const QString &path, bool workbook, const toImport
         }
         QString error;
         qint64 rows = 0;
+        // The copy is written under another name beside its place and takes
+        // the place only when it is whole: a file that was there before stays
+        // as it was when the source cannot be read again, the user cancels or
+        // the disk is full.
+        const QString part = path + QString::fromLatin1(".part");
         try
         {
             Opened o = open(loaded.file);
@@ -1023,7 +1028,7 @@ bool toImportEngine::saveCopy(const QString &path, bool workbook, const toImport
             if (loaded.file.sheet >= 0 && loaded.file.sheet < sheets.size())
                 sheet = sheets.at(loaded.file.sheet).name;
             toImportCopy copy;
-            const QString refused = copy.open(path, workbook, text, sheet);
+            const QString refused = copy.open(part, workbook, text, sheet);
             if (!refused.isEmpty())
                 throw refused;
             bool named = false;
@@ -1062,18 +1067,22 @@ bool toImportEngine::saveCopy(const QString &path, bool workbook, const toImport
             if (!o.reader->error().isEmpty())
             {
                 copy.close();
-                QFile::remove(path);
                 throw o.reader->error();
             }
             rows = copy.rows();
             const QString failed = copy.close();
             if (!failed.isEmpty())
                 throw failed;
+            if (QFile::exists(path) && !QFile::remove(path))
+                throw tr("%1 could not be replaced: it is as it was.").arg(path);
+            if (!QFile::rename(part, path))
+                throw tr("The copy could not be given its name %1.").arg(path);
         }
         catch (const QString &e)
         {
             error = e;
-            QFile::remove(path);
+            rows = 0;
+            QFile::remove(part);
         }
         state->cancel = false;
         state->busy = false;
