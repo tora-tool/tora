@@ -1,9 +1,131 @@
 # 4.0 beta: checklist
 
-Where each item of [PARITY.md](PARITY.md) and each release task stands
-before the first beta, and what is proposed to move to 4.1. Written
-2026-12-09 at version 4.0.0-alpha.7. The decisions are Mark's; the column
-"Beta or 4.1" is a proposal.
+What stands between the tree and the first beta. Since 2026-12-14 the tree
+is **frozen for new features**: until the beta is out, work is limited to
+the lists below. The decisions are Mark's; where a line says "proposed",
+it is a proposal.
+
+Rewritten 2026-12-14 at version 4.0.0-alpha.11 plus the local work that
+follows it. The tables further down ("The Oracle advantage" and after)
+are the feature status of 2026-12-09, brought up to date where it changed.
+
+## The freeze
+
+Allowed until the beta:
+
+- fixes for the defects listed here, one commit per defect, each with a
+  smoke step or unit test that fails without the fix;
+- tests for what has none, and runs on the platforms and database
+  versions that are owed;
+- help pages, release notes, packaging and signing.
+
+Not allowed: new tools, new screens, new assistant tools, new options,
+redesigns. A new idea goes to "After the beta" at the end of this file.
+A defect found on the way is added to list A, B or C before it is fixed.
+
+Out of the beta altogether: Top Activity (local branch, for Ivan to take
+further), the second stage of the assisted import, and everything under
+"After the beta".
+
+## The baseline
+
+- Branch `tora4`, and one release that is the baseline: everything built
+  up to the freeze, tested on Linux, Windows and macOS and published as
+  the last alpha (proposed: alpha.12).
+- After it, only lists A to D change the code. The beta is tagged when
+  list A is empty, list D is done, and each line of list B is either
+  fixed or written into the release notes as a known limit.
+- A release candidate goes to Ivan first (RELEASING.md, step 7).
+
+## A. Must be fixed before the beta
+
+Defects that can lose or change data, give a wrong result without saying
+so, or end the program. "Review" means the code review of 2026-12-14.
+
+| # | Defect | Where from | Size |
+|---|---|---|---|
+| A1 | PostgreSQL: the statement kind is read with a regular expression that takes `--` inside a string for a comment, so a `WITH ... INSERT/UPDATE/DELETE` can run without a transaction and is committed at once | 4.x (review M8) | small with the lexer; test first |
+| A2 | Export: after Abort the file is still written, holding part of the rows, with no word that it is incomplete | inherited (review H7) | small: write through a temporary file, no file on cancel |
+| A3 | Import, output as a file of statements: the target is emptied first and deleted when the run fails | 4.x (review H8) | small: same temporary-file rule |
+| A4 | Local index on MySQL, MariaDB and PostgreSQL: one file for every login of a database, so completion and the assistant can show one login the names another could read | 4.x (review H6) | small: the login in the file's identity, checked inside the file |
+| A5 | Closing a connection while one of its statements does not come back: after three seconds the connection is freed under the worker that still uses it | inherited (review C1) | medium: the pool's core owned jointly by its loans; design note for Ivan first. Only this part of the ownership work is for the beta |
+| A6 | Sorting a result grid uses a comparison that is no ordering (mixed types, NULLs), which the sort function does not allow; the sort cache is not reset when more rows arrive | inherited, 4.x chose the sort (review H9, M7) | small to medium |
+| A7 | The assistant's row limit is applied after every row was fetched: a large table can exhaust memory | 4.x (review M3) | small |
+| A8 | A query whose start throws can be deleted twice | inherited (review H5) | small |
+| A9 | The "current query" pointer is read by the keep-alive thread without a lock; the session menu acts on a pointer that may be gone | inherited and 4.x (review H4, M9) | small |
+| A10 | PostgreSQL: a schema switch made inside an open transaction is undone by the pool's rollback while TOra still takes the session to be on that schema | 4.x, found 2026-12-14 | small |
+
+Fixed since alpha.11 and waiting for the baseline release (each with its
+test): the import that sent a batch again after a failed commit; MySQL
+sessions pooled with rows pending after `ROLLBACK TO SAVEPOINT`; a session
+pooled again after its rollback failed; the assistant's query running
+although its read-only transaction could not start; sessions returned to
+the pool with a borrower's settings or schema; MySQL temporary tables read
+as a commit.
+
+## B. Fix, or ship with a line in the notes
+
+Wrong or awkward, but nothing is lost. Each is fixed if it is small, else
+named under "Known limits" in the beta's notes.
+
+| # | Item | Where from |
+|---|---|---|
+| B1 | Stop can hold the window up to eleven seconds for one statement that does not answer | 1 s inherited, 10 s 4.x (review M2) |
+| B2 | The pool's lock is held while a session logs in or rolls back, so one slow login holds every other statement of the connection | inherited (review M1) |
+| B3 | Export builds the whole output as one string and waits in a busy loop | inherited (review M5) |
+| B4 | An error in the status line disappears with the next click; it does not stand out | 4.x |
+| B5 | The assistant's `running_statement` names a "blocker" for waits that are not lock waits | 4.x |
+| B6 | Oracle: a commit or rollback that fails marks the session "ask again"; no test provokes it | 4.x fix, untested path |
+| B7 | A VECTOR column through an Oracle client older than 21 opens as a CLOB; binary JSON (OSON) has no test | 4.x |
+| B8 | Cluster databases (GV$ views, kill by instance): written, never run on a real cluster | 4.x |
+| B9 | Debugger over JDWP: DBMS_OUTPUT is shown at the end of the run only; a CLOB shows its first 127 characters | Oracle's limits |
+| B10 | MySQL: DATETIME(6) shown to the millisecond; a CALL cannot say whether it committed | Qt's driver; MySQL |
+| B11 | Data tab: some databases give no ORA_ROWSCN for many tables; TOra falls back, the cause is not known | 4.x, fallback built |
+| B12 | The local indexer holds whole result sets while it builds | 4.x (review M4) |
+| B13 | Smoke test steps that have failed once under load and passed on a rerun are to be made to wait on their condition, not rerun | tests |
+
+## C. Recorded, after the beta
+
+Structural concerns. Each is real; none is to be started before the beta,
+because each touches much inherited code and would itself need a full
+round of testing.
+
+| # | Concern | Note |
+|---|---|---|
+| C1 | One thread per database session, owned by the session: login, statements, keep-alive, cancel and close all run there | review H1, H4, M1, M2; plan in writing for Ivan before any code |
+| C2 | Run Script and export as operations the window observes, in place of loops on the interface thread with nested event loops | review N3 |
+| C3 | One statement classifier per dialect on the existing lexers, used by the providers, the assistant and session pinning (A1 is its first part) | review Step 1 |
+| C4 | The worksheet's second parser thread, whose result nothing uses | review M6; upstream code: on the list for Ivan |
+| C5 | Errors reported from worker threads during pool cleanup: the path to the message window is not traced | review N2, a question |
+| C6 | The debugger's two sessions on the same mechanism as C1 | |
+
+## D. Testing owed before the beta
+
+| # | What | State |
+|---|---|---|
+| D1 | Windows and macOS: full suites of everything since alpha.11 (session pinning, questions that no longer block the chat, JSON through an old client, the cleaned copy, the fixes above) | not run |
+| D2 | Oracle 19c server with a 19c client, on Linux and Windows | Linux run for the JSON change only |
+| D3 | Sanitizer build (address, undefined behavior): all suites at the baseline | last full run 2026-12-06 |
+| D4 | Tools with no test of what they do: DB Extraction (a real extraction), Project Manager (create, save, reopen), PL/SQL Profiler and PL/SQL Unit Tester (need a test schema of their own) | Profiler and Unit Tester wait for the test login |
+| D5 | Tests the review asked for and that are not written yet: A1's two statements, an aborted export leaves no file, a disconnect under a statement that does not return (under the sanitizer) | with A1, A2, A5 |
+| D6 | Every tool opened on every database (`TORA_SMOKE_ONLY=audit`): rerun at the baseline, differences from 2026-12-14 looked at | run once |
+| D7 | Installed-package tests of the baseline and of the beta (release rule), with upgrades from the release before, both Windows installers | every release |
+| D8 | By hand, by Mark: the cleaned copy, the chat during Run Script and an open question, the "This tab keeps its session" label, the PL/SQL Editor's Compile, the DBA screens on MySQL, MariaDB and PostgreSQL, the debugger's firewall prompt on macOS, the installer's debugger page | open |
+| D9 | A tester round on the installed baseline, from a written brief | open |
+| D10 | Agents other than Claude Code (Codex, Copilot CLI, Gemini CLI, Antigravity, Grok): untried; said so in the notes unless someone has one | open |
+
+## E. Release tasks for the beta
+
+| # | Task | State |
+|---|---|---|
+| E1 | Windows signing with the production certificate | waits for the certificate; the beta does not wait for it |
+| E2 | Help pages for everything changed since alpha.8; pictures retaken on a neutral sample database | partial |
+| E3 | Release notes with "Known limits" from list B | open |
+| E4 | README status table and PARITY.md brought to the baseline | open |
+| E5 | First start without an Oracle client: today TOra starts and fails on connecting. A one-sentence dialog with a link was planned | **decision for Mark**: it is a small new screen, so under the freeze it moves after the beta unless he keeps it |
+| E6 | The PL/SQL debugger stays behind its switch, off by default | decided |
+| E7 | The jdwp entries on the development test databases removed when the debugger work is over | open |
+| E8 | Release candidate to Ivan, a few days, then publish | RELEASING.md step 7 |
 
 Status words:
 
@@ -26,14 +148,14 @@ large (several weeks).
 | Sessions | partial | Oracle Sessions tool opens; kill and the detail tabs unchecked. MySQL, MariaDB and PostgreSQL Sessions screens built and smoke-tested, unseen | small | beta |
 | Locks and waits | partial | Locked objects, wait chains, Wait Events: open, unchecked | small | beta |
 | Tablespaces and files | partial | Storage Manager: three smoke steps; the create/alter dialogs need DBA rights and were never run | small | beta |
-| Undo | partial | Rollback tool written for rollback segments; knows little of automatic undo | medium | 4.1 |
+| Undo | missing | The Rollback Segments tool is in the source but on no menu (it has opened for no connection since 2013) | medium | 4.1 |
 | Users, roles, grants | done | Security Manager on all four databases, five smoke steps each; GRANT owner fixed in the audit. Unseen | small (a look) | beta |
 | Plans | partial | Explain plan smoke-tested on MySQL and PostgreSQL (EXPLAIN FORMAT=JSON, EXPLAIN (FORMAT JSON)); Oracle explain and `DISPLAY_CURSOR` by SQL ID unchecked since the port | small | beta |
 | Optimizer statistics | done | Statistics Manager, five smoke steps per database | none | beta |
 | Schema compare and extract | partial | The tool exists, "to be proven"; report mode not built; must not use `DBMS_METADATA_DIFF` (Change Management Pack) | medium | 4.1; until then label it or leave it out of the menu |
 | Data Pump | missing | | medium | 4.1 |
 | SQL*Loader | missing | | medium | 4.1 |
-| Multitenant (CDB/PDB) | missing | Container not shown; DBA screens use `DBA_` and `V$` | small for the container name in the status bar; medium for the screens | status bar beta; screens 4.1 |
+| Multitenant (CDB/PDB) | missing | Container not shown; DBA screens use `DBA_` and `V$` | small for the container name in the status bar; medium for the screens | after the beta (freeze) |
 | Types of 23ai and 26ai | partial | NUMBER, timestamp and 23ai type fixes in trotl (2026-11-30); smoke "edit types" steps; VECTOR gave ORA-24822 with the macOS client; BOOLEAN, JSON, domains, annotations in the browser and in DDL unchecked | medium | beta: every type at least shown in a grid without an error; the rest 4.1 |
 | Connecting | partial | Direct and alias logins, SYSDBA and its like work; TNS_ADMIN search order; wallet password store and OS login missing (trotl always logs in with a password); proxy users unchecked | small for wallet and OS login | 4.1, unless a beta tester needs a wallet |
 
@@ -46,7 +168,7 @@ large (several weeks).
 | Keys as in Toad | done | F9, F5, F4, Ctrl+E, Ctrl+Enter; selectable. Unseen | small (a look) | beta |
 | PL/SQL debugger | done, hidden | DBMS_DEBUG and JDWP engines, fallback, window, keys, Test Debugging; smoke steps on all three platforms. Off unless Preferences, Global, "Enable PL/SQL debugger (experimental)" (77bfd8bb); support table says "experimental, complete" | none for the beta | beta, switched off |
 | Export | done | Text, CSV, HTML, SQL, Excel XML, real .xlsx on all three platforms (libxlsxwriter: vcpkg, Homebrew, the distribution): headings optional, long numbers as text, control characters left out and texts past 32,767 characters cut (both said), binary data as hexadecimal, LOBs as their text, hidden columns left out | - | - |
-| Import (CSV, .xlsx) | done | Import Table Data and the assisted import (first stage) built; smoke steps on all four databases and three platforms. Corrected workbook, fix-it file and recipe replay are stage 2 | none | beta |
+| Import (CSV, .xlsx) | done | Import Table Data and the assisted import (first stage) built; smoke steps on all four databases and three platforms. A cleaned copy of what was loaded can be saved. Fix-it file and recipe replay are stage 2 | none | beta |
 | Visual query builder | missing | QueryModel draws a query, does not edit one | large | 4.1 |
 | Tuning advice | missing | Planned through the assistant, without the Tuning Pack | medium | 4.1 |
 | Local index | done | Built against a schema of 9,275 objects (2.7 s); smoke step; completion and the assistant read it | none | beta |
@@ -60,31 +182,14 @@ large (several weeks).
 | Steps 1-7 of the plan (basics, Data tab editing, completion, explain, assistant tools, grammar and formatter, DBA screens) | done | Smoke on all three databases on Linux, Windows and macOS, from installed packages at each release; tester rounds passed. The DBA screens (Sessions, Server Tuning, Statistics, Security) are unseen by Mark | small (a look) | beta |
 | Known limits | partial | DATETIME(6) shown to the millisecond (Qt's driver); a MySQL CALL cannot report whether it committed | | named in the notes |
 
-## Release tasks
-
-| Item | Status | What is there, what is not | Effort left | Beta or 4.1 |
-|---|---|---|---|---|
-| Windows signing | partial | SignPath tested end to end with the test certificate; waits for the production certificate, then variable `SIGNPATH_SIGNING_POLICY_SLUG=release-signing` and the README line | small | beta |
-| macOS signing and notarization | done | Developer ID, hardened runtime, notarized and stapled on the iMac (alpha.7) | none | beta |
-| MSI upgrade in place | partial | Per-machine upgrade from the previous alpha tested at alpha.6 and alpha.7; per-user upgrade tested at alpha.6 as a standard account (no smoke run). Settings and saved passwords surviving an upgrade: not checked as such | small | beta: check both scopes from alpha.7 |
-| Install tests from the packages (release rule) | done | Each release since alpha.6, on all platforms and databases | none | every release |
-| Release candidate as a draft for Ivan | done | RELEASING.md step 7 | none | beta |
-| No Oracle client: first-start dialog | missing | The MSIs and the Mac app start without a client and only fail on connecting; planned: one sentence, a link to Instant Client for the platform, a folder to choose | small | beta |
-| Update check | done | Help, Check for Updates and a daily check at start, from GitHub Releases (alpha.7 and later). In-place updating (stage 2) is not planned for the beta | none | beta |
-| Help manual for 4.x | partial | Rewrite on branch help-refresh (separate session) not run lately; page requests waiting (debugger, saved passwords, firewall, others) | medium | beta needs at least the changed pages |
-| README support table and PARITY.md | done | PARITY.md brought up to 2026-12-10 (debugger, .xlsx export, import window, the other databases) | none | beta |
-| Warning-clean build | done | Fedora CI at 98b6f0b5: no compiler warning; left: upstream's `#pragma message` TODO notes, one uic note, two ANTLR grammar notes | none | beta |
-| Translations | missing | Not carried over from the old build | medium | 4.1 |
-| Hand use by Mark, and a tester round on the installed alpha.7 | missing | "Unseen" above; the tester brief is ready | | before the beta tag |
-| PR #171 | partial | The change is in tora4 (Oracle lexer on Oracle connections only, credited); the PR itself is still open: closing comment needs Mark's word | none | beta |
-| Ivan's branch tora4-display-fixes | open | His to merge | | Ivan |
-| jdwp ACEs on the development test databases | open | Remove when the JDWP work is over (DEBUGGER-PLAN.md, "Decided") | none | when the JDWP work ends |
-
-## Proposed for 4.1
+## After the beta
 
 Undo for automatic undo management; schema compare and its report mode;
-Data Pump and SQL*Loader front ends; multitenant DBA screens; 23ai/26ai
-types beyond display (browser, DDL); wallet, OS and proxy logins (unless a
-tester needs them); the rest of code completion; visual query builder;
-tuning advice; the menu entries of Toad's that TOra lacks; translations;
-the second stage of the assisted import.
+Data Pump and SQL*Loader front ends; multitenant DBA screens and the
+container name in the status bar; 23ai/26ai types beyond display (browser,
+DDL); wallet, OS and proxy logins; the rest of code completion; visual
+query builder; tuning advice; the menu entries of Toad's that TOra lacks;
+translations; the second stage of the assisted import; Top Activity;
+running a script in SQL*Plus; search in the extraction tool; an SSH
+tunnel; an expandable view of object types and collections; the concerns
+of list C.
