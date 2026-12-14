@@ -38,6 +38,7 @@
 #include <QFontDatabase>
 #include <QPlainTextEdit>
 #include "core/toscriptsplit.h"
+#include "core/tosessionstate.h"
 #include "tools/tosubstitutionask.h"
 #include "core/torowsmessage.h"
 #include "core/toicons.h"
@@ -497,6 +498,17 @@ void toWorksheet::setup(bool autoLoad)
             button->setPopupMode(QToolButton::InstantPopup);
 
     workToolbar->addAction(saveLastAct);
+
+    // said where it is seen: the tab keeps its session, by the button or
+    // since a statement that changed the session's state
+    KeepsSession = new QLabel(tr("This tab keeps its session"), workToolbar);
+    KeepsSession->setObjectName("worksheetKeepsSession");
+    KeepsSession->setToolTip(tr("Every statement of this tab runs in the same database session, so that what one statement sets "
+                                "(ALTER SESSION, SET, USE, package state, temporary tables) holds for the next.\n"
+                                "It began with \"Lock connection to this worksheet\", or with a statement that changes the session's state. "
+                                "That button releases the session again."));
+    KeepsSessionShown = workToolbar->addWidget(KeepsSession);
+    KeepsSessionShown->setVisible(false);
 
     workToolbar->addWidget(Started = new QLabel(workToolbar));
     Started->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -1028,6 +1040,34 @@ bool toWorksheet::working() const
     return m_scriptProgress || (stopAct->isEnabled() && !m_FirstDataReceived);
 }
 
+// A statement that changes the state of its session is about to run: the
+// tab keeps the session from here on. With none kept and no transaction
+// open, each statement took any free session of the pool, and what one had
+// set (ALTER SESSION, SET search_path, USE) was not there for the next.
+void toWorksheet::keepSession(const QString &sql)
+{
+    if (lockConnectionActClicked || !LockedConnection)
+        return;
+    toScriptSplit::Dialect dialect = toScriptSplit::Oracle;
+    if (connection().providerIs("QMYSQL"))
+        dialect = toScriptSplit::MySql;
+    else if (connection().providerIs("QPSQL"))
+        dialect = toScriptSplit::Postgres;
+    if (!toSessionState::changes(sql, dialect))
+        return;
+    lockConnectionActClicked = true;
+    const bool blocked = lockConnectionAct->blockSignals(true);
+    lockConnectionAct->setChecked(true);
+    lockConnectionAct->blockSignals(blocked);
+    showKept();
+}
+
+void toWorksheet::showKept()
+{
+    if (KeepsSessionShown)
+        KeepsSessionShown->setVisible(lockConnectionActClicked && LockedConnection);
+}
+
 toWorksheet::Work toWorksheet::work() const
 {
     Work now;
@@ -1479,6 +1519,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                     lockConnection();
                     if (!LockedConnection)
                         throw tr("The session of this worksheet could not be taken");
+                    keepSession(statement.sql);
                     // "Save previous results" keeps the grids of single statements;
                     // a script's statements are run the same either way (its
                     // other branch was never ported and threw "TODO")
@@ -1663,6 +1704,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                 //if (statement.statementType != toSyntaxAnalyzer::SELECT) TODO: check for "FOR UPDATE HERE
                 {
                     lockConnection();
+                    keepSession(statement.sql);
                     lockConnectionAct->setDisabled(true);
                 }
                 this->m_lastQuery = statement;
@@ -2966,6 +3008,7 @@ void toWorksheet::slotLockConnection(bool enabled)
         unlockConnection();
     }
     lockConnectionActClicked = enabled;
+    showKept();
 }
 
 void toWorksheet::slotEnableOutput(bool enabled)
@@ -3048,6 +3091,7 @@ void toWorksheet::unlockConnection()
 
     this->LockedConnection.clear();
     lockConnectionActClicked = false;
+    showKept();
     bool oldVal = lockConnectionAct->blockSignals(true);
     lockConnectionAct->setChecked(false);
     lockConnectionAct->setEnabled(true);

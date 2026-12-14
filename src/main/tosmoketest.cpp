@@ -4371,6 +4371,91 @@ void toSmokeTest::run()
         sheet->editor()->setModified(false);
     }
 
+    // A statement that changes the state of its session: the tab keeps the
+    // session from then on, says so, and the next statement finds what was
+    // set. With no transaction open each statement took any free session of
+    // the pool; here the first statement's session, if it went back to the
+    // pool, is held by the test, so that the second cannot have it by luck.
+    if (alive && sheet && m_connection)
+    {
+        m_doing = "SQL Editor: a tab keeps its session after a statement that changes it";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        waitIdle(sheet, 30);
+        if (sheet->hasTransaction())
+            rollBack(sheet);
+        wait(500);
+        QAction *lock = nullptr;
+        for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+            if (found.described.text == "Lock connection to this worksheet")
+                lock = found.action;
+        if (lock && lock->isChecked())
+            lock->setChecked(false);
+        wait(300);
+        QLabel *says = sheet->findChild<QLabel*>("worksheetKeepsSession");
+        const bool saidBefore = says && says->isVisible();
+        const auto run = [&](const QString &sql)
+        {
+            sheet->editor()->setText(sql);
+            sheet->editor()->setCursorPosition(0, 2);
+            sheet->editor()->setFocus();
+            wait(300);
+            trigger(sheet, "Execute current statement");
+            wait(1500);
+            waitIdle(sheet, 30);
+        };
+        run(m_pg ? "set tora.pin = 'held'" : m_mysql ? "set @tora_pin = 'held'"
+            : "alter session set nls_date_format = 'YYYY\"-held-\"MM'");
+        const bool kept = sheet->keepsSession(), said = says && says->isVisible(), ticked = lock && lock->isChecked();
+        const QString mine = sheet->work().session.join(",");
+        // the sessions of the pool, taken one after the other: the tab's is
+        // not among them, and what is taken goes back afterwards, so that
+        // there are several to choose from
+        bool pooled = false;
+        {
+            std::vector<std::unique_ptr<toConnectionSubLoan>> loans;
+            for (int i = 0; i < 5 && !pooled; ++i)
+                try
+                {
+                    loans.emplace_back(new toConnectionSubLoan(*m_connection));
+                    QStringList ids;
+                    for (const toQValue &id : (*loans.back())->sessionId())
+                        ids << id.displayData();
+                    pooled = !mine.isEmpty() && ids.join(",") == mine;
+                    if (pooled)
+                    {
+                        // held while the second statement runs
+                        run(m_pg ? "select current_setting('tora.pin', true) v" : m_mysql ? "select @tora_pin v"
+                            : "select to_char(date '2026-03-04') v from dual");
+                    }
+                }
+                catch (...)
+                {
+                    break;
+                }
+        }
+        if (!pooled)
+            run(m_pg ? "select current_setting('tora.pin', true) v" : m_mysql ? "select @tora_pin v"
+                : "select to_char(date '2026-03-04') v from dual");
+        frontTab(sheet, "Result");
+        const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 2);
+        const QString got = grid.rows.isEmpty() ? QString("(no rows)") : grid.rows.first().join(" ");
+        const bool held = got.contains("held");
+        const QString after = sheet->work().session.join(",");
+        // the button releases it again
+        if (lock && lock->isChecked())
+            lock->setChecked(false);
+        wait(300);
+        const bool released = !sheet->keepsSession() && says && !says->isVisible();
+        step(m_doing + ": it says so, and the next statement finds the setting",
+             !saidBefore && kept && said && ticked && !pooled && held && after == mine && !mine.isEmpty() && released,
+             QString("said before: %1; after the statement: keeps %2, says so %3, button ticked %4; its session in the pool: %5; "
+                     "the next statement read \"%6\" in session %7 (was %8); released by the button: %9")
+                 .arg(saidBefore).arg(kept).arg(said).arg(ticked).arg(pooled).arg(got.left(60), after, mine).arg(released));
+        if (sheet->hasTransaction())
+            rollBack(sheet);
+        sheet->editor()->setModified(false);
+    }
+
     // The server closes a session that was idle too long (MySQL's
     // wait_timeout, 8 hours by default; PostgreSQL's idle timeouts): the
     // next statement says so, the session is dropped with no transaction

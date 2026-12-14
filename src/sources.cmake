@@ -73,6 +73,7 @@ set(TORA_HEADERS
   core/tometadataindex.h
   core/toscriptoutput.h
   core/toscriptsplit.h
+  core/tosessionstate.h
   core/tojsonpretty.h
   core/tolook.h
   core/tosubstitution.h
@@ -360,6 +361,7 @@ set(TORA_SOURCES
   core/tometadataindex.cpp
   core/toscriptoutput.cpp
   core/toscriptsplit.cpp
+  core/tosessionstate.cpp
   core/tojsonpretty.cpp
   core/tolook.cpp
   core/tosubstitution.cpp

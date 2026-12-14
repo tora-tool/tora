@@ -284,6 +284,15 @@ target_link_libraries(scriptsplittest PRIVATE Qt6::Core)
 set_target_properties(scriptsplittest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME scriptsplit COMMAND scriptsplittest)
 
+# Statements that change their session's state: after one a SQL Editor tab
+# keeps its session.
+add_executable(sessionstatetest sessionstatetest.cpp ${PROJECT_SOURCE_DIR}/src/core/tosessionstate.cpp
+               ${PROJECT_SOURCE_DIR}/src/core/toscriptsplit.cpp)
+target_include_directories(sessionstatetest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(sessionstatetest PRIVATE Qt6::Core)
+set_target_properties(sessionstatetest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME sessionstate COMMAND sessionstatetest)
+
 # Substitution variables (&name): names asked for, the text replaced, SET
 # DEFINE, DEFINE, UNDEFINE, ACCEPT.
 add_executable(substitutiontest substitutiontest.cpp ${PROJECT_SOURCE_DIR}/src/core/tosubstitution.cpp)

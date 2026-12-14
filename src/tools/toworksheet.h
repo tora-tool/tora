@@ -256,6 +256,9 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
             qint64 seconds = 0;
         };
         Work work() const;
+        /** Whether the tab keeps its session between statements: by "Lock
+         * connection", or since a statement that changed the session's state. */
+        bool keepsSession() const { return lockConnectionActClicked; }
     protected slots:
         void slotStoppedByUser(bool waiting);
         void stoppedWaiting(void);
@@ -369,6 +372,12 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         QPointer<QProgressDialog> m_scriptProgress; // Run Script's, while it runs
         mutable bool m_transactionSeen = false;     // what hasTransaction() last learned of the session
         QStringList m_sessionIds;                   // of LockedConnection, read when it was taken
+        QLabel *KeepsSession = nullptr;             // "keeps its session", shown while the tab does
+        QAction *KeepsSessionShown = nullptr;       // its place in the toolbar
+        /** The tab keeps its session from now on, as "Lock connection" does:
+         * the statement about to run changes the session's state. */
+        void keepSession(const QString &sql);
+        void showKept();
         QString m_workSql;                          // the statement started last
         /** Substitution variables of this tab: what DEFINE and "&&name" gave a value, SET DEFINE */
         toSubstitution::State m_substitution;
