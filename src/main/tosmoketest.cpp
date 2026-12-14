@@ -2576,7 +2576,16 @@ void toSmokeTest::run()
                         heard = QObject::connect(m_window->statusBar(), &QStatusBar::messageChanged, m_window->statusBar(),
                                                  [&said](const QString &text) { if (text.contains("ORA-")) said = text; });
                     plan->queryCursorPlan(toQueryParams() << sqlId.section(',', 0, 0) << QString("x"));
-                    waitUntil([&]() { return said.contains("ORA-"); }, 30);
+                    // (or in TOra's window of warnings: where it is said first is a matter of timing)
+                    waitUntil([&]()
+                    {
+                        if (!said.contains("ORA-"))
+                            for (QWidget *top : QApplication::topLevelWidgets())
+                                if (toMessage *message = qobject_cast<toMessage*>(top))
+                                    if (message->isVisible() && message->Message->text().contains("ORA-01722"))
+                                        said = message->Message->text().simplified().left(120);
+                        return said.contains("ORA-");
+                    }, 30);
                     QObject::disconnect(heard);
                     wait(600);
                     plan->grab();   // draws it: a pane still waiting puts its cover up here
@@ -9618,18 +9627,29 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
 
 QString toSmokeTest::otherSession(const QString &sql)
 {
-    try
+    // A session of the pool may have been closed by the server meanwhile (a
+    // step that sets an idle timeout sets and resets it in whichever session
+    // each statement gets): TOra says so and drops it, and the next one asked
+    // for is another. That is not what the caller is testing.
+    QString problem;
+    for (int attempt = 0; attempt < 3; attempt++)
     {
-        toConnectionSubLoan other(*m_connection);
-        toQuery query(other, sql, toQueryParams());
-        if (query.eof())
-            return "(none)";
-        return (QString) query.readValue();
+        try
+        {
+            toConnectionSubLoan other(*m_connection);
+            toQuery query(other, sql, toQueryParams());
+            if (query.eof())
+                return "(none)";
+            return (QString) query.readValue();
+        }
+        catch (const QString &said)
+        {
+            problem = said;
+            if (!said.contains("closed this session"))
+                break;
+        }
     }
-    catch (const QString &problem)
-    {
-        return "error: " + problem;
-    }
+    return "error: " + problem;
 }
 
 bool toSmokeTest::openData(toBrowser *browser, const QString &table, toResultTableData *&data, toResultTableViewEdit *&grid)
