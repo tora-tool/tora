@@ -64,6 +64,7 @@ using namespace ToConfiguration;
 
 QSqlQuery* mysqlQuery::createQuery(const QString &sql)
 {
+    const toQMySqlConnectionSub::Noted before = Connection->noted();
     Connection->noteStatement(sql);
     QSqlQuery *ret = new QSqlQuery(Connection->Connection);
     ret->setForwardOnly(true);
@@ -81,6 +82,8 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql)
     {
         executed = ret->exec(sql);
     }
+    if (!executed)
+        Connection->statementFailed(before);
     return ret;
 }
 

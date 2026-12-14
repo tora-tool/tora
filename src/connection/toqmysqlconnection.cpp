@@ -218,15 +218,18 @@ void toQMySqlConnectionSub::commit()
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
     QSqlQuery query(*ptr);
     const bool done = query.exec(QString::fromLatin1("COMMIT"));
-    Changed = false;
-    Open = false;
     if (!done)
     {
+        // a commit the server refused has not ended anything TOra knows of:
+        // the session keeps saying that changes wait
         ptr.unlock();
         if (gone(query.lastError()))
             throw sessionGone() + QObject::tr(" Nothing was committed.");
         throw ErrorString(query.lastError(), QString::fromLatin1("COMMIT"));
     }
+    Changed = false;
+    Open = false;
+    Locked = false;
 }
 
 void toQMySqlConnectionSub::rollback()
@@ -235,9 +238,12 @@ void toQMySqlConnectionSub::rollback()
     QSqlQuery query(*ptr);
     const bool changed = Changed;
     const bool done = query.exec(QString::fromLatin1("ROLLBACK"));
-    Changed = false;
-    Open = false;
-    if (!done)
+    if (done)
+    {
+        Changed = false;
+        Open = false;
+    }
+    else
     {
         ptr.unlock();
         // the server undid what was open when it closed the session: a
@@ -278,7 +284,38 @@ void toQMySqlConnectionSub::noteStatement(const QString &sql)
     {
         Changed = false;
         Open = true;
+        if (word == QLatin1String("LOCK"))
+            Locked = true;
         return;
+    }
+    if (word == QLatin1String("ROLLBACK") || word == QLatin1String("COMMIT"))
+    {
+        // ROLLBACK TO [SAVEPOINT] undoes what came after the savepoint and
+        // ends nothing: the transaction and the changes before it stay
+        static const QRegularExpression toSavepoint(QString::fromLatin1("^ROLLBACK\\s+(?:WORK\\s+)?TO\\b"), QRegularExpression::CaseInsensitiveOption);
+        if (toSavepoint.match(rest).hasMatch())
+        {
+            Open = true;
+            return;
+        }
+        // AND CHAIN ends the transaction and opens the next one at once
+        static const QRegularExpression chain(QString::fromLatin1("\\bAND\\s+CHAIN\\b"), QRegularExpression::CaseInsensitiveOption);
+        if (chain.match(rest).hasMatch())
+        {
+            Changed = false;
+            Open = true;
+            return;
+        }
+    }
+    if (word == QLatin1String("UNLOCK"))
+    {
+        // UNLOCK TABLES commits only when LOCK TABLES had locked some
+        if (!Locked)
+        {
+            Open = true;
+            return;
+        }
+        Locked = false;
     }
     if (word == QLatin1String("SET"))
     {
@@ -307,6 +344,16 @@ void toQMySqlConnectionSub::noteStatement(const QString &sql)
     }
     else if (ending.contains(word))
         Changed = false;
+}
+
+void toQMySqlConnectionSub::statementFailed(const Noted &before)
+{
+    // The statement was noted before it ran. One that failed has not ended
+    // a transaction or made changes go away: whatever waited before it
+    // still does. (A lost session is told apart by gone().)
+    Changed = Changed || before.Changed;
+    Open = Open || before.Open;
+    Locked = Locked || before.Locked;
 }
 
 bool toQMySqlConnectionSub::hasTransaction()

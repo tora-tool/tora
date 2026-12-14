@@ -123,13 +123,28 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         /** With autocommit off a SELECT opens a transaction too: it holds
          *  metadata locks (DDL on its tables waits) and, in REPEATABLE READ,
          *  a snapshot that later reads would see */
+        /** ... so a session going back to the pool is always rolled back.
+         *  Always, not "when a statement is known to have run": what TOra
+         *  notes of the statements is a reading of their text, and MySQL
+         *  has no question that tells whether a transaction is open. A
+         *  session lent again must never carry another borrower's changes
+         *  (one text can hold two statements; a routine can do anything). */
         bool transactionOpen() override
         {
-            return Open;
+            return true;
         }
 
         /** Notes what a statement about to run does to the transaction */
         void noteStatement(const QString &sql);
+
+        /** What was noted, to be given to statementFailed() when the
+         *  statement noted after it did not run */
+        struct Noted { bool Changed, Open, Locked; };
+        Noted noted() const
+        {
+            return Noted { Changed, Open, Locked };
+        }
+        void statementFailed(const Noted &before);
 
         /** Whether the error says the server closed the session (2006 gone
          *  away, 2013 and 2055 lost, 4031 idle longer than wait_timeout).
@@ -141,5 +156,6 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         bool Changed = false;  // changes wait to be committed
         bool Open = false;     // a statement has run since the transaction last ended
         bool Unsure = false;   // a routine or block ran: it may have committed
+        bool Locked = false;   // LOCK TABLES ran: UNLOCK TABLES will commit
         int InTransaction = -1; // whether @@in_transaction can be read (MariaDB): -1 not yet tried, 0 no, 1 yes
 };

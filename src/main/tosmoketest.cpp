@@ -5191,6 +5191,87 @@ void toSmokeTest::run()
                 step("SQL Editor: the inserted row removed again", false, "another session still counts " + otherSession(count));
         }
 
+        // A rollback to a savepoint ends nothing: the row inserted before
+        // the savepoint still waits, the tab still says so, and Commit
+        // saves it. (MySQL's session took the statement for a ROLLBACK:
+        // the tab looked clean and its session went back to the pool with
+        // the row in it.)
+        {
+            const QString count = QString("select count(*) from %1 where %2 = 5").arg(table, id);
+            const QString mine = QString("select %1 from %2 where %3 = 5").arg(nameColumn, table, id);
+            const auto then = [&](const QString &sql) { run(sql); wait(1500); waitIdle(sheet, 30); };
+            then(QString("insert into %1 (%2, %3) values (5, 'kept')").arg(table, id, nameColumn));
+            then("savepoint tora_smoke_sp");
+            then(QString("update %1 set %2 = 'changed' where %3 = 5").arg(table, nameColumn, id));
+            then("rollback to savepoint tora_smoke_sp");
+            const bool open = sheet->hasTransaction();
+            QStringList row;
+            const bool usable = run(mine) && waitForRows(sheet, 10, &row);
+            const QString own = row.join(" ");
+            const QString before = otherSession(count);
+            sheet->commitChanges();
+            wait(1500);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            const QString after = otherSession(count);
+            step("SQL Editor: after a rollback to a savepoint the changes before it still wait, the tab says so, and Commit saves them",
+                 usable && open && own.contains("kept") && before == "0" && after == "1",
+                 QString("uncommitted changes shown after it: %1; the worksheet reads \"%2\"; another session counts %3 before the commit, %4 after")
+                     .arg(open).arg(own, before, after));
+            then(QString("delete from %1 where %2 = 5").arg(table, id));
+            sheet->commitChanges();
+            wait(1000);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            if (otherSession(count) != "0")
+                step("SQL Editor: the row of the savepoint step removed again", false, "another session still counts " + otherSession(count));
+        }
+        // MySQL, MariaDB: a session that goes back to the pool is rolled
+        // back whatever TOra noted of its statements. Here one text holds
+        // two statements, and only the first, a COMMIT, is seen: the insert
+        // behind it must not wait in the pool for the next borrower's
+        // COMMIT to save it.
+        if (!m_oracle && !m_pg)
+        {
+            const QString count = QString("select count(*) from %1 where %2 = 6").arg(table, id);
+            QString said;
+            try
+            {
+                {
+                    toConnectionSubLoan lent(*m_connection);
+                    toQuery hidden(lent, QString("commit; insert into %1 (%2, %3) values (6, 'pooled')").arg(table, id, nameColumn), toQueryParams());
+                    hidden.eof();
+                }
+                // every idle session of the pool commits what it holds
+                std::vector<std::unique_ptr<toConnectionSubLoan>> all;
+                for (int i = 0; i < 6; i++)
+                    all.push_back(std::make_unique<toConnectionSubLoan>(*m_connection));
+                for (auto &each : all)
+                {
+                    toQuery commit(*each, QString("commit"), toQueryParams());
+                    commit.eof();
+                }
+            }
+            catch (const QString &error)
+            {
+                said = error;
+            }
+            const QString left = otherSession(count);
+            step("Session pool: a session given back is rolled back first, whatever was noted of its statements; the next borrower's commit saves nothing of it",
+                 said.isEmpty() && left == "0", QString("rows of the hidden insert committed by the next borrowers: %1 %2").arg(left, said));
+            if (left != "0")
+            {
+                try
+                {
+                    toConnectionSubLoan lent(*m_connection);
+                    toQuery undo(lent, QString("delete from %1 where %2 = 6").arg(table, id), toQueryParams());
+                    undo.eof();
+                    lent->commit();
+                }
+                catch (const QString &)
+                {
+                }
+            }
+        }
+
         // PostgreSQL: DDL is committed at once, as on Oracle; after the
         // user's own BEGIN it joins that transaction and waits
         if (m_pg)
