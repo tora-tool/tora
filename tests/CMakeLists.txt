@@ -301,6 +301,15 @@ target_link_libraries(pgstatementtest PRIVATE Qt6::Core)
 set_target_properties(pgstatementtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME pgstatement COMMAND pgstatementtest)
 
+# MySQL, MariaDB: what a run of statements leaves of the session's
+# transaction, read past comments and strings.
+add_executable(mysqlstatementtest mysqlstatementtest.cpp ${PROJECT_SOURCE_DIR}/src/core/tomysqlstatement.cpp
+               ${PROJECT_SOURCE_DIR}/src/core/toscriptsplit.cpp)
+target_include_directories(mysqlstatementtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(mysqlstatementtest PRIVATE Qt6::Core)
+set_target_properties(mysqlstatementtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME mysqlstatement COMMAND mysqlstatementtest)
+
 # Substitution variables (&name): names asked for, the text replaced, SET
 # DEFINE, DEFINE, UNDEFINE, ACCEPT.
 add_executable(substitutiontest substitutiontest.cpp ${PROJECT_SOURCE_DIR}/src/core/tosubstitution.cpp)

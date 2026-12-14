@@ -76,6 +76,7 @@ set(TORA_HEADERS
   core/toscriptsplit.h
   core/tosessionstate.h
   core/topgstatement.h
+  core/tomysqlstatement.h
   core/tojsonpretty.h
   core/tolook.h
   core/tosubstitution.h
@@ -367,6 +368,7 @@ set(TORA_SOURCES
   core/toscriptsplit.cpp
   core/tosessionstate.cpp
   core/topgstatement.cpp
+  core/tomysqlstatement.cpp
   core/tojsonpretty.cpp
   core/tolook.cpp
   core/tosubstitution.cpp

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "connection/toqmysqlconnection.h"
+#include "core/tomysqlstatement.h"
 #include <QtCore/QSet>
 #include <QtCore/QRegularExpression>
 #include "connection/toqsqlconnection.h"
@@ -260,102 +261,16 @@ void toQMySqlConnectionSub::rollback()
 
 void toQMySqlConnectionSub::noteStatement(const QString &sql)
 {
-    // the first word, after comments
-    static const QRegularExpression first(QString::fromLatin1("^(?:\\s+|--[^\\n]*\\n?|#[^\\n]*\\n?|/\\*.*?\\*/)*([A-Za-z]+)"),
-                                          QRegularExpression::DotMatchesEverythingOption);
-    const QRegularExpressionMatch found = first.match(sql);
-    const QString word = found.captured(1).toUpper();
-    const QString rest = sql.mid(found.capturedStart(1));
-    // statements that change data
-    static const QSet<QString> changing = {
-        "INSERT", "UPDATE", "DELETE", "REPLACE", "LOAD", "CALL", "HANDLER", "DO", "BEGIN", "EXECUTE"
-    };
-    // statements that commit what was open and start a transaction
-    static const QSet<QString> starting = { "BEGIN", "START", "XA", "LOCK" };
-    // statements that end the transaction, DDL included: MySQL commits
-    // before and after it ("Statements That Cause an Implicit Commit")
-    static const QSet<QString> ending = {
-        "COMMIT", "ROLLBACK", "CREATE", "ALTER", "DROP", "TRUNCATE", "RENAME", "GRANT", "REVOKE", "UNLOCK", "ANALYZE",
-        "OPTIMIZE", "REPAIR", "INSTALL", "UNINSTALL", "CHECK", "FLUSH", "CACHE", "RESET"
-    };
-    // MariaDB's BEGIN NOT ATOMIC ... END is a block, no transaction
-    static const QRegularExpression block(QString::fromLatin1("^BEGIN\\s+NOT\\s+ATOMIC\\b"), QRegularExpression::CaseInsensitiveOption);
-    if (starting.contains(word) && !block.match(rest).hasMatch())
-    {
-        Changed = false;
-        Open = true;
-        if (word == QLatin1String("LOCK"))
-            Locked = true;
-        return;
-    }
-    if (word == QLatin1String("ROLLBACK") || word == QLatin1String("COMMIT"))
-    {
-        // ROLLBACK TO [SAVEPOINT] undoes what came after the savepoint and
-        // ends nothing: the transaction and the changes before it stay
-        static const QRegularExpression toSavepoint(QString::fromLatin1("^ROLLBACK\\s+(?:WORK\\s+)?TO\\b"), QRegularExpression::CaseInsensitiveOption);
-        if (toSavepoint.match(rest).hasMatch())
-        {
-            Open = true;
-            return;
-        }
-        // AND CHAIN ends the transaction and opens the next one at once
-        static const QRegularExpression chain(QString::fromLatin1("\\bAND\\s+CHAIN\\b"), QRegularExpression::CaseInsensitiveOption);
-        if (chain.match(rest).hasMatch())
-        {
-            Changed = false;
-            Open = true;
-            return;
-        }
-    }
-    if (word == QLatin1String("UNLOCK"))
-    {
-        // UNLOCK TABLES commits only when LOCK TABLES had locked some
-        if (!Locked)
-        {
-            Open = true;
-            return;
-        }
-        Locked = false;
-    }
-    if (word == QLatin1String("SET"))
-    {
-        // SET autocommit = 1 commits; SET PASSWORD and SET DEFAULT ROLE
-        // manage accounts, which commits too. Other SETs change nothing.
-        static const QRegularExpression commits(QString::fromLatin1("^\\s*SET\\s+(?:(?:SESSION\\s+|@@(?:SESSION\\.)?)?AUTOCOMMIT\\s*(?:=|:=)\\s*(?:1|ON|TRUE)\\b"
-                                                                    "|PASSWORD\\b|DEFAULT\\s+ROLE\\b)"),
-                                                QRegularExpression::CaseInsensitiveOption);
-        if (commits.match(rest).hasMatch())
-            Changed = Open = false;
-        return;
-    }
-    if (word == QLatin1String("CREATE") || word == QLatin1String("DROP"))
-    {
-        // a TEMPORARY table is made and dropped without the commit that
-        // other DDL brings: what waits goes on waiting
-        static const QRegularExpression temporary(QString::fromLatin1("^(?:CREATE(?:\\s+OR\\s+REPLACE)?|DROP)\\s+TEMPORARY\\b"),
-                                                  QRegularExpression::CaseInsensitiveOption);
-        if (temporary.match(rest).hasMatch())
-        {
-            Open = true;
-            return;
-        }
-    }
-    Open = !ending.contains(word);
-    if (changing.contains(word))
-    {
-        Changed = true;
-        // what a routine, a block or a prepared statement commits is not seen here
-        Unsure = word == QLatin1String("CALL") || word == QLatin1String("BEGIN") || word == QLatin1String("EXECUTE");
-    }
-    else if (word == "WITH")
-    {
-        // a WITH before an UPDATE or DELETE changes data, before a SELECT not
-        static const QRegularExpression dml(QString::fromLatin1("\\b(UPDATE|DELETE)\\b"), QRegularExpression::CaseInsensitiveOption);
-        if (dml.match(sql).hasMatch())
-            Changed = true;
-    }
-    else if (ending.contains(word))
-        Changed = false;
+    toMySqlStatement::State state;
+    state.Changed = Changed;
+    state.Open = Open;
+    state.Locked = Locked;
+    state.Unsure = Unsure;
+    state = toMySqlStatement::note(sql, state);
+    Changed = state.Changed;
+    Open = state.Open;
+    Locked = state.Locked;
+    Unsure = state.Unsure;
 }
 
 void toQMySqlConnectionSub::statementFailed(const Noted &before)

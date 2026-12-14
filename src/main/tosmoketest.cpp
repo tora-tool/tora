@@ -5403,6 +5403,36 @@ void toSmokeTest::run()
                 waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             }
         }
+        // MySQL, MariaDB: the same with a comment inside the statements. The
+        // comment hid "TO SAVEPOINT" and "TEMPORARY": the tab looked clean
+        // with a row pending, and gave its session back to be rolled back.
+        if (!m_oracle && !m_pg)
+        {
+            const QString count = QString("select count(*) from %1 where %2 = 6").arg(table, id);
+            const auto then = [&](const QString &sql) { run(sql); wait(1500); waitIdle(sheet, 30); };
+            then(QString("insert into %1 (%2, %3) values (6, 'behind a comment')").arg(table, id, nameColumn));
+            then("savepoint tora_smoke_sp2");
+            then("rollback /* probe */ to savepoint tora_smoke_sp2");
+            const bool afterRollbackTo = sheet->hasTransaction();
+            then("create /* probe */ temporary table tora_smoke_tmp2 (id int)");
+            const bool afterTemporary = sheet->hasTransaction();
+            then("drop /* probe */ temporary table tora_smoke_tmp2");
+            const QString before = otherSession(count);
+            sheet->commitChanges();
+            wait(1500);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            const QString after = otherSession(count);
+            step("SQL Editor, MySQL: a rollback to a savepoint and a temporary table written with a comment inside leave the row waiting, and Commit saves it",
+                 afterRollbackTo && afterTemporary && before == "0" && after == "1",
+                 QString("uncommitted changes shown after the rollback to the savepoint: %1, after the temporary table: %2; another session counts %3 before the commit, %4 after")
+                     .arg(afterRollbackTo).arg(afterTemporary).arg(before, after));
+            then(QString("delete from %1 where %2 = 6").arg(table, id));
+            sheet->commitChanges();
+            wait(1000);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            if (otherSession(count) != "0")
+                step("SQL Editor: the row of the commented statements removed again", false, "another session still counts " + otherSession(count));
+        }
         // MySQL, MariaDB: a temporary table is made and dropped without the
         // commit that other DDL brings. The row inserted before it still
         // waits, the tab says so, and Rollback takes it away.
