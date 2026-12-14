@@ -2651,17 +2651,33 @@ void toSmokeTest::run()
                     if (m_window && m_window->statusBar())
                         heard = QObject::connect(m_window->statusBar(), &QStatusBar::messageChanged, m_window->statusBar(),
                                                  [&said](const QString &text) { if (text.contains("ORA-")) said = text; });
-                    plan->queryCursorPlan(toQueryParams() << sqlId.section(',', 0, 0) << QString("x"));
-                    // (or in TOra's window of warnings: where it is said first is a matter of timing)
-                    waitUntil([&]()
+                    // The error comes only while the cursor is in the shared pool: with
+                    // no row of that SQL ID the database never looks at the child number
+                    // and gives an empty plan, no error (the step failed so whenever the
+                    // cursor had aged out, on a busy database). So the cursor is loaded
+                    // again and its SQL ID read anew before the read, and once more
+                    // should the read have ended with nothing said.
+                    int primed = 0;
+                    for (int round = 0; round < 3 && !said.contains("ORA-"); ++round)
                     {
-                        if (!said.contains("ORA-"))
-                            for (QWidget *top : QApplication::topLevelWidgets())
-                                if (toMessage *message = qobject_cast<toMessage*>(top))
-                                    if (message->isVisible() && message->Message->text().contains("ORA-01722"))
-                                        said = message->Message->text().simplified().left(120);
-                        return said.contains("ORA-");
-                    }, 30);
+                        otherSession("select sysdate, user from dual");
+                        const QString now = otherSession("select sql_id || ',' || child_number from v$sql "
+                                                         "where sql_text like 'select sysdate, user from dual%' and rownum = 1");
+                        if (now.contains(','))
+                            sqlId = now;
+                        ++primed;
+                        plan->queryCursorPlan(toQueryParams() << sqlId.section(',', 0, 0) << QString("x"));
+                        // (or in TOra's window of warnings: where it is said first is a matter of timing)
+                        waitUntil([&]()
+                        {
+                            if (!said.contains("ORA-"))
+                                for (QWidget *top : QApplication::topLevelWidgets())
+                                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                                        if (message->isVisible() && message->Message->text().contains("ORA-01722"))
+                                            said = message->Message->text().simplified().left(120);
+                            return said.contains("ORA-");
+                        }, 15);
+                    }
                     QObject::disconnect(heard);
                     wait(600);
                     plan->grab();   // draws it: a pane still waiting puts its cover up here
@@ -2670,14 +2686,20 @@ void toSmokeTest::run()
                         covered = covered || cover->isVisible();
                     // and the next plan is shown
                     plan->queryCursorPlan(toQueryParams() << sqlId.section(',', 0, 0) << sqlId.section(',', 1, 1));
-                    wait(2500);
+                    {
+                        QTreeView *tree = nullptr;
+                        for (QTreeView *each : plan->findChildren<QTreeView*>())
+                            tree = tree ? tree : each;
+                        waitUntil([&]() { return tree && tree->model() && tree->model()->rowCount() > 0; }, 10);
+                        wait(300);
+                    }
                     plan->grab();
                     bool coveredAfter = false;
                     for (toWorkingWidget *cover : plan->findChildren<toWorkingWidget*>())
                         coveredAfter = coveredAfter || cover->isVisible();
                     step("Plan pane: a read of a plan that fails says its error and leaves the pane ready",
                          said.contains("ORA-") && !covered && !coveredAfter,
-                         QString("status [%1]; still covered after the failure: %2; after the next plan: %3").arg(said.left(80), covered ? "yes" : "no", coveredAfter ? "yes" : "no"));
+                         QString("status [%1]; still covered after the failure: %2; after the next plan: %3; cursor loaded %4 time(s)").arg(said.left(80), covered ? "yes" : "no", coveredAfter ? "yes" : "no").arg(primed));
                     // the error the step asked for, in TOra's window of warnings: taken away
                     for (QWidget *top : QApplication::topLevelWidgets())
                         if (toMessage *message = qobject_cast<toMessage*>(top))
