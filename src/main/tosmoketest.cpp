@@ -4349,19 +4349,48 @@ void toSmokeTest::run()
         {
             QString json, vector;
             QString why = one("select json_arrayagg(rpad('z', 1000, 'z') returning json) j from dual connect by level <= 60", json);
-            if (json.startsWith("Datatype: Oracle BLOB"))
-                says << "JSON as a BLOB: an Oracle client older than 21";
-            else
+            // A client older than 21 is given JSON as text in a BLOB: it is
+            // read as the text all the same, with any client.
+            says << QString("JSON of %1 characters%2").arg(json.size()).arg(why.isEmpty() ? QString() : ": " + why);
+            if (!why.isEmpty() || json.size() != 60181 || !json.startsWith("[\"zzzz") || !json.endsWith("zzzz\"]"))
+                wrong << "the JSON value";
             {
-                says << QString("JSON of %1 characters%2").arg(json.size()).arg(why.isEmpty() ? QString() : ": " + why);
-                if (!why.isEmpty() || json.size() != 60181 || !json.startsWith("[\"zzzz") || !json.endsWith("zzzz\"]"))
-                    wrong << "the JSON value";
+                // letters outside ASCII in a document, and a BLOB of the
+                // user's own beside it, which stays a BLOB
+                QStringList row;
+                QString problem;
+                bool blobKept = false;
+                try
+                {
+                    toConnectionSubLoan session(*m_connection);
+                    toQuery query(session, QString::fromUtf8("select json('{\"n\":\"\u00e9\u20ac \u4e2d\"}') j, "
+                                  "to_blob(utl_raw.cast_to_raw('{\"plain\":1}')) b from dual"), toQueryParams());
+                    if (!query.eof())
+                    {
+                        toQValue j = query.readValue(), b = query.readValue();
+                        row << (j.isComplexType() ? j.userData() : (QString) j);
+                        blobKept = b.isComplexType();
+                    }
+                }
+                catch (const QString &text)
+                {
+                    problem = text;
+                }
+                says << QString("JSON beside a BLOB: \"%1\", the BLOB a BLOB: %2%3").arg(row.value(0)).arg(blobKept)
+                        .arg(problem.isEmpty() ? QString() : ": " + problem);
+                if (!problem.isEmpty() || !blobKept || !row.value(0).contains(QString::fromUtf8("\u00e9\u20ac \u4e2d")))
+                    wrong << "the JSON value beside a BLOB";
             }
             why = one("select to_vector('[' || rtrim(xmlcast(xmlagg(xmlelement(e, level || ',') order by level) as clob), ',') || ']') v "
                       "from dual connect by level <= 8000", vector);
-            says << QString("VECTOR of %1 characters, %2 numbers%3").arg(vector.size()).arg(vector.count(',') + 1).arg(why.isEmpty() ? QString() : ": " + why);
-            if (!why.isEmpty() || vector.count(',') != 7999 || !vector.startsWith("[1") || !vector.endsWith("E+003]"))
-                wrong << "the VECTOR value";
+            if (vector.startsWith("Datatype: Oracle CLOB"))
+                says << "VECTOR as a CLOB: an Oracle client older than 23";
+            else
+            {
+                says << QString("VECTOR of %1 characters, %2 numbers%3").arg(vector.size()).arg(vector.count(',') + 1).arg(why.isEmpty() ? QString() : ": " + why);
+                if (!why.isEmpty() || vector.count(',') != 7999 || !vector.startsWith("[1") || !vector.endsWith("E+003]"))
+                    wrong << "the VECTOR value";
+            }
         }
         const int most = toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::MaxLong).toInt();
         // a view of the test's own whose text is longer than the limit (made here, dropped here)

@@ -495,6 +495,24 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                 break;
             case SQLT_BLOB:
             case SQLT_BFILE:
+                if (const trotl::BindParBlobText *asText = dynamic_cast<const trotl::BindParBlobText*>(&BP))
+                {
+                    // JSON through a client older than 21: the database sends
+                    // the document as text in a BLOB. Binary JSON, which a
+                    // BLOB column with a constraint of its own may hold,
+                    // stays a BLOB.
+                    oraub8 whole = 0;
+                    bool cut = false;
+                    const std::string read = asText->bytes(_last_buff_row, trotl::BindParXmlText::MostText, whole, cut);
+                    if (!trotl::BindParBlobText::binaryJson(read))
+                    {
+                        QString shown = QString::fromUtf8(read.c_str(), (qsizetype)read.size());
+                        if (cut)
+                            shown += cutMark(shown.size(), 0);
+                        value = toQValue(shown);
+                        break;
+                    }
+                }
                 {
                     toOracleBlob *i = new toOracleBlob(_conn);
                     trotl::ConvertorForRead c(_last_buff_row);

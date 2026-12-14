@@ -434,6 +434,7 @@ DescribeColumn::DescribeColumn(OciConnection &con, OciParam &param, const tstrin
 	, _ref_tdo(NULL)
 	, _type(NULL)
 	, _utf16(false)
+	, _json(false)
 	, _reg_name("")
 {
 	describe(con, param);
@@ -470,6 +471,7 @@ DescribeColumn::DescribeColumn(OciConnection &con, OciHandle<OCIStmt> &stmt, uns
 	, _ref_tdo(NULL)
 	, _type(NULL)
 	, _utf16(false)
+	, _json(false)
 	, _reg_name("")
 {
 		OciParam param(con._env, NULL);
@@ -485,6 +487,15 @@ DescribeColumn::DescribeColumn(OciConnection &con, OciHandle<OCIStmt> &stmt, uns
 		sb2 precision;
 		precision = param.get_attribute<sb2>(OCI_ATTR_PRECISION);
 		_precision = precision;
+
+		// Does the database call this a column of JSON? Asked without the
+		// usual check: a client that does not know the attribute says no.
+		{
+			ub1 json = 0;
+			const ub4 jsonColumn = 534;	// OCI_ATTR_JSON_COL, absent from headers before 12.2
+			if(OCICALL(OCIAttrGet((OCIParam*)param, OCI_DTYPE_PARAM, &json, 0, jsonColumn, con._env._errh)) == OCI_SUCCESS)
+				_json = json != 0;
+		}
 };
 
 void DescribeColumn::describe(OciConnection &con, OciParam &param)

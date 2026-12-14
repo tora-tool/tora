@@ -252,7 +252,10 @@ void SqlStatement::define_all()
 
 		// Use column datatype for lookup in a hash table
 		// and call appropriate create function from the factory
-		if( _columns[dpos]->_data_type != SQLT_NTY)
+		if(BindParBlobText::wanted(*this, *dc))
+			// JSON as a client older than 21 is given it: text in a BLOB
+			_all_defines[dpos].reset(new BindParBlobText(dpos, *this, dc));
+		else if( _columns[dpos]->_data_type != SQLT_NTY)
 			_all_defines[dpos] = DefineParFactTwoParmSing::Instance().create(
 			                             _columns[dpos]->_data_type,
 			                             dpos,

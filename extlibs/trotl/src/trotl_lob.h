@@ -106,6 +106,37 @@ protected:
 	BindParBlob(const BindParBlob &other);
 };
 
+/** A JSON column as a client older than 21 gets it: the database describes
+ *  it to such a client as a BLOB and sends the document as text in UTF-8.
+ *  The describe says that the column holds JSON (DescribeColumn::_json), so
+ *  the text is read and shown; the same is true there of a BLOB column with
+ *  an IS JSON constraint, which the client cannot tell from a JSON column.
+ */
+struct TROTL_EXPORT BindParBlobText: public BindParBlob
+{
+	BindParBlobText(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct);
+	BindParBlobText(const BindParBlobText &) = delete;
+	BindParBlobText &operator=(const BindParBlobText &) = delete;
+
+	/** Is this the way to read the column: a BLOB marked as JSON, a client
+	 *  older than 21 and a database from 21 on (older databases have no
+	 *  JSON type; their BLOBs stay BLOBs). */
+	static bool wanted(SqlStatement &stmt, const DescribeColumn &column);
+
+	/** The bytes of the value of a row, read out of the fetched locator.
+	 *  @param most the most bytes to return
+	 *  @param whole set to the length of the value in bytes
+	 *  @param cut set when the end was left out
+	 */
+	tstring bytes(unsigned int row, size_t most, oraub8 &whole, bool &cut) const;
+
+	/** Binary JSON (OSON) starts with these three bytes; text never does. */
+	static bool binaryJson(const tstring &bytes)
+	{
+		return bytes.size() >= 3 && (unsigned char)bytes[0] == 0xFF && bytes[1] == 'J' && bytes[2] == 'Z';
+	}
+};
+
 struct TROTL_EXPORT BindParCFile: public BindParLob
 {
 	BindParCFile(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct);

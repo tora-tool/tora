@@ -388,6 +388,9 @@ public:
 	// derived values
 	DescribeType *_type;
 	bool _utf16;
+	// The database marks the column as one that holds JSON (OCI_ATTR_JSON_COL,
+	// clients from 12.2): a JSON column, or one with an IS JSON constraint
+	bool _json;
 	tstring  _reg_name;
 	static tstring _column;
 };

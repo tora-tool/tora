@@ -209,6 +209,57 @@ BindParBlob::BindParBlob(unsigned int pos, SqlStatement &stmt, DescribeColumn* c
 	_type_name = ct->typeName();
 };
 
+BindParBlobText::BindParBlobText(unsigned int pos, SqlStatement &stmt, DescribeColumn* ct) : BindParBlob(pos, stmt, ct)
+{
+}
+
+bool BindParBlobText::wanted(SqlStatement &stmt, const DescribeColumn &column)
+{
+	if(column._data_type != SQLT_BLOB || !column._json)
+		return false;
+	sword major = 0, minor = 0, update = 0, patch = 0, port = 0;
+	OCIClientVersion(&major, &minor, &update, &patch, &port);
+	if(major >= 21)
+		return false;
+	// asked of the database only here: an old client and a BLOB marked as JSON
+	char banner[512];
+	ub4 version = 0;
+	if(OCICALL(OCIServerRelease(stmt._conn._svc_ctx, stmt._env._errh, (OraText*)banner, sizeof(banner), OCI_HTYPE_SVCCTX, &version)) != OCI_SUCCESS)
+		return false;
+	return ((version >> 24) & 0xFF) >= 21;
+}
+
+tstring BindParBlobText::bytes(unsigned int row, size_t most, oraub8 &whole, bool &cut) const
+{
+	OCILobLocator *loc = ((OCILobLocator**)valuep)[row];
+	tstring retval;
+	whole = 0;
+	cut = false;
+
+	sword res = OCICALL(OCILobGetLength2(_stmt._conn._svc_ctx, _env._errh, loc, &whole));
+	oci_check_error(__TROTL_HERE__, _env._errh, res);
+
+	std::vector<char> buffer(0x40000);
+	oraub8 offset = 0;
+	while(offset < whole)
+	{
+		if(retval.size() >= most)
+		{
+			cut = true;
+			break;
+		}
+		oraub8 bytes = std::min<oraub8>(buffer.size(), whole - offset), chars = 0;
+		res = OCICALL(OCILobRead2(_stmt._conn._svc_ctx, _env._errh, loc, &bytes, &chars, offset + 1,
+		                          buffer.data(), buffer.size(), OCI_ONE_PIECE, NULL, NULL, 0, SQLCS_IMPLICIT));
+		oci_check_error(__TROTL_HERE__, _env._errh, res);
+		if(bytes == 0)
+			break;
+		retval.append(buffer.data(), (size_t)bytes);
+		offset += bytes;
+	}
+	return retval;
+}
+
 BindParBlob::BindParBlob(unsigned int pos, SqlStatement &stmt, BindVarDecl &decl) : BindParLob(pos, stmt, decl)
 {
 	dty = SQLT_BLOB;
