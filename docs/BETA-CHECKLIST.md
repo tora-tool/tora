@@ -44,7 +44,6 @@ so, or end the program. "Review" means the code review of 2026-12-14.
 
 | # | Defect | Where from | Size |
 |---|---|---|---|
-| A1 | PostgreSQL: the statement kind is read with a regular expression that takes `--` inside a string for a comment, so a `WITH ... INSERT/UPDATE/DELETE` can run without a transaction and is committed at once | 4.x (review M8) | small with the lexer; test first |
 | A2 | Export: after Abort the file is still written, holding part of the rows, with no word that it is incomplete | inherited (review H7) | small: write through a temporary file, no file on cancel |
 | A3 | Import, output as a file of statements: the target is emptied first and deleted when the run fails | 4.x (review H8) | small: same temporary-file rule |
 | A4 | Local index on MySQL, MariaDB and PostgreSQL: one file for every login of a database, so completion and the assistant can show one login the names another could read | 4.x (review H6) | small: the login in the file's identity, checked inside the file |
@@ -54,6 +53,10 @@ so, or end the program. "Review" means the code review of 2026-12-14.
 | A8 | A query whose start throws can be deleted twice | inherited (review H5) | small |
 | A9 | The "current query" pointer is read by the keep-alive thread without a lock; the session menu acts on a pointer that may be gone | inherited and 4.x (review H4, M9) | small |
 | A10 | PostgreSQL: a schema switch made inside an open transaction is undone by the pool's rollback while TOra still takes the session to be on that schema | 4.x, found 2026-12-14 | small |
+| A11 | MySQL, MariaDB: `ROLLBACK /* note */ TO SAVEPOINT` and `CREATE /* note */ TEMPORARY TABLE` are not recognized behind the comment, so the tab can look clean with rows pending, and they are rolled back when its session returns to the pool | 4.x (reviewer's pass 1) | small: read tokens, as PostgreSQL now does |
+| A12 | Cleaned copy: the source file is read again when the copy is saved; a file changed after the load gives a copy that is not what was loaded | 4.x, unreleased (reviewer's pass 1) | small: the file's hash kept at the load, the copy refused when it differs |
+| A13 | Cleaned copy after an Update or Delete-by-key load: rows whose key matched nothing in the table are written as if loaded | 4.x, unreleased (reviewer's pass 1) | small |
+| A14 | Import with "commit every N": a batch larger than N is committed as a whole, past the interval the user chose | 4.x (reviewer's pass 1) | small: a batch ends at the interval |
 
 Fixed since alpha.11 and waiting for the baseline release (each with its
 test): the import that sent a batch again after a failed commit; MySQL
@@ -61,7 +64,10 @@ sessions pooled with rows pending after `ROLLBACK TO SAVEPOINT`; a session
 pooled again after its rollback failed; the assistant's query running
 although its read-only transaction could not start; sessions returned to
 the pool with a borrower's settings or schema; MySQL temporary tables read
-as a commit.
+as a commit; PostgreSQL statements read as "only reads" and so committed at
+once (`EXPLAIN (ANALYZE) UPDATE ...`, a `WITH` with `--` in a string before
+its `UPDATE`: the statement is now read by its tokens); a cleaned copy that
+could not be made removing the file it was to replace.
 
 ## B. Fix, or ship with a line in the notes
 
@@ -108,6 +114,7 @@ round of testing.
 | D3 | Sanitizer build (address, undefined behavior): all suites at the baseline | last full run 2026-12-06 |
 | D4 | Tools with no test of what they do: DB Extraction (a real extraction), Project Manager (create, save, reopen), PL/SQL Profiler and PL/SQL Unit Tester (need a test schema of their own) | Profiler and Unit Tester wait for the test login |
 | D5 | Tests the review asked for and that are not written yet: A1's two statements, an aborted export leaves no file, a disconnect under a statement that does not return (under the sanitizer) | with A1, A2, A5 |
+| D5a | Tests the reviewer found too weak: the failed-commit case with a commit that reached the database and whose answer was lost; the failed-rollback case with a row really pending; steps that wait a fixed time where they should wait for a result; import fixtures dropped by a fixed name before the run has made them | open |
 | D6 | Every tool opened on every database (`TORA_SMOKE_ONLY=audit`): rerun at the baseline, differences from 2026-12-14 looked at | run once |
 | D7 | Installed-package tests of the baseline and of the beta (release rule), with upgrades from the release before, both Windows installers | every release |
 | D8 | By hand, by Mark: the cleaned copy, the chat during Run Script and an open question, the "This tab keeps its session" label, the PL/SQL Editor's Compile, the DBA screens on MySQL, MariaDB and PostgreSQL, the debugger's firewall prompt on macOS, the installer's debugger page | open |

@@ -28,6 +28,9 @@
 #include "core/toeditortheme.h"
 #include <cmath>
 #include <QToolBar>
+#include <QTemporaryDir>
+#include <QTreeView>
+#include <QRadioButton>
 #include <QProxyStyle>
 #include <QtGui/QFontDatabase>
 #include <QtWidgets/QSpinBox>
@@ -5359,6 +5362,47 @@ void toSmokeTest::run()
             if (otherSession(count) != "0")
                 step("SQL Editor: the row of the savepoint step removed again", false, "another session still counts " + otherSession(count));
         }
+        // PostgreSQL: a statement that changes rows needs a transaction
+        // opened before it, or the server commits it as it ends. Two such
+        // statements were read as "only reads": EXPLAIN with ANALYZE among
+        // options in parentheses, and a WITH whose text has "--" in a string
+        // before the UPDATE. Each must wait uncommitted and go with Rollback.
+        if (m_pg)
+        {
+            const QString was = otherSession(read);
+            const auto then = [&](const QString &sql) { run(sql); wait(1500); waitIdle(sheet, 30); };
+            QStringList said;
+            bool fine = true;
+            const QStringList statements =
+            {
+                QString("explain (analyze) update %1 set %2 = 'explained' where %3 = 1").arg(table, nameColumn, id),
+                QString("explain (verbose true, costs true, analyze true) update %1 set %2 = 'explained' where %3 = 1").arg(table, nameColumn, id),
+                QString("with x as (select '--' as c) update %1 set %2 = 'with' where %3 = 1").arg(table, nameColumn, id),
+            };
+            for (const QString &statement : statements)
+            {
+                then(statement);
+                const bool open = sheet->hasTransaction();
+                const QString during = otherSession(read);
+                sheet->rollbackChanges();
+                wait(1000);
+                waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                const QString after = otherSession(read);
+                fine = fine && open && during == was && after == was;
+                said << QString("%1: waits %2, others read \"%3\" meanwhile, \"%4\" after Rollback")
+                        .arg(statement.section(' ', 0, 1)).arg(open ? "yes" : "NO").arg(during, after);
+            }
+            step("SQL Editor, PostgreSQL: EXPLAIN (ANALYZE) of an UPDATE and a WITH that has -- in a string wait uncommitted and Rollback undoes them",
+                 fine && !was.isEmpty(), QString("row 1 was \"%1\"; %2").arg(was, said.join("; ")));
+            if (otherSession(read) != was)
+            {
+                // the table as it was, whatever happened
+                then(QString("update %1 set %2 = '%3' where %4 = 1").arg(table, nameColumn, was, id));
+                sheet->commitChanges();
+                wait(1000);
+                waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            }
+        }
         // MySQL, MariaDB: a temporary table is made and dropped without the
         // commit that other DDL brings. The row inserted before it still
         // waits, the tab says so, and Rollback takes it away.
@@ -8101,6 +8145,140 @@ void toSmokeTest::oldToolsTest(toBrowser *browser)
         {
             toWorkSpaceSingle::Instance().closeToolWidget(window);
             wait(500);
+        }
+        // DB Extraction: a real extraction of two of those tables, first into
+        // the tool's own tab, then into a file. The tool had no test of what
+        // it writes.
+        if (why.isEmpty())
+        {
+            m_doing = "DB Extraction";
+            toToolWidget *extraction = nullptr;
+            for (toTool *tool : ToolsRegistrySing::Instance())
+                if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "DB Extraction/Compare/Search" && tool->canHandle(*m_connection))
+                    extraction = tool->createWindow();
+            if (!extraction)
+                for (toToolWidget *each : toWorkSpaceSingle::Instance().toolWindowList())
+                    if (each->inherits("toScript"))
+                        extraction = each;
+            QString problem;
+            QString inTab, inFile;
+            QTemporaryDir folder;
+            const QString file = folder.filePath("extract.sql");
+            if (!extraction)
+                problem = "the tool did not open";
+            else
+            {
+                toWorkSpaceSingle::Instance().setCurrentTool(extraction);
+                wait(500);
+                auto *extract = extraction->findChild<QRadioButton*>("Extract");
+                auto *toTab = extraction->findChild<QRadioButton*>("OutputTab");
+                auto *toFile = extraction->findChild<QRadioButton*>("OutputFile");
+                auto *name = extraction->findChild<QLineEdit*>("Filename");
+                auto *content = extraction->findChild<QCheckBox*>("IncludeContent");
+                QWidget *source = extraction->findChild<QWidget*>("Source");
+                auto *schemas = source ? source->findChild<QComboBox*>("SchemaComboBox") : nullptr;
+                auto *tree = source ? source->findChild<QTreeView*>("ObjectsView") : nullptr;
+                if (!extract || !toTab || !toFile || !name || !schemas || !tree)
+                    problem = "a control of the tool was not found";
+                else
+                {
+                    extract->click();
+                    toTab->click();
+                    if (content)
+                        content->setChecked(false);
+                    const QString schema = m_connection->user().toUpper();
+                    const int at = schemas->findText(schema);
+                    if (at < 0)
+                        problem = QString("schema %1 is not in the tool's list of %2").arg(schema).arg(schemas->count());
+                    else
+                    {
+                        schemas->setCurrentIndex(at);     // reads the schema's objects
+                        wait(300);
+                        QAbstractItemModel *model = tree->model();
+                        QStringList chosen;
+                        for (int i = 0; model && i < model->rowCount(); i++)
+                        {
+                            const QModelIndex owner = model->index(i, 0);
+                            for (int j = 0; j < model->rowCount(owner); j++)
+                            {
+                                const QModelIndex kind = model->index(j, 0, owner);
+                                if (kind.data().toString() != "TABLE")
+                                    continue;
+                                for (int k = 0; k < model->rowCount(kind); k++)
+                                {
+                                    const QModelIndex table = model->index(k, 0, kind);
+                                    const QString text = table.data().toString();
+                                    if (text == "TORA_ER_PARENT" || text == "TORA_ER_CHILD")
+                                    {
+                                        tree->selectionModel()->select(table, QItemSelectionModel::Select);
+                                        chosen << text;
+                                    }
+                                }
+                            }
+                        }
+                        if (chosen.size() != 2)
+                            problem = QString("the tree offered %1 of the two tables").arg(chosen.size());
+                        else
+                        {
+                            const auto text = [&]
+                            {
+                                QString all;
+                                for (toSqlText *editor : extraction->findChildren<toSqlText*>())
+                                    all += editor->text();
+                                return all;
+                            };
+                            if (!trigger(extraction, "Perform defined extraction"))
+                                problem = "the tool's button was not found";
+                            waitUntil([&] { return text().contains("TORA_ER_CHILD"); }, 60);
+                            inTab = text();
+                            toFile->click();
+                            name->setText(file);
+                            trigger(extraction, "Perform defined extraction");
+                            waitUntil([&] { return QFileInfo(file).size() > 0 && text().contains("generated to file"); }, 60);
+                            QFile written(file);
+                            if (written.open(QIODevice::ReadOnly))
+                                inFile = QString::fromUtf8(written.readAll());
+                            toTab->click();
+                            name->clear();
+                        }
+                    }
+                }
+            }
+            // each table by its own CREATE TABLE, both keys, and the child's
+            // reference to the parent: a script with the child alone, which
+            // names the parent too, is not enough
+            const auto whole = [](const QString &script)
+            {
+                const QString upper = script.toUpper();
+                const QString name = QString::fromLatin1("(?:\"?\\w+\"?\\s*\\.\\s*)?\"?%1\"?\\b");
+                const QList<QPair<QString, QString>> parts =
+                {
+                    { "CREATE TABLE of the parent", "CREATE\\s+TABLE\\s+" + name.arg("TORA_ER_PARENT") },
+                    { "CREATE TABLE of the child", "CREATE\\s+TABLE\\s+" + name.arg("TORA_ER_CHILD") },
+                    { "column PARENT_ID", "\\bPARENT_ID\\b" },
+                    { "two primary keys", "PRIMARY\\s+KEY[\\s\\S]*PRIMARY\\s+KEY" },
+                    { "the reference to the parent", "REFERENCES\\s+" + name.arg("TORA_ER_PARENT") },
+                };
+                QStringList missing;
+                for (const QPair<QString, QString> &part : parts)
+                    if (!QRegularExpression(part.second).match(upper).hasMatch())
+                        missing << part.first;
+                if (upper.count(QRegularExpression("CREATE\\s+TABLE\\b")) != 2)
+                    missing << QString("%1 CREATE TABLE statements, not 2").arg(upper.count(QRegularExpression("CREATE\\s+TABLE\\b")));
+                return missing;
+            };
+            const QStringList tabLacks = whole(inTab), fileLacks = whole(inFile);
+            step("DB Extraction: two tables with their keys are written as statements, into the tool's tab and into a file",
+                 problem.isEmpty() && tabLacks.isEmpty() && fileLacks.isEmpty(),
+                 !problem.isEmpty() ? problem
+                 : QString("tab: %1 characters, lacks [%2]; file: %3 characters, lacks [%4]")
+                 .arg(inTab.size()).arg(tabLacks.join(", ")).arg(inFile.size()).arg(fileLacks.join(", ")));
+            look("DB Extraction");
+            if (extraction)
+            {
+                toWorkSpaceSingle::Instance().closeToolWidget(extraction);
+                wait(500);
+            }
         }
         for (const QString &table : std::as_const(made))
             run(QString("drop table %1 purge").arg(table));
@@ -11750,6 +11928,30 @@ void toSmokeTest::importTest()
                      QString::fromUtf8(bytesOf(expected)).replace('\n', "\\n"), status->text())
              .arg(QString(" (known %1, button %2, hidden %3, enabled %4)").arg(window->copyOffered()).arg(copyButton != nullptr)
                   .arg(copyButton && copyButton->isHidden()).arg(copyButton && copyButton->isEnabled())));
+        // The source cannot be read again (moved away meanwhile): no copy is
+        // made, and the file the user agreed to replace is still what it was.
+        {
+            const QString away = failing + ".away";
+            const bool moved = QFile::rename(failing, away);
+            QFile sentinel(expected);
+            if (sentinel.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                sentinel.write("sentinel\n");
+            sentinel.close();
+            asked = false;
+            reply(true);
+            QString why;
+            copyTo(expected, &why);
+            const QByteArray still = bytesOf(expected);
+            const bool restored = QFile::rename(away, failing);
+            step("Import window: when the cleaned copy cannot be made, the file it was to replace is still as it was and nothing half-written is left",
+                 moved && restored && asked && !why.isEmpty() && still == "sentinel\n" && !QFile::exists(expected + ".part"),
+                 QString("source moved away %1, back %2; asked %3; said: %4; the file holds [%5]; a .part file: %6").arg(moved).arg(restored).arg(asked)
+                 .arg(why.left(80), QString::fromUtf8(still).replace('\n', "\\n")).arg(QFile::exists(expected + ".part")));
+            // as the steps after this one expect it
+            asked = false;
+            reply(true);
+            copyTo(expected);
+        }
         look("the cleaned copy");
     }
     {
