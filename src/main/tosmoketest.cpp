@@ -126,6 +126,9 @@
 #include "core/totool.h"
 #include "editor/toworksheettext.h"
 #include "main/tomessage.h"
+#include "core/toxlsxreader.h"
+#include "core/tocsvreader.h"
+#include "core/toimportcopy.h"
 #include "tools/toresultcode.h"
 #include "core/toextract.h"
 #include "tools/tobrowser.h"
@@ -296,6 +299,9 @@ void toSmokeTest::watch()
         return;
     // the step of the File menu's connection entries looks at what they open itself
     if (m_doing == "File menu: connections")
+        return;
+    // and the step of the import's cleaned copy, which answers the question about a file that is there
+    if (m_doing.startsWith("Import window: cleaned copy"))
         return;
     // as does the step of the debugger's window, which answers its own questions
     if (m_doing.startsWith("PL/SQL Debugger window") || m_doing.startsWith("PL/SQL Debugger keys"))
@@ -11639,6 +11645,83 @@ void toSmokeTest::importTest()
          && otherSession(count) == "4",
          QString("heldBack %1 (%2), failing shown %3, allowed %4, rejected %5, rows %6: %7").arg(heldBack).arg(refusedStatus).arg(failingShown).arg(allowed)
          .arg(window->loadResult().rejected).arg(otherSession(count), status->text()));
+
+    // The cleaned copy: the rows that went into the table, and no others
+    // (rows 31 and 32 of the file were left out), in a file of the kind of
+    // the original, beside it. Never over the original; a file that is
+    // there is replaced only at the user's word.
+    const auto bytesOf = [](const QString &name)
+    {
+        QFile file(name);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("(cannot be read)");
+    };
+    const auto copyTo = [&](const QString &as, QString *problem = nullptr)
+    {
+        qputenv("TORA_TEST_SAVE_COPY_AS", as.toLocal8Bit());
+        bool ended = false;
+        QString written;
+        window->saveCopyChosen([&](const QString &path, qint64, const QString &error)
+        {
+            ended = true;
+            written = path;
+            if (problem)
+                *problem = error;
+        });
+        waitUntil([&]() { return ended; }, 30);
+        qunsetenv("TORA_TEST_SAVE_COPY_AS");
+        wait(200);
+        return written;
+    };
+    {
+        m_doing = "Import window: cleaned copy";
+        QPushButton *copyButton = window->findChild<QPushButton*>("importSaveCopy");
+        const bool offered = window->copyOffered() && copyButton && !copyButton->isHidden() && copyButton->isEnabled();
+        const QByteArray originalBytes = bytesOf(failing);
+        const QString overOriginal = window->saveCopy(failing, true);
+        const QString expected = folder.filePath("failing_cleaned.csv");
+        const QString written = copyTo("default");
+        const QByteArray copy = bytesOf(expected);
+        // again: the file is there now. The question is the user's; Cancel leaves the file.
+        QFile marked(expected);
+        if (marked.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            marked.write("kept\n");
+        marked.close();
+        bool asked = false, copyGate = false;
+        const auto reply = [&](bool replace)
+        {
+            QTimer::singleShot(300, this, [&, replace]()
+            {
+                QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+                if (!box)
+                    box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                if (!box || box->objectName() != "importCopyReplaceQuestion")
+                    return;
+                asked = true;
+                copyGate = box->property("assistantGate").toBool();
+                for (QAbstractButton *b : box->buttons())
+                    if ((box->buttonRole(b) == QMessageBox::AcceptRole) == replace)
+                        b->click();
+            });
+        };
+        reply(false);
+        QString leftWhy;
+        const QString left = copyTo(expected, &leftWhy);
+        const bool kept = left.isEmpty() && bytesOf(expected) == "kept\n" && asked && copyGate;
+        asked = false;
+        reply(true);
+        const QString replaced = copyTo(expected);
+        step("Import window: the cleaned copy holds the rows that were loaded and no others, beside the original under the name _cleaned; "
+             "the original is never written over, and a file that is there is replaced only when the user says so",
+             offered && overOriginal.contains("never writes over an original") && bytesOf(failing) == originalBytes
+             && written == expected && copy == "ID,NAME,AMOUNT\n30,ok,1\n" && kept && asked && replaced == expected && bytesOf(expected) == copy,
+             QString("offered %1%9; over the original: %2; written %3: [%4]; kept at Cancel %5 (%6); replaced: [%7] | %8").arg(offered)
+             .arg(overOriginal.left(60), QFileInfo(written).fileName(), QString::fromUtf8(copy).replace('\n', "\\n")).arg(kept).arg(leftWhy.left(60),
+                     QString::fromUtf8(bytesOf(expected)).replace('\n', "\\n"), status->text())
+             .arg(QString(" (known %1, button %2, hidden %3, enabled %4)").arg(window->copyOffered()).arg(copyButton != nullptr)
+                  .arg(copyButton && copyButton->isHidden()).arg(copyButton && copyButton->isEnabled())));
+        look("the cleaned copy");
+    }
+
     pick("importLoad", 0);
 
     // don't commit: the rows wait for the window's Commit or Rollback
@@ -11677,6 +11760,9 @@ void toSmokeTest::importTest()
     rollbackButton->click();
     wait(300);
     const bool stillWaits = window->hasTransaction() && !rollbackButton->isHidden() && rollbackButton->isEnabled();
+    // rows that are not committed are in no table yet: no copy of them
+    const QString copyWhileWaiting = window->saveCopy(folder.filePath("early_cleaned.csv"), true);
+    const bool noCopyYet = !window->copyOffered() && copyWhileWaiting.contains("not committed") && !QFile::exists(folder.filePath("early_cleaned.csv"));
     const QString keptAsked = asked;
     step("Import window: Rollback asks first, naming the table; the question is the user's, and Cancel leaves the rows waiting",
          stillWaits && gate && toldGate && keptAsked.contains("Roll back 1 row loaded into") && keptAsked.contains(table),
@@ -11687,6 +11773,9 @@ void toSmokeTest::importTest()
     answer(true);
     rollbackButton->click();
     settled = settle();
+    step("Import window: rows that wait for a commit have no cleaned copy, nor have rows that were rolled back",
+         noCopyYet && settled && !window->copyOffered(), QString("while waiting: offered %1, %2; after the rollback offered %3")
+         .arg(!noCopyYet).arg(copyWhileWaiting.left(80)).arg(window->copyOffered()));
     step("Import window: with \"don't commit\" the rows wait for Commit or Rollback, and Rollback takes them back",
          waits && settled && !window->hasTransaction() && rollbackButton->isHidden() && otherSession(count) == "4",
          QString("waits %1 (%2); then %3, %4 rows").arg(waits).arg(waitsStatus, status->text(), otherSession(count)));
@@ -11778,6 +11867,32 @@ void toSmokeTest::importTest()
              && otherSession("select NAME from " + table + " where ID = 72") == "O'Seventy",
              QString("%1 read %2 (%3, %4 rows, %5 failing), rows %6: %7").arg(wrote).arg(read).arg(sources()).arg(window->checkResult().rows)
              .arg(window->checkResult().failingRows).arg(otherSession(count), status->text()));
+    }
+    if (toXlsxWriter::available())
+    {
+        m_doing = "Import window: cleaned copy of a workbook";
+        const QString written = copyTo("default");
+        QStringList lines;
+        QString sheetName;
+        toXlsxReader back;
+        if (back.open(written))
+        {
+            sheetName = back.sheets().value(0).name;
+            back.select(0);
+            toImportRow row;
+            while (back.next(row))
+            {
+                QStringList cells;
+                for (const toImportValue &value : std::as_const(row.values))
+                    cells << (value.kind == toImportValue::Empty ? QString("-") : (value.kind == toImportValue::Number ? "n:" : "t:") + value.text);
+                lines << cells.join(",");
+            }
+        }
+        step("Import window: the cleaned copy of a workbook is a workbook, with the sheet's name, its numbers numbers and its texts texts",
+             written == folder.filePath("book_cleaned.xlsx") && sheetName == "People"
+             && lines == QStringList({ "t:ID,t:NAME,t:AMOUNT", "n:70,t:seventy,n:12.5", "n:71,t:seventy-one", "n:72,t:O'Seventy,n:-3" }),
+             QString("%1, sheet %2: %3").arg(QFileInfo(written).fileName(), sheetName, lines.join(" / ")));
+        look("the cleaned copy of a workbook");
     }
     else
         step("Import window: an Excel workbook: skipped", true, "this build writes no workbooks to make one with");
@@ -12118,6 +12233,7 @@ void toSmokeTest::importTest()
         rest();
         const bool held = opened->hasTransaction() && otherSession(count) == "0";
         const QJsonObject meanwhile = tool("import_set_target", QJsonObject { { "table", "orders" }, { "into", table } });
+        const QJsonObject copyEarly = tool("import_save_copy", QJsonObject());
         // Rollback asks first: answered as the user would
         QTimer::singleShot(300, this, []()
         {
@@ -12145,6 +12261,30 @@ void toSmokeTest::importTest()
              held && meanwhile.contains("error") && undone && otherSession(count) == "4" && negative.toDouble() == -50.0 && day == "1" && spaced == "Acme ",
              QString("held %1, a tool while rows wait: %2, undone %3, rows %4, amount %5, day %6, name [%7] | %8").arg(held).arg(text(meanwhile)).arg(undone)
              .arg(otherSession(count), negative, day, spaced, opened->findChild<QLabel*>("importStatus")->text()));
+        {
+            // The file that was loaded, for the user to keep: the rows as
+            // they went into the table (the mended ones), beside the
+            // original, which stays as it is. The user names the file in
+            // TOra's dialog (the test does, in its place); the tool answers
+            // with the file and a link to it.
+            qputenv("TORA_TEST_SAVE_COPY_AS", "default");
+            const QJsonObject copied = tool("import_save_copy", QJsonObject());
+            qunsetenv("TORA_TEST_SAVE_COPY_AS");
+            const QString cleaned = project.filePath("monthly/orders_cleaned.csv");
+            QFile copyFile(cleaned), originalFile(original);
+            const QString copyText = copyFile.open(QIODevice::ReadOnly) ? QString::fromUtf8(copyFile.readAll()) : QString("(not written)");
+            const QStringList copyLines = copyText.split('\n', Qt::SkipEmptyParts);
+            const toAssistantTool *copyTool = toAssistantTools::find("import_save_copy");
+            step("Assistant, import: asked for the file that was loaded, the tool has the user save the cleaned copy and answers with a link to it; "
+                 "rows that wait for a commit have none",
+                 copyEarly.contains("error") && text(copyEarly).contains("not committed")
+                 && copyTool && copyTool->effect == toAssistantTool::Writes
+                 && QDir::fromNativeSeparators(copied.value("file").toString()) == cleaned && copied.value("link").toString() == QUrl::fromLocalFile(cleaned).toString()
+                 && copied.value("rows").toInt() == 4 && copyLines.size() == 5 && copyLines.value(0) == "Hired,Name,Amount,Id"
+                 && copyText.contains("9003") && copyText.contains("-50") && !copyText.contains("Subtotal") && !copyText.contains("Monthly orders")
+                 && originalFile.open(QIODevice::ReadOnly) && originalFile.readAll() == bytes,
+                 QString("before the commit: %1 | after: %2 | the copy: %3").arg(text(copyEarly).left(120), text(copied).left(300), QString(copyText).replace('\n', " / ").left(260)));
+        }
         runAll(QStringList() << "delete from " + table);
 
         const QJsonObject saved = tool("import_save", QJsonObject { { "name", "orders monthly" } });

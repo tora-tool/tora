@@ -37,6 +37,18 @@ struct toImportEngine::State
     QMutex lock;
     toConnectionSub *sub = nullptr;                 // of the statement that runs, for the break
     std::unique_ptr<toConnectionSubLoan> kept;      // a load not committed
+    // What the last load put into the table, for the copy the user may
+    // keep: the rows of the file up to `to` but for those left out.
+    struct Loaded
+    {
+        bool known = false;
+        bool pending = false;       // not committed yet
+        toImportFile file;
+        QStringList headings;
+        int columns = 0;
+        QList<qint64> leftOut;      // rows rejected, ascending
+        qint64 to = 0;
+    } loaded;
 };
 
 namespace
@@ -574,6 +586,11 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
         QFile sqlFile, rejectFile;
         QTextStream sql, rejects;
         qint64 sinceCommit = 0, lastDoneRow = 0;
+        QList<qint64> leftOut;
+        {
+            QMutexLocker locker(&state->lock);
+            state->loaded = State::Loaded();
+        }
         const Statements statements(table, mapping, options.mode);
         const auto reject = [&](const toImportRow &row, const QStringList &reasons)
         {
@@ -597,6 +614,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             fields << QString::number(row.number) << csvText(reasons.join(QStringLiteral("; ")));
             rejects << fields.join(QLatin1Char(',')) << "\n";
             ++result.rejected;
+            leftOut << row.number;
         };
         const auto run = [&](const QString &text, const toQueryParams &params = toQueryParams())
         {
@@ -931,11 +949,115 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             state->sub = nullptr;
             if (result.uncommitted)
                 state->kept = std::move(loan);
+            // What is in the table of this file's rows: all that ran, where
+            // the load came to its end; where it stopped or was canceled,
+            // the rows committed before that (the rest was taken back).
+            // Rows deleted are in no table, and a script loaded nothing.
+            const qint64 to = result.error.isEmpty() && !result.canceled ? lastDoneRow : result.committedTo;
+            if (!options.toFile && options.mode != Delete && to > 0)
+            {
+                state->loaded.known = true;
+                state->loaded.pending = result.uncommitted;
+                state->loaded.file = file;
+                state->loaded.headings = headings;
+                state->loaded.columns = fileColumns;
+                std::sort(leftOut.begin(), leftOut.end());
+                state->loaded.leftOut = leftOut;
+                state->loaded.to = to;
+            }
         }
         loan.reset();
         result.seconds = clock.elapsed() / 1000.0;
         state->busy = false;
         emit loaded(result);
+    });
+}
+
+bool toImportEngine::copyKnown() const
+{
+    QMutexLocker locker(&S->lock);
+    return S->loaded.known && !S->loaded.pending;
+}
+
+bool toImportEngine::saveCopy(const QString &path, bool workbook, const toImportCopy::Text &text)
+{
+    if (!copyKnown())
+        return false;
+    return start([this, path, workbook, text, state = S]()
+    {
+        State::Loaded loaded;
+        {
+            QMutexLocker locker(&state->lock);
+            loaded = state->loaded;
+        }
+        QString error;
+        qint64 rows = 0;
+        try
+        {
+            Opened o = open(loaded.file);
+            if (!o.reader)
+                throw o.error;
+            // a workbook's copy has the name of the sheet the rows came from
+            QString sheet;
+            const QList<toImportReader::Sheet> sheets = o.reader->sheets();
+            if (loaded.file.sheet >= 0 && loaded.file.sheet < sheets.size())
+                sheet = sheets.at(loaded.file.sheet).name;
+            toImportCopy copy;
+            const QString refused = copy.open(path, workbook, text, sheet);
+            if (!refused.isEmpty())
+                throw refused;
+            bool named = false;
+            for (const QString &heading : std::as_const(loaded.headings))
+                named = named || !heading.isEmpty();
+            int width = qMax(loaded.columns, int(loaded.headings.size()));
+            if (named)
+            {
+                QStringList headings = loaded.headings;
+                while (headings.size() < width)
+                    headings << QString();
+                copy.headings(headings);
+            }
+            toImportRow row;
+            while (o.reader->next(row))
+            {
+                if (state->cancel)
+                    throw tr("Canceled: no copy was written.");
+                bool past = false;
+                if (!wanted(loaded.file, row, past))
+                {
+                    if (past)
+                        break;
+                    continue;
+                }
+                if (row.number > loaded.to)
+                    break;
+                if (std::binary_search(loaded.leftOut.constBegin(), loaded.leftOut.constEnd(), row.number))
+                    continue;
+                // a text file has the same number of fields in every record
+                if (!workbook)
+                    while (row.values.size() < width)
+                        row.values << toImportValue();
+                copy.row(row.values);
+            }
+            if (!o.reader->error().isEmpty())
+            {
+                copy.close();
+                QFile::remove(path);
+                throw o.reader->error();
+            }
+            rows = copy.rows();
+            const QString failed = copy.close();
+            if (!failed.isEmpty())
+                throw failed;
+        }
+        catch (const QString &e)
+        {
+            error = e;
+            QFile::remove(path);
+        }
+        state->cancel = false;
+        state->busy = false;
+        emit copySaved(path, rows, error);
     });
 }
 
@@ -964,6 +1086,13 @@ bool toImportEngine::commit()
             error = tr("The commit failed.");
         }
         state->kept.reset();
+        {
+            QMutexLocker locker(&state->lock);
+            if (error.isEmpty())
+                state->loaded.pending = false;
+            else
+                state->loaded = State::Loaded();    // what the database kept is not known
+        }
         state->busy = false;
         emit transactionEnded(true, error);
     });
@@ -989,6 +1118,10 @@ bool toImportEngine::rollback()
             error = tr("The rollback failed.");
         }
         state->kept.reset();
+        {
+            QMutexLocker locker(&state->lock);
+            state->loaded = State::Loaded();        // the rows are taken back
+        }
         state->busy = false;
         emit transactionEnded(false, error);
     });

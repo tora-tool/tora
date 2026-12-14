@@ -1497,6 +1497,9 @@ QList<toAssistantTool> makeTools()
                                "NEXT: if rows fail the check, look at the reasons - a failure is a finding: test and propose the step that mends it, "
                                "or tell the user what cannot be mended. When none fail, tell the user the file is ready and that Load is theirs to press." },
         { "import_save", "WHEN: the user wants to keep the steps for the next file of this kind. NEXT: say where the recipe is, and that it holds real values of the file." },
+        { "import_save_copy", "WHEN: rows are loaded and committed and the user asks for the file that was loaded - the cleaned or corrected file, "
+                              "a copy to keep. Never unasked. NEXT: give the user the link from the answer as a Markdown link, so a click opens the file, "
+                              "and say how many rows it holds." },
     };
     // What each tool does to the world; one that is not named here reads.
     static const QMap<QString, QPair<toAssistantTool::Effect, bool> > effects
@@ -1506,6 +1509,8 @@ QList<toAssistantTool> makeTools()
         // the assisted import: a recipe file beside the user's files. The other import tools work on TOra's own
         // copy and propose into a list only the user approves from, so they read as far as the world goes
         { "import_save", { toAssistantTool::Writes, true } },
+        // a file of the user's own choosing, in TOra's Save dialog
+        { "import_save_copy", { toAssistantTool::Writes, false } },
         // an action can be anything the user can click: executing the editor's statement among them
         { "trigger_action", { toAssistantTool::Changes, false } },
         { "open_tab", { toAssistantTool::Writes, false } },
@@ -3313,6 +3318,13 @@ QList<toAssistantTool> makeTools()
         "A recipe holds real values of the files (examples, pairs): who is given the recipe is given those.",
         inputSchema({ { "name!", "string", "The name of the recipe, without folder or extension." } }),
         true, {}, import("save"));
+    add("import_save_copy",
+        "Write the cleaned copy of what the import window loaded: exactly the rows that are in the table from the last load, as they went "
+        "in (after the approved repairs), in a file of the kind of the original - a workbook or a text file. TOra opens its Save dialog "
+        "with a name beside the original ending _cleaned; the user chooses the name and the folder there, and is asked before a file is "
+        "replaced. An original is never written over. Refused while the rows are not committed. Answers with the file and a link to it.",
+        inputSchema({}),
+        true, {}, import("save_copy"));
 
     return tools;
 }

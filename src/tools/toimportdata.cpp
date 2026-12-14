@@ -13,6 +13,8 @@
 #include "core/toimportsql.h"
 #include "core/totool.h"
 #include "core/utils.h"
+#include "core/toconfiguration.h"
+#include "core/tomainwindow.h"
 #include "tools/toimportassist.h"
 #include "tools/toimportpending.h"
 
@@ -104,6 +106,7 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     connect(Engine, &toImportEngine::checked, this, &toImportData::checkDone);
     connect(Engine, &toImportEngine::loaded, this, &toImportData::loadDone);
     connect(Engine, &toImportEngine::transactionEnded, this, &toImportData::ended);
+    connect(Engine, &toImportEngine::copySaved, this, &toImportData::copySaved);
     connect(Engine, &toImportEngine::progress, this, &toImportData::progress);
 
     CheckTimer = new QTimer(this);
@@ -405,6 +408,8 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
         buttons->addWidget(b);
         return b;
     };
+    CopyButton = button(tr("Save Cleaned Copy..."), "importSaveCopy",
+                        tr("Write the rows that were loaded, as they went into the table, to a file of your own"), &toImportData::saveCopyAsked);
     CommitButton = button(tr("Commit"), "importCommitButton", tr("Commit the rows loaded"), &toImportData::commit);
     RollbackButton = button(tr("Rollback"), "importRollbackButton", tr("Take back the rows loaded"), &toImportData::rollback);
     CheckButton = button(tr("Check"), "importCheck", tr("Read the whole file and check every value against the table"), &toImportData::check);
@@ -584,6 +589,36 @@ void toImportData::pump()
         say(tr("Loading..."));
         toImportOptions o = options();
         o.sqlFile = property("importSqlFile").toString();
+        // for the copy of what this load puts into the table: the user's
+        // file its rows come from, and the files never to be written over
+        CopyNever.clear();
+        CopyText = toImportCopy::Text();
+        if (WorkTable.isEmpty())
+        {
+            CopyOriginal = Clipboard ? QString() : Path;
+            if (!Clipboard && !toImportFile::isWorkbook(Path))
+            {
+                CopyText.format = file().format;
+                toImportCopy::likeFile(Path, CopyText);
+            }
+        }
+        else
+        {
+            const QHash<QString, QString> files = Assist ? Assist->snapshot().files : QHash<QString, QString>();
+            CopyNever = files.values();
+            // a table made of several files has none of its own: its copy
+            // goes beside them under its own name
+            CopyOriginal = files.value(WorkTable, Assist ? QDir(Assist->folder()).filePath(WorkTable + QStringLiteral(".xlsx")) : QString());
+            if (files.contains(WorkTable) && !toImportFile::isWorkbook(CopyOriginal))
+            {
+                toCsvReader like;
+                if (like.open(CopyOriginal))
+                    CopyText.format = like.format();
+                toImportCopy::likeFile(CopyOriginal, CopyText);
+            }
+        }
+        if (!CopyOriginal.isEmpty())
+            CopyNever << CopyOriginal;
         Engine->load(file(), Table, mapping(), o, fileColumns(), Headings);
     }
     else
@@ -1262,6 +1297,8 @@ void toImportData::updateButtons()
     CancelButton->setEnabled(Running == "check" || Running == "load");
     CommitButton->setVisible(kept);
     RollbackButton->setVisible(kept);
+    CopyButton->setVisible(Engine->copyKnown());
+    CopyButton->setEnabled(Engine->copyKnown() && !busy);
     CommitButton->setEnabled(kept && !busy);
     RollbackButton->setEnabled(kept && !busy);
     if (busy || kept)
@@ -1381,6 +1418,9 @@ void toImportData::loadDone(const toImportLoadResult &result)
     RollbackButton->setVisible(Engine->uncommitted());
     CommitButton->setEnabled(Engine->uncommitted());
     RollbackButton->setEnabled(Engine->uncommitted());
+    // rows that are in the table for good can be kept as a file
+    CopyButton->setVisible(Engine->copyKnown());
+    CopyButton->setEnabled(Engine->copyKnown());
 }
 
 void toImportData::cancel()
@@ -1449,6 +1489,139 @@ void toImportData::rollback()
     RollbackButton->setEnabled(false);
 }
 
+// ------------------------------------------------------------ cleaned copy
+
+bool toImportData::copyOffered() const
+{
+    return Engine->copyKnown() && !Engine->busy();
+}
+
+QString toImportData::copyDefault() const
+{
+    if (!CopyOriginal.isEmpty())
+    {
+        QString name = toImportCopy::nameFor(CopyOriginal);
+        // a workbook cannot be written by a TOra built without the library
+        if (toImportFile::isWorkbook(name) && !toImportCopy::workbooks())
+            name = QFileInfo(name).dir().filePath(QFileInfo(name).completeBaseName() + QStringLiteral(".csv"));
+        return name;
+    }
+    // pasted rows have no file: the folder last used
+    const QString last = Utils::toSaveFolder(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastDir).toString());
+    return QDir(last.isEmpty() ? QDir::homePath() : last).filePath(QStringLiteral("pasted_cleaned.csv"));
+}
+
+QString toImportData::saveCopy(const QString &file, bool mayReplace, const std::function<void(const QString &, qint64, const QString &)> &then)
+{
+    if (!Engine->copyKnown())
+        return Engine->uncommitted() ? tr("The rows loaded are not committed yet: commit them, then the copy can be written.")
+                                     : tr("No rows of a file are in the table from a load of this window: there is nothing to copy.");
+    if (Engine->busy() || !Running.isEmpty())
+        return tr("The import is busy: wait for it to end.");
+    const QFileInfo target(file);
+    if (file.isEmpty() || !target.dir().exists())
+        return tr("The folder %1 is not there.").arg(QDir::toNativeSeparators(target.absolutePath()));
+    // An original is never changed: not the file the rows came from, nor
+    // any other file of the assisted import
+    for (const QString &never : std::as_const(CopyNever))
+    {
+        const QFileInfo original(never);
+        const bool same = original.exists() && target.exists() ? original.canonicalFilePath() == target.canonicalFilePath()
+                                                              : QDir::cleanPath(original.absoluteFilePath()) == QDir::cleanPath(target.absoluteFilePath());
+        if (same)
+            return tr("%1 is a file the rows were read from. TOra never writes over an original: choose another name.")
+                   .arg(QDir::toNativeSeparators(file));
+    }
+    const bool workbook = toImportFile::isWorkbook(file);
+    if (workbook && !toImportCopy::workbooks())
+        return tr("This TOra was built without the library that writes workbooks: give the copy a name ending .csv.");
+    if (target.exists() && !mayReplace)
+    {
+        QMessageBox box(QMessageBox::Question, tr("Save Cleaned Copy"),
+                        tr("%1 already exists.\nDo you want to replace it?").arg(QDir::toNativeSeparators(file)),
+                        QMessageBox::NoButton, this);
+        box.setObjectName("importCopyReplaceQuestion");
+        // the user's to answer, never the assistant's
+        box.setProperty("assistantGate", true);
+        QPushButton *replace = box.addButton(tr("Replace"), QMessageBox::AcceptRole);
+        box.setDefaultButton(box.addButton(QMessageBox::Cancel));
+        box.exec();
+        if (box.clickedButton() != replace)
+            return tr("%1 is there already and was left as it is.").arg(QDir::toNativeSeparators(file));
+    }
+    CopyThen = then;
+    if (!Engine->saveCopy(file, workbook, CopyText))
+    {
+        CopyThen = {};
+        return tr("The import is busy: wait for it to end.");
+    }
+    Running = "copy";
+    say(tr("Writing the cleaned copy..."));
+    updateButtons();
+    return QString();
+}
+
+void toImportData::saveCopyAsked()
+{
+    saveCopyChosen({});
+}
+
+void toImportData::saveCopyChosen(const std::function<void(const QString &, qint64, const QString &)> &then)
+{
+    const auto ends = [&](const QString &why)
+    {
+        if (!why.isEmpty())
+            say(why, Problem);
+        if (then)
+            then(QString(), 0, why.isEmpty() ? tr("The user closed the dialog without a name: no copy was written.") : why);
+    };
+    if (!Engine->copyKnown() || Engine->busy() || !Running.isEmpty())
+        return ends(saveCopy(QString(), false));    // says which of them it is
+    const QString proposed = copyDefault();
+    const bool book = toImportFile::isWorkbook(proposed);
+    QStringList kinds;
+    if (toImportCopy::workbooks())
+        kinds << tr("Excel workbook (*.xlsx)");
+    kinds << tr("Text file (*.csv *.txt)");
+    if (!book && kinds.size() > 1)
+        kinds.move(1, 0);
+    // The smoke test names the file in place of the dialog, which no test
+    // can answer; a file that is there is then asked about here.
+    QString file;
+    bool asked = true;
+    if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_SAVE_COPY_AS"))
+    {
+        file = qEnvironmentVariable("TORA_TEST_SAVE_COPY_AS");
+        if (file == QLatin1String("default"))
+            file = proposed;
+        asked = false;
+    }
+    else
+        // the dialog asks before it replaces a file
+        file = Utils::toSaveFilename(proposed, kinds.join(QStringLiteral(";;")), this);
+    if (file.isEmpty())
+        return ends(QString());
+    const QString refused = saveCopy(file, asked, then);
+    if (!refused.isEmpty())
+        ends(refused);
+}
+
+void toImportData::copySaved(const QString &path, qint64 rows, const QString &error)
+{
+    Running.clear();
+    updateButtons();
+    if (!error.isEmpty())
+        say(tr("The cleaned copy was not written: %1").arg(error), Problem);
+    else
+        say(tr("Cleaned copy: %1 written to %2.").arg(rows == 1 ? tr("1 row") : tr("%1 rows").arg(grouped(rows)), QDir::toNativeSeparators(path)), Good);
+    if (CopyThen)
+    {
+        const auto then = CopyThen;
+        CopyThen = {};
+        then(path, rows, error);
+    }
+}
+
 void toImportData::ended(bool committed, const QString &error)
 {
     Running.clear();
@@ -1456,6 +1629,8 @@ void toImportData::ended(bool committed, const QString &error)
     HeldSince = QDateTime();
     CommitButton->setVisible(false);
     RollbackButton->setVisible(false);
+    CopyButton->setVisible(Engine->copyKnown());
+    CopyButton->setEnabled(Engine->copyKnown());
     CheckButton->setEnabled(HavePreview && HaveTable);
     say(!error.isEmpty() ? error : committed ? tr("Committed.") : tr("Rolled back: the table is as it was."),
         !error.isEmpty() ? Problem : committed ? Good : Plain);

@@ -120,6 +120,35 @@ keys, whatever is ticked under **Key**.
 Values are sent as bind variables, never pasted into the statement, so
 quotes, ampersands and line ends in the data arrive as they are.
 
+## The cleaned copy {#copy}
+<!-- index: cleaned copy; import, copy of the rows loaded -->
+
+Once rows of a file are in the table for good, the bottom row has
+**Save Cleaned Copy...**: it writes the rows that were loaded, and no
+others, to a file of your own to keep.
+
+- It holds exactly the rows that went in. Rows that failed the check or
+  that the database refused are not in it (they are in the reject file);
+  where a load stopped, the rows after the last commit are not in it.
+- The values are the ones that were loaded: in an assisted import, the
+  values after the repairs you approved.
+- The file is of the kind of the original: a workbook's copy is a
+  workbook, with the sheet's name, texts as texts (an account number keeps
+  its leading zeros) and numbers as numbers; a text file's copy has its
+  delimiter and line ends. A copy of a text file is written as UTF-8 or,
+  where the original is UTF-16, in that.
+- TOra proposes the name of the original with `_cleaned`, beside it. You
+  choose the name and the folder. A file that is there is replaced only
+  after you say so, and a file the rows were read from is never written
+  over.
+- Nothing is written unless you press the button. Rows that wait for
+  **Commit** have no copy yet, rows rolled back have none, and neither has
+  a load in the mode Delete or one that wrote a file of statements.
+
+In an assisted import you can also ask the assistant for "the file that
+was loaded": it opens the same dialog for you to choose the name in, and
+answers with a link to the file.
+
 ## Assisted import {#assisted}
 <!-- index: assisted import; Pending Changes; work copy; recipe; assistant, files to load -->
 

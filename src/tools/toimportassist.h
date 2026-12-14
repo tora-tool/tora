@@ -58,6 +58,7 @@ class toImportAssist : public QObject
             int generation = 0;     // counts up with every change of the work copy
             QHash<QString, QStringList> headings;   // by working table, in the order of its columns
             QHash<QString, qint64> rows;
+            QHash<QString, QString> files;          // by source: its file, with its folder
         };
 
         toImportAssist(const QString &folder, QObject *parent);

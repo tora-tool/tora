@@ -150,7 +150,10 @@ toImportAssist::Snapshot toImportAssist::take()
         }
     const toImportRecipe &recipe = Session->recipe();
     for (const toImportRecipe::Source &source : recipe.sources)
+    {
         now.sources << QStringLiteral("%1: %2").arg(source.id, source.file);
+        now.files.insert(source.id, QDir(Folder).filePath(source.file));
+    }
     for (const toImportRecipe::Step &step : recipe.steps)
     {
         Row row;

@@ -10,6 +10,7 @@
 
 #include "core/tocsvreader.h"
 #include "core/toimportcheck.h"
+#include "core/toimportcopy.h"
 
 #include <QtCore/QMetaType>
 #include <QtCore/QObject>
@@ -132,6 +133,14 @@ class toImportEngine : public QObject
         bool commit();
         bool rollback();
 
+        // The rows the last load put into the table for good (inserted,
+        // updated or merged, and committed) can be written out as a copy
+        // of the file: exactly those rows, as they went in.
+        bool copyKnown() const;
+        // Writes that copy: a workbook, or a text file as `text` says.
+        // Ends with copySaved().
+        bool saveCopy(const QString &path, bool workbook, const toImportCopy::Text &text);
+
         // The dialect of a connection, or false if it is none the import knows
         static bool dialectOf(const toConnection &connection, toImport::Dialect &dialect);
         // "schema.table" as typed, with or without quotes, into its parts
@@ -148,6 +157,7 @@ class toImportEngine : public QObject
         void progress(qint64 rows, qint64 failing, qint64 done);
         void loaded(const toImportLoadResult &result);
         void transactionEnded(bool committed, const QString &error);
+        void copySaved(const QString &path, qint64 rows, const QString &error);
 
     private:
         struct State;

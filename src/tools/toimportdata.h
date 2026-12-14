@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include "tools/toimportengine.h"
 #include "widgets/totoolwidget.h"
 
@@ -85,6 +87,29 @@ class toImportData : public toToolWidget
         void cancel();
         void commit();
         void rollback();
+        // Asks where, and writes the cleaned copy there
+        void saveCopyAsked();
+
+    public:
+        // The same for the assistant's tool: the user is asked where, in
+        // TOra's dialog, and `then` hears how it ended (no path: the user
+        // gave no name, or why it was refused)
+        void saveCopyChosen(const std::function<void(const QString &path, qint64 rows, const QString &error)> &then);
+
+    public:
+        // The cleaned copy: the rows the last load put into the table, as
+        // they went in, in a file of the kind of the original. Offered once
+        // those rows are in the table for good.
+        bool copyOffered() const;
+        // Where it goes by default: beside the original, named _cleaned
+        QString copyDefault() const;
+        // Writes it to `file` (a name ending .xlsx: a workbook, else a text
+        // file). Gives why not, or nothing: then `then` hears how it ended.
+        // An original is never written over. A file that is there is
+        // replaced only when the user said so: `mayReplace`, which a save
+        // dialog that asked gives; else the user is asked here.
+        QString saveCopy(const QString &file, bool mayReplace,
+                         const std::function<void(const QString &path, qint64 rows, const QString &error)> &then = {});
 
     protected:
         void closeEvent(QCloseEvent *event) override;
@@ -96,6 +121,7 @@ class toImportData : public toToolWidget
         void checkDone(const toImportCheckResult &result);
         void loadDone(const toImportLoadResult &result);
         void ended(bool committed, const QString &error);
+        void copySaved(const QString &path, qint64 rows, const QString &error);
         void progress(qint64 rows, qint64 failing, qint64 done);
         void fileSettingsChanged();
         void changed();
@@ -147,7 +173,14 @@ class toImportData : public toToolWidget
         enum Tone { Plain, Good, Waiting, Problem };
         void say(const QString &text, Tone tone = Plain);
         bool sure(bool committing);
-        QPushButton *CheckButton, *LoadButton, *CancelButton, *CommitButton, *RollbackButton;
+        QPushButton *CheckButton, *LoadButton, *CancelButton, *CommitButton, *RollbackButton, *CopyButton;
+        // of the load whose rows the copy holds: the user's file the rows
+        // came from, how a text file of it is written, the files that are
+        // never written over
+        QString CopyOriginal;
+        toImportCopy::Text CopyText;
+        QStringList CopyNever;
+        std::function<void(const QString &, qint64, const QString &)> CopyThen;
         QTimer *CheckTimer;
 
         std::unique_ptr<QTemporaryFile> Clipboard;  // what was pasted, as a file

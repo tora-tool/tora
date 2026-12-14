@@ -1745,6 +1745,30 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
         if (toImportData *each = qobject_cast<toImportData*>(tool))
             if (&each->connection() == m_connection && (!window || each->assist()))
                 window = each;
+    if (what == QLatin1String("save_copy"))
+    {
+        // The cleaned copy of what the import window loaded. Where it goes
+        // is the user's to say, in TOra's dialog: the assistant names no file.
+        toImportData *loaded = nullptr;
+        for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+            if (toImportData *each = qobject_cast<toImportData*>(tool))
+                if (&each->connection() == m_connection && (!loaded || each->copyOffered()))
+                    loaded = each;
+        if (!loaded)
+            return refuse("no import window is open on this connection");
+        toWorkSpaceSingle::Instance().setCurrentTool(loaded);
+        loaded->saveCopyChosen([done](const QString &path, qint64 rows, const QString &error)
+        {
+            if (path.isEmpty() || !error.isEmpty())
+                return done(QJsonObject { { "error", error.isEmpty() ? QString("no copy was written") : error } });
+            done(QJsonObject { { "file", QDir::toNativeSeparators(path) },
+                               { "link", QUrl::fromLocalFile(path).toString() },
+                               { "folder_link", QUrl::fromLocalFile(QFileInfo(path).absolutePath()).toString() },
+                               { "rows", double(rows) },
+                               { "holds", "exactly the rows that are in the table from this load, as they went in; rows left out are not in it" } });
+        });
+        return;
+    }
     if (what == QLatin1String("begin"))
     {
         const QString project = QDir(toAssistantPermissions::projectFolder()).canonicalPath();

@@ -499,6 +499,18 @@ endif()
 set_target_properties(xlsxreadertest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME xlsxreader COMMAND xlsxreadertest ${CMAKE_CURRENT_SOURCE_DIR}/import)
 
+# The copy of an import's rows, read back by the import's readers
+add_executable(importcopytest importcopytest.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportcopy.cpp ${PROJECT_SOURCE_DIR}/src/core/tocsvreader.cpp
+               ${PROJECT_SOURCE_DIR}/src/core/toxlsxreader.cpp ${PROJECT_SOURCE_DIR}/src/core/tozipreader.cpp)
+target_include_directories(importcopytest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(importcopytest PRIVATE Qt6::Core ZLIB::ZLIB)
+if(XLSXWRITER_FOUND)
+  target_compile_definitions(importcopytest PRIVATE TORA_HAVE_XLSXWRITER)
+  target_link_libraries(importcopytest PRIVATE ${TORA_XLSXWRITER})
+endif()
+set_target_properties(importcopytest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME importcopy COMMAND importcopytest)
+
 add_executable(csvreadertest csvreadertest.cpp ${PROJECT_SOURCE_DIR}/src/core/tocsvreader.cpp)
 target_include_directories(csvreadertest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(csvreadertest PRIVATE Qt6::Core)
