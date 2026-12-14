@@ -3727,8 +3727,15 @@ void toSmokeTest::run()
                           dirty.value("uncommitted_not_seen").toString().left(90)));
             delete reader.data();
         }
-        const QString longOne = m_pg ? QString("select pg_sleep(45)") : m_mysql ? QString("select sleep(45)")
-                                : QString("begin dbms_session.sleep(45); end;");
+        // a query that works for a long time, so that it has a plan to show
+        // (a sleep has none); PostgreSQL has no plan of a running statement
+        const QString longOne = m_pg ? QString("select pg_sleep(45)")
+                                : m_mysql ? QString("select count(*) from information_schema.columns a join information_schema.columns b "
+                                                    "on a.column_name <> b.column_name join information_schema.columns c "
+                                                    "on c.ordinal_position <> a.ordinal_position")
+                                : QString("select count(*) from (select level n from dual connect by level <= 20000) a, "
+                                          "(select level n from dual connect by level <= 20000) b where a.n <> b.n + 1");
+        const QString longWord = m_pg ? QString("sleep") : m_mysql ? QString("information_schema") : QString("connect by");
         sheet->editor()->setText(longOne);
         sheet->editor()->setCursorPosition(0, 3);
         QMetaObject::invokeMethod(sheet, "slotExecute");
@@ -3803,19 +3810,19 @@ void toSmokeTest::run()
             const QJsonObject line = result.value("session").toArray().at(0).toObject();
             // what each database says of a session that sleeps
             const QString waits = line.value("waiting_on").toString() + line.value("state").toString();
-            const bool said = m_pg ? waits.contains("PgSleep") : m_mysql ? waits.contains("sleep", Qt::CaseInsensitive)
-                              : waits.contains("PL/SQL lock timer") || waits.contains("on CPU");
+            const bool said = m_pg ? waits.contains("PgSleep") : m_mysql ? !waits.isEmpty() : waits.contains("on CPU");
+            // the plan the statement runs with: Oracle, MySQL and MariaDB show it
+            const qsizetype planned = result.value("plan").toArray().size();
+            const bool plan = m_pg || planned > 0;
             QStringList errors;
             for (auto it = result.constBegin(); it != result.constEnd(); ++it)
-                if (it.key().endsWith("_error") && !it.value().toString().startsWith("not permitted")
-                        // a sleep has no plan to show: MySQL and MariaDB say so
-                        && it.key() != "plan_error")
+                if (it.key().endsWith("_error") && !it.value().toString().startsWith("not permitted"))
                     errors << it.key() + ": " + it.value().toString().left(120);
-            if (!answered || !result.value("running").toBool() || !result.value("statement").toString().contains("sleep")
-                    || result.value("seconds_since_it_was_started").toInt() < 1 || !said || !errors.isEmpty() || !sheet->stopEnabled())
+            if (!answered || !result.value("running").toBool() || !result.value("statement").toString().contains(longWord)
+                    || result.value("seconds_since_it_was_started").toInt() < 1 || !said || !plan || !errors.isEmpty() || !sheet->stopEnabled())
                 problems << QString("running_statement: %1").arg(!answered ? QString("no answer") : text.left(700));
             else
-                seen << QString("running_statement: %1 s, %2").arg(result.value("seconds_since_it_was_started").toInt()).arg(waits.left(40));
+                seen << QString("running_statement: %1 s, %2, %3 plan steps").arg(result.value("seconds_since_it_was_started").toInt()).arg(waits.left(40)).arg(planned);
         }
         // asked behind a long query of the assistant's own (one session: the
         // tool's statements wait their turn): the seconds are those of the
