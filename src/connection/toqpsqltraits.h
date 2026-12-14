@@ -45,6 +45,7 @@ class toQPSqlTraits: public toQSqlTraits
          * @return SQL statement
          */
         QString schemaSwitchSQL(QString const&) const override;
+        QString schemaResetSQL(toConnection const&) const override;
 
         /** The name as a statement has to write it: in double quotes
          *  unless it is lower case, a plain identifier and not a reserved

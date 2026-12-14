@@ -150,6 +150,14 @@ QString toOracleTraits::schemaSwitchSQL(QString const & schema) const
     return ALTER_SESSION.arg(schema);
 }
 
+QString toOracleTraits::schemaResetSQL(toConnection const &) const
+{
+    // the schema of the login itself, whoever that is (a proxy login's is
+    // the user it stands for): asked of the session, not worked out here
+    return QString::fromLatin1("begin execute immediate 'alter session set current_schema = \"' "
+                               "|| sys_context('userenv', 'session_user') || '\"'; end;");
+}
+
 QList<QString> toOracleTraits::primaryKeys(toConnection &conn, toCache::ObjectRef const&obj) const
 {
     static const QString ROWID(QString::fromLatin1("ROWID"));

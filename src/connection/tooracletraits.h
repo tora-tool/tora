@@ -60,6 +60,7 @@ class toOracleTraits: public toConnectionTraits
          * @return SQL statement
          */
         QString schemaSwitchSQL(QString const&) const override;
+        QString schemaResetSQL(toConnection const&) const override;
 
         /** Check if connection provider supports table level comments.
          *  @return bool return true if database supports table level comments

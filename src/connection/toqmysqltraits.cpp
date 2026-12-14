@@ -57,6 +57,17 @@ QString toQMySqlTraits::schemaSwitchSQL(const QString &schema) const
     return USE_DATABASE.arg(schema);
 }
 
+QString toQMySqlTraits::schemaResetSQL(toConnection const &conn) const
+{
+    // the database the connection was made to. Made to none, there is no
+    // going back to "none": such a session is closed instead.
+    QString database = conn.database();
+    database.remove(QLatin1Char('`'));
+    if (database.isEmpty())
+        return QString();
+    return schemaSwitchSQL(database);
+}
+
 QList<QString> toQMySqlTraits::primaryKeys(toConnection &conn, toCache::ObjectRef const&obj) const
 {
     toCache::CacheEntry const* e = conn.getCache().findEntry(obj);

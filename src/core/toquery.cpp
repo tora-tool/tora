@@ -152,6 +152,32 @@ void toQuery::init()
 {
     try
     {
+        // The borrower before left the session on its schema, and this
+        // one names none: first back to the schema of the login, so that
+        // its unqualified names are not looked up in somebody else's. A
+        // session that cannot be put back is not used, and not lent again.
+        if (m_ConnectionSubLoan.Schema.isEmpty() && m_ConnectionSubLoan->schemaSwitched())
+        {
+            const QString sql = m_ConnectionSubLoan.ParentConnection.getTraits().schemaResetSQL(m_ConnectionSubLoan.ParentConnection);
+            try
+            {
+                if (sql.isEmpty())
+                    throw QString("The session is on another schema and cannot be put back.");
+                m_Query = m_ConnectionSubLoan->createQuery(this);
+                m_ConnectionSubLoan->setQuery(this);
+                m_Query->execute(sql);
+                delete m_Query;
+                m_Query = NULL;
+            }
+            catch (...)
+            {
+                m_ConnectionSubLoan->setBroken();
+                throw;
+            }
+            m_ConnectionSubLoan->setSchemaSwitched(false);
+            m_ConnectionSubLoan->setSchema(QString());
+        }
+
         // Try to switch the current db schema
         if (m_ConnectionSubLoan.SchemaInitialized == false && !m_ConnectionSubLoan.Schema.isEmpty())
         {
@@ -165,6 +191,7 @@ void toQuery::init()
             }
             m_ConnectionSubLoan.SchemaInitialized = true;
             m_ConnectionSubLoan->setSchema(m_ConnectionSubLoan.Schema); // assign value in toConnectionSub from toConnectionSubLoan
+            m_ConnectionSubLoan->setSchemaSwitched(true);
         }
 
         // Try to switch the current NLS_SETTINGS (not implemented yet)

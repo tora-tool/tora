@@ -5376,6 +5376,51 @@ void toSmokeTest::run()
             }
         }
 
+        // A session lent with a schema stays on that schema when it is
+        // given back. The next borrower that names none is put back on
+        // the login's own first: its unqualified names are not looked up
+        // in somebody else's schema.
+        {
+            const QString other = m_oracle ? "SYSTEM" : "information_schema";
+            const QString where = m_oracle ? "select sys_context('userenv', 'current_schema') from dual"
+                                  : m_pg ? "select current_schema()" : "select database()";
+            QString said, own, switched;
+            QStringList found;
+            try
+            {
+                {
+                    toConnectionSubLoan plain(*m_connection);
+                    toQuery ask(plain, where, toQueryParams());
+                    own = (QString) ask.readValue();
+                }
+                {
+                    // the pool emptied, so that it has room for the session that comes back
+                    std::vector<std::unique_ptr<toConnectionSubLoan>> held;
+                    for (int i = 0; i < 8; i++)
+                        held.push_back(std::make_unique<toConnectionSubLoan>(*m_connection));
+                    toConnectionSubLoan lent(*m_connection, other);
+                    toQuery ask(lent, where, toQueryParams());
+                    switched = (QString) ask.readValue();
+                }
+                std::vector<std::unique_ptr<toConnectionSubLoan>> all;
+                for (int i = 0; i < 6; i++)
+                {
+                    all.push_back(std::make_unique<toConnectionSubLoan>(*m_connection));
+                    toQuery ask(*all.back(), where, toQueryParams());
+                    found << (QString) ask.readValue();
+                }
+            }
+            catch (const QString &error)
+            {
+                said = error;
+            }
+            step("Session pool: after a borrower with a schema, the next one that names none is on the login's own schema again",
+                 said.isEmpty() && !own.isEmpty() && switched.compare(other, Qt::CaseInsensitive) == 0 && found.size() == 6
+                 && found.filter(other, Qt::CaseInsensitive).isEmpty() && found.count(own) == 6,
+                 QString("the login's schema: %1; a session lent on %2 read %3; six lent after it without a schema read: %4 %5")
+                     .arg(own, other, switched, found.join(" "), said));
+        }
+
         // A session whose rollback failed when it was given back is closed,
         // not lent again: nobody knows what it still holds.
         {

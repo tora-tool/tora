@@ -137,6 +137,18 @@ class TORA_EXPORT toConnectionSub
             return Altered;
         }
 
+        /** A loan with a schema has switched the session to it, and
+         * nothing has put it back since: see toConnectionTraits::schemaResetSQL() */
+        inline void setSchemaSwitched(bool switched)
+        {
+            SchemaSwitched = switched;
+        }
+
+        inline bool schemaSwitched() const
+        {
+            return SchemaSwitched;
+        }
+
         inline bool isInitialized()
         {
             return Initialized;
@@ -174,6 +186,7 @@ class TORA_EXPORT toConnectionSub
         toQueryAbstr *Query;
         bool Broken, Initialized;
         bool Altered = false;
+        bool SchemaSwitched = false;
         QString Schema;
         QDateTime LastUsed; // last time this db connection was actually used
 

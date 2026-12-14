@@ -93,6 +93,18 @@ class toConnectionTraits
          */
         virtual QString schemaSwitchSQL(QString const&) const = 0;
 
+        /** The statement that puts a session back on the schema it had
+         * after its login, whatever schemaSwitchSQL() has set since. A
+         * session lent with a schema keeps that schema when it is given
+         * back; the next borrower that names none runs this first. Empty:
+         * there is no such statement here, and a session whose schema was
+         * switched is closed when it is given back.
+         * @param the connection (its login, its database) */
+        virtual QString schemaResetSQL(class toConnection const&) const
+        {
+            return QString();
+        }
+
         /** Check if connection provider supports table level comments.
          *  @return bool return true if database supports table level comments
          *  See toSQL: toResultCols:TableComment

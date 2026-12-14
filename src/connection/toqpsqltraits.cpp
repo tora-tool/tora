@@ -48,6 +48,12 @@ QString toQPSqlTraits::schemaSwitchSQL(const QString &schema) const
     return QString::fromLatin1("SET search_path TO %1, \"$user\", public").arg(toPgNames::quote(schema));
 }
 
+QString toQPSqlTraits::schemaResetSQL(toConnection const &) const
+{
+    // the search path the session started with (the role's or the database's own)
+    return QString::fromLatin1("RESET search_path");
+}
+
 QString toQPSqlTraits::quote(const QString &name) const
 {
     return toPgNames::quote(name);

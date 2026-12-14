@@ -563,7 +563,8 @@ void toConnection::returnSub(toConnectionSub *conn)
     {
     }
 
-    if (!clean || conn->isBroken() || conn->isAltered())
+    if (!clean || conn->isBroken() || conn->isAltered()
+            || (conn->schemaSwitched() && getTraits().schemaResetSQL(*this).isEmpty()))
     {
         delete conn;
     }
