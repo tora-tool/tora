@@ -141,10 +141,26 @@ void toOracleFacts::start(toConnection &connection)
         Known.insert(&connection, State());
     }
     toConnection *asked = &connection;
-    QThreadPool::globalInstance()->start([asked]
+    // the connection stays until this has ended
+    const toConnectionUse use = toConnectionUse::ifOpen(connection);
+    if (!use.held())
     {
-        // (the connection stays until this has ended: forget() waits)
-        const Facts facts = questions(*asked);
+        QMutexLocker locker(&Lock);
+        Known.remove(&connection);
+        Changed.wakeAll();
+        return;
+    }
+    QThreadPool::globalInstance()->start([asked, use]
+    {
+        toTestBarrier::at("facts.start");
+        Facts facts;
+        try
+        {
+            facts = questions(*asked);
+        }
+        catch (...)
+        {
+        }
         QMutexLocker locker(&Lock);
         const auto state = Known.find(asked);
         if (state != Known.end())
@@ -205,13 +221,9 @@ bool toOracleFacts::known(const toConnection &connection)
 
 void toOracleFacts::forget(const toConnection &connection)
 {
+    // not waited for: the lookup holds a use of the connection and finds
+    // its entry gone
     QMutexLocker locker(&Lock);
-    auto state = Known.find(&connection);
-    while (state != Known.end() && !state->Done)
-    {
-        Changed.wait(&Lock);
-        state = Known.find(&connection);
-    }
     Known.remove(&connection);
     Changed.wakeAll();
 }

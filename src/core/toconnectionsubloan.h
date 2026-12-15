@@ -6,6 +6,8 @@
 #include <QtCore/QString>
 
 class toConnection;
+#include "core/toconnectionlife.h"
+
 class toConnectionSub;
 class toEventQuery;
 class toSQL;
@@ -66,6 +68,8 @@ class toConnectionSubLoan
         QList<QString> initStrings() const;
 
         toConnection const& ParentConnection;
+        // Declared before the session: taken first, let go after the session is back.
+        toConnectionUse Use;
         //InitModeEnum InitMode;
         bool SchemaInitialized;
         QString Schema;

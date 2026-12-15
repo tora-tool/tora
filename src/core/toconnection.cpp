@@ -49,6 +49,7 @@
 #include "core/todatabaseconfig.h"
 
 #include <QtCore/QCoreApplication>
+#include "core/toconnectionlife.h"
 #include <QtCore/QThread>
 #include <QMenu>
 
@@ -72,7 +73,10 @@ toConnection::toConnection(const QString &provider,
     , ConnectionOptions(provider, host, database, user, password, schema, color , 0, options)
     , pCache(NULL)
     , LoanCnt(0)
+    , Life(std::make_shared<toConnectionLife>())
 {
+    toConnectionDispatch::prepare();
+    Life->Connection = this;
     pConnectionImpl = toConnectionProviderRegistrySing::Instance().get(provider).createConnectionImpl(*this);
     pTrait = toConnectionProviderRegistrySing::Instance().get(provider).createConnectionTrait();
 
@@ -87,13 +91,7 @@ toConnection::toConnection(const QString &provider,
     	pCache = new toCache(*this, description(false).trimmed());
     	////Version = connSub->version();
 
-        QMutexLocker clock(&ConnectionLock);
-        if (toConfigurationNewSingle::Instance().option(ToConfiguration::Database::ObjectCacheInt).toInt() == toCache::ON_CONNECT)
-            pCache->readCache();
     }
-    startKeepAlive();
-    // what the login can read, and the instances: asked in the background
-    toOracleFacts::start(*this);
 }
 
 toConnection::toConnection(const toConnectionOptions &opts)
@@ -111,7 +109,10 @@ toConnection::toConnection(const toConnectionOptions &opts)
     , ConnectionOptions(opts)
     , pCache(NULL)
     , LoanCnt(0)
+    , Life(std::make_shared<toConnectionLife>())
 {
+    toConnectionDispatch::prepare();
+    Life->Connection = this;
     pConnectionImpl = toConnectionProviderRegistrySing::Instance().get(Provider).createConnectionImpl(*this);
     pTrait = toConnectionProviderRegistrySing::Instance().get(Provider).createConnectionTrait();
 
@@ -126,13 +127,7 @@ toConnection::toConnection(const toConnectionOptions &opts)
         pCache = new toCache(*this, description(false).trimmed());
         ////Version = connSub->version();
 
-        QMutexLocker clock(&ConnectionLock);
-        if (toConfigurationNewSingle::Instance().option(ToConfiguration::Database::ObjectCacheInt) == toCache::ON_CONNECT)
-            pCache->readCache();
     }
-    startKeepAlive();
-    // what the login can read, and the instances: asked in the background
-    toOracleFacts::start(*this);
 }
 
 toConnectionSub* toConnection::addConnection()
@@ -186,62 +181,176 @@ void toConnection::cancelAll(void)
             query->stop();
 }
 
-toConnection::~toConnection()
+void toConnection::activate()
 {
+    if (KeepAliveTimer)
+        return;
+    startKeepAlive();
+    // what the login can read, and the instances: asked in the background
+    toOracleFacts::start(*this);
+    if (pCache && toConfigurationNewSingle::Instance().option(ToConfiguration::Database::ObjectCacheInt).toInt() == toCache::ON_CONNECT)
+        pCache->readCache();
+}
+
+bool toConnection::retire()
+{
+    Q_ASSERT(QThread::currentThread() == thread());
+    {
+        QMutexLocker life(&Life->Lock);
+        if (Life->Sealed)
+            return true;
+    }
+    // A tool may post, commit and borrow while it closes, and the user may
+    // cancel: nothing is sealed before every tool has agreed.
+    if (!closeWidgets())
+        return false;
+
+    {
+        QMutexLocker life(&Life->Lock);
+        Life->Sealed = true;
+    }
+    {
+        QMutexLocker lock(&ConnectionLock);
+        Sealed = true;
+        IdleAtSeal = Connections.size() + PingedIdle.size();
+    }
+    Abort = true;
     toOracleFacts::forget(*this);
     emit closing();
     Utils::toBusy busy;
-    Abort = true;
-
-    // a round of pings still out finishes first: it holds sessions of this connection
     if (KeepAliveTimer)
         KeepAliveTimer->stop();
-    if (KeepAliveThread)
-    {
-        KeepAliveThread->wait();
-        delete KeepAliveThread;
-        KeepAliveThread = nullptr;
-    }
+    if (pCache)
+        pCache->writeDiskCacheIfFree();
+    // what belongs to the connection and reads through it (the local index)
+    // ends now: its loans would keep the connection for good
+    for (const auto children = findChildren<QObject*>(QString(), Qt::FindDirectChildrenOnly); QObject *child : children)
+        if (child != KeepAliveTimer)
+            delete child;
 
-    if(pCache)
+    // The tools closed just now may be waiting to be deleted, their queries
+    // with them: the ordinary close ends every session before it returns.
+    // A session on its way back is rolled back without the pool's lock:
+    // it counts as out until it has arrived.
+    for (int waited = 0; sessionsOut() != 0 && waited < 3000; waited += 10)
     {
-        bool running = pCache->cacheRefreshRunning();
-
-        pCache->writeDiskCache();
-        delete pCache;
-    }
-
-    // Allow a bounded wait for query workers to return their sessions. They can
-    // outlive the tool and still need this connection during cleanup.
-    for (int waited = 0; LoanCnt.loadAcquire() != 0 && waited < 3000; waited += 10)
-    {
-        // the tools closed just now may be waiting to be deleted, their queries with them
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        if (LoanCnt.loadAcquire() != 0)
+        if (sessionsOut() != 0)
             QThread::msleep(10);
     }
 
-    Q_ASSERT_X( LoanCnt.loadAcquire() == 0 , qPrintable(__QHERE__), "toConnection deleted while BG query is running");
-
+    SettleUse = toConnectionUse::another(Life);
     {
-        closeWidgets();
-
-        //ConnectionPool->cancelAll(true);
-        //delete ConnectionPool;
-        //ConnectionPool = 0;
-
-        QMutexLocker lock(&ConnectionLock);
+        QMutexLocker life(&Life->Lock);
+        Life->Closed = true;
     }
-    // The idle sessions of the pool end with the connection. Nothing ended
-    // them: after Disconnect they stayed open on the server, with what they
-    // held, until TOra itself was closed.
-    QSet<toConnectionSub*> idle;
+    settle();
+
+    bool busyStill;
     {
-        QMutexLocker lock(&ConnectionLock);
-        idle.swap(Connections);
+        QMutexLocker life(&Life->Lock);
+        busyStill = Life->Uses > 1;     // more than the maker's
     }
-    for (toConnectionSub *sub : std::as_const(idle))
-        delete sub;
+    if (busyStill)
+        Utils::toStatusMessage(tr("Disconnected. Background work on this connection is still finishing."), false, false);
+    // the maker's use: the object may be deleted from here on
+    toConnectionUse makers = toConnectionUse::adopt(Life);
+    makers.drop();
+    return true;
+}
+
+int toConnection::sessionsOut() const
+{
+    QMutexLocker lock(&ConnectionLock);
+    return LentConnections.size() + InTransit;
+}
+
+QString toConnection::sessionsWhere() const
+{
+    int uses;
+    {
+        QMutexLocker life(&Life->Lock);
+        uses = Life->Uses;
+    }
+    QMutexLocker lock(&ConnectionLock);
+    return QString::fromLatin1("idle %1, lent %2, pinged idle %3, returned while pinged %4, to return %5, to end %6, in transit %7, uses %8")
+           .arg(Connections.size()).arg(LentConnections.size()).arg(PingedIdle.size()).arg(ReturnedWhilePinging.size())
+           .arg(ToReturn.size()).arg(ToEnd.size()).arg(InTransit).arg(uses);
+}
+
+int toConnection::sessionsLeft() const
+{
+    QMutexLocker lock(&ConnectionLock);
+    return Connections.size() + LentConnections.size() + PingedIdle.size() + ReturnedWhilePinging.size()
+           + ToReturn.size() + ToEnd.size() + InTransit;
+}
+
+void toConnection::askSettle()
+{
+    // the caller holds a use; the call carries its own
+    toConnectionUse use = toConnectionUse::another(Life);
+    toConnection *self = this;
+    toConnectionDispatch::post([self, use] { self->settle(); });
+}
+
+void toConnection::settle()
+{
+    Q_ASSERT(QThread::currentThread() == thread());
+    for (;;)
+    {
+        toConnectionSub *back = nullptr;
+        QSet<toConnectionSub*> end;
+        {
+            QMutexLocker lock(&ConnectionLock);
+            if (!ToReturn.isEmpty())
+            {
+                back = *ToReturn.begin();
+                ToReturn.remove(back);
+                ++InTransit;
+            }
+            else
+            {
+                end.swap(ToEnd);
+                if (Sealed)
+                    end.unite(Connections), Connections.clear();
+                InTransit += end.size();
+            }
+        }
+        if (back)
+        {
+            returnSub(back);
+            continue;
+        }
+        if (end.isEmpty())
+            break;
+        for (toConnectionSub *sub : std::as_const(end))
+        {
+            toTestBarrier::at("session.end");
+            delete sub;
+        }
+        QMutexLocker lock(&ConnectionLock);
+        InTransit -= end.size();
+    }
+    if (SettleUse.held() && sessionsLeft() == 0)
+        SettleUse.drop();
+}
+
+toConnection::~toConnection()
+{
+    // Only for a connection deleted without retire(), which nothing in TOra
+    // does: what its pool holds is not left open on the server.
+    {
+        QMutexLocker life(&Life->Lock);
+        Life->Sealed = Life->Closed = true;
+        Life->Connection = nullptr;
+    }
+    for (QSet<toConnectionSub*> *set : { &Connections, &ToEnd, &ToReturn, &PingedIdle })
+    {
+        for (toConnectionSub *sub : std::as_const(*set))
+            delete sub;
+        set->clear();
+    }
+    delete pCache;
     delete pConnectionImpl;
 }
 
@@ -482,51 +591,82 @@ toConnection& toConnection::currentConnection(QObject *cur)
 
 toConnectionSub* toConnection::borrowSub()
 {
+    {
+        QMutexLocker clock(&ConnectionLock);
+        if (Sealed)
+            throw qApp->translate("toConnection", "This connection is closed.");
+        if (!Connections.empty())
+        {
+            toConnectionSub* retval = *(Connections.begin());
+            Connections.remove(retval);
+            LentConnections.insert(retval);
+            LoanCnt.fetchAndAddAcquire(1);
+            Q_ASSERT_X(LoanCnt.loadAcquire() == LentConnections.size(), qPrintable(__QHERE__), "Invalid number of lent toConnectionSub(s)");
+            return retval;
+        }
+        ++InTransit;
+    }
+    // the login runs without the pool's lock
+    toConnectionSub* retval = nullptr;
+    try
+    {
+        toTestBarrier::at("session.login");
+        retval = addConnection();
+    }
+    catch (...)
+    {
+        QMutexLocker clock(&ConnectionLock);
+        --InTransit;
+        throw;
+    }
     QMutexLocker clock(&ConnectionLock);
-    if (!Connections.empty())
+    --InTransit;
+    if (Sealed)
     {
-        toConnectionSub* retval = *(Connections.begin());
-        Connections.remove(retval);
-        LentConnections.insert(retval);
-        LoanCnt.fetchAndAddAcquire(1);
-        Q_ASSERT_X(LoanCnt.loadAcquire() == LentConnections.size(), qPrintable(__QHERE__), "Invalid number of lent toConnectionSub(s)");
-        return retval;
+        // closed during the login: ended by the thread that opened it
+        clock.unlock();
+        delete retval;
+        askSettle();
+        throw qApp->translate("toConnection", "This connection is closed.");
     }
-    else
-    {
-        toConnectionSub* retval = addConnection();
-        LoanCnt.fetchAndAddAcquire(1);
-        LentConnections.insert(retval);
-        Q_ASSERT_X(LoanCnt.loadAcquire() == LentConnections.size(), qPrintable(__QHERE__), "Invalid number of lent toConnectionSub(s)");
-        return retval;
-    }
+    LoanCnt.fetchAndAddAcquire(1);
+    LentConnections.insert(retval);
+    Q_ASSERT_X(LoanCnt.loadAcquire() == LentConnections.size(), qPrintable(__QHERE__), "Invalid number of lent toConnectionSub(s)");
+    return retval;
 }
 
 void toConnection::putBackSub(toConnectionSub *conn)
 {
-    QMutexLocker clock(&ConnectionLock);
-    Q_ASSERT_X( !Connections.contains(conn) , qPrintable(__QHERE__), "Invalid use of toConnectionSubLoan");
-    LoanCnt.deref();
-    bool removed = LentConnections.remove(conn);
-    Q_ASSERT_X(removed, qPrintable(__QHERE__), "Lent connection not found");
-    Q_ASSERT_X(LoanCnt.loadAcquire() == LentConnections.size(), qPrintable(__QHERE__), "Invalid number of lent toConnectionSub(s)");
-
-    // its ping is still out: returned when the ping is over
-    if (Pinging.contains(conn))
     {
-        ReturnedWhilePinging.insert(conn);
-        return;
+        QMutexLocker clock(&ConnectionLock);
+        Q_ASSERT_X( !Connections.contains(conn) , qPrintable(__QHERE__), "Invalid use of toConnectionSubLoan");
+        LoanCnt.deref();
+        bool removed = LentConnections.remove(conn);
+        Q_ASSERT_X(removed, qPrintable(__QHERE__), "Lent connection not found");
+        Q_ASSERT_X(LoanCnt.loadAcquire() == LentConnections.size(), qPrintable(__QHERE__), "Invalid number of lent toConnectionSub(s)");
+
+        // its ping is still out: returned when the ping is over
+        if (Pinging.contains(conn))
+        {
+            ReturnedWhilePinging.insert(conn);
+            return;
+        }
+        ++InTransit;
     }
+    toTestBarrier::at("session.return");
     returnSub(conn);
 }
 
 void toConnection::returnSub(toConnectionSub *conn)
 {
+    // What happens to the session: ended here, as a session that is not kept
+    // always was, or kept. A kept session of a closing connection is ended
+    // by the interface thread, which is where the pool's sessions end.
+    bool keep = false;
     if (conn->isBroken())
     {
-        // Discard sessions of unknown state without probing them (ORA-06543
-        // after debugging). Rollback is best effort because the session will
-        // close.
+        // Sessions of unknown state are not probed (ORA-06543 after
+        // debugging). Rollback is best effort because the session will close.
         try
         {
             conn->rollback();
@@ -534,40 +674,54 @@ void toConnection::returnSub(toConnectionSub *conn)
         catch (...)
         {
         }
-        delete conn;
-        return;
-    }
-
-    // Discard sessions after a failed rollback. Their transaction state is
-    // unknown. Smoke tests can inject this failure.
-    bool clean = false;
-    try
-    {
-        if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_POOL_ROLLBACK_FAILS"))
-            throw QStringLiteral("the test had the rollback of a returned session fail");
-        if (conn->transactionOpen())
-            conn->rollback();
-        clean = true;
-    }
-    catch (const QString &str)
-    {
-        Utils::toStatusMessage(str);
-    }
-    catch (...)
-    {
-    }
-
-    if (!clean || conn->isBroken() || conn->isAltered()
-            || (conn->schemaSwitched() && getTraits().schemaResetSQL(*this).isEmpty()))
-    {
-        delete conn;
-    }
-    else if (Connections.size() >= toConfigurationNewSingle::Instance().option(ToConfiguration::Database::CachedConnectionsInt).toInt())
-    {
-        delete conn;
     }
     else
-        Connections.insert(conn);
+    {
+        // A failed rollback leaves the transaction state unknown. Smoke
+        // tests can inject this failure.
+        bool clean = false;
+        try
+        {
+            if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_POOL_ROLLBACK_FAILS"))
+                throw QStringLiteral("the test had the rollback of a returned session fail");
+            toTestBarrier::at("session.rollback");
+            if (conn->transactionOpen())
+                conn->rollback();
+            clean = true;
+        }
+        catch (const QString &str)
+        {
+            Utils::toStatusMessage(str);
+        }
+        catch (...)
+        {
+        }
+        keep = clean && !conn->isBroken() && !conn->isAltered()
+               && !(conn->schemaSwitched() && getTraits().schemaResetSQL(*this).isEmpty());
+    }
+
+    bool sealed = false;
+    {
+        QMutexLocker clock(&ConnectionLock);
+        const int limit = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::CachedConnectionsInt).toInt();
+        if (keep && (Sealed ? IdleAtSeal : Connections.size()) >= limit)
+            keep = false;
+        if (keep && Sealed)
+        {
+            ++IdleAtSeal;
+            ToEnd.insert(conn);
+        }
+        else if (keep)
+            Connections.insert(conn);
+        --InTransit;
+        sealed = Sealed;
+    }
+    if (!keep)
+    {
+        delete conn;
+    }
+    if (sealed)
+        askSettle();
 }
 
 void toConnection::startKeepAlive()
@@ -595,13 +749,12 @@ void toConnection::keepAlive()
 void toConnection::keepAliveNow()
 {
     // the last round still out (a server slow to answer)
-    if (KeepAliveThread)
-    {
-        if (!KeepAliveThread->isFinished())
-            return;
-        delete KeepAliveThread;
-        KeepAliveThread = nullptr;
-    }
+    if (KeepAliveRunning.load())
+        return;
+    // the round keeps the connection until it has put every session back
+    toConnectionUse round = toConnectionUse::ifOpen(*this);
+    if (!round.held())
+        return;
     LastKeepAlive.start();
 
     // the idle sessions of the pool, taken out of it meanwhile, and the lent
@@ -611,23 +764,24 @@ void toConnection::keepAliveNow()
         QMutexLocker clock(&ConnectionLock);
         for (toConnectionSub *conn : std::as_const(Connections))
             pooled << conn;
+        PingedIdle.unite(Connections);
         Connections.clear();
         for (toConnectionSub *conn : std::as_const(LentConnections))
             if (!conn->query())
                 lent << conn;
-        for (toConnectionSub *conn : std::as_const(pooled))
-            Pinging.insert(conn);
         for (toConnectionSub *conn : std::as_const(lent))
             Pinging.insert(conn);
     }
     if (pooled.isEmpty() && lent.isEmpty())
         return;
 
-    KeepAliveThread = QThread::create([this, pooled, lent]
+    KeepAliveRunning = true;
+    toConnection *self = this;
+    QThread *thread = QThread::create([self, round, pooled, lent]
     {
         for (toConnectionSub *conn : pooled + lent)
         {
-            if (Abort)
+            if (self->Abort)
                 break;
             try
             {
@@ -637,29 +791,45 @@ void toConnection::keepAliveNow()
             {
             }
         }
-        QMutexLocker clock(&ConnectionLock);
-        for (toConnectionSub *conn : pooled)
+        toTestBarrier::at("ping.done");
+        QList<toConnectionSub*> gone;
         {
-            Pinging.remove(conn);
-            // closed by the server all the same: a new one is opened when needed
-            if (conn->isBroken())
-                delete conn;
-            else
-                Connections.insert(conn);
+            QMutexLocker clock(&self->ConnectionLock);
+            for (toConnectionSub *conn : pooled)
+            {
+                self->PingedIdle.remove(conn);
+                // closed by the server all the same: a new one is opened when needed
+                if (conn->isBroken())
+                    gone << conn;
+                else if (self->Sealed)
+                    self->ToEnd.insert(conn);
+                else
+                    self->Connections.insert(conn);
+            }
+            for (toConnectionSub *conn : lent)
+            {
+                self->Pinging.remove(conn);
+                // given back meanwhile: returned where TOra's messages may be shown
+                if (self->ReturnedWhilePinging.remove(conn))
+                    self->ToReturn.insert(conn);
+            }
+            self->InTransit += gone.size();
         }
-        for (toConnectionSub *conn : lent)
+        for (toConnectionSub *conn : std::as_const(gone))
         {
-            Pinging.remove(conn);
-            // given back meanwhile: returned where TOra's messages may be shown
-            if (ReturnedWhilePinging.remove(conn))
-                QMetaObject::invokeMethod(this, [this, conn]
-                {
-                    QMutexLocker lock(&ConnectionLock);
-                    returnSub(conn);
-                }, Qt::QueuedConnection);
+            delete conn;
         }
+        if (!gone.isEmpty())
+        {
+            QMutexLocker clock(&self->ConnectionLock);
+            self->InTransit -= gone.size();
+        }
+        self->KeepAliveRunning = false;
+        self->askSettle();
+        toTestBarrier::at("ping.queued");
     });
-    KeepAliveThread->start();
+    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    thread->start();
 }
 
 void toConnection::allExecute(QString const& sql)

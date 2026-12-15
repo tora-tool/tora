@@ -40,6 +40,7 @@
 #include "core/tosingleton.h"
 
 #include <QtCore/QAbstractListModel>
+#include <QtCore/QPointer>
 
 class toConnection;
 class QAction;
@@ -77,7 +78,18 @@ class TORA_EXPORT toConnectionRegistry : public QAbstractListModel
          */
         toConnection& currentConnection(void);
 
+        /** Ends the connection. It stays where it is when one of its tools
+         *  refuses to close. */
         void removeConnection(toConnection*);
+        /** Ends a connection that was never added (Test, a refused one). */
+        static void discard(toConnection*);
+        /** From now on no connection is added (TOra is exiting). */
+        void refuseNew()
+        {
+            m_refuseNew = true;
+        }
+        /** Closed connections that are still in use. */
+        QList<QPointer<toConnection>> closedInUse();
 
         void addConnection(toConnection*);
 
@@ -96,6 +108,8 @@ class TORA_EXPORT toConnectionRegistry : public QAbstractListModel
         QModelIndex m_currentConnection;
         QMap<toConnectionOptions, toConnection *> m_ConnectionsMap;
         QList<toConnection *> m_ConnectionsList;
+        QList<QPointer<toConnection>> m_closed;
+        bool m_refuseNew = false;
 };
 
 typedef toSingleton<toConnectionRegistry> toConnectionRegistrySing;

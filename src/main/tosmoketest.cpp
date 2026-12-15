@@ -57,6 +57,8 @@
 #include "tools/tosgastatement.h"
 #include "tools/tooraclecluster.h"
 #include "core/tooraclefacts.h"
+#include "core/toconnectionlife.h"
+#include <QtCore/QSemaphore>
 #include "widgets/toresultcombo.h"
 #include "core/toeventquery.h"
 #include "core/todbaviews.h"
@@ -237,6 +239,17 @@ void toSmokeTest::step(const QString &what, bool ok, const QString &detail)
     if (!ok)
         ++m_failed;
     printf("%s  %s%s\n", ok ? "ok  " : "FAIL", qPrintable(what), detail.isEmpty() ? "" : qPrintable("  - " + detail.simplified().left(300)));
+    // TORA_TEST_SESSIONS: the sessions that exist and those a connection knows of, after each step
+    if (qEnvironmentVariableIsSet("TORA_TEST_SESSIONS"))
+    {
+        int owned = 0;
+        for (toConnection *each : toConnectionRegistrySing::Instance().connections())
+            owned += each->sessionsLeft();
+        for (const QPointer<toConnection> &each : toConnectionRegistrySing::Instance().closedInUse())
+            if (each)
+                owned += each->sessionsLeft();
+        printf("      sessions: %d open, %d owned\n", toConnectionSub::open(), owned);
+    }
     fflush(stdout);
 }
 
@@ -312,6 +325,13 @@ void toSmokeTest::watch()
         return;
     // the import window's question before Commit or Rollback: its step answers it
     if (dialog->objectName() == "importEndQuestion")
+        return;
+    // the question about a file that is there: the DB Extraction step answers it
+    if (m_doing == "DB Extraction")
+        if (const QMessageBox *box = qobject_cast<const QMessageBox*>(dialog); box && box->windowTitle().startsWith("Overwrite file"))
+            return;
+    // the window the ownership step opens as "a question"
+    if (dialog->objectName() == "ownershipQuestion" || dialog->objectName() == "exitWaitQuestion")
         return;
     // the question for substitution variables: its steps answer it
     if (dialog->objectName() == "substitutionDialog")
@@ -1251,9 +1271,17 @@ void toSmokeTest::run()
         {
             try
             {
-                toConnection other(toConnectionOptions(QString::fromLatin1("QPSQL"), host, database, user, password, QString(), QString(),
-                                                       port ? port : 5432, QSet<QString>({ "TEST", "sslmode=" + mode })));
-                toConnectionSubLoan session(other);
+                // (ended through the registry, as every connection is)
+                struct Tried
+                {
+                    toConnection *connection;
+                    ~Tried()
+                    {
+                        toConnectionRegistry::discard(connection);
+                    }
+                } other{new toConnection(toConnectionOptions(QString::fromLatin1("QPSQL"), host, database, user, password, QString(), QString(),
+                                                             port ? port : 5432, QSet<QString>({ "TEST", "sslmode=" + mode })))};
+                toConnectionSubLoan session(*other.connection);
                 toQuery query(session, "select case when ssl then 't' else 'f' end from pg_stat_ssl where pid = pg_backend_pid()", toQueryParams());
                 return query.readValue().displayData();
             }
@@ -1695,6 +1723,24 @@ void toSmokeTest::run()
         printf("%d of %d steps failed\n", m_failed, m_steps);
         fflush(stdout);
         leave(m_failed ? 1 : 0);
+        return;
+    }
+    // TORA_SMOKE_ONLY=ownership: closing a connection that is still in use, alone
+    if (alive)
+        ownershipTest();
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("ownership"))
+    {
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
+    // TORA_SMOKE_ONLY=exit: TOra is closed as its user closes it, with or
+    // without work that has not finished (TORA_TEST_EXIT). The runner
+    // judges how the program ended.
+    if (alive && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("exit"))
+    {
+        exitTest();
         return;
     }
     // TORA_SMOKE_ONLY=audit: every tool opened, every tab of it shown, and
@@ -7923,8 +7969,14 @@ void toSmokeTest::run()
         if (closed)
         {
             waitUntil([] { return toConnectionSub::open() == 0; }, 20);
+            QString where;
+            for (const QPointer<toConnection> &left : toConnectionRegistrySing::Instance().closedInUse())
+                if (left)
+                    where += "; a closed connection: " + left->sessionsWhere();
+            for (toConnection *still : toConnectionRegistrySing::Instance().connections())
+                where += "; still registered: " + still->description(false) + ": " + still->sessionsWhere();
             step("Disconnect: no session of the connection stays open", toConnectionSub::open() == 0,
-                 QString("%1 sessions still open").arg(toConnectionSub::open()));
+                 QString("%1 sessions still open%2").arg(toConnectionSub::open()).arg(where));
         }
     }
 
@@ -11451,6 +11503,576 @@ bool toSmokeTest::openData(toBrowser *browser, const QString &table, toResultTab
         return false;
     }
     return true;
+}
+
+// TORA_TEST_EXIT: plain (nothing is out), wait (a statement has not
+// answered; it does once the question shows), quit (the same, and Quit now
+// is pressed). Prints what it saw; the program ends as TOra ends.
+void toSmokeTest::exitTest()
+{
+    const QString how = qEnvironmentVariable("TORA_TEST_EXIT", "plain");
+    const QString one = m_mysql ? "select 1" : m_pg ? "select 1" : "select 1 from dual";
+    auto go = std::make_shared<QSemaphore>();
+    if (how != "plain")
+    {
+        toConnection *connection = m_connection;
+        const toConnectionUse use(*connection);
+        const int before = connection->sessionsOut();
+        QThread *worker = QThread::create([connection, use, go, one]
+        {
+            try
+            {
+                toConnectionSubLoan loan(*connection);
+                toQuery query(loan, one, toQueryParams());
+                query.eof();
+                go->acquire();
+            }
+            catch (...)
+            {
+            }
+        });
+        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        worker->start();
+        waitUntil([&] { return connection->sessionsOut() > before; }, 20);
+    }
+    for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+        for (QsciScintilla *editor : tool->findChildren<QsciScintilla*>())
+            editor->setModified(false);
+
+    auto clock = std::make_shared<QElapsedTimer>();
+    clock->start();
+    auto seen = std::make_shared<bool>(false);
+    QTimer *watch = new QTimer(qApp);
+    connect(watch, &QTimer::timeout, qApp, [how, go, clock, seen]
+    {
+        if (*seen)
+            return;
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (top->objectName() == "exitWaitQuestion" && top->isVisible())
+            {
+                *seen = true;
+                printf("EXIT question after %lld ms, modal: %s\n", static_cast<long long>(clock->elapsed()), top->isModal() ? "yes" : "no");
+                if (how == "wait")
+                {
+                    printf("EXIT the statement answers\n");
+                    fflush(stdout);
+                    go->release();
+                }
+                else if (QPushButton *quit = top->findChild<QPushButton*>("exitQuitNow"))
+                {
+                    printf("EXIT Quit now pressed\n");
+                    fflush(stdout);
+                    quit->click();
+                }
+            }
+    });
+    watch->start(100);
+    printf("EXIT closing (%s)\n", qPrintable(how));
+    fflush(stdout);
+    m_window->close();
+    printf("EXIT the window %s at once\n", m_window->isVisible() ? "stayed" : "closed");
+    fflush(stdout);
+}
+
+// Closing a connection that is still in use (docs/CONNECTION-OWNERSHIP.md).
+// Each case holds a thread at a barrier, closes the connection, and looks
+// at what is left before and after the barrier opens.
+void toSmokeTest::ownershipTest()
+{
+    const QString one = m_mysql ? "select 1" : m_pg ? "select 1" : "select 1 from dual";
+    // a second connection of the same login (its own schema named: TOra
+    // keeps one connection per login and schema)
+    const auto second = [this](QString *why) -> toConnection *
+    {
+        toConnection *other = nullptr;
+        try
+        {
+            toConnectionOptions same = m_connection->connectionOptions();
+            same.schema = same.schema.isEmpty() ? (m_mysql || m_pg ? m_connection->user() : m_connection->user().toUpper()) : QString();
+            other = new toConnection(same);
+            toConnectionRegistrySing::Instance().addConnection(other);
+        }
+        catch (const QString &error)
+        {
+            *why = error;
+            return nullptr;
+        }
+        // what TOra reads by itself on a new connection (the local index)
+        // is over: nothing of it is out for a second and a half
+        QElapsedTimer quiet;
+        quiet.start();
+        for (int waited = 0; quiet.elapsed() < 1500 && waited < 60000; waited += 50)
+        {
+            wait(50);
+            if (other->sessionsOut() != 0 || toMetadataIndexer::of(*other).busy())
+                quiet.start();
+        }
+        return other;
+    };
+    // the sessions ended since the last call: how many, and how many of
+    // them by a thread other than the one named
+    const auto ends = [](int *elsewhere)
+    {
+        const QList<toSessionTrace::End> all = toSessionTrace::take();
+        *elsewhere = 0;
+        for (const toSessionTrace::End &end : all)
+            if (end.endedOn != 0)
+                ++*elsewhere;
+        return int(all.size());
+    };
+    const auto close = [](toConnection *other, qint64 *took)
+    {
+        QElapsedTimer timer;
+        timer.start();
+        toConnectionRegistrySing::Instance().removeConnection(other);
+        *took = timer.elapsed();
+    };
+    const int openBefore = toConnectionSub::open();
+    QString why;
+    int elsewhere = 0;
+
+    // ---- a statement whose session is on its way back when the connection closes
+    for (const QString &point : { QString("session.return"), QString("session.rollback") })
+        if (toConnection *other = second(&why))
+        {
+            QPointer<toConnection> alive(other);
+            ends(&elsewhere);
+            const int deleted = toConnectionDispatch::deleted();
+            toTestBarrier::arm(point);
+            toConnectionUse use(*other);
+            QThread *worker = QThread::create([other, use, one]
+            {
+                try
+                {
+                    toConnectionSubLoan loan(*other);
+                    toQuery query(loan, one, toQueryParams());
+                    query.eof();
+                }
+                catch (...)
+                {
+                }
+            });
+            connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+            worker->start();
+            const bool held = waitUntil([&] { return toTestBarrier::reached(point); }, 20);
+            qint64 took = 0;
+            close(other, &took);
+            wait(300);
+            const bool kept = alive && toConnectionDispatch::deleted() == deleted;
+            toTestBarrier::open(point);
+            use.drop();
+            const bool gone = waitUntil([&] { return !alive; }, 20);
+            const int ended = ends(&elsewhere);
+            step(QString("Disconnect while a session is on its way back (%1): the connection stays until it has arrived, then goes once").arg(point),
+                 held && kept && gone && took < 6000 && toConnectionDispatch::deleted() == deleted + 1
+                 && toConnectionSub::open() == openBefore && ended >= 1 && elsewhere == 0,
+                 QString("worker at the barrier: %1; Disconnect took %2 ms; object kept meanwhile: %3; deleted after: %4 (%5 deletions); sessions open %6 (before %7); %8 sessions ended, %9 of them off the interface thread")
+                 .arg(held ? "yes" : "no").arg(took).arg(kept ? "yes" : "no", gone ? "yes" : "no").arg(toConnectionDispatch::deleted() - deleted)
+                 .arg(toConnectionSub::open()).arg(openBefore).arg(ended).arg(elsewhere));
+        }
+        else
+            step(QString("Disconnect while a session is on its way back (%1)").arg(point), false, why);
+
+    // ---- work that has not borrowed yet
+    if (toConnection *other = second(&why))
+    {
+        QPointer<toConnection> alive(other);
+        const int deleted = toConnectionDispatch::deleted();
+        auto go = std::make_shared<QSemaphore>();
+        auto said = std::make_shared<QString>();
+        auto opened = std::make_shared<int>(-1);
+        toConnectionUse use(*other);
+        QThread *worker = QThread::create([other, use, go, said, opened, one]
+        {
+            go->acquire();
+            const int before = toConnectionSub::open();
+            try
+            {
+                toConnectionSubLoan loan(*other);
+                toQuery query(loan, one, toQueryParams());
+                query.eof();
+                *said = "it ran";
+            }
+            catch (const QString &text)
+            {
+                *said = text;
+            }
+            catch (...)
+            {
+                *said = "another error";
+            }
+            *opened = toConnectionSub::open() - before;
+        });
+        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        worker->start();
+        qint64 took = 0;
+        close(other, &took);
+        wait(300);
+        const bool kept = alive && toConnectionDispatch::deleted() == deleted;
+        use.drop();
+        go->release();
+        const bool gone = waitUntil([&] { return !alive; }, 20);
+        step("Disconnect before a task has borrowed: the task is told that the connection is closed, opens no session, and the connection goes after it",
+             kept && gone && took < 1500 && said->contains("closed") && *opened == 0 && toConnectionSub::open() == openBefore
+             && toConnectionDispatch::deleted() == deleted + 1,
+             QString("Disconnect took %1 ms; object kept meanwhile: %2; the task said: %3; sessions it opened: %4; deleted after: %5; sessions open %6 (before %7)")
+             .arg(took).arg(kept ? "yes" : "no", *said).arg(*opened).arg(gone ? "yes" : "no").arg(toConnectionSub::open()).arg(openBefore));
+    }
+    else
+        step("Disconnect before a task has borrowed", false, why);
+
+    // ---- a session given back while it is pinged; an idle one pinged meanwhile
+    if (toConnection *other = second(&why))
+    {
+        QPointer<toConnection> alive(other);
+        ends(&elsewhere);
+        const int deleted = toConnectionDispatch::deleted();
+        // two sessions: one stays idle, one is lent and holds no statement
+        auto lentOne = std::make_unique<toConnectionSubLoan>(*other);
+        {
+            toConnectionSubLoan idleOne(*other);
+            toQuery query(idleOne, one, toQueryParams());
+            query.eof();
+        }
+        const int mine = other->sessionsLeft();
+        toTestBarrier::arm("ping.done");
+        QMetaObject::invokeMethod(other, "keepAliveNow");
+        const bool held = waitUntil([&] { return toTestBarrier::reached("ping.done"); }, 20);
+        lentOne.reset();
+        bool borrowable = true;
+        {
+            // the idle session is out of the pool while it is pinged: a
+            // borrower gets another one, never this
+            const int before = toConnectionSub::open();
+            toConnectionSubLoan third(*other);
+            borrowable = toConnectionSub::open() == before;
+        }
+        qint64 took = 0;
+        close(other, &took);
+        wait(300);
+        const bool kept = alive && toConnectionDispatch::deleted() == deleted;
+        const int left = alive ? other->sessionsLeft() : -1;
+        toTestBarrier::open("ping.done");
+        const bool gone = waitUntil([&] { return !alive; }, 20);
+        const int ended = ends(&elsewhere);
+        step("Disconnect while sessions are pinged: the one given back meanwhile and the idle one are ended once each, on the interface thread, and the connection goes",
+             held && mine >= 2 && !borrowable && kept && left == mine && gone && took < 1500 && ended == mine + 1 && elsewhere == 0
+             && toConnectionSub::open() == openBefore && toConnectionDispatch::deleted() == deleted + 1,
+             QString("ping at the barrier: %1; sessions before: %2; the pinged idle one given to a borrower: %3; Disconnect took %4 ms; object kept: %5 with %6 sessions left; deleted after: %7; %8 sessions ended, %9 off the interface thread; sessions open %10 (before %11)")
+             .arg(held ? "yes" : "no").arg(mine).arg(borrowable ? "yes" : "no").arg(took).arg(kept ? "yes" : "no").arg(left)
+             .arg(gone ? "yes" : "no").arg(ended).arg(elsewhere).arg(toConnectionSub::open()).arg(openBefore));
+    }
+    else
+        step("Disconnect while sessions are pinged", false, why);
+
+    // ---- the last use let go by a worker, held just before it says so;
+    //      then no deletion while a question is open
+    if (toConnection *other = second(&why))
+    {
+        QPointer<toConnection> alive(other);
+        const int deleted = toConnectionDispatch::deleted();
+        auto go = std::make_shared<QSemaphore>();
+        auto use = std::make_shared<toConnectionUse>(*other);
+        QThread *worker = QThread::create([go, use]
+        {
+            go->acquire();
+            use->drop();
+        });
+        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        worker->start();
+        qint64 took = 0;
+        close(other, &took);
+        toTestBarrier::arm("use.last");
+        go->release();
+        const bool held = waitUntil([&] { return toTestBarrier::reached("use.last"); }, 20);
+        wait(200);
+        const bool kept = alive && toConnectionDispatch::deleted() == deleted;
+        QDialog question;
+        question.setObjectName("ownershipQuestion");
+        question.setModal(true);
+        question.show();
+        wait(100);
+        toTestBarrier::open("use.last");
+        wait(700);
+        const bool keptUnderQuestion = alive && toConnectionDispatch::deleted() == deleted;
+        question.close();
+        const bool gone = waitUntil([&] { return !alive; }, 20);
+        step("The last use let go by a worker: one deletion, on the interface thread, and none while a question is open",
+             held && kept && keptUnderQuestion && gone && toConnectionDispatch::deleted() == deleted + 1 && toConnectionSub::open() == openBefore,
+             QString("worker held after its release: %1; object kept: %2; kept while the question was open: %3; deleted after: %4 (%5 deletions)")
+             .arg(held ? "yes" : "no", kept ? "yes" : "no", keptUnderQuestion ? "yes" : "no", gone ? "yes" : "no").arg(toConnectionDispatch::deleted() - deleted));
+    }
+    else
+        step("The last use let go by a worker", false, why);
+
+    // ---- a login that has not answered when the connection closes
+    if (toConnection *other = second(&why))
+    {
+        QPointer<toConnection> alive(other);
+        toSessionTrace::take();
+        const int deleted = toConnectionDispatch::deleted();
+        // every idle session is taken, so that the worker has to log in
+        std::vector<std::unique_ptr<toConnectionSubLoan>> taken;
+        while (other->sessionsLeft() > other->sessionsOut())
+            taken.push_back(std::make_unique<toConnectionSubLoan>(*other));
+        toTestBarrier::arm("session.login");
+        auto said = std::make_shared<QString>();
+        toConnectionUse use(*other);
+        QThread *worker = QThread::create([other, use, said, one]
+        {
+            try
+            {
+                toConnectionSubLoan loan(*other);
+                *said = "it ran";
+            }
+            catch (const QString &text)
+            {
+                *said = text;
+            }
+            catch (...)
+            {
+                *said = "another error";
+            }
+        });
+        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        worker->start();
+        const bool held = waitUntil([&] { return toTestBarrier::reached("session.login"); }, 20);
+        taken.clear();
+        qint64 took = 0;
+        close(other, &took);
+        wait(300);
+        const bool kept = alive && toConnectionDispatch::deleted() == deleted;
+        toTestBarrier::open("session.login");
+        use.drop();
+        const bool gone = waitUntil([&] { return !alive; }, 30);
+        int own = 0, foreign = 0;
+        for (const toSessionTrace::End &end : toSessionTrace::take())
+            if (end.endedOn != 0 && end.endedOn == end.openedOn)
+                ++own;
+            else if (end.endedOn != 0)
+                ++foreign;
+        step("Disconnect during a login: nothing waits for it beyond the usual bound, the new session is ended by the thread that opened it, and the borrower is told",
+             held && kept && gone && took < 6000 && said->contains("closed") && own == 1 && foreign == 0 && toConnectionSub::open() == openBefore,
+             QString("login at the barrier: %1; Disconnect took %2 ms; object kept meanwhile: %3; deleted after: %4; the borrower was told: %5; sessions ended by the thread that opened them: %6, by another worker: %7; sessions open %8 (before %9)")
+             .arg(held ? "yes" : "no").arg(took).arg(kept ? "yes" : "no", gone ? "yes" : "no", *said).arg(own).arg(foreign).arg(toConnectionSub::open()).arg(openBefore));
+    }
+    else
+        step("Disconnect during a login", false, why);
+
+    // ---- the pool is full when the connection closes: the session that
+    //      comes back late is ended where it is returned, as a session the
+    //      pool has no room for always was
+    if (toConnection *other = second(&why))
+    {
+        QPointer<toConnection> alive(other);
+        const int limit = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::CachedConnectionsInt).toInt();
+        std::vector<std::unique_ptr<toConnectionSubLoan>> taken;
+        QString problem;
+        try
+        {
+            while (int(taken.size()) < limit)
+                taken.push_back(std::make_unique<toConnectionSubLoan>(*other));
+        }
+        catch (const QString &text)
+        {
+            problem = text;
+        }
+        toSessionTrace::take();
+        toTestBarrier::arm("session.return");
+        toConnectionUse use(*other);
+        QThread *worker = QThread::create([other, use, one]
+        {
+            try
+            {
+                toConnectionSubLoan loan(*other);
+                toQuery query(loan, one, toQueryParams());
+                query.eof();
+            }
+            catch (...)
+            {
+            }
+        });
+        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        worker->start();
+        const bool held = waitUntil([&] { return toTestBarrier::reached("session.return"); }, 20);
+        taken.clear();
+        qint64 took = 0;
+        close(other, &took);
+        wait(300);
+        const int left = alive ? other->sessionsLeft() : -1;
+        toTestBarrier::open("session.return");
+        use.drop();
+        const bool gone = waitUntil([&] { return !alive; }, 30);
+        int here = 0, there = 0;
+        for (const toSessionTrace::End &end : toSessionTrace::take())
+            ++(end.endedOn == 0 ? here : there);
+        step("Disconnect with a full pool: the session that comes back late is ended where it is returned, the pool's by the interface thread",
+             problem.isEmpty() && held && left == 1 && gone && here == limit && there == 1 && toConnectionSub::open() == openBefore,
+             QString("%1pool of %2; worker at the barrier: %3; sessions left after Disconnect: %4; deleted after: %5; ended by the interface thread: %6, where returned: %7; sessions open %8 (before %9)")
+             .arg(problem.isEmpty() ? QString() : problem + "; ").arg(limit).arg(held ? "yes" : "no").arg(left).arg(gone ? "yes" : "no").arg(here).arg(there)
+             .arg(toConnectionSub::open()).arg(openBefore));
+    }
+    else
+        step("Disconnect with a full pool", false, why);
+
+    // ---- an idle session the server has closed is found by the ping and
+    //      discarded once, with the connection open and with it closing
+    if (m_pg || m_mysql)
+        for (const bool closing : { false, true })
+            if (toConnection *other = second(&why))
+            {
+                QPointer<toConnection> alive(other);
+                QString id, killed;
+                try
+                {
+                    {
+                        toConnectionSubLoan loan(*other);
+                        toQuery query(loan, m_pg ? QString("select pg_backend_pid()") : QString("select connection_id()"), toQueryParams());
+                        id = (QString) query.readValue();
+                    }
+                    toConnectionSubLoan mine(*m_connection);
+                    toQuery kill(mine, m_pg ? QString("select pg_terminate_backend(%1)").arg(id.toLongLong()) : QString("kill %1").arg(id.toLongLong()), toQueryParams());
+                    kill.eof();
+                }
+                catch (const QString &text)
+                {
+                    killed = text;
+                }
+                wait(500);
+                const int before = other->sessionsLeft();
+                toSessionTrace::take();
+                toTestBarrier::arm("ping.done");
+                QMetaObject::invokeMethod(other, "keepAliveNow");
+                const bool held = waitUntil([&] { return toTestBarrier::reached("ping.done"); }, 20);
+                qint64 took = 0;
+                if (closing)
+                    close(other, &took);
+                toTestBarrier::open("ping.done");
+                bool works = closing;
+                if (!closing)
+                {
+                    waitUntil([&] { return other->sessionsLeft() == before - 1; }, 20);
+                    const int after = other->sessionsLeft();
+                    try
+                    {
+                        toConnectionSubLoan loan(*other);
+                        toQuery query(loan, one, toQueryParams());
+                        works = !query.eof() && after == before - 1;
+                    }
+                    catch (...)
+                    {
+                    }
+                    close(other, &took);
+                }
+                const bool gone = waitUntil([&] { return !alive; }, 30);
+                int here = 0, there = 0;
+                for (const toSessionTrace::End &end : toSessionTrace::take())
+                    ++(end.endedOn == 0 ? here : there);
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                        if (message->isVisible())
+                        {
+                            message->Message->clear();
+                            message->hide();
+                        }
+                if (m_window && m_window->statusBar())
+                    m_window->statusBar()->clearMessage();
+                step(QString("A pooled session the server has closed is discarded once by the ping, %1").arg(closing ? "also when the connection closes meanwhile" : "and the connection works on"),
+                     killed.isEmpty() && held && works && gone && there == 1 && here >= before - 1 && toConnectionSub::open() == openBefore,
+                     QString("%1session %2 ended by the server; ping at the barrier: %3; %4; deleted after: %5; sessions before: %6; ended by the ping: %7, by the interface thread: %8; sessions open %9 (before %10)")
+                     .arg(killed.isEmpty() ? QString() : killed + "; ", id, held ? "yes" : "no", closing ? QString("closed meanwhile") : QString("worked after: %1").arg(works ? "yes" : "no"), gone ? "yes" : "no")
+                     .arg(before).arg(there).arg(here).arg(toConnectionSub::open()).arg(openBefore));
+            }
+            else
+                step("A pooled session the server has closed is discarded once by the ping", false, why);
+
+    // ---- a connection that is refused, and one that was only tried
+    {
+        ends(&elsewhere);
+        const int deleted = toConnectionDispatch::deleted();
+        QString refusal;
+        QPointer<toConnection> twice;
+        try
+        {
+            twice = new toConnection(m_connection->connectionOptions());
+            toConnectionRegistrySing::Instance().addConnection(twice);
+        }
+        catch (const QString &text)
+        {
+            refusal = text;
+        }
+        QPointer<toConnection> tried;
+        try
+        {
+            tried = new toConnection(m_connection->connectionOptions());
+            toConnectionRegistry::discard(tried);
+        }
+        catch (const QString &text)
+        {
+            refusal += " / " + text;
+        }
+        const bool gone = waitUntil([&] { return !twice && !tried; }, 20);
+        const int ended = ends(&elsewhere);
+        step("A connection that is refused as open already, and one that was only tried, end their sessions and are deleted",
+             refusal.contains("already open") && gone && ended == 2 && elsewhere == 0 && toConnectionSub::open() == openBefore
+             && toConnectionDispatch::deleted() == deleted + 2,
+             QString("said: %1; both deleted: %2; %3 sessions ended, %4 off the interface thread; sessions open %5 (before %6)")
+             .arg(refusal.left(80), gone ? "yes" : "no").arg(ended).arg(elsewhere).arg(toConnectionSub::open()).arg(openBefore));
+    }
+
+    // ---- Oracle: the lookup of what the login can read, and the debugger's
+    //      background read, held before they borrow
+    if (m_oracle)
+    {
+        toTestBarrier::arm("facts.start");
+        if (toConnection *other = second(&why))
+        {
+            QPointer<toConnection> alive(other);
+            const bool held = waitUntil([&] { return toTestBarrier::reached("facts.start"); }, 20);
+            qint64 took = 0;
+            close(other, &took);
+            wait(300);
+            const bool kept = alive;
+            toTestBarrier::open("facts.start");
+            const bool gone = waitUntil([&] { return !alive; }, 30);
+            step("Disconnect before the lookup of what the login can read has started: nothing waits for it, and the connection goes after it",
+                 held && kept && gone && took < 1500 && toConnectionSub::open() == openBefore,
+                 QString("lookup at the barrier: %1; Disconnect took %2 ms; object kept meanwhile: %3; deleted after: %4; sessions open %5 (before %6)")
+                 .arg(held ? "yes" : "no").arg(took).arg(kept ? "yes" : "no", gone ? "yes" : "no").arg(toConnectionSub::open()).arg(openBefore));
+        }
+        else
+        {
+            toTestBarrier::open("facts.start");
+            step("Disconnect before the lookup of what the login can read has started", false, why);
+        }
+        if (toConnection *other = second(&why))
+        {
+            QPointer<toConnection> alive(other);
+            waitUntil([&] { return toOracleFacts::known(*other); }, 30);
+            toTestBarrier::arm("debugger.background");
+            bool answered = false;
+            QStringList got = QStringList() << "not answered";
+            toDebugUnit unit;
+            unit.owner = m_connection->user().toUpper();
+            unit.name = "TORA_NO_SUCH_UNIT";
+            unit.type = "PROCEDURE";
+            toDebugger::readDependents(this, *other, unit, [&](const QStringList &dependents) { answered = true; got = dependents; });
+            const bool held = waitUntil([&] { return toTestBarrier::reached("debugger.background"); }, 20);
+            qint64 took = 0;
+            close(other, &took);
+            wait(300);
+            const bool kept = alive;
+            toTestBarrier::open("debugger.background");
+            const bool gone = waitUntil([&] { return !alive; }, 30);
+            waitUntil([&] { return answered; }, 10);
+            step("Disconnect before the debugger's background read has borrowed: it reads nothing, and the connection goes after it",
+                 held && kept && gone && took < 1500 && answered && got.isEmpty() && toConnectionSub::open() == openBefore,
+                 QString("read at the barrier: %1; Disconnect took %2 ms; object kept meanwhile: %3; deleted after: %4; it answered: %5; sessions open %6 (before %7)")
+                 .arg(held ? "yes" : "no").arg(took).arg(kept ? "yes" : "no", gone ? "yes" : "no", answered ? got.join(",") : "nothing").arg(toConnectionSub::open()).arg(openBefore));
+        }
+        else
+            step("Disconnect before the debugger's background read has borrowed", false, why);
+    }
 }
 
 void toSmokeTest::binaryKeyTest(toBrowser *browser)

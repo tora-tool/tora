@@ -247,6 +247,7 @@ bool toImportFile::isWorkbook(const QString &path)
 toImportEngine::toImportEngine(toConnection &connection, QObject *parent)
     : QObject(parent)
     , Connection(connection)
+    , Use(toConnectionUse::ifOpen(connection))
     , S(std::make_shared<State>())
 {
     qRegisterMetaType<toImportPreview>();

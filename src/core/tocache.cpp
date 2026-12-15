@@ -61,6 +61,17 @@
 void toCacheWorker::process()
 {
     QMutexLocker bLock(&parentConnection().getCache().backgroundThreadLock);
+    // The request's use of the connection ends with this call. Nothing of
+    // the connection may be touched after it but the lock above.
+    struct Done
+    {
+        toConnectionUse use;
+        ~Done()
+        {
+            use.drop();
+        }
+    } done{std::move(parentConnection().getCache().m_refreshUse)};
+    toTestBarrier::at("cache.refresh");
 
     parentConnection().getCache().setCacheState(toCache::READING_FROM_DISK);
     bool diskloaded = parentConnection().getCache().loadDiskCache();
@@ -568,6 +579,15 @@ void toCache::readCache()
     {
         setCacheState(toCache::READING_STARTED);
         QMutexLocker bLock(&backgroundThreadLock);
+        // held for the worker until it is done; none is given once the
+        // connection is closing
+        if (!m_refreshUse.held())
+            m_refreshUse = toConnectionUse::ifOpen(parentConn);
+        if (!m_refreshUse.held())
+        {
+            state = FAILED;
+            return;
+        }
         if (!m_threadWorker->isRunning())
             m_threadWorker->start();
         ///(new toThread(t))->start();
@@ -644,6 +664,27 @@ QFileInfo toCache::cacheFile()
 void toCache::writeDiskCache()
 {
     QMutexLocker bLock(&backgroundThreadLock);
+    writeDiskCacheLocked();
+}
+
+void toCache::writeDiskCacheIfFree()
+{
+    if (!backgroundThreadLock.tryLock())
+        return;
+    try
+    {
+        writeDiskCacheLocked();
+    }
+    catch (...)
+    {
+        backgroundThreadLock.unlock();
+        throw;
+    }
+    backgroundThreadLock.unlock();
+}
+
+void toCache::writeDiskCacheLocked()
+{
 
     if (cacheState() != toCache::DONE)
     {

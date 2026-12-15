@@ -1023,8 +1023,13 @@ void toDebugger::closeEvent(QCloseEvent *event)
 void toDebugger::readDependents(QObject *context, toConnection &connection, const toDebugUnit &unit, std::function<void(const QStringList &)> then)
 {
     toConnection *on = &connection;
+    // taken here, before the thread exists: the work borrows later
+    const toConnectionUse use = toConnectionUse::ifOpen(connection);
+    if (!use.held())
+        return;
     inBackground<QStringList>(
-        context, [on, unit] { return rows(*on, SQLDependents, toQueryParams() << toQValue(unit.owner) << toQValue(unit.name) << toQValue(unit.owner) << toQValue(unit.name)); },
+        context, [on, use, unit] {
+            toTestBarrier::at("debugger.background"); return rows(*on, SQLDependents, toQueryParams() << toQValue(unit.owner) << toQValue(unit.name) << toQValue(unit.owner) << toQValue(unit.name)); },
         [then](const QStringList &dependents, const QString &) { then(dependents); });
 }
 
@@ -1074,9 +1079,13 @@ void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line
         // Compiled with debug information? Asked off this thread, and the
         // compile, if the user wants it, too
         toConnection *connection = &this->connection();
+        const toConnectionUse use = toConnectionUse::ifOpen(*connection);
+        if (!use.held())
+            return;
         inBackground<QStringList>(
             this,
-            [connection, unit] {
+            [connection, use, unit] {
+                toTestBarrier::at("debugger.background");
                 QStringList found = rows(*connection, SQLWithoutDebug, toQueryParams() << toQValue(unit.owner) << toQValue(unit.name));
                 if (!found.isEmpty())
                 {
@@ -1086,7 +1095,7 @@ void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line
                 }
                 return found;
             },
-            [this, unit, routine, line, connection](const QStringList &found, const QString &problem) {
+            [this, unit, routine, line, connection, use](const QStringList &found, const QString &problem) {
                 if (!problem.isEmpty() || found.isEmpty())
                 {
                     debug(unit, routine, line, false);
@@ -1102,7 +1111,7 @@ void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line
                 setStatus(tr("Compiling %1 with debug information...").arg(titleOf(unit)));
                 inBackground<int>(
                     this,
-                    [connection, unit] {
+                    [connection, use, unit] {
                         toConnectionSubLoan loan(*connection);
                         toQuery query(loan, compileForDebug(unit), toQueryParams());
                         query.eof();

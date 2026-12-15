@@ -76,12 +76,19 @@ void toConnectionRegistry::addConnection(toConnection *conn)
 {
     conn->setParent(this);
 
+    if (m_refuseNew)
+    {
+        conn->setParent(nullptr);
+        conn->retire();
+        throw tr("TOra is closing.");
+    }
     if (m_ConnectionsMap.contains(conn->connectionOptions()))
     {
         const toConnectionOptions &options = conn->connectionOptions();
         const QString which = options.port > 0 ? QString("%1@%2:%3").arg(options.username, options.database).arg(options.port)
                                                : QString("%1@%2").arg(options.username, options.database);
-        delete conn;
+        conn->setParent(nullptr);
+        conn->retire();
         throw tr("This connection is already open: %1. Use its tab, or connect as another user or to another schema.").arg(which);
     }
 
@@ -93,8 +100,21 @@ void toConnectionRegistry::addConnection(toConnection *conn)
     m_ConnectionsList.append(conn);
     m_currentConnection = index(m_ConnectionsList.size()-1);
     endInsertRows();
+    conn->activate();
     emit activeConnectionChanged(m_currentConnection);
     emit activeConnectionChanged(m_currentConnection.row());
+}
+
+void toConnectionRegistry::discard(toConnection *conn)
+{
+    conn->setParent(nullptr);
+    conn->retire();
+}
+
+QList<QPointer<toConnection>> toConnectionRegistry::closedInUse()
+{
+    m_closed.removeAll(QPointer<toConnection>());
+    return m_closed;
 }
 
 void toConnectionRegistry::removeConnection(toConnection *conn)
@@ -114,7 +134,18 @@ void toConnectionRegistry::removeConnection(toConnection *conn)
     // There must be some ugly way of doing this asynchronously in bg thread:
     // conn->setParent(NULL); conn->setThread(<something>);
     // emit something and then wait for threads response
-    delete conn;
+
+    // The object is deleted when its last use is gone; until then it belongs
+    // to nobody's children, so that the registry's end does not delete it.
+    const QPointer<toConnection> closed(conn);
+    if (!conn->retire())
+        return;
+    if (closed)
+    {
+        closed->setParent(nullptr);
+        m_closed.removeAll(QPointer<toConnection>());
+        m_closed.append(closed);
+    }
 
     beginRemoveRows(QModelIndex(), pos, pos);
     int mRemoved = m_ConnectionsMap.remove(conns.at(0));

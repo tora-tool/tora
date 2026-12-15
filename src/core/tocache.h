@@ -35,6 +35,7 @@
 #pragma once
 
 #include "core/tora_export.h"
+#include "core/toconnectionlife.h"
 
 #include <QtCore/QMetaType>
 #include <QtCore/QDate>
@@ -440,6 +441,12 @@ class TORA_EXPORT toCache : public QObject
         */
         void writeDiskCache(void);
 
+        /** The same, unless the background thread is at work: then nothing is written. */
+        void writeDiskCacheIfFree(void);
+    private:
+        void writeDiskCacheLocked(void);
+    public:
+
         /** remove all the entries from all the maps, Note: caller should lock instance state first */
         void clearCache();
 
@@ -451,6 +458,8 @@ class TORA_EXPORT toCache : public QObject
         /** Instance of this lock is held while the background thread runs
          */
         QMutex backgroundThreadLock;
+        // of the refresh asked for last, under backgroundThreadLock
+        toConnectionUse m_refreshUse;
 
         /** Description of connection for which this instance of cache is used.
         *  This name is used as a filename to store cache content between TOra runs.

@@ -40,12 +40,14 @@
 
 toConnectionSubLoan::toConnectionSubLoan(toConnection &con)
     : ParentConnection(con)
+    , Use(con)
     , SchemaInitialized(false)
     , ConnectionSub(con.borrowSub())
 {}
 
 toConnectionSubLoan::toConnectionSubLoan(toConnection &con, QString const & schema)
     : ParentConnection(con)
+    , Use(con)
     , SchemaInitialized(false)
     , Schema(schema)
     , ConnectionSub(con.borrowSub())
@@ -57,6 +59,7 @@ toConnectionSubLoan::toConnectionSubLoan(toConnection &con, QString const & sche
 /** This special kind of constructor is used by @ref toQuery while testing the connections*/
 toConnectionSubLoan::toConnectionSubLoan(toConnection &con, int*)
     : ParentConnection(con)
+    , Use(toConnectionUse::ifOpen(con))
     , SchemaInitialized(false)
     , ConnectionSub(NULL)
 {}

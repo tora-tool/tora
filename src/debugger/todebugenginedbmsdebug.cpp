@@ -410,6 +410,7 @@ struct toDebugEngineDbmsDebug::Target
 
     explicit Target(toConnection &to)
         : connection(&to)
+        , use(toConnectionUse::ifOpen(to))
     {
     }
     ~Target()
@@ -422,6 +423,9 @@ struct toDebugEngineDbmsDebug::Target
     QMutex lock;
     QWaitCondition wake;
     toConnection *connection;
+    // Taken where the engine is made, on the interface thread: the engine's
+    // thread and the target's borrow later.
+    toConnectionUse use;
     toDebugEngineDbmsDebug *engine = nullptr;  // null: nobody is to be told anything any more
 
     std::unique_ptr<toConnectionSubLoan> loan;  // used by the target thread only while a run lasts

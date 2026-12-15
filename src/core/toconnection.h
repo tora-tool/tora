@@ -39,6 +39,7 @@
 #include "core/topasswordmask.h"
 #include "core/toconfenum.h"
 #include "core/toconnectionoptions.h"
+#include "core/toconnectionlife.h"
 
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
@@ -267,6 +268,29 @@ class toConnection : public QObject
          */
         bool closeWidgets(void);
 
+        /** Starts what a connection does by itself (keep-alive, what the
+         *  login can read). Called once the connection is accepted. */
+        void activate();
+
+        /** Ends the connection: closes its tools, lets nothing new start,
+         *  ends its idle sessions. The object is deleted when its last use
+         *  is gone. False, and nothing changed, when a tool refused. */
+        bool retire();
+
+        /** Sessions lent or on their way back. */
+        int sessionsOut() const;
+
+        /** Where its sessions are and how many uses it has, for a log line. */
+        QString sessionsWhere() const;
+
+        /** Sessions, in any state, not yet ended. */
+        int sessionsLeft() const;
+
+        std::shared_ptr<toConnectionLife> life() const
+        {
+            return Life;
+        }
+
         /**
          * Add a object that uses this connection. This is needed to ensure that all widgets
          * that make use of a connection are destroyed when the connection is closed. Usually
@@ -370,14 +394,25 @@ class toConnection : public QObject
 
     private:
         void startKeepAlive();
-        /** A session given back: rolled back, then kept for later or closed */
+        /** A session given back: rolled back, then kept for later or ended.
+         *  Called without the pool's lock, the session counted in InTransit. */
         void returnSub(toConnectionSub *conn);
+        /** Interface thread: returns and ends what waits for it; on a sealed
+         *  connection ends the idle sessions too and lets go when none is left. */
+        void settle();
+        void askSettle();
         QTimer *KeepAliveTimer = nullptr;
-        QThread *KeepAliveThread = nullptr;
+        std::atomic<bool> KeepAliveRunning{false};
         QElapsedTimer LastKeepAlive;
-        // sessions being pinged; taken out of the pool meanwhile, and those
-        // given back meanwhile are returned when their ping is over
-        QSet<toConnectionSub*> Pinging, ReturnedWhilePinging;
+        // Under ConnectionLock a session is in exactly one of Connections,
+        // LentConnections, PingedIdle, ReturnedWhilePinging, ToReturn, ToEnd,
+        // or counted in InTransit. Pinging marks lent sessions being pinged.
+        QSet<toConnectionSub*> Pinging, PingedIdle, ReturnedWhilePinging, ToReturn, ToEnd;
+        int InTransit = 0;
+        bool Sealed = false;
+        int IdleAtSeal = 0;         // what the pool would hold had it not been sealed
+        std::shared_ptr<toConnectionLife> Life;
+        toConnectionUse SettleUse;  // held from retire until no session is left
 
     private slots:
         void commandCallback(QAction *);

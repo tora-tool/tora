@@ -3,6 +3,7 @@
 #include "core/tocache.h"
 #include "core/toqvalue.h"
 #include "core/tora_export.h"
+#include "core/toconnectionlife.h"
 
 #include <QtCore/QDateTime>
 
@@ -21,10 +22,10 @@ class TORA_EXPORT toConnectionSub
     public:
 
         /** Create connection to database. */
-        toConnectionSub() : Query(NULL), Broken(false), Initialized(false), mutex() { Open.ref(); }
+        toConnectionSub() : Query(NULL), Broken(false), Initialized(false), mutex(), OpenedOn(toSessionTrace::thread()) { Open.ref(); }
 
         /** Close connection. */
-        virtual ~toConnectionSub() { Open.deref(); }
+        virtual ~toConnectionSub() { Open.deref(); toSessionTrace::ended(OpenedOn); }
 
         /** How many sessions TOra holds at this moment, over all
          * connections (for the smoke test: a closed connection leaves none). */
@@ -191,6 +192,7 @@ class TORA_EXPORT toConnectionSub
         QDateTime LastUsed; // last time this db connection was actually used
 
         mutable QMutex mutex;
+        const int OpenedOn;     // toSessionTrace::thread() of the thread that opened it
         static QAtomicInt Open;
         QString LastSql;
 };

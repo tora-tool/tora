@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "core/toconnectionlife.h"
 #include "core/tocsvreader.h"
 #include "core/toimportcheck.h"
 #include "core/toimportcopy.h"
@@ -165,6 +166,7 @@ class toImportEngine : public QObject
         struct State;
         bool start(std::function<void()> work);
         toConnection &Connection;
+        toConnectionUse Use;    // its threads borrow after they have started
         std::shared_ptr<State> S;
         QThread *Thread = nullptr;
 };

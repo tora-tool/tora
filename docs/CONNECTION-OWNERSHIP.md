@@ -1,7 +1,7 @@
 # Closing a connection that is still in use
 
-Design note for beta checklist item A5, fourth version after three review rounds.
-Nothing here is built yet.
+Design note for beta checklist item A5, fourth version after three review rounds, with what the
+implementation changed marked "As built".
 
 ## The defect
 
@@ -85,12 +85,16 @@ All three change the count under the life's mutex:
   thread, the interface thread included.
 
 The dispatcher takes the pointer out of the life record under the mutex,
-releases the mutex, and deletes the connection. It does so only at the
-outermost event loop: a call that arrives while a question or a script has
-its own loop open is put off until that loop has ended, so no code further
-down the stack is left holding a deleted connection. Nothing is done under
-the life's mutex but counting and claiming: no database call, no join, no
+releases the mutex, and deletes the connection. Nothing is done under the
+life's mutex but counting and claiming: no database call, no join, no
 deletion.
+
+As built: the dispatcher does not delete while a question or a modal window
+is open (it looks again a fifth of a second later), because the code that
+opened it may hold the connection without a use. It does not wait for the
+outermost event loop, as this note first said: TOra runs loops of its own
+for long stretches (Run Script, the smoke test's waits), and a closed
+connection would not go for as long.
 
 Because the registry holds a use until `retire` has finished, the last
 release is the only deletion path.
@@ -127,7 +131,11 @@ ends. On the interface thread:
    `Closed` is set and the registry drops its use.
 
 `retire` joins no thread and waits on no lock that is held across a
-database call. If uses remain, the status line says "Disconnected.
+database call. As built it keeps the bounded wait of today (three seconds
+at most, for sessions that are lent or on their way back), so the ordinary
+Disconnect has ended every session when it returns; after it nothing is
+waited for. Objects that belong to the connection and read through it (the
+local index) are deleted in step 3. If uses remain, the status line says "Disconnected.
 Background work on this connection is still finishing."
 
 ### Ending sessions
@@ -192,7 +200,8 @@ deletions it waits for):
 2. When the closed list is empty, TOra quits. That is the ordinary exit; no
    question is seen.
 3. If the list is not empty five seconds later, a question is shown without
-   blocking (`open()`):
+   blocking (a window of its own, not modal: a modal one would hold back
+   the deletions it waits for):
 
    > TOra is waiting for the database.
    > Some operations have not finished. Quitting now may leave their
@@ -222,31 +231,36 @@ waits. Test in the connection dialog always makes its own instance.
 
 ## Tests
 
-A barrier is a named point where the code waits on a semaphore that only
+A barrier is a named point where a thread waits on a condition that only
 the smoke test can arm (`--smoke-test`); unarmed it costs one atomic read.
-All steps run in the sanitizer build and on every provider where the code
-is shared.
+The interface thread runs the test and is never held at one.
+
+As built, `tora --smoke-test` with `TORA_SMOKE_ONLY=ownership` runs these
+alone; they are part of every full run.
 
 | Step | Barrier | Checked |
 |---|---|---|
-| Statement that does not return | query worker, after the statement, before the loan is released | Disconnect returns; the object exists; after the barrier it is deleted once and a second login sees none of its sessions |
-| Last release, worker not last | worker, before the registry drops its use | the worker posts nothing; one deletion, by the registry's release |
-| Last release, worker last | worker, after its decrement and before its post, `retire` already over | one deletion, on the interface thread |
-| Last release while a question is open; Disconnect asked twice | as above | no deletion while the question's loop runs; one after it |
-| Session opened on the interface thread, lent to a worker, returned clean after the seal | worker, just before its return | rolled back by the worker; ended on the interface thread; never borrowed again |
-| Final rollback or logoff blocks on the interface thread (assistant reset, idle session) | inside each | nothing is freed early; after the barrier one deletion |
-| Pool lock busy at close | after the cleanup found the lock busy, before the registry drops its use; the rollback of the returning session is blocked | Disconnect returns; the object stays until the cleanup has ended every session |
-| Tool closing: unposted first edit, then commit, rollback, cancel | none | each does what it does today; cancel leaves the connection usable |
-| Task before its first borrow | start of the debugger's background work; same for engine creation, cache refresh, facts | Disconnect returns at once; the task reports "connection is closed", opens no session; the object is gone |
-| Session returned mid-ping | ping thread, after its pings and outside the pool's lock; a second one after the call is queued | for a lent and for an idle session: ended exactly once, seen from a second login; never back in the pool |
-| Close while a login, a rollback of a returned session, a cache read is blocked | inside each | Disconnect returns within its bound each time |
-| Duplicate refused; Test connection | none | no background work was started; the object is deleted |
-| Exit with a blocked facts lookup and a queued return | in each; run as a child process under a watchdog | ordinary exit shows no question; with a barrier held the question appears; released while it shows, it closes and TOra exits; Quit now ends the process; a blocked interface callback is ended by the watchdog and reported |
+| Session on its way back (twice) | `session.return`, then `session.rollback` | Disconnect returns within its bound; the object exists; after the barrier one deletion; the session is ended by the interface thread; no session left |
+| Task before its first borrow | the test's own | Disconnect returns at once; the task is told "This connection is closed.", opens no session; one deletion |
+| Sessions pinged at close | `ping.done` | the pinged idle session is not given to a borrower; the lent one given back meanwhile and the idle one are ended once each, on the interface thread |
+| Last use let go by a worker; a question open | `use.last` | no deletion before the worker has said so; none while the question is open; one after |
+| Login that has not answered | `session.login` | the new session is ended by the thread that opened it; the borrower is told |
+| Full pool at close | `session.return` | the late session is ended where it is returned, the pool's by the interface thread |
+| Session the server has closed (MySQL, MariaDB, PostgreSQL) | `ping.done` | discarded once by the ping, with the connection open and with it closing |
+| Refused duplicate; a connection only tried | none | both end their sessions and are deleted |
+| Oracle: lookup of what the login can read; the debugger's background read | `facts.start`, `debugger.background` | Disconnect does not wait; nothing is read; the object goes after |
 
-In the smoke build each session records the thread that opened it, as a
-token that is not a reusable thread id, and where it was returned and
-ended. The steps above compare those with what the unchanged code does for
-the same session.
+`TORA_SMOKE_ONLY=exit` with `TORA_TEST_EXIT=plain`, `wait` or `quit` closes
+the main window as its user does; a runner with a watchdog judges how the
+process ended: no question in the ordinary case; the question after the
+drain; released while it shows, TOra exits by itself; Quit now ends it.
+
+Not built as steps: a rollback or logoff that blocks the interface thread
+(the test runs on that thread), and a blocked cache read.
+
+Each session knows the thread that opened it, as a number no later thread
+gets again; with `--smoke-test` the thread that ended it is kept beside it.
+The steps above read those.
 
 ## Thread affinity of the Qt drivers
 

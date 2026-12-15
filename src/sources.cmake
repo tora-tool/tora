@@ -110,6 +110,7 @@ set(TORA_HEADERS
   core/toconnection.h
   core/toconnectionmodel.h
   core/toconnectionregistry.h
+  core/toconnectionlife.h
   core/tocontextmenu.h
   core/todatabaseconfig.h
   core/todocklet.h
@@ -405,6 +406,7 @@ set(TORA_SOURCES
   core/toconnectionoptions.cpp
   core/toconnectionprovider.cpp
   core/toconnectionregistry.cpp
+  core/toconnectionlife.cpp
   core/toconnectionsub.cpp
   core/toconnectionsubloan.cpp
   core/tocontextmenu.cpp

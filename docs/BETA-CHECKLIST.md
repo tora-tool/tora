@@ -45,7 +45,6 @@ so, or end the program. "Review" means the code review of 2026-12-14.
 | # | Defect | Where from | Size |
 |---|---|---|---|
 | A4 | Local index on MySQL, MariaDB and PostgreSQL: one file for every login of a database, so completion and the assistant can show one login the names another could read | 4.x (review H6) | small: the login in the file's identity, checked inside the file |
-| A5 | Closing a connection while one of its statements does not come back: after three seconds the connection is freed under the worker that still uses it | inherited (review C1) | medium: the pool's core owned jointly by its loans; design note for Ivan first. Only this part of the ownership work is for the beta. With it: a debugger task that starts using the connection after it was closed, having borrowed no session yet; a session returned while its keep-alive runs, which no list holds when the connection goes (reviewer T1, T2) |
 | A6 | Sorting a result grid uses a comparison that is no ordering (mixed types, NULLs), which the sort function does not allow; the sort cache is not reset when more rows arrive | inherited, 4.x chose the sort (review H9, M7) | small to medium |
 | A7 | The assistant's row limit is applied after every row was fetched: a large table can exhaust memory | 4.x (review M3) | small |
 | A8 | A query whose start throws can be deleted twice | inherited (review H5) | small |
@@ -107,6 +106,8 @@ round of testing.
 | # | Concern | Note |
 |---|---|---|
 | C1 | One thread per database session, owned by the session: login, statements, keep-alive, cancel and close all run there | review H1, H4, M1, M2; plan in writing for Ivan before any code |
+| C1a | Qt's MySQL and PostgreSQL drivers ask that a session be used only by the thread that opened it. TOra's pooled sessions are opened by whichever thread borrows first and used by a thread per statement, as they always were; C1 is the fix. See [CONNECTION-OWNERSHIP.md](CONNECTION-OWNERSHIP.md) | reviewer, A5 rounds 2 and 3 |
+| C1b | Ending idle sessions of an unreachable server holds Disconnect, and the exit question, for the driver's network timeout; closing the import window waits for its worker | inherited; with C1 |
 | C2 | Run Script and export as operations the window observes, in place of loops on the interface thread with nested event loops | review N3 |
 | C3 | One statement classifier per dialect on the existing lexers, used by the providers, the assistant and session pinning (A1 is its first part) | review Step 1 |
 | C4 | The worksheet's second parser thread, whose result nothing uses | review M6; upstream code: on the list for Ivan |
@@ -121,7 +122,7 @@ round of testing.
 | D2 | Oracle 19c server with a 19c client, on Linux and Windows | Linux run for the JSON change only |
 | D3 | Sanitizer build (address, undefined behavior): all suites at the baseline | last full run 2026-12-06 |
 | D4 | Tools with no test of what they do: DB Extraction (a real extraction), Project Manager (create, save, reopen), PL/SQL Profiler and PL/SQL Unit Tester (need a test schema of their own) | Profiler and Unit Tester wait for the test login |
-| D5 | Tests the review asked for and that are not written yet: A1's two statements, an aborted export leaves no file, a disconnect under a statement that does not return (under the sanitizer) | with A1, A2, A5 |
+| D5 | Tests the review asked for and that are not written yet: A1's two statements, an aborted export leaves no file, a disconnect under a statement that does not return (under the sanitizer): done with the connection-ownership steps | with A1, A2 |
 | D5a | Tests the reviewer found too weak: the failed-commit case with a commit that reached the database and whose answer was lost; the failed-rollback case with a row really pending; steps that wait a fixed time where they should wait for a result; import fixtures dropped by a fixed name before the run has made them | open |
 | D6 | Every tool opened on every database (`TORA_SMOKE_ONLY=audit`): rerun at the baseline, differences from 2026-12-14 looked at | run once |
 | D7 | Installed-package tests of the baseline and of the beta (release rule), with upgrades from the release before, both Windows installers | every release |

@@ -832,7 +832,7 @@ void toNewConnection::testConnectionButton_clicked()
                                  tr("Connection succeeded"),
                                  tr("Connection succeeded")
                                 );
-        delete c;
+        toConnectionRegistry::discard(c);
     }
 }
 
@@ -849,10 +849,11 @@ toConnection* toNewConnection::makeConnection(bool savePrefs, bool test)
         waitForSavedPassword();
         toConnectionOptions opts = makeConnectionOtions(test);
 
-        // checks for existing connection
+        // checks for existing connection (a test always gets one of its own:
+        // it is discarded afterwards)
         for (const auto connections = toConnectionRegistrySing::Instance().connections(); toConnection *conn : connections)
         {
-            if (opts == *conn)
+            if (!test && opts == *conn)
                 return conn;
         }
 
