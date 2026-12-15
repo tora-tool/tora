@@ -9,6 +9,10 @@
 #include "tools/toimportengine.h"
 
 #include <QtCore/QCryptographicHash>
+#include <QtCore/QSaveFile>
+#include <QtCore/QTemporaryFile>
+#include <filesystem>
+#include <system_error>
 #include <cstring>
 
 #include "core/toimportscratchreader.h"
@@ -634,7 +638,12 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
         QElapsedTimer clock;
         clock.start();
         std::unique_ptr<toConnectionSubLoan> loan;
-        QFile sqlFile, rejectFile;
+        // The file of statements is written beside its place and put there
+        // when it is whole: a file of that name that was there before is
+        // still what it was when the run fails, is canceled or the disk is
+        // full. (It was emptied at the start and deleted at a failure.)
+        QSaveFile sqlFile;
+        QFile rejectFile;
         QTextStream sql, rejects;
         qint64 sinceCommit = 0, lastDoneRow = 0;
         QList<qint64> leftOut;
@@ -1002,8 +1011,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             if (options.toFile && (result.canceled || !error.isEmpty()))
             {
                 // half a script is none
-                sqlFile.close();
-                sqlFile.remove();
+                sqlFile.cancelWriting();
                 result.sqlFile.clear();
                 result.done = 0;
             }
@@ -1024,6 +1032,19 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
         }
         sql.flush();
         rejects.flush();
+        if (options.toFile && sqlFile.isOpen() && result.error.isEmpty() && !result.canceled)
+        {
+            const bool streamed = sql.status() == QTextStream::Ok;
+            if (!streamed)
+                sqlFile.cancelWriting();
+            if (!streamed || !sqlFile.commit())
+            {
+                result.error = tr("The file %1 could not be written whole (%2): no file of statements was made.")
+                               .arg(options.sqlFile, sqlFile.errorString());
+                result.sqlFile.clear();
+                result.done = 0;
+            }
+        }
         {
             QMutexLocker locker(&state->lock);
             state->sub = nullptr;
@@ -1034,7 +1055,9 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             // the rows committed before that (the rest was taken back).
             // Rows deleted are in no table, and a script loaded nothing.
             const qint64 to = result.error.isEmpty() && !result.canceled ? lastDoneRow : result.committedTo;
-            if (!options.toFile && options.mode != Delete && to > 0)
+            // (an Update whose keys all matched nothing put nothing in either)
+            const RowsMark &went = to == lastDoneRow ? in : committedIn;
+            if (!options.toFile && options.mode != Delete && to > 0 && went.rows > 0)
             {
                 state->loaded.known = true;
                 state->loaded.pending = result.uncommitted;
@@ -1087,9 +1110,21 @@ bool toImportEngine::saveCopy(const QString &path, bool workbook, const toImport
         // the place only when it is whole: a file that was there before stays
         // as it was when the source cannot be read again, the user cancels or
         // the disk is full.
-        const QString part = path + QString::fromLatin1(".part");
+        // The unfinished file has a name no other file has (one that the
+        // system makes up in the same folder), and takes the copy's place in
+        // one step, which replaces what is there: at no moment is neither
+        // the old file nor the new one there.
+        QString part;
+        {
+            QTemporaryFile made(path + QString::fromLatin1(".XXXXXX.part"));
+            made.setAutoRemove(false);
+            if (made.open())
+                part = made.fileName();
+        }
         try
         {
+            if (part.isEmpty())
+                throw tr("No file can be written in the folder of %1.").arg(path);
             Opened o = open(loaded.file);
             if (!o.reader)
                 throw o.error;
@@ -1155,16 +1190,18 @@ bool toImportEngine::saveCopy(const QString &path, bool workbook, const toImport
             if (!(written == was))
                 throw tr("The file has changed since it was loaded: its rows are not the rows that went into the table "
                          "any more, so no copy of them can be written.");
-            if (QFile::exists(path) && !QFile::remove(path))
-                throw tr("%1 could not be replaced: it is as it was.").arg(path);
-            if (!QFile::rename(part, path))
-                throw tr("The copy could not be given its name %1.").arg(path);
+            std::error_code failedRename;
+            std::filesystem::rename(std::filesystem::path(part.toStdU16String()), std::filesystem::path(path.toStdU16String()), failedRename);
+            if (failedRename)
+                throw tr("The copy could not be given its name %1 (%2): what was there is as it was.")
+                      .arg(path, QString::fromStdString(failedRename.message()));
         }
         catch (const QString &e)
         {
             error = e;
             rows = 0;
-            QFile::remove(part);
+            if (!part.isEmpty())
+                QFile::remove(part);
         }
         state->cancel = false;
         state->busy = false;
