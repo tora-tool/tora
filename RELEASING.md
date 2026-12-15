@@ -22,7 +22,10 @@ that tag with these files:
   `~rc.N`) and in [rpm/tora.spec](rpm/tora.spec).
 - `ctest` passes, and the smoke test (`tora --smoke-test`, see step 6)
   passes against Oracle, MySQL, MariaDB and PostgreSQL.
-- The release notes are written.
+- `CHANGELOG.md` has every user-visible change of the release under its
+  version and date (each fix adds its line under "Unreleased" as it is
+  made).
+- The release notes are written, from the changelog.
 
 ## 2. Tag
 
