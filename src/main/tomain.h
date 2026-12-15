@@ -41,6 +41,9 @@
 
 #include <QLabel>
 #include <QtCore/QPointer>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QTimer>
+#include <QMessageBox>
 #include <QtWidgets/QComboBox>
 #include <QtCore/QMap>
 
@@ -310,6 +313,16 @@ class toMain : public toMainWindow
     protected:
         /** intercept close event from parent */
         void closeEvent(QCloseEvent *event);
+
+    private:
+        /** Exit waits, on the main event loop, for closed connections that
+         *  are still in use; see docs/CONNECTION-OWNERSHIP.md. */
+        enum ExitState { Running, Draining, Drained };
+        ExitState m_exit = Running;
+        QTimer *m_exitWatch = nullptr;
+        QElapsedTimer m_exitWaited;
+        QPointer<QMessageBox> m_exitQuestion;
+        void watchExit();
 
     private:
         toWorkSpace &Workspace;

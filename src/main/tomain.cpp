@@ -80,6 +80,8 @@
 #include "main/tometadataindexdialog.h"
 #include "core/tometadataindexer.h"
 #include <QProgressBar>
+#include <QPushButton>
+#include <cstdlib>
 
 // a scroll of the mouse wheel over it changed a schema without a click
 void toMainSchemaBox::wheelEvent(QWheelEvent *event)
@@ -1165,6 +1167,16 @@ bool toMain::delCurrentConnection(void)
 
 void toMain::closeEvent(QCloseEvent *event)
 {
+    if (m_exit == Drained)
+    {
+        event->accept();
+        return;
+    }
+    if (m_exit == Draining)
+    {
+        event->ignore();
+        return;
+    }
     toWorkSpaceSingle::Instance().closeAllToolWidgets();
     if ( toWorkSpaceSingle::Instance().currentTool() != NULL) // at least one tool window refused to be closed
     {
@@ -1199,7 +1211,62 @@ void toMain::closeEvent(QCloseEvent *event)
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::RightDockbarState, QVariant(rightDockbar->saveState()));
 
     toConfigurationNewSingle::Instance().saveAll();
-    event->accept();
+
+    if (Connections.closedInUse().isEmpty())
+    {
+        event->accept();
+        return;
+    }
+    // Not closed yet: the connections that are still in use are deleted by
+    // calls on the main event loop, which a loop of our own here would hold up.
+    event->ignore();
+    m_exit = Draining;
+    Connections.refuseNew();
+    setEnabled(false);
+    m_exitWaited.start();
+    m_exitWatch = new QTimer(this);
+    connect(m_exitWatch, &QTimer::timeout, this, &toMain::watchExit);
+    m_exitWatch->start(100);
+}
+
+void toMain::watchExit()
+{
+    if (Connections.closedInUse().isEmpty())
+    {
+        m_exitWatch->stop();
+        // gone before the window closes: Qt quits with the last window
+        delete m_exitQuestion.data();
+        m_exit = Drained;
+        if (close())
+            QCoreApplication::quit();
+        return;
+    }
+    if (m_exitQuestion || m_exitWaited.elapsed() < 5000)
+        return;
+    // No parent and not modal: the window is disabled, and a modal question
+    // would keep the connections from being deleted.
+    m_exitQuestion = new QMessageBox(QMessageBox::Question, tr("TOra is waiting for the database"),
+                                     tr("TOra is waiting for the database."), QMessageBox::NoButton, nullptr);
+    m_exitQuestion->setObjectName("exitWaitQuestion");
+    m_exitQuestion->setInformativeText(tr("Some operations have not finished. Quitting now may leave their outcome unknown."));
+    QPushButton *waitFor = m_exitQuestion->addButton(tr("Wait"), QMessageBox::RejectRole);
+    QPushButton *quitNow = m_exitQuestion->addButton(tr("Quit now"), QMessageBox::DestructiveRole);
+    waitFor->setObjectName("exitWait");
+    quitNow->setObjectName("exitQuitNow");
+    m_exitQuestion->setDefaultButton(waitFor);
+    m_exitQuestion->setEscapeButton(waitFor);
+    m_exitQuestion->setModal(false);
+    m_exitQuestion->setProperty("assistantGate", true);
+    connect(quitNow, &QPushButton::clicked, this, []
+    {
+        // by the user's word only: statements that have not answered are
+        // left to the server, and nothing of the program is torn down
+        // under the threads that wait for them
+        toConfigurationNewSingle::Instance().saveAll();
+        fflush(nullptr);
+        std::_Exit(0);
+    });
+    m_exitQuestion->show();
 }
 
 void toMain::createDefault(void)
