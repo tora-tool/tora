@@ -251,23 +251,31 @@ alone; they are part of every full run.
 | Session the server has closed (MySQL, MariaDB, PostgreSQL) | `ping.done` | discarded once by the ping, with the connection open and with it closing |
 | Refused duplicate; a connection only tried | none | both end their sessions and are deleted |
 | Oracle: lookup of what the login can read; the debugger's background read | `facts.start`, `debugger.background` | Disconnect does not wait; nothing is read; the object goes after |
+| Object cache's read asked for, not started | `cache.refresh` | Disconnect does not wait; the read holds no session; the object goes after it |
 
-`TORA_SMOKE_ONLY=exit` with `TORA_TEST_EXIT=plain`, `wait` or `quit` closes
-the main window as its user does; a runner with a watchdog judges how the
-process ended: no question in the ordinary case; the question after the
-drain; Wait (or dismissing the question) brings it back five seconds later;
-once the statement answers TOra exits by itself; Quit now ends it.
+`TORA_SMOKE_ONLY=exit` closes the main window as its user does, in six
+cases chosen by `TORA_TEST_EXIT`: `plain` (nothing out: no question),
+`wait` (Wait; the question is back five seconds later; the statement then
+answers and TOra exits by itself), `waithidden` (the statement answers
+while the question is away), `quit` (Wait, then Quit now), `quitescape` and
+`quitclose` (the question dismissed by Escape and by its window's close,
+then Quit now). In every case but `plain` a worker holds a session; on
+PostgreSQL and MySQL the runner has it leave an insert uncommitted. A
+runner with a watchdog judges how the process ended and, on those two,
+reads the server before and afterwards: the login's sessions are back to
+their number and no row of the insert is there. On Oracle only the way the
+process ended is judged.
 
 Failure paths not tested, and why:
 
 - a rollback or logoff that blocks the interface thread: the test runs on
   that thread and cannot hold it;
-- a blocked cache read (`cache.refresh` is in the code, no step uses it);
-- what the server holds after Quit now (the sessions dropped, their work
-  rolled back): the test process is gone by then; a runner would have to
-  look from a second login;
-- a statement that never answers at all: the steps let it answer after a
-  hold, the exit test ends it by Quit now;
+- a cache read, or any statement, already blocked inside the driver and
+  never answering: the steps hold a worker before or after its call, not in
+  it;
+- what an Oracle server holds after exit: the runner has no second login
+  there;
+- exit during a login, and exit with an editor's question open;
 - a network that goes away under an idle session at Disconnect;
 - Windows and macOS, and the thread sanitizer.
 

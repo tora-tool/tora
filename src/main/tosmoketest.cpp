@@ -12179,18 +12179,41 @@ void toSmokeTest::ownershipTest()
         // Removes the connection while a timer of this call alone looks for
         // the worksheet's Save question and presses the given button of it.
         // The timer ends with the call, whether or not the question came.
+        // Any other modal window, or the question without that button in a
+        // usable state, is dismissed after three seconds so that the call
+        // returns; the step then fails with what was seen.
         const auto removeAnswering = [&](QMessageBox::StandardButton button, QString *asked)
         {
             QTimer press;
             bool pressed = false;
+            QElapsedTimer other_;
             connect(&press, &QTimer::timeout, this, [&]
             {
-                QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-                if (pressed || !box || box->windowTitle() != "Save File" || !box->button(button))
+                QWidget *modal = QApplication::activeModalWidget();
+                if (pressed || !modal)
                     return;
-                pressed = true;
-                *asked = box->text();
-                QTimer::singleShot(0, box->button(button), &QAbstractButton::click);
+                QMessageBox *box = qobject_cast<QMessageBox*>(modal);
+                QAbstractButton *wanted = box && box->windowTitle() == "Save File" ? box->button(button) : nullptr;
+                if (wanted && wanted->isEnabled() && wanted->isVisible())
+                {
+                    pressed = true;
+                    *asked = box->text();
+                    QTimer::singleShot(0, wanted, &QAbstractButton::click);
+                    return;
+                }
+                if (!other_.isValid())
+                    other_.start();
+                else if (other_.elapsed() > 3000)
+                {
+                    *asked += QString(" [dismissed: \"%1\" (%2), the button wanted %3]")
+                              .arg(modal->windowTitle(), modal->metaObject()->className(),
+                                   wanted ? "not usable" : "absent");
+                    other_.invalidate();
+                    if (QDialog *dialog = qobject_cast<QDialog*>(modal))
+                        dialog->reject();
+                    else
+                        modal->close();
+                }
             });
             press.start(50);
             try
@@ -12300,7 +12323,7 @@ void toSmokeTest::ownershipTest()
                     }
             if (m_window && m_window->statusBar())
                 m_window->statusBar()->clearMessage();
-            step("Disconnect before the object cache's read has started: nothing waits for it, it reads nothing, and the connection goes after it",
+            step("Disconnect before the object cache's read has started: nothing waits for it, it holds no session, and the connection goes after it",
                  held && out == 0 && kept && gone && took < 1500 && toConnectionSub::open() == openBefore && toConnectionDispatch::deleted() == deleted + 1,
                  QString("read at the barrier: %1, holding %2 sessions; Disconnect took %3 ms; object kept meanwhile: %4; deleted after: %5; sessions open %6 (before %7)")
                  .arg(held ? "yes" : "no").arg(out).arg(took).arg(kept ? "yes" : "no", gone ? "yes" : "no").arg(toConnectionSub::open()).arg(openBefore));
