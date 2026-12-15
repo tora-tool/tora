@@ -3,7 +3,7 @@
 TOra does not try to be the broadest database client. Its aim is to be the
 better tool **for Oracle**: for the developer who lives in PL/SQL and the DBA
 who looks after instances. Work is chosen in that order: first what an Oracle
-user needs and a general-purpose client such as DBeaver covers thinly or not
+user needs and a general-purpose client covers thinly or not
 at all (the first table), then parity with the commercial Oracle tools (the
 second).
 
