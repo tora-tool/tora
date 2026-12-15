@@ -32,10 +32,30 @@ QString dollarTag(const QString &text, qsizetype at)
 QString toScriptSplit::bare(const QString &sql, Dialect dialect)
 {
     QString bare;
+    // MySQL and MariaDB carry out what stands in /*! ... */ and /*M! ... */
+    // (with a version number after the mark: on servers from that version
+    // on). It is text of the statement here, whatever the server's version:
+    // a word that may be carried out is not passed over.
+    bool executable = false;
     for (qsizetype i = 0; i < sql.size(); ++i)
     {
         const QChar c = sql[i];
-        if ((c == '-' && sql.mid(i, 2) == "--") || (c == '#' && dialect == MySql))
+        if (dialect == MySql && c == '/' && (sql.mid(i, 3) == "/*!" || sql.mid(i, 4) == "/*M!"))
+        {
+            i += sql.mid(i, 3) == "/*!" ? 3 : 4;
+            while (i < sql.size() && sql[i].isDigit())
+                ++i;
+            --i;
+            executable = true;
+            bare += ' ';
+        }
+        else if (executable && c == '*' && sql.mid(i, 2) == "*/")
+        {
+            ++i;
+            executable = false;
+            bare += ' ';
+        }
+        else if ((c == '-' && sql.mid(i, 2) == "--") || (c == '#' && dialect == MySql))
         {
             while (i < sql.size() && sql[i] != '\n')
                 ++i;

@@ -5417,15 +5417,33 @@ void toSmokeTest::run()
             then("create /* probe */ temporary table tora_smoke_tmp2 (id int)");
             const bool afterTemporary = sheet->hasTransaction();
             then("drop /* probe */ temporary table tora_smoke_tmp2");
+            // and in the comments the server carries out: /*! ... */, and on
+            // MariaDB /*M! ... */ (to MySQL that one is a plain comment)
+            then("savepoint tora_smoke_sp3");
+            then("rollback /*! to savepoint tora_smoke_sp3 */");
+            bool afterExecutable = sheet->hasTransaction();
+            then("create /*!50000 temporary */ table tora_smoke_tmp3 (id int)");
+            afterExecutable = afterExecutable && sheet->hasTransaction();
+            then("drop /*! temporary */ table tora_smoke_tmp3");
+            if (m_connection->mariaDb())
+            {
+                then("savepoint tora_smoke_sp4");
+                then("rollback /*M! to savepoint tora_smoke_sp4 */");
+                afterExecutable = afterExecutable && sheet->hasTransaction();
+            }
+            QStringList mine;
+            const bool readable = run(QString("select %1 from %2 where %3 = 6").arg(nameColumn, table, id)) && waitForRows(sheet, 10, &mine);
             const QString before = otherSession(count);
             sheet->commitChanges();
             wait(1500);
             waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             const QString after = otherSession(count);
             step("SQL Editor, MySQL: a rollback to a savepoint and a temporary table written with a comment inside leave the row waiting, and Commit saves it",
-                 afterRollbackTo && afterTemporary && before == "0" && after == "1",
-                 QString("uncommitted changes shown after the rollback to the savepoint: %1, after the temporary table: %2; another session counts %3 before the commit, %4 after")
-                     .arg(afterRollbackTo).arg(afterTemporary).arg(before, after));
+                 afterRollbackTo && afterTemporary && afterExecutable && readable && mine.join(" ").contains("behind a comment")
+                 && before == "0" && after == "1",
+                 QString("uncommitted changes shown after the rollback to the savepoint: %1, after the temporary table: %2, after the same in /*! */: %5; "
+                         "the tab reads \"%6\"; another session counts %3 before the commit, %4 after")
+                     .arg(afterRollbackTo).arg(afterTemporary).arg(before, after).arg(afterExecutable).arg(mine.join(" ")));
             then(QString("delete from %1 where %2 = 6").arg(table, id));
             sheet->commitChanges();
             wait(1000);

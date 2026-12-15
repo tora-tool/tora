@@ -193,6 +193,15 @@ int main(int argc, char **argv)
     cut = split("create definer=`root`@`%` procedure p()\nbegin\n  select 1;\nend;\n/\nbegin;\nselect 1;\n", MySql);
     check(shape(cut) == "1-4 6-6 7-7", "a MySQL routine ended by /: " + shape(cut));
 
+    // a statement that is all in /*! ... */ is one the server carries out
+    // (a dump made by mysqldump starts and ends with such lines); a plain
+    // comment by itself is none
+    cut = split("/*!40101 SET @probe = 1 */;\n/* only a note */;\n/*M! set @m = 1 */;\nselect 1;\n", MySql);
+    check(shape(cut) == "1-1 3-3 4-4", "statements in executable comments: " + shape(cut));
+    check(cut.size() == 3 && cut[0].sql == "/*!40101 SET @probe = 1 */", "an executable comment goes to the server as written");
+    cut = split("/*! set @probe = 1 */;\nselect 1;\n");
+    check(shape(cut) == "2-2", "for Oracle /*! is a comment as any other: " + shape(cut));
+
     if (failures)
         std::cout << failures << " check(s) failed\n";
     else
