@@ -1406,7 +1406,9 @@ void toImportData::loadDone(const toImportLoadResult &result)
         if (result.emptied >= 0 && result.error.isEmpty() && !result.canceled)
             says << tr("The table had %1 rows before it was emptied.").arg(grouped(result.emptied));
     }
-    if (result.rejected > 0)
+    if (result.rejected > 0 && !result.rejectProblem.isEmpty())
+        says << tr("%1 left out.").arg(rowsText(result.rejected)) << result.rejectProblem;
+    else if (result.rejected > 0)
         says << tr("%1 left out, written with their reasons to %2.").arg(rowsText(result.rejected), result.rejectFile);
     say(says.join(QLatin1Char(' ')), result.uncommitted ? Waiting : !result.error.isEmpty() || result.canceled || result.rejected > 0 ? Problem : Good);
     // the table changed under the keys the check compared: another check before another load

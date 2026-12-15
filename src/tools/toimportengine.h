@@ -98,6 +98,7 @@ struct toImportLoadResult
     qint64 uncertainTo = 0;
     bool uncommitted = false;       // the session is kept: commit() or rollback() ends it
     QString rejectFile, sqlFile;
+    QString rejectProblem;          // the reject file could not be written whole: rejectFile is then empty
     qint64 emptied = -1;            // rows the table had before it was emptied; -1: not emptied
     double seconds = 0;
 };

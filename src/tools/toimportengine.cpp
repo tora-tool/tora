@@ -638,12 +638,10 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
         QElapsedTimer clock;
         clock.start();
         std::unique_ptr<toConnectionSubLoan> loan;
-        // The file of statements is written beside its place and put there
-        // when it is whole: a file of that name that was there before is
-        // still what it was when the run fails, is canceled or the disk is
-        // full. (It was emptied at the start and deleted at a failure.)
+        // Written under a temporary name and moved into place when whole, so
+        // an earlier file of the same name survives a failed or canceled run.
         QSaveFile sqlFile;
-        QFile rejectFile;
+        QSaveFile rejectFile;
         QTextStream sql, rejects;
         qint64 sinceCommit = 0, lastDoneRow = 0;
         QList<qint64> leftOut;
@@ -1032,6 +1030,19 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
         }
         sql.flush();
         rejects.flush();
+        if (rejectFile.isOpen())
+        {
+            const bool forced = QCoreApplication::arguments().contains(QStringLiteral("--smoke-test"))
+                                && qEnvironmentVariableIsSet("TORA_TEST_REJECT_WRITE_FAILS");
+            if (forced || rejects.status() != QTextStream::Ok)
+                rejectFile.cancelWriting();
+            if (forced || !rejectFile.commit())
+            {
+                result.rejectProblem = tr("The reject file %1 could not be written whole (%2): the rows left out are not in it.")
+                                       .arg(result.rejectFile, forced ? tr("made to fail by the test") : rejectFile.errorString());
+                result.rejectFile.clear();
+            }
+        }
         if (options.toFile && sqlFile.isOpen() && result.error.isEmpty() && !result.canceled)
         {
             const bool streamed = sql.status() == QTextStream::Ok;

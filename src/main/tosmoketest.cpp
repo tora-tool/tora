@@ -11856,6 +11856,22 @@ void toSmokeTest::importTest()
          loaded.error.isEmpty() && loaded.done == 1 && loaded.rejected == 3 && otherSession(count) == "4" && rejected.size() == 4
          && rejected.value(0).endsWith("Row,Error") && rejected.value(1).startsWith("4,a name far too long for it,1,,,,,2,") && rejected.value(2).startsWith("1,again,1,,,,,3,"),
          QString("%1 done, %2 rejected; %3 | %4").arg(loaded.done).arg(loaded.rejected).arg(loaded.error, rejected.join(" / ").left(300)));
+    {
+        // the same load again, its reject file failing: the one before stays whole, and the failure is said
+        const QString rejectName = loaded.rejectFile;
+        QFile before(rejectName);
+        (void) before.open(QIODevice::ReadOnly);
+        const QByteArray old = before.readAll();
+        before.close();
+        qputenv("TORA_TEST_REJECT_WRITE_FAILS", "1");
+        done(engine.load(file, described, mapping, options, 7, headings));
+        qunsetenv("TORA_TEST_REJECT_WRITE_FAILS");
+        QFile after(rejectName);
+        (void) after.open(QIODevice::ReadOnly);
+        step("Import: a reject file that cannot be written whole leaves the one before as it was, and the load says so",
+             !old.isEmpty() && after.readAll() == old && loaded.rejectFile.isEmpty() && !loaded.rejectProblem.isEmpty() && loaded.rejected > 0,
+             QString("%1 rejected; said: %2").arg(loaded.rejected).arg(loaded.rejectProblem));
+    }
     options.goodOnly = false;
 
     // update, merge, delete by the key
