@@ -62,6 +62,7 @@ class toSmokeTest : public QObject
          * tab: names that need backticks, quotes and backslashes, dates,
          * decimals, a value set to what it was, AUTO_INCREMENT */
         void editTypesTest(class toBrowser *browser);
+        void binaryKeyTest(class toBrowser *browser);
         /** With TORA_TEST_EDIT_TABLE set: a table of its own,
          * TORA_EXPORT_TEST, made and dropped by the test, with a column of
          * each kind and values that hold quotes, semicolons and line ends:

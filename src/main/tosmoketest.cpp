@@ -3104,6 +3104,8 @@ void toSmokeTest::run()
         editTest(browser, editTable);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         editTypesTest(browser);
+    if (alive && browser && !editTable.isEmpty() && !m_oracle)
+        binaryKeyTest(browser);
     if (alive && browser && !editTable.isEmpty())
         exportSqlTest(browser);
     if (alive && !editTable.isEmpty())
@@ -11363,6 +11365,117 @@ bool toSmokeTest::openData(toBrowser *browser, const QString &table, toResultTab
         return false;
     }
     return true;
+}
+
+void toSmokeTest::binaryKeyTest(toBrowser *browser)
+{
+    // MySQL, MariaDB, PostgreSQL: a table whose key is bytes. Three keys that
+    // are different as bytes: "A", "A" behind a byte-order mark, and a byte
+    // that is no text at all. A change or a delete has to reach the one row.
+    const QString table = m_pg ? "tora_bin_key" : "TORA_BIN_KEY";
+    const QString stepName = "Data tab: with a key of bytes, a change and a delete reach the row meant and no other";
+    m_doing = "edit " + table;
+    otherSession("drop table if exists " + table);
+    const QString print = m_pg
+        ? "select string_agg(encode(k, 'hex') || '=' || name, ',' order by k) from " + table
+        : "select group_concat(concat(lower(hex(k)), '=', name) order by k separator ',') from " + table;
+    QString problem;
+    try
+    {
+        toConnectionSubLoan session(*m_connection);
+        toQuery make(session, m_pg ? "create table " + table + " (k bytea primary key, name varchar(20))"
+                                   : "create table " + table + " (k varbinary(8) primary key, name varchar(20))", toQueryParams());
+        make.eof();
+        toQuery rows(session, m_pg
+            ? "insert into " + table + " values ('\\x41', 'plain'), ('\\xefbbbf41', 'bom'), ('\\xff', 'ff')"
+            : "insert into " + table + " values (x'41', 'plain'), (x'EFBBBF41', 'bom'), (x'FF', 'ff')", toQueryParams());
+        rows.eof();
+        session->commit();
+    }
+    catch (const QString &said)
+    {
+        problem = said;
+    }
+    const auto drop = [&] { otherSession("drop table if exists " + table); };
+    const QString before = otherSession(print);
+    if (!problem.isEmpty() || before != "41=plain,efbbbf41=bom,ff=ff")
+    {
+        step(stepName, false, "the table could not be made: " + problem + " " + before.left(200));
+        drop();
+        return;
+    }
+    browser->refresh();
+    wait(1500);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        drop();
+        return;
+    }
+    for (int i = 0; i < 20 && grid->editModel()->rowCount() < 3; ++i)
+        wait(250);
+    int nameColumn = -1;
+    for (int c = 0; c < grid->editModel()->columnCount(); ++c)
+        if (!grid->isColumnHidden(c) && grid->editModel()->headerData(c, Qt::Horizontal).toString().toUpper() == "NAME")
+            nameColumn = c;
+    const auto rowOf = [&](const QString &name)
+    {
+        for (int r = 0; r < grid->editModel()->rowCount(); ++r)
+            if (grid->editModel()->index(r, nameColumn).data(Qt::EditRole).toString() == name)
+                return r;
+        return -1;
+    };
+    QStringList said;
+    // each of the three rows changed by itself, posted and committed
+    for (const QString &name : { QString("bom"), QString("ff"), QString("plain") })
+    {
+        const int row = rowOf(name);
+        if (nameColumn < 0 || row < 0)
+        {
+            said << name + ": not in the grid";
+            continue;
+        }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        grid->setCurrentIndex(grid->editModel()->index(row, nameColumn));
+        grid->editModel()->setData(grid->editModel()->index(row, nameColumn), name + " edited", Qt::EditRole);
+        data->save();
+        wait(1000);
+        waitUntil([&] { return !grid->editModel()->changed(); }, 10);
+        data->commitPosted();
+        wait(500);
+        waitUntil([&] { return !data->hasUncommitted(); }, 10);
+        if (m_window && m_window->statusBar() && !m_window->statusBar()->currentMessage().isEmpty())
+            said << name + ": " + m_window->statusBar()->currentMessage().simplified().left(120);
+        data->refreshWarn();
+        wait(1000);
+    }
+    const QString changed = otherSession(print);
+    // the row of the byte that is no text, deleted
+    {
+        const int row = rowOf("ff edited") >= 0 ? rowOf("ff edited") : rowOf("ff");
+        if (row >= 0)
+        {
+            grid->setCurrentIndex(grid->editModel()->index(row, nameColumn));
+            grid->selectRow(row);
+            grid->deleteRecord();
+            data->save();
+            wait(1000);
+            waitUntil([&] { return !grid->editModel()->changed(); }, 10);
+            data->commitPosted();
+            wait(500);
+            waitUntil([&] { return !data->hasUncommitted(); }, 10);
+        }
+    }
+    const QString deleted = otherSession(print);
+    step(stepName,
+         changed == "41=plain edited,efbbbf41=bom edited,ff=ff edited" && deleted == "41=plain edited,efbbbf41=bom edited",
+         QString("after the three changes: [%1]; after the delete: [%2]; said: %3").arg(changed, deleted, said.join("; ")));
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    wait(500);
+    drop();
 }
 
 void toSmokeTest::editTypesTest(toBrowser *browser)

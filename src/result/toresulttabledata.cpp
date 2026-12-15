@@ -44,6 +44,7 @@
 #include "core/toconnectionsub.h"
 #include "widgets/toresultmodeledit.h"
 #include "core/toconnectiontraits.h"
+#include "core/tosqlliteral.h"
 #include "widgets/toscintilla.h"
 #include "ui_toresultcontentfilterui.h"
 
@@ -77,6 +78,23 @@ namespace
     {
         static QSet<toResultTableData*> tabs;
         return tabs;
+    }
+}
+
+namespace
+{
+    // A value of a row as the statement names it. Bytes (the key of a
+    // VARBINARY or bytea column, as the Qt drivers give it) are written as
+    // bytes: read as a text they lose a byte-order mark and every byte that
+    // is no text, and two different keys then name the same row.
+    QString rowLiteral(toConnection const &connection, toConnectionTraits const &traits, toQValue const &value)
+    {
+        if (value.isBinary())
+            return toSqlLiteral::binary(connection.providerIs("QMYSQL") ? toSqlLiteral::MySql
+                                        : connection.providerIs("QPSQL") ? toSqlLiteral::PostgreSql
+                                        : connection.providerIs("Oracle") ? toSqlLiteral::Oracle : toSqlLiteral::Other,
+                                        value.toByteArray());
+        return traits.quoteVarchar(value.editData());
     }
 }
 
@@ -1042,7 +1060,7 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
                                            i,
                                            Qt::Horizontal,
                                            Qt::DisplayRole).toString()),
-                                    connTraits.quoteVarchar(change.row[i].editData()));
+                                    rowLiteral(conn.ParentConnection, connTraits, change.row[i]));
     }
 
     // every place filled in one step: filled one after the other, a "%4" in
@@ -1130,7 +1148,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
                 sqlValuePlaceHolders += ("empty_clob()");
                 continue;
             }
-            sqlValuePlaceHolders += connTraits.quoteVarchar(val.editData());
+            sqlValuePlaceHolders += rowLiteral(conn.ParentConnection, connTraits, val);
             continue;
         }
     }
@@ -1165,7 +1183,7 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, toResultMode
                                             i,
                                             Qt::Horizontal,
                                             Qt::DisplayRole).toString()),
-                                     connTraits.quoteVarchar(change.row[i].editData()));
+                                     rowLiteral(conn.ParentConnection, connTraits, change.row[i]));
     }
 
     QString sql = DELETESTAT.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders);

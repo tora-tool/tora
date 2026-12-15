@@ -209,7 +209,9 @@ toQValue mysqlQuery::readValue(void)
         const QByteArray bytes = retval.toByteArray();
         QStringDecoder utf8(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
         const QString text = utf8(bytes);
-        bool readable = !utf8.hasError();
+        // and only what the text gives back byte for byte: a byte-order mark
+        // is dropped by the decoder, and the bytes with it are other bytes
+        bool readable = !utf8.hasError() && text.toUtf8() == bytes;
         for (const QChar c : text)
             if (c.unicode() < 0x20 && c != QLatin1Char('\n') && c != QLatin1Char('\r') && c != QLatin1Char('\t'))
             {
