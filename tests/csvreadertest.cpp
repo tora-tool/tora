@@ -19,11 +19,11 @@ namespace
 {
 int failures = 0;
 
-void check(bool ok, const char *what)
+void check(bool ok, const char *what, const QString &detail = QString())
 {
     if (!ok)
     {
-        std::cout << "FAILED: " << what << "\n";
+        std::cout << "FAILED: " << what << (detail.isEmpty() ? "" : " (" + detail.toStdString() + ")") << "\n";
         ++failures;
     }
 }
@@ -142,7 +142,29 @@ int main(int argc, char **argv)
         QByteArray mixed = file + "x,na\xefve\n";
         problems.clear();
         shown(mixed, &format, &error, &problems);
-        check(format.encoding == toCsvReader::Utf8 && problems.size() == 1 && problems.first().contains("UTF-8"), "bytes that are not UTF-8 after the start are said once");
+        check(format.encoding == toCsvReader::Utf8 && problems.size() == 1 && problems.first().startsWith("30001: ") && problems.first().contains("UTF-8"),
+              "bytes that are not UTF-8 after the start are said on the record that holds them", problems.join("; "));
+        // two such records in one piece of the file: each says it
+        QByteArray two = file + "x,na\xefve\ny,ok\nz,caf\xe9\n";
+        problems.clear();
+        shown(two, &format, &error, &problems);
+        check(problems.size() == 2 && problems.value(0).startsWith("30001: ") && problems.value(1).startsWith("30003: "),
+              "each record with bytes that are not text says it, and only those", problems.join("; "));
+    }
+
+    // a file that ends inside a character: said, on the last record or for the file
+    {
+        QStringList problems;
+        QString error;
+        shown(QByteArray("a,b\n1,caf\xc3"), nullptr, &error, &problems);
+        check(problems.size() == 1 && problems.first().startsWith("2: ") && problems.first().contains("cut short"),
+              "a character cut off at the end of the last record is said there", problems.join("; ") + error);
+        problems.clear();
+        error.clear();
+        QByteArray utf16 = QByteArray("\xff\xfe") + QByteArray("a\0,\0b\0\n\0", 8) + QByteArray("1\0,\0x", 5);
+        shown(utf16, nullptr, &error, &problems);
+        check(problems.size() == 1 && problems.first().contains("cut short"), "UTF-16 with an odd number of bytes is said to be cut short",
+              problems.join("; ") + error);
     }
 
     // Read again, and with a format chosen by hand

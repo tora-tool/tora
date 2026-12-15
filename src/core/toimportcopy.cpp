@@ -292,8 +292,7 @@ void toImportCopy::row(const QList<toImportValue> &values)
         return;
     }
     const lxw_row_t r = lxw_row_t(Line);
-    // The copy is what went into the table, or it is not written: a row a
-    // sheet cannot hold whole ends the copy and says so, it is not cut short
+    // a copy that differs from what was loaded is refused, not truncated
     if (values.size() > 16384)
     {
         if (Failed.isEmpty())

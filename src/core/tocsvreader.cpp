@@ -65,13 +65,42 @@ public:
                                                        : QStringConverter::Utf8)
     {
     }
-    QString decode(const QByteArray &bytes) { return m_encoding == toCsvReader::Windows1252 ? from1252(bytes) : QString(m_decoder.decode(bytes)); }
+    QString decode(const QByteArray &bytes)
+    {
+        m_total += bytes.size();
+        m_tail = (m_tail + bytes).right(4);
+        return m_encoding == toCsvReader::Windows1252 ? from1252(bytes) : QString(m_decoder.decode(bytes));
+    }
     // Whether bytes so far were not text in this encoding
     bool invalid() const { return m_encoding != toCsvReader::Windows1252 && m_decoder.hasError(); }
+    // Whether the file ends inside a character. QStringDecoder keeps such
+    // bytes for the next piece and has no call that reports them at the end.
+    bool cutAtEnd() const
+    {
+        if (m_encoding == toCsvReader::Utf16LE || m_encoding == toCsvReader::Utf16BE)
+            return m_total % 2 != 0;
+        if (m_encoding != toCsvReader::Utf8)
+            return false;
+        int continuation = 0;
+        for (qsizetype i = m_tail.size() - 1; i >= 0; --i)
+        {
+            const uchar byte = uchar(m_tail.at(i));
+            if ((byte & 0xC0) == 0x80)
+            {
+                ++continuation;
+                continue;
+            }
+            const int length = byte >= 0xF0 ? 4 : byte >= 0xE0 ? 3 : byte >= 0xC0 ? 2 : 1;
+            return continuation + 1 < length;
+        }
+        return false;
+    }
 
 private:
     toCsvReader::Encoding m_encoding;
     QStringDecoder m_decoder;
+    QByteArray m_tail;
+    qint64 m_total = 0;
 };
 
 // The records of delimited text: fed pieces of it, gives a record when one
@@ -248,7 +277,6 @@ struct toCsvReader::Private
     qsizetype at = 0;
     qint64 number = 0;
     bool reading = false;
-    bool invalidSaid = false;
 
     bool fail(const QString &why)
     {
@@ -375,7 +403,6 @@ bool toCsvReader::select(int sheet)
     d->text.clear();
     d->at = 0;
     d->number = 0;
-    d->invalidSaid = false;
     d->reading = true;
     return true;
 }
@@ -389,12 +416,15 @@ bool toCsvReader::next(toImportRow &row)
     row.number = d->number + 1;
     auto done = [&] {
         ++d->number;
-        // Said once, at the first record read after it shows (pieces of the file are decoded ahead)
-        if (d->decoder->invalid() && !d->invalidSaid)
-        {
-            d->invalidSaid = true;
-            row.problem = tr("Near this record the file holds bytes that are not UTF-8 text: it is in another encoding.");
-        }
+        // the decoder replaces bytes that are not text with U+FFFD; a record
+        // holding one is not loaded as it is
+        if (d->decoder->invalid() && row.problem.isEmpty())
+            for (const toImportValue &value : std::as_const(row.values))
+                if (value.text.contains(QChar::ReplacementCharacter))
+                {
+                    row.problem = tr("This record holds bytes that are not UTF-8 text: the file is in another encoding.");
+                    break;
+                }
         return true;
     };
     for (;;)
@@ -413,11 +443,18 @@ bool toCsvReader::next(toImportRow &row)
             if (!d->device->atEnd())
                 return d->fail(tr("The file cannot be read: %1").arg(d->device->errorString()));
             d->reading = false;
+            const bool cut = d->decoder->cutAtEnd();
             bool unclosed = false;
             if (!d->splitter.finish(row, &unclosed))
+            {
+                if (cut)
+                    return d->fail(tr("The file ends inside a character: it is cut short."));
                 return false;
+            }
             if (unclosed)
                 row.problem = tr("The record starts a quoted field that is never closed.");
+            else if (cut)
+                row.problem = tr("The file ends inside a character of this record: it is cut short.");
             return done();
         }
         d->text = d->decoder->decode(bytes);
