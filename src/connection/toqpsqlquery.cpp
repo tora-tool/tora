@@ -151,6 +151,15 @@ toQValue psqlQuery::readValue(void)
         throw toConnection::exception(QString::fromLatin1("Fetching from not executed query"));
     if (EOQ)
         throw toConnection::exception(QString::fromLatin1("Tried to read past end of query"));
+    if (!Failed.isEmpty())
+    {
+        const QString failed = Failed;
+        Failed.clear();
+        EOQ = true;
+        delete Query;
+        Query = NULL;
+        throw toConnection::exception(failed);
+    }
 
     LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
     QVariant retval;
@@ -167,6 +176,14 @@ toQValue psqlQuery::readValue(void)
     {
         CurrentColumn = 0;
         EOQ = !Query->next();
+        // no more rows, or the server ended them with an error (a row that
+        // could not be worked out, a session closed, a cancel): the row just
+        // read is given, the error is said when the next one is asked for
+        if (EOQ && Query->lastError().isValid())
+        {
+            Failed = said(Query->lastError());
+            EOQ = false;
+        }
     }
     if (EOQ)
     {
@@ -247,6 +264,18 @@ toQColumnDescriptionList psqlQuery::describe(void)
     return ret;
 }
 
+QString psqlQuery::said(const QSqlError &error)
+{
+    if (error.nativeErrorCode() == QLatin1String("57014"))
+        return QString::fromLatin1("Cancelled.");
+    QString msg = toQPSqlConnectionSub::ErrorString(error).trimmed();
+    if (!error.nativeErrorCode().isEmpty() && !msg.contains(error.nativeErrorCode()))
+        msg += QString::fromLatin1(" (SQLSTATE %1)").arg(error.nativeErrorCode());
+    if (Connection->gone(error))
+        msg = toQSqlConnectionSub::sessionGone() + QString::fromLatin1("\n\n") + msg;
+    return msg;
+}
+
 void psqlQuery::checkQuery(void) // Must *not* call while locked
 {
     LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
@@ -255,15 +284,7 @@ void psqlQuery::checkQuery(void) // Must *not* call while locked
         // as psql says it: ERROR:  relation "x" does not exist, with the
         // SQLSTATE. 57014: stopped by a cancel request - the Stop button,
         // or pg_cancel_backend() from elsewhere
-        const QSqlError error = Query->lastError();
-        if (error.nativeErrorCode() == QLatin1String("57014"))
-            throw toConnection::exception(QString::fromLatin1("Cancelled."));
-        QString msg = toQPSqlConnectionSub::ErrorString(error).trimmed();
-        if (!error.nativeErrorCode().isEmpty() && !msg.contains(error.nativeErrorCode()))
-            msg += QString::fromLatin1(" (SQLSTATE %1)").arg(error.nativeErrorCode());
-        if (Connection->gone(error))
-            msg = toQSqlConnectionSub::sessionGone() + QString::fromLatin1("\n\n") + msg;
-        throw toConnection::exception(msg);
+        throw toConnection::exception(said(Query->lastError()));
     }
 
     if (Query->isSelect())
@@ -271,6 +292,8 @@ void psqlQuery::checkQuery(void) // Must *not* call while locked
         Record = Query->record();
         EOQ = !Query->next();
         CurrentColumn = 0;
+        if (EOQ && Query->lastError().isValid())
+            throw toConnection::exception(said(Query->lastError()));
     }
     else
     {

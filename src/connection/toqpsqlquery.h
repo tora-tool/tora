@@ -120,6 +120,9 @@ class psqlQuery : public queryImpl
         toQColumnDescriptionList ColumnDescriptions;
         unsigned CurrentColumn;
         bool EOQ;
+        // the error that ended the rows, said when the next row is asked for
+        QString Failed;
+        QString said(const class QSqlError &error);
         void checkQuery(void);
         QSqlQuery *createQuery(const QString &sql);
 };

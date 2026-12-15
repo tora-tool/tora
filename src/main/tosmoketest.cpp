@@ -3106,6 +3106,34 @@ void toSmokeTest::run()
         editTypesTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         binaryKeyTest(browser);
+    if (alive && !m_oracle)
+    {
+        // 10,000 rows, of which one cannot be worked out: the server sends
+        // rows first and the error after them
+        const QString digits = "(select 0 n union all select 1 union all select 2 union all select 3 union all select 4 union all"
+                               " select 5 union all select 6 union all select 7 union all select 8 union all select 9)";
+        const QString sql = "select case when a.n + 10 * b.n + 100 * c.n + 1000 * d.n = 7777"
+                            " then (select x.n from " + digits + " x where x.n < 2 + a.n * 0)"
+                            " else a.n end from " + digits + " a, " + digits + " b, " + digits + " c, " + digits + " d";
+        int rows = 0;
+        QString said;
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            toQuery query(session, sql, toQueryParams());
+            while (!query.eof())
+            {
+                query.readValue();
+                ++rows;
+            }
+        }
+        catch (const QString &problem)
+        {
+            said = problem;
+        }
+        step("A query whose rows stop with an error of the server says the error, and does not read as ended",
+             !said.isEmpty() && rows < 10000, QString("%1 rows read; said: %2").arg(rows).arg(said.simplified().left(160)));
+    }
     if (alive && browser && !editTable.isEmpty())
         exportSqlTest(browser);
     if (alive && !editTable.isEmpty())

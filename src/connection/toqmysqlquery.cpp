@@ -154,6 +154,15 @@ toQValue mysqlQuery::readValue(void)
         throw toConnection::exception(QString::fromLatin1("Fetching from not executed query"));
     if (EOQ)
         throw toConnection::exception(QString::fromLatin1("Tried to read past end of query"));
+    if (!Failed.isEmpty())
+    {
+        const QString failed = Failed;
+        Failed.clear();
+        EOQ = true;
+        delete Query;
+        Query = NULL;
+        throw toConnection::exception(failed);
+    }
 
     QVariant retval;
     {
@@ -167,6 +176,14 @@ toQValue mysqlQuery::readValue(void)
     {
         CurrentColumn = 0;
         EOQ = !Query->next();
+        // no more rows, or the server ended them with an error (a row that
+        // could not be worked out, a session closed, a cancel): the row just
+        // read is given, the error is said when the next one is asked for
+        if (EOQ && Query->lastError().isValid())
+        {
+            Failed = said(Query->lastError());
+            EOQ = false;
+        }
     }
     if (EOQ)
     {
@@ -263,22 +280,26 @@ toQColumnDescriptionList mysqlQuery::describe(void)
     return ret;
 }
 
+QString mysqlQuery::said(const QSqlError &error)
+{
+    QString msg = toQMySqlConnectionSub::ErrorString(error);
+    // 1317: stopped by KILL QUERY - by the Stop button, or from the
+    // Sessions screen. The statement is undone, the session stays open
+    if (error.nativeErrorCode() == QLatin1String("1317"))
+        msg = QString::fromLatin1("Cancelled.");
+    else if (Connection->gone(error))
+        msg = toQSqlConnectionSub::sessionGone() + QString::fromLatin1("\n\nERROR %1: %2").arg(error.nativeErrorCode(), msg);
+    else if (!error.nativeErrorCode().isEmpty())
+        msg = QString::fromLatin1("ERROR %1: %2").arg(error.nativeErrorCode(), msg);
+    return msg;
+}
+
 void mysqlQuery::checkQuery(void) // Must *not* call while locked
 {
     if (!Query->isActive())
     {
         // as the mysql client says it: ERROR 1064: You have an error ...
-        const QSqlError error = Query->lastError();
-        QString msg = toQMySqlConnectionSub::ErrorString(error);
-        // 1317: stopped by KILL QUERY - by the Stop button, or from the
-        // Sessions screen. The statement is undone, the session stays open
-        if (error.nativeErrorCode() == QLatin1String("1317"))
-            msg = QString::fromLatin1("Cancelled.");
-        else if (Connection->gone(error))
-            msg = toQSqlConnectionSub::sessionGone() + QString::fromLatin1("\n\nERROR %1: %2").arg(error.nativeErrorCode(), msg);
-        else if (!error.nativeErrorCode().isEmpty())
-            msg = QString::fromLatin1("ERROR %1: %2").arg(error.nativeErrorCode(), msg);
-        throw toConnection::exception(msg);
+        throw toConnection::exception(said(Query->lastError()));
     }
     // NOTE: mysql_stmt_result_metadata() sometimes returns null for statements like "show create.."
     // See QTBUG-4008.
@@ -287,6 +308,8 @@ void mysqlQuery::checkQuery(void) // Must *not* call while locked
         Record = Query->record();
         EOQ = !Query->next();
         CurrentColumn = 0;
+        if (EOQ && Query->lastError().isValid())
+            throw toConnection::exception(said(Query->lastError()));
     }
     else
     {
