@@ -162,8 +162,11 @@ QList<QString> toConnection::running(void) const
     for (const auto lentConnections = LentConnections; toConnectionSub *conn : lentConnections)
     {
         static QString sql("Session: %1\n%2\n");
-        toQueryAbstr *query = conn->query();
-        ret << sql.arg(conn->sessionId().first()).arg(query ? query->sql() : QString("None"));
+        // the session's own note of its statement: the query object is its
+        // thread's and may go at any moment
+        QString text = conn->lastSql();
+        const bool over = text.endsWith('#') || text.isEmpty() || !conn->query();
+        ret << sql.arg(conn->sessionId().first()).arg(over ? QString("None") : text);
     }
     return ret;
 }
@@ -475,6 +478,8 @@ void toConnection::connectionsMenu(QMenu *menu)
         QMenu *sess = menu->addMenu(sessionLabel(conn));
         QAction *cancel = new QAction(tr("Cancel the statement of this database session"), this);
         cancel->setData(VPtr<toConnectionSub>::asQVariant(conn));
+        cancel->setProperty("session", conn->serial());
+        cancel->setProperty("cancels", true);
         sess->addAction(cancel);
         ConnectionActions.insert(cancel);
         connect(sess, &QMenu::triggered, this, &toConnection::commandCallback);
@@ -487,6 +492,8 @@ void toConnection::connectionsMenu(QMenu *menu)
         QMenu *sess = menu->addMenu(sessionLabel(conn));
         QAction *close = new QAction(tr("Close this database session"), this);
         close->setData(VPtr<toConnectionSub>::asQVariant(conn));
+        close->setProperty("session", conn->serial());
+        close->setProperty("cancels", false);
         sess->addAction(close);
         ConnectionActions.insert(close);
         connect(sess, &QMenu::triggered, this, &toConnection::commandCallback);
@@ -495,24 +502,50 @@ void toConnection::connectionsMenu(QMenu *menu)
 
 void toConnection::commandCallback(QAction *act)
 {
-	try {
-		QString actionStr = act->text();
-		toConnectionSub *conn = VPtr<toConnectionSub>::asPtr(act->data());
-		if ( LentConnections.contains(conn))
-		{
-			conn->cancel();
-		}
-		else if ( Connections.contains(conn))
-		{
-			closeConnection(conn);
-		}
-		else
-		{
-			Q_ASSERT_X(false, qPrintable(__QHERE__), "Invalid QAction pointing onto unknown toConnectionSub");
-		}
-	} catch (toConnection::exception const& e) {
-		Utils::toStatusMessage(e);
-	}
+    // The menu was made a while ago: the action is carried out only on the
+    // session it was made for, and only if that session is still what the
+    // menu showed, lent or idle.
+    toConnectionSub *wanted = VPtr<toConnectionSub>::asPtr(act->data());
+    const int serial = act->property("session").toInt();
+    const bool cancels = act->property("cancels").toBool();
+    toConnectionSub *idle = nullptr;
+    try
+    {
+        QMutexLocker lock(&ConnectionLock);
+        const QSet<toConnectionSub*> &among = cancels ? LentConnections : Connections;
+        if (!among.contains(wanted) || wanted->serial() != serial)
+        {
+            lock.unlock();
+            Utils::toStatusMessage(cancels ? tr("That session runs no statement any more.") : tr("That session is in use or closed by now."), false, false);
+            return;
+        }
+        if (cancels)
+            wanted->cancel();   // under the lock: the session cannot be given back and ended meanwhile
+        else
+        {
+            Connections.remove(wanted);
+            idle = wanted;
+        }
+    }
+    catch (toConnection::exception const &e)
+    {
+        Utils::toStatusMessage(e);
+    }
+    catch (QString const &e)
+    {
+        Utils::toStatusMessage(e);
+    }
+    if (idle)
+    {
+        try
+        {
+            idle->close();
+        }
+        catch (...)
+        {
+        }
+        delete idle;
+    }
 }
 
 QString toConnection::description(bool version) const

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include "core/tocache.h"
 #include "core/toqvalue.h"
 #include "core/tora_export.h"
@@ -22,7 +23,7 @@ class TORA_EXPORT toConnectionSub
     public:
 
         /** Create connection to database. */
-        toConnectionSub() : Query(NULL), Broken(false), Initialized(false), mutex(), OpenedOn(toSessionTrace::thread()) { Open.ref(); }
+        toConnectionSub() : Query(NULL), Broken(false), Initialized(false), mutex(), OpenedOn(toSessionTrace::thread()), Serial(NextSerial.fetchAndAddRelaxed(1)) { Open.ref(); }
 
         /** Close connection. */
         virtual ~toConnectionSub() { Open.deref(); toSessionTrace::ended(OpenedOn); }
@@ -36,8 +37,12 @@ class TORA_EXPORT toConnectionSub
         /** Query current running on connection or NULL. */
         inline toQueryAbstr *query()
         {
-            return Query;
+            return Query.load();
         }
+
+        /** A number no other session of this run has: an address is used
+         * again when a session has gone. */
+        int serial() const { return Serial; }
 
         /** Get time when last query on this connection has finished */
         inline QDateTime lastUsed(void)
@@ -184,7 +189,9 @@ class TORA_EXPORT toConnectionSub
         	LastSql.remove('\'');
         }
 
-        toQueryAbstr *Query;
+        // written by the thread that runs the statement, asked by others
+        // whether there is one; the object behind it is that thread's alone
+        std::atomic<toQueryAbstr*> Query;
         bool Broken, Initialized;
         bool Altered = false;
         bool SchemaSwitched = false;
@@ -193,6 +200,8 @@ class TORA_EXPORT toConnectionSub
 
         mutable QMutex mutex;
         const int OpenedOn;     // toSessionTrace::thread() of the thread that opened it
+        const int Serial;
         static QAtomicInt Open;
+        static QAtomicInt NextSerial;
         QString LastSql;
 };

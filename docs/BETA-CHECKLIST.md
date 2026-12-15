@@ -45,7 +45,6 @@ so, or end the program. "Review" means the code review of 2026-12-14.
 | # | Defect | Where from | Size |
 |---|---|---|---|
 | A6 | Sorting a result grid uses a comparison that is no ordering (mixed types, NULLs), which the sort function does not allow; the sort cache is not reset when more rows arrive | inherited, 4.x chose the sort (review H9, M7) | small to medium |
-| A9 | The "current query" pointer is read by the keep-alive thread without a lock; the session menu acts on a pointer that may be gone | inherited and 4.x (review H4, M9) | small |
 | A10 | PostgreSQL: a schema switch made inside an open transaction is undone by the pool's rollback while TOra still takes the session to be on that schema | 4.x, found 2026-12-14 | small |
 | A15 | Oracle: a LOB value kept by a result grid uses its session's connection when it is shown, edited or freed; the session may be closed by then (pool at its limit, a tab that gave its session back) | inherited (reviewer O1); to be proven under the sanitizer first | medium |
 | A23 | MySQL, MariaDB: an error that ends the rows of a query after the first of them. Fixed for PostgreSQL with a step that fails without it; the same code is in the MySQL provider, but no test provokes a late error there yet (the test query fails before its first row) | inherited (reviewer pass 6) | small |

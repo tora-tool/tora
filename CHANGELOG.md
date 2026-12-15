@@ -177,6 +177,9 @@ A release of fixes only. No new tools, screens or options.
 - Oracle: a JSON column shows its text through a client older than 21.
 - ER Schema draws again; a PostgreSQL sequence shows its Info tab; MySQL's
   Access tab gives no error. *(long-standing)*
+- Sessions menu of a connection: an entry acts only on the session it was
+  made for. "Cancel" chosen for a session that had finished since closed
+  that session instead. *(long-standing)*
 - Rollback Segments is taken off the menus until it works again. It was
   greyed for every connection.
 

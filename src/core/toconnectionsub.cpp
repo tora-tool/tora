@@ -37,6 +37,7 @@
 #include "core/toquery.h"
 
 QAtomicInt toConnectionSub::Open;
+QAtomicInt toConnectionSub::NextSerial(1);
 
 bool toConnectionSub::hasTransaction()
 {

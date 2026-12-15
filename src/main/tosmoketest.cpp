@@ -5860,6 +5860,66 @@ void toSmokeTest::run()
                  QString("read directly: %1; read as a grid does: %2; then \"%3\" gave %4").arg(direct.left(60), grid.left(60), one, after));
         }
 
+        // The menu of a connection's sessions, used a while after it was
+        // made: "Cancel" of a session that has been given back since cancels
+        // nothing and closes nothing; "Close" of an idle session closes that
+        // one session.
+        {
+            const auto entry = [](QMenu &menu, bool cancels) -> QAction*
+            {
+                for (QAction *top : menu.actions())
+                    if (top->menu())
+                        for (QAction *action : top->menu()->actions())
+                            if (action->property("session").isValid() && action->property("cancels").toBool() == cancels)
+                                return action;
+                return nullptr;
+            };
+            QMenu menu;
+            int openBefore = 0, afterStale = 0, afterClose = 0;
+            bool hadCancel = false, hadClose = false;
+            {
+                toConnectionSubLoan lent(*m_connection);
+                toQuery ask(lent, m_oracle ? "select 1 from dual" : "select 1", toQueryParams());
+                ask.eof();
+                m_connection->connectionsMenu(&menu);
+            }
+            wait(500);
+            openBefore = toConnectionSub::open();
+            if (QAction *cancel = entry(menu, true))
+            {
+                hadCancel = true;
+                cancel->trigger();
+                wait(500);
+            }
+            afterStale = toConnectionSub::open();
+            m_connection->connectionsMenu(&menu);
+            if (QAction *close = entry(menu, false))
+            {
+                hadClose = true;
+                close->trigger();
+                wait(500);
+            }
+            afterClose = toConnectionSub::open();
+            m_connection->connectionsMenu(&menu);
+            QString after;
+            try
+            {
+                toConnectionSubLoan plain(*m_connection);
+                toQuery ask(plain, m_oracle ? "select 1 from dual" : "select 1", toQueryParams());
+                after = (QString) ask.readValue();
+            }
+            catch (const QString &error)
+            {
+                after = error;
+            }
+            if (m_window && m_window->statusBar())
+                m_window->statusBar()->clearMessage();
+            step("Sessions menu: an entry made for a session that has been given back since does nothing to it; Close of an idle session closes that one",
+                 hadCancel && afterStale == openBefore && hadClose && afterClose == openBefore - 1 && after == "1",
+                 QString("sessions open %1; after the stale Cancel entry (there: %2) %3; after Close of an idle one (there: %4) %5; a statement then gave %6")
+                     .arg(openBefore).arg(hadCancel).arg(afterStale).arg(hadClose).arg(afterClose).arg(after));
+        }
+
         // A session whose rollback failed when it was given back is closed,
         // not lent again: nobody knows what it still holds.
         {
