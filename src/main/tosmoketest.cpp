@@ -28,6 +28,7 @@
 #include "core/toeditortheme.h"
 #include <cmath>
 #include <QToolBar>
+#include <QProgressDialog>
 #include <QTemporaryDir>
 #include <QTreeView>
 #include <QRadioButton>
@@ -5402,6 +5403,105 @@ void toSmokeTest::run()
                 wait(1000);
                 waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             }
+        }
+        // An export of all rows, stopped by its Abort before the last row is
+        // read: no file. (The rows read so far went into the file as if they
+        // were the result.)
+        {
+            m_doing = "Export stopped by the user";
+            const QString digits = "(select 0 as n union all select 1 union all select 2 union all select 3 union all select 4 "
+                                   "union all select 5 union all select 6 union all select 7 union all select 8 union all select 9)";
+            const QString many = m_oracle ? QString("select level as n from dual connect by level <= 3000000")
+                                 : m_pg ? QString("select n from generate_series(1, 3000000) as n")
+                                 : QString("select a.n from %1 a, %1 b, %1 c, %1 d, %1 e, %1 f, %1 g limit 3000000").arg(digits);
+            QStringList row;
+            const bool shown = run(many) && waitForRows(sheet, 30, &row);
+            toResultTableView *grid = nullptr;
+            for (toResultTableView *each : sheet->findChildren<toResultTableView*>())
+                if (each->isVisible() && each->model() && each->model()->rowCount() > 0)
+                    grid = each;
+            QTemporaryDir folder;
+            const QString book = folder.filePath("stopped.xlsx"), text = folder.filePath("stopped.csv");
+            int stops = 0;
+            QTimer stopper;
+            connect(&stopper, &QTimer::timeout, this, [&stops]()
+            {
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (QProgressDialog *progress = qobject_cast<QProgressDialog*>(top))
+                        if (progress->isVisible() && !progress->wasCanceled() && progress->labelText().startsWith("Fetching All"))
+                        {
+                            progress->cancel();
+                            ++stops;
+                        }
+            });
+            QString bookSays;
+            bool textWhole = true;
+            QString textGot;
+            int read = -1;
+            if (grid)
+            {
+                stopper.start(20);
+                toExportSettings all(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK,
+                                     false, true, QString(), QString());
+                if (toXlsxWriter::available())
+                    bookSays = grid->exportWorkbook(book, all);
+                toExportSettings csv(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
+                                     false, true, ",", "\"");
+                textGot = grid->exportAsText(csv, &textWhole);
+                stopper.stop();
+                read = grid->model()->rowCount();
+            }
+            step("Export of all rows, stopped by the user before the last row was read: no workbook, no text, and it says so",
+                 shown && grid && stops >= 1 && read > 0 && read < 3000000 && !textWhole && textGot.isEmpty() && !QFile::exists(book)
+                 && (!toXlsxWriter::available() || bookSays.contains("no file was written")),
+                 !grid ? QString("no result grid (query shown: %1)").arg(shown)
+                 : QString("stopped %1 times with %2 of 3,000,000 rows read; workbook: %3 (file there: %4); text whole: %5, %6 characters")
+                   .arg(stops).arg(read).arg(bookSays.isEmpty() ? QString("no message") : bookSays).arg(QFile::exists(book)).arg(textWhole).arg(textGot.size()));
+            // the rest of the rows is not wanted
+            trigger(sheet, "Stop execution");
+            wait(1000);
+            waitIdle(sheet, 30);
+            run("select 1" + dual);
+            waitForRows(sheet, 15);
+        }
+        // Oracle: a result whose reading fails after the first rows (a
+        // division by zero at row 20,000). The rows read are not the result:
+        // an export of all rows writes nothing and names the error. (The
+        // error was passed over: the grid ended as if whole, and the file
+        // held the 19,999 rows as the result.)
+        if (m_oracle)
+        {
+            m_doing = "Export of a result that fails while it is read";
+            QStringList row;
+            const bool shown = run("select 1/(20000 - level) as n from dual connect by level <= 40000") && waitForRows(sheet, 30, &row);
+            toResultTableView *grid = nullptr;
+            for (toResultTableView *each : sheet->findChildren<toResultTableView*>())
+                if (each->isVisible() && each->model() && each->model()->rowCount() > 0)
+                    grid = each;
+            QTemporaryDir folder;
+            const QString book = folder.filePath("failed.xlsx");
+            QString bookSays, textGot;
+            bool textWhole = true;
+            int read = -1;
+            if (grid)
+            {
+                toExportSettings all(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK,
+                                     false, true, QString(), QString());
+                if (toXlsxWriter::available())
+                    bookSays = grid->exportWorkbook(book, all);
+                toExportSettings csv(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
+                                     false, true, ",", "\"");
+                textGot = grid->exportAsText(csv, &textWhole);
+                read = grid->model()->rowCount();
+            }
+            step("Export of all rows of a result whose reading fails part way: nothing is written, and the error is named",
+                 shown && grid && read > 0 && read < 40000 && !textWhole && textGot.isEmpty() && !QFile::exists(book)
+                 && (!toXlsxWriter::available() || bookSays.contains("ORA-01476")),
+                 !grid ? QString("no result grid (query shown: %1)").arg(shown)
+                 : QString("%1 rows read; workbook: %2 (file there: %3); text whole: %4, %5 characters")
+                   .arg(read).arg(bookSays.isEmpty() ? QString("no message") : bookSays.left(120)).arg(QFile::exists(book)).arg(textWhole).arg(textGot.size()));
+            run("select 1" + dual);
+            waitForRows(sheet, 15);
         }
         // MySQL, MariaDB: the same with a comment inside the statements. The
         // comment hid "TO SAVEPOINT" and "TEMPORARY": the tab looked clean
@@ -11668,9 +11768,15 @@ void toSmokeTest::importTest()
         const QString emptiedSays = copyError;
         step("Import: a file changed after its load gives no cleaned copy, and the copy made before stays",
              again && changedSays.contains("changed since") && afterChange == held && emptiedSays.contains("changed since") && bytes(target) == held
-             && !QFile::exists(target + ".part"),
+             && QFileInfo(target).dir().entryList({ "*.part" }, QDir::Files).isEmpty(),
              QString("changed: %1 | emptied: %2 | the copy holds [%3]").arg(changedSays.left(70), emptiedSays.left(70),
                      QString::fromUtf8(bytes(target)).replace('\n', "\\n")));
+        // an Update whose keys all match nothing put nothing in: there is no copy of it to offer
+        file.path = write("update-none.csv", "ID,NAME\n98,nobody\n99,nobody\n");
+        done(engine.load(file, described, byKey, options, 2, two_));
+        step("Import: an Update in which no key matched has no cleaned copy to offer",
+             loaded.error.isEmpty() && loaded.unmatched == 2 && !engine.copyKnown(),
+             QString("%1 unmatched; a copy offered: %2; %3").arg(loaded.unmatched).arg(engine.copyKnown()).arg(loaded.error));
         disconnect(heard);
         QFile::remove(target);
     }
@@ -11746,11 +11852,14 @@ void toSmokeTest::importTest()
         qunsetenv("TORA_TEST_IMPORT_COMMIT_FAILS");
         QSettings().remove("Import/BatchRows");
         const QString afterFive = otherSession(count);
+        const QString idColumn = m_pg ? "id" : "ID";
+        const QString keysFive = otherSession(QString("select min(%1) from %2 where %1 >= 40 and %1 <= 45").arg(idColumn, table)) + ","
+                                 + otherSession(QString("select max(%1) from %2 where %1 >= 40 and %1 <= 45").arg(idColumn, table));
         step("Import: with rows sent five to a statement a commit every two rows still comes after two rows",
              loaded.commitFailed && loaded.committed == 2 && loaded.committedTo == 3 && loaded.uncertainTo == 5
-             && afterFive.toInt() == between.toInt() + 2,
-             QString("%1 committed to row %2, not known to row %3; %4 rows before, %5 after; %6")
-             .arg(loaded.committed).arg(loaded.committedTo).arg(loaded.uncertainTo).arg(between, afterFive, loaded.error.left(80)));
+             && between.toInt() > 0 && afterFive.toInt() == between.toInt() + 2 && keysFive == "40,41",
+             QString("%1 committed to row %2, not known to row %3; %4 rows before, %5 after; keys from 40 on: %7; %6")
+             .arg(loaded.committed).arg(loaded.committedTo).arg(loaded.uncertainTo).arg(between, afterFive, loaded.error.left(80), keysFive));
         options.every = 1;
         // the rows that were committed go again: the steps after this count the table's rows
         file.path = write("commit-undo.csv", "ID\n30\n31\n40\n41\n");
@@ -11816,6 +11925,30 @@ void toSmokeTest::importTest()
          loaded.error.isEmpty() && loaded.done == 3 && ran.isEmpty() && otherSession(count) == "5" && otherSession(one) == wantOne
          && otherSession(two) == QString::fromUtf8("Zo\xC3\xAB|A|3000|null"),
          loaded.error + " " + ran + " [" + otherSession(one) + "]");
+
+    {
+        // A run into that file again which fails on its second row: the file
+        // made before is still there, whole. (It was emptied when the run
+        // began and deleted when it failed.)
+        QFile was(options.sqlFile);
+        (void) was.open(QIODevice::ReadOnly);
+        const QByteArray before = was.readAll();
+        was.close();
+        const QString whole = file.path;
+        file.path = write("half.csv", "ID,NAME\n81,fine\nnot a number,bad\n");
+        done(engine.load(file, described, byKey, options, 2, two_));
+        QFile now(options.sqlFile);
+        (void) now.open(QIODevice::ReadOnly);
+        const QByteArray after = now.readAll();
+        QStringList strays;
+        for (const QString &name : QFileInfo(options.sqlFile).dir().entryList(QDir::Files))
+            if (name.startsWith("out.sql") && name != "out.sql")
+                strays << name;
+        step("Import: a file of statements that cannot be finished leaves the file of that name as it was",
+             !loaded.error.isEmpty() && !before.isEmpty() && after == before && strays.isEmpty(),
+             QString("%1; %2 bytes before, %3 after; other files: [%4]").arg(loaded.error.left(80)).arg(before.size()).arg(after.size()).arg(strays.join(", ")));
+        file.path = whole;
+    }
 
     // Cancel in the middle of a load leaves the table as it was; then the whole file, timed
     {
@@ -12047,6 +12180,11 @@ void toSmokeTest::importTest()
         {
             const QString away = failing + ".away";
             const bool moved = QFile::rename(failing, away);
+            // a file of the user's that happens to be named like an unfinished copy is none of TOra's
+            QFile theirs(expected + ".part");
+            if (theirs.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                theirs.write("theirs\n");
+            theirs.close();
             QFile sentinel(expected);
             if (sentinel.open(QIODevice::WriteOnly | QIODevice::Truncate))
                 sentinel.write("sentinel\n");
@@ -12058,9 +12196,13 @@ void toSmokeTest::importTest()
             const QByteArray still = bytesOf(expected);
             const bool restored = QFile::rename(away, failing);
             step("Import window: when the cleaned copy cannot be made, the file it was to replace is still as it was and nothing half-written is left",
-                 moved && restored && asked && !why.isEmpty() && still == "sentinel\n" && !QFile::exists(expected + ".part"),
-                 QString("source moved away %1, back %2; asked %3; said: %4; the file holds [%5]; a .part file: %6").arg(moved).arg(restored).arg(asked)
-                 .arg(why.left(80), QString::fromUtf8(still).replace('\n', "\\n")).arg(QFile::exists(expected + ".part")));
+                 moved && restored && asked && !why.isEmpty() && still == "sentinel\n" && bytesOf(expected + ".part") == "theirs\n"
+                 && QFileInfo(expected).dir().entryList({ "*.part" }, QDir::Files).size() == 1,
+                 QString("source moved away %1, back %2; asked %3; said: %4; the file holds [%5]; the user's own .part file holds [%6]; .part files: %7")
+                 .arg(moved).arg(restored).arg(asked)
+                 .arg(why.left(80), QString::fromUtf8(still).replace('\n', "\\n"), QString::fromUtf8(bytesOf(expected + ".part")).replace('\n', "\\n"))
+                 .arg(QFileInfo(expected).dir().entryList({ "*.part" }, QDir::Files).join(", ")));
+            QFile::remove(expected + ".part");
             // as the steps after this one expect it
             asked = false;
             reply(true);

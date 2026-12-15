@@ -44,15 +44,20 @@ so, or end the program. "Review" means the code review of 2026-12-14.
 
 | # | Defect | Where from | Size |
 |---|---|---|---|
-| A2 | Export: after Abort the file is still written, holding part of the rows, with no word that it is incomplete | inherited (review H7) | small: write through a temporary file, no file on cancel |
-| A3 | Import, output as a file of statements: the target is emptied first and deleted when the run fails | 4.x (review H8) | small: same temporary-file rule |
 | A4 | Local index on MySQL, MariaDB and PostgreSQL: one file for every login of a database, so completion and the assistant can show one login the names another could read | 4.x (review H6) | small: the login in the file's identity, checked inside the file |
-| A5 | Closing a connection while one of its statements does not come back: after three seconds the connection is freed under the worker that still uses it | inherited (review C1) | medium: the pool's core owned jointly by its loans; design note for Ivan first. Only this part of the ownership work is for the beta |
+| A5 | Closing a connection while one of its statements does not come back: after three seconds the connection is freed under the worker that still uses it | inherited (review C1) | medium: the pool's core owned jointly by its loans; design note for Ivan first. Only this part of the ownership work is for the beta. With it: a debugger task that starts using the connection after it was closed, having borrowed no session yet; a session returned while its keep-alive runs, which no list holds when the connection goes (reviewer T1, T2) |
 | A6 | Sorting a result grid uses a comparison that is no ordering (mixed types, NULLs), which the sort function does not allow; the sort cache is not reset when more rows arrive | inherited, 4.x chose the sort (review H9, M7) | small to medium |
 | A7 | The assistant's row limit is applied after every row was fetched: a large table can exhaust memory | 4.x (review M3) | small |
 | A8 | A query whose start throws can be deleted twice | inherited (review H5) | small |
 | A9 | The "current query" pointer is read by the keep-alive thread without a lock; the session menu acts on a pointer that may be gone | inherited and 4.x (review H4, M9) | small |
 | A10 | PostgreSQL: a schema switch made inside an open transaction is undone by the pool's rollback while TOra still takes the session to be on that schema | 4.x, found 2026-12-14 | small |
+| A15 | Oracle: a LOB value kept by a result grid uses its session's connection when it is shown, edited or freed; the session may be closed by then (pool at its limit, a tab that gave its session back) | inherited (reviewer O1); to be proven under the sanitizer first | medium |
+| A16 | Oracle: freeing a LOB can raise an error inside a destructor, which ends the program; its retry on ORA-03127 has no limit | inherited (reviewer O2) | small |
+| A17 | Import of a text file with bytes that are no valid text: the error is noted on the first record of a 64 KiB block (which may be the heading row that is skipped), and a cut-off character at the end of the file is dropped without a word; the rows load with a replacement character | 4.x (reviewer E1, probed) | small to medium |
+| A18 | Cleaned copy as a workbook: a text longer than 32,767 characters is cut, and a NUL ends a text, without a word | 4.x, unreleased (reviewer E2, probed) | small: refuse or say, as the grid's export does |
+| A19 | Import: the reject file is emptied at the start of each run and not checked after its last write; a reject file that could not be written is named as written | 4.x (reviewer W3) | small |
+| A20 | DB Extraction to a file: the file is opened (emptied) first, an object that fails is reported and passed over, and the run ends "successfully" | inherited (reviewer W4) | small: temporary file, and an incomplete run says so |
+| A21 | Data tab on Oracle: the list of statements whose ORA_ROWSCN error was handled is one for the whole program, so a second connection with the same statement gets no fallback | 4.x (reviewer T3) | small |
 
 Fixed since alpha.11 and waiting for the baseline release (each with its
 test): the import that sent a batch again after a failed commit; MySQL
@@ -68,7 +73,10 @@ statements with a comment inside (`ROLLBACK /* */ TO SAVEPOINT`, `CREATE /* */
 TEMPORARY TABLE`, and the same inside `/*! ... */`) read as the end of the
 transaction; a cleaned copy made after the source file changed, or holding
 the rows of an Update whose key matched nothing; "commit every N" overrun
-by a batch of more rows.
+by a batch of more rows; an export of all rows that the user stopped, or
+whose reading failed part way, written as if it were the result (a read
+that fails after the first rows is now said, not passed over); the import's
+file of statements emptied at the start and deleted at a failure.
 
 ## B. Fix, or ship with a line in the notes
 
@@ -90,6 +98,7 @@ named under "Known limits" in the beta's notes.
 | B11 | Data tab: some databases give no ORA_ROWSCN for many tables; TOra falls back, the cause is not known | 4.x, fallback built |
 | B12 | The local indexer holds whole result sets while it builds | 4.x (review M4) |
 | B13 | Smoke test steps that have failed once under load and passed on a rerun are to be made to wait on their condition, not rerun | tests |
+| B14 | One query error can reach a receiver twice, with more than one "done" | inherited (reviewer T4) |
 
 ## C. Recorded, after the beta
 
