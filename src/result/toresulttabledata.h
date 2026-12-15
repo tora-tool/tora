@@ -153,6 +153,8 @@ class toResultTableData
 
         void commitUpdate(toConnectionSubLoan &conn, const toQueryAbstr::Row &row, unsigned int &updated);
 
+        bool hasRowKey(const toQueryAbstr::Row &row) const;
+
         unsigned commitUpdate(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
         unsigned commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
         unsigned commitDelete(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);

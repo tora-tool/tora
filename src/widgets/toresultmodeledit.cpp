@@ -133,9 +133,6 @@ void toResultModelEdit::deleteRow(QModelIndex index)
 void toResultModelEdit::clearStatus()
 {
     // Go through all records and set their status to be existed
-    // a removed row is taken out, and the row that moves into its place is
-    // looked at too (it was stepped over, so of two removed rows next to
-    // each other the second stayed in the grid)
     for (int row = 0; row < Rows.size();)
     {
         toRowDesc rowDesc = Rows[row].at(0).getRowDesc();
@@ -146,6 +143,9 @@ void toResultModelEdit::clearStatus()
             endRemoveRows();
             continue;
         }
+        if (rowDesc.status == ADDED)
+            for (int key = 1; key <= PriKeys.size() && key < Rows[row].size(); ++key)
+                Rows[row][key] = toQValue();
         if (rowDesc.status != EXISTED)
         {
             rowDesc.status = EXISTED;

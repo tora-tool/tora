@@ -13605,6 +13605,17 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
             waitUntil([&] { return !grid->editModel()->changed(); }, 15);
             made = rowOf("7") >= 0;
         }
+        // changed at once, before the rows are read back (no events between)
+        QString early;
+        if (made)
+        {
+            type("7", "copy at once");
+            data->save();
+            grid->revertChanges();
+            reread();
+            waitUntil([&] { return rowOf("7") >= 0; }, 15);
+            early = shown("1");     // read in the tab's session, which holds what was posted
+        }
         if (made)
         {
             type("7", "copy edited");
@@ -13614,8 +13625,9 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
         }
         reread();
         step("edit: a copy of a row, posted and then changed, is the row that changes; the row it was copied from stays",
-             made && shown("1") == "one" && shown("7") == "copy edited",
-             QString("the copy was made: %1; row 1 is [%2], the copy is [%3]").arg(made ? "yes" : "no", shown("1"), shown("7")));
+             made && shown("1") == "one" && shown("7") == "copy edited" && early == "one",
+             QString("the copy was made: %1; row 1 is [%2], the copy is [%3]; row 1 after a change made at once: [%4]")
+             .arg(made ? "yes" : "no", shown("1"), shown("7"), early));
         data->rollbackPosted();
         wait(500);
         waitUntil([&] { return !data->hasUncommitted(); }, 15);
@@ -13644,4 +13656,55 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
         loaded();
     }
 
+    // A Post the database refuses, whose undo fails too: nothing of it, and
+    // nothing posted before it, is left where a Commit would save it
+    if (rowOf("3") >= 0 && rowOf("1") >= 0 && !data->hasUncommitted())
+    {
+        type("3", "THREE posted");
+        data->save();
+        wait(800);
+        waitUntil([&] { return data->hasUncommitted() && !grid->editModel()->changed(); }, 15);
+        const bool waited = data->hasUncommitted();
+        qputenv("TORA_TEST_POST_UNDO_FAILS", "1");
+        type("1", m_oracle ? QString() : QString(200, QChar('x')));
+        data->save();
+        wait(1500);
+        qunsetenv("TORA_TEST_POST_UNDO_FAILS");
+        loaded();
+        toMainWindow *main = toMainWindow::lookup();
+        const QString said = main && main->statusBar() ? main->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    message->Message->clear();
+                    message->hide();
+                }
+        const bool clean = !data->hasUncommitted() && !grid->editModel()->changed();
+        const QString three = shown("3"), one = shown("1");
+        // a Commit now has nothing to save
+        data->commitPosted();
+        wait(800);
+        step("edit: a refused Post that cannot be undone by itself rolls back all that was posted; a Commit after it saves nothing",
+             waited && clean && three == "three" && one == "one" && otherSession(name + "3") == "three" && said.contains("rolled back"),
+             QString("posted before: %1; nothing waits after: %2; the grid shows row 3 [%3], row 1 [%4]; in the table row 3 is [%5]; said: %6")
+             .arg(waited ? "yes" : "no", clean ? "yes" : "no", three, one, otherSession(name + "3"), said.left(100)));
+        if (data->hasUncommitted() || grid->editModel()->changed())
+        {
+            grid->revertChanges();
+            data->rollbackPosted();
+            wait(500);
+            loaded();
+        }
+        // should the old behavior have committed it
+        if (otherSession(name + "3") != "three")
+        {
+            type("3", "three");
+            data->save();
+            wait(800);
+            data->commitPosted();
+            wait(800);
+            loaded();
+        }
+    }
 }

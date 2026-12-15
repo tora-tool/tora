@@ -63,6 +63,7 @@
 #include "core/toeventquery.h"
 
 #include <QTimer>
+#include <QtCore/QCoreApplication>
 #include <QSet>
 #include "tools/toresulttableviewedit.h"
 
@@ -79,6 +80,16 @@ namespace
         static QSet<toResultTableData*> tabs;
         return tabs;
     }
+}
+
+// The hidden key of a posted added row is cleared until the rows are read
+// again: it would otherwise be the key of the row a copy was made from.
+bool toResultTableData::hasRowKey(const toQueryAbstr::Row &row) const
+{
+    for (int i = 1; i <= Model->getPriKeys().size() && i < row.size(); ++i)
+        if (row[i].isNull())
+            return false;
+    return true;
 }
 
 namespace
@@ -876,6 +887,8 @@ bool toResultTableData::commitChanges()
     ProgressBar->setMaximum(Changes.size());
 
     bool error = false;
+    bool undoFailed = false;
+    QString refused;
     unsigned updated = 0, added = 0, deleted = 0;
 
 
@@ -927,19 +940,43 @@ bool toResultTableData::commitChanges()
         {
             try
             {
+                if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_POST_UNDO_FAILS"))
+                    throw QString("the undo of the Post was made to fail by the test");
                 toQuery back(conn, QString("ROLLBACK TO SAVEPOINT tora_post"), toQueryParams());
                 back.eof();
             }
             catch (...)
             {
+                undoFailed = true;
             }
             Utils::toStatusMessage(str);
+            refused = str;
             error = true;
             break;
         }
     }
 
     ProgressBar->setVisible(false);
+    if (undoFailed)
+    {
+        // part of the Post may remain in the transaction: discard the whole
+        // transaction, or the session if even that fails
+        try
+        {
+            conn->rollback();
+        }
+        catch (...)
+        {
+            conn->setBroken();
+        }
+        Edit->revertChanges();
+        endSession();
+        reload();
+        Utils::toStatusMessage(tr("The Post was refused (%1) and could not be undone by itself. Everything posted here and not yet "
+                                  "committed was rolled back with it, and the edits were put back: the grid shows what is in the table.")
+                               .arg(refused.simplified()));
+        return false;
+    }
     if (!error)
     {
         Changes.clear();
@@ -955,11 +992,7 @@ bool toResultTableData::commitChanges()
                            .arg(deleted, 0, 10)
                            , false, false);
 
-    // A row that was added is known to the grid by what was typed, not by
-    // the key the database gave it: a copy of a row still carries the key of
-    // the row it was copied from, and a change of the copy would go to that
-    // row. The rows are read again, in the session that holds what was
-    // posted, so every row has its own key.
+    // added rows get their keys from the database (ROWID, ORA_ROWSCN)
     if (added > 0)
         QTimer::singleShot(0, this, [this]() { reload(); });
 
@@ -1045,6 +1078,8 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
 
     // thrown: post() goes back to its savepoint and keeps the change; a 0
     // here let it clear the change and say it was posted
+    if (!hasRowKey(change.row))
+        throw tr("This row was added and has not been read back yet: nothing was posted. Refresh, then change it.");
     if (Model->getPriKeys().empty())
         throw tr("This table has no key to find its rows by (a view, or a table TOra does not know): nothing was posted, "
                  "the change is still there. Change it with an UPDATE in the SQL Editor.");
@@ -1178,6 +1213,8 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, toResultMode
     static const QString CONJUNCTION = QString::fromLatin1(" AND %1 = %2");
     // thrown: post() goes back to its savepoint and keeps the change; a 0
     // here let it clear the change and say it was posted
+    if (!hasRowKey(change.row))
+        throw tr("This row was added and has not been read back yet: nothing was posted. Refresh, then change it.");
     if (Model->getPriKeys().empty())
         throw tr("This table has no key to find its rows by (a view, or a table TOra does not know): nothing was posted, "
                  "the change is still there. Change it with an UPDATE in the SQL Editor.");
