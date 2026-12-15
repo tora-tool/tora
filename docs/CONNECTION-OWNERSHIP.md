@@ -245,6 +245,8 @@ alone; they are part of every full run.
 | Sessions pinged at close | `ping.done` | the pinged idle session is not given to a borrower; the lent one given back meanwhile and the idle one are ended once each, on the interface thread |
 | Last use let go by a worker; a question open | `use.last` | no deletion before the worker has said so; none while the question is open; one after |
 | Login that has not answered | `session.login` | the new session is ended by the thread that opened it; the borrower is told |
+| Login that fails after the close | `session.login`, then the login made to fail | the borrower gets the login's error; the connection is deleted |
+| Disconnect canceled at an editor's Save question, then Discard | none | after Cancel the connection is registered and runs a statement; after Discard it is gone |
 | Full pool at close | `session.return` | the late session is ended where it is returned, the pool's by the interface thread |
 | Session the server has closed (MySQL, MariaDB, PostgreSQL) | `ping.done` | discarded once by the ping, with the connection open and with it closing |
 | Refused duplicate; a connection only tried | none | both end their sessions and are deleted |
@@ -253,10 +255,21 @@ alone; they are part of every full run.
 `TORA_SMOKE_ONLY=exit` with `TORA_TEST_EXIT=plain`, `wait` or `quit` closes
 the main window as its user does; a runner with a watchdog judges how the
 process ended: no question in the ordinary case; the question after the
-drain; released while it shows, TOra exits by itself; Quit now ends it.
+drain; Wait (or dismissing the question) brings it back five seconds later;
+once the statement answers TOra exits by itself; Quit now ends it.
 
-Not built as steps: a rollback or logoff that blocks the interface thread
-(the test runs on that thread), and a blocked cache read.
+Failure paths not tested, and why:
+
+- a rollback or logoff that blocks the interface thread: the test runs on
+  that thread and cannot hold it;
+- a blocked cache read (`cache.refresh` is in the code, no step uses it);
+- what the server holds after Quit now (the sessions dropped, their work
+  rolled back): the test process is gone by then; a runner would have to
+  look from a second login;
+- a statement that never answers at all: the steps let it answer after a
+  hold, the exit test ends it by Quit now;
+- a network that goes away under an idle session at Disconnect;
+- Windows and macOS, and the thread sanitizer.
 
 Each session knows the thread that opened it, as a number no later thread
 gets again; with `--smoke-test` the thread that ended it is kept beside it.
