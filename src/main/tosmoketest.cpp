@@ -8416,6 +8416,64 @@ void toSmokeTest::oldToolsTest(toBrowser *browser)
                             QFile written(file);
                             if (written.open(QIODevice::ReadOnly))
                                 inFile = QString::fromUtf8(written.readAll());
+                            written.close();
+
+                            // an object that fails: the file of the last run stays, the tab names what is missing
+                            {
+                                QFile mark(file);
+                                if (mark.open(QIODevice::WriteOnly))
+                                    mark.write("-- the run before\n");
+                                mark.close();
+                                QTimer yes;
+                                yes.setInterval(20);
+                                connect(&yes, &QTimer::timeout, this, [&]() {
+                                    if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
+                                        for (QAbstractButton *button : box->buttons())
+                                            if (button->text().remove('&') == "Yes")
+                                                QTimer::singleShot(0, button, &QAbstractButton::click);
+                                });
+                                yes.start();
+                                qputenv("TORA_TEST_EXTRACT_FAILS", "TORA_ER_CHILD");
+                                if (m_window && m_window->statusBar())
+                                    m_window->statusBar()->clearMessage();
+                                QString warned;
+                                trigger(extraction, "Perform defined extraction");
+                                waitUntil([&] {
+                                    for (QWidget *top : QApplication::topLevelWidgets())
+                                        if (toMessage *message = qobject_cast<toMessage*>(top))
+                                            if (message->isVisible() && message->Message->text().contains("could not be extracted"))
+                                                warned = message->Message->text().simplified();
+                                    return !warned.isEmpty();
+                                }, 30);
+                                yes.stop();
+                                for (QWidget *top : QApplication::topLevelWidgets())
+                                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                                        if (message->isVisible())
+                                        {
+                                            message->Message->clear();
+                                            message->hide();
+                                        }
+                                QFile after(file);
+                                QString kept;
+                                if (after.open(QIODevice::ReadOnly))
+                                    kept = QString::fromUtf8(after.readAll());
+                                toTab->click();
+                                trigger(extraction, "Perform defined extraction");
+                                waitUntil([&] { return text().contains("could not be extracted"); }, 30);
+                                const bool tabSays = text().contains("could not be extracted") && text().contains("TORA_ER_CHILD");
+                                qunsetenv("TORA_TEST_EXTRACT_FAILS");
+                                // the failure is expected: its warnings are not the tool's
+                                for (QWidget *top : QApplication::topLevelWidgets())
+                                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                                        if (message->isVisible())
+                                        {
+                                            message->Message->clear();
+                                            message->hide();
+                                        }
+                                step("DB Extraction: an object that cannot be extracted leaves the file of the run before, and the tab names it",
+                                     kept == "-- the run before\n" && warned.contains("TORA_ER_CHILD") && tabSays,
+                                     QString("file now [%1]; warned: %2; tab names it: %3").arg(kept.left(60).simplified(), warned.left(160), tabSays ? "yes" : "no"));
+                            }
                             toTab->click();
                             name->clear();
                         }
@@ -13630,6 +13688,7 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
              refused == 1 && rowsRefused == 3 && window.isEmpty() && said.contains("ORA_ROWSCN") && edited && otherSession(name + "2") == "two",
              QString("key columns %1, %2 rows; warning window: %3; status: %4; edit committed by ROWID: %5; row 2 is now: %6")
              .arg(refused).arg(rowsRefused).arg(window.isEmpty() ? "none" : window, said.left(90), edited ? "yes" : "no", otherSession(name + "2")));
+
     }
 
     // A copy of a row is a row of its own: changed after its Post, without a

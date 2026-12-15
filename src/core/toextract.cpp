@@ -33,6 +33,8 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toextract.h"
+
+#include <QtCore/QCoreApplication>
 #include "core/tosingletonimpl.h"
 #include "core/utils.h"
 #include "core/toconnection.h"
@@ -135,6 +137,7 @@ void toExtract::srcDst2DropCreate(std::list<QString> &source, std::list<QString>
 
 void toExtract::create(QTextStream &ret, const toExtract::ObjectList &objects)
 {
+    Failed.clear();
     ret << generateHeading(qApp->translate("toExtract", "CREATE"), objects);
 
     QProgressDialog *progress = NULL;
@@ -176,6 +179,9 @@ void toExtract::create(QTextStream &ret, const toExtract::ObjectList &objects)
             {
                 try
                 {
+                    if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test"))
+                        && qEnvironmentVariable("TORA_TEST_EXTRACT_FAILS") == name)
+                        throw QString::fromLatin1("made to fail by the test");
                     if (ext)
                     {
                         if(!Initialized)
@@ -200,6 +206,7 @@ void toExtract::create(QTextStream &ret, const toExtract::ObjectList &objects)
             catch (const QString &exc)
             {
                 Utils::toStatusMessage(exc);
+                Failed << i.second.toString() + ": " + exc.simplified();
             }
         }
     }

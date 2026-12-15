@@ -50,6 +50,7 @@
 #include <QScrollArea>
 #include <QMessageBox>
 #include <QtCore/QFile>
+#include <QtCore/QSaveFile>
 #include <QtCore/QDir>
 #include <QFileDialog>
 #include <QCompleter>
@@ -386,7 +387,12 @@ void toScript::execute(void)
         {
             case MODE_EXTRACT:
                 if (ScriptUI->OutputTab->isChecked())
+                {
                     script += source.create(sourceObjects);
+                    if (!source.failed().isEmpty())
+                        script.prepend(tr("-- %n object(s) could not be extracted and are missing from this script:\n", "", int(source.failed().size()))
+                                       + "--   " + source.failed().join("\n--   ") + "\n\n");
+                }
                 else if (ScriptUI->OutputFile->isChecked())
                 {
                     if (ScriptUI->Filename->text().isEmpty())
@@ -407,14 +413,23 @@ void toScript::execute(void)
                             return ;
                         }
                     }
-                    if (!file.open(QIODevice::WriteOnly))
-                        throw tr("Couldn't open file %1").arg(file.fileName());
+                    // replaces the file only when the whole script was written
+                    QSaveFile saved(ScriptUI->Filename->text());
+                    if (!saved.open(QIODevice::WriteOnly))
+                        throw tr("Couldn't open file %1").arg(saved.fileName());
 
-                    QTextStream stream(&file);
+                    QTextStream stream(&saved);
                     source.create(stream, sourceObjects);
+                    stream.flush();
 
-                    if (file.error() != QFile::NoError)
-                        throw tr("Error writing to file %1").arg(file.fileName());
+                    if (!source.failed().isEmpty())
+                    {
+                        saved.cancelWriting();
+                        throw tr("%n object(s) could not be extracted, so no file was written: %1", "", int(source.failed().size()))
+                              .arg(source.failed().join("; "));
+                    }
+                    if (stream.status() != QTextStream::Ok || !saved.commit())
+                        throw tr("Error writing to file %1: no file was written").arg(saved.fileName());
 
                     script = tr("-- Script generated to file %1 successfully").arg(ScriptUI->Filename->text());
                 }
@@ -439,6 +454,7 @@ void toScript::execute(void)
                     QTextStream pstream(&pfile);
 
                     QRegularExpression repl("\\W+");
+                    QStringList failed;
                     for (auto i = sourceObjects.begin(); i != sourceObjects.end(); i++)
                     {
                         toExtract::ObjectList t;
@@ -455,6 +471,7 @@ void toScript::execute(void)
 
                         QTextStream ts(&tf);
                         source.create(ts, t);
+                        failed += source.failed();
 
                         if (tf.error() != QFile::NoError)
                             throw QString(tr("Error writing to file %1")).arg(tf.fileName());
@@ -468,6 +485,9 @@ void toScript::execute(void)
                         throw QString(tr("Error writing to file %1")).arg(file.fileName());
                     if (pfile.error() != QFile::NoError)
                         throw QString(tr("Error writing to file %1")).arg(pfile.fileName());
+                    if (!failed.isEmpty())
+                        throw tr("%n object(s) could not be extracted; their files in %1 are incomplete: %2", "", int(failed.size()))
+                              .arg(ScriptUI->Filename->text(), failed.join("; "));
                 }
                 break;
             case MODE_COMPARE:

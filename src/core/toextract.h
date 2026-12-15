@@ -258,6 +258,7 @@ public:
         bool Prompt;
         bool Storage;
         bool Initialized;
+        QStringList Failed;
         bool Replace; // if object creation extracts should support RE-creation of existing objects
 
         int CommitDistance;
@@ -317,6 +318,9 @@ public:
          *               TRIGGER, TYPE, USER, USER GRANTS for Oracle databases.
          */
         void create(QTextStream &stream, const ObjectList &objects);
+        /** The objects of the last create() that could not be extracted,
+         *  each with its error */
+        const QStringList &failed() const { return Failed; }
 
         /** Create a description of objects.
          * @param object List of object. This has the format {type}:{schema}.{object}.
