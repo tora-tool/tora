@@ -1,10 +1,113 @@
 # Changelog
 
-What changed for users in each release of TOra 4, newest first. The release
-pages on GitHub have the downloads; `docs/` has the design notes.
+Two parts: what TOra 4.0 is for someone coming from 3.2, then what changed
+in each release of 4.0, newest first. The release pages on GitHub have the
+downloads.
 
-Fixes marked *(long-standing)* correct behavior that TOra has had since
-before 4.0.
+TOra 4.0 is an alpha. Use it against test and development databases.
+
+# TOra 4.0 compared with 3.2
+
+## The program
+
+- Built on Qt 6 and C++20. The bundled libraries of 3.x are gone or come
+  from the system.
+- Everything that reads SQL (editor coloring, statement boundaries, the
+  formatter, the outline, completion) is on a new parser.
+- Scalable icons, a compact toolbar layout and a Modern theme, light or
+  dark with the system. The classic layout and icons remain a choice.
+- Keys as in Toad by default: F9 runs the statement, F5 the script, F4
+  describes, Ctrl+E explains.
+- The license is GPL version 3.
+
+## Where it runs
+
+- Linux: packages for Fedora (rpm) and Ubuntu (deb).
+- Windows 10 and 11, 64-bit: two installers (all users, or the current
+  user without administrator rights) and a zip. They are not signed yet.
+- macOS on Apple silicon: a signed and notarized application.
+- An Oracle client from 19c on is found where it is installed, an Instant
+  Client included; the folder can be set in Preferences.
+
+## Databases
+
+- Oracle remains the primary target, tested against 19c and 26ai servers.
+- MySQL, MariaDB and PostgreSQL are supported throughout: transactions with
+  Commit and Rollback, Stop, editing rows by primary key, explain plan,
+  completion, a formatter for each dialect, and their own Sessions, Server
+  Tuning, Statistics and Security screens. The Schema Browser shows less
+  about an object for them than for Oracle.
+
+## New tools and functions
+
+- **PL/SQL debugger** (experimental, switched on in Preferences). TOra 3
+  had dropped it. Breakpoints, stepping, the call stack, variables,
+  exceptions; through JDWP where the database can connect back to TOra and
+  through DBMS_DEBUG otherwise.
+- **Import Table Data** from CSV files and Excel workbooks, checked
+  against the table before anything is loaded.
+- **Export to Excel** (.xlsx) beside text, CSV, HTML and SQL; Copy As and
+  Export in one window.
+- **SQL formatter** for queries, DML, PL/SQL and DDL, in a Toad and a
+  modern style.
+- **Code completion** for columns, aliases, package members and
+  parameters, answered from a local index of the schema's structure.
+- **Run Script** with a Script Output tab, SQL*Plus substitution variables
+  (`&name`) and `DEFINE`.
+- **Data tab** in Toad's manner: Post, Commit and Rollback, saved filters,
+  a check for rows changed by others.
+- **Saved passwords** in the system's keychain; connections can be
+  exported and imported.
+- **XMLTYPE, JSON, VECTOR** and object-type columns on Oracle; JSON laid
+  out in the cell editor.
+- **Session Manager** for Oracle cluster databases (not yet tested on a
+  real cluster).
+- **Help > Check for Updates** and **Report a Bug**.
+
+## The AI assistant (optional)
+
+TOra works whole without it. Switched on, it runs your own agent (Claude
+Code and others) in a panel and gives it TOra's tools: it reads the
+schema, runs queries in a session of its own, writes to the editor,
+compiles and reads the errors. It never commits; on a connection marked
+Production every change is shown to you first. Assisted import lets it
+propose repairs to messy files, which apply only when you approve them in
+TOra.
+
+## Long-standing issues fixed
+
+Behavior TOra had before 4.0, corrected in 4.0:
+
+- Closing a connection, or the Schema Browser, while something was still
+  being read could end the program.
+- A LOB that could not be read, or an NCLOB column, ended the program.
+- About one saved password in a hundred was stored damaged; the settings
+  file with the passwords was readable by everyone on the machine; a
+  password could show in the status bar and the log.
+- Export of all rows wrote a file even when the rows could not all be
+  read; Export as SQL wrote values the database could not read back.
+- A session whose rollback had failed was lent to the next statement; a
+  session could carry another schema over to its next user.
+- A query whose rows ended in an error simply stopped (MySQL, PostgreSQL).
+- Running a selection ran whole lines, not the selection.
+- A login with `SELECT_CATALOG_ROLE` did not see other schemas' objects in
+  the Schema Browser.
+- Statements with names outside ASCII, `&` or `{` ended in "Parsing
+  failed".
+- Preferences that were never saved: tools switched off, the default tool,
+  connection colors, Server Tuning settings and others.
+- Lists that stopped at their first 50 rows (Pending Locks, Wait Chains,
+  the session list).
+- Session Manager on Oracle: Disconnect Session, Filter, Previous
+  Statement, Open Cursors and the timed refresh.
+- File > Stop All Queries was never enabled; ER Schema did not draw.
+- Two connections of different databases open together broke each other
+  ("Driver not loaded").
+- Saving a file emptied it when the write failed.
+
+# Releases
+
+Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ## Unreleased (4.0.0-alpha.12)
 
@@ -218,8 +321,25 @@ A release of fixes only. No new tools, screens or options.
 - Run Script runs in the background and can be canceled.
 - Help > Report a Bug.
 
+## 4.0.0-alpha.4 (2026-12-03)
+
+- Windows installers (MSI): one for all users, one for the current user.
+- MySQL: the port is honored, sessions run with autocommit off, values are
+  shown as MySQL writes them; the Schema Browser has a DDL tab.
+- SQL Editor: a Messages tab says what each statement did.
+- An Oracle client is found where it is installed, without `ORACLE_HOME`.
+- A statement that was stopped leaves its session ready for the next one
+  and reports no stale error.
+- Run Script: SQL*Plus commands after comments are recognized.
+- More PL/SQL is understood by the parser: `ALTER SYSTEM`, session
+  settings, `IF [NOT] EXISTS`.
+- The formatter lays out object type bodies.
+- A new application icon; on Wayland the window shows it.
+- The license is GPL version 3.
+
 ## Earlier
 
-4.0.0-alpha.1 to alpha.4 brought TOra to Qt 6, C++20 and ANTLR 4, with new
-icons, a SQL formatter, code completion, the local index, the AI assistant
-and MySQL support. See the git history for those.
+4.0.0-alpha.1 to alpha.3 brought TOra to Qt 6, C++20 and the new parser,
+with the new icons, the SQL formatter, code completion, the local index,
+the Data tab, the AI assistant and the macOS build. See the git history
+for those.
