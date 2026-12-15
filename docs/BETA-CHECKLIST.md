@@ -53,9 +53,6 @@ so, or end the program. "Review" means the code review of 2026-12-14.
 | A10 | PostgreSQL: a schema switch made inside an open transaction is undone by the pool's rollback while TOra still takes the session to be on that schema | 4.x, found 2026-12-14 | small |
 | A15 | Oracle: a LOB value kept by a result grid uses its session's connection when it is shown, edited or freed; the session may be closed by then (pool at its limit, a tab that gave its session back) | inherited (reviewer O1); to be proven under the sanitizer first | medium |
 | A16 | Oracle: freeing a LOB can raise an error inside a destructor, which ends the program; its retry on ORA-03127 has no limit | inherited (reviewer O2) | small |
-| A19 | Import: the reject file is emptied at the start of each run and not checked after its last write; a reject file that could not be written is named as written | 4.x (reviewer W3) | small |
-| A20 | DB Extraction to a file: the file is opened (emptied) first, an object that fails is reported and passed over, and the run ends "successfully" | inherited (reviewer W4) | small: temporary file, and an incomplete run says so |
-| A21 | Data tab on Oracle: the list of statements whose ORA_ROWSCN error was handled is one for the whole program, so a second connection with the same statement gets no fallback | 4.x (reviewer T3) | small |
 | A23 | MySQL, MariaDB: an error that ends the rows of a query after the first of them. Fixed for PostgreSQL with a step that fails without it; the same code is in the MySQL provider, but no test provokes a late error there yet (the test query fails before its first row) | inherited (reviewer pass 6) | small |
 
 Fixed since alpha.11 and waiting for the baseline release (each with its
