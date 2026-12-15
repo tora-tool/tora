@@ -87,6 +87,7 @@ QSqlQuery* psqlQuery::createQuery(const QString &sql)
     }
     // the error is kept by the query: what afterStatement runs does not touch it
     Connection->afterStatement(*ptr, !executed, sql);
+    Statement = Connection->statement();
     return ret;
 }
 
@@ -119,7 +120,10 @@ psqlQuery::~psqlQuery()
     }
     // the session's next statement may start on another thread meanwhile
     LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
+    const bool unread = !EOQ;
     delete Query;
+    if (unread)
+        Connection->afterRows(*ptr, Statement, false);
 }
 
 void psqlQuery::execute(void)
@@ -164,19 +168,17 @@ void psqlQuery::cancel(void)
 
 toQValue psqlQuery::readValue(void)
 {
-    if (!Query)
-        throw toConnection::exception(QString::fromLatin1("Fetching from not executed query"));
-    if (EOQ)
-        throw toConnection::exception(QString::fromLatin1("Tried to read past end of query"));
     if (!Failed.isEmpty())
     {
         const QString failed = Failed;
         Failed.clear();
         EOQ = true;
-        delete Query;
-        Query = NULL;
         throw toConnection::exception(failed);
     }
+    if (!Query)
+        throw toConnection::exception(QString::fromLatin1("Fetching from not executed query"));
+    if (EOQ)
+        throw toConnection::exception(QString::fromLatin1("Tried to read past end of query"));
 
     LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
     QVariant retval;
@@ -200,6 +202,9 @@ toQValue psqlQuery::readValue(void)
         {
             Failed = said(Query->lastError());
             EOQ = false;
+            delete Query;
+            Query = NULL;
+            Connection->afterRows(*ptr, Statement, true);
         }
     }
     if (EOQ)

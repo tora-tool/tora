@@ -88,6 +88,7 @@ class toSmokeTest : public QObject
         void oldToolsTest(class toBrowser *browser);
         void lookPictures();
         void catalogRoleTest();
+        void pgTransactionTest();
         void ownershipTest();
         void exitTest();
         bool debuggerJdwpTest(const QString &owner);

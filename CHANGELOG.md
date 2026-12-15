@@ -134,7 +134,13 @@ A release of fixes only. No new tools, screens or options.
   went back to the login's schema at a rollback, while TOra still took it
   to be on the chosen one; names without a schema were then looked up in
   the wrong place. The session is put back on its schema after every
-  rollback.
+  rollback, after a commit the server refuses, and after a rollback to a
+  savepoint set before the change. A search path you set yourself is left
+  as PostgreSQL leaves it.
+- PostgreSQL: a query that is stopped, or whose rows end in an error, while
+  earlier changes of the transaction wait for a commit no longer leaves the
+  transaction refused by the server: the query is undone alone and the
+  earlier changes can still be committed. *(long-standing)*
 - Data tab: a row whose key is binary is found by its bytes. Two rows with
   different binary keys could be taken for one, and the wrong row changed.
 - Data tab: a Post that fails is never left half done; a posted copy of a

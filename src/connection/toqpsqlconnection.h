@@ -132,6 +132,19 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
          *  undone alone */
         void afterStatement(QSqlDatabase &db, bool failed, const QString &sql);
 
+        /** The rows of a statement ended in an error, or were given up
+         *  with a cancel: the statement is undone alone, as one that failed
+         *  when it started. Under the session lock.
+         * @param statement statement() as it was when the statement started;
+         *        nothing is done when another has started since
+         * @param failed an error ended the rows; else the server is asked
+         *        whether the transaction has failed */
+        void afterRows(QSqlDatabase &db, quint64 statement, bool failed);
+        quint64 statement() const
+        {
+            return Statement;
+        }
+
         /** Whether the server closed the session (the connection is bad,
          *  terminated, idle_session_timeout, idle_in_transaction_session_timeout).
          *  The session is then marked broken and holds no transaction */
@@ -152,12 +165,27 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
         bool Began = false;       // TOra opened the transaction for the statement running
         bool Guarded = false;     // the statement running is behind TOra's savepoint
         bool Earlier = false;     // the statement running has work before it in the transaction
-        // TOra put the session on a schema, or back, inside the open
-        // transaction: a rollback takes that away with the rest
-        bool PathInTransaction = false;
-        /** After a rollback: the session is put where TOra takes it to be.
-         * @param ended the transaction is over (not a rollback to a savepoint) */
-        void pathAfterRollback(QSqlDatabase &db, bool ended);
+        quint64 Statement = 0;    // counts the statements started
+        bool WasFailed = false;   // the transaction had failed when the statement running began
+        // PostgreSQL undoes a SET with the transaction, or the part of it,
+        // that it was made in. TOra's own statements that put the session on
+        // a schema or back (the traits' two forms; what the user types to
+        // set a path is the user's, and left to the server) are counted in
+        // the open transaction, the last one kept to be run again.
+        QString PathSql;
+        int PathCount = 0;
+        // the user's savepoints that stand, oldest first, each with
+        // PathCount as it was when the savepoint was set
+        QList<QPair<QString, int> > Savepoints;
+        static QString savepointName(const QStringList &tokens);
+        /** The transaction is over.
+         * @param undone by a rollback: the session is put where TOra takes it to be */
+        void pathAtEnd(QSqlDatabase &db, bool undone);
+        /** After ROLLBACK TO a savepoint of the user's */
+        void pathAfterRollbackTo(QSqlDatabase &db, const QString &savepoint);
+        void pathAgain(QSqlDatabase &db);
+        /** A COMMIT the server refused: the transaction is over, rolled back */
+        void endedByServer(QSqlDatabase &db);
         bool UserBegan = false;   // the user opened the transaction (BEGIN, START TRANSACTION)
 #ifdef TORA_HAVE_LIBPQ
         pg_conn *handle();

@@ -169,6 +169,8 @@
 #include <QMainWindow>
 #include <QStatusBar>
 #include <functional>
+#include <thread>
+#include <atomic>
 #include "dotgraph.h"
 #include "graphexporter.h"
 #include <QtCore/QTemporaryDir>
@@ -1729,6 +1731,15 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=pgtransaction: how a PostgreSQL session's transaction and schema end, alone
+    if (m_pg && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("pgtransaction"))
+    {
+        pgTransactionTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=ownership: closing a connection that is still in use, alone
     if (alive)
         ownershipTest();
@@ -3182,7 +3193,7 @@ void toSmokeTest::run()
             said = problem;
         }
         step("A query whose rows stop with an error of the server says the error, and does not read as ended",
-             !said.isEmpty() && rows < 10000, QString("%1 rows read; said: %2").arg(rows).arg(said.simplified().left(160)));
+             !said.isEmpty() && rows < 10000 && (rows > 0 || !m_pg), QString("%1 rows read; said: %2").arg(rows).arg(said.simplified().left(160)));
     }
     if (alive && browser && !editTable.isEmpty())
         exportSqlTest(browser);
@@ -5815,70 +5826,8 @@ void toSmokeTest::run()
                      .arg(own, other, switched, found.join(" "), said));
         }
 
-        // PostgreSQL undoes a change of schema with the transaction it was
-        // made in. A session put on a schema after its transaction began is
-        // on that schema still after a rollback, after a rollback to a
-        // savepoint and after a commit that fails.
         if (m_pg)
-        {
-            const QString other = "information_schema";
-            const QString where = "select current_schema()";
-            QString said, before, afterRollback, afterRollbackTo, afterFailedCommit;
-            try
-            {
-                toConnectionSubLoan lent(*m_connection);
-                const auto ask = [&](const QString &sql)
-                {
-                    toQuery query(lent, sql, toQueryParams());
-                    return query.eof() ? QString() : (QString) query.readValue();
-                };
-                before = ask(where);
-                // a rollback
-                ask(QString("update %1 set %2 = %2 where %3 = -1").arg(table, nameColumn, id));
-                lent.Schema = other;
-                lent.SchemaInitialized = false;
-                ask(where);
-                lent->rollback();
-                afterRollback = ask(where);
-                // a rollback to a savepoint set before the change
-                lent->rollback();
-                lent.Schema = QString();
-                ask("reset search_path");
-                lent->setSchema(QString());
-                ask("begin");
-                ask("savepoint tora_smoke_path");
-                lent.Schema = other;
-                lent.SchemaInitialized = false;
-                ask(where);
-                ask("rollback to savepoint tora_smoke_path");
-                afterRollbackTo = ask(where);
-                // a commit of a transaction that has failed
-                try
-                {
-                    ask("select 1 / 0");
-                }
-                catch (const QString &)
-                {
-                }
-                try
-                {
-                    lent->commit();
-                }
-                catch (const QString &)
-                {
-                }
-                afterFailedCommit = ask(where);
-                lent->rollback();
-            }
-            catch (const QString &error)
-            {
-                said = error;
-            }
-            step("PostgreSQL: a session put on a schema inside a transaction is on it still after a rollback, a rollback to a savepoint and a commit of a failed transaction",
-                 said.isEmpty() && before != other && afterRollback == other && afterRollbackTo == other && afterFailedCommit == other,
-                 QString("before: %1; after a rollback: %2; after a rollback to a savepoint: %3; after the commit of a failed transaction: %4 %5")
-                     .arg(before, afterRollback, afterRollbackTo, afterFailedCommit, said));
-        }
+            pgTransactionTest();
 
         // A statement that cannot be started after its session was put on a
         // schema: its error is said, once, and the session goes on. Both the
@@ -11921,6 +11870,228 @@ void toSmokeTest::exitTest()
     printf("EXIT closing (%s)\n", qPrintable(how));
     fflush(stdout);
     m_window->close();
+}
+
+// PostgreSQL undoes a change of schema with the transaction, or the
+// part of one, that it was made in. Each case has a session and a
+// transaction of its own, and names what it expects.
+void toSmokeTest::pgTransactionTest()
+{
+    const QString other = "information_schema";
+    const QString where = "select current_schema()";
+    const QString scratch = "tora_smoke_path";
+    const auto ask = [](toConnectionSubLoan &on, const QString &sql)
+    {
+        toQuery query(on, sql, toQueryParams());
+        return query.eof() ? QString() : (QString) query.readValue();
+    };
+    // the error a statement is expected to end in; empty when it ran
+    const auto refused = [&ask](toConnectionSubLoan &on, const QString &sql)
+    {
+        try
+        {
+            ask(on, sql);
+        }
+        catch (const QString &error)
+        {
+            return error.simplified();
+        }
+        return QString();
+    };
+    const auto onto = [&](toConnectionSubLoan &on)
+    {
+        on.Schema = other;
+        on.SchemaInitialized = false;
+        return ask(on, where);
+    };
+    const auto seen = [&]()
+    {
+        toConnectionSubLoan observer(*m_connection);
+        return ask(observer, "select count(*) from public." + scratch);
+    };
+    QStringList wrong;
+    const auto scenario = [&](const QString &name, const std::function<QString(toConnectionSubLoan &)> &body)
+    {
+        QString problem;
+        try
+        {
+            toConnectionSubLoan lent(*m_connection);
+            try
+            {
+                problem = body(lent);
+            }
+            catch (const QString &error)
+            {
+                problem = "unexpected: " + error.simplified();
+            }
+            try
+            {
+                lent->rollback();
+            }
+            catch (...)
+            {
+            }
+            lent->setBroken();   // whatever path it is left on: not lent again
+        }
+        catch (const QString &error)
+        {
+            problem = "no session: " + error;
+        }
+        if (!problem.isEmpty())
+            wrong << name + ": " + problem.left(200);
+    };
+    const auto expect = [](const QString &what, const QString &got, const QString &wanted)
+    {
+        return got == wanted ? QString() : QString("%1 is %2, not %3. ").arg(what, got, wanted);
+    };
+    try
+    {
+        toConnectionSubLoan make(*m_connection);
+        refused(make, "drop table public." + scratch);
+        ask(make, "create table public." + scratch + " (id integer, constraint tora_smoke_path_u unique (id) deferrable initially deferred)");
+    }
+    catch (const QString &error)
+    {
+        wrong << "the table of the test: " + error.simplified();
+    }
+    const QString twice = "insert into public." + scratch + " values (1), (1)";
+    const QString once = "insert into public." + scratch + " values (7)";
+
+    scenario("rollback", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, once);
+        onto(lent);
+        lent->rollback();
+        return expect("schema", ask(lent, where), other) + expect("rows", seen(), "0");
+    });
+    scenario("rollback to a savepoint set before", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, "begin");
+        ask(lent, "savepoint tora_smoke_s");
+        onto(lent);
+        ask(lent, "rollback to savepoint tora_smoke_s");
+        return expect("schema", ask(lent, where), other);
+    });
+    scenario("rollback to a savepoint set after, the user's own path between", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, "begin");
+        onto(lent);
+        ask(lent, "set search_path to pg_catalog");
+        ask(lent, "savepoint tora_smoke_s");
+        ask(lent, once);
+        ask(lent, "rollback to savepoint tora_smoke_s");
+        QString problem = expect("schema after the rollback", ask(lent, where), "pg_catalog");
+        ask(lent, "commit");
+        return problem + expect("schema after the commit", ask(lent, where), "pg_catalog");
+    });
+    scenario("COMMIT typed and refused", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, "begin");
+        ask(lent, twice);
+        onto(lent);
+        const QString error = refused(lent, "commit");
+        return (error.contains("23505") || error.contains("tora_smoke_path_u") ? QString() : "the commit said: " + error + ". ")
+               + expect("schema", ask(lent, where), other) + expect("rows", seen(), "0")
+               + (lent->hasTransaction() ? "a transaction is still open. " : "");
+    });
+    scenario("Commit refused", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, twice);
+        onto(lent);
+        QString error;
+        try
+        {
+            lent->commit();
+        }
+        catch (const QString &e)
+        {
+            error = e.simplified();
+        }
+        return (error.contains("23505") || error.contains("tora_smoke_path_u") ? QString() : "the commit said: " + error + ". ")
+               + expect("schema", ask(lent, where), other) + expect("rows", seen(), "0");
+    });
+    scenario("the commit before a definition refused", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, twice);
+        onto(lent);
+        const QString error = refused(lent, "create table public.tora_smoke_path_never (x integer)");
+        return (error.contains("23505") || error.contains("tora_smoke_path_u") ? QString() : "the statement said: " + error + ". ")
+               + expect("schema", ask(lent, where), other)
+               + expect("tables made", ask(lent, "select count(*) from pg_tables where tablename = 'tora_smoke_path_never'"), "0");
+    });
+    scenario("Commit of a transaction that failed", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, "begin");
+        ask(lent, once);
+        onto(lent);
+        const QString error = refused(lent, "release savepoint tora_smoke_never_set");
+        const QString next = refused(lent, where);
+        QString problem = (error.isEmpty() ? "the release ran. " : "") + (next.contains("25P02") || next.contains("aborted") ? QString() : "the transaction had not failed: " + next + ". ");
+        lent->commit();
+        return problem + expect("schema", ask(lent, where), other) + expect("rows", seen(), "0");
+    });
+    scenario("rows that end in an error, a change waiting", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, once);
+        const QString pid = ask(lent, "select pg_backend_pid()");
+        int rows = 0;
+        QString error;
+        try
+        {
+            toQuery query(lent, "select 1 / (7777 - g) from generate_series(1, 10000) g", toQueryParams());
+            while (!query.eof())
+            {
+                query.readValue();
+                ++rows;
+            }
+        }
+        catch (const QString &e)
+        {
+            error = e.simplified();
+        }
+        QString problem = (rows > 0 && rows < 10000 && error.contains("22012") ? QString()
+                           : QString("%1 rows, then: %2. ").arg(rows).arg(error));
+        problem += expect("rows on the session", ask(lent, "select count(*) from public." + scratch), "1") + expect("rows elsewhere", seen(), "0")
+                   + expect("session", ask(lent, "select pg_backend_pid()"), pid);
+        lent->commit();
+        problem += expect("rows after the commit", seen(), "1");
+        ask(lent, "delete from public." + scratch);
+        lent->commit();
+        return problem;
+    });
+    scenario("rows given up while they come, a change waiting", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, once);
+        const QString pid = ask(lent, "select pg_backend_pid()");
+        int rows = 0;
+        {
+            toQuery query(lent, "select g, repeat('x', 400) from generate_series(1, 20000000) g", toQueryParams());
+            while (!query.eof() && rows < 200)
+            {
+                query.readValue();
+                ++rows;
+            }
+        }
+        QString problem = rows == 200 ? QString() : QString("%1 values read. ").arg(rows);
+        problem += expect("rows on the session", ask(lent, "select count(*) from public." + scratch), "1") + expect("rows elsewhere", seen(), "0")
+                   + expect("session", ask(lent, "select pg_backend_pid()"), pid);
+        lent->commit();
+        problem += expect("rows after the commit", seen(), "1");
+        ask(lent, "delete from public." + scratch);
+        lent->commit();
+        return problem;
+    });
+    try
+    {
+        toConnectionSubLoan drop(*m_connection);
+        ask(drop, "drop table public." + scratch);
+    }
+    catch (const QString &error)
+    {
+        wrong << "dropping the table of the test: " + error.simplified();
+    }
+    step("PostgreSQL: a session is on the schema TOra put it on, and a statement's failure undoes that statement alone, whichever way its transaction or its rows end",
+         wrong.isEmpty(), wrong.join(" | "));
 }
 
 // Closing a connection that is still in use (docs/CONNECTION-OWNERSHIP.md).
