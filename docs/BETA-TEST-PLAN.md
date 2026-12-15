@@ -51,8 +51,9 @@ What is combined with what.
   3. Instant Client 21 on Linux and Windows.
   4. Uninstall checks for deb, rpm and the Mac app (nothing left but the
      user's settings).
-  5. **Decisions for Mark:** Windows 10 (a virtual machine, or "not
-     tested" in the notes); the previous macOS (set a deployment target
+  5. Windows 10 is not tested and not named: Microsoft's support for it
+     has ended (decided 2026-12-15). **Decisions for Mark:** the previous
+     macOS (set a deployment target
      and build against it, or state the minimum); Debian (stays out).
 
 ## 2. Workflows

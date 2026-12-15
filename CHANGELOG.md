@@ -23,7 +23,7 @@ TOra 4.0 is an alpha. Use it against test and development databases.
 ## Where it runs
 
 - Linux: packages for Fedora (rpm) and Ubuntu (deb).
-- Windows 10 and 11, 64-bit: two installers (all users, or the current
+- Windows 11, 64-bit: two installers (all users, or the current
   user without administrator rights) and a zip. They are not signed yet.
 - macOS on Apple silicon: a signed and notarized application.
 - An Oracle client from 19c on is found where it is installed, an Instant
