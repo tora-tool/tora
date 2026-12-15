@@ -169,6 +169,15 @@ void toResultModel::queryError(toEventQuery*, const toConnection::exception &err
         Utils::toStatusMessage(err, false, ReportErrors);
         cleanup();
     }
+    else if (Failure.isEmpty())
+    {
+        // A read after the first one failed: the rows shown are part of the
+        // result and no more will come. That was passed over in silence,
+        // and the grid ended as if the result were whole.
+        Failure = err;
+        Utils::toStatusMessage(tr("The rows after row %1 could not be read: %2").arg(Rows.size()).arg(QString(err).simplified()),
+                               false, ReportErrors);
+    }
 }
 
 

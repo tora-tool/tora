@@ -1173,8 +1173,9 @@ QModelIndex toResultTableView::selectedIndex(int col)
 }
 
 
-void toResultTableView::fetchAllForExport()
+bool toResultTableView::fetchAllForExport()
 {
+    bool whole = true;
     QProgressDialog progress("Fetching All Data...", "Abort", 0, 2, parentWidget());
     progress.setWindowModality(Qt::WindowModal);
     progress.show();
@@ -1188,7 +1189,10 @@ void toResultTableView::fetchAllForExport()
         qApp->processEvents();
 
         if (progress.wasCanceled())
+        {
+            whole = false;
             break;
+        }
         if (Model->canFetchMore(currentIndex()))
             Model->fetchMore(currentIndex());
         progress.setValue(progress.value() == 0 ? 1 : 0);
@@ -1196,15 +1200,28 @@ void toResultTableView::fetchAllForExport()
 
     this->setEnabled(true);
     progress.setValue(2);
+    // the reading ended, but at an error: what is there is not all of it
+    if (Model && !Model->failure().isEmpty())
+        whole = false;
+    return whole;
 }
 
-QString toResultTableView::exportAsText(toExportSettings settings)
+QString toResultTableView::exportAsText(toExportSettings settings, bool *whole)
 {
+    if (whole)
+        *whole = true;
     if (settings.requireSelection())
         settings.selected = selectedIndexes();
 
-    if (settings.rowsExport == toExportSettings::RowsAll)
-        fetchAllForExport();
+    // All rows were asked for. Stopped before the last one was read, the
+    // rows read so far are not that: nothing is made of them. (They went
+    // into the file as if they were the result, with no word about it.)
+    if (settings.rowsExport == toExportSettings::RowsAll && !fetchAllForExport())
+    {
+        if (whole)
+            *whole = false;
+        return QString();
+    }
 
     std::unique_ptr<toListViewFormatter> pFormatter(toListViewFormatterFactory::Instance().CreateObject(settings.type));
     // Owner and Table are defined in the sub-class toResultTableViewEdit
@@ -1221,8 +1238,10 @@ QString toResultTableView::exportWorkbook(const QString &file, toExportSettings 
     // selection before a full fetch clears it
     if (settings.requireSelection())
         settings.selected = selectedIndexes();
-    if (settings.rowsExport == toExportSettings::RowsAll)
-        fetchAllForExport();
+    if (settings.rowsExport == toExportSettings::RowsAll && !fetchAllForExport())
+        return Model && !Model->failure().isEmpty()
+               ? tr("Not all rows could be read (%1): no file was written.").arg(Model->failure().simplified())
+               : tr("Export stopped before all rows were read: no file was written.");
     // what the grid hides (the keys of the Data tab) is left out, as exportAsText() does
     for (int column = 1; column < model()->columnCount(); column++)
         if (isColumnHidden(column))
@@ -1251,7 +1270,16 @@ bool toResultTableView::copyOrExport(bool toFile)
 
         if (exp.destination() != toResultListFormat::TypeExport)
         {
-            qApp->clipboard()->setText(exportAsText(settings));
+            bool whole = true;
+            const QString text = exportAsText(settings, &whole);
+            if (!whole)
+            {
+                Utils::toStatusMessage(Model && !Model->failure().isEmpty()
+                                   ? tr("Not all rows could be read (%1): nothing was copied.").arg(Model->failure().simplified())
+                                   : tr("Copy stopped before all rows were read: nothing was copied."));
+                return false;
+            }
+            qApp->clipboard()->setText(text);
             return true;
         }
 
@@ -1275,7 +1303,16 @@ bool toResultTableView::copyOrExport(bool toFile)
                 Utils::toStatusMessage(tr("Exported to %1").arg(filename), false, false);
             return problem.isEmpty();
         }
-        return Utils::toWriteFile(filename, exportAsText(settings));
+        bool whole = true;
+        const QString text = exportAsText(settings, &whole);
+        if (!whole)
+        {
+            Utils::toStatusMessage(Model && !Model->failure().isEmpty()
+                                   ? tr("Not all rows could be read (%1): no file was written.").arg(Model->failure().simplified())
+                                   : tr("Export stopped before all rows were read: no file was written."));
+            return false;
+        }
+        return Utils::toWriteFile(filename, text);
     }
     TOCATCH;
 

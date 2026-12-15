@@ -66,6 +66,16 @@ class toResultModel : public QAbstractTableModel
     protected:
         bool ReportErrors = true;
     public:
+        /** Why the rows after those shown could not be read, when a read
+         * after the first failed: the rows shown are then not the whole
+         * result. Empty while nothing failed. */
+        QString failure() const
+        {
+            return Failure;
+        }
+    private:
+        QString Failure;
+    public:
         struct HeaderDesc
         {
             QString           name;        /* column name */

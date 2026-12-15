@@ -175,7 +175,10 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         /**
          * Export list as a string.
          */
-        QString exportAsText(toExportSettings settings);
+        /** @param whole set to false when "All" was asked for and the user
+         *  stopped the reading of the rows: what comes back is then not
+         *  the result, and is not to be written anywhere. */
+        QString exportAsText(toExportSettings settings, bool *whole = nullptr);
         /** The rows and columns the settings ask for as an Excel workbook
          * (toXlsxWriter), without the columns the grid hides.
          * @return empty, or why it could not be written
@@ -414,7 +417,8 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
 
         /** Reads the rest of the rows, for an export of all of them, behind a
          * window that can stop it. */
-        void fetchAllForExport();
+        /** @return false when the user stopped it before the last row was read */
+        bool fetchAllForExport();
 
         /**
          * context menu items. may be null
