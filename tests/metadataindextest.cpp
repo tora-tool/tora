@@ -15,6 +15,8 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QFile>
 #include <QtCore/QTemporaryDir>
+#include <QtSql/QSqlDatabase>
+#include <QtSql/QSqlQuery>
 
 #include <iostream>
 
@@ -127,6 +129,38 @@ void fill(toMetadataIndex &index)
     index.finishSchema("SCOTT");
     check(index.commit(), "commit");
 }
+}
+
+// A write that fails: nothing of the schema is kept and it is not marked as indexed
+void failedWrite(const QString &file)
+{
+    {
+        toMetadataIndex made(file);
+        check(made.isOpen(), "failed write: the file opens");
+    }
+    {
+        // the table of columns taken away behind the index's back
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "spoil");
+        db.setDatabaseName(file);
+        check(db.open() && QSqlQuery(db).exec("drop table col"), "failed write: the table of columns is taken away");
+        db.close();
+    }
+    QSqlDatabase::removeDatabase("spoil");
+    toMetadataIndex index(file);
+    check(index.begin(), "failed write: begin");
+    toMetadataIndex::Object object;
+    object.name = "EMP";
+    object.type = "TABLE";
+    index.addObject("HR", object);
+    toMetadataIndex::Column column;
+    column.name = "EMPNO";
+    column.type = "NUMBER";
+    index.addColumn("HR", "EMP", 1, column);
+    index.finishSchema("HR");
+    check(!index.commit(), "failed write: the commit refuses");
+    check(!index.failure().isEmpty(), "failed write: the failure is named");
+    check(!index.covers("HR") && index.schemas().isEmpty(), "failed write: the schema is not marked as indexed");
+    check(index.objects("HR").isEmpty(), "failed write: nothing of the schema was kept");
 }
 
 int main(int argc, char **argv)
@@ -317,6 +351,8 @@ int main(int argc, char **argv)
     check(toMetadataIndex::fileName("1", "a/b:c", "U\\..").endsWith("/1-a_b_c-U_...sqlite"), "nothing in a name that a file system reads: " + toMetadataIndex::fileName("1", "a/b:c", "U\\.."));
 
     check(index.deleteFile() && !QFile::exists(file) && !index.isOpen(), "the file is deleted");
+
+    failedWrite(dir.path() + "/failed/index.sqlite");
 
     if (failures)
         std::cout << failures << " check(s) failed\n";

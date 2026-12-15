@@ -862,10 +862,20 @@ void toMetadataIndexer::queueBuild(const QString &schema, bool atFront)
     }
     put([this, schema]()
     {
-        write([schema](toMetadataIndex &index)
+        const int generation = m_generation;
+        write([this, schema, generation](toMetadataIndex &index)
         {
             index.finishSchema(schema);
-            index.commit();
+            if (index.commit())
+                return;
+            // a write to the file failed: nothing of this schema was kept,
+            // and the build ends here saying so
+            const QString why = index.failure();
+            QMetaObject::invokeMethod(this, [this, schema, generation, why]()
+            {
+                if (generation == m_generation)
+                    fail(tr("The index of %1 could not be written to the file (%2).").arg(schema, why));
+            }, Qt::QueuedConnection);
         });
         next();
     });

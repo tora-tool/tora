@@ -158,7 +158,12 @@ class TORA_EXPORT toMetadataIndex
         // --- writing: between begin() and commit()
 
         bool begin();
+        /** Commits what was written since begin(). When one of those writes
+         *  failed (a full disk, a file that cannot be written) nothing of
+         *  them is kept: rolled back, false, and failure() says why */
         bool commit();
+        /** The first write that failed since begin(), empty when none did */
+        QString failure() const { return m_failed; }
         /** Move what the journal holds into the file itself, so that the file's size is the index's */
         void compact();
         /** Give up what was written since begin() */
@@ -194,4 +199,5 @@ class TORA_EXPORT toMetadataIndex
         QString m_name; // of the QSqlDatabase connection
         QString m_file;
         bool m_open = false;
+        mutable QString m_failed;
 };

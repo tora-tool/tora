@@ -20,6 +20,7 @@
 #include <QtCore/QVariant>
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
+#include <QtSql/QSqlError>
 
 namespace
 {
@@ -162,11 +163,18 @@ bool toMetadataIndex::exec(const QString &sql, const QVariantList &binds) const
     if (!m_open)
         return false;
     QSqlQuery query(QSqlDatabase::database(m_name, false));
-    if (!query.prepare(sql))
-        return false;
-    for (const QVariant &bind : binds)
-        query.addBindValue(bind);
-    return query.exec();
+    bool done = query.prepare(sql);
+    if (done)
+    {
+        for (const QVariant &bind : binds)
+            query.addBindValue(bind);
+        done = query.exec();
+    }
+    // the callers write row after row and do not look at each: the first
+    // failure is kept, and commit() gives up what was written with it
+    if (!done && m_failed.isEmpty())
+        m_failed = query.lastError().text().isEmpty() ? QString::fromLatin1("a statement failed") : query.lastError().text();
+    return done;
 }
 
 // A query for reading, run; rows are fetched from it with next()
@@ -473,12 +481,25 @@ QList<toMetadataIndex::Hit> toMetadataIndex::search(const QString &text, int lim
 
 bool toMetadataIndex::begin()
 {
+    m_failed.clear();
     return m_open && QSqlDatabase::database(m_name, false).transaction();
 }
 
 bool toMetadataIndex::commit()
 {
-    return m_open && QSqlDatabase::database(m_name, false).commit();
+    if (!m_open)
+        return false;
+    QSqlDatabase db = QSqlDatabase::database(m_name, false);
+    if (!m_failed.isEmpty())
+    {
+        db.rollback();
+        return false;
+    }
+    if (db.commit())
+        return true;
+    m_failed = db.lastError().text();
+    db.rollback();
+    return false;
 }
 
 void toMetadataIndex::compact()
