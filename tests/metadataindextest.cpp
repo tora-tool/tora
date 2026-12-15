@@ -166,6 +166,41 @@ void failedWrite(const QString &file)
 // A write that fails and ends the transaction with it (as a full disk may):
 // what comes after it is not written by itself, and a schema indexed before
 // stays as it was
+// A begin() that fails (here: one is open already, so SQLite refuses a
+// second BEGIN): nothing written after it may be kept by itself, and the
+// schema indexed before stays as it was
+void failedBegin(const QString &file)
+{
+    {
+        toMetadataIndex index(file);
+        check(index.begin(), "failed begin: begin");
+        toMetadataIndex::Object object;
+        object.name = "OLD";
+        object.type = "TABLE";
+        index.addObject("HR", object);
+        index.finishSchema("HR");
+        check(index.commit() && index.covers("HR"), "failed begin: a schema is indexed first");
+    }
+    toMetadataIndex index(file);
+    {
+        // A deferred BEGIN of SQLite fails when a transaction is open already
+        // (or the file is gone, when nothing is written anyway): made to fail
+        // so by beginning twice
+        check(index.begin(), "failed begin: the first begin");
+        check(!index.begin(), "failed begin: a second begin is refused");
+    }
+    index.removeSchema("HR");
+    toMetadataIndex::Object object;
+    object.name = "NEW";
+    object.type = "TABLE";
+    index.addObject("HR", object);
+    index.finishSchema("HR");
+    check(!index.commit(), "failed begin: the commit refuses: " + index.failure());
+    const auto objects = index.objects("HR");
+    check(index.covers("HR") && objects.size() == 1 && objects.at(0).name == "OLD",
+          QString("failed begin: the schema is as it was before: %1 objects, the first %2").arg(objects.size()).arg(objects.value(0).name));
+}
+
 void failedWriteEndsTransaction(const QString &file)
 {
     {
@@ -396,6 +431,7 @@ int main(int argc, char **argv)
 
     failedWrite(dir.path() + "/failed/index.sqlite");
     failedWriteEndsTransaction(dir.path() + "/ended/index.sqlite");
+    failedBegin(dir.path() + "/begin/index.sqlite");
 
     if (failures)
         std::cout << failures << " check(s) failed\n";

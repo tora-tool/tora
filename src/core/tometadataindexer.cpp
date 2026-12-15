@@ -957,9 +957,7 @@ void toMetadataIndexer::next()
     task();
 }
 
-// On the writer's thread: what was written for a schema is committed, or,
-// when a write of it failed (or the transaction did not begin), given up
-// whole; the build or refresh then ends saying so, and "checked" is not set.
+// Runs on the writer thread; a failure ends the run on the indexer's thread.
 void toMetadataIndexer::commitOrFail(toMetadataIndex &index, const QString &schema, int generation)
 {
     if (index.commit())

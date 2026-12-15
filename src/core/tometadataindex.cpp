@@ -163,10 +163,9 @@ bool toMetadataIndex::exec(const QString &sql, const QVariantList &binds) const
     if (!m_open)
         return false;
     QSqlQuery query(QSqlDatabase::database(m_name, false));
-    // after a write of a transaction has failed nothing more is written in
-    // it: SQLite may have ended the transaction with the failure, and what
-    // came after would be kept by itself
-    if (m_writing && !m_failed.isEmpty())
+    // SQLite may end the transaction on a failed write (RAISE(ROLLBACK),
+    // SQLITE_FULL); later writes would then autocommit
+    if (m_blocked)
         return false;
     bool done = query.prepare(sql);
     if (done)
@@ -179,6 +178,8 @@ bool toMetadataIndex::exec(const QString &sql, const QVariantList &binds) const
     // failure is kept, and commit() gives up what was written with it
     if (!done && m_writing && m_failed.isEmpty())
         m_failed = query.lastError().text().isEmpty() ? QString::fromLatin1("a statement failed") : query.lastError().text();
+    if (!done && m_writing)
+        m_blocked = true;
     return done;
 }
 
@@ -487,9 +488,15 @@ QList<toMetadataIndex::Hit> toMetadataIndex::search(const QString &text, int lim
 bool toMetadataIndex::begin()
 {
     m_failed.clear();
+    m_blocked = false;
     m_writing = m_open && QSqlDatabase::database(m_name, false).transaction();
     if (m_open && !m_writing)
+    {
         m_failed = QSqlDatabase::database(m_name, false).lastError().text();
+        if (m_failed.isEmpty())
+            m_failed = QString::fromLatin1("the transaction could not begin");
+        m_blocked = true;
+    }
     return m_writing;
 }
 
@@ -500,8 +507,7 @@ bool toMetadataIndex::commit()
     QSqlDatabase db = QSqlDatabase::database(m_name, false);
     const bool began = m_writing;
     m_writing = false;
-    // a transaction that did not begin has nothing to commit: what was
-    // written without it is not taken for a whole schema
+    m_blocked = false;
     if (!began && m_failed.isEmpty())
         m_failed = QString::fromLatin1("no transaction was open");
     if (!m_failed.isEmpty())
@@ -524,6 +530,7 @@ void toMetadataIndex::compact()
 void toMetadataIndex::rollback()
 {
     m_writing = false;
+    m_blocked = false;
     if (m_open)
         QSqlDatabase::database(m_name, false).rollback();
 }

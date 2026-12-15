@@ -201,4 +201,5 @@ class TORA_EXPORT toMetadataIndex
         bool m_open = false;
         mutable QString m_failed;
         bool m_writing = false; // between begin() and commit() or rollback()
+        mutable bool m_blocked = false; // after a failed begin() or write, until the transaction ends
 };
