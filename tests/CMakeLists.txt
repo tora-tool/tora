@@ -654,6 +654,12 @@ foreach(_case IN LISTS _cases)
       -P ${CMAKE_CURRENT_SOURCE_DIR}/comparetokens.cmake)
 endforeach()
 
+# trotl's retry and cleanup rules for LOB calls, with made-up OCI results.
+add_executable(lobretrytest lobretrytest.cpp)
+target_include_directories(lobretrytest PRIVATE ${PROJECT_SOURCE_DIR}/extlibs/trotl/src)
+set_target_properties(lobretrytest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME lobretry COMMAND lobretrytest)
+
 # trotl's statement scanner: tests/trotl/<name>.txt holds statements separated
 # by lines "@@"; what the scanner makes of them is compared with <name>.scan.
 # The expected files were produced by the Boost.Spirit grammar the scanner

@@ -34,6 +34,7 @@
 #include "trotl_export.h"
 #include "trotl_common.h"
 #include "trotl_lob.h"
+#include "trotl_lobretry.h"
 #include "trotl_describe.h"
 #include "trotl_stat.h"
 
@@ -300,14 +301,10 @@ SqlLob::~SqlLob()
 {
 	// According to the Oracle 10g documentation we should try to free
 	// implicit created temporary LOBs as soon as possible.
-	if (isTemporary())
-	{
-		sword res = OCICALL(OCILobFreeTemporary(_conn._svc_ctx, _conn._env._errh, _loc));
-		oci_check_error(__TROTL_HERE__, _conn._env._errh, res);
-	}
-
-	sword res = OCICALL(OCIDescriptorFree(_loc, OCI_DTYPE_LOB));
-	oci_check_error(__TROTL_HERE__, _conn._env, res);
+	lobretry::release(
+	        [this]() { return isTemporary(); },
+	        [this]() { (void) OCICALL(OCILobFreeTemporary(_conn._svc_ctx, _conn._env._errh, _loc)); },
+	        [this]() { (void) OCICALL(OCIDescriptorFree(_loc, OCI_DTYPE_LOB)); });
 };
 
 bool SqlLob::operator==(const SqlLob& other) const
@@ -342,33 +339,19 @@ oraub8	SqlLob::length()
 	if(!is_not_null())
 		return 0;
 
-	bool done = false;
 	oraub8 len;
-	while(!done)
-	{
-		sword res = OCICALL(OCILobGetLength2(_conn._svc_ctx, _conn._env._errh, _loc, &len));
-
-		if( res != OCI_SUCCESS )
-		{
-			sb4 errorcode;
-			sword res2 = OCICALL(OCIErrorGet(_conn._env._errh, 1, NULL, &errorcode, NULL, 0, OCI_HTYPE_ERROR));
-			assert(res2 == OCI_SUCCESS);
-
-			if(errorcode == 3127) // ORA-03127: no new operations allowed until the active operation ends
-			{
-				std::cerr << "ORA-03127: no new operations allowed until the active operation ends" << std::endl;
-				MSLEEP(100);
-			}
-			else
-			{
-				oci_check_error(__TROTL_HERE__, _conn._env._errh, res);
-			}
-		}
-		else
-		{
-			done = true;
-		}
-	}
+	sword res = lobretry::whileBusy(3127,
+	        [&]() { return OCICALL(OCILobGetLength2(_conn._svc_ctx, _conn._env._errh, _loc, &len)); },
+	        [&](int &code)
+	        {
+	        	sb4 errorcode = 0;
+	        	if (OCICALL(OCIErrorGet(_conn._env._errh, 1, NULL, &errorcode, NULL, 0, OCI_HTYPE_ERROR)) != OCI_SUCCESS)
+	        		return false;
+	        	code = errorcode;
+	        	return true;
+	        },
+	        []() { MSLEEP(100); });
+	oci_check_error(__TROTL_HERE__, _conn._env._errh, res);
 
 	return len;
 };
@@ -434,70 +417,42 @@ void SqlLob::flush(ub4 flag)
 
 SqlOpenLob::SqlOpenLob(SqlLob& lob, ub1 mode) : _lob(lob)
 {
-	bool done = false;
-	while(!done)
-	{
-		sword res = OCICALL(OCILobOpen(
+	sword res = lobretry::whileBusy(3127,
+	        [&]() { return OCICALL(OCILobOpen(
 		                            lob._conn._svc_ctx,
 		                            lob._conn._env._errh,
 		                            lob._loc,
-		                            mode
-		                    ));
-		if( res != OCI_SUCCESS )
-		{
-			sb4 errorcode;
-			sword res2 = OCICALL(OCIErrorGet(_lob._conn._env._errh, 1, NULL, &errorcode, NULL, 0, OCI_HTYPE_ERROR));
-			assert(res2 == OCI_SUCCESS);
-
-			if(errorcode == 3127) // ORA-03127: no new operations allowed until the active operation ends
-			{
-				std::cerr << "ORA-03127: no new operations allowed until the active operation ends" << std::endl;
-				MSLEEP(100);
-			}
-			else
-			{
-				oci_check_error(__TROTL_HERE__, _lob._conn._env._errh, res);
-			}
-		}
-		else
-		{
-			done = true;
-		}
-	}
+		                            mode)); },
+	        [&](int &code)
+	        {
+	        	sb4 errorcode = 0;
+	        	if (OCICALL(OCIErrorGet(_lob._conn._env._errh, 1, NULL, &errorcode, NULL, 0, OCI_HTYPE_ERROR)) != OCI_SUCCESS)
+	        		return false;
+	        	code = errorcode;
+	        	return true;
+	        },
+	        []() { MSLEEP(100); });
+	oci_check_error(__TROTL_HERE__, _lob._conn._env._errh, res);
 };
 
 SqlOpenLob::~SqlOpenLob()
 {
-	bool done = false;
-	while(!done)
-	{
-		sword res = OCICALL(OCILobClose(
+	sword res = lobretry::whileBusy(3127,
+	        [&]() { return OCICALL(OCILobClose(
 		                            _lob._conn._svc_ctx,
 		                            _lob._conn._env._errh,
-		                            _lob._loc
-		                    ));
-
-		if( res != OCI_SUCCESS )
-		{
-			sb4 errorcode;
-			sword res2 = OCICALL(OCIErrorGet(_lob._conn._env._errh, 1, NULL, &errorcode, NULL, 0, OCI_HTYPE_ERROR));
-			assert(res2 == OCI_SUCCESS);
-
-			if(errorcode == 3127) // ORA-03127: no new operations allowed until the active operation ends
-			{
-				std::cerr << "ORA-03127: no new operations allowed until the active operation ends" << std::endl;
-				MSLEEP(100);
-			}
-			else
-			{
-				oci_check_error(__TROTL_HERE__, _lob._conn._env._errh, res);
-			}
-		}
-		else
-		{
-			done = true;
-		}
-	}
+		                            _lob._loc)); },
+	        [&](int &code)
+	        {
+	        	sb4 errorcode = 0;
+	        	if (OCICALL(OCIErrorGet(_lob._conn._env._errh, 1, NULL, &errorcode, NULL, 0, OCI_HTYPE_ERROR)) != OCI_SUCCESS)
+	        		return false;
+	        	code = errorcode;
+	        	return true;
+	        },
+	        []() { MSLEEP(100); });
+	// a destructor must not throw; the server closes the LOB with its session
+	(void) res;
 };
 
 oraub8	SqlBlob::write(const dvoid* bufp, oraub8 buflen, oraub8 offset/*=1*/, oraub8 amount)
@@ -585,7 +540,6 @@ oraub8	SqlClob::write_append(const dvoid* bufp, oraub8 buflen, oraub8 amount, ub
 oraub8	SqlClob::read(dvoid* bufp, oraub8 buflen, oraub8 offset, oraub8 amount, oraub8 *chars, ub2 csid, ub1 csfrm)
 {
 	oraub8 char_amt = 0;
-	bool done = false;
 	// An NCLOB is read in the national character set's form: with the
 	// database's form Oracle answers ORA-24806 (LOB form mismatch). The
 	// locator says which it is.
@@ -595,9 +549,8 @@ oraub8	SqlClob::read(dvoid* bufp, oraub8 buflen, oraub8 offset, oraub8 amount, o
 		sword asked = OCICALL(OCILobCharSetForm(_conn._env, _conn._env._errh, _loc, &form));
 		csfrm = asked == OCI_SUCCESS && form != 0 ? form : (ub1)SQLCS_IMPLICIT;
 	}
-	while(!done)
-	{
-		sword res = OCICALL(OCILobRead2(
+	sword res = lobretry::whileBusy(24804,
+	        [&]() { return OCICALL(OCILobRead2(
 		                            _conn._svc_ctx,
 		                            _conn._env._errh,
 		                            _loc,
@@ -610,29 +563,17 @@ oraub8	SqlClob::read(dvoid* bufp, oraub8 buflen, oraub8 offset, oraub8 amount, o
 		                            NULL, /* dvoid* ctxp */
 		                            NULL, /* sb4 (*cbfp)(dvoid*ctxp,CONST dvoid*bufp,oraub8*len,ub1*piece) */
 		                            csid,
-		                            csfrm
-		                    ));
-		if( res != OCI_SUCCESS )
-		{
-			sb4 errorcode;
-			sword res2 = OCICALL(OCIErrorGet(_conn._env._errh, 1, NULL, &errorcode, NULL, 0, OCI_HTYPE_ERROR));
-			assert(res2 == OCI_SUCCESS);
-
-			if(errorcode == 24804) // ORA-24804: Lob read/write functions called while another OCI LOB read/write streaming is in progress
-			{
-				std::cerr << "ORA-24804: Lob read/write functions called while another OCI LOB read/write streaming is in progress" << std::endl;
-				MSLEEP(100);
-			}
-			else
-			{
-				oci_check_error(__TROTL_HERE__, _conn._env._errh, res);
-			}
-		}
-		else
-		{
-			done = true;
-		}
-	}
+		                            csfrm)); },
+	        [&](int &code)
+	        {
+	        	sb4 errorcode = 0;
+	        	if (OCICALL(OCIErrorGet(_conn._env._errh, 1, NULL, &errorcode, NULL, 0, OCI_HTYPE_ERROR)) != OCI_SUCCESS)
+	        		return false;
+	        	code = errorcode;
+	        	return true;
+	        },
+	        []() { MSLEEP(100); });
+	oci_check_error(__TROTL_HERE__, _conn._env._errh, res);
 
 	if(chars)
 		*chars = char_amt;
