@@ -1,6 +1,6 @@
 # Closing a connection that is still in use
 
-Design note for beta checklist item A5, second version after review.
+Design note for beta checklist item A5, third version after two review rounds.
 Nothing here is built yet.
 
 ## The defect
@@ -77,16 +77,22 @@ All three change the count under the life's mutex:
 - **Taking a new use** fails once `Sealed` is set.
 - **Copying a use** always succeeds: the copy proves the count is above
   zero. Nothing can raise the count from zero.
-- **Dropping the last use** of a closed connection decides the deletion in
-  the same locked step. On the interface thread the connection is deleted
-  then and there. On any other thread a call carrying the life record is
-  posted to the *dispatcher*, a `QObject` of the interface thread that
-  belongs to no connection and is created before the first connection. The
-  call takes the mutex, finds the pointer still set and deletes; a second
-  call finds it null. One deletion, always on the interface thread.
+- **Dropping the last use** of a closed connection claims the deletion in
+  the same locked step and posts a call carrying the life record to the
+  *dispatcher*, a `QObject` of the interface thread that belongs to no
+  connection and is created before the first one. This is the same on every
+  thread, the interface thread included.
 
-Because the registry holds a use until `close()` has finished, there is one
-deletion path: the last release. `close()` never deletes.
+The dispatcher takes the pointer out of the life record under the mutex,
+releases the mutex, and deletes the connection. It does so only at the
+outermost event loop: a call that arrives while a question or a script has
+its own loop open is put off until that loop has ended, so no code further
+down the stack is left holding a deleted connection. Nothing is done under
+the life's mutex but counting and claiming: no database call, no join, no
+deletion.
+
+Because the registry holds a use until `retire` has finished, the last
+release is the only deletion path.
 
 Rule for code: no thread other than the interface thread touches a
 `toConnection` without a use. `borrowSub` on a sealed connection throws
@@ -102,38 +108,58 @@ through the registry like any other.
 ### Close
 
 `toConnectionRegistry::retire(connection)` is the only way a connection
-ends. On the interface thread, after the tools have agreed to close:
+ends. On the interface thread:
 
-1. `Sealed` is set. From here nothing new can start: no use, no loan, no
+1. The tools are closed, as today, before anything else. A tool may post an
+   edit, commit, roll back and take its first loan while it closes, and the
+   user may cancel; a canceled close leaves the connection fully usable.
+2. `Sealed` is set. From here nothing new can start: no use, no loan, no
    facts lookup (waiters are woken with "not known"), no cache refresh, no
    follow-on index query.
-2. `closing` is emitted, the timer stopped, the tools closed, child objects
-   that hold loans (local index, cache) told to stop and release them.
-3. The cache is written only if its background lock is free at once.
-4. The idle sessions are taken out of the pool if the pool's lock is free
-   within a short bounded wait, and handed to a closer thread that holds a
-   use and ends them. If the lock is busy they stay; the holder of the lock
-   is a user, and the last release ends them (below).
-5. The connection leaves the registry's model and goes on its closed list.
+3. `closing` is emitted, the timer stopped, child objects that hold loans
+   (local index, cache) told to stop and release them.
+4. The cache is written only if its background lock is free at once.
+5. The connection takes a *cleanup use* on itself and asks the dispatcher
+   to end its idle and to-return sessions (below).
+6. The connection leaves the registry's model and goes on its closed list.
    `Closed` is set and the registry drops its use.
 
-Nothing in these steps joins a thread or waits on a database call. If uses
-remain, the status line says "Disconnected. Background work on this
-connection is still finishing."
+`retire` joins no thread and waits on no lock that is held across a
+database call. If uses remain, the status line says "Disconnected.
+Background work on this connection is still finishing."
 
-A session returned to a sealed connection is rolled back and ended, never
-pooled. The last release ends any session still in the pool before the
-object goes.
+### Ending sessions
+
+The pool's lock is held only to move a session between sets, never across
+a login, a rollback or a logoff. A session being logged in or returned is
+*in transit*: it belongs to the thread doing that work, which holds a use.
+
+The cleanup of step 5 detaches the idle and to-return sessions under the
+pool's lock, ends them outside it, and looks again until both sets are
+empty and nothing is in transit; if the lock is busy it asks the dispatcher
+to call it again. Only then is the cleanup use dropped. So the object
+cannot go while a session of it is still to be ended, whichever thread
+drops the use before it.
+
+A session returned to a sealed connection is rolled back and ended by the
+returning thread, never pooled.
+
+**This change moves no database call to another kind of thread.** A
+returned session is rolled back on the thread that returns it, and idle
+sessions are ended on the interface thread, both as today. See "Thread
+affinity of the Qt drivers" below for what that leaves open.
 
 ### A session is always in a set
 
-Under the pool's lock every session is in exactly one of: idle, lent,
-pinging, to-return. The ping thread moves a session that was given back
-during its ping to *to-return* and then asks the dispatcher to process that
-set, with a copy of the round's use. Pinged idle sessions go back to idle,
-or are ended if the connection was sealed meanwhile. `retire`, the last
-release and the exit drain process *to-return* as well, so a session whose
-queued call never runs is still found and ended.
+Under the pool's lock every session is in exactly one of: idle, lent, in
+transit, to-return. Whether it is being pinged is a mark beside that, not a
+set: a lent session that is pinged still belongs to its borrower. A session
+given back during its ping goes to *to-return* when the ping ends, and the
+ping thread asks the dispatcher to process that set, with a copy of the
+round's use. A pinged idle session stays idle, or goes to *to-return* if
+the connection was sealed meanwhile. The cleanup, and the exit drain,
+process *to-return* as well, so a session whose queued call never runs is
+still found and ended.
 
 ### Who owns what, and which thread cleans up
 
@@ -153,17 +179,24 @@ after the tools and the uncommitted-work questions:
 1. Every connection is retired.
 2. One bounded drain for the whole program (proposed: five seconds) runs the
    event loop until no closed connection is left.
-3. If some are still in use, settings are saved and files finished, a line
-   is logged naming the connections, and the process ends without running
-   static destructors (`std::_Exit`).
+3. If some are still in use, a question is shown:
 
-Step 3 is only for exit, never for Disconnect. What it gives up: the
-sessions still in use are dropped by the operating system, not logged off,
-so the server rolls back whatever they had open. Those are statements that
-did not answer within the drain; anything the user was asked about has been
-committed or rolled back before step 1. Output files are written through
-temporary files, so an unfinished one leaves the original intact.
-**This is a decision for Mark** (see below).
+   > TOra is waiting for the database.
+   > Some operations have not finished. Quitting now may leave their
+   > outcome unknown.
+   > [Wait] [Quit now]
+
+   Wait is the default and goes back to draining; the question closes by
+   itself when the last connection is gone. Quit now saves the settings,
+   finishes essential files and ends the process without running static
+   destructors (`std::_Exit`).
+
+No connection can be opened and no work started during the drain. Quit now
+is only for exit, never for Disconnect, and only by the user's choice. What
+it gives up is said in the question: a statement that has not answered may
+or may not have taken effect (a commit already sent is not undone by
+quitting), and its locks are held until the server notices the lost
+session.
 
 ### What changes for callers
 
@@ -171,7 +204,7 @@ Nothing in the public interface of `toConnection`, `toConnectionSubLoan` or
 `toEventQuery`. Each thread start in the table takes a use on the interface
 thread and carries it. The debugger session takes one when the engine is
 made and hands it on to the target. `toOracleFacts::forget` no longer
-waits.
+waits. Test in the connection dialog always makes its own instance.
 
 ## Tests
 
@@ -183,21 +216,39 @@ is shared.
 | Step | Barrier | Checked |
 |---|---|---|
 | Statement that does not return | query worker, after the statement, before the loan is released | Disconnect returns; the object exists; after the barrier it is deleted once and a second login sees none of its sessions |
-| Last release, worker first | worker, between its decrement and its post to the dispatcher, while `retire` runs | one deletion, on the interface thread |
-| Last release, `retire` first | worker, before its decrement, until `retire` has returned | one deletion; no object left on the closed list |
-| Last release inside a nested event loop (a question is open) | as above | one deletion, after the question's loop |
+| Last release, worker not last | worker, before the registry drops its use | the worker posts nothing; one deletion, by the registry's release |
+| Last release, worker last | worker, after its decrement and before its post, `retire` already over | one deletion, on the interface thread |
+| Last release while a question is open; Disconnect asked twice | as above | no deletion while the question's loop runs; one after it |
+| Pool lock busy at close | after the cleanup found the lock busy, before the registry drops its use; the rollback of the returning session is blocked | Disconnect returns; the object stays until the cleanup has ended every session |
+| Tool closing: unposted first edit, then commit, rollback, cancel | none | each does what it does today; cancel leaves the connection usable |
 | Task before its first borrow | start of the debugger's background work; same for engine creation, cache refresh, facts | Disconnect returns at once; the task reports "connection is closed", opens no session; the object is gone |
 | Session returned mid-ping | ping thread, after its pings and outside the pool's lock; a second one after the call is queued | for a lent and for an idle session: ended exactly once, seen from a second login; never back in the pool |
 | Close while a login, a rollback of a returned session, a cache read is blocked | inside each | Disconnect returns within its bound each time |
 | Duplicate refused; Test connection | none | no background work was started; the object is deleted |
-| Exit with a blocked facts lookup and a queued return | in each; run as a child process under a watchdog | the process ends; with the barriers released it ends without the forced path |
+| Exit with a blocked facts lookup and a queued return | in each; run as a child process under a watchdog | the question appears after the drain; Quit now ends the process; with the barriers released it ends without the question |
 
-Qt's SQL drivers are documented as usable only from the thread that opened
-them, and TOra already ends sessions on worker threads. Whether that holds
-for QMYSQL and QPSQL is tested on its own (a session opened on one thread,
-rolled back and closed on another, under the sanitizer). If it does not
-hold, sessions of those providers are ended on the interface thread and
-Disconnect keeps that one delay.
+Each rollback and logoff asserts, in the smoke build, that it runs on a
+thread of the kind named above.
+
+## Thread affinity of the Qt drivers
+
+Qt documents that a `QSqlDatabase` may be used only from the thread that
+created it. TOra has never met that for MySQL, MariaDB and PostgreSQL: a
+pooled session is opened by whichever thread borrows first and is then used
+by the worker thread of each statement in turn. Those threads live for one
+statement, so for most sessions the creating thread is gone long before the
+session is ended. There is no owning thread to route cleanup to.
+
+The fix is a thread per session that opens, uses and ends it: the
+session-owned executor already listed for after the beta. It changes how
+every statement runs and is not part of A5. A5 therefore keeps every
+database call on the kind of thread that makes it today and adds none; it
+does not make the affinity question better or worse. The Oracle provider is
+not affected (OCI in threaded mode has no such rule).
+
+Consequence kept for the beta: ending idle sessions on the interface thread
+can hold Disconnect for the driver's own network timeout when the server is
+unreachable, as today.
 
 ## Not in this change
 
@@ -215,9 +266,9 @@ workers reach through `ParentConnection`, and a task that has not borrowed
 holds no loan. Keeping the whole object gives the guarantee with a change
 confined to `toConnection`, the registry and the thread starts.
 
-## Decision needed
+## Decisions needed
 
-At exit, when a connection is still in use after the drain: end the process
-without static destructors (proposed), or keep waiting with a "TOra is
-waiting for the database" window that offers "Quit now". The second is a new
-window; under the freeze the first is the smaller change.
+1. Exit: the question with Wait and Quit now, as above. It is one small
+   new question under the freeze, in place of ending the process unasked.
+2. Thread affinity: accept that A5 leaves it as it is, with the executor
+   after the beta, or pull the executor into the beta.
