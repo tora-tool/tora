@@ -217,13 +217,14 @@ void toEventQueryWorker::slotStop()
 {
     TLOG(7, toDecorator, __HERE__) << "toEventQueryWorker syncStop" << std::endl;
     Stopped = true;
+    // the statement is off the session before whoever stopped it goes on
+    close();
     {
         // under the mutex: stop() holds it until it waits, so the wake
         // cannot fall between its break and its wait
         QMutexLocker lock(&CancelCondition->Mutex);
         CancelCondition->WaitCondition.wakeAll();
     }
-    close();
 }
 
 void toEventQueryWorker::close()
@@ -233,6 +234,16 @@ void toEventQueryWorker::close()
         return;
 
     unsigned long p = Query.rowsProcessed();
+    // The consumer may start the session's next statement on hearing that
+    // this one is done: the driver's statement is ended here first, on the
+    // thread that ran it.
+    try
+    {
+        Query.release();
+    }
+    catch (...)
+    {
+    }
     if (p > 0)
         emit rowsProcessed(p);
 

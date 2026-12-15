@@ -102,6 +102,23 @@ psqlQuery::psqlQuery(toQueryAbstr *query, toQPSqlConnectionSub *conn)
 
 psqlQuery::~psqlQuery()
 {
+    if (!Query)
+        return;
+    // Rows come as the server sends them: with some unread the driver reads
+    // all that is left before the session can go on. The server is told to
+    // stop sending first.
+    if (!EOQ)
+    {
+        try
+        {
+            Connection->cancel();
+        }
+        catch (...)
+        {
+        }
+    }
+    // the session's next statement may start on another thread meanwhile
+    LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
     delete Query;
 }
 

@@ -147,6 +147,10 @@ class toQueryAbstr : public QObject
          */
         bool eof(void);
 
+        /** Ends the statement on the session, on the calling thread: the
+         * session can take its next one when this has returned. */
+        void release();
+
         /** Get the number of rows processed by the query. */
         inline unsigned long rowsProcessed(void)
         {

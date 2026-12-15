@@ -71,6 +71,22 @@ toQueryAbstr::toQueryAbstr(toConnectionSubLoan &conn, QString const& sql, toQuer
     m_SQLName.remove('\'');
 }
 
+void toQueryAbstr::release()
+{
+    if (!m_Query)
+        return;
+    try
+    {
+        m_rowsProcessed = m_Query->rowsProcessed();
+    }
+    catch (...)
+    {
+    }
+    queryImpl *query = m_Query;
+    m_Query = NULL;
+    delete query;
+}
+
 toQueryAbstr::~toQueryAbstr()
 {
     if (m_Query)
