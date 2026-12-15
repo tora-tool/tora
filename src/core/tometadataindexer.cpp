@@ -780,11 +780,12 @@ void toMetadataIndexer::run(bool full)
                 ++m_total;
                 m_queue << [this, schema]()
                 {
-                    write([schema](toMetadataIndex &index)
+                    const int generation = m_generation;
+                    write([this, schema, generation](toMetadataIndex &index)
                     {
                         index.begin();
                         index.removeSchema(schema);
-                        index.commit();
+                        commitOrFail(index, schema, generation);
                     });
                     next();
                 };
@@ -866,16 +867,7 @@ void toMetadataIndexer::queueBuild(const QString &schema, bool atFront)
         write([this, schema, generation](toMetadataIndex &index)
         {
             index.finishSchema(schema);
-            if (index.commit())
-                return;
-            // a write to the file failed: nothing of this schema was kept,
-            // and the build ends here saying so
-            const QString why = index.failure();
-            QMetaObject::invokeMethod(this, [this, schema, generation, why]()
-            {
-                if (generation == m_generation)
-                    fail(tr("The index of %1 could not be written to the file (%2).").arg(schema, why));
-            }, Qt::QueuedConnection);
+            commitOrFail(index, schema, generation);
         });
         next();
     });
@@ -937,11 +929,12 @@ void toMetadataIndexer::queueRefresh(const QString &schema)
             ++m_total;
             m_queue.insert(at++, [this, schema, search]()
             {
-                write([schema, search](toMetadataIndex &index)
+                const int generation = m_generation;
+                write([this, schema, search, generation](toMetadataIndex &index)
                 {
                     if (search)
                         index.finishSchema(schema);
-                    index.commit();
+                    commitOrFail(index, schema, generation);
                 });
                 next();
             });
@@ -962,6 +955,21 @@ void toMetadataIndexer::next()
     const Task task = m_queue.takeFirst();
     ++m_done;
     task();
+}
+
+// On the writer's thread: what was written for a schema is committed, or,
+// when a write of it failed (or the transaction did not begin), given up
+// whole; the build or refresh then ends saying so, and "checked" is not set.
+void toMetadataIndexer::commitOrFail(toMetadataIndex &index, const QString &schema, int generation)
+{
+    if (index.commit())
+        return;
+    const QString why = index.failure();
+    QMetaObject::invokeMethod(this, [this, schema, generation, why]()
+    {
+        if (generation == m_generation)
+            fail(tr("The index of %1 could not be written to the file (%2).").arg(schema, why));
+    }, Qt::QueuedConnection);
 }
 
 void toMetadataIndexer::fail(const QString &why)

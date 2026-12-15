@@ -163,6 +163,11 @@ bool toMetadataIndex::exec(const QString &sql, const QVariantList &binds) const
     if (!m_open)
         return false;
     QSqlQuery query(QSqlDatabase::database(m_name, false));
+    // after a write of a transaction has failed nothing more is written in
+    // it: SQLite may have ended the transaction with the failure, and what
+    // came after would be kept by itself
+    if (m_writing && !m_failed.isEmpty())
+        return false;
     bool done = query.prepare(sql);
     if (done)
     {
@@ -172,7 +177,7 @@ bool toMetadataIndex::exec(const QString &sql, const QVariantList &binds) const
     }
     // the callers write row after row and do not look at each: the first
     // failure is kept, and commit() gives up what was written with it
-    if (!done && m_failed.isEmpty())
+    if (!done && m_writing && m_failed.isEmpty())
         m_failed = query.lastError().text().isEmpty() ? QString::fromLatin1("a statement failed") : query.lastError().text();
     return done;
 }
@@ -482,7 +487,10 @@ QList<toMetadataIndex::Hit> toMetadataIndex::search(const QString &text, int lim
 bool toMetadataIndex::begin()
 {
     m_failed.clear();
-    return m_open && QSqlDatabase::database(m_name, false).transaction();
+    m_writing = m_open && QSqlDatabase::database(m_name, false).transaction();
+    if (m_open && !m_writing)
+        m_failed = QSqlDatabase::database(m_name, false).lastError().text();
+    return m_writing;
 }
 
 bool toMetadataIndex::commit()
@@ -490,6 +498,12 @@ bool toMetadataIndex::commit()
     if (!m_open)
         return false;
     QSqlDatabase db = QSqlDatabase::database(m_name, false);
+    const bool began = m_writing;
+    m_writing = false;
+    // a transaction that did not begin has nothing to commit: what was
+    // written without it is not taken for a whole schema
+    if (!began && m_failed.isEmpty())
+        m_failed = QString::fromLatin1("no transaction was open");
     if (!m_failed.isEmpty())
     {
         db.rollback();
@@ -509,6 +523,7 @@ void toMetadataIndex::compact()
 
 void toMetadataIndex::rollback()
 {
+    m_writing = false;
     if (m_open)
         QSqlDatabase::database(m_name, false).rollback();
 }

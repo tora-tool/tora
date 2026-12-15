@@ -104,6 +104,7 @@ class TORA_EXPORT toMetadataIndexer : public QObject
         void queueStep(Step step, const QString &schema, const QString &object, const QString &what, qsizetype at);
         void next();
         void fail(const QString &why);
+        void commitOrFail(class toMetadataIndex &index, const QString &schema, int generation);
         void end();
         QString settingsKey(const QString &name) const;
 

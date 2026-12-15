@@ -163,6 +163,48 @@ void failedWrite(const QString &file)
     check(index.objects("HR").isEmpty(), "failed write: nothing of the schema was kept");
 }
 
+// A write that fails and ends the transaction with it (as a full disk may):
+// what comes after it is not written by itself, and a schema indexed before
+// stays as it was
+void failedWriteEndsTransaction(const QString &file)
+{
+    {
+        toMetadataIndex index(file);
+        check(index.begin(), "ended transaction: begin");
+        toMetadataIndex::Object object;
+        object.name = "OLD";
+        object.type = "TABLE";
+        index.addObject("HR", object);
+        index.finishSchema("HR");
+        check(index.commit() && index.covers("HR"), "ended transaction: a schema is indexed first");
+    }
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "spoil2");
+        db.setDatabaseName(file);
+        check(db.open() && QSqlQuery(db).exec("create trigger spoil before insert on col begin select raise(rollback, 'no room'); end"),
+              "ended transaction: a write to the columns is made to fail and end the transaction");
+        db.close();
+    }
+    QSqlDatabase::removeDatabase("spoil2");
+    toMetadataIndex index(file);
+    check(index.begin(), "ended transaction: begin again");
+    index.removeSchema("HR");
+    toMetadataIndex::Object object;
+    object.name = "NEW";
+    object.type = "TABLE";
+    index.addObject("HR", object);
+    toMetadataIndex::Column column;
+    column.name = "C";
+    column.type = "NUMBER";
+    index.addColumn("HR", "NEW", 1, column);
+    index.addObject("HR", object);          // after the failure: must not be written by itself
+    index.finishSchema("HR");
+    check(!index.commit() && index.failure().contains("no room"), "ended transaction: the commit refuses and names the failure: " + index.failure());
+    const auto objects = index.objects("HR");
+    check(index.covers("HR") && objects.size() == 1 && objects.at(0).name == "OLD",
+          QString("ended transaction: the schema is as it was before: %1 objects, the first %2").arg(objects.size()).arg(objects.value(0).name));
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
@@ -353,6 +395,7 @@ int main(int argc, char **argv)
     check(index.deleteFile() && !QFile::exists(file) && !index.isOpen(), "the file is deleted");
 
     failedWrite(dir.path() + "/failed/index.sqlite");
+    failedWriteEndsTransaction(dir.path() + "/ended/index.sqlite");
 
     if (failures)
         std::cout << failures << " check(s) failed\n";

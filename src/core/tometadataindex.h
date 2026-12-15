@@ -200,4 +200,5 @@ class TORA_EXPORT toMetadataIndex
         QString m_file;
         bool m_open = false;
         mutable QString m_failed;
+        bool m_writing = false; // between begin() and commit() or rollback()
 };
