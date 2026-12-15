@@ -58,6 +58,8 @@ so, or end the program. "Review" means the code review of 2026-12-14.
 | A19 | Import: the reject file is emptied at the start of each run and not checked after its last write; a reject file that could not be written is named as written | 4.x (reviewer W3) | small |
 | A20 | DB Extraction to a file: the file is opened (emptied) first, an object that fails is reported and passed over, and the run ends "successfully" | inherited (reviewer W4) | small: temporary file, and an incomplete run says so |
 | A21 | Data tab on Oracle: the list of statements whose ORA_ROWSCN error was handled is one for the whole program, so a second connection with the same statement gets no fallback | 4.x (reviewer T3) | small |
+| A22 | Data tab: a row is found for UPDATE and DELETE by its key written as quoted text, so a binary key (VARBINARY, bytea, RAW) is compared as text: two different keys can give the same condition, or none matches; to prove on the containers with a table of its own | 4.x and inherited (reviewer pass 6) | medium |
+| A23 | MySQL, MariaDB, PostgreSQL: when the driver stops giving rows the query is ended without asking for its error, so an error that arrives after the first rows reads as the end of the result | inherited (reviewer pass 6) | small |
 
 Fixed since alpha.11 and waiting for the baseline release (each with its
 test): the import that sent a batch again after a failed commit; MySQL
