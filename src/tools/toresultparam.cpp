@@ -70,10 +70,8 @@ static toSQL SQLParamsGlobal("toResultParam:ListGlobal",
                              "0400",
                              "QMYSQL");
 
-// PostgreSQL: the settings as this session has them, the value as SHOW
-// gives it (with its unit), and when a change takes effect. Columns 2 and 6
-// are where the widget marks a change, as on Oracle; the hidden ones come
-// last (toResultView hides only trailing columns).
+// Show session values with units and when changes take effect. Keep change
+// markers in columns 2 and 6 because toResultView hides only trailing columns.
 static toSQL SQLParamsPg("toResultParam:ListParam",
                          "SELECT s.name AS \"Parameter\",\n"
                          "       current_setting(s.name) AS \"Value\",\n"
@@ -582,10 +580,8 @@ void toResultParam::applyServerPg()
     refresh();
 }
 
-// Only used by MySQL. The list shows the session's variables, or the
-// server's with the toggle on: SET SESSION goes to the sessions of the SQL
-// Editor tabs on the connection (see applyToEditors), SET GLOBAL to the
-// server, after a question.
+// MySQL SET SESSION targets this connection's editor sessions (applyToEditors).
+// Confirm SET GLOBAL before changing server settings.
 void toResultParam::applyChanges(void)
 {
     try

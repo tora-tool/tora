@@ -317,10 +317,8 @@ void toAssistantSession::next()
             while (q->hasMore())
             {
                 const toQValue value = q->readValue();
-                // A LOB is a handle, not a text: as a text it was empty. Its
-                // content is read here, while the query that gave it is alive.
-                // Bytes that are no text (MySQL's BINARY, BLOB) in hex, as a
-                // MySQL literal: 0xCAFE
+                // Read LOB contents while the query is alive. Render nontext
+                // MySQL bytes as hexadecimal literals such as 0xCAFE.
                 *values << (value.isNull() ? QString()
                             : value.isComplexType() ? value.userData()
                             : value.isBinary() ? QString::fromLatin1("0x" + value.toByteArray().toHex().toUpper())
@@ -394,11 +392,8 @@ void toAssistantSession::next()
 
 QString toAssistantSession::currentSchema() const
 {
-    // The schema names are resolved in: the user's own, in the agent's
-    // session and in a worksheet's unless its user changed it there. Not
-    // toConnection::defaultSchema(): that is the schema last chosen in the
-    // drop-down of some tool (the browser, ER Schema), which may be any.
-    // MySQL: the database of the connection, as it was logged in to.
+    // Resolve names in the worksheet's schema or the login default (connection
+    // database on MySQL). Other tools' schema selections are unrelated.
     if (dialect() == MySql)
         return m_connection->database();
     // PostgreSQL: current_schema() of the login, as stored
@@ -444,10 +439,8 @@ QString toAssistantSession::connectionLabel() const
     return m_connection->description(true);
 }
 
-// The worksheet the user is in, if it is one of this connection: what
-// another connection's editor holds is not this agent's to read.
-// What a tool that needs the worksheet's session says while a statement of
-// the user's runs there. One wording, so that an agent learns it once.
+// Expose only worksheets belonging to this connection. Use a consistent busy
+// message for tools that share the worksheet session.
 static QString sessionTaken()
 {
     return "not run: the session of the worksheet is running a statement of the user's. Nothing was started, "
@@ -553,11 +546,8 @@ bool toAssistantSession::proposeSql(const QString &sql, const QString &note)
     return true;
 }
 
-// The agent's own query. The transaction is read only for as long as it
-// runs, so that whatever the statement is, it changes nothing; the rollback
-// after it ends that transaction, whether the query worked or not. Without
-// that transaction the query is not sent at all: it is the one thing that
-// keeps a statement that only looks like a query from changing anything.
+// Require a read-only transaction before sending the agent's query. Roll it back
+// on success or failure.
 void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSeconds, std::function<void(const Rows &)> done)
 {
     QString statement = sql.trimmed();
@@ -567,11 +557,9 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
     Job readOnly, query, end;
     auto result = std::make_shared<Rows>();
     const bool mysql = dialect() == MySql;
-    // MySQL: a transaction of the session's may be open (a read starts one
-    // there), and SET TRANSACTION cannot change one under way: a read-only
-    // one is started instead, which ends what was open. The server stops a
-    // SELECT that runs past max_execution_time; a cancel from here does not
-    // reach it.
+    // MySQL reads can start a transaction, making SET TRANSACTION invalid. START
+    // TRANSACTION READ ONLY ends the previous one. Use max_execution_time for
+    // server-side SELECT cancellation.
     Job limit, unlimit;
     if (mysql)
     {
@@ -852,10 +840,8 @@ namespace
     }
 }
 
-// The type is said once and kept: for the login and for the database.
-// Where the two differ (a second login, another name for the same host),
-// the stricter holds, so that a database marked as production is never
-// taken for less because it was reached another way.
+// Use the stricter login or database classification so an alternate connection
+// cannot downgrade a production database.
 toAssistantPermissions toAssistantPermissions::of(const toConnection &connection)
 {
     QSettings settings;
@@ -1404,10 +1390,8 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
     {
     }
 
-    // Output is switched on in that same session, without a limit of size,
-    // and read after each statement, so that each has its own lines.
-    // MySQL has no DBMS_OUTPUT: its output jobs only report. PostgreSQL's
-    // notices (RAISE NOTICE) are kept by the session: taken after each statement
+    // Drain unlimited Oracle DBMS_OUTPUT or PostgreSQL notices after each
+    // statement on the same session. MySQL output jobs report status only.
     const bool dbmsOutput = dialect() == Oracle;
     const bool notices = dialect() == Postgres;
     if (notices)
@@ -1585,10 +1569,8 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
         }
     }
     emit activity(tr("Action: %1").arg(what));
-    // Not from here: an action that opens a dialog does not come back until
-    // the dialog is closed, and the agent is not to wait for that. The action
-    // is triggered from the event loop, and a moment later it is seen whether
-    // a dialog stands open.
+    // Queue actions because modal dialogs block their callers. Check for an open
+    // dialog once the event loop processes the action.
     const QPointer<QAction> guarded(action);
     const QPointer<toConnection> on(m_connection);
     QTimer::singleShot(0, this, [guarded, on]()
@@ -1733,10 +1715,8 @@ toAssistantContext::Grid toAssistantSession::readResults(int maxRows, const QStr
     return toAssistantGui::readGrid(toWorkSpaceSingle::Instance().currentTool(), maxRows, name);
 }
 
-// The assisted import: the tools' calls go to the import window of this
-// connection and its session. To begin one the folder has to be the
-// project folder, a folder in it, or the folder of the file the user
-// opened in the window: what the user pointed TOra at.
+// Use this connection's import window. Limit starting folders to the project
+// tree or the directory of the file the user opened.
 void toAssistantSession::importCall(const QString &what, const QJsonObject &input, std::function<void(const QJsonObject &)> done)
 {
     const auto refuse = [&done](const QString &why) { done(QJsonObject { { "error", why } }); };

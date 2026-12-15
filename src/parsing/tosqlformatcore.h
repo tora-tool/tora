@@ -8,10 +8,8 @@
 
 #pragma once
 
-// The parts of the formatter that do not depend on a grammar: the document,
-// the printer, and the core of the builder that turns a parse tree into a
-// document. Used by tosqlformat.cpp (PL/SQL) and tosqlformatmysql.cpp; how
-// the whole works is described at the top of tosqlformat.cpp.
+// Shared document, printer and parse-tree builder for SQL formatters. See
+// tosqlformat.cpp for the layout algorithm.
 //
 // Include it before any Qt header: ANTLR has members named "emit".
 
@@ -29,10 +27,8 @@
 namespace toSqlFormatCore
 {
 
-// Whether a token is made of the characters that operators of several
-// characters are made of. The grammar reads some of those operators as
-// several tokens: "<<" of a label, "<=", "=>", "||". A sign is not one of
-// them: in "a<=-1" the "-" belongs to the number.
+// Reassemble operators split by the grammar. Exclude signs so the minus in a<=-1
+// stays with the number.
 inline bool isOperatorPart(const QString &word)
 {
     for (const QChar c : word)
@@ -290,10 +286,8 @@ class Printer
             m_column = indent;
         }
 
-        // Content and separator by turns; a separator breaks only if the
-        // content after it does not fit on the line any more. One step is
-        // taken at a time, so that a separator is decided when the content
-        // before it has been written and the place on the line is known.
+        // Decide each separator after printing the preceding content, when the
+        // remaining width is known.
         void fill(const Command &command)
         {
             const std::vector<DocPtr> &parts = command.doc->parts;
@@ -768,11 +762,8 @@ class BuilderBase
             return fill(std::move(parts), true);
         }
 
-        // The general layout of the parts of a rule:
-        //  - what is in parentheses goes on lines of its own, indented, if
-        //    it does not fit behind the opening one;
-        //  - the elements of a list with commas go on a line each if they
-        //    do not fit on one, or fill the lines if they are many and small.
+        // Indent parenthesized content that overflows. Wrap long lists one item
+        // per line or pack short items together.
         DocPtr sequence(const Items &all, size_t from, size_t to)
         {
             // parentheses first: each pair becomes one part

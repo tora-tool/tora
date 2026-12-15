@@ -152,10 +152,8 @@ void toQuery::init()
 {
     try
     {
-        // The borrower before left the session on its schema, and this
-        // one names none: first back to the schema of the login, so that
-        // its unqualified names are not looked up in somebody else's. A
-        // session that cannot be put back is not used, and not lent again.
+        // Restore the login schema before resolving unqualified names for a
+        // borrower without a schema. Discard the session if reset fails.
         if (m_ConnectionSubLoan.Schema.isEmpty() && m_ConnectionSubLoan->schemaSwitched())
         {
             const QString sql = m_ConnectionSubLoan.ParentConnection.getTraits().schemaResetSQL(m_ConnectionSubLoan.ParentConnection);

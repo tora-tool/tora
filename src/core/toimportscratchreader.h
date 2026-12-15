@@ -15,11 +15,8 @@
 struct sqlite3;
 struct sqlite3_stmt;
 
-// A working table of an assisted import, read as a file is read: what the
-// import window checks and loads is the work copy itself, never a file
-// written from it. The reader has a connection of its own to the scratch
-// database, for reading only, so it may run on the engine's thread while
-// the session keeps its own. Rows carry the numbers of the user's sheet.
+// Read working tables directly on the engine thread through a separate read-only
+// SQLite connection. Preserve source sheet row numbers for diagnostics.
 class toImportScratchReader : public toImportReader
 {
     public:

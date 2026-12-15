@@ -9,10 +9,9 @@
 
 #pragma once
 
-// PostgreSQL has no statement that writes a table's DDL: this one writes it
-// from the catalog, as pg_dump does - columns, constraints, the indexes not
-// behind a constraint, comments. Not written: ownership, grants, storage
-// parameters, partitions, inheritance.
+// Reconstruct PostgreSQL DDL from catalog columns, constraints, independent
+// indexes and comments. Omit ownership, grants, storage parameters, partitions
+// and inheritance.
 #define TO_PG_TABLE_DDL(OWN, NAM) \
     "SELECT 'CREATE TABLE ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname) || E' (\\n'\n" \
     "       || string_agg('    ' || quote_ident(a.attname) || ' ' || format_type(a.atttypid, a.atttypmod)\n" \

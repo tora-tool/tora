@@ -6,12 +6,9 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
-// The two rules of the assisted import, where they are enforced:
-// 1. the originals are never changed, and a file that changed stops
-//    everything;
-// 2. nothing is applied that the user did not approve in TOra: not a
-//    proposal, not a step whose file says "approved", not a step changed
-//    after its approval, not an item of a judgment nobody ticked.
+// Verify that sources remain unchanged and edits block further work. Require
+// approval in TOra for each current step and each judgment item, regardless of
+// approval claims in the recipe.
 //
 //   importsessiontest <tests/import/assisted>
 

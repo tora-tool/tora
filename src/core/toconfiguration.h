@@ -81,10 +81,8 @@ public:
         }
     }
 
-    // Only the types below are kept. Any other was taken and dropped without
-    // a word (which tools are on, the template files, the help files, the
-    // browser's filter type and the way to end a session were never saved):
-    // now it does not compile. Pass a QVariant, or an int for an enum.
+    // Reject unsupported settings types at compile time to prevent silent loss.
+    // Use QVariant or convert enums to int.
     template <class T> void setOption(int option, T const&) = delete;
 
     void saveAll();

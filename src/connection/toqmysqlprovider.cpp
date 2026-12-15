@@ -53,12 +53,9 @@ toQMySqlProvider::toQMySqlProvider(toConnectionProviderFinder::ConnectionProvire
 
 bool toQMySqlProvider::initialize()
 {
-    // A package that carries Qt's MySQL driver (Windows, macOS) carries the
-    // plugins of MariaDB Connector/C beside the providers: the ways to log
-    // in other than the old native password, caching_sha2_password among
-    // them, which MySQL 8 uses for every account. The library looks for
-    // them where it was built; it is told where they are here, unless the
-    // user's environment says so already.
+    // Bundled MariaDB Connector/C looks for authentication plugins at its build
+    // path. Use the packaged directory for plugins such as caching_sha2_password
+    // unless the user set a path.
 #ifdef PROVIDERS_RELATIVE_PATH
     if (qEnvironmentVariableIsEmpty("MARIADB_PLUGIN_DIR"))
     {

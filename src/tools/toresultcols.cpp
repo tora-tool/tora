@@ -274,10 +274,8 @@ static toSQL SQLTableColumns8(
     "",
     "0800");
 
-// PostgreSQL: the headings and values of the Oracle grid ("NOT NULL" or
-// nothing under NULL); the default holds identity and generated columns
-// as their DDL says them. Tables, partitioned tables, views, materialized
-// views and foreign tables.
+// Match the Oracle grid's NULL column convention. Show identity and generated
+// expressions as DDL in the default column.
 static toSQL SQLTableColumnsPG(
     "toResultCols:ListCols",
     "SELECT a.attname AS \"Column Name\",\n"
@@ -329,11 +327,9 @@ static toSQL SQLTableColumnsMySql3(
     "0323",
     "QMYSQL");
 
-// The columns of Oracle's grid, with the key and the extra of SHOW COLUMNS.
-// The default as it would be written: MySQL keeps a literal unquoted, so a
-// string of 'NULL' would look like no default at all; an expression default
-// (DEFAULT_GENERATED) is shown as it is. Generated columns show their
-// expression, as Oracle shows a virtual column's.
+// Quote MySQL literal defaults to distinguish 'NULL' from SQL NULL. Show
+// DEFAULT_GENERATED expressions verbatim and include generated column
+// expressions.
 static toSQL SQLTableColumnsMySql(
     "toResultCols:ListCols",
     "SELECT c.column_name AS `Column Name`,\n"

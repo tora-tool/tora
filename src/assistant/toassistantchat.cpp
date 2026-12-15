@@ -72,12 +72,9 @@ namespace
                 m_timer.setInterval(80);
                 connect(&m_timer, &QTimer::timeout, this, [this]() { render(); });
 
-                // The view follows the conversation as it grows until the
-                // user scrolls up to read; back at the end it follows again.
-                // The height of the text is known only after it is laid
-                // out, which is later than the text is set: so the end is
-                // gone to when the range of the bar changes, not when the
-                // text does.
+                // Follow the conversation only while scrolled to the bottom.
+                // Wait for the scrollbar range change because layout determines
+                // the final height.
                 QScrollBar *bar = m_browser->verticalScrollBar();
                 connect(bar, &QScrollBar::rangeChanged, this, [this, bar]()
                 {
@@ -239,10 +236,8 @@ namespace
                 const QString dim = QColor((2 * text.red() + ground.red()) / 3, (2 * text.green() + ground.green()) / 3,
                                            (2 * text.blue() + ground.blue()) / 3).name();
                 const QString band = colors.color(QPalette::AlternateBase).name();
-                // The look of the conversation: prose in a text face with
-                // room between the lines, code in the editor's face a little
-                // smaller on a band, what the agent does (tools, notes) small
-                // and quiet, what the user said on a tint of the highlight.
+                // Use the editor font for code, subdued styling for tool
+                // activity and a tinted background for user messages.
                 const QString family = m_codeFont.family().isEmpty() ? QString("monospace") : m_codeFont.family();
                 const QFont prose = toAssistantChat::proseFont();
                 const qreal size = prose.pointSizeF();
@@ -297,11 +292,9 @@ namespace
                     return;
                 }
                 m_shown = html;
-                // Setting the text shows the conversation from its start, and
-                // where to scroll to is known only when it is laid out again:
-                // painted in between, a long conversation flashed at every
-                // piece of an answer. So nothing is painted until the text is
-                // laid out and the view is where it was.
+                // Suppress painting until layout and scroll restoration finish
+                // to avoid flashing the start of the conversation on every
+                // streamed update.
                 QElapsedTimer taken;
                 taken.start();
                 m_browser->setUpdatesEnabled(false);

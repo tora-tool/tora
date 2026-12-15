@@ -107,10 +107,8 @@ void toResultCode::query(const QString &sql, toQueryParams const& param)
         QString type;
         if (i != params().end())
             type = (QString)*i;
-        // The Code tree of the Schema Browser names the parts of a package or
-        // type "SPEC" and "BODY", which are not object types: the database is
-        // asked, as when no type is given ("Unsupported object type to
-        // handle BODY" before)
+        // Resolve SPEC and BODY via the database. These browser labels identify
+        // object parts rather than Oracle object types.
         if (type.isEmpty() || type == QLatin1String("SPEC") || type == QLatin1String("BODY"))
         {
             Utils::toBusy busy;

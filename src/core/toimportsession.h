@@ -20,9 +20,8 @@
 #include <functional>
 #include <memory>
 
-// Where TOra itself remembers which approvals the user gave: a recipe file
-// is plain text, and an "approved" in it proves nothing (docs/
-// RECIPE-FORMAT.md, 5.5). The program keeps them in its settings.
+// Store approvals in TOra settings because a recipe's "approved" field is
+// editable (docs/RECIPE-FORMAT.md, section 5.5).
 class toImportApprovals
 {
     public:
@@ -40,11 +39,9 @@ class toImportApprovalsMemory : public toImportApprovals
         QSet<QString> Digests;
 };
 
-// The user's hand. What approves, declines or takes back a step asks for
-// one, and only the Pending Changes list of the import window can make
-// one: no tool of the assistant has a way to an approval, whatever it is
-// asked to do. (tests/importsessiontest.cpp makes its own, and the test
-// "importuser" fails when any other source file names the class.)
+// Only Pending Changes can construct the token required to approve, decline or
+// undo a step. The importuser test enforces this boundary outside the test
+// fixture.
 class toImportUser
 {
     private:
@@ -53,19 +50,12 @@ class toImportUser
         friend struct toImportUserForTests;
 };
 
-// One assisted import: the files the user brought in, the scratch database
-// of their rows, the recipe, and the two rules.
+// An assisted import owns its source list, scratch database and recipe.
 //
-// 1. The originals are never changed. They are opened for reading only,
-//    their hash is taken when they are read, and every test, proposal and
-//    application first makes sure each file is still what was read; when
-//    one is not, nothing runs until it is read again. Nothing here writes
-//    to a file that is a source.
-// 2. Nothing changes without the user's approval. A proposed step is
-//    pending. It is applied only when it carries an approval whose digest
-//    is the step's as it is now, whose hashes are the sources' as they are
-//    now, and which TOra's own store knows the user gave. Evidence is what
-//    TOra measured, never what a proposer says.
+// 1. Open sources read-only. Recheck their hashes before testing, proposing or
+// applying a step. Reload changed files before continuing.
+// 2. Apply a step only if TOra recorded user approval for its current digest and
+// source hashes. Use evidence measured by TOra.
 //
 // Not for the UI thread: reading a file and running a step take time.
 class toImportSession
@@ -146,10 +136,8 @@ class toImportSession
         toImportRecipe &recipe() { return Recipe; }
         // The version of the program, as a recipe names the one that wrote it
         static QString ProgramVersion;
-        // The load of a working table into a table of the database, as the
-        // import window has it now: kept in the recipe in place of an
-        // earlier one from that working table. columns: by table column,
-        // the position of the working table's column, a constant or a sequence.
+        // Replace the recipe's previous load for this working table. Map each
+        // target column to a source position, constant or sequence.
         struct LoadColumn { QString name; int column = -1; QString constant, sequence; };
         QString setLoad(const QString &from, const QString &schema, const QString &table, const QString &mode, const QStringList &keys,
                         const QList<LoadColumn> &columns, const QJsonObject &options = QJsonObject());

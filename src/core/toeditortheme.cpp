@@ -26,13 +26,9 @@ namespace
         const char *dark;
     };
 
-    // The syntax classes that stand out from plain text. The colors are picked
-    // to read well on the paper of each scheme and to go with the icons: blue
-    // for the language, green for text, amber for numbers and quoted names.
-    // SQL*Plus keywords are left plain: the SQL lexer of QScintilla takes
-    // abbreviations such as "ap" and "a" for them, which are common aliases.
-    // The light colors keep a contrast of 4.5:1 or more (WCAG AA) against
-    // white and against the current line's tint at its default strength
+    // Leave SQL*Plus keywords plain because QScintilla treats common aliases
+    // such as "a" and "ap" as abbreviations. Keep light-theme contrast at least
+    // 4.5:1 against white and the default current-line tint.
     const ClassColor CLASS_COLORS[] =
     {
         { toSyntaxAnalyzer::Keyword,            "#0550ae", "#79c0ff" },

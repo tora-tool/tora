@@ -197,11 +197,9 @@ void toMySqlSecurity::refresh()
         toConnectionSubLoan conn(connection());
         try
         {
-            // A role is an account CREATE ROLE made: locked, its password
-            // expired and empty. MySQL itself does not tell the two apart.
-            // MariaDB marks roles, and keeps the lock and the date of the
-            // password in the JSON of mysql.global_priv (mysql.user is a view
-            // without them there)
+            // MySQL roles look like locked accounts with expired, empty
+            // passwords. MariaDB records roles explicitly and stores lock and
+            // password metadata in mysql.global_priv.
             const QString sql = connection().mariaDb()
                                 ? QString::fromLatin1(
                                       "SELECT u.user, u.host,\n"

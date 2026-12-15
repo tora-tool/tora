@@ -125,10 +125,8 @@ QString toQSqlConnectionSub::version()
 toQueryParams toQSqlConnectionSub::sessionId()
 {
     toQueryParams ret;
-    // The id does not change: asked once, then kept. Asked for while a
-    // statement runs (the Connections menu lists every session) it is
-    // not waited for: the session lock is held until the statement ends,
-    // and the menu froze TOra that long
+    // Cache the stable session ID. Avoid blocking the Connections menu on a
+    // session lock held by a running statement.
     if (!ConnectionID.isEmpty())
         return ret << ConnectionID;
     try

@@ -482,10 +482,8 @@ void toMetadata::changeMark(const QString &owner, const QString &object, std::fu
     });
 }
 
-// The state of an entry, starting what it takes to make it Ready:
-// - known in this run: Ready; if it was last checked long ago, it is checked
-//   again in the background and read anew if the object has changed;
-// - else read.
+// Return known entries immediately and revalidate stale ones in the background.
+// Load unknown entries on demand.
 toMetadata::State toMetadata::ensure(const QString &key, const std::function<void()> &load)
 {
     const QDateTime now = QDateTime::currentDateTime();

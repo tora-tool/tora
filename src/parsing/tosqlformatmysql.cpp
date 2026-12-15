@@ -211,10 +211,8 @@ class MySqlBuilder : public BuilderBase
             }
         }
 
-        // The clauses of a rule, added to the series. False, and nothing
-        // added, if the rule is not laid out as clauses. A query gives its
-        // clauses to the statement it is in, so that ORDER BY and LIMIT,
-        // which the grammar has outside the query, stand in the same river.
+        // Append clauses only for recognized rules. Align outer ORDER BY and
+        // LIMIT with the query's clauses.
         bool seriesOf(Rule *rule, Series &series)
         {
             switch (rule->getRuleIndex())

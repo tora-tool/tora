@@ -102,10 +102,8 @@ namespace
                 return QProxyStyle::pixelMetric(metric, option, widget);
             }
 
-            // TOra's tabs, everywhere: flat, no boxes, the chosen one marked
-            // by a line in the highlight color on the side of its page, the
-            // others in a quieter text. Where they do not fit there are
-            // arrows; a text is never cut short.
+            // Use a highlight line for the active tab and scroll arrows to keep
+            // labels intact.
             QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size, const QWidget *widget) const override
             {
                 if (type == CT_TabBarTab)

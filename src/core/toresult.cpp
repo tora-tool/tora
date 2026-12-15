@@ -55,10 +55,8 @@ void toResultObject::setup(void)
         Utils::toStatusMessage(tr("Internal error, toResult is not a descendant of toResult"));
         return ;
     }
-    // A result that is not inside a tool - in a dialog, or left over from a
-    // tool that could not be built - has no tool whose connection may
-    // change. Looking for one threw, and from here, the event loop, that
-    // ended TOra ("Couldn't find parent tool").
+    // Dialogs and partially constructed tools can lack a parent tool. Skip
+    // connection tracking here to avoid throwing through the event loop.
     toToolWidget *tool = nullptr;
     for (QObject *above = obj; above && !tool; above = above->parent())
         tool = dynamic_cast<toToolWidget *>(above);

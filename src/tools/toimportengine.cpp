@@ -56,10 +56,8 @@ struct toImportEngine::State
         QList<qint64> leftOut;      // rows rejected, ascending
         qint64 to = 0;
         bool fits1252 = true;       // every value of the rows that passed the check, and the headings
-        // A mark of the rows that went in, by their number and their values
-        // as the source gave them. The copy is read from the source again:
-        // its rows must give the same mark, or the source is not what was
-        // loaded any more.
+        // Verify row counts and source values on reread so the copy matches the
+        // loaded data.
         quint64 markA = 0, markB = 0;
         qint64 markRows = 0;
     } loaded;
@@ -638,8 +636,8 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
         QElapsedTimer clock;
         clock.start();
         std::unique_ptr<toConnectionSubLoan> loan;
-        // Written under a temporary name and moved into place when whole, so
-        // an earlier file of the same name survives a failed or canceled run.
+        // Stage SQL and reject output beside their destinations so a failed
+        // or canceled run preserves any existing file.
         QSaveFile sqlFile;
         QSaveFile rejectFile;
         QTextStream sql, rejects;
@@ -727,10 +725,9 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             toImportRow row;
             QElapsedTimer told;
             told.start();
-            // Rows are sent many to a statement where that can be (inserts):
-            // a round trip for hundreds of rows in place of one for each. A
-            // statement the database refuses is sent again row by row, so
-            // the row that fails is named and the others go in as before.
+            // Batch inserts to reduce round trips. Retry rejected statements row
+            // by row to identify individual failures. Commit failures are
+            // handled separately.
             struct Waiting { toImportRow row; QList<Converted> values; };
             QList<Waiting> waiting;
             qint64 waitingBytes = 0;
@@ -738,12 +735,9 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             int usedColumns = 0;
             for (const Source &source : mapping.sources)
                 usedColumns += source.kind == Source::File || source.kind == Source::Constant ? 1 : 0;
-            // A commit that fails is not a statement that fails: what the
-            // database did with the rows since the last commit is not known
-            // (it may have kept them, or rolled all of them back), so the
-            // load stops there and says so. Nothing is ever sent again after
-            // it. The smoke test can have the nth commit of a load fail
-            // without being sent.
+            // A failed commit leaves the batch outcome unknown. Stop without
+            // retrying any rows. Smoke tests can suppress the nth commit to
+            // simulate failure.
             const int failingCommit = QCoreApplication::arguments().contains(QStringLiteral("--smoke-test"))
                                       ? qEnvironmentVariableIntValue("TORA_TEST_IMPORT_COMMIT_FAILS") : 0;
             int commits = 0;
@@ -830,11 +824,9 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                         params << toQValue(value);
                     // PostgreSQL gives up the whole transaction at a statement that fails
                     const bool guarded = table.dialect == PostgreSql;
-                    // Only the statement is tried here. The rows go again one
-                    // by one when the database refused THEM, which it took
-                    // back by itself (PostgreSQL: to the savepoint); the
-                    // commit that may follow is outside, as it is for a
-                    // single row.
+                    // Retry individual rows only after statement rollback (to
+                    // the savepoint on PostgreSQL). Keep commit outside the
+                    // retry path.
                     bool sent = false, held = false;
                     try
                     {
@@ -1061,10 +1053,8 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             state->sub = nullptr;
             if (result.uncommitted)
                 state->kept = std::move(loan);
-            // What is in the table of this file's rows: all that ran, where
-            // the load came to its end; where it stopped or was canceled,
-            // the rows committed before that (the rest was taken back).
-            // Rows deleted are in no table, and a script loaded nothing.
+            // Include applied rows on completion and only committed rows after
+            // cancellation or failure. Exclude deletes and script output.
             const qint64 to = result.error.isEmpty() && !result.canceled ? lastDoneRow : result.committedTo;
             // (an Update whose keys all matched nothing put nothing in either)
             const RowsMark &went = to == lastDoneRow ? in : committedIn;
@@ -1117,14 +1107,9 @@ bool toImportEngine::saveCopy(const QString &path, bool workbook, const toImport
         }
         QString error;
         qint64 rows = 0;
-        // The copy is written under another name beside its place and takes
-        // the place only when it is whole: a file that was there before stays
-        // as it was when the source cannot be read again, the user cancels or
-        // the disk is full.
-        // The unfinished file has a name no other file has (one that the
-        // system makes up in the same folder), and takes the copy's place in
-        // one step, which replaces what is there: at no moment is neither
-        // the old file nor the new one there.
+        // Stage the copy in a unique sibling file and replace the destination
+        // atomically. Cancellation, read errors and disk exhaustion must leave
+        // the previous copy intact.
         QString part;
         {
             QTemporaryFile made(path + QString::fromLatin1(".XXXXXX.part"));

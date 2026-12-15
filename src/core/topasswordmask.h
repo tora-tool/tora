@@ -12,11 +12,8 @@
 
 #include <QtCore/QString>
 
-// A password has no place in a message: an error of the database quotes the
-// statement that failed, and "CREATE USER ... IDENTIFIED BY ..." carries one.
-// Everything TOra shows or writes about a statement goes through mask():
-// errors, the status line and its history, the list of statements run, the
-// logs. The statement that is sent to the database is never changed.
+// Database errors can echo SQL containing passwords. Mask statements and errors
+// before display, history or logging. Send the original SQL to the database.
 namespace toPasswordMask
 {
     // the text with each password in it replaced by ********, quotes kept:

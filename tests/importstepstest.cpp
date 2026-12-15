@@ -6,10 +6,8 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
-// The steps of a recipe on the fixture of messy customers and orders: what
-// each operation measures is compared with what make.py planted
-// (expected.json), a test changes nothing, and an application does what
-// its test said.
+// Compare recipe measurements against expected.json. Verify that tests leave
+// data intact and predict the applied result.
 //
 //   importstepstest <tests/import/assisted>
 

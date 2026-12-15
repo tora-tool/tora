@@ -12,10 +12,8 @@
 
 #include <QtCore/QString>
 
-// Statements that change the state of the session they run in, so that the
-// statements after them have to run in that same session: a setting, the
-// current schema or database, package state, a temporary table, a prepared
-// statement. A SQL Editor tab that has run one keeps its session.
+// Pin a worksheet session for settings, schema changes, package state, temporary
+// tables and prepared statements that later statements may depend on.
 namespace toSessionState
 {
     /** Whether the statement may leave something behind in its session

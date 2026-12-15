@@ -687,11 +687,9 @@ namespace Utils
             QByteArray ret = qUncompress(arr);
             if (ret.isEmpty())
             {
-                // Versions before 4.0.0-alpha.6 wrote every byte 0xff of the
-                // compressed text as 00. Such a value does not uncompress:
-                // put 0xff back in place of its zero bytes, in each
-                // combination, until zlib's checksum says the text is whole
-                // again. The first four bytes are the length, never 0xff here
+                // Before 4.0.0-alpha.6, compression output lost 0xff bytes to
+                // 0x00. Try restoring combinations until zlib validates the
+                // checksum. Skip the four-byte length prefix.
                 const int length = (str.length() - 1) / 2;
                 QList<int> zeros;
                 for (int i = 4; i < length; i++)

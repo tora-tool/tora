@@ -211,11 +211,8 @@ toConnection::~toConnection()
         delete pCache;
     }
 
-    // A query that was running when its tool was closed gives its session
-    // back from its own thread, a moment after the tool is gone, and gives it
-    // back into this object: wait for that (not forever). Without it the
-    // session came back to a connection already deleted, now and then, and
-    // TOra went down on closing a connection with a query still open.
+    // Allow a bounded wait for query workers to return their sessions. They can
+    // outlive the tool and still need this connection during cleanup.
     for (int waited = 0; LoanCnt.loadAcquire() != 0 && waited < 3000; waited += 10)
     {
         // the tools closed just now may be waiting to be deleted, their queries with them
@@ -527,10 +524,9 @@ void toConnection::returnSub(toConnectionSub *conn)
 {
     if (conn->isBroken())
     {
-        // Given up (the debugger's session, or one in a state not known):
-        // closed without asking it anything first, where a question can
-        // only fail (ORA-06543 after a debug run). What it may still hold
-        // is rolled back if it can be; a failure there is nobody's concern.
+        // Discard sessions of unknown state without probing them (ORA-06543
+        // after debugging). Rollback is best effort because the session will
+        // close.
         try
         {
             conn->rollback();
@@ -542,10 +538,8 @@ void toConnection::returnSub(toConnectionSub *conn)
         return;
     }
 
-    // A session is lent again only when it is known to hold nothing of its
-    // last borrower. One whose rollback failed is in a state nobody knows:
-    // it is closed, whatever the reason. (The smoke test can have this
-    // cleanup fail.)
+    // Discard sessions after a failed rollback. Their transaction state is
+    // unknown. Smoke tests can inject this failure.
     bool clean = false;
     try
     {

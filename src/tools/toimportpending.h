@@ -18,17 +18,12 @@ class QPushButton;
 class QTreeWidget;
 class QTreeWidgetItem;
 
-// Pending Changes: what was proposed for the files of an assisted import,
-// with what TOra measured, and the only place a change is approved
-// (docs/ASSISTED-IMPORT-PLAN.md, the second rule). A step waits here until
-// the user ticks it and presses Approve; nothing is ticked to begin with.
-// Mechanical steps may be approved together; of a judgment step each item
-// is shown and ticked by itself.
+// Only Pending Changes can approve assisted import steps. Start with nothing
+// selected. Mechanical steps allow batch approval, while judgment calls require
+// individual selection (docs/ASSISTED-IMPORT-PLAN.md).
 //
-// This class is the user's hand: it alone makes a toImportUser, and it
-// makes one only in the handlers of its own buttons. The assistant's tools
-// cannot press them: the widget is marked "assistantGate" and the control
-// tools pass it over.
+// Issue toImportUser only from button handlers. The assistantGate property
+// excludes this widget from assistant controls.
 class toImportPending : public QWidget
 {
         Q_OBJECT;

@@ -17,22 +17,14 @@
 class QDialog;
 class QWidget;
 
-// A question of TOra's that leaves the Assistant usable.
+// Keep the Assistant available while a question is open.
 //
-// A modal dialog takes the keyboard and the mouse from every other window
-// of the program, the Assistant's chat with it: the user could not tell the
-// assistant what the question on the screen says, nor ask it what to
-// answer. A question run through here is shown as an ordinary window, and
-// TOra itself keeps the input away from everything but
-//  - the question (and what it opens: a menu, a list that drops down), and
-//  - the widgets that carry the property toQuestion::StaysUsable (the
-//    Assistant's panel), with what they open.
-// Keys, clicks, the wheel, shortcuts, drops and a window's close button are
-// held back for all else, as a modal dialog holds them back; nothing is
-// grayed. The caller waits in exec() as it does in QDialog::exec().
+// exec() waits like QDialog::exec(), but a filter restricts input and close
+// events to the question, StaysUsable widgets and their popups. This lets users
+// consult the Assistant before answering.
 //
-// Questions nest: the one opened last is the one that can be answered. A
-// modal dialog opened meanwhile (QDialog::exec) is modal as ever.
+// Only the innermost question accepts answers. Native Qt modality still applies
+// to QDialog::exec().
 namespace toQuestion
 {
     /** The name of the property (true) of a widget that stays usable. */

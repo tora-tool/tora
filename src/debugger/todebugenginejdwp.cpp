@@ -463,10 +463,8 @@ toDebugEngineJdwp::toDebugEngineJdwp(toConnection &connection, const Callback &c
     m_target->engine = this;
 }
 
-// As seen on Windows 11 (2026-12): the first connection from the database
-// on a Public network is dropped, Windows adds rules that block TOra, and
-// only then asks; Allow turns them into rules that allow it. On a private
-// network or a VPN's interface it may not ask at all.
+// Windows 11 may drop the first callback on public networks before prompting.
+// Private networks and VPNs may show no prompt.
 QString toDebugEngineJdwp::firewallHint()
 {
 #if defined(Q_OS_WIN)
@@ -1484,11 +1482,8 @@ const QList<FieldInfo> *toDebugEngineJdwp::fieldsOf(Class *of)
 
 QString toDebugEngineJdwp::messageOf(quint64 exception)
 {
-    // SQLERRM, as the database keeps it in the exception: a field of the
-    // class every ORA- error's own class extends (measured on 26ai:
-    // "ORA-00001: unique constraint (OWNER.NAME) violated ...", with the
-    // names; "ORA-20077: " for a RAISE of a number without a text). A
-    // user-defined exception without a number has no such field.
+    // On 26ai, Oracle exceptions inherit SQLERRM from a common base.
+    // User-defined exceptions without a number lack this field.
     const auto found = m_bySignature.constFind(QStringLiteral("L$Oracle/Builtin/EXCEPTION_ORA;"));
     if (found == m_bySignature.constEnd())
         return QString();
@@ -1760,10 +1755,9 @@ toDebugValue toDebugEngineJdwp::show(const Named &named)
         value.changeable = true;
         if (lobLength >= 0)
         {
-            // A LOB. Measured on 26ai: the database gives the first 127
-            // characters of a CLOB as its value, however long it is, has
-            // nothing to read the rest with, and refuses a new value
-            // (ObjectReference.SetValues: error 111)
+            // On 26ai, JDWP exposes only the first 127 CLOB characters. Further
+            // reads are unavailable and ObjectReference.SetValues returns error
+            // 111.
             value.changeable = false;
             if (lobLength > value.text.size() && value.type.contains(QLatin1String("CLOB")))
             {

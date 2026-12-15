@@ -609,10 +609,8 @@ QString callbackText(const toDebugEngineJdwp::Callback &callback)
 }
 }
 
-// Toad's keys for its debugger, where it has one (as known to TOra's
-// maintainers): F11 run, F7 step into, F8 step over, Shift+F8 step out, F4
-// run to cursor, F5 breakpoint, Ctrl+F5 watch. Stop and Pause have no key
-// in Toad that does not clash: Shift+F5 and Shift+F11 here.
+// Follow Toad debugger shortcuts where possible. Use Shift+F5 for Stop and
+// Shift+F11 for Pause to avoid conflicts.
 QList<toDebugger::Key> toDebugger::keys()
 {
     return {
@@ -1454,10 +1452,8 @@ void toDebugger::halted(const toDebugStop &stop)
     const QString at = tr("%1 in %2, line %3").arg(why, stop.unit.name.isEmpty() ? tr("the anonymous block") : titleOf(stop.unit)).arg(stop.line);
     setStatus(m_handled.isEmpty() ? at : m_handled + QStringLiteral("; ") + at);
     m_handled.clear();
-    // Measured on 26ai: at a halt JDWP gives no way to DBMS_OUTPUT's lines
-    // (the package has no variables to read, its calls raise no events, and
-    // the database's VM runs nothing for a debugger). Said once a run, where
-    // the lines are looked for
+    // On 26ai, JDWP cannot read DBMS_OUTPUT at a breakpoint. Explain this once
+    // per run in the output pane.
     if (m_jdwp && !m_outputNoted)
     {
         m_outputNoted = true;

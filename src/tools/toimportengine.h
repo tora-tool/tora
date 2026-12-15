@@ -108,10 +108,9 @@ Q_DECLARE_METATYPE(toImportCheckResult)
 Q_DECLARE_METATYPE(toImportLoadResult)
 Q_DECLARE_METATYPE(toImport::Table)
 
-// What the import of table data does away from the UI thread: reading the
-// file, reading the table's columns, checking, loading. One thing at a
-// time; each ends with its signal, on the thread of this object. The load
-// runs in a session of its own from the connection's pool.
+// Serialize file reads, column discovery, validation and loading off the UI
+// thread. Signal completion on the object's thread. Loads use a dedicated pool
+// loan.
 class toImportEngine : public QObject
 {
         Q_OBJECT;

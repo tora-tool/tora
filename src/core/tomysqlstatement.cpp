@@ -20,12 +20,9 @@ namespace
 
 toMySqlStatement::State toMySqlStatement::note(const QString &sql, State state)
 {
-    // A comment the server may carry out (/*! ... */, /*M! ... */, with or
-    // without a version) is text of the statement on one server and a plain
-    // comment on another. Which it is here is not known, so the statement is
-    // read both ways and whatever either reading leaves waiting or open
-    // stays so: "SET /*!99999 autocommit = 1, */ @x = 1" commits on no
-    // server of today, "ROLLBACK /*! TO SAVEPOINT s */" ends nothing on any.
+    // MySQL and MariaDB may execute versioned comments differently. Parse both
+    // interpretations and retain any possible open transaction. For example,
+    // ROLLBACK /*! TO SAVEPOINT s */ may leave changes pending.
     const State with = noteAs(toScriptSplit::bare(sql, toScriptSplit::MySql, true), state);
     if (!sql.contains(QLatin1String("/*!")) && !sql.contains(QLatin1String("/*M!")))
         return with;
@@ -42,10 +39,8 @@ namespace
 {
 toMySqlStatement::State noteAs(const QString &rest, toMySqlStatement::State state)
 {
-    // `rest` is the statement without its comments and the contents of its
-    // strings and quoted names: a comment between two words hid ROLLBACK ...
-    // TO SAVEPOINT and CREATE ... TEMPORARY TABLE, and a word in a string
-    // counted as one of the statement.
+    // Strip comments and mask literals and quoted identifiers in `rest` so
+    // keywords remain visible only in SQL.
     static const QRegularExpression first(QString::fromLatin1("^([A-Z]+)"));
     const QString word = first.match(rest).captured(1);
     // statements that change data

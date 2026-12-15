@@ -116,11 +116,9 @@ const toAssistantStatement Statements[] =
         "name uniqueness type status columns", false
     },
     {
-        // A table's, view's or materialized view's comments belong to its
-        // definition: DBMS_METADATA gives them apart (ORA-31608: it has none).
-        // A function of the query, so that each bind is named once. Each
-        // statement ends with its terminator (";", "/" after PL/SQL), so the
-        // text runs as a script; the session's setting is put back after.
+        // Fetch comments separately via DBMS_METADATA (ORA-31608 means none).
+        // The local function keeps bind names unique. Include script terminators
+        // and restore the session setting.
         "ddl",
         "with function tora_ddl(t varchar2, n varchar2, s varchar2) return clob is\n"
         "  d clob;\n"
@@ -263,10 +261,9 @@ const toAssistantStatement Statements[] =
         TOP_SQL("buffer_gets"),
         "sql_id executions elapsed_seconds cpu_seconds buffer_gets disk_reads rows schema child_cursors text", false
     },
-    // running_statement: the session the user's statement runs in, seen from
-    // another one. None of these needs a pack: V$SESSION, V$SESSION_LONGOPS,
-    // V$SQL_PLAN and V$SQL_WORKAREA_ACTIVE. (V$SQL_MONITOR, which has the
-    // line of the plan for every statement, is the Tuning Pack's.)
+    // Observe the user's statement from another session using V$SESSION,
+    // V$SESSION_LONGOPS, V$SQL_PLAN and V$SQL_WORKAREA_ACTIVE. V$SQL_MONITOR
+    // requires the Tuning Pack.
     {
         "running_session",
         "select s.status, s.sql_id, s.sql_child_number, to_char(s.sql_exec_start, 'YYYY-MM-DD HH24:MI:SS'),\n"
@@ -328,11 +325,8 @@ const toAssistantStatement Statements[] =
     { "sample_rows", "select * from %1.%2 where rownum <= 20", "", false },
 };
 
-// The same for MySQL, from information_schema, performance_schema and the
-// sys schema (both there by default since 8.0). An id that is missing here
-// has no MySQL form; the tool says so, or takes another way (SHOW CREATE
-// for DDL and source, EXPLAIN FORMAT=TREE for plans). Names are compared as
-// written: MySQL keeps their case.
+// Preserve MySQL identifier case. Missing statement IDs require a tool-specific
+// fallback such as SHOW CREATE or EXPLAIN FORMAT=TREE.
 const toAssistantStatement MySqlStatements[] =
 {
     {
@@ -561,10 +555,8 @@ const toAssistantStatement MySqlStatements[] =
     "case " c ".relkind when 'r' then 'TABLE' when 'p' then 'TABLE' when 'f' then 'FOREIGN TABLE' when 'v' then 'VIEW'\n" \
     "     when 'm' then 'MATERIALIZED VIEW' when 'S' then 'SEQUENCE' when 'i' then 'INDEX' when 'I' then 'INDEX' else 'TABLE' end"
 
-// The same for PostgreSQL, from pg_catalog and the statistics views. Names
-// are compared as stored (in lower case unless they were quoted). Binds go
-// through the MySQL lexer: no "::" casts. PostgreSQL keeps no time of the
-// last DDL.
+// Match stored PostgreSQL names. Avoid :: casts because binds use the MySQL
+// lexer. PostgreSQL records no last-DDL timestamp.
 const toAssistantStatement PgStatements[] =
 {
     {
@@ -895,10 +887,9 @@ const toAssistantStatement PgStatements[] =
     },
 };
 
-// MariaDB, where it differs from MySQL: constraints are always enforced,
-// an index may be IGNORED (not used by the optimizer) and is never on an
-// expression, the sessions are in information_schema, and the plan with
-// most in it is EXPLAIN FORMAT=JSON (there is no FORMAT=TREE).
+// MariaDB enforces constraints, supports IGNORED indexes and uses
+// information_schema for sessions. Use FORMAT=JSON because FORMAT=TREE is
+// unavailable.
 const toAssistantStatement MariaDbStatements[] =
 {
     {
@@ -1180,10 +1171,8 @@ void runSteps(toAssistantContext &context, const QList<Step> &steps, const Done 
     runSteps(context, steps, 0, std::make_shared<QJsonObject>(), done);
 }
 
-// A name the model gave as the database stores it. Oracle: as written if
-// in double quotes, in upper case otherwise. MySQL keeps the case of a
-// name; it is quoted in backticks (or double quotes, as the agent may write).
-// PostgreSQL: as written in double quotes, in lower case otherwise.
+// Preserve quoted names and MySQL case (accept backticks or double quotes). Fold
+// unquoted names to uppercase on Oracle and lowercase on PostgreSQL.
 QString storedName(const QString &name, const toAssistantContext &context)
 {
     if (context.dialect() == toAssistantContext::Postgres)
@@ -1294,11 +1283,9 @@ QJsonArray routineRows(const QList<toCompletionSchema::Routine> &routines)
 // are removed again by rolling back.
 void explainSql(const QString &sql, toAssistantContext &context, const Done &done)
 {
-        // MySQL: EXPLAIN writes nothing. FORMAT=TREE says most, with costs
-        // and rows; what it does not take (some DML on older servers) is
-        // explained in the table of the traditional format.
-        // PostgreSQL: EXPLAIN plans without running the statement or writing
-        // anything; its text, a line a row, as psql shows it
+        // Prefer MySQL FORMAT=TREE and fall back to tabular EXPLAIN for
+        // unsupported DML. PostgreSQL returns one line per row. Use plain
+        // EXPLAIN to avoid running the statement.
         if (context.dialect() == toAssistantContext::Postgres)
         {
             const toAssistantStatement *plan = toAssistantTools::statement("plan_text", toAssistantContext::Postgres);
@@ -2667,10 +2654,8 @@ QList<toAssistantTool> makeTools()
                       { "running_longops", who, 50, "long_operations", "V$SESSION_LONGOPS" },
                       { "running_plan", who, 500, "plan", "V$SQL_PLAN" } };
         }
-        // The statements above wait their turn in the assistant's one session:
-        // behind a long query of its own they are read many seconds after this
-        // call began. The seconds and whether it still runs are taken when the
-        // answer is given, so that they belong to what the session showed.
+        // The assistant session serializes queries. Sample elapsed time and
+        // running status at reply time to account for queue delays.
         const QString sql = user.sql;
         runSteps(context, steps, 0, result, [&context, sql, done](const QJsonObject &read)
         {
@@ -3645,12 +3630,9 @@ bool toAssistantTools::actionBulk(const toAssistantContext::GuiAction &action)
 
 bool toAssistantTools::actionExecutes(const toAssistantContext::GuiAction &action)
 {
-    // by what it says and is called, as actionRefused goes. "Explain plan"
-    // alone runs nothing; a plan that executes the statement says so.
-    // The same answer wherever the action is listed: by what it says, not by
-    // the path it is found under. Of the tooltip only what it says first:
-    // what follows tells what the user may do next ("Open the code in the
-    // PL/SQL Editor, to change and compile it there" runs nothing).
+    // Classify the action consistently across menu paths. Only the first tooltip
+    // clause describes the action itself. Later clauses may describe optional
+    // steps such as compiling after opening an editor.
     const QString said = action.tooltip.section(QRegularExpression("[,;(]"), 0, 0);
     const QString what = (action.text + " | " + said + " | " + action.id).toLower();
     // what speaks of executing without doing it: the log of what was
@@ -3705,14 +3687,9 @@ QString toAssistantTools::executionRefused(const QString &editorText, QStringLis
 QString toAssistantTools::executionRefused(const QString &editorText, QStringList &statements, toAssistantContext::Dialect dialect,
                                            const toSubstitution::State &tab)
 {
-    // (A tab with substitution off goes the same way: its statements are
-    // judged as written, and a SET DEFINE ON of the text is a line that may
-    // be executed, with what follows it judged as it would then be sent.)
-    // Two readings of every statement, and both must pass: with the values
-    // the tab holds now (Execute runs one statement of the text, and the
-    // lines before it not at all), and with the DEFINE, UNDEFINE and SET
-    // DEFINE lines of the text carried out in their order (Run Script). A
-    // name without a value is what the user types into TOra's question.
+    // Check each statement twice. Execute uses the tab's current substitutions.
+    // Run Script applies DEFINE, UNDEFINE and SET DEFINE in order, even if
+    // substitution starts disabled. Both readings must pass.
     statements.clear();
     QStringList asNow, inOrder;
     toSubstitution::State now = tab, running = tab;
@@ -3777,11 +3754,9 @@ bool toAssistantTools::commitsAtOnce(const QString &sql, toAssistantContext::Dia
     static const QRegularExpression notWord("[^A-Z_]+");
     const QStringList words = bareSql(sql, dialect).split(notWord, Qt::SkipEmptyParts);
     const QString first = words.value(0), second = words.value(1);
-    // PostgreSQL: the provider (toqpsqlconnection.cpp, definition() and
-    // outsideOnly()) commits these at once, as Oracle commits DDL, unless the
-    // user began a transaction; VACUUM cannot run in one. Everything else,
-    // ANALYZE included, stays in the open transaction: PostgreSQL's
-    // maintenance and settings are transactional.
+    // The PostgreSQL provider auto-commits these statements outside explicit
+    // transactions (definition and outsideOnly). VACUUM requires that context.
+    // ANALYZE and settings remain transactional.
     if (dialect == toAssistantContext::Postgres)
     {
         static const QSet<QString> committed = {

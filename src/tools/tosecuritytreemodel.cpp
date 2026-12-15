@@ -344,11 +344,9 @@ void toSecurityTreeModel::setupModelData(const QString & user)
 QList<QString> toSecurityTreeModel::sql(const QString &user)
 {
     QList<QString> retval;
-    // The object with its owner, both in quotes, as the dictionary has them:
-    // the bare name was looked up in the schema of the login, so the grant
-    // went to another object of that name there, or to none. The grantee in
-    // quotes too, as in the other statements of this tool. One call of
-    // arg() for all three: a name with "%2" in it is not filled in again
+    // Qualify the object to prevent grants on a namesake in the login schema.
+    // Quote all identifiers and substitute them in one arg() call so names
+    // containing %2 remain literal.
     QString grant("GRANT %1 ON \"%2\".\"%3\" TO \"%4\"");
     QString revoke("REVOKE %1 ON \"%2\".\"%3\" FROM \"%4\"");
 

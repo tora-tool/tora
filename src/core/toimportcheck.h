@@ -19,11 +19,9 @@
 
 #include <utility>
 
-// The import of table data, between the file and the database: what a table
-// column takes (from the dictionary rows of each database), how a value of
-// the file becomes a value of the column, and why one does not. Nothing
-// here asks a database, a file or the configuration: all of it is tested
-// with the dictionary rows given as data (tests/importchecktest.cpp).
+// Validate and convert input using supplied dictionary rows. Keep this
+// independent of database, file and configuration access
+// (tests/importchecktest.cpp).
 namespace toImport
 {
     enum Dialect { Oracle, MySql, MariaDb, PostgreSql };
@@ -155,10 +153,8 @@ namespace toImport
 
     Converted convert(const Table &table, const Column &column, const Transform &transform, const toImportValue &value);
 
-    // A CHECK constraint as the dictionary writes it. One that only lists
-    // the values of one column - c IN ('Y', 'N'), and what the databases
-    // make of that - fills that column's `allowed`; any other is left to
-    // the database, which refuses the row when it is loaded. True when taken.
+    // Populate `allowed` only for single-column value lists such as c IN ('Y',
+    // 'N'). Return false for constraints that require database validation.
     bool takeCheck(Table &table, const QString &condition);
 
     // The value as the user sees it in a failure

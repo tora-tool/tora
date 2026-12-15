@@ -129,10 +129,8 @@ toMain::toMain()
     const QByteArray savedState = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::MainWindowState).toByteArray();
     if (savedState.isEmpty())
     {
-        // A new profile starts with the connections at the left and the
-        // assistant at the right of the work area (shown below, when the
-        // window has its size). The other panels are opened from the View
-        // menu, and from then on the saved layout decides.
+        // New profiles open Connections on the left and Assistant on the right.
+        // Saved layouts take precedence.
         for (const auto docklets = toDocklet::docklets(); toDocklet *let : docklets)
         let->hide();
     }
@@ -466,10 +464,8 @@ void toMain::createToolbars()
     connect(ConnectionSelection, &QComboBox::currentIndexChanged, &toConnectionRegistrySing::Instance(), &toConnectionRegistry::slotViewIndexChanged);
     connect(&toConnectionRegistrySing::Instance(), qOverload<int>(&toConnectionRegistry::activeConnectionChanged), ConnectionSelection, &QComboBox::setCurrentIndex);
 
-    // The schema of the tab in front, always in sight (a tool's own drop-down
-    // may be hidden at the end of its toolbar): it shows that tab's schema
-    // and changes that tab's alone. A choice in one tool moving all others
-    // ran a SQL Editor's statements in another schema without a word.
+    // Reflect and change only the active tab's schema. Other worksheets must
+    // keep their own name resolution.
     connectionToolbar->addWidget(new QLabel(" " + tr("Schema") + " ", connectionToolbar));
     SchemaSelection = new toMainSchemaBox(connectionToolbar);
     SchemaSelection->setObjectName("mainSchemaBox");
@@ -492,10 +488,8 @@ void toMain::createToolbars()
     bindSchema(nullptr);
     connect(&toConnectionRegistrySing::Instance(), qOverload<QModelIndex>(&toConnectionRegistry::activeConnectionChanged), this, &toMain::connectionSelectionChanged);
 
-    // The tools: a button each in a row of their own, as TOra has had
-    // them, or the few used most and a "Tools" button with them all, at the
-    // end of the first row. A new profile has the short one; one that has
-    // been in use keeps what it had until View, Reset Layout says otherwise.
+    // Use the compact toolbar for new profiles. Preserve existing layouts until
+    // View > Reset Layout.
     const bool compact = compactTools();
     if (!compact)
         addToolBarBreak();
@@ -642,11 +636,8 @@ void toMain::createDocklets()
     for (const auto docklets = toDocklet::docklets(); toDocklet *let : docklets)
         addDockWidget(let->defaultArea(), let);
 
-    // The bars of side tabs are in the window before its saved layout is
-    // restored. Restored maximized (Windows), Qt holds the layout back until
-    // the window has its size and then puts back exactly what was there at
-    // restoreState(): bars added after that lost their place and were drawn
-    // in the top left corner, over File and Edit.
+    // Register sidebars before restoreState(). On Windows, Qt can defer a
+    // maximized layout until resize and omit bars added in the meantime.
     leftDockbar = new toDockbar(Qt::LeftToolBarArea,
                                 tr("Left Dockbar"),
                                 this);
@@ -718,11 +709,8 @@ void toMain::updateWindowsMenu(void)
     }
 }
 
-// The Session menu, made anew each time it is opened: what one does with
-// connections - open one, end one or all, commit, roll back, go to another
-// that is open, disconnect one of them - and, last, the sessions TOra holds
-// in the database for the current connection with what each is running,
-// which is all this menu used to show.
+// Rebuild the Session menu on open to reflect current connections, database
+// sessions and running statements.
 void toMain::updateConnectionsMenu(void)
 {
     connectionsMenu->clear();

@@ -130,10 +130,7 @@ int main(int argc, char **argv)
      */
     QApplication app(argc, argv);
 
-    // On Wayland the desktop finds the window's icon and name through this:
-    // without it Qt names the window after the organization's domain
-    // (net.sourceforge.tora.tora), which no desktop file matches, and the
-    // dock or task bar shows a generic icon. Must match tora.desktop.
+    // Match tora.desktop so Wayland can resolve the application name and icon.
     QGuiApplication::setDesktopFileName(QStringLiteral("tora"));
     // the name of a window without a title of its own (a progress dialog):
     // the product, not TOAPPNAME ("TOra3"), which names the settings
@@ -187,10 +184,8 @@ int main(int argc, char **argv)
     // an earlier version too, whose file anyone on the machine could read
     toConfiguration::protectSettingsFiles();
 
-    // Saved passwords are in the keychain of the system (docs/KEYCHAIN-PLAN.md).
-    // The tests keep them in memory, and touch no keychain, unless
-    // TORA_TEST_KEYCHAIN asks for the real one: then under a name of
-    // their own, away from the user's entries.
+    // Tests use in-memory storage unless TORA_TEST_KEYCHAIN selects a separate
+    // test namespace in the system keychain (docs/KEYCHAIN-PLAN.md).
     QString movedPasswords;
     {
         const bool testing = QCoreApplication::arguments().contains("--smoke-test") || QCoreApplication::arguments().contains("--check-actions");
@@ -201,10 +196,8 @@ int main(int argc, char **argv)
         else
             toPasswordStore::use(new toMemoryPasswordStore);
 
-        // Those an earlier version kept in the settings move there now, before
-        // anything reads the list of saved connections. The keychain may
-        // ask the user to unlock it: that is waited for, the others are
-        // left for the next start.
+        // Migrate saved passwords before reading connections. Wait for keychain
+        // unlock and retry outstanding entries at next startup.
         QSettings settings;
         if (!testing && toPolicy::passwordSavingDisabled())
         {
@@ -339,15 +332,10 @@ int main(int argc, char **argv)
                 toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::OracleHomeDirectory,
                                                               QString::fromLocal8Bit(qgetenv("TORA_TEST_ORACLE_HOME_PREFERENCE")));
 #ifdef Q_OS_WIN
-            // TOra's own OpenSSL is loaded first, before any database
-            // client's library. The reasoning is Ivan Březina's, who wrote
-            // the first form of this in 2016: Windows keeps one library of
-            // a name in a process, and a MySQL or PostgreSQL client may
-            // bring an OpenSSL of its own; whichever is loaded first is the
-            // one every library in the process gets. So TOra's are loaded
-            // here: by full path from TOra's own folder, never by bare name
-            // (which is looked for on PATH too). Files that are not there
-            // are said in the log and the start goes on.
+            // As Ivan Březina observed, Windows can reuse a loaded DLL by name.
+            // Load bundled OpenSSL DLLs by absolute path before database
+            // clients. Clients may bundle incompatible versions. Log missing
+            // files and continue.
             for (const QString &line : toLoadOwnLibraries({ QStringLiteral("libcrypto-3-x64.dll"), QStringLiteral("libssl-3-x64.dll") }))
                 TLOG(5, toDecoratorNC, __HERE__) << "OpenSSL, " << line << std::endl;
             // (the smoke test, for a MySQL client folder set in Preferences)
@@ -443,10 +431,8 @@ int main(int argc, char **argv)
             label->setText(qApp->translate("main", "Examinating Oracle clients..."));
             qApp->processEvents();
 
-            // The Oracle client: the first of the clients found that loads, in
-            // the order of core/tooracleclientorder.h (the client inside TOra,
-            // the folder of Preferences, ORACLE_HOME, full clients, Instant
-            // Clients). ORACLE_HOME went after the registered full clients.
+            // Use the first loadable Oracle client in the order defined by
+            // core/tooracleclientorder.h.
             {
                 const QString preferred = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::OracleHomeDirectory).toString();
                 const QString oracleHome = QString::fromLocal8Bit(qgetenv("ORACLE_HOME"));
@@ -512,12 +498,8 @@ int main(int argc, char **argv)
             TLOG(1, toDecorator, __HERE__) << "	Ignored exception." << std::endl;
         }
 
-        // On the first start of a release a short notice is shown: the
-        // program and its version, whose it is, that it is free software
-        // without warranty, and where the rest is. The names of everybody
-        // who wrote TOra and the license are under Help, About. The full
-        // version string changes with every commit, so only its release
-        // part is compared.
+        // Compare only the release portion of the version so development builds
+        // show the notice once per release.
         const QString release = QString::fromLatin1(TORAVERSION).section('-', 0, 0);
         const bool checkActions = QCoreApplication::arguments().contains("--check-actions");
         const bool smokeTest = QCoreApplication::arguments().contains("--smoke-test");
@@ -565,10 +547,8 @@ int main(int argc, char **argv)
             QTimer::singleShot(1500, smoke, &toSmokeTest::run);
         }
 
-        // "tora --check-actions": for the tests. Every action of the menus and
-        // toolbars has to have a name of its own, by which the assistant
-        // knows it; they are listed, and the program ends with 1 if one has
-        // none or two have the same.
+        // --check-actions lists menu and toolbar actions and exits with 1 for
+        // missing or duplicate assistant identifiers.
         if (checkActions)
         {
             qApp->processEvents();

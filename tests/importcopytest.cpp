@@ -98,10 +98,8 @@ QString read(toImportReader &reader)
     return lines.join("\n");
 }
 
-// A text file as Excel opens it by a double click: by its byte order mark
-// where it has one (UTF-8, UTF-16), else in the code page of Windows,
-// which is Windows-1252 in the West. It does not look whether a file
-// without a mark is valid UTF-8.
+// Model Excel's BOM detection with a Windows-1252 fallback. Treat unmarked files
+// as legacy text even when valid UTF-8.
 QString asExcelOpens(const QByteArray &bytes)
 {
     if (bytes.startsWith("\xef\xbb\xbf"))

@@ -74,12 +74,8 @@ toResultSchema::toResultSchema(QWidget *parent, const char *name)
     if (SelectedFound)
         conn.setDefaultSchema(sel);
 
-    // What the user chooses is the schema of the connection from then on.
-    // Only what the user chooses: while the list is filled its first entry
-    // is the current one for a moment (ANONYMOUS, on Oracle), and that was
-    // taken for a choice whenever the list came from the database and not
-    // from the cache - on a slow line, as a rule. Every tool opened after it
-    // then showed that schema.
+    // Only explicit user selection changes the connection schema. Populating the
+    // list can temporarily select its first entry.
     connect(this, &QComboBox::textActivated,
             this, &toResultSchema::updateLastSchema);
 
@@ -112,12 +108,8 @@ void toResultSchema::query(const QString &sql, toQueryParams const& param)
 
 void toResultSchema::updateLastSchema(const QString &schema)
 {
-    // What the user chooses here is this tool's schema, and no other's. It
-    // became the connection's, so that every tool opened afterwards started
-    // in it: a schema looked at in the Schema Browser or the Unit Tester was
-    // then the one a new SQL Editor ran its unqualified statements in,
-    // without a word. The connection keeps the schema it was given (the
-    // login's, or the one of the connection dialog).
+    // Keep schema selection local to this tool. New worksheets resolve
+    // unqualified names using the connection's configured schema.
     Q_UNUSED(schema);
 }
 

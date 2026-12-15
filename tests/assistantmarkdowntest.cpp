@@ -6,10 +6,8 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
-// Checks how the chat window shows an agent's Markdown: the whole answer
-// arrives, no list item is empty, lists in lists keep their items, bold and
-// code inside items and long lines survive, and text that looks like HTML is
-// shown as written.
+// Check rendered Markdown for complete nested lists, inline formatting, long
+// lines and literal HTML.
 #include "assistant/toassistantmarkdown.h"
 
 #include <QtGui/QGuiApplication>

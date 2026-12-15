@@ -11,13 +11,9 @@
 // The Java Debug Wire Protocol as bytes: the handshake, packets, and the
 // reading and writing of what is in them. No sockets and no threads here.
 //
-// Everything read comes from the network. The database is expected at the
-// other end, but whoever reaches the port may connect, so nothing here
-// trusts a length or a count it is given: a packet has a size limit, a
-// reader never goes past the end of its packet, and a count is checked
-// against the bytes that are left before anything is made of it. A reader
-// that was asked for more than there is stays failed and gives zeros; the
-// caller looks at ok() once, after reading.
+// Treat incoming lengths and counts as untrusted. Cap packet size and check
+// remaining bytes before allocating or reading. After an overrun, reads return
+// zero and ok() stays false.
 
 #include <QtCore/QByteArray>
 #include <QtCore/QList>

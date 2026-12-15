@@ -73,10 +73,8 @@ namespace
         return result + QLatin1Char('\'');
     }
 
-    // PostgreSQL: a plain literal takes everything but the quote as it is
-    // (standard_conforming_strings, on since 9.1). With a backslash or a
-    // line end in it the E'' form is written: it says how the backslash is
-    // meant whatever that setting is, and keeps the statement on one line
+    // Use PostgreSQL E'' for backslashes and line breaks to keep SQL on one line
+    // regardless of standard_conforming_strings.
     QString pgText(const QString &value)
     {
         if (!value.contains(QLatin1Char('\\')) && !value.contains(QLatin1Char('\n')) && !value.contains(QLatin1Char('\r')))

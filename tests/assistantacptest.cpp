@@ -6,10 +6,8 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
-// Checks TOra's side of the Agent Client Protocol against a stand-in for
-// the agent: the greeting, the session with TOra's tools, a turn with
-// pieces of an answer, a tool and a permission, stopping, and what is
-// refused.
+// Exercise ACP initialization, tool registration, streaming, permissions,
+// cancellation and refusals with a simulated agent.
 #include "assistant/toassistantacp.h"
 #include "assistant/toassistantclaudestream.h"
 

@@ -32,10 +32,8 @@ QString dollarTag(const QString &text, qsizetype at)
 QString toScriptSplit::bare(const QString &sql, Dialect dialect, bool executableComments)
 {
     QString bare;
-    // MySQL and MariaDB carry out what stands in /*! ... */ and /*M! ... */
-    // (with a version number after the mark: on servers from that version
-    // on). It is text of the statement here, whatever the server's version:
-    // a word that may be carried out is not passed over.
+    // Treat MySQL and MariaDB executable comments as potential SQL regardless of
+    // the server version.
     bool executable = false;
     for (qsizetype i = 0; i < sql.size(); ++i)
     {
@@ -109,10 +107,8 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dial
             return false;
         return (dialect == MySql ? mysqlUnit : oracleUnit).match(bare(sql, dialect)).hasMatch();
     };
-    // MySQL under a DELIMITER of its own: text that may hold statements of
-    // its own (a routine, BEGIN NOT ATOMIC, an event's body) stays whole.
-    // Anything else still ends at its semicolon: "a; b//" went to the server
-    // as one text, both ran, and only the first one's result was read.
+    // Honor custom delimiters for compound bodies. Split ordinary statements at
+    // semicolons so each result is read separately.
     static const QRegularExpression mysqlWhole("^(?:CREATE|BEGIN|ALTER (?:DEFINER ?= ?\\S+ )?EVENT)\\b");
     const auto staysWhole = [dialect](const QString &sql)
     {

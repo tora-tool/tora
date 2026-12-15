@@ -87,10 +87,8 @@ void toUpdater::check(bool force)
 	QDate lastChecked = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::UpdateLastDate).toDate();
 	int updateState = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::UpdateStateInt).toInt();
 
-	// At start, once a day: a check that never finished (TOra closed while
-	// it ran, or it crashed in the network library) is tried again the next
-	// day, not never again
-	// a test runs offline: it asks only when it means to, from a list of its own
+	// Retry interrupted checks at the next day's startup. Tests use an offline list
+	// and check only on request.
 	const bool testing = QCoreApplication::arguments().contains("--smoke-test") || QCoreApplication::arguments().contains("--check-actions");
 	if (!force && testing)
 		return;

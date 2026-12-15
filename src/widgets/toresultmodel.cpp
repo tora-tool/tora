@@ -829,12 +829,9 @@ void toResultModel::sort(int column, Qt::SortOrder order)
 }
 
 
-// Was a merge sort written out here that copied every row at each of its
-// levels (2.7 s for a million rows) and each key it compared: a copy of a
-// LOB takes the LOB away from the cell it was copied from, so sorting on
-// such a column left "deleted value" in the grid. The order is what that
-// one gave: ascending keeps rows with the same key as they were, descending
-// turns them around, so that one click on the header is the other's reverse.
+// Copying a LOB transfers it out of its cell. Sort without copying values.
+// Preserve tie order ascending and reverse it descending so consecutive clicks
+// reverse the entire grid.
 toQueryAbstr::RowList toResultModel::mergesort(toQueryAbstr::RowList &rows,
         int column,
         Qt::SortOrder order)

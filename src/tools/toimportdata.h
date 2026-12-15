@@ -30,11 +30,9 @@ class QTimer;
 class toImportAssist;
 class toImportPending;
 
-// Import Table Data: a CSV file, a workbook or the clipboard loaded into a
-// table. One screen: the file, the table, which file column feeds which
-// table column, the rows as they will be sent, what fails and why, and how
-// to load. Every value is checked before anything is written. All reading,
-// checking and loading is toImportEngine's, away from this thread.
+// Map CSV, workbook or clipboard columns to a target table and preview
+// validation errors. toImportEngine reads, validates and loads off the UI
+// thread. Validate every value before writing.
 class toImportData : public toToolWidget
 {
         Q_OBJECT;
@@ -53,10 +51,8 @@ class toImportData : public toToolWidget
 
         bool hasTransaction() const override;
 
-        // An assisted import of the files of a folder begins in this
-        // window (or goes on, when it is the folder's already): its Pending
-        // Changes tab shows, in front. One at a time: another folder ends
-        // the one before, and its scratch database with it.
+        // Reuse the current folder's import and show Pending Changes. Switching
+        // folders ends the previous session and releases its scratch database.
         toImportAssist *beginAssist(const QString &folder);
         toImportAssist *assist() const { return Assist; }
         // A table of the assisted import's work copy in place of a file:
@@ -107,11 +103,9 @@ class toImportData : public toToolWidget
         // in `other` - as UTF-8 with a byte order mark because a value of
         // the rows does not fit the original's Windows-1252
         toImportCopy::Text copyText(bool *other = nullptr) const;
-        // Writes it to `file` (a name ending .xlsx: a workbook, else a text
-        // file). Gives why not, or nothing: then `then` hears how it ended.
-        // An original is never written over. A file that is there is
-        // replaced only when the user said so: `mayReplace`, which a save
-        // dialog that asked gives; else the user is asked here.
+        // Save a workbook (.xlsx) or text copy. Return an immediate error or
+        // report completion via `then`. Never overwrite sources. Confirm
+        // replacement unless the dialog already did so (mayReplace).
         QString saveCopy(const QString &file, bool mayReplace,
                          const std::function<void(const QString &path, qint64 rows, const QString &error)> &then = {});
 

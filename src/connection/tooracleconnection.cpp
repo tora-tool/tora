@@ -307,10 +307,9 @@ void toOracleConnectionSub::cancel()
 {
     try
     {
-        // only the break: the worker thread, whose call returns ORA-01013,
-        // resets the session (trotl's check_error). Resetting here, while
-        // the break was still on its way over the network, left it pending
-        // and the next statement of the session failed with ORA-01013
+        // Send only the break here. The worker resets the session via trotl
+        // after ORA-01013. An earlier reset can leave the break pending for the
+        // next statement.
         _conn->cancel();
     }
     catch (const ::trotl::OciException &exc)

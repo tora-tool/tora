@@ -7,11 +7,9 @@
 // executable aside from Oracle client libraries.
 
 
-// Reads SQL from standard input and prints the tree the PostgreSQL grammar
-// makes of it, one node a line, indented: the rule, or the token in quotes.
-// "--tokens" prints the tokens first; "--sll" parses with the fast
-// prediction alone; "--quiet" prints only errors.
-// Before any Qt header: ANTLR has members named "emit"
+// Print the PostgreSQL parse tree for stdin. --tokens lists tokens first, --sll
+// uses SLL alone and --quiet reports errors only.
+// Include ANTLR before Qt to avoid the emit macro.
 #include "pggrammar/PostgreSQLLexer.h"
 #include "pggrammar/PostgreSQLParser.h"
 #include "binaryio.h"

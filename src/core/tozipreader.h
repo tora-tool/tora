@@ -21,10 +21,8 @@ class toZipPart;
 // Reads a zip file a part at a time, as a stream: what an Excel workbook
 // is kept in. Nothing is unpacked to disk and no part is held whole.
 //
-// The file comes from outside, so nothing in it is believed: every offset
-// and length is checked against the file, a part that inflates to more than
-// its directory entry says is refused, and so is one over the caller's
-// limit or packed tighter than MaxRatio (a "zip bomb").
+// Validate offsets and lengths against file size. Limit inflation by declared
+// size, caller limit and MaxRatio.
 //
 // Read: stored and deflated parts, Zip64. Not read: encrypted parts, other
 // methods, archives in several volumes.

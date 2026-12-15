@@ -16,11 +16,8 @@
 
 class QIODevice;
 
-// Reads a file of delimited text (CSV) for the import of table data, as a
-// stream: RFC 4180 with the variations met in practice. A field in quotes
-// may hold the delimiter and line ends, and a quote written twice; lines
-// end with CR LF, LF or CR. Rows copied from a spreadsheet are the same
-// thing with a tab between the fields.
+// Stream RFC 4180 records with CRLF, LF or CR endings. Quoted fields may contain
+// delimiters, line breaks and doubled quotes. Clipboard rows use tabs.
 //
 // Every value is text, as the file has it: nothing is trimmed. An empty
 // field is Empty; one written as "" is a text of no length.

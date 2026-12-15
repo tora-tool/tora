@@ -133,10 +133,8 @@ class PgBuilder : public BuilderBase
         }
 
     private:
-        // Keywords are the tokens whose text the lexer gives, except where
-        // they stand as a name. A name that is not in double quotes may
-        // change case if it is written in ASCII: the server folds those
-        // letters alone.
+        // Use lexer spellings for keywords outside identifier positions. Fold
+        // only ASCII letters in unquoted names to match the server.
         void classify(Node *node)
         {
             if (Terminal *terminal = dynamic_cast<Terminal*>(node))
@@ -206,10 +204,8 @@ class PgBuilder : public BuilderBase
             }
         }
 
-        // The clauses of a rule, added to the series. False, and nothing
-        // added, if the rule is not laid out as clauses. A query gives its
-        // clauses to the statement it is in, so that ORDER BY and LIMIT,
-        // which the grammar has outside the query, stand in the same river.
+        // Append clauses only for recognized rules. Align outer ORDER BY and
+        // LIMIT with the query's clauses.
         bool seriesOf(Rule *rule, Series &series)
         {
             switch (rule->getRuleIndex())

@@ -86,10 +86,8 @@ QString ToConfiguration::Oracle::planTable(QString const& schema)
     bool sharedPlan = toConfigurationNewSingle::Instance().option(SharedPlanBool).toBool();
     QString planTable = toConfigurationNewSingle::Instance().option(PlanTable).toString();
 
-    // The name as it is set, for the database to resolve: the user's own
-    // table of that name if there is one, else the public synonym PLAN_TABLE
-    // every database has since 10g (a global temporary table). Putting the
-    // user's name before it asked for a table most users do not have.
+    // Leave PLAN_TABLE unqualified so Oracle can resolve a local table or the
+    // public synonym available since 10g.
     Q_UNUSED(sharedPlan);
     Q_UNUSED(schema);
     return planTable;

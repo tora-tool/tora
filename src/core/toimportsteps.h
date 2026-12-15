@@ -18,12 +18,8 @@
 
 #include <functional>
 
-// The steps of a recipe at work on the scratch database
-// (docs/RECIPE-FORMAT.md, 5 to 8): one operation is run on the working
-// tables as they are, measured, and either kept or, for a test, taken back
-// whole. A test and an application are the same code inside a transaction
-// that ends one way or the other, so that a test cannot promise what an
-// application does not do.
+// Test and apply run the same operation on scratch tables. Roll back tests and
+// commit applied changes (docs/RECIPE-FORMAT.md, sections 5–8).
 //
 // The evidence is made here and nowhere else. What class a step has is
 // decided here from what was measured.

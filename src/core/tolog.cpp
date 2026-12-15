@@ -23,10 +23,8 @@ QStringList toLog::lines() const
     return m_lines;
 }
 
-// The log shows statements, among them those that set a password: none is
-// kept or shown. A statement comes a line at a time, so a line that ends
-// where the password is to follow ("... IDENTIFIED BY") is looked at
-// together with the next one.
+// Mask passwords before logging. Buffer incomplete clauses such as IDENTIFIED BY
+// because the password can arrive on the next line.
 void toLog::append(const QString &text)
 {
     QString line = text;

@@ -194,10 +194,8 @@ void toFileMenu::menuAboutToShow()
     closeConnAct->setEnabled(hasconnection);
     localIndexAct->setEnabled(hasconnection);
     //
-    // Commit and Rollback are lit by the main window while a tool of the
-    // connection holds uncommitted work (toMain::setNeedCommit). Opening
-    // this menu lit them whenever a connection was open, on the toolbar
-    // too, until the next change.
+    // Leave shared Commit and Rollback actions under toMain::setNeedCommit so
+    // opening this menu preserves transaction state.
     if (!hasconnection)
     {
         commitAct  ->setEnabled(false);
@@ -220,11 +218,8 @@ void toFileMenu::menuAboutToShow()
     quitAct->setEnabled(true);
 }
 
-// What Save and Save As act on. With the keyboard in a result grid or
-// another pane of a tool that has a text editor, that is the editor, as in
-// Toad: Save saves the script, whatever part of the window was clicked last
-// (it exported the grid; Export dataset is in the grid's own menu). A tool
-// without an editor keeps saving the pane the keyboard is in.
+// Save and Save As target the script even when the grid has focus. Tools without
+// an editor save the focused pane.
 toEditWidget *toFileMenu::saveTarget(QWidget *now)
 {
     toEditWidget *edit = toEditWidget::findEdit(now);

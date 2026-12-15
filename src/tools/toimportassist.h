@@ -28,10 +28,8 @@ class toImportApprovalsSettings : public toImportApprovals
         void record(const QString &digest, const QString &at) override;
 };
 
-// One assisted import of an import window: the session (files, scratch
-// database, recipe) on a thread of its own. Everything that reads a file
-// or runs a step is handed over with run() and answers later; the window
-// shows the last snapshot.
+// Each import owns a worker thread for its session. Queue file and recipe work
+// via run() while the UI displays the latest snapshot.
 class toImportAssist : public QObject
 {
         Q_OBJECT;

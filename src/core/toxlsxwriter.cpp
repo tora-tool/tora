@@ -180,10 +180,8 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
         worksheet_freeze_panes(sheet, 1, 0);
         ++line;
     }
-    // The value of a cell, as the SQL export takes it: binary data as
-    // hexadecimal, as the grid shows it (a cell holds at most 16,383 bytes
-    // so), a LOB's own text (the grid's EditRole is the memo editor's text,
-    // which describes the LOB first). "plain": a text that may be a number.
+    // Export binary as hex (at most 16,383 bytes per cell) and use raw LOB text
+    // without the EditRole description. Plain text may represent a number.
     const auto valueOf = [&](const QModelIndex &index, bool &plain) -> QString
     {
         plain = false;

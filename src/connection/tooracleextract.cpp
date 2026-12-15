@@ -6077,10 +6077,9 @@ QString toOracleExtract::createMetadata( const QString &owner, const QString &na
     {
         case T::DIRECTORY:
         {
-            // Directories belong to SYS: DBMS_METADATA gives their DDL only to
-            // users with SELECT_CATALOG_ROLE and answers ORA-31603 to anyone
-            // else, although ALL_DIRECTORIES lists those they may use. Then
-            // the statement is built from ALL_DIRECTORIES.
+            // Directory objects belong to SYS. On ORA-31603, reconstruct DDL
+            // from ALL_DIRECTORIES for users who can see the directory but lack
+            // SELECT_CATALOG_ROLE.
             QString ddl;
             try
             {

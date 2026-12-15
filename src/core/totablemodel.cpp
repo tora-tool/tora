@@ -71,10 +71,8 @@ int toTableModelPriv::rowCount(QModelIndex const& parent) const
  */
 QVariant toTableModelPriv::data(QModelIndex const& index, int role) const
 {
-    // A view may ask for a cell the model no longer has, or does not have
-    // yet: while it is being filled a row can be shorter than the headers.
-    // Nothing; a view takes that as an empty cell. (An exception thrown here
-    // would cross Qt's code, which does not catch it.)
+    // Rows can be shorter than their headers during refresh. Return an empty
+    // cell for missing data to avoid throwing through Qt.
     if (!index.isValid() || index.row() < 0 || index.row() >= Rows.size()
         || index.column() < 0 || index.column() >= Rows.at(index.row()).size())
         return QVariant();

@@ -542,11 +542,8 @@ void toSqlText::highlightBindVariables()
     }
 }
 
-// Issue 29 (the preference was never read; found and first fixed by
-// jay23606 in pull request 171). The preference is the index of its combo
-// box: 0 is QsciSQL, 1 is Native. The only native lexer is Oracle's, so
-// Native means it in a window of an Oracle connection and QsciSQL anywhere
-// else: MySQL, PostgreSQL, ODBC, and an editor that is in no connection's window.
+// Native (index 1) requires an Oracle connection. Use QsciSQL (index 0)
+// elsewhere, including standalone editors. See #29 and jay23606's PR #171.
 toSqlText::HighlighterTypeEnum toSqlText::preferredHighlighter() const
 {
     using namespace ToConfiguration;

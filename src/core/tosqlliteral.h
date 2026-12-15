@@ -14,10 +14,8 @@
 #include <QtCore/QString>
 #include <QtCore/QVariant>
 
-// A value of a result grid written as SQL, for "Export as SQL": a literal
-// the database reads back as the same value, whatever is in it (quotes,
-// semicolons, line ends), for each kind of column. Nothing here asks a
-// database or the configuration: the callers hand in what is needed.
+// Render a typed SQL literal that round-trips the grid value, including quotes,
+// semicolons and line breaks. Callers supply all dialect settings.
 namespace toSqlLiteral
 {
     enum Dialect { Oracle, MySql, PostgreSql, Other };
@@ -38,9 +36,7 @@ namespace toSqlLiteral
     // written as a literal there: NULL with a comment that says so),
     // X'..' (MySQL), '\x..' (PostgreSQL)
     TORA_EXPORT QString binary(Dialect dialect, const QByteArray &bytes);
-    // a value by the type of its column as the grid names it ("NUMBER",
-    // "TIMESTAMP(6) WITH TIME ZONE", "DATETIME", "TIMESTAMPOID") and by
-    // what the value is (a number, a date, bytes of a Qt driver).
-    // A null value is NULL
+    // Choose SQL literals using both the reported column type and runtime value.
+    // Emit NULL for nulls.
     TORA_EXPORT QString value(Dialect dialect, const QString &type, const QVariant &value, const Formats &formats);
 }

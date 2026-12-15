@@ -6,10 +6,8 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
-// Checks the tools of the AI assistant without a database and without a
-// model: that they are the tools meant to be there, that their statements
-// keep to what needs no extra Oracle license and change nothing, and that
-// each tool turns what a database would answer into the result it promises.
+// Test assistant tool registration, read-only SQL, Oracle pack restrictions and
+// result mapping without a database or model.
 #include "assistant/toassistanttools.h"
 #include "core/tometadataindex.h"
 

@@ -534,11 +534,8 @@ int toAssistantDock::defaultWidth() const
     return window ? qMin(400, window->width() / 4) : 400;
 }
 
-// However it comes to show (the View menu, a text sent to the assistant, a
-// window state without it): left to the layout it took the width its
-// widest row asks for, more than half of the window on Windows and macOS.
-// After the first time the window's saved state has the width, the
-// user's once it was sized.
+// Limit the initial dock width because its widest row can consume over half the
+// window. Subsequent opens use the saved layout.
 void toAssistantDock::showEvent(QShowEvent *event)
 {
     toDocklet::showEvent(event);

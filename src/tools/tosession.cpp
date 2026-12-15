@@ -356,12 +356,9 @@ static toSQL SQLOpenCursors11g(
         "",
         "1101");
 
-// Since 12.2 V$OPEN_CURSOR names the child cursor that is open (CHILD_ADDRESS),
-// so each open cursor is one row with its own child number (issue #41). The
-// join above lists a cursor once for every child of its statement that has a
-// plan, whichever of them the session has open, and leaves out what has no
-// plan (PL/SQL blocks). A cursor whose child has left the shared pool keeps
-// its row, without a child number: its text can still be read.
+// Oracle 12.2+ exposes CHILD_ADDRESS in V$OPEN_CURSOR (#41). Join the actual
+// child once and keep cursors without plans or with evicted children. Their SQL
+// text is still available.
 static toSQL SQLOpenCursors122(
     "toSession:OpenCursor",
         " select c.SQL_Text SQL                      \n"
@@ -998,10 +995,9 @@ toSession::toSession(QWidget *main, toConnection &connection)
         OpenCursors       = NULL;
         OpenStatement     = NULL;
 
-        // What the login may read decides the tabs: without the PROCESS
-        // privilege it sees its own sessions alone and no transactions, and
-        // the rest needs SELECT on performance_schema (and sys). A row is
-        // read: with none asked for, MySQL does not look at the privilege
+        // Probe with a real row because MySQL can skip privilege checks for
+        // empty results. PROCESS governs visibility of other sessions and
+        // transactions. Additional tabs require schema access.
         const auto readable = [&connection](const char *table)
         {
             try
@@ -1368,10 +1364,8 @@ QString toSession::sessionKillProcOracle(Session::KillSessionModeEnum mode, cons
 
     if (!useKillProc)
     {
-        // On a cluster the session is named with its instance: 'sid,serial#,@inst'.
-        // Only KILL SESSION takes that; DISCONNECT SESSION is for the instance
-        // connected to, so a session of a cluster is ended with KILL ... IMMEDIATE
-        // in its place (which ends it at once as well).
+        // For remote RAC sessions use KILL SESSION IMMEDIATE. Only KILL SESSION
+        // accepts the instance-qualified 'sid,serial#,@inst' form.
         static const QRegularExpression number("^[0-9]+$");
         const QString instance = params.value("INST_ID");
         if (number.match(instance).hasMatch())
@@ -1717,11 +1711,8 @@ void toSession::slotChangeTab(int index)
         }
         else if (CurrentTab == OpenSplitter)
         {
-            // The cursor chosen is chosen again when the list has been read
-            // anew (slotCursorsRead). It was looked for by the third column,
-            // an address before 11g and a date since, and right after the
-            // read was started, in a list still empty: every refresh of the
-            // list let go of the cursor and its statement.
+            // Restore cursor selection in slotCursorsRead after the list fills.
+            // Column three changed from an address to a date in 11g.
             int sqlId = -1, child = -1, address = -1;
             KeptCursor.clear();
             // (the list read up to now says it is done when it is given up:
@@ -1799,10 +1790,8 @@ toQueryParams toSession::ofSession(const QModelIndex &session, toQueryParams val
     return values;
 }
 
-// Statistics, Wait events, Pending Locks and Long ops read V$ views: the
-// instance TOra is connected to. On a cluster a session of another instance
-// has the SID of some other session here, whose numbers must not be shown as
-// its own: the tab is left as it is and the status bar says why.
+// These V$ views are instance-local. Skip remote sessions and explain why in the
+// status bar because a local SID can refer to a different session.
 bool toSession::onOwnInstance(const QModelIndex &session, const QString &tab)
 {
     const QString instance = instanceOf(session);

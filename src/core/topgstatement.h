@@ -11,11 +11,9 @@
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 
-// What kind of statement a text is to PostgreSQL's transaction handling:
-// whether TOra has to open a transaction before it, whether it is the
-// user's own transaction control, whether the server refuses it inside a
-// transaction. Read from the statement's tokens: what stands in a string, a
-// dollar-quoted text, a quoted name or a comment is no word of the statement.
+// Classify PostgreSQL transaction control and whether a statement requires or
+// forbids a transaction. Ignore comments, quoted identifiers and string
+// contents, including dollar quotes.
 namespace toPgStatement
 {
     /** The statement's tokens: words in upper case, and "(", ")" and ","

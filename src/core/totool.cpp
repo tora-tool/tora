@@ -194,10 +194,8 @@ QToolBar* toToolsRegistry::toolsToolbar(QToolBar *toolbar, bool compact) const
 
         if (compact)
         {
-            // The tools used most, then one button with all of them, in the
-            // groups of the Database menu. A tool switched off in the
-            // preferences, or not offered (the debugger until it is
-            // enabled), has no button here either.
+            // Mirror Database menu groups and omit disabled or unavailable tools
+            // from the compact toolbar.
             static const char *const most[] = { "SQL Editor", "Schema Browser", "PL/SQL Editor", "Sessions", "Import Table Data", "PL/SQL Debugger" };
             for (const char *name : most)
                 for (super::const_iterator i = super::begin(); i != super::end(); ++i)

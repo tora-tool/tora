@@ -46,10 +46,8 @@ namespace trotl
 namespace
 {
 
-// The scanner is case sensitive: "NOT" and "PROMPT" are recognized in
-// capitals only and "in", "out" and "inout" in lower case only. The grammar
-// this replaces asked for a scan without regard to case, but its rules never
-// received that setting. Statements are split exactly as they were.
+// Preserve case-sensitive splitting. The scanner recognizes uppercase NOT and
+// PROMPT and lowercase in, out and inout.
 //
 // Each function tries to match at "p". On success it moves "p" behind the
 // match and returns true; on failure it leaves "p" alone.
@@ -224,12 +222,8 @@ class Scanner
 			p = q;
 			return true;
 		}
-		// q'[ ... ]'  Q'{ ... }'  nq'< ... >'  q'! ... !'
-		// Oracle's other way to write a string: it ends at the closing
-		// character followed by a quote, and quotes inside it are text. One
-		// that is never closed runs to the end of the text. (Read as a word
-		// and an ordinary string, a quote inside it ended the string, and a
-		// ":name" behind that quote was bound.)
+		// Oracle q and nq literals end at the matching delimiter followed by a quote.
+		// Ignore embedded quotes and bind markers through that pair or EOF.
 		bool quotedString(const char *&p) const
 		{
 			const char *q = p;
@@ -301,10 +295,8 @@ class Scanner
 					continue;
 				while (more(q) && !atEol(q))
 					++q;
-				// A "--" comment ends with its line or with the text. (It
-				// was not one at the very end without a line end: a ":name"
-				// in it was then bound.) "PROMPT" at the very end without a
-				// line end stays a word, as it was.
+				// A line comment extends to EOF without a final newline. Preserve the
+				// scanner's treatment of a trailing PROMPT as a word.
 				if (eol(q) || (!more(q) && open[0] == '-'))
 				{
 					p = q;
@@ -420,11 +412,8 @@ bool SimplePlsqlParser::parse (const tstring &statement)
 		}
 		else
 		{
-			// Anything else is text for the database to judge, passed on as
-			// it is: a letter outside ASCII (each byte of it), "&", "{",
-			// "?", a ":" that starts no bind. The scanner's work is to find
-			// the binds, not to refuse statements; this used to end in
-			// "Parsing failed" before the database saw the statement.
+			// Pass non-bind text through unchanged, including non-ASCII bytes and lone
+			// colons. The database handles SQL syntax.
 			++p;
 			token_callback("character", begin, p);
 		}

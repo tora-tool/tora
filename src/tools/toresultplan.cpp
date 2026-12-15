@@ -492,11 +492,9 @@ toResultPlanAbstr::toResultPlanAbstr(QWidget *parent)
 
 void toResultPlanAbstr::queryCursorPlan(toQueryParams const& given)
 {
-    // SQL ID, child number and the address of the cursor (issue #41: the
-    // first two are not a key of V$SQL_PLAN, and two cursors' rows read as
-    // one plan are no tree). Without an address: any cursor of that SQL ID.
-    // A fourth value is the instance of a cluster the cursor is on: then
-    // GV$SQL_PLAN is read, with it (see tooraclecluster.h).
+    // Identify a plan by SQL ID, child number and cursor address to avoid
+    // merging cursors (#41). Without an address, accept any matching cursor. An
+    // instance ID selects GV$SQL_PLAN.
     toQueryParams params(given);
     while (params.size() < 3)
         params << QString();
@@ -837,11 +835,8 @@ bool toResultPlanAbstr::canHandle(const toConnection &conn)
         conn.providerIs("QPSQL");
 }
 
-// One row of the plan in the columns of toResultPlan:ViewPlan (id, parent id,
-// operation, options, object, optimizer, cost, io cost, bytes, cardinality,
-// partition start and stop, temp space, time, access and filter
-// predicates), each after its parent. Throws a QString when the parent was
-// not among the rows before.
+// Rows follow ViewPlan column order. Parents must precede their children or the
+// reader throws a QString.
 void toResultPlanModel::addRow(const QStringList &itemData)
 {
     QList<QVariant> columnData;

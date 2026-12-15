@@ -67,12 +67,8 @@ struct Functions
 	{
 		// in the library that holds the rest of OCI, wherever it was loaded from
 #ifdef _WIN32
-		// On Windows oci.dll is a thin front: the functions are in one of the
-		// libraries it loaded (orageneric19.dll in a full 19c client,
-		// oraociei.dll in an Instant Client), and the address of an OCI
-		// function seen from here may be a jump inside this library. So:
-		// the library the address is in first, then every library of the
-		// process that Oracle's client brought, by what it exports.
+		// On Windows, an OCI function address may point to a forwarding stub. Check
+		// its module first, then the exports of other loaded Oracle DLLs.
 		HMODULE client = NULL;
 		if(GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
 		                      (LPCSTR)&OCIStmtFetch2, &client) && client)

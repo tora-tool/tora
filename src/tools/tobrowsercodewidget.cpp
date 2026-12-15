@@ -61,12 +61,9 @@ static toSQL SQLSQLHead("toBrowser:CodeHead",
                         "   AND Type IN ('PACKAGE','TYPE')",
                         "");
 
-// The definition as the server gives it (pg_get_functiondef): argument
-// names, modes, defaults, language, attributes and the body in its own
-// quotes, so that Compile runs what is stored. It was rebuilt by hand
-// before: types only and not in order, always "language plpgsql", the
-// body in single quotes. Every overload, each ended by ";". Aggregates
-// have no such definition
+// Use pg_get_functiondef to preserve each overload's parameters, defaults,
+// language, attributes and quoting. Terminate each definition for Compile.
+// Aggregates have no such definition.
 static toSQL SQLSQLBodyPgSQL11("toBrowser:CodeBody",
                                "SELECT string_agg ( pg_get_functiondef ( p.oid ) || ';', chr(10) || chr(10) ORDER BY p.oid )\n"
                                "  FROM pg_proc p\n"

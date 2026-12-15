@@ -22,11 +22,9 @@
 struct sqlite3;
 struct sqlite3_stmt;
 
-// The scratch database of one assisted import (docs/RECIPE-FORMAT.md, 4):
-// a SQLite file of its own that holds the rows of the sources as text and
-// the working tables the recipe's steps shape. It is the user's data: the
-// file is for the user only, lives in a folder of TOra's and is removed
-// when the import ends; what a crash leaves is removed at the next start.
+// Each import owns a private SQLite file with source rows as text and working
+// tables for recipe steps. Remove it on completion and clean up abandoned files
+// at startup (docs/RECIPE-FORMAT.md, section 4).
 //
 // SQLite's own C API, not Qt's driver: the query of a combine step runs
 // under an authorizer, which Qt does not reach.
@@ -132,12 +130,10 @@ class toImportScratch
             // whose rows have to be traced to the rows they came from.
             bool aggregates = false;
         };
-        // A query that SQLite itself keeps to reading the tables named:
-        // on a connection of its own, read-only, under an authorizer that
-        // allows a SELECT, the columns of those tables and plain scalar
-        // functions, and denies everything else (ATTACH and PRAGMA among
-        // it). Each row goes to `row`; false from it ends the query.
-        // @return empty, or why it did not run to its end
+        // Use a dedicated read-only SQLite connection. The authorizer permits
+        // SELECT on the named tables and scalar functions only. Stop when `row`
+        // returns false.
+        // @return Empty on success, otherwise the reason the query stopped.
         QString selectRestricted(const QString &sql, const QStringList &tables, const Limits &limits,
                                  const std::function<bool(const QStringList &names, const QList<Value> &row)> &row);
 

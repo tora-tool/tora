@@ -43,10 +43,8 @@
         ReThrowException(exc);                    \
     }                                             \
 
-// For the functions that give a value's text to a grid or an editor: they
-// are declared throw(), so an exception leaving them ends the program. A
-// LOB that cannot be read (a BFILE whose directory or file is not there, a
-// locator of a session that is gone) shows the reason in place of its text.
+// These throw() accessors must contain LOB read errors to avoid termination.
+// Display the error in the cell.
 #define ORA_SHOWN(text)                                                     \
     catch (const ::trotl::OciException &exc)                                \
     {                                                                       \

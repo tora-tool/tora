@@ -17,15 +17,11 @@
 
 #include <memory>
 
-// The copy of an import's rows that the user may keep: the rows that went
-// into the table, as they went (after the repairs of an assisted import),
-// in a file of the kind of the original, a workbook or a text file. Rows
-// are written one at a time; nothing is held.
+// Stream loaded rows, including approved repairs, to a workbook or text copy
+// matching the source format.
 //
-// In a workbook a value keeps what it is: a text stays a text (an account
-// number with a leading zero, a number of more than 15 digits), a number a
-// number, a date a date. In a text file each value is written as the import
-// reads it back.
+// Preserve workbook cell types so leading zeros and long identifiers survive.
+// Format text values for reimport.
 class toImportCopy
 {
     public:
@@ -49,12 +45,9 @@ class toImportCopy
         static void likeFile(const QString &original, Text &text);
         // Whether Windows-1252 holds every character of a text
         static bool fits1252(const QString &text);
-        // How the copy of a text file is written, given how the original
-        // is: in the original's encoding where every value fits it. Where
-        // one does not (the original is Windows-1252 and a repaired value
-        // holds a character that set lacks), as UTF-8 with a byte order
-        // mark, which a spreadsheet program reads right. @param changed
-        // set when that is so
+        // Preserve the source encoding if it can represent all values. Otherwise
+        // write UTF-8 with a BOM for spreadsheet readers.
+        // @param changed Set when the encoding changes.
         static Text asWritten(const Text &original, bool allFit1252, bool *changed = nullptr);
         // The name a copy gets by default: beside the original, its name
         // with _cleaned before the extension

@@ -89,11 +89,9 @@ QString stored(const Token &token)
     return token.mysql ? token.text : token.text.toUpper();
 }
 
-// MySQL's SQL as a text of the same length that the PL/SQL lexer reads with
-// the same names, strings and comments in the same places: a name between
-// backticks becomes one in double quotes, a string in double quotes or with
-// backslash escapes an Oracle string, a comment from # one from --. What is
-// in a string or comment is not looked at.
+// Preserve offsets for the PL/SQL lexer. Translate MySQL backtick identifiers,
+// double-quoted or escaped strings and # comments to Oracle syntax. Skip
+// embedded delimiters.
 QString forLexer(const QString &text)
 {
     QString out = text;
@@ -173,12 +171,9 @@ QString forLexer(const QString &text)
     return out;
 }
 
-// PostgreSQL's SQL as a text of the same length that the PL/SQL lexer reads
-// with the same names, strings and comments in the same places: a string
-// with backslash escapes (E'...') or in dollar quotes ($$...$$, $tag$...$tag$)
-// becomes an Oracle string, and a cast (::) a concatenation. Names in double
-// quotes and comments are as in Oracle. What is in a string or comment is
-// not looked at.
+// Preserve token offsets for the PL/SQL lexer. Map PostgreSQL E strings and
+// dollar quotes to Oracle strings and :: to concatenation. Leave quoted
+// identifiers and comments intact.
 QString forPgLexer(const QString &text)
 {
     QString out = text;
@@ -919,12 +914,9 @@ class Completer
             return table.alias.isEmpty() ? table.table : table.alias;
         }
 
-        // Join conditions for two tables without a foreign key between them:
-        // columns of the same name. A column that most tables of the schema
-        // have, a version or audit column, is no reason to join and is left
-        // out. Columns of a primary key or unique index come first: a key
-        // that both tables have whole as one condition, then the single
-        // columns of keys, then the rest.
+        // Without a foreign key, suggest same-name joins excluding common audit
+        // columns. Rank complete primary or unique keys first, then individual
+        // key columns, then other matches.
         template<class Condition>
         QStringList sameNameConditions(const TableRef &joined, const TableRef &other, const Condition &condition) const
         {

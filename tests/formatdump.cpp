@@ -6,14 +6,11 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
-// Reads SQL from standard input and prints it laid out by toSqlFormat, in
-// the style of Toad and in the modern one. The first line of the text, a
-// comment, can set options: "width N", "indent N", "keywords lower",
-// "keywords unchanged", "names lower", "names upper", "mysql" (the text is MySQL),
-// "postgres" (the text is PostgreSQL),
-// "ansi_quotes". If the text is
-// refused, the reason is printed after "REFUSED: ". If laying the result out
-// again changes it, that is printed after "NOT STABLE".
+// Format SQL from stdin in both styles. First-line comment options include width
+// N, indent N, keywords lower/unchanged, names lower/upper, mysql, postgres and
+// ansi_quotes.
+// REFUSED reports a formatting error. NOT STABLE flags a change on the second
+// pass.
 #include "binaryio.h"
 #include "parsing/tosqlformat.h"
 

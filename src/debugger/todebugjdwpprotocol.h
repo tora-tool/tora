@@ -12,10 +12,8 @@
 // events the VM (the database) sends: the part of the Java Debug Wire
 // Protocol, as published with the JDK, that a PL/SQL debugger needs.
 //
-// A request is the data of a command packet; a reply is read with a parse
-// function that answers false when the data is not what the protocol says
-// (too short, a count that cannot be, an unknown tag), leaving nothing
-// half-read to be used. Bytes after a well-formed reply are let be.
+// Parse replies atomically. Reject truncated data, invalid counts and unknown
+// tags. Allow trailing bytes after a valid reply.
 
 #include "debugger/todebugjdwpwire.h"
 

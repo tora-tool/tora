@@ -132,11 +132,8 @@ class toRollbackTool : public toTool
         {
         	return false;
         }
-        // The tool has answered "no" for every connection since 2013
-        // (canHandle above), so its menu entry was gray everywhere and its
-        // Preferences page set options nothing read. Until it is revived it
-        // is offered nowhere: no menu entry, no toolbar button, no page. The
-        // code below stays as it is.
+        // Keep Rollback Segments out of menus, toolbars and Preferences while
+        // canHandle rejects every connection.
         bool switchedOff() const override
         {
             return true;

@@ -114,10 +114,8 @@ void toDescribe::changeParams(const toCache::ObjectRef &obj)
         else
         {
             objectType = toCache::TABLE;
-            // Not in the list of objects kept here (another schema's, or made
-            // since it was read): a synonym is still followed to what it
-            // names, and a name without an owner is in the schema worked in.
-            // The name as typed described nothing (issue #118).
+            // On a cache miss, still resolve synonyms and qualify bare names
+            // with the active schema (#118).
             try
             {
                 toConnectionSubLoan conn(toConnection::currentConnection(this));

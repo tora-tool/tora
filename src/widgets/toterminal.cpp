@@ -34,11 +34,8 @@ namespace
                 layout->addWidget(m_widget);
                 setFocusProxy(m_widget);
 
-                // The widget puts every character into a cell of a whole
-                // number of pixels. A font whose letters are a fraction
-                // wider runs over what follows, so it is asked for with
-                // full hinting; and if bold is not as wide as regular,
-                // bold is shown by color alone.
+                // Terminal cells use whole pixels. Request full hinting and use
+                // color alone for bold when font weights differ in width.
                 QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
                 font.setHintingPreference(QFont::PreferFullHinting);
                 font.setKerning(false);
@@ -56,11 +53,8 @@ namespace
                 m_widget->setTerminalSizeHint(false);
                 setDark(true);
 
-                // Copy and paste. Ctrl+C alone belongs to the program in the
-                // terminal, so the keys are those of every terminal:
-                // Ctrl+Shift+C and Ctrl+Shift+V, and Shift+Insert. The
-                // widget keeps its keys from shortcuts, so they are taken
-                // from what it reports as pressed.
+                // Reserve Ctrl+C for the terminal process. Handle copy and paste
+                // from the widget's key events because it consumes shortcuts.
                 connect(m_widget, &QTermWidget::termKeyPressed, this, [this](QKeyEvent *event)
                 {
                     const Qt::KeyboardModifiers modifiers = event->modifiers() & ~Qt::KeypadModifier;

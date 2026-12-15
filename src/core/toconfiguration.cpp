@@ -56,10 +56,8 @@ toConfiguration::~toConfiguration()
 {
 }
 
-// The settings are opened when first read or written, not with this object:
-// it is made before main() runs (the option contexts register themselves
-// from static initializers), where neither the application nor a format or
-// folder chosen in main() (the smoke test's own) is known yet.
+// Static initializers register options before main() selects the application,
+// format and settings directory. Open settings on first access.
 QSettings &toConfiguration::settings()
 {
     if (!m_settings)
@@ -111,10 +109,8 @@ void toConfiguration::unRegisterConfigObserver(toConfigOptionObserver *o)
 
 QVariant toConfiguration::option(int optionKey)
 {
-    // Options are loaded when first asked for, and threads ask too (the
-    // object cache for its folder, queries for their formats): two at once
-    // in the map crashed, seldom. Recursive: a default value may ask for
-    // another option
+    // Synchronize lazy option loading across threads. Default values can read
+    // other options, requiring a recursive lock.
     QMutexLocker lock(&m_lock);
     Q_ASSERT_X( m_configMap.contains(optionKey), qPrintable(__QHERE__), qPrintable(QString("Unknown enum: %1").arg(optionKey)));
     // If config option was not loaded yet load it

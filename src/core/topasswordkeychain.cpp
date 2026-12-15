@@ -72,11 +72,9 @@ toKeychainPasswordStore::toKeychainPasswordStore(const QString &service)
 }
 
 #ifdef TORA_KEYCHAIN_DBUS
-// Linux: QtKeychain says yes wherever its libraries load, also in a session
-// with no bus to reach a keychain through (ssh, a container), and fails
-// only when a password is written. So: is there a session bus, and on it
-// a Secret Service or a KWallet, running or to be started on demand?
-// Asking this starts nothing and asks the user nothing.
+// QtKeychain can load without a usable session bus. Check for a running or
+// activatable Secret Service or KWallet without starting it or prompting the
+// user.
 static bool keychainOnBus()
 {
     const QDBusConnection bus = QDBusConnection::sessionBus();

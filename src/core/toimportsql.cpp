@@ -23,10 +23,8 @@ toSqlLiteral::Dialect literalDialect(Dialect d)
 // character set. A longer text goes as pieces joined in the statement.
 const int Piece = 1000;
 
-// The format TO_NUMBER reads a plain number by: digits, the decimal sign,
-// digits. One wide format for the numbers it holds, so their statements
-// share a text; a number of more digits gets a format of its own size (a
-// format has a length limit, so the wide one cannot be made any wider).
+// Reuse one TO_NUMBER format for common values so statements share SQL text.
+// Size longer formats individually within Oracle's format limit.
 QString numberMask(const QString &plain)
 {
     const QString digits = plain.startsWith(QLatin1Char('-')) ? plain.mid(1) : plain;

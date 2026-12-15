@@ -6,10 +6,8 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
-// Checks the reader of Excel workbooks under the import of table data:
-// on workbooks put together here part by part (every case of the format the
-// reader knows, and the ways a file can be wrong), on one LibreOffice
-// wrote, and on what the export's own library writes.
+// Test valid and malformed workbook parts alongside LibreOffice and
+// export-library fixtures.
 #include "core/toxlsxreader.h"
 
 #include "zipmaker.h"

@@ -33,10 +33,8 @@ namespace
         return windows.isEmpty() ? nullptr : windows.last().data();
     }
 
-    // The widget, or one it belongs to, is the window on top or stays usable.
-    // A menu or a list that dropped down is a window of its own whose parent
-    // is the widget that opened it: the chain of parents is followed across
-    // windows.
+    // Follow parent links across window boundaries so menus and drop-downs
+    // inherit their opener's input permissions.
     bool allowed(QWidget *widget, QWidget *window)
     {
         for (QWidget *each = widget; each; each = each->parentWidget())
@@ -124,10 +122,8 @@ namespace toQuestion
     {
         if (!dialog)
             return QDialog::Rejected;
-        // without a window to show it in (a test without a screen of widgets,
-        // the program on its way out) it is asked as before
-        // and under a modal dialog too: Qt would keep the input from a window
-        // that is not that dialog's own, and nobody could answer
+        // Use standard modal handling without a usable window or under an
+        // existing modal dialog that would block input to the question.
         if (!qApp || QApplication::activeModalWidget())
             return dialog->exec();
         QPointer<QDialog> guard(dialog);

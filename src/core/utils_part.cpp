@@ -295,10 +295,8 @@ namespace Utils
         return info.isDir() ? last : info.absolutePath();
     }
 
-    // The name a save dialog's answer is saved under. A name with an
-    // extension is kept as typed. One without takes the extension of the
-    // file type chosen, and a type of no extension ("All (*)", "*.*") leaves
-    // it as typed (it was made a .sql file).
+    // Append the selected file type's extension only when the name lacks one.
+    // Wildcard filters leave names unchanged.
     QString toSaveName(const QString &typed, const QString &filter)
     {
         static QRegularExpression hasext(QString::fromLatin1("\\.[^\\/]*$"));
@@ -360,10 +358,9 @@ namespace Utils
     bool toWriteFile(const QString &filename, const QByteArray &data)
     {
         QString expanded = toExpandFile(filename);
-        // Written beside the file and put in its place when all of it is
-        // there: opening the file itself emptied it first, and a write that
-        // failed (a full disk, a share gone) left the user's script empty.
-        // Where the folder takes no new file the file is written directly.
+        // Stage writes beside the destination to preserve the original on
+        // failure. Fall back to direct writes if the directory disallows new
+        // files.
         QSaveFile file(expanded);
         file.setDirectWriteFallback(true);
         if (!file.open(QIODevice::WriteOnly))

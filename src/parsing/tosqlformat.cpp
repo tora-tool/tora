@@ -147,10 +147,8 @@ class Builder : public BuilderBase
         }
 
 
-        // The clauses of a rule, added to the series. False, and nothing
-        // added, if the rule is not laid out as clauses. A query gives its
-        // clauses to the statement it is in, so that ORDER BY, which the
-        // grammar has outside the query, stands in the same river.
+        // Append clauses only for recognized rules. Align outer ORDER BY with
+        // the query's clauses.
         bool seriesOf(Rule *rule, Series &series)
         {
             switch (rule->getRuleIndex())

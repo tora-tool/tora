@@ -166,10 +166,8 @@ QList<QString> toOracleTraits::primaryKeys(toConnection &conn, toCache::ObjectRe
     toCache::CacheEntry const* e = conn.getCache().findEntry(obj);
     if (e && e->type == toCache::TABLE)
     {
-        // What the database refused for this table when the Data tab asked
-        // (result/toresulttabledata.cpp): 1 no ORA_ROWSCN, the rows are
-        // found by their ROWID alone; 2 no ROWID either, nothing to find
-        // a row by
+        // Cache Data tab capabilities per table. 1 means ROWID only (no
+        // ORA_ROWSCN), 2 means neither is available.
         const int without = conn.property("toRowKeysRefused").toMap().value(obj.first + "." + obj.second).toInt();
         if (without >= 2)
             return QList<QString>();

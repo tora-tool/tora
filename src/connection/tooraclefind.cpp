@@ -183,10 +183,8 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
     using namespace ToConfiguration;
 
     QList<ConnectionProvirerParams> retval;
-    // The places a client may be in, in the order they are tried: the first
-    // that can be loaded is used. A client that comes with TOra (in the
-    // application on macOS, in its Resources) goes before the folder the user set, that
-    // before ORACLE_HOME and the library paths, and the usual places last.
+    // Use the first loadable client in order of precedence. Try bundled,
+    // configured, ORACLE_HOME, library paths, then platform defaults.
     struct
     {
         QStringList list;
@@ -200,11 +198,8 @@ QList<toConnectionProviderFinder::ConnectionProvirerParams>  toOracleInstantFind
     QDir cwdDir(QDir::currentPath());
     QDir::setCurrent(QCoreApplication::applicationDirPath());
 
-    // The client a build for testers carries: on macOS in
-    // TOra.app/Contents/Resources (not in Frameworks: what is there has to be
-    // signed code, every file of it, and Oracle's folder holds more than
-    // libraries), elsewhere beside the providers, as a package puts it
-    // (/usr/lib/<arch>/tora/instantclient).
+    // Tester builds place the client beside providers. On macOS use Resources
+    // because the client includes non-code files that cannot go in Frameworks.
     const QDir bundledIn(QCoreApplication::applicationDirPath() +
 #if defined(Q_OS_MAC)
                          "/../Resources"
@@ -410,14 +405,9 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
     else
         TLOG(5, toNoDecorator, __HERE__) << "  failed" << std::endl;
 #elif defined(Q_OS_MAC)
-    // The client is loaded by its full path. No DYLD_ variable is needed,
-    // which macOS would strip anyway, and nothing is put into the user's
-    // home. The libraries of an Instant Client name each other by @rpath
-    // and carry @loader_path as their search path, so one finds the others
-    // beside it. TOra's wrapper and provider name the client by @rpath as
-    // well and have no search path for it: dyld gives them the library
-    // that is loaded already, which has that very name. (Tried on macOS 26
-    // with Instant Client 23.)
+    // Load by absolute path. Instant Client resolves its siblings via
+    // @loader_path. The wrapper and provider use the same @rpath install name,
+    // so dyld reuses the loaded client without DYLD_ variables.
     TLOG(5, toNoDecorator, __HERE__) << "loading " << libPath.absoluteFilePath() << std::endl;
     Utils::toLibrary::LHandle hmoduleOCI = Utils::toLibrary::loadLibrary(libPath);
     if ( hmoduleOCI)
@@ -465,12 +455,9 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
     if ( !QDir::setCurrent(providerPath))
         throw QString("Could change cwd: %1").arg(toraHome.absolutePath());
 
-    // "instantclient" is a folder of TOra's: a link to each file of the
-    // client found, and "libclntsh.so" to the very library chosen. trotl
-    // names the client by that name and looks for it here (see
-    // extlibs/trotl/CMakeLists.txt), and not every client's folder has it:
-    // some have only libclntsh.so.19.1. The client's other files are beside
-    // it, where it looks for them (Instant Client: libociei.so and the like).
+    // trotl needs libclntsh.so even when the client ships only a versioned file.
+    // Link the selected library under that name and keep sibling links for
+    // dependencies such as libociei.so (extlibs/trotl/CMakeLists.txt).
     TLOG(5, toNoDecorator, __HERE__) << "linking the client " << libPath.absoluteFilePath() << std::endl;
     {
         const QDir here(QDir::currentPath());
@@ -708,11 +695,8 @@ void toOracleFinder::loadLib(ConnectionProvirerParams const &params)
     else
         TLOG(5, toNoDecorator, __HERE__) << "  failed" << std::endl;
 #else
-    // As an Instant Client: the same libraries, loaded the same way (on
-    // Linux through the folder of links that holds "libclntsh.so", which
-    // trotl asks for; see toOracleInstantFinder::loadLib). ORACLE_HOME stays
-    // the home's, set by setEnv. Loading libclntsh.so.19.1 by its path and
-    // then trotl directly left trotl without the client it names.
+    // Use the Instant Client loader so trotl can resolve libclntsh.so even with
+    // only a versioned library. Keep ORACLE_HOME as set by setEnv.
     toOracleInstantFinder::loadLib(params);
 #endif
 }

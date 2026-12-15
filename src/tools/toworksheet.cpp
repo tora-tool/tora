@@ -710,12 +710,8 @@ void toWorksheet::setup(bool autoLoad)
 
     ///setFocusProxy(Editor);
 
-    // The results pane is shown from the start, as Toad shows it: a
-    // statement that returns no rows says what it did there. The results get
-    // three fifths of the height, until the user moves the line between the
-    // two: the split set by hand is the one every editor opens with after.
-    // (Sizes saved before that was told apart were the old default's, the
-    // editor three fifths, written at every close: they are not taken.)
+    // Show results immediately for status messages. Restore only explicit user
+    // splits because older versions saved the default split on every close.
     QSettings s;
     s.beginGroup("toWorksheet");
     int upper = 20, lower = 30;
@@ -1048,10 +1044,8 @@ bool toWorksheet::working() const
     return m_scriptProgress || (stopAct->isEnabled() && !m_FirstDataReceived);
 }
 
-// A statement that changes the state of its session is about to run: the
-// tab keeps the session from here on. With none kept and no transaction
-// open, each statement took any free session of the pool, and what one had
-// set (ALTER SESSION, SET search_path, USE) was not there for the next.
+// Pin the session before changing its state so subsequent statements see the
+// same settings, schema and temporary objects.
 void toWorksheet::keepSession(const QString &sql)
 {
     if (!LockedConnection)
@@ -1096,10 +1090,8 @@ bool toWorksheet::hasTransaction() const
 {
     if (!LockedConnection)
         return false;
-    // The session is asked, and it is at work on another thread: on Oracle
-    // the question is a statement of its own, which waited for the one that
-    // runs, and the window with it (43 seconds behind a 45 second block).
-    // What was last learned stands until the statement is done.
+    // Use the cached status while the session is busy. An Oracle status query
+    // would block the UI behind the running statement.
     if (working())
         return m_transactionSeen;
     m_transactionSeen = (*LockedConnection)->hasTransaction();
@@ -1382,10 +1374,8 @@ namespace
     }
 }
 
-// A statement given as text (Recall, the saved SQL): its first statement,
-// cut by SQL*Plus's rules from the text itself. Not through the editor's
-// analyzer: that reads statements back out of the editor by line number,
-// so it ran whatever stood on those lines of the editor.
+// Split recalled SQL directly using SQL*Plus rules. The editor analyzer would
+// read the same line numbers from the current buffer.
 void toWorksheet::query(QString const& text, execTypeEnum execType)
 {
     const toScriptSplit::Dialect dialect = scriptDialect(connection());
@@ -1525,11 +1515,9 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
             {
                 try
                 {
-                    // In the worksheet's own session, as a statement run alone is:
-                    // a session borrowed from the pool was rolled back when given
-                    // back, so the changes of a script were undone without a word,
-                    // and ALTER SESSION, package state and temporary tables did not
-                    // carry from one statement of a script to the next
+                    // Keep scripts on the worksheet session. Returning it to the
+                    // pool between statements would roll back changes and lose
+                    // access to session state and temporary tables.
                     lockConnection();
                     if (!LockedConnection)
                         throw tr("The session of this worksheet could not be taken");
@@ -1540,10 +1528,8 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                     QString buffer;
                     if (m_scriptProgress)
                     {
-                        // Run Script: the statement runs in a thread of its own and
-                        // the progress window stays live, so that its Cancel stops
-                        // the statement (the server's own cancel), and the window
-                        // can be moved and sized meanwhile
+                        // Run statements on a worker thread so the progress window
+                        // stays responsive and Cancel can interrupt the server call.
                         const QSharedPointer<toConnectionSubLoan> loan = LockedConnection;
                         const QString sql = statement.sql;
                         QString failure;
@@ -1615,10 +1601,9 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                             }
                         });
                         worker->start();
-                        // The window comes up after half a second of a statement, and
-                        // with it its Cancel. Until then keys and clicks wait, as they
-                        // did while a statement froze the screen: the worksheet must
-                        // not be typed in or run again under the script
+                        // Block worksheet input immediately to prevent edits or
+                        // reentry. Delay the progress window and Cancel button for
+                        // half a second.
                         if (!m_scriptProgress->isVisible())
                         {
                             QTimer::singleShot(500, &running, &QEventLoop::quit);
@@ -1677,11 +1662,9 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                         Utils::toStatusMessage(tr("Run Script stopped"), false, false);
                         throw BatchExecException();
                     }
-                    // the progress window stays on top of a modal question: hidden while it
-                    // is asked. One not shown yet would come up by itself during the
-                    // question (Qt shows it once its minimum duration has passed, by a
-                    // timer): shown and hidden at once, Qt counts it as shown already
-                    // several statements selected and run: the first that fails ends it
+                    // Show and hide once to prevent Qt's timer from raising
+                    // progress over the question. Stop a multi-statement
+                    // selection on the first error.
                     if (m_scriptStopsAtError)
                         throw BatchExecException();
                     const bool progress = m_scriptProgress;
@@ -1813,11 +1796,9 @@ toSubstitution::State toWorksheet::substitutionState() const
     return state;
 }
 
-// The progress window of a running script, out of the way of a question:
-// it stays on top of a modal window. One not shown yet would come up by
-// itself during the question (Qt shows it once its minimum duration has
-// passed, by a timer): shown and hidden at once, Qt counts it as shown
-// already. Gives whether there is one to show again.
+// Hide progress during questions. A brief show/hide prevents Qt's
+// minimum-duration timer from raising it over the dialog. Return whether to
+// restore it.
 bool toWorksheet::scriptProgressAside()
 {
     if (!m_scriptProgress)
@@ -1895,10 +1876,8 @@ bool toWorksheet::substitute(toSyntaxAnalyzer::statement &statement, execTypeEnu
 
 void toWorksheet::querySelection(execTypeEnum execType)
 {
-    // Exactly what is selected runs, not the whole lines it lies on: with
-    // "select * from dual" selected in "select * from dual where 1=2" the
-    // condition is left out. The text is cut by the rules of a script, so a
-    // semicolon at its end is not sent.
+    // Run only the selected text, even on partial lines. Apply script splitting
+    // to remove statement terminators.
     int lineFrom, indexFrom, lineTo, indexTo;
     Editor->getSelection(&lineFrom, &indexFrom, &lineTo, &indexTo);
     const toScriptSplit::Dialect dialect = scriptDialect(connection());
@@ -2145,10 +2124,8 @@ void toWorksheet::slotExecute()
 
 void toWorksheet::slotExplainPlan()
 {
-    // a selection of one statement is that statement; a selection of several
-    // (all of them, after Run Script) cannot be explained at once - EXPLAIN
-    // failed, and the plan of an earlier statement stayed - so the
-    // statement at the cursor is, as Toad does
+    // Explain a single selected statement directly. For multiple statements,
+    // explain only the one at the cursor.
     if (Editor->hasSelectedText() && toScriptSplit::split(Editor->selectedText(), scriptDialect(connection())).size() == 1)
     {
         querySelection(OnlyPlan);
@@ -2179,11 +2156,8 @@ void toWorksheet::slotToggleStatistic(void)
 }
 
 
-// A script needs the worksheet's session. A query that has shown its first
-// rows and only holds the rest for the grid to ask for is no reason to refuse
-// the script (nearly every query of a large table is in that state for good):
-// its reading ends here, the rows shown stay, as when Execute runs the next
-// statement. A statement the database is still working on is not ended.
+// Release the worksheet session for the script by ending an idle fetch. Keep
+// displayed rows and leave active statements alone.
 bool toWorksheet::resultGivesWay()
 {
     if (!Result->running())
@@ -2194,11 +2168,9 @@ bool toWorksheet::resultGivesWay()
     return true;
 }
 
-// Run Script: every statement of the editor, from the top, one after the
-// other, in the worksheet's own session. The script is cut by the rules of SQL*Plus
-// (toScriptSplit): a package body with blank lines in it is one statement,
-// ended by its "/". Executing the statement at the cursor goes by blank
-// lines instead, and is not touched by this.
+// Run Script uses the worksheet session and SQL*Plus boundaries. A package body
+// can contain blank lines and ends at a standalone slash. Execute at Cursor uses
+// blank lines instead.
 void toWorksheet::slotExecuteAll()
 {
     // the script runs in the worksheet's session, which a query still
@@ -2218,10 +2190,9 @@ void toWorksheet::slotExecuteAll()
     runScript(Editor->text(), 0, false);
 }
 
-// The statements of a text, one after the other, in the worksheet's session:
-// the whole editor for Run Script, or a selection of several statements
-// (then firstLine is the editor's line the text begins on, and the first
-// statement that fails ends it without a question). Gives how many ran.
+// Return the number of statements run in the worksheet session. For a selection,
+// firstLine is its editor offset and the first error stops execution without
+// prompting.
 int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
 {
     const toScriptSplit::Dialect dialect = scriptDialect(connection());
@@ -2238,10 +2209,8 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
                            Editor->lines(),
                            this);
     dialog.setWindowTitle(tr("Run Script"));
-    // its title shows, it may be sized, and the worksheet waits for it: the
-    // statements run in the worksheet's session, nothing else may meanwhile.
-    // Not a modal window: TOra keeps the input to it and to the Assistant,
-    // so that the user can talk to the assistant while a script runs
+    // Reserve the worksheet session while the script runs. Keep input limited to
+    // the progress window and Assistant so the user can still ask questions.
     dialog.setWindowModality(Qt::NonModal);
     const toQuestion::Hold undisturbed(&dialog);
     dialog.setMinimumWidth(480);
@@ -2249,10 +2218,8 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
     dialog.setAutoClose(false);
     dialog.setAutoReset(false);
     int number = 0;
-    // A query that ends the script is run last and as Execute runs one, so
-    // that its rows are in the grid (Toad's F5 shows a script's rows too;
-    // a script of one query alone is then the same as Execute). It runs
-    // once: not with the others first and then again for the grid.
+    // Route the final query through Execute exactly once so its rows appear in
+    // the grid.
     toSyntaxAnalyzer::statement tail;
     bool haveTail = false;
     ScriptOutput->clear();

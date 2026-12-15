@@ -156,10 +156,8 @@ toPreferences::toPreferences(QWidget* parent, const char* name, bool modal, toWF
     fitToPages();
 }
 
-// As large as the pages need, the list as wide as its longest entry: at the
-// size of its form the labels of Global Settings were cut ("Change current
-// connectio...") and so were the names in the list ("Database Settin");
-// within the screen; the size the user leaves it at is kept
+// Fit pages and list labels within the screen on first use. Preserve the user's
+// size thereafter.
 void toPreferences::fitToPages()
 {
     const int listWidth = TabSelection->sizeHintForColumn(0) + 2 * TabSelection->frameWidth()

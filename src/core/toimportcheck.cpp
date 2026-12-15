@@ -157,10 +157,8 @@ QString plainOf(const Digits &d)
     return plain;
 }
 
-// A spreadsheet holds a number as a binary double: 1250.75 may be stored as
-// 1250.7500000000002. Past 15 significant digits a fraction is that noise,
-// and is rounded away as the spreadsheet itself shows it. Whole numbers are
-// left whole.
+// Round fractional values to 15 significant digits to suppress spreadsheet
+// floating-point noise. Preserve integers.
 void roundToFifteen(Digits &d)
 {
     if (d.fraction.isEmpty())

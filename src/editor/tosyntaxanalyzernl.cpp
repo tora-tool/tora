@@ -95,10 +95,8 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
     if (!statements.isEmpty() && statements.last().lineFrom <= line && statements.last().lineTo >= line)
         return statements.last();
 
-    // A comment line is no part of a statement here. With the cursor on
-    // comments right above a statement (no blank line between), that
-    // statement is the one meant, as in Toad: it ran nothing before (the
-    // assistant's replace leaves the cursor on the first line, often a comment).
+    // A cursor in a leading comment selects the next statement unless a blank
+    // line intervenes.
     static const QRegularExpression blank(QRegularExpression::anchoredPattern("\\s*"));
     const QStringList lines = text.split(QRegularExpression("\\r?\\n"));
     if (int(line) < lines.size() && !blank.match(lines.at(line)).hasMatch())
@@ -216,10 +214,8 @@ void toSyntaxAnalyzerNL::sanitizeStatement(statement &stat)
     toSqlText *editor = qobject_cast<toSqlText *>(parent());
     stat.posFrom = editor->SendScintilla(QsciScintilla::SCI_POSITIONFROMLINE, stat.lineFrom);
     stat.posTo = editor->SendScintilla(QsciScintilla::SCI_GETLINEENDPOSITION, stat.lineTo);
-    // The words are read by their colors below. Text just written (by the
-    // assistant, a paste) is colored only when it is drawn, so the colors
-    // could still be the old text's: the first word was then none, and
-    // Execute ran nothing.
+    // Refresh styles before reading tokens. Newly inserted text can retain stale
+    // styles until the next paint.
     editor->SendScintilla(QsciScintilla::SCI_COLOURISE, 0, stat.posTo);
 
     char *buf = new char[stat.posTo - stat.posFrom + 1];
@@ -253,12 +249,9 @@ void toSyntaxAnalyzerNL::sanitizeStatement(statement &stat)
     stat.sql = editor->convertTextS2Q(buf);
     delete []buf;
 
-    // The semicolon that ends a statement is not part of it: a query, a
-    // change of rows, and DDL other than CREATE (which may hold PL/SQL that
-    // ends with one). The last word was looked at above, by the styles of
-    // the editor: after a number it is none, and an editor that was never
-    // shown has no styles, so the first word is then read from the text.
-    // Oracle before 23ai refuses the semicolon (ORA-00933, ORA-00922).
+    // Pre-23ai Oracle rejects trailing SQL semicolons (ORA-00933, ORA-00922).
+    // Preserve CREATE terminators for PL/SQL. Fall back to the first token when
+    // editor styles are unavailable or the statement ends in a number.
     QString first = stat.firstWord;
     if (first.isEmpty() || stat.statementType == UNKNOWN)
     {

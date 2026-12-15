@@ -136,11 +136,9 @@ static toSQL SQLListTables7("toAnalyze:ListTables",
                             "",
                             "0703");
 
-// PostgreSQL: whether the login may ANALYZE, VACUUM and REINDEX the table.
-// The server skips another's table with a warning only, so TOra asks first:
-// before 17 the owner (a superuser is a member of every role) or the
-// database's owner (not for shared catalogs); from 17 the MAINTAIN privilege,
-// which the owner, pg_maintain and grants give, or the database's owner.
+// PostgreSQL may skip maintenance with only a warning. Check table ownership
+// before 17 or MAINTAIN from 17 onward. Database owners also qualify for
+// nonshared tables.
 #define TO_PG_DATABASE_OWNER \
     "(pg_has_role((SELECT d.datdba FROM pg_database d WHERE d.datname = current_database()), 'USAGE')" \
     " AND NOT t.relisshared)"

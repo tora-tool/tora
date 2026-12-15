@@ -9,11 +9,9 @@
 // Reads Graphviz output in the xdot format from standard input and prints the
 // graph that libermodel builds from it: what the QueryModel panel would draw.
 //
-// When the first line is "@renderop", "@reals" or "@color", every following
-// line is instead given to the parser of drawing operations, of number lists
-// or of colors, and the result printed. After "@quoted" every line is
-// printed as the quoted string that is written for it into a graph for the
-// layout program, with what reading that string gives back.
+// @renderop, @reals and @color parse subsequent lines as drawing operations,
+// number lists or colors. @quoted prints each graph string and its round-trip
+// result.
 #include "binaryio.h"
 #include "dotgrammar.h"
 #include "dotgraph.h"

@@ -140,12 +140,9 @@ toDebugSession::~toDebugSession()
             thread->quit();
         },
         Qt::QueuedConnection);
-    // Normally a matter of milliseconds. This is the caller's thread (the
-    // UI's), so the wait is short; a thread held by a call that does not
-    // return cannot be ended from outside and is left behind: it and the
-    // engine end by themselves when the call returns (shutdown() gives the
-    // target up by its own limit). The engine is not touched after this
-    // line: it may be gone at any moment.
+    // Bound the UI wait. If a database call outlasts it, the worker and engine
+    // clean themselves up when the call returns. The engine may be destroyed at
+    // any point after this call.
     if (!thread->wait(CloseWaitMs))
         TODEBUGLOG(Who, QStringLiteral("the engine's thread has not ended after %1 ms: left to end by itself").arg(CloseWaitMs));
 }

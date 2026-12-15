@@ -7,10 +7,8 @@
 // executable aside from Oracle client libraries.
 
 
-// Reads SQL from standard input and prints the tree the MySQL grammar
-// makes of it, one node a line, indented: the rule, or the token in quotes.
-// "--version=80013" sets the server; "--tokens" prints the tokens first;
-// "--ansi" parses as with the SQL mode ANSI_QUOTES.
+// Print the MySQL parse tree for stdin. --version=80013 sets the server version,
+// --tokens lists tokens first and --ansi enables ANSI_QUOTES.
 #include "parsing/tomysqlparse.h"
 #include "binaryio.h"
 

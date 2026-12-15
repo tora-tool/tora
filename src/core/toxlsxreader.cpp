@@ -6,23 +6,16 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
-// A workbook is a zip file of XML parts (ECMA-376, "Office Open XML").
-// Read here:
+// Read workbook XML parts from the ZIP archive (ECMA-376).
 //
-// - _rels/.rels names the workbook part; the workbook's own relationships
-//   (xl/_rels/workbook.xml.rels) name the sheets, the shared strings and
-//   the styles. Parts are found that way only, never by a name guessed.
-// - The workbook part lists the sheets in their order, which are hidden,
-//   and whether dates count from 1904.
-// - The styles say which cells hold dates: a date is a number whose style
-//   has a date format, built in or custom.
-// - The shared strings are the texts of the cells, which name them by
-//   number. They are the one large thing held in memory, under a limit.
-// - A sheet is read as a stream, a row for each call of next().
+// Follow package relationships from _rels/.rels to the workbook and its parts.
+// The workbook defines sheet order, visibility and the date epoch. Styles
+// distinguish date serials from ordinary numbers.
+// Stream one row per next() and keep a bounded table of shared strings for
+// indexed lookups.
 //
-// The file comes from outside. A DOCTYPE in any part refuses the file (no
-// entities, internal or external); the zip layer bounds what a part may
-// inflate to; rows and columns beyond a sheet's own limits refuse it.
+// Reject DOCTYPE declarations and out-of-range rows or columns. The ZIP reader
+// limits decompressed part sizes.
 //
 // Elements are known by their local names, so a workbook saved as "Strict
 // Open XML" (other namespaces) reads the same.

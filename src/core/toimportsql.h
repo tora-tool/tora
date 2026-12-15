@@ -10,11 +10,8 @@
 
 #include "core/toimportcheck.h"
 
-// The statements of the import of table data: one per row, with the values
-// bound (for the database) or written as literals (for a file of SQL).
-// Dates and numbers go in one fixed form with the conversion written out,
-// so the session's language and formats cannot change what lands in the
-// table. Nothing here asks a database (tests/importsqltest.cpp).
+// Generate bound statements for loading or literals for SQL files. Explicit
+// numeric and date conversions keep results independent of session formats.
 namespace toImport
 {
     struct Statement
@@ -32,11 +29,9 @@ namespace toImport
         // Its text depends on which values are null and which are long:
         // rows alike share one text.
         Statement bound(const QList<Converted> &values) const;
-        // Many rows in one statement, for the round trips it saves: an
-        // INSERT of several rows (Oracle: of a query of them). Insert only.
-        // A row that cannot go with others (Oracle: one that takes a
-        // column's default, or a text past 4,000 bytes) is not batchable
-        // and goes by itself. The statement fails or succeeds as a whole.
+        // Batch inserts to reduce round trips. Each statement succeeds or fails
+        // as a unit. On Oracle, send rows using column defaults or text over
+        // 4,000 bytes separately.
         bool batchable(const QList<Converted> &values) const;
         Statement boundBatch(const QList<QList<Converted>> &rows) const;
         // The same with the values written in, without a ";"

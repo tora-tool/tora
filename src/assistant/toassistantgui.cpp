@@ -302,10 +302,8 @@ toAssistantContext::Grid toAssistantGui::readGrid(QWidget *tool, int maxRows, co
             grid.columns << model->headerData(column, Qt::Horizontal).toString().trimmed();
         }
     const int rows = model->rowCount();
-    // A tree (a plan, a list by kind) is read with what is under each row,
-    // the first cell set in by its depth. A cell is what it shows; a model
-    // of query results says with an empty value to edit that the cell is
-    // null, whatever word the grid shows for that.
+    // Indent the first cell by tree depth. Use the edit value to identify NULL
+    // regardless of its display label.
     bool cut = false;
     const std::function<void(const QModelIndex &, int)> read = [&](const QModelIndex &parent, int depth)
     {
@@ -395,10 +393,8 @@ QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const Q
 
 namespace
 {
-    // The column a list is known by: its first that shows with "name" in
-    // its heading, or that is headed by the object itself ("Table"), as a
-    // list of the Statistics Manager starts with the type of each object;
-    // else its first that shows (not the row number)
+    // Prefer a visible name or object column over a leading type column. Fall
+    // back to the first visible data column, skipping row numbers.
     int keyColumn(const QAbstractItemView *view)
     {
         const QAbstractItemModel *model = view->model();

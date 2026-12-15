@@ -85,10 +85,8 @@ int toBrowserBaseWidget::addTab(QWidget * page, const QString & label)
     Q_ASSERT_X(r || r2,
                "toBrowserBaseWidget::addTab",
                "new tab is neither toResult not toResult2 child");
-    // A tab is known by the name of its widget: what it shows, and whether
-    // that is up to date for the object chosen. Two tabs of one name share
-    // that, and one of them is never filled (the Declaration of a package
-    // stayed empty once its Body had been read).
+    // Tab names key the refresh state. Keep names unique so loading a package
+    // body cannot suppress its declaration.
     if (page->objectName().isEmpty() || m_tabs.contains(page->objectName()))
         qWarning("toBrowserBaseWidget::addTab: the tab \"%s\" of %s has no name of its own (\"%s\")",
                  qPrintable(label), qPrintable(objectName()), qPrintable(page->objectName()));

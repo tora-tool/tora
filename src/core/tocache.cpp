@@ -888,11 +888,8 @@ void toCache::clearCache()
             return "MATERIALIZED VIEW";
         case OTHER:
             return "OTHER";
-        // Not kinds of objects: the cache's own marks ("this schema was
-        // read") and what is only asked with. They have no name; a caller
-        // that goes through every entry gets an empty one and leaves them
-        // out. This threw, and a tool that listed the cache (the Security
-        // Manager) broke off half built.
+        // Return an empty name for cache markers and lookup filters so object
+        // listings can skip them.
         case NO_TYPE:
         case ANY:
         case TORA_SCHEMA_LIST:

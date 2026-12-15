@@ -28,7 +28,5 @@
 
 */
 
-// Nothing: this library exists so that trotl names the Oracle client by
-// "libclntsh.so", the name every client has (Instant Client 19, 21, 23, a
-// full client or a database home), and not by the soname of the client it
-// was built against (libclntsh.so.23.1). See extlibs/trotl/CMakeLists.txt.
+// Link trotl against libclntsh.so to avoid embedding the build client's
+// versioned soname (extlibs/trotl/CMakeLists.txt).
