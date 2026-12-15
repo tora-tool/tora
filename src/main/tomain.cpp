@@ -1241,6 +1241,7 @@ void toMain::watchExit()
             QCoreApplication::quit();
         return;
     }
+    // asked again five seconds after Wait, Escape or the question's close button
     if (m_exitQuestion || m_exitWaited.elapsed() < 5000)
         return;
     // No parent and not modal: the window is disabled, and a modal question
@@ -1256,6 +1257,8 @@ void toMain::watchExit()
     m_exitQuestion->setDefaultButton(waitFor);
     m_exitQuestion->setEscapeButton(waitFor);
     m_exitQuestion->setModal(false);
+    m_exitQuestion->setAttribute(Qt::WA_DeleteOnClose);
+    connect(m_exitQuestion, &QDialog::finished, this, [this] { m_exitWaited.start(); });
     m_exitQuestion->setProperty("assistantGate", true);
     connect(quitNow, &QPushButton::clicked, this, []
     {
