@@ -13689,6 +13689,80 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
              QString("key columns %1, %2 rows; warning window: %3; status: %4; edit committed by ROWID: %5; row 2 is now: %6")
              .arg(refused).arg(rowsRefused).arg(window.isEmpty() ? "none" : window, said.left(90), edited ? "yes" : "no", otherSession(name + "2")));
 
+        // A second connection running the same statement gets its own
+        // fallback: what was handled is kept per connection
+        toConnection *other = nullptr;
+        QString why;
+        try
+        {
+            // the same login with its own schema named: TOra keeps one
+            // connection per login and schema
+            toConnectionOptions same = m_connection->connectionOptions();
+            same.schema = same.schema.isEmpty() ? m_connection->user().toUpper() : QString();
+            other = new toConnection(same);
+            toConnectionRegistrySing::Instance().addConnection(other);
+        }
+        catch (const QString &error)
+        {
+            why = error;
+            other = nullptr;
+        }
+        int otherKeys = -1, otherRows = -1;
+        bool otherOwn = false;
+        if (other)
+        {
+            toConnectionRegistrySing::Instance().changeConnection(*other);
+            toBrowser *second = nullptr;
+            for (toTool *tool : ToolsRegistrySing::Instance())
+                if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "Schema Browser" && tool->canHandle(*other))
+                    second = qobject_cast<toBrowser*>(tool->createWindow());
+            toResultTableData *data2 = nullptr;
+            toResultTableViewEdit *grid2 = nullptr;
+            qputenv("TORA_TEST_NO_ROWSCN_TABLE", table.toUtf8());
+            // a new browser starts on its first page: its Data tab is brought to the front
+            const auto dataInFront = [&]
+            {
+                if (!second)
+                    return;
+                for (QTabWidget *tabs : second->findChildren<QTabWidget*>())
+                    for (int i = 0; i < tabs->count(); ++i)
+                        if (tabs->isVisible() && tabs->tabText(i).remove('&') == "Data")
+                            tabs->setCurrentIndex(i);
+            };
+            if (second)
+            {
+                toWorkSpaceSingle::Instance().setCurrentTool(second);
+                toAssistantGui::setControl(second, "browserObjectType", "Tables");
+                wait(1000);
+                dataInFront();
+            }
+            if (second && openData(second, table, data2, grid2))
+            {
+                waitUntil([&] { return grid2->editModel() && grid2->editModel()->getPriKeys().size() == 1 && grid2->editModel()->rowCount() == 3; }, 20);
+                otherKeys = grid2->editModel() ? int(grid2->editModel()->getPriKeys().size()) : -1;
+                otherRows = grid2->editModel() ? grid2->editModel()->rowCount() : -1;
+                otherOwn = other->property("toRowKeysRefused").toMap().value(m_connection->user().toUpper() + "." + table).toInt() == 1
+                           || !other->property("toRowKeysRefused").toMap().isEmpty();
+            }
+            qunsetenv("TORA_TEST_NO_ROWSCN_TABLE");
+            warned();
+            if (second)
+            {
+                toWorkSpaceSingle::Instance().closeToolWidget(second);
+                wait(500);
+            }
+            toConnectionRegistrySing::Instance().changeConnection(*m_connection);
+            try
+            {
+                toConnectionRegistrySing::Instance().removeConnection(other);
+            }
+            catch (...)
+            {
+            }
+        }
+        step("edit: a second connection reading the same table without ORA_ROWSCN gets its own fallback",
+             other && otherKeys == 1 && otherRows == 3 && otherOwn,
+             other ? QString("key columns %1, %2 rows, kept on that connection: %3").arg(otherKeys).arg(otherRows).arg(otherOwn ? "yes" : "no") : why);
     }
 
     // A copy of a row is a row of its own: changed after its Post, without a

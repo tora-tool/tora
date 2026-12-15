@@ -124,16 +124,16 @@ void toResultTableData::watchRowKeys(toResultTableData *tab)
                              || (message.contains("ORA-00904") && message.contains("\"ROWID\""));
         if (!mark && !address)
             return false;
-        // a statement may report its error twice: the second time of one
-        // taken care of is not shown either
-        static QSet<QString> taken;
+        // A statement may report its error twice. What was taken care of is
+        // kept per connection: another connection may run the same text.
+        toConnection &conn = const_cast<toConnection&>(query.connection());
+        QStringList taken = conn.property("toRowKeysTaken").toStringList();
         if (taken.contains(query.sql()))
             return true;
         for (toResultTableData *tab : std::as_const(dataTabs()))
         {
-            if (tab->SQL.isEmpty() || tab->SQL != query.sql() || !tab->SQL.contains("ROWID"))
+            if (tab->SQL.isEmpty() || tab->SQL != query.sql() || !tab->SQL.contains("ROWID") || &tab->connection() != &conn)
                 continue;
-            toConnection &conn = const_cast<toConnection&>(query.connection());
             QVariantMap refused = conn.property("toRowKeysRefused").toMap();
             const QString name = tab->Owner + "." + tab->Table;
             const int now = address ? 2 : 1;
@@ -142,6 +142,7 @@ void toResultTableData::watchRowKeys(toResultTableData *tab)
             refused[name] = now;
             conn.setProperty("toRowKeysRefused", refused);
             taken << query.sql();
+            conn.setProperty("toRowKeysTaken", taken);
             QTimer::singleShot(0, tab, [tab, now]()
             {
                 tab->reload();
