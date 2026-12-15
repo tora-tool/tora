@@ -87,6 +87,9 @@ class toExportSettings
         // columns the grid keeps out of sight (the Data tab's row keys:
         // ROWID, a copy of the primary key). Not part of an export
         QList<int> hiddenColumns;
+        // set by a format for the first value it cannot write exactly; the
+        // export is then refused
+        QString notWritten;
 
         // a column that is not exported: left out of the selection, or hidden
         bool skips(int column, const QVector<int> &chosen) const

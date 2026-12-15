@@ -13295,6 +13295,39 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
              inExport && inDdl, QString("Export as SQL: %1; DDL: %2 %3").arg(inExport ? "yes" : "no", inDdl ? "yes" : "no",
                      inDdl ? QString() : why.isEmpty() ? ddl.left(400).simplified() : why.simplified().left(300)));
     }
+    // Oracle: a BLOB of more than 2,000 bytes cannot be a literal. The
+    // script would put NULL in its place: Export as SQL refuses and says
+    // which value, rather than writing NULL for it
+    if (m_oracle && grid && grid->editModel() && grid->editModel()->rowCount() >= 1)
+    {
+        QString updated;
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            toQuery update(session, "update " + table + " set B = to_blob(utl_raw.copies(hextoraw('41'), 2001)) where ID = 1", toQueryParams());
+            update.eof();
+            session->commit();
+        }
+        catch (const QString &problem)
+        {
+            updated = problem;
+        }
+        const QString length = otherSession("select dbms_lob.getlength(B) from " + table + " where ID = 1");
+        data->refreshWarn();
+        wait(1500);
+        for (int i = 0; i < 40 && grid->editModel()->rowCount() < 2; ++i)
+            wait(250);
+        toExportSettings settings(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::SQL,
+                                  false, true, QString(), QString());
+        bool whole = true;
+        QString why;
+        const QString text = grid->exportAsText(settings, &whole, &why);
+        step("Export as SQL: a BLOB too long for a literal is not written as NULL: nothing is written, and the value is named",
+             !whole && text.isEmpty() && why.contains("2000") && why.contains("B"),
+             QString("written: %1 characters; said: %2; update: %3, length %4; NULL in it: %5")
+             .arg(text.size()).arg(why, updated.left(80), length, text.contains("NULL /*") ? "yes" : "no"));
+    }
+
     // leave the Data tab before its table goes
     if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
         filter->clear();

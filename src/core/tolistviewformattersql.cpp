@@ -197,6 +197,12 @@ QString toListViewFormatterSQL::getFormattedString(toExportSettings &settings,
                     {
                         whole = false;
                     }
+                    if (!whole && settings.notWritten.isEmpty())
+                        settings.notWritten = QString::fromLatin1("row %1, column %2: a LOB that could not be read")
+                                              .arg(row + 1).arg(model->headerData(i, Qt::Horizontal).toString());
+                    else if (whole && most >= 0 && bytes.size() > most && settings.notWritten.isEmpty())
+                        settings.notWritten = QString::fromLatin1("row %1, column %2: a LOB of more than %3 bytes, more than a literal can hold")
+                                              .arg(row + 1).arg(model->headerData(i, Qt::Horizontal).toString()).arg(most);
                     if (!whole)
                         values += QString::fromLatin1("NULL /* a LOB that could not be read, not exported */");
                     else if (most >= 0 && bytes.size() > most)
@@ -208,7 +214,15 @@ QString toListViewFormatterSQL::getFormattedString(toExportSettings &settings,
                     values += toSqlLiteral::longText(dialect, lob->userData());
             }
             else
-                values += toSqlLiteral::value(dialect, i < hdr.size() ? hdr.at(i).datatype : QString(), currVal, formats);
+            {
+                const QString literal = toSqlLiteral::value(dialect, i < hdr.size() ? hdr.at(i).datatype : QString(), currVal, formats);
+                // Oracle: a RAW literal holds at most 2,000 bytes
+                if (literal.startsWith(QLatin1String("NULL /*")) && settings.notWritten.isEmpty())
+                    settings.notWritten = QString::fromLatin1("row %1, column %2: %3")
+                                          .arg(row + 1).arg(model->headerData(i, Qt::Horizontal).toString(),
+                                               literal.mid(8).chopped(3).trimmed());
+                values += literal;
+            }
 
             values += ", ";
         }

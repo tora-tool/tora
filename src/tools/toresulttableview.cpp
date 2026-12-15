@@ -1206,10 +1206,12 @@ bool toResultTableView::fetchAllForExport()
     return whole;
 }
 
-QString toResultTableView::exportAsText(toExportSettings settings, bool *whole)
+QString toResultTableView::exportAsText(toExportSettings settings, bool *whole, QString *why)
 {
     if (whole)
         *whole = true;
+    if (why)
+        why->clear();
     if (settings.requireSelection())
         settings.selected = selectedIndexes();
 
@@ -1220,6 +1222,8 @@ QString toResultTableView::exportAsText(toExportSettings settings, bool *whole)
     {
         if (whole)
             *whole = false;
+        if (why && Model && !Model->failure().isEmpty())
+            *why = tr("Not all rows could be read (%1)").arg(Model->failure().simplified());
         return QString();
     }
 
@@ -1229,7 +1233,16 @@ QString toResultTableView::exportAsText(toExportSettings settings, bool *whole)
     for (int column = 1; column < model()->columnCount(); column++)
         if (isColumnHidden(column))
             settings.hiddenColumns.append(column);
-    return pFormatter->getFormattedString(settings, model());
+    const QString text = pFormatter->getFormattedString(settings, model());
+    if (!settings.notWritten.isEmpty())
+    {
+        if (whole)
+            *whole = false;
+        if (why)
+            *why = tr("A value cannot be written in this format (%1)").arg(settings.notWritten);
+        return QString();
+    }
+    return text;
 }
 
 QString toResultTableView::exportWorkbook(const QString &file, toExportSettings settings, QString *notes)
@@ -1271,11 +1284,11 @@ bool toResultTableView::copyOrExport(bool toFile)
         if (exp.destination() != toResultListFormat::TypeExport)
         {
             bool whole = true;
-            const QString text = exportAsText(settings, &whole);
+            QString why;
+            const QString text = exportAsText(settings, &whole, &why);
             if (!whole)
             {
-                Utils::toStatusMessage(Model && !Model->failure().isEmpty()
-                                   ? tr("Not all rows could be read (%1): nothing was copied.").arg(Model->failure().simplified())
+                Utils::toStatusMessage(!why.isEmpty() ? tr("%1: nothing was copied.").arg(why)
                                    : tr("Copy stopped before all rows were read: nothing was copied."));
                 return false;
             }
@@ -1304,11 +1317,11 @@ bool toResultTableView::copyOrExport(bool toFile)
             return problem.isEmpty();
         }
         bool whole = true;
-        const QString text = exportAsText(settings, &whole);
+        QString why;
+        const QString text = exportAsText(settings, &whole, &why);
         if (!whole)
         {
-            Utils::toStatusMessage(Model && !Model->failure().isEmpty()
-                                   ? tr("Not all rows could be read (%1): no file was written.").arg(Model->failure().simplified())
+            Utils::toStatusMessage(!why.isEmpty() ? tr("%1: no file was written.").arg(why)
                                    : tr("Export stopped before all rows were read: no file was written."));
             return false;
         }

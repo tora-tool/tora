@@ -178,7 +178,9 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         /** @param whole set to false when "All" was asked for and the user
          *  stopped the reading of the rows: what comes back is then not
          *  the result, and is not to be written anywhere. */
-        QString exportAsText(toExportSettings settings, bool *whole = nullptr);
+        // whole: false when the rows could not all be read, or a value could
+        // not be written as it is; why: then which (empty for a stop)
+        QString exportAsText(toExportSettings settings, bool *whole = nullptr, QString *why = nullptr);
         /** The rows and columns the settings ask for as an Excel workbook
          * (toXlsxWriter), without the columns the grid hides.
          * @return empty, or why it could not be written
