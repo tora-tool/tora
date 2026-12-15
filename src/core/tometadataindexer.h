@@ -111,6 +111,7 @@ class TORA_EXPORT toMetadataIndexer : public QObject
         toConnection &m_connection;
         QString m_file;
         QString m_database;
+        QString m_identity;     // whose index the file is, as the file itself names it
         std::unique_ptr<toMetadataIndex> m_index; // read through, in the thread of the program
         QThread *m_thread = nullptr;
         Writer *m_writer = nullptr;               // written through, in m_thread

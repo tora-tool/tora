@@ -101,6 +101,15 @@ class TORA_EXPORT toMetadataIndex
          * @param user the user connected as */
         static QString fileName(const QString &databaseId, const QString &service, const QString &user);
 
+        /** The file where the schema indexed is not the login (MySQL,
+         * PostgreSQL): one for each login, since each may read other names.
+         * Two identities that differ at all have different files. */
+        static QString fileName(const QString &databaseId, const QString &service, const QString &schema, const QString &login);
+
+        /** Whether the file is the index of this identity. A file that names
+         * none yet takes it. */
+        bool belongsTo(const QString &identity);
+
         /** Opens the file, creating it and its tables if need be. A file in
          * the format of another version of the program is emptied. */
         explicit toMetadataIndex(const QString &file);

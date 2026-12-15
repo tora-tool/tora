@@ -3244,6 +3244,19 @@ void toSmokeTest::run()
                 if (constraint.type == 'P')
                     primary << constraint.columns;
         }
+        if (!m_connection->providerIs("Oracle"))
+        {
+            // the schema indexed is not the login here: the file is this login's alone
+            const QString base = QFileInfo(indexer.file()).completeBaseName();
+            const QString identity = indexer.index() ? indexer.index()->note("identity") : QString();
+            QStringList others;
+            for (const QFileInfo &info : QFileInfo(indexer.file()).dir().entryInfoList(QStringList("*.sqlite"), QDir::Files))
+                if (info.completeBaseName() != base && base.startsWith(info.completeBaseName() + "-"))
+                    others << info.fileName();
+            step("Local index: its file is the login's own, and says so inside; none is left that every login of the database shared",
+                 built && base.contains("-" + m_connection->user() + "-") && identity.split(QChar(0x1f)).value(4) == m_connection->user() && others.isEmpty(),
+                 QString("file %1; identity inside names the login: %2; shared files: %3").arg(base, identity.split(QChar(0x1f)).value(4), others.join(", ")));
+        }
         step("Local index: built for the schema " + indexer.ownSchema() + ", with the columns and key of " + editTable,
              built && columns.join(',').toUpper().startsWith("ID,NAME") && primary.join(',').toUpper() == "ID",
              QString("%1; columns %2; primary key %3").arg(over ? said : QString("not finished in 2 minutes"), columns.join(','), primary.join(',')));

@@ -691,7 +691,18 @@ void toMetadataIndexer::identify(std::function<void()> then)
         if (row.value(0).isEmpty())
             return; // not even its name: there will be no index for it
         m_database = row.value(0);
-        m_file = toMetadataIndex::fileName(row.value(0), row.value(1).isEmpty() ? row.value(2) : row.value(1), ownSchema());
+        const QString service = row.value(1).isEmpty() ? row.value(2) : row.value(1);
+        const QString shared = toMetadataIndex::fileName(row.value(0), service, ownSchema());
+        if (m_connection.providerIs("Oracle"))
+            m_file = shared;    // the schema indexed is the login
+        else
+        {
+            m_file = toMetadataIndex::fileName(row.value(0), service, ownSchema(), m_connection.user());
+            // earlier versions kept one file for every login of the database
+            for (const char *suffix : { "", "-wal", "-shm" })
+                QFile::remove(shared + suffix);
+        }
+        m_identity = QStringList({ m_connection.provider(), row.value(0), service, ownSchema(), m_connection.user() }).join(QChar(0x1f));
         then();
     };
     fetch(SQLIdentity, QStringList(), 3, [this, found](bool ok, const Rows &rows)
@@ -713,6 +724,15 @@ void toMetadataIndexer::start()
         if (QFileInfo::exists(m_file))
         {
             m_index.reset(new toMetadataIndex(m_file));
+            if (!m_index->belongsTo(m_identity))
+            {
+                // another identity's index under this name is not shown
+                m_index->deleteFile();
+                m_index.reset();
+            }
+        }
+        if (m_index)
+        {
             emit changed();
             refresh();
         }
@@ -760,6 +780,12 @@ void toMetadataIndexer::run(bool full)
             return;
         if (!m_index)
             m_index.reset(new toMetadataIndex(m_file));
+        if (m_index->isOpen() && !m_index->belongsTo(m_identity))
+        {
+            m_index->deleteFile();
+            m_index.reset(new toMetadataIndex(m_file));
+            m_index->belongsTo(m_identity);
+        }
         if (!m_index->isOpen())
         {
             m_lastResult = tr("The index file %1 could not be opened.").arg(m_file);

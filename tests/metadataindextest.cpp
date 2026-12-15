@@ -427,6 +427,20 @@ int main(int argc, char **argv)
     check(name.endsWith("/index/123456-freepdb1.example.com-HR.sqlite"), "the name of the file: " + name);
     check(toMetadataIndex::fileName("1", "a/b:c", "U\\..").endsWith("/1-a_b_c-U_...sqlite"), "nothing in a name that a file system reads: " + toMetadataIndex::fileName("1", "a/b:c", "U\\.."));
 
+    {
+        const auto of = [](const QString &schema, const QString &login)
+        {
+            return toMetadataIndex::fileName("7-shop", "db.example.com:5432/shop", schema, login);
+        };
+        check(of("public", "anna") != of("public", "ben"), "two logins of one database have two files");
+        check(of("public", "Anna") != of("public", "anna") && of("public", "a b") != of("public", "a_b")
+              && of("a", "b-c") != of("a-b", "c"), "logins and schemas that read alike in a file's name have two files all the same");
+        check(of("public", "anna") == of("public", "anna") && of("public", "anna").contains("-anna-") && of("public", "anna").endsWith(".sqlite"),
+              "the name is the same each time and names the login: " + of("public", "anna"));
+        check(index.belongsTo("one") && index.note("identity") == "one", "a file that names no identity takes the first");
+        check(index.belongsTo("one") && !index.belongsTo("other") && index.note("identity") == "one", "and is no other identity's afterwards");
+    }
+
     check(index.deleteFile() && !QFile::exists(file) && !index.isOpen(), "the file is deleted");
 
     failedWrite(dir.path() + "/failed/index.sqlite");
