@@ -15016,26 +15016,40 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
         loaded();
     }
 
-    // two rows next to each other deleted in one Post: both leave the grid
-    if (rowOf("1") >= 0 && rowOf("2") == rowOf("1") + 1 && grid->editModel()->rowCount() == 3)
+    // Two rows next to each other deleted in one Post: both leave the grid.
+    // The first two rows as the grid shows them: the database gives the rows
+    // of this table in no fixed order.
     {
-        for (const QString &id : { QString("1"), QString("2") })
+        const int idColumn = column("ID");
+        const int rowsBefore = grid->editModel()->rowCount();
+        QStringList pair, kept;
+        for (int r = 0; r < rowsBefore; ++r)
+            (r < 2 ? pair : kept) << grid->editModel()->data(grid->editModel()->index(r, idColumn), Qt::EditRole).toString();
+        const bool ready = rowsBefore == 3 && pair.size() == 2 && !data->hasUncommitted();
+        if (ready)
         {
-            grid->setCurrentIndex(grid->editModel()->index(rowOf(id), column("NAME")));
-            grid->selectRow(rowOf(id));
-            grid->deleteRecord();
+            for (const QString &id : pair)
+            {
+                grid->setCurrentIndex(grid->editModel()->index(rowOf(id), column("NAME")));
+                grid->selectRow(rowOf(id));
+                grid->deleteRecord();
+            }
+            data->save();
+            wait(1000);
+            waitUntil([&] { return !grid->editModel()->changed(); }, 15);
         }
-        data->save();
-        wait(1000);
-        waitUntil([&] { return !grid->editModel()->changed(); }, 15);
         step("edit: two rows next to each other deleted in one Post both leave the grid",
-             grid->editModel()->rowCount() == 1 && rowOf("1") < 0 && rowOf("2") < 0 && rowOf("3") >= 0,
-             QString("%1 rows left; row 1 %2, row 2 %3").arg(grid->editModel()->rowCount())
-             .arg(rowOf("1") < 0 ? "gone" : "still shown", rowOf("2") < 0 ? "gone" : "still shown"));
-        data->rollbackPosted();
-        wait(500);
-        waitUntil([&] { return !data->hasUncommitted(); }, 15);
-        loaded();
+             ready && grid->editModel()->rowCount() == 1 && rowOf(pair.value(0)) < 0 && rowOf(pair.value(1)) < 0 && rowOf(kept.value(0)) >= 0,
+             ready ? QString("%1 rows left; row %2 %3, row %4 %5").arg(grid->editModel()->rowCount())
+                         .arg(pair.value(0), rowOf(pair.value(0)) < 0 ? "gone" : "still shown", pair.value(1), rowOf(pair.value(1)) < 0 ? "gone" : "still shown")
+                   : QString("not tried: the grid shows %1 rows, uncommitted rows waiting: %2").arg(rowsBefore).arg(data->hasUncommitted()));
+        if (ready)
+        {
+            data->rollbackPosted();
+            wait(500);
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            loaded();
+        }
     }
 
     // A Post the database refuses, whose undo fails too: nothing of it, and
