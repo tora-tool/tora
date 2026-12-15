@@ -54,11 +54,14 @@ so, or end the program. "Review" means the code review of 2026-12-14.
 | A15 | Oracle: a LOB value kept by a result grid uses its session's connection when it is shown, edited or freed; the session may be closed by then (pool at its limit, a tab that gave its session back) | inherited (reviewer O1); to be proven under the sanitizer first | medium |
 | A16 | Oracle: freeing a LOB can raise an error inside a destructor, which ends the program; its retry on ORA-03127 has no limit | inherited (reviewer O2) | small |
 | A17 | Import of a text file with bytes that are no valid text: the error is noted on the first record of a 64 KiB block (which may be the heading row that is skipped), and a cut-off character at the end of the file is dropped without a word; the rows load with a replacement character | 4.x (reviewer E1, probed) | small to medium |
-| A18 | Cleaned copy as a workbook: a text longer than 32,767 characters is cut, and a NUL ends a text, without a word | 4.x, unreleased (reviewer E2, probed) | small: refuse or say, as the grid's export does |
 | A19 | Import: the reject file is emptied at the start of each run and not checked after its last write; a reject file that could not be written is named as written | 4.x (reviewer W3) | small |
 | A20 | DB Extraction to a file: the file is opened (emptied) first, an object that fails is reported and passed over, and the run ends "successfully" | inherited (reviewer W4) | small: temporary file, and an incomplete run says so |
 | A21 | Data tab on Oracle: the list of statements whose ORA_ROWSCN error was handled is one for the whole program, so a second connection with the same statement gets no fallback | 4.x (reviewer T3) | small |
 | A23 | MySQL, MariaDB: an error that ends the rows of a query after the first of them. Fixed for PostgreSQL with a step that fails without it; the same code is in the MySQL provider, but no test provokes a late error there yet (the test query fails before its first row) | inherited (reviewer pass 6) | small |
+| A25 | Data tab: a duplicated row keeps the hidden key of the row it was copied from; after Post (no reload) a change or delete of the copy may name the original row | 4.x and inherited (reviewer G1) | medium |
+| A26 | Data tab: when the rollback to the savepoint of a failed Post fails too, that is passed over; part of the Post may then be committed | 4.x (reviewer G2) | small |
+| A27 | Export as SQL: a BLOB that could not be read, or of more than 2,000 bytes on Oracle, is written as NULL with a comment, and the file is put in place with nothing said | 4.x (reviewer G3) | small |
+| A28 | Data tab: after posting, the list of posted rows is walked with an erase that skips the next row, so of two adjacent deleted rows one stays in the grid | inherited (reviewer G4) | small |
 
 Fixed since alpha.11 and waiting for the baseline release (each with its
 test): the import that sent a batch again after a failed commit; MySQL
