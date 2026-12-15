@@ -53,7 +53,14 @@ int main()
     after(true, true, {insert, "savepoint s", "rollback /*M!100500 to savepoint s */"});
     after(true, true, {insert, "create /*! temporary */ table tmp_probe (id int)"});
     after(true, true, {insert, "/*!40101 set @probe = 1 */"});
-    after(false, false, {insert, "/*! commit */"});
+    // ... on a server that carries them out. One that does not (a version
+    // above its own, /*M! on MySQL) reads a comment: whatever either reading
+    // leaves waiting stays so
+    after(true, true, {insert, "set /*!99999 autocommit = 1, */ @probe = 1"});
+    after(true, true, {insert, "set /*M! autocommit = 1, */ @probe = 1"});
+    after(true, true, {insert, "/*! commit */"});
+    after(true, true, {insert, "/*!99999 create table u (id int) */"});
+    after(false, false, {insert, "commit /*! work */"});
     after(true, true, {"/*!50000 insert into t values (1, 10) */"});
     after(false, false, {insert, "rollback /* to savepoint s */"});
     after(false, false, {insert, "rollback /*! */ /* to savepoint s */"});

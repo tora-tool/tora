@@ -62,5 +62,9 @@ namespace toScriptSplit
     /** A statement without its comments, with what is in quotes blanked,
      * in upper case and with one blank between words: to see what it
      * begins with, and what stands in it as code */
-    QString bare(const QString &sql, Dialect dialect = Oracle);
+    /** @param executableComments MySQL: whether what stands in a comment the
+     *  server may carry out is taken as text of the statement (it is on a
+     *  server of the version named in it or later) or passed over as a
+     *  comment (as an earlier server does). */
+    QString bare(const QString &sql, Dialect dialect = Oracle, bool executableComments = true);
 }

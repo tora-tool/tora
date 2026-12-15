@@ -29,7 +29,7 @@ QString dollarTag(const QString &text, qsizetype at)
 }
 }
 
-QString toScriptSplit::bare(const QString &sql, Dialect dialect)
+QString toScriptSplit::bare(const QString &sql, Dialect dialect, bool executableComments)
 {
     QString bare;
     // MySQL and MariaDB carry out what stands in /*! ... */ and /*M! ... */
@@ -40,7 +40,7 @@ QString toScriptSplit::bare(const QString &sql, Dialect dialect)
     for (qsizetype i = 0; i < sql.size(); ++i)
     {
         const QChar c = sql[i];
-        if (dialect == MySql && c == '/' && (sql.mid(i, 3) == "/*!" || sql.mid(i, 4) == "/*M!"))
+        if (dialect == MySql && executableComments && c == '/' && (sql.mid(i, 3) == "/*!" || sql.mid(i, 4) == "/*M!"))
         {
             i += sql.mid(i, 3) == "/*!" ? 3 : 4;
             while (i < sql.size() && sql[i].isDigit())
