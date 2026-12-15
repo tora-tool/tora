@@ -8,6 +8,9 @@
 
 #include "tools/toimportengine.h"
 
+#include <QtCore/QCryptographicHash>
+#include <cstring>
+
 #include "core/toimportscratchreader.h"
 
 #include "core/toconnection.h"
@@ -49,6 +52,12 @@ struct toImportEngine::State
         QList<qint64> leftOut;      // rows rejected, ascending
         qint64 to = 0;
         bool fits1252 = true;       // every value of the rows that passed the check, and the headings
+        // A mark of the rows that went in, by their number and their values
+        // as the source gave them. The copy is read from the source again:
+        // its rows must give the same mark, or the source is not what was
+        // loaded any more.
+        quint64 markA = 0, markB = 0;
+        qint64 markRows = 0;
     } loaded;
 };
 
@@ -56,6 +65,47 @@ namespace
 {
 const int FirstFailures = 500;
 const int SampleRows = 500;
+
+// The mark of a set of rows: a sum over the rows, so the order in which they
+// went in (single rows and batches mix) does not matter.
+struct RowsMark
+{
+    quint64 a = 0, b = 0;
+    qint64 rows = 0;
+    void add(const toImportRow &row)
+    {
+        QCryptographicHash hash(QCryptographicHash::Sha1);
+        const qint64 number = row.number;
+        hash.addData(QByteArrayView(reinterpret_cast<const char *>(&number), sizeof number));
+        // trailing cells with nothing in them are no part of the row: a
+        // text file's copy pads its records to one width
+        qsizetype width = row.values.size();
+        while (width > 0 && row.values.at(width - 1).kind == toImportValue::Empty)
+            --width;
+        for (qsizetype i = 0; i < width; ++i)
+        {
+            const toImportValue &value = row.values.at(i);
+            const char kind = char('A' + int(value.kind));
+            hash.addData(QByteArrayView(&kind, 1));
+            const QByteArray text = value.kind == toImportValue::Boolean ? QByteArray(value.truth ? "1" : "0")
+                                    : value.kind == toImportValue::Date || value.kind == toImportValue::DateTime
+                                      || value.kind == toImportValue::Time
+                                    ? (value.date.toString(Qt::ISODate) + QLatin1Char(' ') + value.time.toString(Qt::ISODateWithMs) + QLatin1Char(' ') + value.text).toUtf8()
+                                    : value.text.toUtf8();
+            const qint32 size = qint32(text.size());
+            hash.addData(QByteArrayView(reinterpret_cast<const char *>(&size), sizeof size));
+            hash.addData(text);
+        }
+        const QByteArray digest = hash.result();
+        quint64 x = 0, y = 0;
+        memcpy(&x, digest.constData(), sizeof x);
+        memcpy(&y, digest.constData() + sizeof x, sizeof y);
+        a += x;
+        b += y;
+        ++rows;
+    }
+    bool operator==(const RowsMark &other) const { return a == other.a && b == other.b && rows == other.rows; }
+};
 
 struct Opened
 {
@@ -588,6 +638,8 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
         QTextStream sql, rejects;
         qint64 sinceCommit = 0, lastDoneRow = 0;
         QList<qint64> leftOut;
+        // the rows that went in, and those of them that are committed
+        RowsMark in, committedIn;
         // for the copy of a file in Windows-1252: whether that set holds
         // every value that goes into the table
         bool fits1252 = true;
@@ -710,6 +762,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     sinceCommit = 0;
                     result.committed = result.done;
                     result.committedTo = lastDoneRow;
+                    committedIn = in;
                 }
             };
             const auto one = [&](const toImportRow &row, const QList<Converted> &values)
@@ -728,7 +781,14 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     ++result.done;
                     lastDoneRow = row.number;
                     if ((options.mode == Update || options.mode == Delete) && changed == 0)
+                    {
+                        // the key is in no row of the table: nothing went in,
+                        // and the copy of what was loaded has no such row
                         ++result.unmatched;
+                        leftOut << row.number;
+                    }
+                    else
+                        in.add(row);
                 }
                 catch (const QString &error)
                 {
@@ -797,6 +857,8 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     if (sent)
                     {
                         result.done += rows.size();
+                        for (const Waiting &each : rows)
+                            in.add(each.row);
                         lastDoneRow = rows.last().row.number;
                         committedEvery(rows.size());
                         return;
@@ -858,7 +920,11 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                         bytes += value.text.size();
                     waiting << Waiting { row, r.values };
                     waitingBytes += bytes;
-                    if (waiting.size() >= batchRows || waiting.size() * qMax(1, usedColumns) >= 20000 || waitingBytes > 2000000)
+                    // a batch ends where the user's "commit every N" falls: the
+                    // commit comes after N rows, not after the batch they are in
+                    const bool interval = options.commit == toImportOptions::EveryN
+                                          && sinceCommit + waiting.size() >= qMax(options.every, 1);
+                    if (interval || waiting.size() >= batchRows || waiting.size() * qMax(1, usedColumns) >= 20000 || waitingBytes > 2000000)
                         flush();
                 }
                 else
@@ -894,6 +960,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     commitNow();
                     result.committed = result.done;
                     result.committedTo = lastDoneRow;
+                    committedIn = in;
                 }
             }
             else
@@ -978,6 +1045,10 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                 state->loaded.leftOut = leftOut;
                 state->loaded.to = to;
                 state->loaded.fits1252 = fits1252;
+                const RowsMark &mark = to == lastDoneRow ? in : committedIn;
+                state->loaded.markA = mark.a;
+                state->loaded.markB = mark.b;
+                state->loaded.markRows = mark.rows;
             }
         }
         loan.reset();
@@ -1043,6 +1114,7 @@ bool toImportEngine::saveCopy(const QString &path, bool workbook, const toImport
                 copy.headings(headings);
             }
             toImportRow row;
+            RowsMark written;
             while (o.reader->next(row))
             {
                 if (state->cancel)
@@ -1058,6 +1130,7 @@ bool toImportEngine::saveCopy(const QString &path, bool workbook, const toImport
                     break;
                 if (std::binary_search(loaded.leftOut.constBegin(), loaded.leftOut.constEnd(), row.number))
                     continue;
+                written.add(row);
                 // a text file has the same number of fields in every record
                 if (!workbook)
                     while (row.values.size() < width)
@@ -1073,6 +1146,15 @@ bool toImportEngine::saveCopy(const QString &path, bool workbook, const toImport
             const QString failed = copy.close();
             if (!failed.isEmpty())
                 throw failed;
+            // The rows just read are those that were loaded only while the
+            // source is what it was then.
+            RowsMark was;
+            was.a = loaded.markA;
+            was.b = loaded.markB;
+            was.rows = loaded.markRows;
+            if (!(written == was))
+                throw tr("The file has changed since it was loaded: its rows are not the rows that went into the table "
+                         "any more, so no copy of them can be written.");
             if (QFile::exists(path) && !QFile::remove(path))
                 throw tr("%1 could not be replaced: it is as it was.").arg(path);
             if (!QFile::rename(part, path))

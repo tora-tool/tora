@@ -53,9 +53,6 @@ so, or end the program. "Review" means the code review of 2026-12-14.
 | A8 | A query whose start throws can be deleted twice | inherited (review H5) | small |
 | A9 | The "current query" pointer is read by the keep-alive thread without a lock; the session menu acts on a pointer that may be gone | inherited and 4.x (review H4, M9) | small |
 | A10 | PostgreSQL: a schema switch made inside an open transaction is undone by the pool's rollback while TOra still takes the session to be on that schema | 4.x, found 2026-12-14 | small |
-| A12 | Cleaned copy: the source file is read again when the copy is saved; a file changed after the load gives a copy that is not what was loaded | 4.x, unreleased (reviewer's pass 1) | small: the file's hash kept at the load, the copy refused when it differs |
-| A13 | Cleaned copy after an Update or Delete-by-key load: rows whose key matched nothing in the table are written as if loaded | 4.x, unreleased (reviewer's pass 1) | small |
-| A14 | Import with "commit every N": a batch larger than N is committed as a whole, past the interval the user chose | 4.x (reviewer's pass 1) | small: a batch ends at the interval |
 
 Fixed since alpha.11 and waiting for the baseline release (each with its
 test): the import that sent a batch again after a failed commit; MySQL
@@ -68,7 +65,10 @@ once (`EXPLAIN (ANALYZE) UPDATE ...`, a `WITH` with `--` in a string before
 its `UPDATE`: the statement is now read by its tokens); a cleaned copy that
 could not be made removing the file it was to replace; MySQL and MariaDB
 statements with a comment inside (`ROLLBACK /* */ TO SAVEPOINT`, `CREATE /* */
-TEMPORARY TABLE`) read as the end of the transaction.
+TEMPORARY TABLE`, and the same inside `/*! ... */`) read as the end of the
+transaction; a cleaned copy made after the source file changed, or holding
+the rows of an Update whose key matched nothing; "commit every N" overrun
+by a batch of more rows.
 
 ## B. Fix, or ship with a line in the notes
 

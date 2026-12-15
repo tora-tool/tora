@@ -11627,6 +11627,53 @@ void toSmokeTest::importTest()
     step("Import: Update changes the rows of the key and says how many matched none",
          loaded.error.isEmpty() && loaded.done == 2 && loaded.unmatched == 1 && otherSession(nameOf + "1") == "renamed" && otherSession(count) == "4",
          QString("%1 done, %2 unmatched; %3").arg(loaded.done).arg(loaded.unmatched).arg(loaded.error));
+    {
+        // The cleaned copy of that load has the row that went in and not the
+        // one whose key matched nothing. And a source that is changed after
+        // the load gives no copy: its rows are not what was loaded any more.
+        QString copyError;
+        qint64 copyRows = -1;
+        bool copied = false;
+        const QMetaObject::Connection heard = connect(&engine, &toImportEngine::copySaved, this,
+                                                      [&](const QString &, qint64 rows, const QString &error)
+        {
+            copyRows = rows;
+            copyError = error;
+            copied = true;
+        });
+        const QString target = QFileInfo(file.path).dir().filePath("update_copy.csv");
+        const auto bytes = [](const QString &path)
+        {
+            QFile f(path);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("(no file)");
+        };
+        const auto save = [&]
+        {
+            copied = false;
+            copyError.clear();
+            return engine.saveCopy(target, false, toImportCopy::Text()) && waitUntil([&] { return copied; }, 30);
+        };
+        const bool saved = save();
+        const QByteArray held = bytes(target);
+        step("Import: the cleaned copy after an Update has the rows that changed a row, not those whose key matched none",
+             saved && copyError.isEmpty() && copyRows == 1 && held == "ID,NAME\n1,renamed\n",
+             QString("%1 rows; [%2] %3").arg(copyRows).arg(QString::fromUtf8(held).replace('\n', "\\n"), copyError));
+        // the same length, the same place: only what the row says is other
+        write("update.csv", "ID,NAME\n1,altered\n99,nobody\n");
+        const bool again = save();
+        const QString changedSays = copyError;
+        const QByteArray afterChange = bytes(target);
+        write("update.csv", "ID,NAME\n");
+        save();
+        const QString emptiedSays = copyError;
+        step("Import: a file changed after its load gives no cleaned copy, and the copy made before stays",
+             again && changedSays.contains("changed since") && afterChange == held && emptiedSays.contains("changed since") && bytes(target) == held
+             && !QFile::exists(target + ".part"),
+             QString("changed: %1 | emptied: %2 | the copy holds [%3]").arg(changedSays.left(70), emptiedSays.left(70),
+                     QString::fromUtf8(bytes(target)).replace('\n', "\\n")));
+        disconnect(heard);
+        QFile::remove(target);
+    }
     file.path = write("merge.csv", "ID,NAME\n1,merged\n7,seventh\n");
     options.mode = toImport::Merge;
     done(engine.load(file, described, byKey, options, 2, two_));
@@ -11685,9 +11732,28 @@ void toSmokeTest::importTest()
              && after.toInt() == before.toInt() + 2 && loaded.error.contains("commit failed") && loaded.error.contains("row 3") && loaded.error.contains("row 5"),
              QString("commit failed %1; %2 committed to row %3, not known to row %4; %5 rows before, %6 after; %7")
              .arg(loaded.commitFailed).arg(loaded.committed).arg(loaded.committedTo).arg(loaded.uncertainTo).arg(before, after, loaded.error));
+        // The same with batches of five rows: a commit every two rows comes
+        // after two rows, not after the batch they are in. (The first commit
+        // took five rows: three more than the user had asked to risk.)
+        const QString between = otherSession(count);
+        QString fiveLines = "ID,NAME\n";
+        for (int i = 0; i < 6; ++i)
+            fiveLines += QString("%1,five %1\n").arg(40 + i);
+        file.path = write("commit5.csv", fiveLines);
+        QSettings().setValue("Import/BatchRows", 5);
+        qputenv("TORA_TEST_IMPORT_COMMIT_FAILS", "2");
+        done(engine.load(file, described, byKey, options, 2, two_));
+        qunsetenv("TORA_TEST_IMPORT_COMMIT_FAILS");
+        QSettings().remove("Import/BatchRows");
+        const QString afterFive = otherSession(count);
+        step("Import: with rows sent five to a statement a commit every two rows still comes after two rows",
+             loaded.commitFailed && loaded.committed == 2 && loaded.committedTo == 3 && loaded.uncertainTo == 5
+             && afterFive.toInt() == between.toInt() + 2,
+             QString("%1 committed to row %2, not known to row %3; %4 rows before, %5 after; %6")
+             .arg(loaded.committed).arg(loaded.committedTo).arg(loaded.uncertainTo).arg(between, afterFive, loaded.error.left(80)));
         options.every = 1;
-        // the two rows that were committed go again: the steps after this count the table's rows
-        file.path = write("commit-undo.csv", "ID\n30\n31\n");
+        // the rows that were committed go again: the steps after this count the table's rows
+        file.path = write("commit-undo.csv", "ID\n30\n31\n40\n41\n");
         options.mode = toImport::Delete;
         done(engine.load(file, described, toImport::mapByHeading(described, one_), options, 1, one_));
         options.mode = toImport::Insert;
