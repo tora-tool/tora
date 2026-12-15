@@ -55,6 +55,10 @@
 #include <algorithm>
 #include <memory>
 
+// Text of one answer kept while a query of the assistant's is read, in
+// characters; with it a query of wide rows ends before its limit of rows.
+static const qint64 MostCharacters = 16 * 1000 * 1000;
+
 namespace
 {
     const char *const PreviousSql = "select dbms_metadata.get_ddl(:1, :2, :3) from dual";
@@ -312,10 +316,28 @@ void toAssistantSession::next()
             params << value;
         toEventQuery *query = new toEventQuery(this, loan, job.sql, params, toEventQuery::READ_ALL);
         auto values = std::make_shared<QStringList>();
-        const auto read = [values](toEventQuery *q)
+        // Reading ends one row past the limit of rows, or at the limit of
+        // text kept: the statement is stopped and what follows is not kept.
+        auto full = std::make_shared<bool>(false);
+        auto kept = std::make_shared<qint64>(0);
+        const int maxRows = job.maxRows;
+        const auto read = [values, full, kept, maxRows](toEventQuery *q)
         {
+            const qint64 width = qint64(q->columnCount());
             while (q->hasMore())
             {
+                if (*full)
+                {
+                    q->readValue();
+                    continue;
+                }
+                if (width > 0 && values->size() % width == 0
+                        && ((maxRows > 0 && values->size() / width > maxRows) || *kept > MostCharacters))
+                {
+                    *full = true;
+                    QTimer::singleShot(0, q, &toEventQuery::stop);
+                    continue;
+                }
                 const toQValue value = q->readValue();
                 // Read LOB contents while the query is alive. Render nontext
                 // MySQL bytes as hexadecimal literals such as 0xCAFE.
@@ -323,6 +345,7 @@ void toAssistantSession::next()
                             : value.isComplexType() ? value.userData()
                             : value.isBinary() ? QString::fromLatin1("0x" + value.toByteArray().toHex().toUpper())
                             : (QString) value);
+                *kept += values->last().size();
             }
         };
         // A statement with a limit of time is canceled when that is over
@@ -340,17 +363,44 @@ void toAssistantSession::next()
             limit->start(job.timeoutSeconds * 1000);
         }
         connect(query, &toEventQuery::dataAvailable, this, read);
-        connect(query, &toEventQuery::error, this, [this, query, failed, timedOut, job](toEventQuery*, const toConnection::exception &problem)
+        const auto give = [values, full, kept, job](toEventQuery *q, qint64 processed)
+        {
+            Rows rows;
+            const qsizetype width = qsizetype(q->columnCount());
+            for (const auto &column : q->describe())
+                rows.columns << column.Name;
+            rows.processed = processed;
+            if (width > 0)
+                for (qsizetype i = 0; i + width <= values->size(); i += width)
+                {
+                    if (job.maxRows > 0 && rows.rows.size() >= job.maxRows)
+                    {
+                        rows.truncated = true;
+                        break;
+                    }
+                    rows.rows << values->mid(i, width);
+                }
+            if (*full)
+                rows.truncated = true;
+            return rows;
+        };
+        connect(query, &toEventQuery::error, this, [this, query, failed, timedOut, full, give, job](toEventQuery *q, const toConnection::exception &problem)
         {
             disconnect(query, nullptr, this, nullptr);
             query->deleteLater();
+            // stopped at its limit: the rows read are the answer
+            if (*full && !*timedOut)
+            {
+                job.done(give(q, -1));
+                next();
+                return;
+            }
             failed(*timedOut ? tr("canceled: it ran longer than %1 seconds. Narrow the query or ask for a longer limit.").arg(job.timeoutSeconds)
                    : QString(problem));
         });
-        connect(query, &toEventQuery::done, this, [this, query, values, read, job, timedOut](toEventQuery *q, unsigned long processed)
+        connect(query, &toEventQuery::done, this, [this, query, read, give, full, job, timedOut](toEventQuery *q, unsigned long processed)
         {
             read(q);
-            const qsizetype width = qsizetype(q->columnCount());
             disconnect(query, nullptr, this, nullptr);
             query->deleteLater();
             Rows rows;
@@ -362,19 +412,7 @@ void toAssistantSession::next()
                 next();
                 return;
             }
-            for (const auto &column : q->describe())
-                rows.columns << column.Name;
-            rows.processed = qint64(processed);
-            if (width > 0)
-                for (qsizetype i = 0; i + width <= values->size(); i += width)
-                {
-                    if (job.maxRows > 0 && rows.rows.size() >= job.maxRows)
-                    {
-                        rows.truncated = true;
-                        break;
-                    }
-                    rows.rows << values->mid(i, width);
-                }
+            rows = give(q, *full ? -1 : qint64(processed));
             job.done(rows);
             next();
         });

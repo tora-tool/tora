@@ -3981,6 +3981,51 @@ void toSmokeTest::run()
                           dirty.value("uncommitted_not_seen").toString().left(90)));
             delete reader.data();
         }
+        // A query of far more rows, or of far more text, than is asked for:
+        // reading ends at the limit, the statement is ended on the server, and
+        // the session takes the next one at once.
+        {
+            QPointer<toAssistantSession> reader = new toAssistantSession(*m_connection, nullptr);
+            const auto ask = [&](const QString &sql, int rows, qint64 *took)
+            {
+                QJsonObject result;
+                bool answered = false;
+                QElapsedTimer timer;
+                timer.start();
+                toAssistantTools::find("run_query")->run(QJsonObject { { "sql", sql }, { "max_rows", rows }, { "timeout_seconds", 60 } },
+                                                         *reader, [&](const QJsonObject &given) { result = given; answered = true; });
+                for (int waited = 0; !answered && waited < 90000; waited += 50)
+                    wait(50);
+                *took = timer.elapsed();
+                return result;
+            };
+            const QString many = m_pg ? QString("select repeat('x', 400) from generate_series(1, 9000000)")
+                                 : m_mysql ? QString("select repeat('x', 100) from information_schema.columns a, information_schema.columns b limit 200000")
+                                 : QString("select rpad('x', 400, 'x') from (select level n from dual connect by level <= 3000) a, "
+                                           "(select level n from dual connect by level <= 3000) b");
+            const QString wide = m_pg ? QString("select repeat('x', 4000) a, repeat('y', 4000) b, repeat('z', 4000) c, repeat('u', 4000) d, repeat('v', 4000) e from generate_series(1, 2000)")
+                                 : m_mysql ? QString("select repeat('x', 4000) a, repeat('y', 4000) b, repeat('z', 4000) c, repeat('u', 4000) d, repeat('v', 4000) e "
+                                                     "from information_schema.columns a, information_schema.columns b limit 2000")
+                                 : QString("select rpad('x', 4000, 'x') a, rpad('y', 4000, 'y') b, rpad('z', 4000, 'z') c, rpad('u', 4000, 'u') d, rpad('v', 4000, 'v') e "
+                                           "from dual connect by level <= 2000");
+            qint64 tookMany = 0, tookWide = 0, tookAfter = 0;
+            const QJsonObject first = ask(many, 10, &tookMany);
+            const QJsonObject second = ask(wide, 1000, &tookWide);
+            // the session is usable afterwards: the stop was the statement's alone
+            const QJsonObject after = ask(m_pg || m_mysql ? QString("select 7") : QString("select 7 from dual"), 10, &tookAfter);
+            const int wideRows = second.value("row_count").toInt();
+            step("Assistant: a query of many more rows, or of much more text, than asked for is read to its limit and no further, and the next one answers",
+                 first.value("row_count").toInt() == 10 && first.value("more_rows_exist").toBool() && !first.contains("error") && tookMany < 15000
+                 && wideRows > 100 && wideRows < 1000 && second.value("more_rows_exist").toBool() && !second.contains("error")
+                 && after.value("rows").toArray().at(0).toArray().at(0).toString() == "7",
+                 QString("10 of very many rows: %1 rows, more exist: %2, %3 ms%4; 1,000 of 2,000 rows of 20,000 characters: %5 rows, more exist: %6, %7 ms%8; then \"select 7\": %9")
+                     .arg(first.value("row_count").toInt()).arg(first.value("more_rows_exist").toBool()).arg(tookMany)
+                     .arg(first.contains("error") ? " (" + first.value("error").toString().left(80) + ")" : QString())
+                     .arg(wideRows).arg(second.value("more_rows_exist").toBool()).arg(tookWide)
+                     .arg(second.contains("error") ? " (" + second.value("error").toString().left(80) + ")" : QString())
+                     .arg(after.value("rows").toArray().at(0).toArray().at(0).toString()));
+            delete reader.data();
+        }
         // a query that works for a long time, so that it has a plan to show
         // (a sleep has none); PostgreSQL has no plan of a running statement
         const QString longOne = m_pg ? QString("select pg_sleep(45)")

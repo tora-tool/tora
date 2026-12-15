@@ -157,6 +157,10 @@ A release of fixes only. No new tools, screens or options.
   session are bounded. *(long-standing)*
 - MySQL, MariaDB, PostgreSQL: an error that ends the rows of a query partway
   is said. The rows simply stopped. *(long-standing)*
+- PostgreSQL: stopping a query that still had rows to give, and running
+  the next statement at once, could end the program. The stopped statement
+  is now ended on the server, and off the session, before anything else
+  runs there. *(long-standing)*
 
 ### SQL Editor and tools
 
@@ -193,6 +197,9 @@ A release of fixes only. No new tools, screens or options.
   answers.
 - A query of the assistant's is not sent when its read-only transaction
   could not be started.
+- A query of the assistant's stops reading at its limit of rows, or at 16
+  million characters, and the statement is ended there. Every row was read
+  first, so a large table could use up memory.
 
 ## 4.0.0-alpha.11 (2026-12-14)
 
