@@ -58,7 +58,6 @@ so, or end the program. "Review" means the code review of 2026-12-14.
 | A19 | Import: the reject file is emptied at the start of each run and not checked after its last write; a reject file that could not be written is named as written | 4.x (reviewer W3) | small |
 | A20 | DB Extraction to a file: the file is opened (emptied) first, an object that fails is reported and passed over, and the run ends "successfully" | inherited (reviewer W4) | small: temporary file, and an incomplete run says so |
 | A21 | Data tab on Oracle: the list of statements whose ORA_ROWSCN error was handled is one for the whole program, so a second connection with the same statement gets no fallback | 4.x (reviewer T3) | small |
-| A24 | Local index: a write to the index file that fails is not noticed (the result of each statement is dropped), and the schema is still marked complete, which the assistant's tools trust | 4.x (reviewer pass 8, M1) | small |
 | A23 | MySQL, MariaDB: an error that ends the rows of a query after the first of them. Fixed for PostgreSQL with a step that fails without it; the same code is in the MySQL provider, but no test provokes a late error there yet (the test query fails before its first row) | inherited (reviewer pass 6) | small |
 
 Fixed since alpha.11 and waiting for the baseline release (each with its
