@@ -36,6 +36,7 @@
 #include "connection/toqpsqlquery.h"
 #include "core/tosql.h"
 #include "core/topgstatement.h"
+#include "parsing/topgnames.h"
 
 #include <QtSql/QSqlError>
 #include <QtSql/QSqlQuery>
@@ -355,6 +356,10 @@ void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
         {
             if (!query.exec(QString::fromLatin1("COMMIT")))
                 throw ErrorString(query.lastError(), QString::fromLatin1("COMMIT"));
+            if (now == Failed)
+                pathAfterRollback(db, true);
+            else
+                PathInTransaction = false;
         }
         Open = Aborted = Savepoint = false;
         return;
@@ -384,6 +389,20 @@ void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
     }
 }
 
+void toQPSqlConnectionSub::pathAfterRollback(QSqlDatabase &db, bool ended)
+{
+    if (!PathInTransaction)
+        return;
+    if (ended)
+        PathInTransaction = false;
+    QSqlQuery query(db);
+    const QString sql = schema().isEmpty() ? QString::fromLatin1("RESET search_path")
+                        : QString::fromLatin1("SET search_path TO %1, \"$user\", public").arg(toPgNames::quote(schema()));
+    // not where TOra takes it to be: not to be lent again
+    if (!query.exec(sql))
+        setBroken();
+}
+
 void toQPSqlConnectionSub::afterStatement(QSqlDatabase &db, bool failed, const QString &sql)
 {
     using namespace toPgStatement;
@@ -398,11 +417,25 @@ void toQPSqlConnectionSub::afterStatement(QSqlDatabase &db, bool failed, const Q
         if (first == "BEGIN" || first == "START")
             Open = UserBegan = true;
         else if ((first == "COMMIT" || first == "END" || first == "ABORT" || first == "ROLLBACK") && !w.contains("TO"))
+        {
+            // a COMMIT of a failed transaction is a rollback too
+            const bool undone = Aborted || first == "ABORT" || first == "ROLLBACK";
             Open = Aborted = UserBegan = false;
+            if (undone)
+                pathAfterRollback(db, true);
+            else
+                PathInTransaction = false;
+        }
         else if (first == "ROLLBACK")
+        {
             Aborted = false;
+            pathAfterRollback(db, false);
+        }
         return;
     }
+    if (!failed && Open && (w.value(0) == "SET" || w.value(0) == "RESET")
+            && (sql.contains(QLatin1String("search_path"), Qt::CaseInsensitive) || w.value(1) == "SCHEMA"))
+        PathInTransaction = true;
     if (!failed)
         return;
     QSqlQuery query(db);
@@ -458,15 +491,26 @@ void toQPSqlConnectionSub::commit()
 {
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
     QSqlQuery query(*ptr);
+    const bool undone = Aborted;
     const bool done = query.exec(QString::fromLatin1("COMMIT"));
     Open = Aborted = Savepoint = UserBegan = false;
     if (!done)
     {
-        ptr.unlock();
-        if (gone(query.lastError()))
+        const QSqlError error = query.lastError();
+        if (gone(error))
+        {
+            ptr.unlock();
             throw sessionGone() + QObject::tr(" Nothing was committed.");
-        throw ErrorString(query.lastError(), QString::fromLatin1("COMMIT"));
+        }
+        // a commit the server refuses has rolled the transaction back
+        pathAfterRollback(*ptr, true);
+        ptr.unlock();
+        throw ErrorString(error, QString::fromLatin1("COMMIT"));
     }
+    if (undone)
+        pathAfterRollback(*ptr, true);
+    else
+        PathInTransaction = false;
 }
 
 void toQPSqlConnectionSub::rollback()
@@ -488,6 +532,7 @@ void toQPSqlConnectionSub::rollback()
         }
         throw ErrorString(query.lastError(), QString::fromLatin1("ROLLBACK"));
     }
+    pathAfterRollback(*ptr, true);
 }
 
 void toQPSqlConnectionSub::cancel()

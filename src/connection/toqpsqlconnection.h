@@ -152,6 +152,12 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
         bool Began = false;       // TOra opened the transaction for the statement running
         bool Guarded = false;     // the statement running is behind TOra's savepoint
         bool Earlier = false;     // the statement running has work before it in the transaction
+        // TOra put the session on a schema, or back, inside the open
+        // transaction: a rollback takes that away with the rest
+        bool PathInTransaction = false;
+        /** After a rollback: the session is put where TOra takes it to be.
+         * @param ended the transaction is over (not a rollback to a savepoint) */
+        void pathAfterRollback(QSqlDatabase &db, bool ended);
         bool UserBegan = false;   // the user opened the transaction (BEGIN, START TRANSACTION)
 #ifdef TORA_HAVE_LIBPQ
         pg_conn *handle();

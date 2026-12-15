@@ -5815,6 +5815,71 @@ void toSmokeTest::run()
                      .arg(own, other, switched, found.join(" "), said));
         }
 
+        // PostgreSQL undoes a change of schema with the transaction it was
+        // made in. A session put on a schema after its transaction began is
+        // on that schema still after a rollback, after a rollback to a
+        // savepoint and after a commit that fails.
+        if (m_pg)
+        {
+            const QString other = "information_schema";
+            const QString where = "select current_schema()";
+            QString said, before, afterRollback, afterRollbackTo, afterFailedCommit;
+            try
+            {
+                toConnectionSubLoan lent(*m_connection);
+                const auto ask = [&](const QString &sql)
+                {
+                    toQuery query(lent, sql, toQueryParams());
+                    return query.eof() ? QString() : (QString) query.readValue();
+                };
+                before = ask(where);
+                // a rollback
+                ask(QString("update %1 set %2 = %2 where %3 = -1").arg(table, nameColumn, id));
+                lent.Schema = other;
+                lent.SchemaInitialized = false;
+                ask(where);
+                lent->rollback();
+                afterRollback = ask(where);
+                // a rollback to a savepoint set before the change
+                lent->rollback();
+                lent.Schema = QString();
+                ask("reset search_path");
+                lent->setSchema(QString());
+                ask("begin");
+                ask("savepoint tora_smoke_path");
+                lent.Schema = other;
+                lent.SchemaInitialized = false;
+                ask(where);
+                ask("rollback to savepoint tora_smoke_path");
+                afterRollbackTo = ask(where);
+                // a commit of a transaction that has failed
+                try
+                {
+                    ask("select 1 / 0");
+                }
+                catch (const QString &)
+                {
+                }
+                try
+                {
+                    lent->commit();
+                }
+                catch (const QString &)
+                {
+                }
+                afterFailedCommit = ask(where);
+                lent->rollback();
+            }
+            catch (const QString &error)
+            {
+                said = error;
+            }
+            step("PostgreSQL: a session put on a schema inside a transaction is on it still after a rollback, a rollback to a savepoint and a commit of a failed transaction",
+                 said.isEmpty() && before != other && afterRollback == other && afterRollbackTo == other && afterFailedCommit == other,
+                 QString("before: %1; after a rollback: %2; after a rollback to a savepoint: %3; after the commit of a failed transaction: %4 %5")
+                     .arg(before, afterRollback, afterRollbackTo, afterFailedCommit, said));
+        }
+
         // A statement that cannot be started after its session was put on a
         // schema: its error is said, once, and the session goes on. Both the
         // way a tool reads directly and the way a grid reads.

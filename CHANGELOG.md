@@ -130,6 +130,11 @@ A release of fixes only. No new tools, screens or options.
 - PostgreSQL: a statement that changes rows never runs outside a
   transaction, whatever its text looks like (a `--` inside a string, a
   `WITH` before the change, `EXPLAIN ANALYZE` of an update).
+- PostgreSQL: a session put on a schema after its transaction had begun
+  went back to the login's schema at a rollback, while TOra still took it
+  to be on the chosen one; names without a schema were then looked up in
+  the wrong place. The session is put back on its schema after every
+  rollback.
 - Data tab: a row whose key is binary is found by its bytes. Two rows with
   different binary keys could be taken for one, and the wrong row changed.
 - Data tab: a Post that fails is never left half done; a posted copy of a
