@@ -231,6 +231,38 @@ void toTestBarrier::at(const char *point)
     BarrierChanged.wakeAll();
 }
 
+namespace
+{
+    std::atomic<int> Failing{0};
+    QSet<QString> FailPoints;
+}
+
+void toTestBarrier::failNext(const QString &point)
+{
+    if (!QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")))
+        return;
+    QMutexLocker lock(&BarrierLock);
+    if (!FailPoints.contains(point))
+    {
+        FailPoints.insert(point);
+        ++Failing;
+    }
+}
+
+void toTestBarrier::failAt(const char *point)
+{
+    if (Failing.load(std::memory_order_relaxed) == 0)
+        return;
+    const QString name = QString::fromLatin1(point);
+    {
+        QMutexLocker lock(&BarrierLock);
+        if (!FailPoints.remove(name))
+            return;
+        --Failing;
+    }
+    throw QString("A failure the test asked for, at %1.").arg(name);
+}
+
 void toTestBarrier::arm(const QString &point)
 {
     if (!QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")))

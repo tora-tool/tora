@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toquery.h"
+#include "core/toconnectionlife.h"
 #include "core/utils.h"
 #include "core/tologger.h"
 #include "core/toconnection.h"
@@ -202,6 +203,7 @@ void toQuery::init()
                 m_ConnectionSubLoan->setQuery(this);
                 m_Query->execute(sql);
                 delete m_Query;
+                m_Query = NULL;
             }
             m_ConnectionSubLoan.SchemaInitialized = true;
             m_ConnectionSubLoan->setSchema(m_ConnectionSubLoan.Schema); // assign value in toConnectionSub from toConnectionSubLoan
@@ -219,10 +221,12 @@ void toQuery::init()
                 m_ConnectionSubLoan->setQuery(this);
                 m_Query->execute(sql);
                 delete m_Query;
+                m_Query = NULL;
             }
             m_ConnectionSubLoan->setInitialized(true);
         }
 
+        toTestBarrier::failAt("query.start");
         m_Query = m_ConnectionSubLoan->createQuery(this);
         m_ConnectionSubLoan->setQuery(this);
         m_Query->execute();

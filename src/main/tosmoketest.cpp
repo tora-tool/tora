@@ -5815,6 +5815,51 @@ void toSmokeTest::run()
                      .arg(own, other, switched, found.join(" "), said));
         }
 
+        // A statement that cannot be started after its session was put on a
+        // schema: its error is said, once, and the session goes on. Both the
+        // way a tool reads directly and the way a grid reads.
+        {
+            const QString other = m_oracle ? "SYSTEM" : "information_schema";
+            const QString one = m_oracle ? "select 1 from dual" : "select 1";
+            QString direct, grid, after;
+            try
+            {
+                toConnectionSubLoan lent(*m_connection, other);
+                toTestBarrier::failNext("query.start");
+                toQuery ask(lent, one, toQueryParams());
+                direct = "no error";
+            }
+            catch (const QString &error)
+            {
+                direct = error;
+            }
+            {
+                QSharedPointer<toConnectionSubLoan> lent(new toConnectionSubLoan(*m_connection, other));
+                bool over = false;
+                toTestBarrier::failNext("query.start");
+                toEventQuery *query = new toEventQuery(this, lent, one, toQueryParams(), toEventQuery::READ_ALL);
+                connect(query, &toEventQuery::error, this, [&](toEventQuery*, const toConnection::exception &problem) { grid = problem; over = true; });
+                connect(query, &toEventQuery::done, this, [&](toEventQuery*, unsigned long) { if (grid.isEmpty()) grid = "no error"; over = true; });
+                query->start();
+                waitUntil([&] { return over; }, 20);
+                wait(300);
+                delete query;
+            }
+            try
+            {
+                toConnectionSubLoan plain(*m_connection);
+                toQuery ask(plain, one, toQueryParams());
+                after = (QString) ask.readValue();
+            }
+            catch (const QString &error)
+            {
+                after = error;
+            }
+            step("A statement that fails to start on a session just put on a schema says its error once, both ways of reading, and the next statement runs",
+                 direct.contains("the test asked for") && grid.contains("the test asked for") && after == "1",
+                 QString("read directly: %1; read as a grid does: %2; then \"%3\" gave %4").arg(direct.left(60), grid.left(60), one, after));
+        }
+
         // A session whose rollback failed when it was given back is closed,
         // not lent again: nobody knows what it still holds.
         {

@@ -153,6 +153,8 @@ A release of fixes only. No new tools, screens or options.
   whether to wait or quit now.
 - A login that fails while its connection is being closed no longer keeps
   TOra from exiting.
+- A statement that could not be started right after its session was put
+  on another schema could end the program. *(long-standing)*
 - Oracle: freeing a LOB can no longer end the program, and waits for a busy
   session are bounded. *(long-standing)*
 - MySQL, MariaDB, PostgreSQL: an error that ends the rows of a query partway

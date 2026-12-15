@@ -40,6 +40,7 @@
 #include "core/totool.h"
 #include "core/toconfiguration.h"
 #include "core/toquery.h"
+#include "core/toconnectionlife.h"
 #include "core/toqvalue.h"
 #include "core/todatabaseconfig.h"
 #include "core/toconnectiontraits.h"
@@ -118,6 +119,7 @@ void toEventQueryWorker::toQueryPriv::init()
                 m_ConnectionSubLoan->setQuery(this);
                 m_Query->execute(sql);
                 delete m_Query;
+                m_Query = NULL;
             }
             m_ConnectionSubLoan.SchemaInitialized = true;
             m_ConnectionSubLoan->setSchema(m_ConnectionSubLoan.Schema); // assign value in toConnectionSub from toConnectionSubLoan
@@ -135,6 +137,7 @@ void toEventQueryWorker::toQueryPriv::init()
                 m_ConnectionSubLoan->setQuery(this);
                 m_Query->execute(sql);
                 delete m_Query;
+                m_Query = NULL;
             }
             m_ConnectionSubLoan->setInitialized(true);
         }
@@ -147,8 +150,10 @@ void toEventQueryWorker::toQueryPriv::init()
             m_ConnectionSubLoan->setQuery(this);
             m_Query->execute(QString("begin DBMS_APPLICATION_INFO.SET_MODULE('%1','%2'); end;").arg(title).arg(this->m_SQLName));
             delete m_Query;
+            m_Query = NULL;
         }
 #endif
+        toTestBarrier::failAt("query.start");
         m_Query = m_ConnectionSubLoan->createQuery(this);
         m_ConnectionSubLoan->setQuery(this);
         m_Query->execute();

@@ -104,4 +104,8 @@ namespace toTestBarrier
     TORA_EXPORT bool reached(const QString &point);
     /** Lets the waiting thread, and any later one, pass. */
     TORA_EXPORT void open(const QString &point);
+    /** Only with --smoke-test: the next thread to come to failAt() of the
+     *  point gets an exception there, once. */
+    TORA_EXPORT void failNext(const QString &point);
+    TORA_EXPORT void failAt(const char *point);
 }
