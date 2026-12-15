@@ -611,12 +611,21 @@ toConnectionSub* toConnection::borrowSub()
     try
     {
         toTestBarrier::at("session.login");
+        if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_LOGIN_FAILS"))
+            throw QStringLiteral("the test had the login fail");
         retval = addConnection();
     }
     catch (...)
     {
-        QMutexLocker clock(&ConnectionLock);
-        --InTransit;
+        bool sealed;
+        {
+            QMutexLocker clock(&ConnectionLock);
+            --InTransit;
+            sealed = Sealed;
+        }
+        // a closing connection waits for what is in transit
+        if (sealed)
+            askSettle();
         throw;
     }
     QMutexLocker clock(&ConnectionLock);
