@@ -955,6 +955,14 @@ bool toResultTableData::commitChanges()
                            .arg(deleted, 0, 10)
                            , false, false);
 
+    // A row that was added is known to the grid by what was typed, not by
+    // the key the database gave it: a copy of a row still carries the key of
+    // the row it was copied from, and a change of the copy would go to that
+    // row. The rows are read again, in the session that holds what was
+    // posted, so every row has its own key.
+    if (added > 0)
+        QTimer::singleShot(0, this, [this]() { reload(); });
+
     return !error;
 }
 

@@ -13582,4 +13582,66 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
              QString("key columns %1, %2 rows; warning window: %3; status: %4; edit committed by ROWID: %5; row 2 is now: %6")
              .arg(refused).arg(rowsRefused).arg(window.isEmpty() ? "none" : window, said.left(90), edited ? "yes" : "no", otherSession(name + "2")));
     }
+
+    // A copy of a row is a row of its own: changed after its Post, without a
+    // read in between, the change goes to the copy and the row it was copied
+    // from stays as it is
+    if (rowOf("1") >= 0 && rowOf("7") < 0)
+    {
+        grid->setCurrentIndex(grid->editModel()->index(rowOf("1"), column("NAME")));
+        grid->duplicateRecord();
+        wait(300);
+        int copy = -1;
+        for (int r = 0; r < grid->editModel()->rowCount(); ++r)
+            if (grid->editModel()->index(r, column("ID")).data(Qt::EditRole).toString() == "1" && r != rowOf("1"))
+                copy = r;
+        bool made = copy >= 0;
+        if (made)
+        {
+            grid->editModel()->setData(grid->editModel()->index(copy, column("ID")), "7", Qt::EditRole);
+            grid->editModel()->setData(grid->editModel()->index(copy, column("NAME")), "copy", Qt::EditRole);
+            data->save();
+            wait(1000);
+            waitUntil([&] { return !grid->editModel()->changed(); }, 15);
+            made = rowOf("7") >= 0;
+        }
+        if (made)
+        {
+            type("7", "copy edited");
+            data->save();
+            wait(1000);
+            waitUntil([&] { return !grid->editModel()->changed(); }, 15);
+        }
+        reread();
+        step("edit: a copy of a row, posted and then changed, is the row that changes; the row it was copied from stays",
+             made && shown("1") == "one" && shown("7") == "copy edited",
+             QString("the copy was made: %1; row 1 is [%2], the copy is [%3]").arg(made ? "yes" : "no", shown("1"), shown("7")));
+        data->rollbackPosted();
+        wait(500);
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        loaded();
+    }
+
+    // two rows next to each other deleted in one Post: both leave the grid
+    if (rowOf("1") >= 0 && rowOf("2") == rowOf("1") + 1 && grid->editModel()->rowCount() == 3)
+    {
+        for (const QString &id : { QString("1"), QString("2") })
+        {
+            grid->setCurrentIndex(grid->editModel()->index(rowOf(id), column("NAME")));
+            grid->selectRow(rowOf(id));
+            grid->deleteRecord();
+        }
+        data->save();
+        wait(1000);
+        waitUntil([&] { return !grid->editModel()->changed(); }, 15);
+        step("edit: two rows next to each other deleted in one Post both leave the grid",
+             grid->editModel()->rowCount() == 1 && rowOf("1") < 0 && rowOf("2") < 0 && rowOf("3") >= 0,
+             QString("%1 rows left; row 1 %2, row 2 %3").arg(grid->editModel()->rowCount())
+             .arg(rowOf("1") < 0 ? "gone" : "still shown", rowOf("2") < 0 ? "gone" : "still shown"));
+        data->rollbackPosted();
+        wait(500);
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        loaded();
+    }
+
 }

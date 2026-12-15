@@ -133,22 +133,28 @@ void toResultModelEdit::deleteRow(QModelIndex index)
 void toResultModelEdit::clearStatus()
 {
     // Go through all records and set their status to be existed
-    for (toQueryAbstr::RowList::iterator ite = Rows.begin(); ite != Rows.end(); ite++)
+    // a removed row is taken out, and the row that moves into its place is
+    // looked at too (it was stepped over, so of two removed rows next to
+    // each other the second stayed in the grid)
+    for (int row = 0; row < Rows.size();)
     {
-        toRowDesc rowDesc = ite->at(0).getRowDesc();
+        toRowDesc rowDesc = Rows[row].at(0).getRowDesc();
         if (rowDesc.status == REMOVED)
         {
-            ite = Rows.erase(ite);
-            if (ite == Rows.end())
-                break;
+            beginRemoveRows(QModelIndex(), row, row);
+            Rows.removeAt(row);
+            endRemoveRows();
+            continue;
         }
-        else if (rowDesc.status != EXISTED)
+        if (rowDesc.status != EXISTED)
         {
             rowDesc.status = EXISTED;
-            (*ite)[0] = toQValue(rowDesc);
+            Rows[row][0] = toQValue(rowDesc);
         }
+        ++row;
     }
-    emit headerDataChanged(Qt::Vertical, 0, Rows.size() - 1);
+    if (!Rows.isEmpty())
+        emit headerDataChanged(Qt::Vertical, 0, Rows.size() - 1);
 }
 
 bool toResultModelEdit::changed(void)
