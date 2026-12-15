@@ -292,10 +292,33 @@ void toImportCopy::row(const QList<toImportValue> &values)
         return;
     }
     const lxw_row_t r = lxw_row_t(Line);
-    for (int i = 0; i < values.size() && i < 16384; ++i)
+    // The copy is what went into the table, or it is not written: a row a
+    // sheet cannot hold whole ends the copy and says so, it is not cut short
+    if (values.size() > 16384)
+    {
+        if (Failed.isEmpty())
+            Failed = QCoreApplication::translate("toImportCopy", "A sheet holds 16,384 columns; the copy has more: save it as a text file");
+        return;
+    }
+    for (int i = 0; i < values.size(); ++i)
     {
         const toImportValue &value = values.at(i);
         const lxw_col_t c = lxw_col_t(i);
+        const auto text = [&](const QString &whole)
+        {
+            bool held = whole.size() <= 32767;
+            for (const QChar ch : whole)
+                if (ch.unicode() < 0x20 && ch != QLatin1Char('\t') && ch != QLatin1Char('\n') && ch != QLatin1Char('\r'))
+                    held = false;
+            if (held)
+                worksheet_write_string(B->sheet, r, c, whole.toUtf8().constData(), nullptr);
+            else if (Failed.isEmpty())
+                Failed = whole.size() > 32767
+                    ? QCoreApplication::translate("toImportCopy", "A cell of a sheet holds 32,767 characters; row %1 of the copy has a text of %2: save it as a text file")
+                      .arg(Line + 1).arg(whole.size())
+                    : QCoreApplication::translate("toImportCopy", "Row %1 of the copy has a text with a control character, which a sheet cannot hold: save it as a text file")
+                      .arg(Line + 1);
+        };
         const auto when = [&](const QDate &date, const QTime &time)
         {
             lxw_datetime d = {};
@@ -325,7 +348,7 @@ void toImportCopy::row(const QList<toImportValue> &values)
                 if (ok && plain.match(value.text).hasMatch() && digits.size() <= 15)
                     worksheet_write_number(B->sheet, r, c, number, nullptr);
                 else
-                    worksheet_write_string(B->sheet, r, c, value.text.left(32767).toUtf8().constData(), nullptr);
+                    text(value.text);
                 break;
             }
             case toImportValue::Date:
@@ -356,7 +379,7 @@ void toImportCopy::row(const QList<toImportValue> &values)
             }
             default:
                 // a text, and an error value of the sheet: as they are
-                worksheet_write_string(B->sheet, r, c, value.text.left(32767).toUtf8().constData(), nullptr);
+                text(value.text);
                 break;
         }
     }

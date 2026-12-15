@@ -280,6 +280,35 @@ int main(int argc, char **argv)
                                      "T[7]|E|N[-0.5]\n"
                                      "T[two\nlines]|E|T[007]|T[1850-01-02]");     // a text of no length is an empty cell there
         check(back == expected, "the workbook read back is what went in", back);
+
+        // what a sheet cannot hold whole is not cut short: the copy is refused and no file is left
+        const auto refused = [&](const QString &what, const QString &text, const QString &word)
+        {
+            const QString name = dir.filePath("refused.xlsx");
+            toImportCopy bad;
+            check(bad.open(name, true, toImportCopy::Text(), "Sheet").isEmpty(), "a refused text: the workbook opens", what);
+            bad.headings({ "A" });
+            toImportValue value;
+            value.kind = toImportValue::Text;
+            value.text = text;
+            bad.row({ value });
+            const QString said = bad.close();
+            check(said.contains(word) && said.contains("Row 2", Qt::CaseInsensitive) && !QFile::exists(name), "a text a sheet cannot hold: refused with the reason, no file left", what + ": " + said);
+        };
+        refused("a text longer than a cell", QString(32768, QLatin1Char('x')), "32,767");
+        refused("a text with a control character", QString("a") + QChar(1) + "b", "control character");
+        {
+            // the longest text a cell holds goes in whole
+            const QString name = dir.filePath("longest.xlsx");
+            toImportCopy longest;
+            check(longest.open(name, true, toImportCopy::Text(), "Sheet").isEmpty(), "the longest text: the workbook opens");
+            longest.headings({ "A" });
+            toImportValue value;
+            value.kind = toImportValue::Text;
+            value.text = QString(32767, QLatin1Char('y'));
+            longest.row({ value });
+            check(longest.close().isEmpty() && QFile::exists(name), "the longest text a cell holds is written");
+        }
     }
     else
     {
