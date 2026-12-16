@@ -511,6 +511,7 @@ set(TORA_SOURCES
   parsing/tosqlformat.cpp
   parsing/tosqlformatmysql.cpp
   parsing/tosqlformatpostgres.cpp
+  parsing/tosqlwrites.cpp
   parsing/tomysqlparse.cpp
   parsing/tomysqlnames.cpp
   parsing/topgnames.cpp

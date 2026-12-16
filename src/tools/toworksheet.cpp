@@ -39,7 +39,7 @@
 #include <QFontDatabase>
 #include <QPlainTextEdit>
 #include "core/toscriptsplit.h"
-#include "core/topgstatement.h"
+#include "parsing/tosqlwrites.h"
 #include "core/tosessionstate.h"
 #include "tools/tosubstitutionask.h"
 #include "core/torowsmessage.h"
@@ -1369,9 +1369,11 @@ namespace
     // or when one of its queries is itself a statement that writes
     // (PostgreSQL). Read by place, not by word: MERGE and its like are also
     // names of columns.
-    bool changesRows(const toSyntaxAnalyzer::statement &stat, bool backticks)
+    bool changesRows(const toSyntaxAnalyzer::statement &stat, const toConnection &connection)
     {
-        return stat.statementType == toSyntaxAnalyzer::DML || toPgStatement::withWrites(stat.sql, backticks);
+        return stat.statementType == toSyntaxAnalyzer::DML
+               || toSqlWrites::with(stat.sql, connection.providerIs("QMYSQL") ? toSqlWrites::MySql
+                                    : connection.providerIs("Oracle") ? toSqlWrites::Oracle : toSqlWrites::Postgres);
     }
 
     void classifyStatement(toSyntaxAnalyzer::statement &stat, const toScriptSplit::Statement &each, toScriptSplit::Dialect dialect)
@@ -1665,7 +1667,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                     // this statement's own kind decides its commit, and a
                     // commit that fails is this statement's failure: the
                     // script does not go on as if it had worked
-                    if (changesRows(statement, connection().providerIs("QMYSQL")))
+                    if (changesRows(statement, connection()))
                     {
                         const QString refused = autoCommit();
                         if (!refused.isEmpty())
@@ -2055,7 +2057,7 @@ void toWorksheet::slotFirstResult(const QString &sql,
     // commit that fails is the statement's result.
     // (m_lastQuery is the statement run by Execute; a statement of a script
     // or a local command reports here too, and has seen to its own commit)
-    if (!error && !m_resultOfScript && changesRows(m_lastQuery, connection().providerIs("QMYSQL")))
+    if (!error && !m_resultOfScript && changesRows(m_lastQuery, connection()))
     {
         const QString refused = autoCommit();
         if (!refused.isEmpty())

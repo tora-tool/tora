@@ -471,6 +471,125 @@ void toSmokeTest::pgTransactionTest()
                + (next.isEmpty() ? "the session took another statement. " : "")
                + expect("tables made", ask(observer, "select count(*) from pg_tables where tablename = '" + never + "'"), "0");
     });
+    // A transaction before every statement, as psql with AUTOCOMMIT off:
+    // whatever a statement turns out to do can be rolled back, and one that
+    // wrote nothing leaves nothing open. The server is the witness.
+    {
+        const QString pathWrong = wrong.join(" | ");
+        wrong.clear();
+        const QString f = "public." + scratch + "_f()";
+        const auto state = [&](const QString &pid)
+        {
+            toConnectionSubLoan observer(*m_connection);
+            return ask(observer, "select state from pg_stat_activity where pid = " + pid);
+        };
+        const auto open = [](toConnectionSubLoan &lent) { return QString(lent->hasTransaction() ? "open" : "none"); };
+        QString made;
+        try
+        {
+            toConnectionSubLoan make(*m_connection);
+            ask(make, "create function " + f + " returns integer language sql as $$ insert into public." + scratch + " values (9) returning 1 $$");
+        }
+        catch (const QString &error)
+        {
+            made = error.simplified();
+        }
+        scenario("a query", [&](toConnectionSubLoan &lent)
+        {
+            const QString pid = ask(lent, "select pg_backend_pid()");
+            const QString got = ask(lent, "select 41 + 1");
+            return expect("value", got, "42") + expect("transaction", open(lent), "none") + expect("server", state(pid), "idle");
+        });
+        scenario("a query that calls a function that writes, rolled back", [&](toConnectionSubLoan &lent)
+        {
+            const QString pid = ask(lent, "select pg_backend_pid()");
+            const QString got = ask(lent, "select " + f);
+            const QString held = expect("value", got, "1") + expect("transaction", open(lent), "open") + expect("server", state(pid), "idle in transaction")
+                                 + expect("rows seen by another session", seen(), "0");
+            lent->rollback();
+            return held + expect("rows after the rollback", seen(), "0") + expect("transaction after it", open(lent), "none");
+        });
+        scenario("the same, committed, and its row locked by a query", [&](toConnectionSubLoan &lent)
+        {
+            const QString pid = ask(lent, "select pg_backend_pid()");
+            ask(lent, "with x as (select 1 as merge) select " + f + " from x");
+            const QString before = expect("rows seen before the commit", seen(), "0");
+            lent->commit();
+            const QString kept = expect("rows after the commit", seen(), "1") + expect("transaction after it", open(lent), "none");
+            ask(lent, "select id from public." + scratch + " where id = 9 for update");
+            const QString locked = expect("transaction after FOR UPDATE", open(lent), "open");
+            lent->rollback();
+            // FOR UPDATE that finds no row locks nothing
+            ask(lent, "select id from public." + scratch + " where id = -1 for update");
+            const QString none = expect("transaction after FOR UPDATE of no row", open(lent), "none") + expect("server", state(pid), "idle");
+            ask(lent, "delete from public." + scratch);
+            lent->commit();
+            return before + kept + locked + none + expect("rows left", seen(), "0");
+        });
+        scenario("a change behind a comment that names a query", [&](toConnectionSubLoan &lent)
+        {
+            ask(lent, "/* select */ -- with\ninsert into public." + scratch + " values (8)");
+            const QString held = expect("transaction", open(lent), "open") + expect("rows seen by another session", seen(), "0");
+            lent->rollback();
+            return held + expect("rows after the rollback", seen(), "0");
+        });
+        scenario("a query whose rows are not all read", [&](toConnectionSubLoan &lent)
+        {
+            const QString pid = ask(lent, "select pg_backend_pid()");
+            QString during;
+            {
+                toQuery query(lent, "select generate_series(1, 200000)", toQueryParams());
+                query.readValue();
+                during = expect("transaction while rows wait", open(lent), "none");
+            }
+            return during + expect("transaction after", open(lent), "none") + expect("server", state(pid), "idle")
+                   + expect("the next statement", ask(lent, "select 5"), "5");
+        });
+        scenario("a writing query whose rows are not all read", [&](toConnectionSubLoan &lent)
+        {
+            {
+                toQuery query(lent, "select " + f + " from generate_series(1, 200000)", toQueryParams());
+                query.readValue();
+            }
+            // stopped and undone, or ended and open: nothing is committed either way
+            const QString held = expect("rows seen by another session", seen(), "0");
+            if (lent->hasTransaction())
+                lent->rollback();
+            return held + expect("rows after", seen(), "0") + expect("the next statement", ask(lent, "select 5"), "5");
+        });
+        scenario("a query that fails", [&](toConnectionSubLoan &lent)
+        {
+            const QString pid = ask(lent, "select pg_backend_pid()");
+            const QString error = refused(lent, "select 1 / (select count(*) from public." + scratch + ")");
+            return QString(error.isEmpty() ? "it ran. " : "") + expect("transaction", open(lent), "none") + expect("server", state(pid), "idle")
+                   + expect("the next statement", ask(lent, "select 5"), "5");
+        });
+        scenario("a setting of the session, and what runs outside a transaction only", [&](toConnectionSubLoan &lent)
+        {
+            const QString pid = ask(lent, "select pg_backend_pid()");
+            ask(lent, "set search_path to pg_catalog");
+            const QString set = expect("schema", ask(lent, where), "pg_catalog") + expect("transaction", open(lent), "none")
+                                + expect("server", state(pid), "idle");
+            const QString vacuum = refused(lent, "vacuum public." + scratch);
+            // SET LOCAL is the transaction's own: it stays open for it
+            ask(lent, "set local statement_timeout = 0");
+            const QString local = expect("transaction after SET LOCAL", open(lent), "open");
+            lent->rollback();
+            return set + (vacuum.isEmpty() ? QString() : "VACUUM: " + vacuum + ". ") + local;
+        });
+        try
+        {
+            toConnectionSubLoan drop(*m_connection);
+            ask(drop, "drop function if exists " + f);
+        }
+        catch (const QString &error)
+        {
+            wrong << "dropping the function of the test: " + error.simplified();
+        }
+        step("PostgreSQL: every statement runs in a transaction, so a change a query makes can be rolled back, and a statement that wrote nothing leaves none open",
+             made.isEmpty() && wrong.isEmpty(), made.isEmpty() ? wrong.join(" | ") : "not tried: the function of the test was not made: " + made);
+        wrong = pathWrong.isEmpty() ? QStringList() : QStringList(pathWrong);
+    }
     try
     {
         toConnectionSubLoan drop(*m_connection);

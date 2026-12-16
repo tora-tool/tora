@@ -124,6 +124,7 @@ psqlQuery::~psqlQuery()
     delete Query;
     if (unread)
         Connection->afterRows(*ptr, Statement, false);
+    Connection->afterRead(*ptr, Statement);
 }
 
 void psqlQuery::execute(void)
@@ -211,6 +212,7 @@ toQValue psqlQuery::readValue(void)
     {
         delete Query;
         Query = NULL;
+        Connection->afterRead(*ptr, Statement);
     }
 
     return toQValue::fromVariant(retval);
@@ -321,6 +323,9 @@ void psqlQuery::checkQuery(void) // Must *not* call while locked
     {
         EOQ = true;
     }
+    // no rows to read, or none at all
+    if (EOQ)
+        Connection->afterRead(*ptr, Statement);
 }
 
 toQColumnDescriptionList psqlQuery::describe(QSqlRecord record)

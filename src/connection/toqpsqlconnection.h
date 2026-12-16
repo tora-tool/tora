@@ -106,8 +106,10 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
 
         void commit() override;
         void rollback() override;
-        /** A transaction is open (TOra opens one only for a statement that
-         *  may change something, so an open one is work to commit) */
+        /** A transaction is open that holds work to commit. TOra opens one
+         *  before every statement, as psql does with AUTOCOMMIT off; one
+         *  opened for a statement that reads is ended again once the server
+         *  says that nothing was written in it (see afterRead). */
         bool hasTransaction() override;
         void keepAlive() override;
 
@@ -144,6 +146,13 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
         {
             return Statement;
         }
+
+        /** The rows of a statement are read, or it had none. A transaction
+         *  TOra opened for a statement that looks like a read is ended when
+         *  the server has assigned it no transaction id: nothing was written
+         *  in it, whatever the statement called. Else it stays open, to
+         *  commit or roll back. Under the session lock. */
+        void afterRead(QSqlDatabase &db, quint64 statement);
 
         /** Whether the server closed the session (the connection is bad,
          *  terminated, idle_session_timeout, idle_in_transaction_session_timeout).
@@ -186,6 +195,10 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
         void pathAgain(QSqlDatabase &db);
         /** A COMMIT the server refused: the transaction is over, rolled back */
         void endedByServer(QSqlDatabase &db);
+        bool Unsettled = false;   // TOra opened the transaction for a statement that looks like a read:
+                                  // whether it wrote is asked of the server when its rows are read
+        /** Asks, and ends the transaction that wrote nothing */
+        void settle(QSqlDatabase &db);
         bool UserBegan = false;   // the user opened the transaction (BEGIN, START TRANSACTION)
 #ifdef TORA_HAVE_LIBPQ
         pg_conn *handle();

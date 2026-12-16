@@ -8,8 +8,6 @@
 
 #include "core/topgstatement.h"
 
-#include <QtCore/QRegularExpression>
-
 namespace
 {
     bool wordChar(QChar c)
@@ -168,122 +166,14 @@ bool toPgStatement::definition(const QStringList &w)
     return !w.isEmpty() && ddl.contains(w.at(0));
 }
 
-bool toPgStatement::explainRuns(const QStringList &tokens)
+bool toPgStatement::queryShaped(const QStringList &w)
 {
-    // EXPLAIN ( option [value] [, ...] ) statement, or the old form
-    // EXPLAIN [ANALYZE] [VERBOSE] statement
-    const auto analyze = [](const QString &word) { return word == "ANALYZE" || word == "ANALYSE"; };
-    if (tokens.value(0) != "EXPLAIN")
-        return false;
-    if (tokens.value(1) != "(")
-        return analyze(tokens.value(1));
-    for (int i = 2; i < tokens.size() && tokens.at(i) != ")"; ++i)
-        if (analyze(tokens.at(i)) && (tokens.at(i - 1) == "(" || tokens.at(i - 1) == ","))
-        {
-            const QString value = tokens.value(i + 1);
-            return value != "FALSE" && value != "OFF" && value != "0";
-        }
-    return false;
-}
-
-bool toPgStatement::readsOnly(const QStringList &tokens)
-{
-    const QStringList w = words(tokens);
     if (w.isEmpty())
         return true;
     const QString first = w.at(0);
     // SET and RESET of a session's setting (not SET TRANSACTION, SET LOCAL ...)
-    if ((first == "SET" && w.value(1) != "TRANSACTION" && w.value(1) != "LOCAL" && w.value(1) != "CONSTRAINTS"
-         && w.value(1) != "SESSION")
-        || first == "RESET" || first == "SHOW")
-        return true;
-    if (first == "EXPLAIN")
-        return !explainRuns(tokens);
-    if (first == "SELECT" || first == "VALUES" || first == "TABLE" || first == "WITH")
-    {
-        static const QStringList writes = {"INSERT", "UPDATE", "DELETE", "MERGE", "INTO", "FOR"};
-        for (const QString &word : w)
-            if (writes.contains(word))
-                return false;   // data-modifying WITH, SELECT INTO, FOR UPDATE/SHARE
-        return true;
-    }
-    return false;
-}
-
-bool toPgStatement::withWrites(const QString &text, bool backticks)
-{
-    QString sql = text;
-    if (backticks)
-    {
-        // a MySQL name in backticks is a name whatever it holds
-        static const QRegularExpression name("`(?:[^`]|``)*`");
-        static const QRegularExpression escaped("\\\\.", QRegularExpression::DotMatchesEverythingOption);
-        sql.replace(escaped, QString());
-        sql.replace(name, "\"n\"");
-    }
-    const QStringList tokens = toPgStatement::tokens(sql);
-    const qsizetype size = tokens.size();
-    const auto writes = [&tokens, size](qsizetype at)
-    {
-        if (at >= size)
-            return false;
-        const QString &word = tokens.at(at);
-        return word == "INSERT" || word == "UPDATE" || word == "DELETE"
-               || (word == "MERGE" && at + 1 < size && tokens.at(at + 1) == "INTO");
-    };
-    // past the bracket opened at `at`
-    const auto past = [&tokens, size](qsizetype at)
-    {
-        int depth = 0;
-        for (; at < size; ++at)
-        {
-            if (tokens.at(at) == "(")
-                ++depth;
-            else if (tokens.at(at) == ")" && --depth == 0)
-                return at + 1;
-        }
-        return size;
-    };
-    if (size == 0 || tokens.first() != "WITH")
-        return false;
-    qsizetype at = 1;
-    if (at < size && tokens.at(at) == "RECURSIVE")
-        ++at;
-    for (;;)
-    {
-        // name [(columns)] AS [[NOT] MATERIALIZED] (query)
-        ++at;
-        if (at < size && tokens.at(at) == "(")
-            at = past(at);
-        if (at >= size || tokens.at(at) != "AS")
-            return false;
-        ++at;
-        if (at < size && tokens.at(at) == "NOT")
-            ++at;
-        if (at < size && tokens.at(at) == "MATERIALIZED")
-            ++at;
-        if (at >= size || tokens.at(at) != "(")
-            return false;
-        if (writes(at + 1))
-            return true;
-        at = past(at);
-        // SEARCH and CYCLE clauses of a recursive query name columns only
-        if (at < size && (tokens.at(at) == "SEARCH" || tokens.at(at) == "CYCLE"))
-        {
-            static const QStringList beforeName{"SEARCH", "CYCLE", "BY", "SET", "USING", "TO", "DEFAULT", ","};
-            for (++at; at < size; ++at)
-            {
-                const QString &word = tokens.at(at);
-                const bool name = beforeName.contains(tokens.at(at - 1));
-                if (word == "," && at + 2 < size && (tokens.at(at + 2) == "AS" || tokens.at(at + 2) == "("))
-                    break; // the next query of the WITH (a list of columns goes on with "," or SET)
-                if (!name && (word == "(" || word == "SELECT" || word == "VALUES" || word == "TABLE" || writes(at)))
-                    break;
-            }
-        }
-        if (at >= size || tokens.at(at) != ",")
-            break;
-        ++at;
-    }
-    return writes(at);
+    if (first == "SET")
+        return w.value(1) != "TRANSACTION" && w.value(1) != "LOCAL" && w.value(1) != "CONSTRAINTS" && w.value(1) != "SESSION";
+    static const QStringList reads = {"SELECT", "VALUES", "TABLE", "WITH", "SHOW", "RESET", "EXPLAIN"};
+    return reads.contains(first);
 }

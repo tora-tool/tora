@@ -301,6 +301,14 @@ target_link_libraries(pgstatementtest PRIVATE Qt6::Core)
 set_target_properties(pgstatementtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME pgstatement COMMAND pgstatementtest)
 
+# Whether a WITH writes: the tokens come from the grammars of the databases
+add_executable(sqlwritestest sqlwritestest.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tosqlwrites.cpp
+  ${PROJECT_SOURCE_DIR}/src/parsing/tomysqlparse.cpp)
+target_include_directories(sqlwritestest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(sqlwritestest PRIVATE Qt6::Core mysqlgrammar pggrammar)
+set_target_properties(sqlwritestest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME sqlwrites COMMAND sqlwritestest)
+
 # MySQL, MariaDB: what a run of statements leaves of the session's
 # transaction, read past comments and strings.
 add_executable(mysqlstatementtest mysqlstatementtest.cpp ${PROJECT_SOURCE_DIR}/src/core/tomysqlstatement.cpp

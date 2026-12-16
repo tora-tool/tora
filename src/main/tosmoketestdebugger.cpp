@@ -1270,6 +1270,8 @@ void toSmokeTest::debuggerTest()
                                 wrong << QString("an unchanged tab of a pair: saved %1, answered [%2], closed %3, the other kept changed %4")
                                          .arg(together).arg(asked).arg(!has(spec)).arg(has(body) && body->editor()->isModified());
                         }
+                        else
+                            wrong << "the package's two tabs did not open for the unchanged tab";
                         closeAll({ "Discard", "Discard", "Discard" });
                         ddl("begin execute immediate 'drop type TORA_PLS_T'; exception when others then null; end;");
                         step("PL/SQL Editor: two tabs with one file name are each their own text, a part with a file of its own is not written into the other's, a type's two parts are saved as a pair, and one tab of a pair closed by itself says what Save writes",

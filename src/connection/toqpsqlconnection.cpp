@@ -35,6 +35,7 @@
 #include "connection/toqpsqlconnection.h"
 #include "connection/toqpsqlquery.h"
 #include "core/tosql.h"
+#include "parsing/tosqlwrites.h"
 #include "core/topgstatement.h"
 #include "core/toconnectionlife.h"
 #include "parsing/topgnames.h"
@@ -322,11 +323,65 @@ bool toQPSqlConnectionSub::hasTransaction()
         case Idle:
             return false;
         case Busy:
-            // a statement runs: what TOra knew before it
-            return Open || Began;
+            // a statement runs: what TOra knew before it. One that looks
+            // like a read, alone in its transaction, is taken for one until
+            // its rows are read and the server is asked.
+            return (Open || Began) && !Unsettled;
         default:
-            return true;
+            break;
     }
+    if (Unsettled)
+    {
+        // the rows are read and nobody asked yet
+        try
+        {
+            LockingPtr<QSqlDatabase> ptr(Connection, Lock, true);
+            settle(*ptr);
+        }
+        catch (...)
+        {
+            return false;
+        }
+        return !Broken && status() != Idle;
+    }
+    return true;
+}
+
+void toQPSqlConnectionSub::settle(QSqlDatabase &db)
+{
+    if (!Unsettled)
+        return;
+    const Status now = status();
+    if (now == Busy)
+        return;
+    Unsettled = false;
+    if (Broken || UserBegan || now != InTransaction)
+        return;
+    QSqlQuery query(db);
+    // no transaction id: nothing was inserted, updated, deleted or locked row by row
+    if (!query.exec(QString::fromLatin1("SELECT txid_current_if_assigned() IS NULL")) || !query.next())
+    {
+        gone(query.lastError());
+        return;
+    }
+    const bool nothing = query.value(0).toBool();
+    query.finish();
+    if (!nothing)
+        return;
+    if (!query.exec(QString::fromLatin1("COMMIT")))
+    {
+        if (!gone(query.lastError()))
+            endedByServer(db);
+        return;
+    }
+    Open = Aborted = Savepoint = false;
+    pathAtEnd(db, false);
+}
+
+void toQPSqlConnectionSub::afterRead(QSqlDatabase &db, quint64 statement)
+{
+    if (statement == Statement)
+        settle(db);
 }
 
 void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
@@ -334,11 +389,25 @@ void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
     // not where TOra takes it to be (see pathAgain): nothing more runs on it
     if (Broken)
         throw sessionGone();
+    // the statement before, its rows given up: was anything written?
+    settle(db);
+    if (Broken)
+        throw sessionGone();
     Began = Guarded = Earlier = false;
     ++Statement;
     WasFailed = status() == Failed;
     using namespace toPgStatement;
-    const QStringList all = tokens(sql);
+    // the keywords as PostgreSQL's own grammar cuts them: a comment, a text
+    // or a quoted name is never one
+    QStringList all;
+    try
+    {
+        all = toSqlWrites::tokens(sql, toSqlWrites::Postgres);
+    }
+    catch (...)
+    {
+        all = tokens(sql);
+    }
     const QStringList w = words(all);
     QSqlQuery query(db);
     // A savepoint opens a transaction on Oracle; PostgreSQL wants one open
@@ -378,12 +447,21 @@ void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
     switch (status())
     {
         case Idle:
-            Open = Aborted = Savepoint = UserBegan = false;
-            if (readsOnly(all))
-                return;
+            // As psql with AUTOCOMMIT off: a transaction before every
+            // statement, so that whatever it turns out to do can be rolled
+            // back. What looks like a read is asked about when its rows
+            // are read (settle).
+            Open = Aborted = Savepoint = UserBegan = Unsettled = false;
             if (!query.exec(QString::fromLatin1("BEGIN")))
-                throw ErrorString(query.lastError(), QString::fromLatin1("BEGIN"));
+            {
+                // the first word to a session the server has closed
+                const QSqlError error = query.lastError();
+                if (gone(error))
+                    throw sessionGone() + QString::fromLatin1("\n\n") + ErrorString(error).trimmed();
+                throw ErrorString(error, QString::fromLatin1("BEGIN"));
+            }
             Open = Began = true;
+            Unsettled = queryShaped(w);
             break;
         case InTransaction:
             Earlier = true;
@@ -475,7 +553,7 @@ void toQPSqlConnectionSub::afterRows(QSqlDatabase &db, quint64 statement, bool f
 
 void toQPSqlConnectionSub::endedByServer(QSqlDatabase &db)
 {
-    Open = Aborted = Savepoint = UserBegan = false;
+    Open = Aborted = Savepoint = UserBegan = Unsettled = false;
     pathAtEnd(db, true);
 }
 
@@ -567,7 +645,7 @@ bool toQPSqlConnectionSub::gone(const QSqlError &error)
     if (!lost)
         return false;
     Broken = true;
-    Open = Aborted = Savepoint = UserBegan = false;
+    Open = Aborted = Savepoint = UserBegan = Unsettled = false;
     return true;
 }
 
@@ -591,7 +669,7 @@ void toQPSqlConnectionSub::commit()
     const bool was = Broken;
     const bool undone = Aborted || status() == Failed;
     const bool done = query.exec(QString::fromLatin1("COMMIT"));
-    Open = Aborted = Savepoint = UserBegan = false;
+    Open = Aborted = Savepoint = UserBegan = Unsettled = false;
     if (!done)
     {
         const QSqlError error = query.lastError();
@@ -620,7 +698,7 @@ void toQPSqlConnectionSub::rollback()
     const bool was = Broken;
     const bool changed = hasTransaction();
     const bool done = query.exec(QString::fromLatin1("ROLLBACK"));
-    Open = Aborted = Savepoint = UserBegan = false;
+    Open = Aborted = Savepoint = UserBegan = Unsettled = false;
     if (!done)
     {
         ptr.unlock();

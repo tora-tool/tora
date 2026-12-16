@@ -33,15 +33,10 @@ namespace toPgStatement
     /** DDL: committed at once, as on Oracle. */
     bool definition(const QStringList &words);
 
-    /** Whether EXPLAIN carries out the statement it explains (ANALYZE). */
-    bool explainRuns(const QStringList &tokens);
-
-    /** Statements that only read: they run by themselves when no transaction is open. */
-    bool readsOnly(const QStringList &tokens);
-
-    /** Whether a statement that begins with WITH changes rows: the statement
-     *  after its queries writes, or one of the queries is itself a statement
-     *  that writes. Read by place, so a column or query called MERGE is a
-     *  name. `backticks`: MySQL's quoting of names and backslashes in texts. */
-    bool withWrites(const QString &sql, bool backticks = false);
+    /** Statements that begin as one that reads does (SELECT, VALUES, TABLE,
+     *  WITH, SHOW, EXPLAIN, SET and RESET of a session's setting). Whether
+     *  such a statement wrote all the same - a function it called, a query
+     *  of a WITH, FOR UPDATE - only the server knows; no text is searched
+     *  for it. */
+    bool queryShaped(const QStringList &words);
 }
