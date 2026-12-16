@@ -87,7 +87,6 @@ named under "Known limits" in the beta's notes.
 | B11 | Data tab: some databases give no ORA_ROWSCN for many tables; TOra falls back, the cause is not known | 4.x, fallback built |
 | B12 | The local indexer holds whole result sets while it builds | 4.x (review M4) |
 | B13 | Smoke test steps that have failed once under load and passed on a rerun are to be made to wait on their condition, not rerun | tests |
-| B14 | One query error can reach a receiver twice, with more than one "done" | inherited (reviewer T4) |
 | B15 | Local index: when a schema fails in a refresh the message says the index is as it was, though schemas before it were already written | 4.x (reviewer M2) |
 | B16 | Local index on Oracle: an object that turns INVALID with the same LAST_DDL_TIME is not seen as changed by a refresh | 4.x (reviewer M3) |
 | B17 | Local index: "Local index deleted." is said without looking at whether the file could be removed | 4.x (reviewer M4) |
@@ -119,6 +118,7 @@ round of testing.
 | D4 | Tools with no test of what they do: DB Extraction (a real extraction), Project Manager (create, save, reopen), PL/SQL Profiler and PL/SQL Unit Tester (need a test schema of their own) | Profiler and Unit Tester wait for the test login |
 | D5 | Tests the review asked for and that are not written yet: A1's two statements, an aborted export leaves no file, a disconnect under a statement that does not return (under the sanitizer): done with the connection-ownership steps | with A1, A2 |
 | D5a | Tests the reviewer found too weak: the failed-commit case with a commit that reached the database and whose answer was lost; the failed-rollback case with a row really pending; steps that wait a fixed time where they should wait for a result; import fixtures dropped by a fixed name before the run has made them | open |
+| D5b | Paths of the 2026-12-15 fixes that no step provokes: a PostgreSQL session that cannot be put back on its schema (the statement that does it does not fail on a live server); a second statement registered while a Session-menu cancel is on its way, and another loan going on meanwhile; an error of an assistant query that arrives between the limit and the stop; a worker's error with the driver's statement still on the session; an index file of another identity that cannot be deleted; two logins of one database, live; the Stop button on a large PostgreSQL grid with a change waiting (covered through a query given up, not through the button) | open; the reviewer's isolated checks cover the first five |
 | D6 | Every tool opened on every database (`TORA_SMOKE_ONLY=audit`): rerun at the baseline, differences from 2026-12-14 looked at | run once |
 | D7 | Installed-package tests of the baseline and of the beta (release rule), with upgrades from the release before, both Windows installers | every release |
 | D8 | By hand, by Mark: the cleaned copy, the chat during Run Script and an open question, the "This tab keeps its session" label, the PL/SQL Editor's Compile, the DBA screens on MySQL, MariaDB and PostgreSQL, the debugger's firewall prompt on macOS, the installer's debugger page | open |
