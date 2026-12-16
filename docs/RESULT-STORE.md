@@ -1,7 +1,13 @@
 # PostgreSQL results fetched in the background
 
-Design note. Nothing of it is built. It is to be reviewed before code is
-written.
+Design note, second draft, after the review of the first. Nothing of it is
+built. It is to be reviewed again before code is written.
+
+What changed from the first draft: the store keeps the whole result until
+the result closes (it was a queue that forgot what was read); a limit is an
+end, never a pause; the stored result lives on without the statement and
+its session; the end of a fetch is one ordered sequence with one outcome;
+"all rows" exports read the store directly; the work is cut into stages.
 
 ## The defect
 
@@ -16,272 +22,405 @@ open on the server:
 - nothing else can run on that session: libpq sends the rows one by one, and
   a second command on the connection discards the rows not yet read.
 
-A transaction that only read can be ended the moment the server has sent
-its last row. What stands in the way is that the rows have to go somewhere.
+**The rule this design keeps: a transaction that only read never waits for
+the user.** It ends when the server has sent the last row, or when the
+fetch is stopped or fails, whichever comes first.
 
-## What is proposed
-
-The rows of a query are read from the server as fast as they come, on the
-thread that ran the statement, without waiting for the grid. They go into a
-**result store**: memory up to a limit, a temporary file beyond it. The grid
-reads from the store. When the last row is in the store the statement is
-over on the server: TOra asks whether it wrote anything and ends the
-transaction if it did not, exactly as it does today when the last row is
-read.
+## Overview
 
 ```
-server -> worker thread -> result store (memory, then file) -> grid
-              |                                   |
-              +- last row: end the transaction    +- rows on request, as today
+server -> worker thread -> result store (memory, then files) -> grid
+              |                    |                         -> export
+              |                    +- kept whole until the result closes
+              +- last row: seal the store, settle the transaction,
+                 release the session, publish the outcome once
 ```
 
-### Where it sits
+Three parts, each with one job:
 
-In `toEventQueryWorker`, which already owns the statement and its thread,
-with the store as a class of its own in `src/core` (`toResultStore`). Not in
-the PostgreSQL provider, and no new thread:
+- **the fetch** (in `toEventQueryWorker`): reads rows from the driver on the
+  thread that ran the statement and appends them to the store;
+- **the store** (`toResultStore`, `src/core`): keeps every row of one
+  result, small results in memory, larger ones in files, and gives any
+  number of readers rows by number;
+- **the handle** the model holds: a shared reference to the store with no
+  statement, no worker and no session behind it. The grid scrolls and
+  exports from it after the worker has gone and the session runs something
+  else.
 
-- the driver's statement object is used by one thread from start to end.
-  A fetch thread inside the provider would hand a `QSqlQuery` from the
-  thread that ran it to another one, which Qt does not promise to support;
-- every grid, the Data tab and the export go through `toEventQuery`, so all
-  of them get it at once;
-- a query read synchronously (`toQuery`) is always read to its end or given
-  up at once by the code that runs it, so it needs no store. That claim is
-  to be checked for each caller as part of the work, and listed.
+## The fetch
 
-The provider says whether a statement wants it (`queryImpl::fetchAhead()`,
-true for a PostgreSQL statement whose rows are streamed). For Oracle, MySQL
-and MariaDB nothing changes: an Oracle cursor holds no transaction, and Qt's
-MySQL driver reads a result whole when the statement runs.
+- On the existing worker thread, in slices, returning to the event loop
+  between them. No new thread, nothing handed between threads: the driver's
+  statement object is made, read and released by one thread.
+- **Asked for, not automatic.** A result that is to be kept asks for it
+  when it starts (`toEventQuery::setKept()`), and only the result grids do
+  (`toResultTableView` and what derives from it). The assistant's
+  `run_query`, which stops at its row limit on purpose, and the local
+  index's reads keep today's behavior and are never fetched whole behind
+  their back. The provider says whether it applies at all
+  (`queryImpl::streams()`: true for a PostgreSQL statement with rows). For
+  Oracle, MySQL and MariaDB nothing changes.
+- **Synchronous readers** (`toQuery`) are not part of this. One of them
+  keeps a partly read result: `toResultView::QueryWrapper`
+  (`src/tools/toresultview.cpp`). Its known use is Oracle SQL; as part of
+  stage 1 every use of it and of `toQuery` that can run on PostgreSQL and
+  stop early is listed, and each is either shown to read to the end at once
+  or moved to the kept path. The note does not claim more than that list
+  will show.
+- A slice does not bound a read that blocks in the driver. Stop therefore
+  does not rely on the worker's event loop: the cancel request goes out at
+  once from another connection (it exists), aimed at the statement that
+  owns the fetch by its backend id and statement number, so that it cannot
+  reach a statement that started later.
+- The worker's deliveries to the user interface are bounded: progress is
+  coalesced (at most twice a second), and rows are no longer pushed in
+  batches for a kept result; the model asks the store for the rows it
+  shows.
 
-All row-returning PostgreSQL statements are fetched this way, also inside a
-transaction the user opened and for statements that wrote (`INSERT ...
-RETURNING`, a query calling a function that writes). Their transaction
-stays open, as it must, but the session is free: Commit and Rollback work
-while the grid still shows page one, where today they would cut the result
-short.
+## The store
 
-### The worker
+### What it keeps
 
-After the statement ran, the worker sends the column headings and the first
-page as today. Then it goes on reading in slices (a few hundred rows, or
-about 50 ms) and returns to its event loop between slices, so that a
-request for rows from the grid, a Stop or the end of the result's life is
-handled within one slice. A request for rows is answered from the store; if
-the store has fewer rows than asked for and the server has more to send,
-the answer waits for them, as it waits for the server today.
+Every row, from the first to the last, until the result closes. Readers are
+independent: the grid, an export, a second export. Reading never removes
+anything.
 
-The first rows reach the grid as early as they do now. A slow query shows
-its first row when the server produces it.
+- Up to 16 MiB: in memory only. Most results never touch the disk.
+- Beyond: everything goes to disk, the rows already shown included, and
+  memory keeps a bounded cache of pages (16 MiB for each result).
+- Two files for a result on disk: **rows** (records, appended) and
+  **index** (one fixed-width entry for each row: 64-bit offset and length).
+  The index is on disk too: a hundred million rows must not cost 1.6 GiB of
+  memory.
+- A record: the row number, then each value as a type tag, a length and the
+  bytes; then a checksum (CRC-32C) of the record. A reader checks the
+  number, the length against the index and the checksum. A row that does
+  not check is a **store failure** for that reader: the read says so, and
+  nothing is ever fetched again from the database to mend it.
+- Only complete rows count: the row count readers see moves after the
+  record and its index entry are written. A reader never sees half a row.
+- A large single value: the driver has the whole row in memory anyway, and
+  that is outside TOra's reach. The store writes it straight through
+  (no second copy in a staging buffer) and the page cache holds such a
+  record alone, released when its reader moves on.
+- Sealing: when the driver has given its last row the store flushes, checks
+  the size of both files against what it wrote, records the final count and
+  becomes read-only. A flush or close that fails at this point is a store
+  failure like any other, and it comes **before** the transaction is
+  settled (see "The end of a fetch").
+- A result with no rows is a complete result.
 
-### The store
+### Values
 
-One writer, one reader, first in, first out: the grid's model reads each row
-once and keeps what it has read, as it does today.
+Each value is stored as the provider received it, with its kind, and reads
+back equal: `NULL` and the empty text are different, `NUMERIC` stays exact
+decimal text with its type (30 digits and more, trailing zeros of the
+fraction), `bytea` keeps zero bytes, arrays with `NULL` elements, ranges,
+intervals, JSON and JSONB stay the text the server sent. The unit test and
+a smoke step compare, value by value, what the provider received with what
+comes back after spill, eviction from the cache and a second read. A kind
+the store does not know fails the result at that row; nothing is ever
+written as something else.
 
-- Up to 16 MiB of rows wait in memory.
-- Beyond that the rows are appended to one temporary file and read back
-  from it in order. When the reader has caught up, the file is cut back to
-  nothing and memory is used again.
-- Values are written in the kinds the PostgreSQL provider yields (null,
-  text, number, boolean, date and time kinds, bytes). A unit test writes
-  and reads back each kind the provider can return, taken from the smoke
-  test's "values" table; a kind the store cannot write would make the
-  store refuse the result at its first row (see "When it cannot be
-  stored"), not write something else in its place.
+### Limits
 
-"Bounded memory" is about the fetch. The grid's model holds every row the
-user has scrolled to or read with Read All, as for every database today.
-Changing that is outside this note.
+A limit is an end, not a pause.
 
-### The limit on disk
+- for one result: 1 GiB on disk, rows and index together
+  (`Results/LimitMB`);
+- for all results of one running TOra: 4 GiB (`Results/TotalLimitMB`);
+- free space left on the volume: 1 GiB (`Results/ReserveMB`). The review
+  proposes 2 GiB, the first draft had 256 MiB; question 1.
 
-A user who runs `select * from` a very large table to look at its first
-rows must not have the table copied to the disk. So the file has a limit,
-1 GiB for each result by default (a setting without a control in
-Preferences: `Results/StoreLimitMB`).
+Space is reserved from the total before it is written, in steps, under one
+lock for all stores of the process, so that many grids cannot each pass the
+check and together overrun it. Other programs can fill the disk at any
+time: a short write or `ENOSPC` is handled as the same failure.
 
-At the limit the fetch **pauses**: nothing is lost and nothing has failed,
-the rest is still on the server and the transaction stays open. The grid
-says so: "Rows still being read; this keeps a transaction open on the
-server", with two actions, **Read All** and **Close Result**. As the grid
-reads rows the file is cut back and the fetch goes on.
+When a limit is reached, or a write, flush or close fails:
+
+1. the fetch stops and the statement is canceled on the server;
+2. the transaction is settled as for a statement given up (below);
+3. **the rows stored so far stay** and can be scrolled, for a limit; for a
+   write failure the store is closed for writing and what was verified
+   before the failure stays readable;
+4. the result is published once as **incomplete**, with the reason and the
+   count: "Stopped at 1 GiB of stored rows (Results/LimitMB): 4,812,000
+   rows received; the result is not complete." or "The result could not be
+   kept: no space left in <folder>. ...";
+5. "all rows" exports refuse.
+
+The price, to be said plainly: `select * from` a very large table, run to
+look at its first rows, now reads up to 1 GiB from the server and writes it
+to disk in the background, where today it reads one page. Stop, Close
+Result or the next statement in that grid ends it at once.
 
 ### Temporary files
 
-- Folder: `results` under TOra's cache folder
-  (`QStandardPaths::CacheLocation`), not the system's temporary folder:
-  on current Linux systems `/tmp` is memory, which would defeat the
-  purpose. The folder is made with access for the user only (0700).
-- One sub-folder for each running TOra, named by process id and start time,
-  holding a lock file (`QLockFile`) for as long as the process lives.
-- One file for each result that needed one, created with access for the
-  user only (0600) before the first byte is written, deleted when the
-  result closes: the grid runs another statement, the tab or the connection
-  closes, Stop, Close Result, or TOra ends.
-- At start TOra goes through `results` and removes every sub-folder whose
-  lock nobody holds: what a crash or a power cut left. A sub-folder of
-  another TOra that is running is not touched.
-- The rows are on the disk as they came, not encrypted, for as long as the
-  result is open. Question 2 below.
+- Root: `results` under `QStandardPaths::CacheLocation`, made 0700, with a
+  `CACHEDIR.TAG`. (Not the system's temporary folder, which may be memory.
+  Nothing assumes that either way: the limits and the free-space check use
+  the volume the folder is really on.)
+- One folder for each running TOra, with a random name, made 0700, holding
+  a lifetime lock file (`QLockFile`, stale time 0 so that age never frees
+  it). Making that folder and taking its lock happen under a short **root
+  lock**, and so does the cleanup at start, so that a cleanup cannot fall
+  between a new TOra's `mkdir` and its lock.
+- Files are created 0600 at creation (`open` with the mode, not changed
+  afterwards), index files as well. On Windows the folder is in the user's
+  profile; a test reads the folder's access list and fails if anyone but
+  the user, SYSTEM and Administrators is on it.
+- A result's files are deleted when the last reader lets go: the grid
+  showing another result, the tab or the connection closing, TOra ending.
+  An export that is running holds a reader, so a result closed under it
+  finishes or fails cleanly, and the files go when it has.
+- Cleanup at start, under the root lock: only entries that are folders
+  (not links), named as TOra names them, owned by the user, whose lifetime
+  lock can be taken, are removed. Anything else is left and logged. A
+  folder that cannot be deleted is reported in the log and tried again at
+  the next start. A reused process id cannot mislead it: the lock is the
+  test, not the id.
+- **The rows are on disk in the clear** while the result is open, and after
+  a crash until the next start. Access for the user only is the protection
+  in 4.0, and the help says so. Encrypting the files (a key for each
+  result, held in memory only, authenticated pages) is sound and is more
+  than half a day with its tests: proposed for 4.1. No policy switch in
+  4.0.
 
-### When it cannot be stored
+## The end of a fetch
 
-A write that fails, a disk that is full, less than 256 MiB left on the
-volume, or a value of a kind the store cannot write:
+One sequence, on the worker thread, and one state that only moves forward:
 
-1. the fetch stops and the statement is canceled on the server;
-2. the transaction is settled as for a statement that failed (undone alone,
-   or the transaction rolled back when it was TOra's own);
-3. the file is deleted;
-4. the result is marked failed with the reason and the number of rows
-   received: "The result could not be kept: no space left in <folder>.
-   12,400,000 rows were received before that; the result is not complete."
+`Reading` -> `Finishing` -> `Complete` | `Stopped` | `Failed`
 
-The rows the grid already shows stay. The message is the result's error,
-shown where a statement's error is shown, and the model's existing failure
-mark makes "all rows" exports refuse (below).
+1. The driver gives its last row, or an error. A late error from the server
+   (a row that could not be computed, a session closed) ends in `Failed`
+   with the rows before it kept.
+2. The driver's statement is released. The session is no longer busy.
+3. The store is sealed (flush, sizes, count). A failure here is `Failed`.
+4. The transaction is settled:
+   - a statement alone in a transaction TOra opened for it, that wrote
+     nothing: ended;
+   - one that wrote, or one inside a transaction the user opened or that
+     has earlier work: left open;
+   - after a failure or a Stop: the statement is undone alone (TOra's
+     savepoint) when earlier work or the user's transaction is there, else
+     the transaction is rolled back. Earlier work is never lost to a Stop.
+5. The session's reservation for this statement ends.
+6. The outcome is published, once. Only now does the worksheet's auto
+   commit run for a statement that changes rows: a write is never committed
+   before the last row is safely stored.
 
-### What the grid shows
+**Stop and the end compete for one transition.** Stop is accepted while the
+state is `Reading`; from then on the result cannot become `Complete` and no
+auto commit follows. When the state is already `Finishing`, Stop is too
+late: the line shows "Finishing" and then the real outcome.
 
-The worker reports, at most twice a second, how many rows the store has
-received and the state: reading, complete, paused at the limit, stopped,
-failed. `toEventQuery` passes it to the model and the grid. The SQL Editor
-shows one line under its result:
+Failures of step 4 are outcomes of their own, each with its own text and
+none reported as success (this closes the review's pass 25 finding):
 
-- "2,000 rows shown; 418,000 received, still reading"
-- "2,000 rows shown of 1,250,000" (complete: the count is now known)
-- the pause text with Read All and Close Result
-- the stop or failure text
+| What failed | Outcome |
+| --- | --- |
+| the question whether the statement wrote | rows complete and shown; the transaction is left open and shown as open; the error is said |
+| the commit of a read-only transaction is refused | rows complete; the server has rolled it back; said |
+| the reply to that commit is lost | rows complete; the session is given up; said: nothing was written by the statement, so nothing is uncertain |
+| the rollback or savepoint after Stop or a failure fails | the session is given up; said, with what earlier work was on it |
 
-Other grids (Data tab, Schema Browser lists) show the same text in the
-main window's status line while they have the keyboard. They get no new
-controls.
+The limit of the transaction-id question stays as the review described it:
+no id proves that nothing was inserted, updated, deleted or locked row by
+row; an effect that needs no id until the commit (`pg_notify` in a query)
+is sent by the commit. Documented, with a test that shows it.
 
-### Export
+## One statement on a session at a time
 
-"All rows" exports read through the model, as today: the model asks for the
-rest, which now comes from the store and from the server only for what the
-store has not received yet. The export is written only when the model has
-the complete result. It refuses, writing no file and leaving a file of that
-name alone, when the result was stopped, failed, or could not be stored.
-Those refusals exist (`toResultModel::failure()`); the store's failure is
-one more reason feeding them.
+From the moment a statement starts until step 5, the session is reserved.
+Under the session lock, before anything is counted or changed, the provider
+refuses whatever else comes: a typed statement, a script's statement, the
+toolbar's Commit and Rollback, the assistant's calls ("The rows of the
+statement before are still being read on this session."). The keep-alive
+passes over a reserved session. Nothing is queued and nothing is replayed.
 
-The export still loads all rows into memory before it writes. An export
-that writes straight from the store is not part of this.
+**Commit and Rollback during a fetch.** The review proposes that the
+toolbar register one visible, cancelable request that runs after the fetch.
+This note proposes the simpler rule: they are refused with that message
+while the state is `Reading` or `Finishing`, and work the moment it is not.
+A fetch lasts as long as the server sends, and Stop is always there. A
+remembered request is hidden state that has to be shown, canceled on every
+failure path and tested on each; a refusal has none. Question 3.
 
-### Stop, and the end of a result's life
+## The grid
 
-Stop, Close Result, a new statement in the same grid, closing the tab,
-closing the connection, ending TOra: the same path.
+### What it shows
 
-1. The worker is told between slices. A read that is blocked on the server
-   is ended by the cancel request TOra already sends from another
-   connection.
-2. The statement is ended on the session and the transaction settled as for
-   a statement given up: one that had only read leaves none open.
-3. The store is closed and its file deleted.
-4. Only then is the caller told that the statement is over, so the next
-   statement on the session finds it free.
+The state and the count belong to the result and stay with it: `Reading`,
+`Finishing`, `Complete`, `Stopped`, `Failed`, and rows received.
 
-### Errors while fetching
+- SQL Editor: one line under the result. "2,000 rows shown; 418,000
+  received, still reading" - "1,250,000 rows" - "Stopped: 418,000 rows
+  received; not complete" - the failure text. While reading inside a
+  transaction that will stay open it says so. Stop is the existing button;
+  **Close Result** on the line ends the fetch and empties the grid. Read
+  All is the existing action.
+- Other grids: the same text in the main window's status line while the
+  grid has the keyboard; their existing Stop.
 
-- An error from the server after some rows (a division by zero in row
-  5,000, a session closed by the server): the rows before it are given, then
-  the error, as today. It is now known as soon as the server sends it, not
-  when the grid scrolls there.
-- The question whether the statement wrote, or the commit that ends a
-  read-only transaction, fails: today that failure is not reported (review
-  pass 25). Here it becomes the result's error: the rows are shown, the
-  result ends with the error, and the session is given up when its state is
-  not known.
+### Memory, in two stages
 
-### One statement on a session at a time
+The first draft left the grid's model as it is: every row scrolled to or
+read with Read All sits in memory, for every database. The review asks for
+a grid whose memory is bounded too. That is right as the end state and it
+is a different size of work, because the model is shared by all four
+databases and by the Data tab's editing:
 
-While rows are still to come from the server, the session takes no other
-statement: the provider refuses it ("The rows of the statement before are
-still being read on this session") in place of sending it and losing the
-rows. With the background fetch this state lasts only as long as the server
-is sending, or while the fetch is paused at the limit.
+- **Stage 2, export.** "All rows" exports stop going through the model.
+  They open their own reader on the completed store and write row by row.
+- **Stage 3, the model.** For a kept result the model holds a bounded
+  window of rows read from the store by number, not the rows themselves.
+
+Both are described below; which stages are in 4.0 is question 2.
+
+### Export of all rows (stage 2)
+
+- Only from a `Complete` store. `Reading`: the export waits for the end
+  with its progress window and Cancel, as it waits for Read All today.
+  `Stopped` or `Failed`, or a row that does not check: refused; no file is
+  written and a file of that name stays as it was.
+- A reader of its own on the store, the columns and the order of the grid
+  as shown. (A sorted grid: stage 3 gives the order; in stage 2 a kept
+  result that is sorted exports through the model as today, and says so.)
+- Written to a staged file and moved into place only when every row was
+  read, checked and written and the count is the store's final count.
+- Text formats: written as they are produced, not built as one text first.
+- Workbook: rows streamed to the writer; the sheet's limits (rows, cell
+  length, the 16,384 bytes of a binary cell) are checked as they are met
+  and reported as today; where a format would lose data for "all rows" the
+  export refuses before it replaces anything.
+- Clipboard: an estimate first; over the limit it refuses and the clipboard
+  keeps what it had.
+- Results that never left memory, and other databases: the present path.
+
+### The model reads from the store (stage 3)
+
+- A kept result's model knows the store's row count and keeps a window of
+  rows around what is shown. `rowCount` follows the rows received, so the
+  scroll bar reflects the result, and "Read All" has nothing left to do
+  but wait for `Complete`.
+- Sorting: not in memory. An external merge sort over the store writes an
+  order file (one row number for each row), counted against the limits;
+  only for a `Complete` result. Rows keep their store number as identity
+  for selection.
+- Find, copy of a selection, the assistant's `read_results`: through
+  readers, with their existing caps.
+- **Editable results (the Data tab) stay in memory**: `toResultModelEdit`
+  changes rows in place and keys pending changes by them. They use the
+  store only to free the session, and load rows as today. Paging them
+  needs an overlay of edits and is not proposed here.
+- Budget across grids: each window is bounded, the page caches share one
+  process-wide budget (64 MiB), least recently used first.
+
+## Stages
+
+Each stage is complete in itself, with its tests, and is reviewed before
+the next starts.
+
+1. **The store, the fetch, the end of a fetch, limits, temporary files, the
+   session reservation, the grid line.** Fixes the defect: no read-only
+   transaction waits for the user. The model still loads what is scrolled
+   to or read. About three weeks with the tests on three platforms.
+2. **Exports from the store.** About one week.
+3. **The model reads from the store**, with sorting on disk. About three to
+   four weeks; it touches every grid.
+
+The 16 MiB read-ahead draft in the working tree is removed in stage 1.
 
 ## Alternatives that were looked at
 
-- **Reading up to 16 MiB when the statement runs** (the draft in the
-  working tree). The first row waits for the whole result or 16 MiB, and a
-  larger result still holds the transaction. Replaced by this.
-- **A cursor declared WITH HOLD.** The size of a result is not known before
-  it runs, so every query would have to be a cursor. At the commit the
-  server writes the whole result to its own temporary storage before the
-  first row can be fetched, the planner plans cursors differently, and a
-  query that writes cannot be a holdable cursor. It moves the same storage
-  to the server, where the user's quota is not ours to spend.
-- **A fetch thread inside the provider.** See "Where it sits".
+- **Reading up to 16 MiB when the statement runs** (the draft). The first
+  row waits, and a larger result still holds the transaction.
+- **Pausing at a limit.** Recreates the defect at the limit.
+- **A cursor declared WITH HOLD.** Every query would have to be one; at the
+  commit the server writes the whole result to its own storage before the
+  first row; a query that writes cannot be one.
+- **A fetch thread inside the provider.** Hands the driver's statement
+  between threads.
 
 ## Tests
 
-Unit tests of `toResultStore` (no database):
+Unit tests of the store (no database), also under the address and the
+thread sanitizer, in separate builds:
 
-- rows in and out in order, in memory only, across the spill, and across
-  several spills with the reader catching up between;
-- each kind of value written and read back unchanged;
-- the file: in the process's sub-folder, access 0600, the folder 0700;
-  gone after close;
-- a write that fails at a chosen byte, and no space: the store reports it,
-  the file is gone, nothing after the failure is given as a row;
-- the sweep: a sub-folder without a held lock is removed, one with a held
-  lock stays.
+- rows in and out by number: memory only, across the spill, with several
+  readers at once, after eviction from the cache; a zero-row result;
+- every kind of value from the list above, compared with what went in;
+- a missing, repeated, out-of-order or changed record or index entry: the
+  read fails and says which row;
+- write failure at a chosen byte, at the last flush, at close; the limit
+  for one result, the total across stores taken concurrently, the reserve;
+- files 0600 and folders 0700 from creation (Windows: the access list);
+  gone when the last reader lets go, not before;
+- cleanup: a folder without a held lock goes; one with a held lock, a link,
+  a foreign name, one owned by someone else stay; two starts at once; a
+  folder made but not yet locked;
+- memory held and queue depth measured while a reader scrolls a result many
+  times the cache.
 
-Smoke test, PostgreSQL:
+Smoke test, PostgreSQL, with test barriers at the last page, at each step
+of the end, at Stop, export and close:
 
-- **ALTER TABLE below the old limit**: a result of a few megabytes left on
-  its first page; another session's `ALTER TABLE` on its table does not
-  wait; the reading session is idle on the server; the rest of the rows is
-  still read afterwards, complete.
-- **ALTER TABLE above the old limit**: the same with a result of about
-  40 MiB: once the server has sent everything, the `ALTER TABLE` does not
-  wait, with the grid still on page one. Run on the code before the change
-  it fails as a step, with a bounded lock wait, not by a hang.
-- **The limit on disk** (limit set to a few megabytes by a test switch):
-  the fetch pauses, the line says so, the session is in a transaction,
-  another statement on it is refused; Read All reads the complete result;
-  in a second run Close Result leaves no transaction and no file.
-- **Disk full** (the store's write made to fail after a chosen number of
-  bytes by a test switch): the failure text, the rows shown stay, "all
-  rows" exports to a workbook and to text refuse and write nothing, no
-  file left, no transaction left, the next statement on the session works.
-- **Crash cleanup**: a second TOra is started with the smoke test's switch
-  to fetch a large result and is then ended without any cleanup; its file
-  is there; the next start removes it, and does not remove the folder of a
-  TOra that is still running.
-- **Stop** while the server is sending (a query that sends slowly): ends
-  within a second, "Cancelled.", no transaction, no file, the next
-  statement runs.
-- **Export of all rows** of a result that spilled: every row in the file,
-  counted and with the first and last values checked.
-- A query that writes, with unread rows: the transaction stays open, the
-  change is not seen by another session, Rollback undoes it while the grid
-  shows page one, and the grid then still reads its remaining rows.
-- An error in a late row; the settle question failing (by a test switch);
-  a session closed by the server during the fetch.
-- Closing the tab, the connection and TOra during a fetch: no file left.
+- **ALTER TABLE below and above 16 MiB**: sizes checked; two different
+  backend ids recorded; the grid on page one; the reader idle and outside a
+  transaction; `ALTER TABLE` succeeds promptly; the new column is there;
+  the stored result reads to its end unchanged. Every wait bounded, on the
+  session that waits; on failure the blocker is recorded, the reader
+  released, then the cleanup run with its own timeout. On the present code
+  it fails as a step, not by a hang.
+- **Session reserved**: fetch held at a barrier; a statement, Commit,
+  Rollback and an assistant call on that session are refused and change
+  nothing; another session works; the first result then completes whole.
+- **Stop** at the first page, after the spill, in `Finishing` (too late:
+  the real outcome), and with the driver blocked in a read (a query that
+  sends nothing for seconds): no transaction, no files, no reservation; the
+  same with earlier edits on the session (kept) and with a writing query
+  (undone alone).
+- **Limits and disk full** (small injected limits; a write failing at a
+  chosen byte and at the seal): the outcome text, exactly one outcome, rows
+  received stay readable, exports refuse and leave the destination, no
+  transaction left, the next statement runs.
+- **Settle failures**: the question failing, the commit refused, its reply
+  lost, the rollback after Stop failing: the four outcomes of the table.
+- **A writing query** with rows: not committed before `Complete`; a store
+  failure at the last page leaves nothing committed; auto commit runs once,
+  after.
+- **Crash cleanup**: a second TOra, ended by the system while it writes a
+  result; its files are there; the next start removes them and leaves a
+  live TOra's folder. Linux, Windows, macOS.
+- **Lifetime**: the grid scrolls to the last row and exports twice after
+  the worker has gone and the session has run other statements; closing the
+  tab, the connection and TOra during a fetch and during an export.
+- **Values** through spill, eviction, second read and export, against the
+  fixture; a late error; a session closed by the server mid-fetch.
+- **Exports** (stage 2): every row and the count checked; a corrupted
+  middle record: refused, destination and clipboard as they were.
+- **Many grids** at once against the total limit; a stalled user interface
+  while a fetch runs (queue depth stays bounded).
 
-The five database suites, the unit tests and a sanitizer run of the
-PostgreSQL suite before it is handed over. Windows and macOS: the store's
-unit tests and the PostgreSQL suite, because permissions, the cache folder
-and deleting an open file differ there.
+Before each stage is handed over: the five database suites, the unit
+tests, the PostgreSQL suite under both sanitizers, and the store tests and
+PostgreSQL suite on Windows and macOS. What could not be tested is listed.
 
-## Questions
+## Questions for Mark
 
-1. **The limit on disk for one result**: 1 GiB proposed. And a limit over
-   all results of one TOra, or only the free-space reserve of 256 MiB?
-2. **Rows on disk in the clear.** User-only access and deletion at close
-   are the protection. An administrator may not want result rows on local
-   disk at all: a policy switch (`DisableResultFiles`, with which a result
-   above 16 MiB pauses as at the limit) is one more option to build and
-   test. Wanted now, or noted for later?
-3. **The line under the result** is new on screen. Is the SQL Editor
-   enough, with the status line for other grids?
-4. PostgreSQL DDL still commits what waits before it runs (review pass 25,
-   "policy decision"). Not part of this note; it needs its own answer.
+1. **Limits**: 1 GiB for a result, 4 GiB for all results of a running TOra,
+   and a free-space reserve of 1 GiB (first draft 256 MiB, review 2 GiB)?
+2. **Stages**: all three in 4.0, or stages 1 and 2 in 4.0 and the model
+   (stage 3) after it? Stage 1 alone removes the defect.
+3. **Commit and Rollback during a fetch**: refused with a message (this
+   note), or one remembered request that runs after the fetch (review)?
+4. **Rows on disk in the clear** in 4.0 with user-only access, said in the
+   help; encryption in 4.1?
+5. **PostgreSQL DDL** (separate from this note): today it commits what
+   waits before it runs. The review recommends that DDL typed in the SQL
+   Editor join the open transaction when auto commit is off, as in psql,
+   and that TOra's own tools commit their DDL themselves. That reverses the
+   rule built on 2026-12-04 and its test.
