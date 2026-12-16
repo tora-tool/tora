@@ -157,6 +157,8 @@ class toEventQueryWorker : public QObject
         void slotRead();
 
     private:
+        /** Ends the driver's statement; the worker itself goes on to close() */
+        void release();
         void close(void);
 
         toEventQuery *Consumer;

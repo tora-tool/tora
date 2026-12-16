@@ -55,29 +55,35 @@
 /* It is not allowed to throw an exception from event slot.
  * So let's catch all the possible errors in slot handlers
  */
+// The driver's statement is ended before the error is told: whoever hears
+// it may start the session's next statement at once.
 #define CATCH_ALL                                   \
     catch(const toConnection::exception &str) {     \
         TLOG(7,toDecorator,__HERE__) << "What: " << str << std::endl;\
-        emit error(str);                            \
         Stopped=true;                               \
+        release();                                  \
+        emit error(str);                            \
         close();                                    \
     }                                               \
     catch(const QString &str) {                     \
         TLOG(7,toDecorator,__HERE__) << "What: " << str << std::endl;\
-        emit error(str);                            \
         Stopped=true;                               \
+        release();                                  \
+        emit error(str);                            \
         close();                                    \
     }                                               \
     catch(std::exception const &e) {                \
         TLOG(7,toDecorator,__HERE__) << "what: " << e.what() << std::endl;\
-        emit error(QString(e.what()));              \
         Stopped=true;                               \
+        release();                                  \
+        emit error(QString(e.what()));              \
         close();                                    \
     }                                               \
     catch(...) {                                    \
         TLOG(7,toDecorator,__HERE__) << "	Ignored exception." << std::endl; \
-        emit error(tr("Unknown exception."));       \
         Stopped=true;                               \
+        release();                                  \
+        emit error(tr("Unknown exception."));       \
         close();                                    \
     }
 
@@ -229,6 +235,17 @@ void toEventQueryWorker::slotStop()
         // cannot fall between its break and its wait
         QMutexLocker lock(&CancelCondition->Mutex);
         CancelCondition->WaitCondition.wakeAll();
+    }
+}
+
+void toEventQueryWorker::release()
+{
+    try
+    {
+        Query.release();
+    }
+    catch (...)
+    {
     }
 }
 

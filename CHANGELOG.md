@@ -217,7 +217,8 @@ A release of fixes only. No new tools, screens or options.
   could not be started.
 - A query of the assistant's stops reading at its limit of rows, or at 16
   million characters, and the statement is ended there. Every row was read
-  first, so a large table could use up memory.
+  first, so a large table could use up memory. An error of the query that
+  comes while it is being stopped there is reported, not passed over.
 
 ## 4.0.0-alpha.11 (2026-12-14)
 

@@ -316,14 +316,22 @@ void toAssistantSession::next()
             params << value;
         toEventQuery *query = new toEventQuery(this, loan, job.sql, params, toEventQuery::READ_ALL);
         auto values = std::make_shared<QStringList>();
-        // Reading ends one row past the limit of rows, or at the limit of
-        // text kept: the statement is stopped and what follows is not kept.
+        // Reading ends at the limit of rows when there is a row more, or
+        // at the row that would take the text kept past its limit: the
+        // statement is stopped, and neither that row nor what follows is
+        // kept. Whole rows only, but for a first row that is too long by
+        // itself: its values are cut to what fits.
         auto full = std::make_shared<bool>(false);
         auto kept = std::make_shared<qint64>(0);
         const int maxRows = job.maxRows;
         const auto read = [values, full, kept, maxRows](toEventQuery *q)
         {
             const qint64 width = qint64(q->columnCount());
+            const auto stop = [q, full]()
+            {
+                *full = true;
+                QTimer::singleShot(0, q, &toEventQuery::stop);
+            };
             while (q->hasMore())
             {
                 if (*full)
@@ -331,21 +339,37 @@ void toAssistantSession::next()
                     q->readValue();
                     continue;
                 }
-                if (width > 0 && values->size() % width == 0
-                        && ((maxRows > 0 && values->size() / width > maxRows) || *kept > MostCharacters))
+                const bool rowStarts = width > 0 && values->size() % width == 0;
+                if (rowStarts && ((maxRows > 0 && values->size() / width >= maxRows) || *kept >= MostCharacters))
                 {
-                    *full = true;
-                    QTimer::singleShot(0, q, &toEventQuery::stop);
+                    stop();
                     continue;
                 }
                 const toQValue value = q->readValue();
                 // Read LOB contents while the query is alive. Render nontext
                 // MySQL bytes as hexadecimal literals such as 0xCAFE.
-                *values << (value.isNull() ? QString()
-                            : value.isComplexType() ? value.userData()
-                            : value.isBinary() ? QString::fromLatin1("0x" + value.toByteArray().toHex().toUpper())
-                            : (QString) value);
-                *kept += values->last().size();
+                QString text = value.isNull() ? QString()
+                               : value.isComplexType() ? value.userData()
+                               : value.isBinary() ? QString::fromLatin1("0x" + value.toByteArray().toHex().toUpper())
+                               : (QString) value;
+                const qint64 room = MostCharacters - *kept;
+                if (text.size() > room)
+                {
+                    if (width > 0 && values->size() >= width)
+                    {
+                        // the row it belongs to goes, with what was kept of it
+                        const qsizetype rowAt = values->size() - values->size() % width;
+                        for (qsizetype i = rowAt; i < values->size(); i++)
+                            *kept -= values->at(i).size();
+                        values->resize(rowAt);
+                        stop();
+                        continue;
+                    }
+                    // (the tools cut long values much shorter, and say so)
+                    text.truncate(room);
+                }
+                *kept += text.size();
+                *values << text;
             }
         };
         // A statement with a limit of time is canceled when that is over
@@ -363,7 +387,7 @@ void toAssistantSession::next()
             limit->start(job.timeoutSeconds * 1000);
         }
         connect(query, &toEventQuery::dataAvailable, this, read);
-        const auto give = [values, full, kept, job](toEventQuery *q, qint64 processed)
+        const auto give = [values, full, job](toEventQuery *q, qint64 processed)
         {
             Rows rows;
             const qsizetype width = qsizetype(q->columnCount());
@@ -384,17 +408,13 @@ void toAssistantSession::next()
                 rows.truncated = true;
             return rows;
         };
-        connect(query, &toEventQuery::error, this, [this, query, failed, timedOut, full, give, job](toEventQuery *q, const toConnection::exception &problem)
+        connect(query, &toEventQuery::error, this, [this, query, failed, timedOut, job](toEventQuery *, const toConnection::exception &problem)
         {
             disconnect(query, nullptr, this, nullptr);
             query->deleteLater();
-            // stopped at its limit: the rows read are the answer
-            if (*full && !*timedOut)
-            {
-                job.done(give(q, -1));
-                next();
-                return;
-            }
+            // (an error that comes after the statement was stopped at its
+            // limit is not passed on by toEventQuery: this one is the
+            // statement's own)
             failed(*timedOut ? tr("canceled: it ran longer than %1 seconds. Narrow the query or ask for a longer limit.").arg(job.timeoutSeconds)
                    : QString(problem));
         });

@@ -3997,44 +3997,75 @@ void toSmokeTest::run()
         // the session takes the next one at once.
         {
             QPointer<toAssistantSession> reader = new toAssistantSession(*m_connection, nullptr);
+            // an answer that comes after its wait is over belongs to no later question
+            bool late = false;
             const auto ask = [&](const QString &sql, int rows, qint64 *took)
             {
-                QJsonObject result;
-                bool answered = false;
+                if (late)
+                    return QJsonObject { { "error", "not asked: an earlier answer did not come in time" } };
+                auto answer = std::make_shared<std::pair<QJsonObject, bool>>(QJsonObject(), false);
                 QElapsedTimer timer;
                 timer.start();
                 toAssistantTools::find("run_query")->run(QJsonObject { { "sql", sql }, { "max_rows", rows }, { "timeout_seconds", 60 } },
-                                                         *reader, [&](const QJsonObject &given) { result = given; answered = true; });
-                for (int waited = 0; !answered && waited < 90000; waited += 50)
+                                                         *reader, [answer](const QJsonObject &given) { *answer = { given, true }; });
+                for (int waited = 0; !answer->second && waited < 90000; waited += 50)
                     wait(50);
                 *took = timer.elapsed();
-                return result;
+                if (!answer->second)
+                {
+                    late = true;
+                    return QJsonObject { { "error", "no answer in 90 seconds" } };
+                }
+                return answer->first;
+            };
+            // n rows of 20,000 characters, and n rows of one short value
+            const auto wideOf = [&](int n)
+            {
+                return m_pg ? QString("select repeat('x', 4000) a, repeat('y', 4000) b, repeat('z', 4000) c, repeat('u', 4000) d, repeat('v', 4000) e from generate_series(1, %1)").arg(n)
+                       : m_mysql ? QString("select repeat('x', 4000) a, repeat('y', 4000) b, repeat('z', 4000) c, repeat('u', 4000) d, repeat('v', 4000) e "
+                                           "from information_schema.columns a, information_schema.columns b limit %1").arg(n)
+                       : QString("select rpad('x', 4000, 'x') a, rpad('y', 4000, 'y') b, rpad('z', 4000, 'z') c, rpad('u', 4000, 'u') d, rpad('v', 4000, 'v') e "
+                                 "from dual connect by level <= %1").arg(n);
+            };
+            const auto shortOf = [&](int n)
+            {
+                return m_pg ? QString("select g from generate_series(1, %1) g").arg(n)
+                       : m_mysql ? QString("select 1 from information_schema.columns limit %1").arg(n)
+                       : QString("select level from dual connect by level <= %1").arg(n);
             };
             const QString many = m_pg ? QString("select repeat('x', 400) from generate_series(1, 9000000)")
                                  : m_mysql ? QString("select repeat('x', 100) from information_schema.columns a, information_schema.columns b limit 200000")
                                  : QString("select rpad('x', 400, 'x') from (select level n from dual connect by level <= 3000) a, "
                                            "(select level n from dual connect by level <= 3000) b");
-            const QString wide = m_pg ? QString("select repeat('x', 4000) a, repeat('y', 4000) b, repeat('z', 4000) c, repeat('u', 4000) d, repeat('v', 4000) e from generate_series(1, 2000)")
-                                 : m_mysql ? QString("select repeat('x', 4000) a, repeat('y', 4000) b, repeat('z', 4000) c, repeat('u', 4000) d, repeat('v', 4000) e "
-                                                     "from information_schema.columns a, information_schema.columns b limit 2000")
-                                 : QString("select rpad('x', 4000, 'x') a, rpad('y', 4000, 'y') b, rpad('z', 4000, 'z') c, rpad('u', 4000, 'u') d, rpad('v', 4000, 'v') e "
-                                           "from dual connect by level <= 2000");
+            const QString wide = wideOf(2000);
             qint64 tookMany = 0, tookWide = 0, tookAfter = 0;
             const QJsonObject first = ask(many, 10, &tookMany);
             const QJsonObject second = ask(wide, 1000, &tookWide);
             // the session is usable afterwards: the stop was the statement's alone
             const QJsonObject after = ask(m_pg || m_mysql ? QString("select 7") : QString("select 7 from dual"), 10, &tookAfter);
             const int wideRows = second.value("row_count").toInt();
+            // the limits are exact: the row at the limit is the last kept, and
+            // "more exist" is said only when a row more was there
+            qint64 unused = 0;
+            const QJsonObject exactText = ask(wideOf(800), 1000, &unused), overText = ask(wideOf(801), 1000, &unused);
+            const QJsonObject exactRows = ask(shortOf(10), 10, &unused), overRows = ask(shortOf(11), 10, &unused);
+            const auto shape = [](const QJsonObject &o)
+            {
+                return QString("%1%2%3").arg(o.value("row_count").toInt()).arg(o.value("more_rows_exist").toBool() ? "+" : "")
+                       .arg(o.contains("error") ? " (" + o.value("error").toString().left(60) + ")" : QString());
+            };
+            const QString limits = QString("%1, %2, %3, %4").arg(shape(exactText), shape(overText), shape(exactRows), shape(overRows));
             step("Assistant: a query of many more rows, or of much more text, than asked for is read to its limit and no further, and the next one answers",
                  first.value("row_count").toInt() == 10 && first.value("more_rows_exist").toBool() && !first.contains("error") && tookMany < 15000
-                 && wideRows > 100 && wideRows < 1000 && second.value("more_rows_exist").toBool() && !second.contains("error")
+                 && wideRows == 800 && second.value("more_rows_exist").toBool() && !second.contains("error")
+                 && limits == "800, 800+, 10, 10+"
                  && after.value("rows").toArray().at(0).toArray().at(0).toString() == "7",
-                 QString("10 of very many rows: %1 rows, more exist: %2, %3 ms%4; 1,000 of 2,000 rows of 20,000 characters: %5 rows, more exist: %6, %7 ms%8; then \"select 7\": %9")
+                 QString("10 of very many rows: %1 rows, more exist: %2, %3 ms%4; 1,000 of 2,000 rows of 20,000 characters: %5 rows, more exist: %6, %7 ms%8; 800 and 801 such rows, 10 and 11 rows for a limit of 10 (+: more exist): %10; then \"select 7\": %9")
                      .arg(first.value("row_count").toInt()).arg(first.value("more_rows_exist").toBool()).arg(tookMany)
                      .arg(first.contains("error") ? " (" + first.value("error").toString().left(80) + ")" : QString())
                      .arg(wideRows).arg(second.value("more_rows_exist").toBool()).arg(tookWide)
                      .arg(second.contains("error") ? " (" + second.value("error").toString().left(80) + ")" : QString())
-                     .arg(after.value("rows").toArray().at(0).toArray().at(0).toString()));
+                     .arg(after.value("rows").toArray().at(0).toArray().at(0).toString()).arg(limits));
             delete reader.data();
         }
         // a query that works for a long time, so that it has a plan to show
