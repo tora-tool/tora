@@ -210,6 +210,9 @@ A release of fixes only. No new tools, screens or options.
   login names that only another could read. An index built by an earlier
   version is removed and offered again.
 - A schema whose writing failed is not kept and not marked as indexed.
+- An index file that cannot be marked as the login's own, or replaced, is
+  not used; a long login or database name no longer gives a file name the
+  system refuses.
 
 ### Assistant
 

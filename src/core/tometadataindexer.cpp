@@ -782,9 +782,17 @@ void toMetadataIndexer::run(bool full)
             m_index.reset(new toMetadataIndex(m_file));
         if (m_index->isOpen() && !m_index->belongsTo(m_identity))
         {
-            m_index->deleteFile();
-            m_index.reset(new toMetadataIndex(m_file));
-            m_index->belongsTo(m_identity);
+            // another identity's, or one that takes no name: replaced by a
+            // new file, or not used at all
+            const bool gone = m_index->deleteFile();
+            m_index.reset(gone ? new toMetadataIndex(m_file) : nullptr);
+            if (!m_index || !m_index->isOpen() || !m_index->belongsTo(m_identity))
+            {
+                m_index.reset();
+                m_lastResult = tr("The index file %1 is not this login's and could not be replaced.").arg(m_file);
+                emit finished(m_lastResult, false);
+                return;
+            }
         }
         if (!m_index->isOpen())
         {

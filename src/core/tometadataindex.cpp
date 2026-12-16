@@ -94,17 +94,28 @@ QString toMetadataIndex::fileName(const QString &databaseId, const QString &serv
     const QByteArray exact = (QStringList() << databaseId << service << schema << login).join(QChar(0x1f)).toUtf8();
     const QString digest = QString::fromLatin1(QCryptographicHash::hash(exact, QCryptographicHash::Sha256).toHex().left(12));
     static const QRegularExpression other("[^A-Za-z0-9.-]");
-    QString name = fileName(databaseId, service, schema);
-    name.chop(int(qstrlen(".sqlite")));
-    return name + "-" + QString(login).replace(other, "_").left(60) + "-" + digest + ".sqlite";
+    // four parts, the digest and what SQLite adds for its own files stay
+    // inside the 255 bytes a file's name may have
+    const auto part = [](QString text)
+    {
+        return text.replace(other, "_").left(40);
+    };
+    const QDir dir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/index");
+    return dir.filePath(part(databaseId) + "-" + part(service.toLower()) + "-" + part(schema.toUpper()) + "-" + part(login) + "-" + digest + ".sqlite");
 }
 
 bool toMetadataIndex::belongsTo(const QString &identity)
 {
-    const QString named = note("identity");
-    if (named.isEmpty() && m_open)
+    if (!m_open)
+        return false;
+    QString named = note("identity");
+    if (named.isEmpty())
+    {
+        // a file that could not take the name is nobody's
         setNote("identity", identity);
-    return named.isEmpty() || named == identity;
+        named = note("identity");
+    }
+    return named == identity;
 }
 
 toMetadataIndex::toMetadataIndex(const QString &file)

@@ -3260,12 +3260,15 @@ void toSmokeTest::run()
             // the schema indexed is not the login here: the file is this login's alone
             const QString base = QFileInfo(indexer.file()).completeBaseName();
             const QString identity = indexer.index() ? indexer.index()->note("identity") : QString();
+            // the login as a file's name holds it: other characters folded, cut
+            static const QRegularExpression folded("[^A-Za-z0-9.-]");
+            const QString inName = QString(m_connection->user()).replace(folded, "_").left(40);
             QStringList others;
             for (const QFileInfo &info : QFileInfo(indexer.file()).dir().entryInfoList(QStringList("*.sqlite"), QDir::Files))
                 if (info.completeBaseName() != base && base.startsWith(info.completeBaseName() + "-"))
                     others << info.fileName();
             step("Local index: its file is the login's own, and says so inside; none is left that every login of the database shared",
-                 built && base.contains("-" + m_connection->user() + "-") && identity.split(QChar(0x1f)).value(4) == m_connection->user() && others.isEmpty(),
+                 built && base.contains("-" + inName + "-") && identity.split(QChar(0x1f)).value(4) == m_connection->user() && others.isEmpty(),
                  QString("file %1; identity inside names the login: %2; shared files: %3").arg(base, identity.split(QChar(0x1f)).value(4), others.join(", ")));
         }
         step("Local index: built for the schema " + indexer.ownSchema() + ", with the columns and key of " + editTable,

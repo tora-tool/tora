@@ -14,6 +14,7 @@
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QFile>
+#include <QtCore/QFileInfo>
 #include <QtCore/QTemporaryDir>
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
@@ -437,6 +438,46 @@ int main(int argc, char **argv)
               && of("a", "b-c") != of("a-b", "c"), "logins and schemas that read alike in a file's name have two files all the same");
         check(of("public", "anna") == of("public", "anna") && of("public", "anna").contains("-anna-") && of("public", "anna").endsWith(".sqlite"),
               "the name is the same each time and names the login: " + of("public", "anna"));
+        {
+            // long names that differ at their very end: two files, each of
+            // a length a file system takes, opened, written and opened again
+            const QString base(60, 'n');
+            const QString one = QFileInfo(toMetadataIndex::fileName(base + "1", base + "1", base + "1", base + "1")).fileName();
+            const QString two = QFileInfo(toMetadataIndex::fileName(base + "1", base + "1", base + "1", base + "2")).fileName();
+            check(one != two && one.toUtf8().size() <= 240 && two.toUtf8().size() <= 240,
+                  QString("long names keep apart and fit a file system: %1 bytes").arg(one.toUtf8().size()));
+            bool kept = true;
+            for (const QString &name : { one, two })
+            {
+                const QString path = dir.path() + "/long/" + name;
+                {
+                    toMetadataIndex longNamed(path);
+                    kept = kept && longNamed.isOpen() && longNamed.belongsTo(name);
+                }
+                toMetadataIndex again(path);
+                kept = kept && again.isOpen() && again.belongsTo(name) && !again.belongsTo("another");
+            }
+            check(kept, "a file with a long name is opened, named and opened again");
+        }
+        {
+            // a file that refuses the name is nobody's
+            const QString path = dir.path() + "/refusing/index.sqlite";
+            bool refused = false;
+            {
+                toMetadataIndex refusing(path);
+                QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "refusing");
+                db.setDatabaseName(path);
+                if (db.open())
+                {
+                    QSqlQuery trigger(db);
+                    refused = trigger.exec("create trigger no_identity before insert on note when new.key = 'identity' begin select raise(abort, 'refused'); end");
+                    db.close();
+                }
+                check(refused && !refusing.belongsTo("one") && !refusing.belongsTo("other") && refusing.note("identity").isEmpty(),
+                      "a file that cannot take the identity belongs to none");
+            }
+            QSqlDatabase::removeDatabase("refusing");
+        }
         check(index.belongsTo("one") && index.note("identity") == "one", "a file that names no identity takes the first");
         check(index.belongsTo("one") && !index.belongsTo("other") && index.note("identity") == "one", "and is no other identity's afterwards");
     }
