@@ -7,7 +7,8 @@ What changed from the first draft: the store keeps the whole result until
 the result closes (it was a queue that forgot what was read); a limit is an
 end, never a pause; the stored result lives on without the statement and
 its session; the end of a fetch is one ordered sequence with one outcome;
-"all rows" exports read the store directly; the work is cut into stages.
+"all rows" exports read the store directly; Commit and Rollback pressed
+during a fetch wait for it, visibly; the work is cut into stages.
 
 ## The defect
 
@@ -130,8 +131,9 @@ A limit is an end, not a pause.
 - for one result: 1 GiB on disk, rows and index together
   (`Results/LimitMB`);
 - for all results of one running TOra: 4 GiB (`Results/TotalLimitMB`);
-- free space left on the volume: 1 GiB (`Results/ReserveMB`). The review
-  proposes 2 GiB, the first draft had 256 MiB; question 1.
+- free space left on the volume: 2 GiB (`Results/ReserveMB`), a fixed
+  amount and not a share of the volume. A small volume can be given a
+  smaller reserve by the setting.
 
 Space is reserved from the total before it is written, in steps, under one
 lock for all stores of the process, so that many grids cannot each pass the
@@ -237,17 +239,32 @@ is sent by the commit. Documented, with a test that shows it.
 From the moment a statement starts until step 5, the session is reserved.
 Under the session lock, before anything is counted or changed, the provider
 refuses whatever else comes: a typed statement, a script's statement, the
-toolbar's Commit and Rollback, the assistant's calls ("The rows of the
-statement before are still being read on this session."). The keep-alive
-passes over a reserved session. Nothing is queued and nothing is replayed.
+assistant's calls ("The rows of the statement before are still being read
+on this session."). The keep-alive passes over a reserved session. No
+statement is queued or replayed; the toolbar's Commit and Rollback are the
+one exception, below.
 
-**Commit and Rollback during a fetch.** The review proposes that the
-toolbar register one visible, cancelable request that runs after the fetch.
-This note proposes the simpler rule: they are refused with that message
-while the state is `Reading` or `Finishing`, and work the moment it is not.
-A fetch lasts as long as the server sends, and Stop is always there. A
-remembered request is hidden state that has to be shown, canceled on every
-failure path and tested on each; a refusal has none. Question 3.
+**Commit and Rollback during a fetch.** They wait for the fetch, and the
+wait is shown; the user interface is never blocked and no second command is
+sent to the session.
+
+- Pressed while the state is `Reading` or `Finishing`, Commit or Rollback
+  is remembered as the one request of that session, and the line under the
+  result says so: "Commit waits for the rows still being read", with
+  **Cancel** beside it. A second request while one waits is refused.
+- When the fetch ends `Complete`, the request runs once, before anything
+  else may use the session, and its real result is reported. When nothing
+  is left to commit or roll back, that is said.
+- When the fetch ends `Stopped` or `Failed`, or the session is lost, or the
+  result is replaced or closed: the request is dropped, visibly ("Commit
+  was not run: ..."), earlier work is kept as the end of a fetch keeps it,
+  and the user decides again. A request is never carried over to another
+  statement.
+- A statement typed and run meanwhile is refused as above, not remembered.
+- There is no paused state in this draft (a limit ends the fetch), so the
+  question "Read the remaining rows, or discard them and commit / roll
+  back?" has no place to appear. If pausing at the limit is wanted after
+  all, that question belongs to it; see question 3.
 
 ## The grid
 
@@ -375,9 +392,14 @@ of the end, at Stop, export and close:
   session that waits; on failure the blocker is recorded, the reader
   released, then the cleanup run with its own timeout. On the present code
   it fails as a step, not by a hang.
-- **Session reserved**: fetch held at a barrier; a statement, Commit,
-  Rollback and an assistant call on that session are refused and change
-  nothing; another session works; the first result then completes whole.
+- **Commit and Rollback during a fetch**, fetch held at a barrier: the
+  request is shown and the window stays usable; it runs once after
+  `Complete` and another session sees its effect; Cancel drops it; a second
+  request is refused; after Stop, after a late error with earlier edits and
+  after a lost session it is dropped and said, the earlier edits still
+  uncommitted; it never runs on the statement after.
+- **Session reserved**: fetch held at a barrier; a statement and an
+  assistant call on that session are refused and change nothing; another session works; the first result then completes whole.
 - **Stop** at the first page, after the spill, in `Finishing` (too late:
   the real outcome), and with the driver blocked in a read (a query that
   sends nothing for seconds): no transaction, no files, no reservation; the
@@ -412,15 +434,23 @@ PostgreSQL suite on Windows and macOS. What could not be tested is listed.
 ## Questions for Mark
 
 1. **Limits**: 1 GiB for a result, 4 GiB for all results of a running TOra,
-   and a free-space reserve of 1 GiB (first draft 256 MiB, review 2 GiB)?
+   and a free-space reserve of 2 GiB, each a setting. Agreed?
 2. **Stages**: all three in 4.0, or stages 1 and 2 in 4.0 and the model
    (stage 3) after it? Stage 1 alone removes the defect.
-3. **Commit and Rollback during a fetch**: refused with a message (this
-   note), or one remembered request that runs after the fetch (review)?
+3. **No pause at the limit**: this draft ends the fetch at a limit, keeps
+   the rows received on screen and marks the result incomplete, because a
+   pause would hold the transaction again. Your rule for Commit and
+   Rollback names a paused state with a question; with no pause that
+   question is not built. Is that right, or do you want the pause back?
 4. **Rows on disk in the clear** in 4.0 with user-only access, said in the
    help; encryption in 4.1?
 5. **PostgreSQL DDL** (separate from this note): today it commits what
    waits before it runs. The review recommends that DDL typed in the SQL
    Editor join the open transaction when auto commit is off, as in psql,
    and that TOra's own tools commit their DDL themselves. That reverses the
-   rule built on 2026-12-04 and its test.
+   rule built on 2026-12-04 and its test. One thing has to come with it: a
+   session returned to the pool is rolled back, so every tool of TOra's
+   that runs DDL (Security Manager, Statistics Manager, Server Tuning, the
+   Schema Browser's actions) must commit its own work before it reports
+   success, each checked by a test that looks from another session after
+   the tool's session went back to the pool.
