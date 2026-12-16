@@ -181,9 +181,8 @@ void toEventQuery::start()
     connect(this,   &toEventQuery::consumed,       Worker, &toEventQueryWorker::slotRead);   // main -> BG
 
     // Connect to QThread's API
-    //  error handling
-    connect(Worker, &toEventQueryWorker::error         //  BG -> main
-            , this, &toEventQuery::slotError);
+    //  (the worker's error is connected above, once: a second connection
+    //  told every error twice)
     //  initization
     connect(Thread, &QThread::started,        Worker, &toEventQueryWorker::init);       // main -> BG
     connect(Worker, &toEventQueryWorker::started,        this,   &toEventQuery::slotStarted);// BG   -> main
@@ -414,6 +413,7 @@ void toEventQuery::slotError(const toConnection::exception &msg)
     {
         // taken care of: over, with no rows
         WorkDone = true;
+        DoneSaid = true;
         disconnect(this, &toEventQuery::consumed, nullptr, nullptr);
         disconnect(this, &toEventQuery::dataRequested, nullptr, nullptr);
         emit done(this, Processed);
@@ -427,6 +427,9 @@ void toEventQuery::slotFinished()
     TLOG(7, toDecorator, __HERE__) << "toEventQuery slot finish" << std::endl;
     setRunning(this, false);
     WorkDone = true;
+    // an error that was taken care of has said "done" already
+    if (DoneSaid)
+        return;
     disconnect(this, &toEventQuery::consumed, nullptr, nullptr);
     disconnect(this, &toEventQuery::dataRequested, nullptr, nullptr);
     emit done(this, Processed);

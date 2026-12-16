@@ -5867,9 +5867,31 @@ void toSmokeTest::run()
             const QString other = m_oracle ? "SYSTEM" : "information_schema";
             const QString one = m_oracle ? "select 1 from dual" : "select 1";
             QString direct, grid, after;
+            int errors = 0, dones = 0;
+            bool setUpDirect = false, setUpGrid = false;
+            // every idle session back on the login's schema, so that the
+            // loan that follows has to put its session on the other one
+            const auto allBack = [&]
+            {
+                try
+                {
+                    std::vector<std::unique_ptr<toConnectionSubLoan>> all;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        all.push_back(std::make_unique<toConnectionSubLoan>(*m_connection));
+                        toQuery ask(*all.back(), one, toQueryParams());
+                        ask.eof();
+                    }
+                }
+                catch (const QString &)
+                {
+                }
+            };
+            allBack();
             try
             {
                 toConnectionSubLoan lent(*m_connection, other);
+                setUpDirect = !lent.SchemaInitialized;
                 toTestBarrier::failNext("query.start");
                 toQuery ask(lent, one, toQueryParams());
                 direct = "no error";
@@ -5878,16 +5900,19 @@ void toSmokeTest::run()
             {
                 direct = error;
             }
+            allBack();
             {
                 QSharedPointer<toConnectionSubLoan> lent(new toConnectionSubLoan(*m_connection, other));
+                setUpGrid = !lent->SchemaInitialized;
                 bool over = false;
                 toTestBarrier::failNext("query.start");
                 toEventQuery *query = new toEventQuery(this, lent, one, toQueryParams(), toEventQuery::READ_ALL);
-                connect(query, &toEventQuery::error, this, [&](toEventQuery*, const toConnection::exception &problem) { grid = problem; over = true; });
-                connect(query, &toEventQuery::done, this, [&](toEventQuery*, unsigned long) { if (grid.isEmpty()) grid = "no error"; over = true; });
+                connect(query, &toEventQuery::error, this, [&](toEventQuery*, const toConnection::exception &problem) { grid = problem; ++errors; });
+                connect(query, &toEventQuery::done, this, [&](toEventQuery*, unsigned long) { if (grid.isEmpty()) grid = "no error"; ++dones; over = true; });
                 query->start();
                 waitUntil([&] { return over; }, 20);
-                wait(300);
+                wait(500);
+                disconnect(query, nullptr, this, nullptr);
                 delete query;
             }
             try
@@ -5901,8 +5926,9 @@ void toSmokeTest::run()
                 after = error;
             }
             step("A statement that fails to start on a session just put on a schema says its error once, both ways of reading, and the next statement runs",
-                 direct.contains("the test asked for") && grid.contains("the test asked for") && after == "1",
-                 QString("read directly: %1; read as a grid does: %2; then \"%3\" gave %4").arg(direct.left(60), grid.left(60), one, after));
+                 setUpDirect && setUpGrid && direct.contains("the test asked for") && grid.contains("the test asked for") && errors == 1 && dones == 1 && after == "1",
+                 QString("the session had to be put on the schema: %1, %2; read directly: %3; read as a grid does: %4, said %5 time(s), done %6 time(s); then \"%7\" gave %8")
+                     .arg(setUpDirect).arg(setUpGrid).arg(direct.left(60), grid.left(60)).arg(errors).arg(dones).arg(one, after));
         }
 
         // The menu of a connection's sessions, used a while after it was

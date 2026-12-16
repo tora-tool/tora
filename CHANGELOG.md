@@ -168,6 +168,8 @@ A release of fixes only. No new tools, screens or options.
   on another schema could end the program. *(long-standing)*
 - Oracle: freeing a LOB can no longer end the program, and waits for a busy
   session are bounded. *(long-standing)*
+- An error of a query is told once, and after the failed statement is off
+  its session. It reached its window twice. *(long-standing)*
 - MySQL, MariaDB, PostgreSQL: an error that ends the rows of a query partway
   is said. The rows simply stopped. *(long-standing)*
 - PostgreSQL: stopping a query that still had rows to give, and running

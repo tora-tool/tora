@@ -314,6 +314,7 @@ class toEventQuery : public QObject
 
         bool Started;
         bool WorkDone;
+        bool DoneSaid = false;   // done() was emitted for an error that was taken care of
         // the statement failed (slotError): stop() has nothing to cancel
         bool Failed = false;
         // stop() was called: the statement is abandoned, and the error its
