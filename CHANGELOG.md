@@ -119,6 +119,19 @@ A release of fixes only. No new tools, screens or options.
   uncertain. Rows were sent again, or reported as committed when they were
   not.
 - Import: a batch ends at the commit interval you set.
+- Import: a file that was changed after its check is not loaded. The load
+  reads it through first and compares it with what the check read, before
+  the table is emptied or a row is sent; a file replaced while the load
+  runs is caught before the last commit. A table could be emptied, or
+  given other rows than the ones checked.
+- Import: a row the database takes without an error and does not store (a
+  trigger or rule of the table) is not counted, committed or copied as
+  loaded. All or nothing: the load fails. Good rows only: it goes to the
+  reject file.
+- Import: after TRUNCATE, a load that fails or is rolled back no longer
+  says the table is as it was; it says the table is empty and why.
+- Import: the question before Commit or Rollback names the table the rows
+  went into, not what the Table field says by then.
 - Import: the reject file, the file of statements and the cleaned copy are
   written under a temporary name and put in place only when whole. A run
   that fails leaves the file it was to replace as it was.

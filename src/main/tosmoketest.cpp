@@ -328,6 +328,9 @@ void toSmokeTest::watch()
     // the import window's question before Commit or Rollback: its step answers it
     if (dialog->objectName() == "importEndQuestion")
         return;
+    // and its question before the table is emptied, in the steps that empty it
+    if (dialog->objectName() == "importEmptyQuestion" && m_doing == "Import window: failures")
+        return;
     // the question about a file that is there: the DB Extraction step answers it
     if (m_doing == "DB Extraction")
         if (const QMessageBox *box = qobject_cast<const QMessageBox*>(dialog); box && box->windowTitle().startsWith("Overwrite file"))
@@ -14837,6 +14840,195 @@ void toSmokeTest::importTest()
     }
     else
         step("Import window: an Excel workbook: skipped", true, "this build writes no workbooks to make one with");
+
+    // ---- what goes wrong between a check and its load, and in a load
+    {
+        m_doing = "Import window: failures";
+        const QString idCol = m_pg ? "id" : "ID", nameCol = m_pg ? "name" : "NAME";
+        // what another session finds in a table: count/lowest/highest id
+        const auto holds = [&](const QString &name)
+        {
+            return otherSession("select count(*) from " + name) + "/" + otherSession("select coalesce(min(" + idCol + "), 0) from " + name)
+                   + "/" + otherSession("select coalesce(max(" + idCol + "), 0) from " + name);
+        };
+        const auto two = [&]()
+        {
+            return runAll({ "delete from " + table, "insert into " + table + " (" + idCol + ", " + nameCol + ") values (1, 'old one')",
+                            "insert into " + table + " (" + idCol + ", " + nameCol + ") values (2, 'old two')" }).isEmpty();
+        };
+        const auto confirmEmpty = [&]()
+        {
+            QTimer::singleShot(300, this, [&]()
+            {
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible() && box->objectName() == "importEmptyQuestion")
+                        box->button(QMessageBox::Ok)->click();
+            });
+        };
+        const QString sevenEight = "ID,NAME\n7,seven\n8,eight\n";
+        // the file is checked as `checkedAs`; `then` changes it; Load is pressed
+        const auto swap = [&](const QString &then, int before, int commit, bool atBarrier)
+        {
+            two();
+            const QString path = write("swap.csv", sevenEight);
+            window->setTable(table);
+            window->setFile(path);
+            pick("importLoad", 0);
+            pick("importBefore", before);
+            pick("importCommit", commit);
+            bool ok = settle() && window->checked() && window->checkResult().rows == 2 && loadButton->isEnabled();
+            if (atBarrier)
+                toTestBarrier::arm("import.read");
+            else
+                write("swap.csv", then);
+            confirmEmpty();
+            loadButton->click();
+            if (atBarrier)
+            {
+                ok = waitUntil([&] { return toTestBarrier::reached("import.read"); }, 20) && ok;
+                write("swap.csv", then);
+                toTestBarrier::open("import.read");
+            }
+            return settle() && ok;
+        };
+        struct Case { const char *what; QString then; int before, commit; bool barrier; };
+        const QList<Case> cases = {
+            { "emptied of its rows, delete all rows, commit at the end", "ID,NAME\n", 1, 0, false },
+            { "given other rows of the same size, delete all rows, commit at the end", "ID,NAME\n3,seven\n4,eight\n", 1, 0, false },
+            { "emptied of its rows, truncate, commit every N", "ID,NAME\n", 2, 1, false },
+            { "given other rows, delete all rows, commit every N", "ID,NAME\n3,seven\n4,eight\n", 1, 1, false },
+            { "given other rows between the load's two readings, delete all rows, commit at the end", "ID,NAME\n3,seven\n4,eight\n", 1, 0, true },
+        };
+        QStringList wrong;
+        for (const Case &each : cases)
+        {
+            const bool ran = swap(each.then, each.before, each.commit, each.barrier);
+            const QString found = holds(table);
+            if (!ran || found != "2/1/2" || window->loadResult().error.isEmpty() || !status->text().contains("no longer reads")
+                    || status->text().contains("committed in") || window->copyOffered())
+                wrong << QString("%1: ran %2, the table holds %3, said: %4").arg(each.what).arg(ran).arg(found, status->text().left(160));
+        }
+        step("Import window: a file changed after its check is not loaded, and the table it was to replace keeps its rows",
+             wrong.isEmpty(), wrong.isEmpty() ? QString("%1 cases").arg(cases.size()) : wrong.join(" | "));
+        // the changed file is checked again before anything can be loaded from it
+        {
+            write("swap.csv", "ID,NAME\n");
+            window->check();
+            const bool settledAgain = settle();
+            step("Import window: after such a refusal the file is checked again, and one without rows cannot be loaded",
+                 settledAgain && !loadButton->isEnabled() && holds(table) == "2/1/2", status->text().left(160));
+        }
+        // the file as it was checked replaces the rows
+        {
+            const bool ran = swap(sevenEight, 1, 0, false);
+            step("Import window: the file as it was checked replaces the rows of the table", ran && window->loadResult().error.isEmpty() && holds(table) == "2/7/8",
+                 holds(table) + " " + status->text().left(160));
+        }
+        pick("importBefore", 0);
+        pick("importCommit", 0);
+
+        // PostgreSQL: a trigger leaves the row of ID 7 out without an error
+        if (m_pg)
+        {
+            const QString made = runAll({ "create function tora_import_skip() returns trigger language plpgsql as $$ begin if new.id = 7 then return null; end if; return new; end $$",
+                                          "create trigger tora_import_skip before insert on " + table + " for each row execute function tora_import_skip()" });
+            QStringList wrongSkips;
+            // one row, all or nothing: nothing is said to be loaded
+            runAll({ "delete from " + table });
+            window->setFile(write("skip1.csv", "ID,NAME\n7,seven\n"));
+            bool ok = settle();
+            loadButton->click();
+            ok = settle() && ok;
+            if (!ok || holds(table) != "0/0/0" || !status->text().contains("stored none") || status->text().contains("committed in") || window->copyOffered())
+                wrongSkips << "one row, all or nothing: " + holds(table) + " " + status->text().left(140);
+            // two rows sent together, all or nothing
+            window->setFile(write("skip2.csv", sevenEight));
+            ok = settle();
+            loadButton->click();
+            ok = settle() && ok;
+            if (!ok || holds(table) != "0/0/0" || !status->text().contains("stored none") || status->text().contains("committed in") || window->copyOffered())
+                wrongSkips << "two rows, all or nothing: " + holds(table) + " " + status->text().left(140);
+            // good rows only: the row of 8 goes in, the row of 7 is in the reject file and in no copy
+            window->setFile(write("skip3.csv", sevenEight));
+            pick("importLoad", 1);
+            ok = settle();
+            loadButton->click();
+            ok = settle() && ok;
+            QFile rejects(window->loadResult().rejectFile);
+            const QString rejected = rejects.open(QIODevice::ReadOnly) ? QString::fromUtf8(rejects.readAll()) : QString();
+            const QString copy = folder.filePath("skip3_copy.csv");
+            const QString copyProblem = window->saveCopy(copy, true);
+            QFile copied(copy);
+            const QString kept = copied.open(QIODevice::ReadOnly) ? QString::fromUtf8(copied.readAll()) : QString();
+            if (!ok || holds(table) != "1/8/8" || window->loadResult().done != 1 || window->loadResult().rejected != 1 || window->loadResult().skipped != 1
+                    || !rejected.contains("seven") || !rejected.contains("stored none") || kept.contains("seven") || !kept.contains("eight"))
+                wrongSkips << QString("good rows only: %1, done %2, left out %3, reject file [%4], copy [%5] %6: %7").arg(holds(table)).arg(window->loadResult().done)
+                              .arg(window->loadResult().rejected).arg(rejected.simplified().left(120), kept.simplified().left(80), copyProblem.left(60), status->text().left(140));
+            pick("importLoad", 0);
+            step("Import window: a row the table's trigger leaves out is not counted, committed or copied as loaded",
+                 made.isEmpty() && wrongSkips.isEmpty(), made + wrongSkips.join(" | "));
+            runAll({ "drop trigger if exists tora_import_skip on " + table, "drop function if exists tora_import_skip()" });
+        }
+
+        // a table emptied by TRUNCATE is not "as it was" after a load that fails or is rolled back
+        {
+            const QString small = m_pg ? "tora_import_small" : "TORA_IMPORT_SMALL";
+            otherSession("drop table " + small);
+            const QString made = runAll({ "create table " + small + " (" + idCol + " integer primary key, " + nameCol + " varchar(20), constraint "
+                                          + small + "_c check (" + idCol + " < 100))",
+                                          "insert into " + small + " values (1, 'old one')", "insert into " + small + " values (2, 'old two')" });
+            // the second row is refused by the database, not by the check of the file
+            window->setTable(small);
+            window->setFile(write("big.csv", "ID,NAME\n5,five\n500,big\n"));
+            pick("importBefore", 2);
+            pick("importCommit", 1);
+            bool ok = settle() && loadButton->isEnabled();
+            confirmEmpty();
+            loadButton->click();
+            ok = settle() && ok;
+            const QString afterFailure = holds(small);
+            const QString saidFailure = status->text();
+            // TRUNCATE is for good on Oracle, MySQL and MariaDB; what the table holds decides what may be said
+            const bool honest = afterFailure == "0/0/0" ? saidFailure.contains("the table is empty") && !saidFailure.contains("as it was")
+                                : afterFailure == "2/1/2" && !saidFailure.contains("the table is empty");
+            step("Import window: after TRUNCATE and a load that fails, the table is not said to be as it was",
+                 made.isEmpty() && ok && honest && (m_pg || afterFailure == "0/0/0"), made + afterFailure + ": " + saidFailure.left(200));
+            // don't commit, then Rollback: the question and the answer say what the table will hold;
+            // and the question names the table of the load though the field names another by then
+            runAll({ "delete from " + small, "insert into " + small + " values (1, 'old one')", "insert into " + small + " values (2, 'old two')" });
+            window->setFile(write("five.csv", "ID,NAME\n5,five\n"));
+            pick("importCommit", 2);
+            ok = settle() && loadButton->isEnabled();
+            confirmEmpty();
+            loadButton->click();
+            ok = settle() && ok && window->hasTransaction();
+            window->setTable(table);
+            settle();
+            asked.clear();
+            answer(false);
+            rollbackButton->click();
+            wait(600);
+            const QString question = asked;
+            step("Import window: the question before Rollback names the table the rows went into, whatever the table field names by then",
+                 ok && question.contains(small) && !question.contains(table) && window->hasTransaction(), question.left(200));
+            answer(true);
+            rollbackButton->click();
+            const bool ended = settle();
+            const QString afterRollback = holds(small);
+            const QString saidRollback = status->text();
+            const bool honestRollback = afterRollback == "0/0/0" ? question.contains("stays empty") && saidRollback.contains("The table is empty")
+                                        : afterRollback == "2/1/2" && !question.contains("stays empty") && saidRollback.contains("as it was");
+            step("Import window: after TRUNCATE, a load not committed and Rollback, the table is not said to be as it was",
+                 ok && ended && honestRollback && (m_pg || afterRollback == "0/0/0"), afterRollback + ": [" + question.left(160) + "] " + saidRollback.left(120));
+            pick("importBefore", 0);
+            pick("importCommit", 0);
+            otherSession("drop table " + small);
+        }
+        runAll({ "delete from " + table });
+        window->setTable(table);
+        settle();
+        m_doing = "import";
+    }
 
     // a table that is not there is said, and nothing can be loaded
     window->setTable("TORA_NO_SUCH_TABLE_X");

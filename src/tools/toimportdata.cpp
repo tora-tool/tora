@@ -589,6 +589,10 @@ void toImportData::pump()
         say(tr("Loading..."));
         toImportOptions o = options();
         o.sqlFile = property("importSqlFile").toString();
+        // the rows the check read are the rows to load: a file that has
+        // changed since is refused before the table is touched
+        o.checked = Check.seen;
+        LoadedInto = Statements(Table, mapping(), o.mode).tableName();
         // for the copy of what this load puts into the table: the user's
         // file its rows come from, and the files never to be written over
         CopyNever.clear();
@@ -1399,6 +1403,10 @@ void toImportData::loadDone(const toImportLoadResult &result)
             ;   // the error has said what is known and what is not: nothing here may claim more
         else if (result.committed > 0)
             says << tr("%1 rows are committed, up to row %2 of the file; the rest was rolled back.").arg(grouped(result.committed), grouped(result.committedTo));
+        else if (result.emptiedForGood)
+            // TRUNCATE ran, and no rollback brings its rows back
+            says << tr("Nothing was loaded, and the table is empty: TRUNCATE had removed its %1 before the load, which cannot be taken back.")
+                    .arg(rowsText(result.emptied));
         else
             says << tr("Nothing was loaded: the table is as it was.");
         if (result.unmatched > 0)
@@ -1410,6 +1418,9 @@ void toImportData::loadDone(const toImportLoadResult &result)
         says << tr("%1 left out.").arg(rowsText(result.rejected)) << result.rejectProblem;
     else if (result.rejected > 0)
         says << tr("%1 left out, written with their reasons to %2.").arg(rowsText(result.rejected), result.rejectFile);
+    if (result.skipped > 0)
+        says << tr("%1 of them the database took without an error and did not store: a trigger or a rule of the table left them out.")
+                .arg(grouped(result.skipped));
     say(says.join(QLatin1Char(' ')), result.uncommitted ? Waiting : !result.error.isEmpty() || result.canceled || result.rejected > 0 ? Problem : Good);
     // the table changed under the keys the check compared: another check before another load
     Checked = false;
@@ -1458,13 +1469,17 @@ void toImportData::say(const QString &text, Tone tone)
 bool toImportData::sure(bool committing)
 {
     QMessageBox box(QMessageBox::Question, committing ? tr("Commit the import") : tr("Roll back the import"),
-                    committing ? tr("Commit %1 to %2?").arg(rowsText(Loaded.done - Loaded.unmatched), TableEdit->text().trimmed())
-                               : tr("Roll back %1 loaded into %2?").arg(rowsText(Loaded.done - Loaded.unmatched), TableEdit->text().trimmed()),
+                    // the table the rows went into: the field may name another by now
+                    committing ? tr("Commit %1 to %2?").arg(rowsText(Loaded.done - Loaded.unmatched), LoadedInto)
+                               : tr("Roll back %1 loaded into %2?").arg(rowsText(Loaded.done - Loaded.unmatched), LoadedInto),
                     QMessageBox::NoButton, this);
     box.setObjectName("importEndQuestion");
     box.setProperty("assistantGate", true);
     box.setInformativeText(committing ? tr("They become a lasting part of the table. After the commit a rollback no longer removes them.")
-                                      : tr("They are removed again. The table will be as it was before the load."));
+                                      : Loaded.emptiedForGood
+                                        ? tr("They are removed again. The table stays empty: TRUNCATE removed the %1 it had before the load, "
+                                             "and that cannot be taken back.").arg(rowsText(Loaded.emptied))
+                                        : tr("They are removed again. The table will be as it was before the load."));
     QPushButton *go = box.addButton(committing ? tr("Commit") : tr("Roll Back"), QMessageBox::AcceptRole);
     box.setDefaultButton(box.addButton(QMessageBox::Cancel));
     box.exec();
@@ -1651,7 +1666,9 @@ void toImportData::ended(bool committed, const QString &error)
     CopyButton->setVisible(Engine->copyKnown());
     CopyButton->setEnabled(Engine->copyKnown());
     CheckButton->setEnabled(HavePreview && HaveTable);
-    say(!error.isEmpty() ? error : committed ? tr("Committed.") : tr("Rolled back: the table is as it was."),
+    say(!error.isEmpty() ? error : committed ? tr("Committed.")
+        : Loaded.emptiedForGood ? tr("Rolled back. The table is empty: TRUNCATE had removed its %1 before the load.").arg(rowsText(Loaded.emptied))
+        : tr("Rolled back: the table is as it was."),
         !error.isEmpty() ? Problem : committed ? Good : Plain);
 }
 

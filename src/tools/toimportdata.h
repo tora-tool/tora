@@ -194,6 +194,7 @@ class toImportData : public toToolWidget
         QStringList Notes;          // per table column: what a suggestion assumed
         toImportCheckResult Check;
         toImportLoadResult Loaded;
+        QString LoadedInto;     // the table of the last load, as its statements name it
         bool Checked = false;
         bool WantPreview = false, WantDescribe = false, WantCheck = false, WantLoad = false;
         QString Running;            // "check", "load"... or nothing

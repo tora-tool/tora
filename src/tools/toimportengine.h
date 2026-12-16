@@ -50,6 +50,15 @@ struct toImportPreview
     int columns = 0;                // the widest of them
 };
 
+// What a check read: a sum over the wanted rows of the file. A load given
+// it refuses a file that no longer reads the same.
+struct toImportRowsSeen
+{
+    bool known = false;
+    quint64 a = 0, b = 0;
+    qint64 rows = 0;
+};
+
 struct toImportOptions
 {
     enum Commit { AtEnd, EveryN, Never };
@@ -62,6 +71,7 @@ struct toImportOptions
     bool reuseStorage = false;      // Oracle's TRUNCATE ... REUSE STORAGE
     bool toFile = false;            // statements written to sqlFile, nothing sent
     QString sqlFile;
+    toImportRowsSeen checked;       // from the check the user saw; not known: the file is loaded as it reads
 };
 
 // A row as the grid shows it
@@ -82,6 +92,7 @@ struct toImportCheckResult
     QList<toImport::Checker::Count> counts;
     QList<toImportShownRow> sample;         // the first rows
     QList<toImportShownRow> failingSample;  // the first failing rows
+    toImportRowsSeen seen;          // for the load that follows
 };
 
 struct toImportLoadResult
@@ -101,6 +112,8 @@ struct toImportLoadResult
     QString rejectFile, sqlFile;
     QString rejectProblem;          // the reject file could not be written whole: rejectFile is then empty
     qint64 emptied = -1;            // rows the table had before it was emptied; -1: not emptied
+    bool emptiedForGood = false;    // by a TRUNCATE, which no rollback brings back
+    qint64 skipped = 0;             // of `rejected`: rows the database took and did not store
     double seconds = 0;
 };
 

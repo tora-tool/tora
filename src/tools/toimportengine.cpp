@@ -21,6 +21,7 @@
 #include <QtCore/QSettings>
 #include "core/toconnectionsub.h"
 #include "core/toconnectionsubloan.h"
+#include "core/toconnectionlife.h"
 #include "core/toimportsql.h"
 #include "core/toquery.h"
 #include "core/toxlsxreader.h"
@@ -107,6 +108,16 @@ struct RowsMark
         ++rows;
     }
     bool operator==(const RowsMark &other) const { return a == other.a && b == other.b && rows == other.rows; }
+    bool is(const toImportRowsSeen &seen) const { return a == seen.a && b == seen.b && rows == seen.rows; }
+    toImportRowsSeen seen() const
+    {
+        toImportRowsSeen s;
+        s.known = true;
+        s.a = a;
+        s.b = b;
+        s.rows = rows;
+        return s;
+    }
 };
 
 struct Opened
@@ -203,6 +214,8 @@ QString csvField(const toImportValue &value)
 // what the database said, without the statement it quotes after it
 // thrown where a commit of the load fails; see the load
 struct CommitFailed { QString text; };
+// thrown where the database took rows without an error and stored fewer
+struct Skipped { QString text; };
 
 QString firstLine(const QString &error)
 {
@@ -584,6 +597,7 @@ bool toImportEngine::check(const toImportFile &file, const Table &table, const M
         {
             Checker checker(table, mapping, mode, fileColumns);
             toImportRow row;
+            RowsMark read;
             QElapsedTimer told;
             told.start();
             while (o.reader->next(row))
@@ -600,6 +614,7 @@ bool toImportEngine::check(const toImportFile &file, const Table &table, const M
                         break;
                     continue;
                 }
+                read.add(row);
                 const RowResult r = checker.check(row);
                 result.failures += r.failures.size();
                 for (const Failure &f : r.failures)
@@ -620,6 +635,8 @@ bool toImportEngine::check(const toImportFile &file, const Table &table, const M
             result.rows = checker.rows();
             result.failingRows = checker.failingRows();
             result.counts = checker.counts();
+            if (!result.canceled && result.error.isEmpty())
+                result.seen = read.seen();
         }
         state->busy = false;
         emit checked(result);
@@ -686,8 +703,46 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             query.eof();
             return qint64(query.rowsProcessed());
         };
+        // every wanted row as this load reads it
+        RowsMark read;
+        const QString changedFile = tr("The file no longer reads as it did when it was checked: %1. Check it again; what the check "
+                                       "shows then is what a load puts into the table.");
         try
         {
+            if (options.checked.known)
+            {
+                // Read through once before anything is sent: the table is
+                // emptied, and rows are committed, only for the rows the
+                // user saw checked.
+                Opened first = open(file);
+                if (!first.reader)
+                    throw first.error;
+                RowsMark now;
+                toImportRow each;
+                while (first.reader->next(each))
+                {
+                    if (state->cancel)
+                    {
+                        result.canceled = true;
+                        throw QString();
+                    }
+                    bool past = false;
+                    if (!wanted(file, each, past))
+                    {
+                        if (past)
+                            break;
+                        continue;
+                    }
+                    now.add(each);
+                }
+                if (!first.reader->error().isEmpty())
+                    throw first.reader->error();
+                if (!now.is(options.checked))
+                    throw changedFile.arg(now.rows == options.checked.rows ? tr("its rows are others")
+                                          : tr("it has %1 rows of data, the check read %2").arg(now.rows).arg(options.checked.rows))
+                          + QLatin1Char(' ') + tr("Nothing was sent to the database.");
+            }
+            toTestBarrier::at("import.read");
             Opened o = open(file);
             if (!o.reader)
                 throw o.error;
@@ -717,6 +772,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     for (const QStringList &row : rowsOf(*loan, statements.countRows(), toQueryParams(), 1))
                         result.emptied = row.at(0).toLongLong();
                     run(statements.emptyTable(options.before == toImportOptions::Truncate, options.reuseStorage));
+                    result.emptiedForGood = options.before == toImportOptions::Truncate;
                 }
             }
             // PostgreSQL gives up the whole transaction at a statement that
@@ -778,6 +834,24 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     if (savepoints)
                         run(QStringLiteral("SAVEPOINT tora_import_row"));
                     const qint64 changed = run(s.sql, params);
+                    if (options.mode == Insert && changed == 0)
+                    {
+                        // No error and no row: a trigger or a rule of the
+                        // table left it out. It is not in the table, so it
+                        // is not counted, committed or copied as if it were.
+                        if (savepoints)
+                            run(QStringLiteral("RELEASE SAVEPOINT tora_import_row"));
+                        const QString why = tr("the database took the row and stored none (a trigger or a rule of the table left it out)");
+                        if (!options.goodOnly)
+                        {
+                            result.errorRow = row.number;
+                            throw Skipped { tr("Row %1 of the file: %2").arg(row.number).arg(why) };
+                        }
+                        ++result.skipped;
+                        reject(row, QStringList(why));
+                        committedEvery(1);
+                        return;
+                    }
                     if (savepoints)
                         run(QStringLiteral("RELEASE SAVEPOINT tora_import_row"));
                     ++result.done;
@@ -791,6 +865,10 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     }
                     else
                         in.add(row);
+                }
+                catch (const Skipped &skipped)
+                {
+                    throw skipped.text;
                 }
                 catch (const QString &error)
                 {
@@ -836,13 +914,29 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                             run(QStringLiteral("SAVEPOINT tora_import_rows"));
                             held = true;
                         }
-                        run(s.sql, params);
+                        const qint64 stored = run(s.sql, params);
+                        if (stored != rows.size())
+                        {
+                            // Fewer rows than were sent, and no saying which:
+                            // with the statement undone each row is sent by
+                            // itself and tells; where it cannot be undone
+                            // alone the load ends, for no row may go in twice.
+                            if (!held)
+                                throw Skipped { tr("The database stored %1 of the %2 rows sent together, up to row %3 of the file, and does "
+                                                   "not say which (a trigger or a rule of the table leaves rows out).")
+                                                .arg(stored).arg(rows.size()).arg(rows.last().row.number) };
+                            throw QString();
+                        }
                         sent = true;
                         if (guarded)
                         {
                             held = false;
                             run(QStringLiteral("RELEASE SAVEPOINT tora_import_rows"));
                         }
+                    }
+                    catch (const Skipped &skipped)
+                    {
+                        throw skipped.text;
                     }
                     catch (const QString &)
                     {
@@ -886,6 +980,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     continue;
                 }
                 ++result.rows;
+                read.add(row);
                 const RowResult r = checker.check(row);
                 if (!r.failures.isEmpty())
                 {
@@ -951,6 +1046,10 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                 throw o.reader->error();
             if (result.canceled)
                 throw QString();
+            // the file was replaced between the two readings: what is not
+            // committed yet goes back
+            if (options.checked.known && !read.is(options.checked))
+                throw changedFile.arg(tr("it was changed while the load ran"));
             if (loan)
             {
                 if (options.commit == toImportOptions::Never)
