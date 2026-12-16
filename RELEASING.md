@@ -22,9 +22,20 @@ that tag with these files:
   `~rc.N`) and in [rpm/tora.spec](rpm/tora.spec).
 - `ctest` passes, and the smoke test (`tora --smoke-test`, see step 6)
   passes against Oracle, MySQL, MariaDB and PostgreSQL.
-- `CHANGELOG.md` has every user-visible change of the release under its
-  version and date (each fix adds its line under "Unreleased" as it is
-  made).
+- `CHANGELOG.md` says, under the version and date, what someone coming
+  from the last published release will notice. It is written release to
+  release, not fix by fix:
+  - a defect inherited from TOra 3.x: an entry when it matters, marked
+    long-standing;
+  - a defect of an earlier published release: an entry when a user could
+    see it;
+  - a defect made and fixed since the last release, refactoring and test
+    corrections: no entry (git history, the beta checklist and the review
+    notes hold them, with their severity and their tests);
+  - several corrections of one behavior: one entry; small ones together
+    in a line such as "various smaller corrections in ...";
+  - a known problem that is not fixed: under "Known limitations".
+  Consolidate the "Unreleased" section before the tag.
 - The release notes are written, from the changelog.
 
 ## 2. Tag

@@ -111,232 +111,112 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ## Unreleased (4.0.0-alpha.12)
 
-A release of fixes only. No new tools, screens or options.
+A release of fixes, the last alpha before the beta. No new tools or
+screens. The list names what someone coming from alpha.11 would notice;
+each line stands for several corrections of the same behavior.
 
-### Data safety
+### Changed
 
-- Import: a commit that fails stops the load and says which rows are
-  uncertain. Rows were sent again, or reported as committed when they were
-  not.
-- Import: a batch ends at the commit interval you set.
-- Import: a file that was changed after its check is not loaded. The load
-  reads it through first and compares it with what the check read, before
-  the table is emptied or a row is sent; a file replaced while the load
-  runs is caught before the last commit. A table could be emptied, or
-  given other rows than the ones checked.
-- Import: a row the database takes without an error and does not store (a
-  trigger or rule of the table) is not counted, committed or copied as
-  loaded. All or nothing: the load fails. Good rows only: it goes to the
-  reject file.
-- Import: after TRUNCATE, a load that fails or is rolled back no longer
-  says the table is as it was; it says the table is empty and why.
-- Import: the question before Commit or Rollback names the table the rows
-  went into, not what the Table field says by then.
-- Import: the reject file, the file of statements and the cleaned copy are
-  written under a temporary name and put in place only when whole. A run
-  that fails leaves the file it was to replace as it was.
-- Import: text that is not valid in the file's encoding is reported on its
-  own record instead of being loaded changed.
-- MySQL, MariaDB: `ROLLBACK TO SAVEPOINT`, temporary tables, and comments
-  inside a statement no longer mislead TOra about whether a transaction is
-  open. A session always goes back to the pool rolled back.
-- PostgreSQL: a statement that changes rows never runs outside a
-  transaction, whatever its text looks like (a `--` inside a string, a
-  `WITH` before the change, `EXPLAIN ANALYZE` of an update).
-- PostgreSQL: a session put on a schema after its transaction had begun
-  went back to the login's schema at a rollback, while TOra still took it
-  to be on the chosen one; names without a schema were then looked up in
-  the wrong place. The session is put back on its schema after every
-  rollback, after a commit the server refuses, and after a rollback to a
-  savepoint set before the change. A search path you set yourself is left
-  as PostgreSQL leaves it.
-- PostgreSQL: a query that is stopped, or whose rows end in an error, while
-  earlier changes of the transaction wait for a commit no longer leaves the
-  transaction refused by the server: the query is undone alone and the
-  earlier changes can still be committed. *(long-standing)*
-- Data tab: a row whose key is binary is found by its bytes. Two rows with
-  different binary keys could be taken for one, and the wrong row changed.
-- Data tab: a Post that fails is never left half done; a posted copy of a
-  row is changed as itself; two adjacent deleted rows both go.
-- Data tab, MySQL, MariaDB, PostgreSQL: after the key of a row was changed
-  and posted, the next change or delete of that row could reach another row
-  that had meanwhile taken the old key. The row is now followed by its new
-  key at once, also within one Post. *(long-standing)*
-- Data tab: a commit that fails ends what waited there, says so, and reads
-  the table again. The tab went on showing the edits, and a second Commit
-  said it had committed them. *(long-standing)*
-- Data tab: when no session can be opened for a Post, the edit stays and
-  the tab does not close over it. *(long-standing)*
-- Data tab: a new row that a trigger or rule of the table leaves out is
-  reported and stays in edit; it was counted as posted. *(long-standing)*
-- Data tab: a value the database refused and that you then correct in its
-  cell is posted as corrected. The refused value was sent again first, so
-  the correction never got through. *(long-standing)*
-- Export of all rows writes nothing when the rows could not all be read.
-  *(long-standing)*
-- Export as SQL refuses a value it cannot write exactly.
-- DB Extraction: a run in which objects failed does not replace the file.
-  *(long-standing)*
-- A session whose rollback failed is closed, not lent to the next
-  statement. *(long-standing)*
-- A session lent for work on another schema no longer leaves that schema to
-  the next borrower. *(long-standing)*
-- Data tab: deleting a row that was only added, a duplicate or a new one,
-  before leaving it sends nothing to the database. The row was posted as
-  the cursor left it, and for a duplicate the row it was made from was
-  deleted in its place.
-- Data tab: when added rows and rows of the table are selected and deleted
-  together, the rows that go are the ones selected.
-- Data tab, Oracle: the duplicate of a row with a CLOB or BLOB holds what
-  they hold. A CLOB was written as the text "deleted value(clone)", and the
-  row it came from lost its value in the grid. A row whose BLOB is larger
-  than a new row can be given (2,000 bytes) is not duplicated, and TOra
-  says so.
-- Import: Cancel, once it has returned, holds for what was not yet sent:
-  the table is not emptied and nothing more is committed. A Cancel pressed
-  as the load began could be followed by the TRUNCATE, and one pressed
-  before a commit by that commit.
-- Memo editor, Oracle: Save to file writes the whole of a CLOB that holds
-  letters of more than one byte; characters were left out. *(long-standing)*
-- Memo editor: a Save to file that fails leaves the file that was there
-  and says what went wrong; Cancel in the file dialog writes nothing.
-  *(long-standing)*
-- SQL Editor, auto commit: a commit that fails after a statement is that
-  statement's result, in the status line, in Messages and for the
-  assistant. The statement was reported as done ("1 row updated") though
-  the database had refused the commit. *(long-standing)*
-- MySQL, MariaDB, PostgreSQL: when the session is lost while a commit is
-  sent, TOra says that the outcome is not known and to look at the data.
-  It said that nothing was committed.
-- Export to a workbook (.xlsx): the workbook is made beside the file,
-  checked, and only then put in its place. A write that failed (a full
-  disk) could leave a damaged workbook where a good one was and say
-  "Exported". *(new in 4.0)*
-- Export to a workbook: a LOB that cannot be read ends the export with its
-  error, and no file is written. The error's text went into the cell.
-- Export to a workbook: a name such as "report.v2" becomes
-  "report.v2.xlsx", and TOra asks before it replaces a file of that name.
-- Export of all rows, or a copy of all rows, after Stop: the rows read
-  before the stop are not the result, and nothing is written. They were
-  written as if they were all of it. The rows shown, or selected, can
-  still be exported. *(long-standing)*
-- Result grid: a result whose number of rows is a multiple of the fetch
-  size (50 by default) could stay "not read to its end": Export of all
-  rows then waited at "Fetching All Data" until Abort. *(long-standing)*
-- Export as CSV: the text delimiter you chose is doubled inside a value
-  (the double quote was doubled whatever the choice), and a column heading
-  that holds "%1" is written as it is. *(long-standing)*
-- Export as an XML spreadsheet: the file is written as UTF-8, as it says,
-  whatever encoding files are saved in; a character XML cannot hold ends
-  the export with the row and column named. *(long-standing)*
-- PL/SQL Editor: Close, Close All and closing the tool ask about a tab
-  whose text was changed: Save (to a file; nothing is compiled), Discard
-  or Cancel. The text was dropped without a word. *(long-standing)*
-- PL/SQL Editor: code opened from the database gets a tab of its own. It
-  took over a sheet that had been saved to a file, and Save then wrote the
-  code over that file. A tab already open for the object is shown as it
-  is, with what was typed in it. *(long-standing)*
-- PL/SQL Editor: a package without a body gets no empty second tab, and
-  its .pls file holds the specification alone. *(long-standing)*
-- SQL Editor: closing a tab with "Discard" for its text and then "Cancel"
-  at the question about the transaction leaves the text marked as
-  changed. *(long-standing)*
-- SQL Editor: a file changed by another program is asked about every
-  time, also after a canceled Save As, an Open that failed, or a program
-  that replaces the file instead of writing into it. *(long-standing)*
-- SQL Editor: opening a recent file over a changed text does what was
-  answered: Save saves first, Discard opens the file. Both did nothing.
-  *(long-standing)*
-- Save: Windows, Linux or Mac line ends, when chosen in Preferences, are
-  set in the text before it is encoded. A file saved as UTF-16 was
-  damaged. *(long-standing)*
-- Assistant: export_results refuses an execution plan or another tree; it
-  wrote a workbook with headings only.
-
-### Stability
-
-- Closing a connection while something still uses it (a running query, a
-  background read, a debugger session) no longer risks ending the program:
-  the connection is kept until its last user is done. *(long-standing)*
+- A SQL Editor tab keeps its session after a statement that changes the
+  session's state (`ALTER SESSION`, `SET`, `USE`, an anonymous PL/SQL
+  block), and says so beside the lock button.
+- Import: the rows that were loaded can be saved as a cleaned copy of the
+  file, in the original's format and encoding. A load reads from its own
+  copy of the file, taken and compared with what was checked before the
+  table is touched: a file changed afterwards changes nothing of the load.
 - Exit waits for work that is still running and, after five seconds, asks
   whether to wait or quit now.
-- A login that fails while its connection is being closed no longer keeps
-  TOra from exiting.
-- A statement that could not be started right after its session was put
-  on another schema could end the program. *(long-standing)*
-- Oracle: freeing a LOB can no longer end the program, and waits for a busy
-  session are bounded. *(long-standing)*
-- Oracle: a CLOB or BLOB cell of a grid could end the program when it was
-  shown, opened or dropped after the session that read it had been closed (a
-  tab that gave its own session back, more sessions than the pool keeps).
-  The session at the database now stays until the last such value of it is
-  gone. *(long-standing)*
-- An error of a query is told once, and after the failed statement is off
-  its session. It reached its window twice. *(long-standing)*
-- PostgreSQL: an error that ends the rows of a query partway is said. The
-  rows simply stopped. *(long-standing)*
-- PostgreSQL: stopping a query that still had rows to give, and running
-  the next statement at once, could end the program. The stopped statement
-  is now ended on the server, and off the session, before anything else
-  runs there. *(long-standing)*
-- Oracle: a LOB or collection value that could not be made ready for the
-  grid no longer keeps its session open at the database.
-
-### SQL Editor and tools
-
-- A tab keeps its session after a statement that changes the session's
-  state (`ALTER SESSION`, `SET`, `USE`, an anonymous PL/SQL block); the tab
-  says so beside the lock button. Such a session is closed, not pooled, when
-  the tab gives it back.
-- Run Script: Script Output stays in front when the query that ends the
-  script fails.
 - The Assistant's chat stays usable while Run Script runs and while a
-  question of TOra's is open.
+  question of TOra's is open. Its export of a grid says when the grid does
+  not hold the whole result, with the number of rows written.
+- MySQL, MariaDB, PostgreSQL: each login has its own local index file. An
+  index built by an earlier version is removed and offered again.
 - Oracle: a JSON column shows its text through a client older than 21.
+- Rollback Segments is off the menus until it works again.
+
+### Fixed: your data
+
+- Import: a commit that fails, a Cancel, a row the table's trigger leaves
+  out, a file changed after its check, and a load after TRUNCATE are each
+  reported as what happened; no rows are sent twice, counted when they
+  were not stored, or committed after Cancel. Files the import writes
+  replace an older file only when they are whole.
+- Data tab: the row changed or deleted is the row you chose, also for
+  binary keys, after a key was changed, and for rows added or duplicated
+  and deleted again before a Post. A Post or Commit that fails says so and
+  leaves nothing half done. Duplicating an Oracle row keeps its LOBs as
+  they are, NULL ones included. *(partly long-standing)*
+- SQL Editor, auto commit: a commit that fails is the statement's result.
+  With several statements selected, or Run Script, each statement is
+  committed for what it is, and one whose commit fails ends the run.
+  *(long-standing)*
+- PostgreSQL: a statement that changes rows never runs outside a
+  transaction, whatever its text looks like; a query stopped or ended by
+  an error no longer costs the transaction's earlier changes; a session
+  stays on the schema chosen for it across rollbacks. *(partly
+  long-standing)*
+- MySQL, MariaDB: `ROLLBACK TO SAVEPOINT`, temporary tables and comments
+  inside a statement no longer mislead TOra about an open transaction.
+- When the session is lost while a commit is sent, TOra says that the
+  outcome is not known. It said that nothing was committed.
+- Sessions are not lent on after a failed rollback, and do not carry a
+  schema or changed settings to their next user. *(long-standing)*
+
+### Fixed: exports and files
+
+- Export of all rows writes nothing when the rows could not all be read:
+  after Stop, after an error part way, or when a LOB cannot be read. A
+  workbook, a file of SQL or a DB Extraction that fails leaves the file it
+  was to replace as it was. *(long-standing)*
+- Export as SQL refuses a value it cannot write exactly, an Oracle CLOB
+  that could not be read among them; MySQL `TIME` values keep their
+  fraction of a second.
+- Export as CSV and as an XML spreadsheet: text delimiters, headings and
+  the encoding are written as chosen. *(long-standing)*
+- A result whose number of rows is a multiple of the fetch size no longer
+  leaves Export of all rows waiting at "Fetching All Data".
+  *(long-standing)*
+- PL/SQL Editor: closing a changed tab asks first (Save, Discard, Cancel);
+  code opened from the database gets a tab of its own and no longer takes
+  over a sheet saved to a file; a specification and body kept in one .pls
+  file are saved or discarded together. *(long-standing)*
+- SQL Editor: a file changed by another program is always asked about; a
+  recent file opened over changed text does what was answered; line ends
+  chosen in Preferences no longer damage a UTF-16 file. *(long-standing)*
+- Memo editor: Save to file writes the whole of a CLOB with letters of
+  more than one byte, and a save that fails leaves the old file.
+  *(long-standing)*
+
+### Fixed: stability
+
+- Closing a connection while something still uses it, an Oracle LOB cell
+  shown after its session was closed, stopping a PostgreSQL query and
+  running the next statement at once: none of these can end the program
+  any more. *(long-standing)*
+- Search and replace: "Replace all" changes each match once and ends, a
+  regular expression that matches nothing of a length (`^`) no longer
+  hangs the editor, Replace changes the match that Find went to, and
+  matches in text with letters of more than one byte are marked.
+  *(long-standing)*
+
+### Fixed: other
+
+- Run Script: a PostgreSQL nested comment by itself is no statement; a
+  comment after an Oracle `EXEC` is no part of the block; MySQL reads
+  `5--2` as arithmetic, not as a comment.
+- Sorting a grid puts numbers in order by value, also beside text and
+  beyond 64 bits, and keeps the selected row. *(long-standing)*
+- Sessions menu of a connection: "Cancel" acts only on the statement it
+  was chosen for. *(long-standing)*
+- An error of a query is told once; on PostgreSQL an error that ends the
+  rows part way is told at all. *(long-standing)*
 - ER Schema draws again; a PostgreSQL sequence shows its Info tab; MySQL's
   Access tab gives no error. *(long-standing)*
-- Sessions menu of a connection: an entry acts only on the session, and
-  "Cancel" only on the statement, that it was made for. "Cancel" chosen
-  for a session that had finished since closed that session instead, and
-  chosen late it could stop the session's next statement.
-  *(long-standing)*
-- Sorting a grid: a column that holds numbers and other text ("2", "10",
-  "1A") came out in an order that depended on how its rows had arrived.
-  Empty values now come first, then numbers by value, then other text. The
-  selected row stays selected when the rows move, and rows read after a sort
-  are sorted too when the same sort is asked for again. *(long-standing)*
-- Sorting a grid: whole numbers too long for 64 bits are put in order by
-  their digits. Neighbors such as 18446744073709551614 and
-  18446744073709551615 counted as equal.
-- Rollback Segments is taken off the menus until it works again. It was
-  greyed for every connection.
-
-### Import
-
-- The rows that were loaded can be saved as a cleaned copy of the file,
-  next to the original, in the original's format and encoding.
-
-### Local index
-
-- MySQL, MariaDB, PostgreSQL: each login has its own index file. Every login
-  of a database shared one, so completion and the assistant could show one
-  login names that only another could read. An index built by an earlier
-  version is removed and offered again.
-- A schema whose writing failed is not kept and not marked as indexed.
-- An index file that cannot be marked as the login's own, or replaced, is
-  not used; a long login or database name no longer gives a file name the
-  system refuses.
-
-### Assistant
-
-- `running_statement` gives the seconds and the state of the moment it
-  answers.
-- A query of the assistant's is not sent when its read-only transaction
-  could not be started.
-- A query of the assistant's stops reading at its limit of rows, or at 16
-  million characters, and the statement is ended there. Every row was read
-  first, so a large table could use up memory. An error of the query that
-  comes while it is being stopped there is reported, not passed over.
+- Assistant: a query of its own stops reading at its row limit, is not
+  sent when its read-only transaction could not be started, and
+  `running_statement` answers for the moment it is asked.
+- Various smaller corrections in the import window, the local index, the
+  Data tab and the export dialogs.
 
 ## 4.0.0-alpha.11 (2026-12-14)
 
