@@ -1,0 +1,1287 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+// The smoke test: steps of run(). See tosmoketest.cpp.
+
+#include "main/tosmoketestparts.h"
+
+void toSmokeTest::runPart5()
+{
+    bool &alive = m_alive;
+    toWorksheet *&sheet = m_sheet;
+    toBrowser *&browser = m_browser;
+    const QString &editTable = m_editTable;
+    Q_UNUSED(alive); Q_UNUSED(sheet); Q_UNUSED(browser); Q_UNUSED(editTable);
+
+    // Stop on MySQL, MariaDB and PostgreSQL: KILL QUERY or a cancel request,
+    // from a session of its own. The stopped statement alone is undone; a
+    // change made before it still waits in the worksheet's session, uncommitted.
+    // And a statement that fails undoes itself alone (PostgreSQL refuses all
+    // after an error in a transaction, unless TOra's savepoint undoes it).
+    if (alive && sheet && !editTable.isEmpty())
+    {
+        m_doing = "SQL Editor: Stop, and a failed statement in a transaction";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        auto run = [&](const QString &sql) {
+            sheet->editor()->setText(sql);
+            sheet->editor()->setCursorPosition(0, 3);
+            sheet->editor()->setFocus();
+            wait(300);
+            return trigger(sheet, "Execute current statement");
+        };
+        // PostgreSQL folds unquoted names to lower case
+        const auto name = [&](const QString &n) { return m_pg ? n.toLower() : n; };
+        const QString table = name(editTable), id = name("ID"), nameColumn = name("NAME");
+        const QString dual = m_oracle ? QString(" from dual") : QString();
+        const QString read = QString("select %1 from %2 where %3 = 1").arg(nameColumn, table, id);
+        // what the worksheet and another session read of row 1
+        const auto both = [&](QString &own, QString &others) {
+            QStringList row;
+            const bool usable = run(read) && waitForRows(sheet, 10, &row);
+            own = row.join(" ");
+            others = otherSession(read);
+            return usable;
+        };
+
+        // A row inserted, then two statements that fail (a division by
+        // zero, a duplicate key): the row is still there, uncommitted, and
+        // Commit saves it. PostgreSQL refuses everything after an error in
+        // a transaction, until a ROLLBACK that would take the row with it:
+        // TOra runs each statement behind a savepoint and undoes the failed
+        // one alone.
+        {
+            const QString count = QString("select count(*) from %1 where %2 = 4").arg(table, id);
+            const QString mine = QString("select %1 from %2 where %3 = 4").arg(nameColumn, table, id);
+            run(QString("insert into %1 (%2, %3) values (4, 'survivor')").arg(table, id, nameColumn));
+            wait(2000);
+            waitIdle(sheet, 30);
+            run("select 1/0 as broken" + dual);
+            wait(2000);
+            waitIdle(sheet, 30);
+            run(QString("insert into %1 (%2, %3) values (1, 'duplicate')").arg(table, id, nameColumn));
+            wait(2000);
+            waitIdle(sheet, 30);
+            QStringList row;
+            const bool usable = run(mine) && waitForRows(sheet, 10, &row);
+            const QString own = row.join(" ");
+            const QString before = otherSession(count);
+            const bool open = sheet->hasTransaction();
+            sheet->commitChanges();
+            wait(1500);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            const QString after = otherSession(count);
+            step("SQL Editor: insert, then two failing statements: the insert is still there, uncommitted, and Commit saves it",
+                 usable && own.contains("survivor") && before == "0" && open && after == "1" && !sheet->hasTransaction(),
+                 QString("the worksheet reads \"%1\"; another session counts %2 before the commit, %3 after; transaction open before: %4")
+                     .arg(own, before, after).arg(open));
+            // the table as it was
+            run(QString("delete from %1 where %2 = 4").arg(table, id));
+            wait(1500);
+            waitIdle(sheet, 30);
+            sheet->commitChanges();
+            wait(1000);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            if (otherSession(count) != "0")
+                step("SQL Editor: the inserted row removed again", false, "another session still counts " + otherSession(count));
+        }
+
+        // A rollback to a savepoint ends nothing: the row inserted before
+        // the savepoint still waits, the tab still says so, and Commit
+        // saves it. (MySQL's session took the statement for a ROLLBACK:
+        // the tab looked clean and its session went back to the pool with
+        // the row in it.)
+        {
+            const QString count = QString("select count(*) from %1 where %2 = 5").arg(table, id);
+            const QString mine = QString("select %1 from %2 where %3 = 5").arg(nameColumn, table, id);
+            const auto then = [&](const QString &sql) { run(sql); wait(1500); waitIdle(sheet, 30); };
+            then(QString("insert into %1 (%2, %3) values (5, 'kept')").arg(table, id, nameColumn));
+            then("savepoint tora_smoke_sp");
+            then(QString("update %1 set %2 = 'changed' where %3 = 5").arg(table, nameColumn, id));
+            then("rollback to savepoint tora_smoke_sp");
+            const bool open = sheet->hasTransaction();
+            QStringList row;
+            const bool usable = run(mine) && waitForRows(sheet, 10, &row);
+            const QString own = row.join(" ");
+            const QString before = otherSession(count);
+            sheet->commitChanges();
+            wait(1500);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            const QString after = otherSession(count);
+            step("SQL Editor: after a rollback to a savepoint the changes before it still wait, the tab says so, and Commit saves them",
+                 usable && open && own.contains("kept") && before == "0" && after == "1",
+                 QString("uncommitted changes shown after it: %1; the worksheet reads \"%2\"; another session counts %3 before the commit, %4 after")
+                     .arg(open).arg(own, before, after));
+            then(QString("delete from %1 where %2 = 5").arg(table, id));
+            sheet->commitChanges();
+            wait(1000);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            if (otherSession(count) != "0")
+                step("SQL Editor: the row of the savepoint step removed again", false, "another session still counts " + otherSession(count));
+        }
+        // PostgreSQL: a statement that changes rows needs a transaction
+        // opened before it, or the server commits it as it ends. Two such
+        // statements were read as "only reads": EXPLAIN with ANALYZE among
+        // options in parentheses, and a WITH whose text has "--" in a string
+        // before the UPDATE. Each must wait uncommitted and go with Rollback.
+        if (m_pg)
+        {
+            const QString was = otherSession(read);
+            const auto then = [&](const QString &sql) { run(sql); wait(1500); waitIdle(sheet, 30); };
+            QStringList said;
+            bool fine = true;
+            const QStringList statements =
+            {
+                QString("explain (analyze) update %1 set %2 = 'explained' where %3 = 1").arg(table, nameColumn, id),
+                QString("explain (verbose true, costs true, analyze true) update %1 set %2 = 'explained' where %3 = 1").arg(table, nameColumn, id),
+                QString("with x as (select '--' as c) update %1 set %2 = 'with' where %3 = 1").arg(table, nameColumn, id),
+            };
+            for (const QString &statement : statements)
+            {
+                then(statement);
+                const bool open = sheet->hasTransaction();
+                const QString during = otherSession(read);
+                sheet->rollbackChanges();
+                wait(1000);
+                waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                const QString after = otherSession(read);
+                fine = fine && open && during == was && after == was;
+                said << QString("%1: waits %2, others read \"%3\" meanwhile, \"%4\" after Rollback")
+                        .arg(statement.section(' ', 0, 1)).arg(open ? "yes" : "NO").arg(during, after);
+            }
+            step("SQL Editor, PostgreSQL: EXPLAIN (ANALYZE) of an UPDATE and a WITH that has -- in a string wait uncommitted and Rollback undoes them",
+                 fine && !was.isEmpty(), QString("row 1 was \"%1\"; %2").arg(was, said.join("; ")));
+            if (otherSession(read) != was)
+            {
+                // the table as it was, whatever happened
+                then(QString("update %1 set %2 = '%3' where %4 = 1").arg(table, nameColumn, was, id));
+                sheet->commitChanges();
+                wait(1000);
+                waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            }
+        }
+        // An export of all rows, stopped by its Abort before the last row is
+        // read: no file. (The rows read so far went into the file as if they
+        // were the result.)
+        {
+            m_doing = "Export stopped by the user";
+            const QString digits = "(select 0 as n union all select 1 union all select 2 union all select 3 union all select 4 "
+                                   "union all select 5 union all select 6 union all select 7 union all select 8 union all select 9)";
+            const QString many = m_oracle ? QString("select level as n from dual connect by level <= 3000000")
+                                 : m_pg ? QString("select n from generate_series(1, 3000000) as n")
+                                 : QString("select a.n from %1 a, %1 b, %1 c, %1 d, %1 e, %1 f, %1 g limit 3000000").arg(digits);
+            QStringList row;
+            const bool shown = run(many) && waitForRows(sheet, 30, &row);
+            toResultTableView *grid = nullptr;
+            for (toResultTableView *each : sheet->findChildren<toResultTableView*>())
+                if (each->isVisible() && each->model() && each->model()->rowCount() > 0)
+                    grid = each;
+            QTemporaryDir folder;
+            const QString book = folder.filePath("stopped.xlsx"), text = folder.filePath("stopped.csv");
+            int stops = 0;
+            QTimer stopper;
+            connect(&stopper, &QTimer::timeout, this, [&stops]()
+            {
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (QProgressDialog *progress = qobject_cast<QProgressDialog*>(top))
+                        if (progress->isVisible() && !progress->wasCanceled() && progress->labelText().startsWith("Fetching All"))
+                        {
+                            progress->cancel();
+                            ++stops;
+                        }
+            });
+            QString bookSays;
+            bool textWhole = true;
+            QString textGot;
+            int read = -1;
+            if (grid)
+            {
+                stopper.start(20);
+                toExportSettings all(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK,
+                                     false, true, QString(), QString());
+                if (toXlsxWriter::available())
+                    bookSays = grid->exportWorkbook(book, all);
+                toExportSettings csv(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
+                                     false, true, ",", "\"");
+                textGot = grid->exportAsText(csv, &textWhole);
+                stopper.stop();
+                read = grid->model()->rowCount();
+            }
+            step("Export of all rows, stopped by the user before the last row was read: no workbook, no text, and it says so",
+                 shown && grid && stops >= 1 && read > 0 && read < 3000000 && !textWhole && textGot.isEmpty() && !QFile::exists(book)
+                 && (!toXlsxWriter::available() || bookSays.contains("no file was written")),
+                 !grid ? QString("no result grid (query shown: %1)").arg(shown)
+                 : QString("stopped %1 times with %2 of 3,000,000 rows read; workbook: %3 (file there: %4); text whole: %5, %6 characters")
+                   .arg(stops).arg(read).arg(bookSays.isEmpty() ? QString("no message") : bookSays).arg(QFile::exists(book)).arg(textWhole).arg(textGot.size()));
+            // the rest of the rows is not wanted: Stop, and then the rows
+            // shown are still not the result
+            trigger(sheet, "Stop execution");
+            wait(1000);
+            waitIdle(sheet, 30);
+            if (grid)
+            {
+                {
+                    QFile was(book);
+                    if (was.open(QIODevice::WriteOnly))
+                        was.write("the workbook that was there");
+                }
+                const int stopsBefore = stops;
+                stopper.start(20);
+                toExportSettings all(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK,
+                                     false, true, QString(), QString());
+                const QString allSays = toXlsxWriter::available() ? grid->exportWorkbook(book, all) : QString();
+                toExportSettings csv(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
+                                     false, true, ",", "\"");
+                bool whole = true;
+                QString why;
+                const QString allText = grid->exportAsText(csv, &whole, &why);
+                stopper.stop();
+                QFile kept(book);
+                const QByteArray holds = kept.open(QIODevice::ReadOnly) ? kept.readAll() : QByteArray();
+                toExportSettings shownRows(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
+                                           false, true, ",", "\"");
+                bool shownWhole = false;
+                const QString shownText = grid->exportAsText(shownRows, &shownWhole);
+                const int rows = grid->model()->rowCount();
+                step("Export of all rows after Stop: the rows shown are not the result, nothing is written and the file there stays; the rows shown can still be exported",
+                     stops == stopsBefore && !whole && allText.isEmpty() && why.contains("stopped") && holds == "the workbook that was there"
+                     && (!toXlsxWriter::available() || allSays.contains("stopped")) && shownWhole && shownText.count('\n') >= rows,
+                     QString("%1 rows shown; workbook: %2; the file holds %3 bytes; text whole: %4 (%5), %6 characters; the rows shown: whole %7, %8 lines")
+                     .arg(rows).arg(allSays.isEmpty() ? QString("no message") : allSays).arg(holds.size()).arg(whole).arg(why).arg(allText.size())
+                     .arg(shownWhole).arg(shownText.count('\n')));
+                QFile::remove(book);
+                // the assistant's export writes the rows the grid holds, and says that they are not the result
+                {
+                    const QString asked = folder.filePath("asked.csv"), askedBook = folder.filePath("asked.xlsx");
+                    QString partial, partialBook;
+                    const QString says = toAssistantGui::exportGrid(sheet, "csv", asked, nullptr, &partial);
+                    const QString bookSaid = toXlsxWriter::available() ? toAssistantGui::exportGrid(sheet, "xlsx", askedBook, nullptr, &partialBook) : QString();
+                    QFile written(asked);
+                    const int lines = written.open(QIODevice::ReadOnly) ? written.readAll().count('\n') : -1;
+                    step("Assistant, export of a stopped result: the file holds the rows read, and the answer says that they are not the whole result, with their number",
+                         says.isEmpty() && lines >= rows && partial.contains("stopped") && partial.contains(QString::number(rows))
+                         && (!toXlsxWriter::available() || (bookSaid.isEmpty() && partialBook == partial && QFile::exists(askedBook))),
+                         QString("%1 rows in the grid, %2 lines written; said: [%3]; told: [%4]; workbook: [%5] [%6]")
+                         .arg(rows).arg(lines).arg(says, partial, bookSaid, partialBook.left(40)));
+                }
+            }
+            // and a statement run after it is whole again
+            {
+                const bool again = run(m_oracle ? QString("select level as n from dual connect by level <= 700")
+                                       : m_pg ? QString("select n from generate_series(1, 700) as n")
+                                       : QString("select a.n from %1 a, %1 b, %1 c limit 700").arg(digits)) && waitForRows(sheet, 30);
+                toResultTableView *fresh = nullptr;
+                for (toResultTableView *each : sheet->findChildren<toResultTableView*>())
+                    if (each->isVisible() && each->model() && each->model()->rowCount() > 0)
+                        fresh = each;
+                // the assistant first, while the grid has read a part only
+                QTemporaryDir askedIn;
+                const int readSoFar = fresh ? fresh->model()->rowCount() : -1;
+                const bool more = fresh && fresh->model()->canFetchMore(QModelIndex());
+                QString partBefore, partAfter;
+                const QString saysBefore = toAssistantGui::exportGrid(sheet, "csv", askedIn.filePath("part.csv"), nullptr, &partBefore);
+                toExportSettings csv(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
+                                     false, false, ",", "\"");
+                bool whole = false;
+                const QString text = again && fresh ? fresh->exportAsText(csv, &whole) : QString();
+                step("Export of all rows of a statement run after a stopped one: all its rows", again && whole && text.count('\n') >= 700,
+                     QString("ran %1, whole %2, %3 lines").arg(again).arg(whole).arg(text.count('\n')));
+                const QString saysAfter = toAssistantGui::exportGrid(sheet, "csv", askedIn.filePath("whole.csv"), nullptr, &partAfter);
+                const auto linesOf = [&](const QString &name)
+                {
+                    QFile file(askedIn.filePath(name));
+                    return file.open(QIODevice::ReadOnly) ? int(file.readAll().count('\n')) : -1;
+                };
+                step("Assistant, export of a result the grid has read a part of: the answer says so, with the number of rows; of a result read to its end it says nothing",
+                     more && readSoFar > 0 && readSoFar < 700 && saysBefore.isEmpty() && partBefore.contains(QString::number(readSoFar))
+                     && partBefore.contains("has more") && linesOf("part.csv") >= readSoFar && linesOf("part.csv") < 700
+                     && saysAfter.isEmpty() && partAfter.isEmpty() && linesOf("whole.csv") >= 700,
+                     QString("the grid had read %1 rows (more to read: %2): [%3] told [%4], %5 lines; read whole: [%6] told [%7], %8 lines")
+                     .arg(readSoFar).arg(more).arg(saysBefore, partBefore.left(70)).arg(linesOf("part.csv")).arg(saysAfter, partAfter).arg(linesOf("whole.csv")));
+            }
+            run("select 1" + dual);
+            waitForRows(sheet, 15);
+        }
+        // What the writers of text make of awkward values, read back: a
+        // heading with "%1", the chosen text delimiter inside a value, a
+        // character XML has no way to write; and a tree, which the
+        // assistant's export does not take for rows.
+        {
+            QStandardItemModel model(2, 3);
+            model.setHorizontalHeaderLabels({ "#", "Share %1", "Label" });
+            model.setItem(0, 0, new QStandardItem("1"));
+            model.setItem(0, 1, new QStandardItem("O'Brien said \"no\""));
+            model.setItem(0, 2, new QStandardItem("50 %2"));
+            model.setItem(1, 0, new QStandardItem("2"));
+            model.setItem(1, 1, new QStandardItem(QString::fromUtf8("caf\xc3\xa9")));
+            model.setItem(1, 2, new QStandardItem("x"));
+            const auto made = [&](int type, const QString &delimiter, QString *refused = nullptr)
+            {
+                toExportSettings settings(toExportSettings::RowsAll, toExportSettings::ColumnsAll, type, false, true, ",", delimiter);
+                std::unique_ptr<toListViewFormatter> formatter(toListViewFormatterFactory::Instance().CreateObject(type));
+                const QString text = formatter->getFormattedString(settings, &model);
+                if (refused)
+                    *refused = settings.notWritten;
+                return text;
+            };
+            const QStringList quoted = made(toListViewFormatterIdentifier::CSV, "\"").split(QRegularExpression("\r?\n"), Qt::SkipEmptyParts);
+            const QStringList single = made(toListViewFormatterIdentifier::CSV, "'").split(QRegularExpression("\r?\n"), Qt::SkipEmptyParts);
+            const bool csv = quoted.value(0) == "\"Share %1\",\"Label\"" && quoted.value(1) == "\"O'Brien said \"\"no\"\"\",\"50 %2\""
+                             && single.value(0) == "'Share %1','Label'" && single.value(1) == "'O''Brien said \"no\"','50 %2'";
+            QString refusedPlain, refusedTab;
+            const QString xml = made(toListViewFormatterIdentifier::XLSX, QString(), &refusedPlain);
+            QXmlStreamReader reader(xml.toUtf8());
+            QStringList cells;
+            while (!reader.atEnd())
+                if (reader.readNext() == QXmlStreamReader::StartElement && reader.name() == QLatin1String("Data"))
+                    cells << reader.readElementText();
+            const bool xmlReads = !reader.hasError() && refusedPlain.isEmpty() && cells.value(0) == "Share %1" && cells.contains(QString::fromUtf8("caf\xc3\xa9"));
+            model.setItem(1, 2, new QStandardItem(QString("a") + QChar(0x0B) + "b"));
+            made(toListViewFormatterIdentifier::XLSX, QString(), &refusedTab);
+            // a tree in a tool in front of the assistant
+            QWidget holder(m_window);
+            holder.setWindowFlag(Qt::Window);
+            holder.resize(400, 300);
+            QTreeView tree(&holder);
+            tree.resize(400, 300);
+            QStandardItemModel plan;
+            plan.setHorizontalHeaderLabels({ "Operation", "Options", "Object name" });
+            QStandardItem *root = new QStandardItem(QString());
+            root->appendRow({ new QStandardItem("TABLE ACCESS"), new QStandardItem("FULL"), new QStandardItem("EMP") });
+            plan.appendRow(root);
+            tree.setModel(&plan);
+            holder.show();
+            wait(200);
+            QTemporaryDir folder;
+            const QString book = folder.filePath("plan.xlsx"), text = folder.filePath("plan.csv");
+            const QString bookSays = toAssistantGui::exportGrid(&holder, "xlsx", book, nullptr);
+            const QString textSays = toAssistantGui::exportGrid(&holder, "csv", text, nullptr);
+            holder.hide();
+            step("Export: a heading with \"%1\" and a value with the text delimiter are written so that they read back; XML refuses a character it cannot hold; a tree is not exported as rows",
+                 csv && xmlReads && refusedTab.contains("row 2, column 2") && bookSays.contains("tree") && textSays.contains("tree")
+                 && !QFile::exists(book) && !QFile::exists(text),
+                 // put together: the values hold "%1"
+                 "with quotes: " + quoted.value(0) + " | " + quoted.value(1) + "; with apostrophes: " + single.value(0) + " | " + single.value(1)
+                 + QString("; the XML reads: %1 (").arg(xmlReads) + reader.errorString() + "), with a vertical tab: " + refusedTab
+                 + "; the tree: " + bookSays.left(60) + QString(" (files: %1 %2)").arg(QFile::exists(book)).arg(QFile::exists(text)));
+        }
+        // Oracle: a result whose reading fails after the first rows (a
+        // division by zero at row 20,000). The rows read are not the result:
+        // an export of all rows writes nothing and names the error. (The
+        // error was passed over: the grid ended as if whole, and the file
+        // held the 19,999 rows as the result.)
+        if (m_oracle)
+        {
+            m_doing = "Export of a result that fails while it is read";
+            QStringList row;
+            const bool shown = run("select 1/(20000 - level) as n from dual connect by level <= 40000") && waitForRows(sheet, 30, &row);
+            toResultTableView *grid = nullptr;
+            for (toResultTableView *each : sheet->findChildren<toResultTableView*>())
+                if (each->isVisible() && each->model() && each->model()->rowCount() > 0)
+                    grid = each;
+            QTemporaryDir folder;
+            const QString book = folder.filePath("failed.xlsx");
+            QString bookSays, textGot;
+            bool textWhole = true;
+            int read = -1;
+            if (grid)
+            {
+                toExportSettings all(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK,
+                                     false, true, QString(), QString());
+                if (toXlsxWriter::available())
+                    bookSays = grid->exportWorkbook(book, all);
+                toExportSettings csv(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
+                                     false, true, ",", "\"");
+                textGot = grid->exportAsText(csv, &textWhole);
+                read = grid->model()->rowCount();
+            }
+            step("Export of all rows of a result whose reading fails part way: nothing is written, and the error is named",
+                 shown && grid && read > 0 && read < 40000 && !textWhole && textGot.isEmpty() && !QFile::exists(book)
+                 && (!toXlsxWriter::available() || bookSays.contains("ORA-01476")),
+                 !grid ? QString("no result grid (query shown: %1)").arg(shown)
+                 : QString("%1 rows read; workbook: %2 (file there: %3); text whole: %4, %5 characters")
+                   .arg(read).arg(bookSays.isEmpty() ? QString("no message") : bookSays.left(120)).arg(QFile::exists(book)).arg(textWhole).arg(textGot.size()));
+            if (grid)
+            {
+                QString partial;
+                const QString says = toAssistantGui::exportGrid(sheet, "csv", folder.filePath("asked.csv"), nullptr, &partial);
+                QFile written(folder.filePath("asked.csv"));
+                const int lines = written.open(QIODevice::ReadOnly) ? written.readAll().count('\n') : -1;
+                step("Assistant, export of a result whose reading failed part way: the answer names the error and the number of rows in the file",
+                     says.isEmpty() && partial.contains("ORA-01476") && partial.contains(QString::number(read)) && lines >= read,
+                     QString("%1 rows read, %2 lines written; said: [%3]; told: [%4]").arg(read).arg(lines).arg(says, partial.left(160)));
+            }
+            run("select 1" + dual);
+            waitForRows(sheet, 15);
+        }
+        // MySQL, MariaDB: the same with a comment inside the statements. The
+        // comment hid "TO SAVEPOINT" and "TEMPORARY": the tab looked clean
+        // with a row pending, and gave its session back to be rolled back.
+        if (!m_oracle && !m_pg)
+        {
+            const QString count = QString("select count(*) from %1 where %2 = 6").arg(table, id);
+            const auto then = [&](const QString &sql) { run(sql); wait(1500); waitIdle(sheet, 30); };
+            then(QString("insert into %1 (%2, %3) values (6, 'behind a comment')").arg(table, id, nameColumn));
+            then("savepoint tora_smoke_sp2");
+            then("rollback /* probe */ to savepoint tora_smoke_sp2");
+            const bool afterRollbackTo = sheet->hasTransaction();
+            then("create /* probe */ temporary table tora_smoke_tmp2 (id int)");
+            const bool afterTemporary = sheet->hasTransaction();
+            then("drop /* probe */ temporary table tora_smoke_tmp2");
+            // and in the comments the server carries out: /*! ... */, and on
+            // MariaDB /*M! ... */ (to MySQL that one is a plain comment)
+            then("savepoint tora_smoke_sp3");
+            then("rollback /*! to savepoint tora_smoke_sp3 */");
+            bool afterExecutable = sheet->hasTransaction();
+            then("create /*!50000 temporary */ table tora_smoke_tmp3 (id int)");
+            afterExecutable = afterExecutable && sheet->hasTransaction();
+            then("drop /*! temporary */ table tora_smoke_tmp3");
+            if (m_connection->mariaDb())
+            {
+                then("savepoint tora_smoke_sp4");
+                then("rollback /*M! to savepoint tora_smoke_sp4 */");
+                afterExecutable = afterExecutable && sheet->hasTransaction();
+            }
+            QStringList mine;
+            const bool readable = run(QString("select %1 from %2 where %3 = 6").arg(nameColumn, table, id)) && waitForRows(sheet, 10, &mine);
+            const QString before = otherSession(count);
+            sheet->commitChanges();
+            wait(1500);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            const QString after = otherSession(count);
+            step("SQL Editor, MySQL: a rollback to a savepoint and a temporary table written with a comment inside leave the row waiting, and Commit saves it",
+                 afterRollbackTo && afterTemporary && afterExecutable && readable && mine.join(" ").contains("behind a comment")
+                 && before == "0" && after == "1",
+                 QString("uncommitted changes shown after the rollback to the savepoint: %1, after the temporary table: %2, after the same in /*! */: %5; "
+                         "the tab reads \"%6\"; another session counts %3 before the commit, %4 after")
+                     .arg(afterRollbackTo).arg(afterTemporary).arg(before, after).arg(afterExecutable).arg(mine.join(" ")));
+            then(QString("delete from %1 where %2 = 6").arg(table, id));
+            sheet->commitChanges();
+            wait(1000);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            if (otherSession(count) != "0")
+                step("SQL Editor: the row of the commented statements removed again", false, "another session still counts " + otherSession(count));
+        }
+        // MySQL, MariaDB: a temporary table is made and dropped without the
+        // commit that other DDL brings. The row inserted before it still
+        // waits, the tab says so, and Rollback takes it away.
+        if (!m_oracle && !m_pg)
+        {
+            const QString count = QString("select count(*) from %1 where %2 = 7").arg(table, id);
+            const auto then = [&](const QString &sql) { run(sql); wait(1500); waitIdle(sheet, 30); };
+            then(QString("insert into %1 (%2, %3) values (7, 'before a temporary table')").arg(table, id, nameColumn));
+            then("create temporary table tora_smoke_temp (id int)");
+            const bool afterCreate = sheet->hasTransaction();
+            then("drop temporary table tora_smoke_temp");
+            const bool afterDrop = sheet->hasTransaction();
+            rollBack(sheet);
+            wait(1000);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            const QString left = otherSession(count);
+            step("SQL Editor, MySQL: making and dropping a temporary table commits nothing; the changes before it still wait, and Rollback undoes them",
+                 afterCreate && afterDrop && left == "0",
+                 QString("uncommitted changes shown after CREATE TEMPORARY TABLE: %1, after DROP TEMPORARY TABLE: %2; rows left after Rollback: %3")
+                     .arg(afterCreate).arg(afterDrop).arg(left));
+            if (left != "0")
+            {
+                then(QString("delete from %1 where %2 = 7").arg(table, id));
+                sheet->commitChanges();
+                wait(1000);
+            }
+            // a temporary table is the session's: the tab kept its session
+            // for it. Let go again, for the steps that follow.
+            for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+                if (found.described.text == "Lock connection to this worksheet" && found.action->isChecked())
+                    found.action->setChecked(false);
+            wait(300);
+        }
+        // MySQL, MariaDB: a session that goes back to the pool is rolled
+        // back whatever TOra noted of its statements. Here one text holds
+        // two statements, and only the first, a COMMIT, is seen: the insert
+        // behind it must not wait in the pool for the next borrower's
+        // COMMIT to save it.
+        if (!m_oracle && !m_pg)
+        {
+            const QString count = QString("select count(*) from %1 where %2 = 6").arg(table, id);
+            QString said;
+            try
+            {
+                {
+                    toConnectionSubLoan lent(*m_connection);
+                    toQuery hidden(lent, QString("commit; insert into %1 (%2, %3) values (6, 'pooled')").arg(table, id, nameColumn), toQueryParams());
+                    hidden.eof();
+                }
+                // every idle session of the pool commits what it holds
+                std::vector<std::unique_ptr<toConnectionSubLoan>> all;
+                for (int i = 0; i < 6; i++)
+                    all.push_back(std::make_unique<toConnectionSubLoan>(*m_connection));
+                for (auto &each : all)
+                {
+                    toQuery commit(*each, QString("commit"), toQueryParams());
+                    commit.eof();
+                }
+            }
+            catch (const QString &error)
+            {
+                said = error;
+            }
+            const QString left = otherSession(count);
+            step("Session pool: a session given back is rolled back first, whatever was noted of its statements; the next borrower's commit saves nothing of it",
+                 said.isEmpty() && left == "0", QString("rows of the hidden insert committed by the next borrowers: %1 %2").arg(left, said));
+            if (left != "0")
+            {
+                try
+                {
+                    toConnectionSubLoan lent(*m_connection);
+                    toQuery undo(lent, QString("delete from %1 where %2 = 6").arg(table, id), toQueryParams());
+                    undo.eof();
+                    lent->commit();
+                }
+                catch (const QString &)
+                {
+                }
+            }
+        }
+
+        // A session lent with a schema stays on that schema when it is
+        // given back. The next borrower that names none is put back on
+        // the login's own first: its unqualified names are not looked up
+        // in somebody else's schema.
+        {
+            const QString other = m_oracle ? "SYSTEM" : "information_schema";
+            const QString where = m_oracle ? "select sys_context('userenv', 'current_schema') from dual"
+                                  : m_pg ? "select current_schema()" : "select database()";
+            QString said, own, switched;
+            QStringList found;
+            try
+            {
+                {
+                    toConnectionSubLoan plain(*m_connection);
+                    toQuery ask(plain, where, toQueryParams());
+                    own = (QString) ask.readValue();
+                }
+                {
+                    // the pool emptied, so that it has room for the session that comes back
+                    std::vector<std::unique_ptr<toConnectionSubLoan>> held;
+                    for (int i = 0; i < 8; i++)
+                        held.push_back(std::make_unique<toConnectionSubLoan>(*m_connection));
+                    toConnectionSubLoan lent(*m_connection, other);
+                    toQuery ask(lent, where, toQueryParams());
+                    switched = (QString) ask.readValue();
+                }
+                std::vector<std::unique_ptr<toConnectionSubLoan>> all;
+                for (int i = 0; i < 6; i++)
+                {
+                    all.push_back(std::make_unique<toConnectionSubLoan>(*m_connection));
+                    toQuery ask(*all.back(), where, toQueryParams());
+                    found << (QString) ask.readValue();
+                }
+            }
+            catch (const QString &error)
+            {
+                said = error;
+            }
+            step("Session pool: after a borrower with a schema, the next one that names none is on the login's own schema again",
+                 said.isEmpty() && !own.isEmpty() && switched.compare(other, Qt::CaseInsensitive) == 0 && found.size() == 6
+                 && found.filter(other, Qt::CaseInsensitive).isEmpty() && found.count(own) == 6,
+                 QString("the login's schema: %1; a session lent on %2 read %3; six lent after it without a schema read: %4 %5")
+                     .arg(own, other, switched, found.join(" "), said));
+        }
+
+        if (m_pg)
+            pgTransactionTest();
+
+        // A statement that cannot be started after its session was put on a
+        // schema: its error is said, once, and the session goes on. Both the
+        // way a tool reads directly and the way a grid reads.
+        {
+            const QString other = m_oracle ? "SYSTEM" : "information_schema";
+            const QString one = m_oracle ? "select 1 from dual" : "select 1";
+            QString direct, grid, after;
+            int errors = 0, dones = 0;
+            bool setUpDirect = false, setUpGrid = false;
+            // every idle session back on the login's schema, so that the
+            // loan that follows has to put its session on the other one
+            const auto allBack = [&]
+            {
+                try
+                {
+                    std::vector<std::unique_ptr<toConnectionSubLoan>> all;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        all.push_back(std::make_unique<toConnectionSubLoan>(*m_connection));
+                        toQuery ask(*all.back(), one, toQueryParams());
+                        ask.eof();
+                    }
+                }
+                catch (const QString &)
+                {
+                }
+            };
+            allBack();
+            try
+            {
+                toConnectionSubLoan lent(*m_connection, other);
+                setUpDirect = !lent.SchemaInitialized;
+                toTestBarrier::failNext("query.start");
+                toQuery ask(lent, one, toQueryParams());
+                direct = "no error";
+            }
+            catch (const QString &error)
+            {
+                direct = error;
+            }
+            allBack();
+            {
+                QSharedPointer<toConnectionSubLoan> lent(new toConnectionSubLoan(*m_connection, other));
+                setUpGrid = !lent->SchemaInitialized;
+                bool over = false;
+                toTestBarrier::failNext("query.start");
+                toEventQuery *query = new toEventQuery(this, lent, one, toQueryParams(), toEventQuery::READ_ALL);
+                connect(query, &toEventQuery::error, this, [&](toEventQuery*, const toConnection::exception &problem) { grid = problem; ++errors; });
+                connect(query, &toEventQuery::done, this, [&](toEventQuery*, unsigned long) { if (grid.isEmpty()) grid = "no error"; ++dones; over = true; });
+                query->start();
+                waitUntil([&] { return over; }, 20);
+                wait(500);
+                disconnect(query, nullptr, this, nullptr);
+                delete query;
+            }
+            try
+            {
+                toConnectionSubLoan plain(*m_connection);
+                toQuery ask(plain, one, toQueryParams());
+                after = (QString) ask.readValue();
+            }
+            catch (const QString &error)
+            {
+                after = error;
+            }
+            step("A statement that fails to start on a session just put on a schema says its error once, both ways of reading, and the next statement runs",
+                 setUpDirect && setUpGrid && direct.contains("the test asked for") && grid.contains("the test asked for") && errors == 1 && dones == 1 && after == "1",
+                 QString("the session had to be put on the schema: %1, %2; read directly: %3; read as a grid does: %4, said %5 time(s), done %6 time(s); then \"%7\" gave %8")
+                     .arg(setUpDirect).arg(setUpGrid).arg(direct.left(60), grid.left(60)).arg(errors).arg(dones).arg(one, after));
+        }
+
+        // The menu of a connection's sessions, used a while after it was
+        // made: "Cancel" of a session that has been given back since cancels
+        // nothing and closes nothing; "Close" of an idle session closes that
+        // one session.
+        {
+            const auto entry = [](QMenu &menu, bool cancels) -> QAction*
+            {
+                for (QAction *top : menu.actions())
+                    if (top->menu())
+                        for (QAction *action : top->menu()->actions())
+                            if (action->property("session").isValid() && action->property("cancels").toBool() == cancels)
+                                return action;
+                return nullptr;
+            };
+            QMenu menu;
+            int openBefore = 0, afterStale = 0, afterClose = 0;
+            bool hadCancel = false, hadClose = false;
+            {
+                toConnectionSubLoan lent(*m_connection);
+                toQuery ask(lent, m_oracle ? "select 1 from dual" : "select 1", toQueryParams());
+                ask.eof();
+                m_connection->connectionsMenu(&menu);
+            }
+            wait(500);
+            openBefore = toConnectionSub::open();
+            if (QAction *cancel = entry(menu, true))
+            {
+                hadCancel = true;
+                cancel->trigger();
+                wait(500);
+            }
+            afterStale = toConnectionSub::open();
+            m_connection->connectionsMenu(&menu);
+            if (QAction *close = entry(menu, false))
+            {
+                hadClose = true;
+                close->trigger();
+                wait(500);
+            }
+            afterClose = toConnectionSub::open();
+            m_connection->connectionsMenu(&menu);
+            QString after;
+            try
+            {
+                toConnectionSubLoan plain(*m_connection);
+                toQuery ask(plain, m_oracle ? "select 1 from dual" : "select 1", toQueryParams());
+                after = (QString) ask.readValue();
+            }
+            catch (const QString &error)
+            {
+                after = error;
+            }
+            if (m_window && m_window->statusBar())
+                m_window->statusBar()->clearMessage();
+            step("Sessions menu: an entry made for a session that has been given back since does nothing to it; Close of an idle session closes that one",
+                 hadCancel && afterStale == openBefore && hadClose && afterClose == openBefore - 1 && after == "1",
+                 QString("sessions open %1; after the stale Cancel entry (there: %2) %3; after Close of an idle one (there: %4) %5; a statement then gave %6")
+                     .arg(openBefore).arg(hadCancel).arg(afterStale).arg(hadClose).arg(afterClose).arg(after));
+        }
+
+        // "Cancel" of the menu stops the statement the menu named and no
+        // other: one session runs the same statement twice and then a long
+        // one, the menu made during the first is used during the second, and
+        // a menu made during the third is used at once.
+        {
+            const auto sleeps = [&](int seconds)
+            {
+                return m_pg ? QString("select pg_sleep(%1)").arg(seconds)
+                       : m_mysql ? QString("select sleep(%1)").arg(seconds)
+                       : QString("begin dbms_session.sleep(%1); end;").arg(seconds);
+            };
+            const auto entryOf = [](QMenu &menu, int serial) -> QAction*
+            {
+                for (QAction *top : menu.actions())
+                    if (top->menu())
+                        for (QAction *action : top->menu()->actions())
+                            if (action->property("cancels").toBool() && action->property("session").toInt() == serial)
+                                return action;
+                return nullptr;
+            };
+            auto lent = std::make_unique<toConnectionSubLoan>(*m_connection);
+            const int serial = (*lent)->serial();
+            // what the test allows, what the thread has done, and the test's
+            // word that nothing more is to start: each written by one side
+            std::atomic<int> allowed{0}, finished{0};
+            std::atomic<bool> over{false};
+            QMutex told;
+            QString results[3];
+            qint64 took[3] = {0, 0, 0};
+            std::thread worker([&]
+            {
+                const int seconds[3] = {3, 3, 30};
+                for (int i = 0; i < 3; i++)
+                {
+                    // the test says when the next one starts
+                    while (allowed.load() < i && !over.load())
+                        QThread::msleep(20);
+                    if (over.load())
+                        break;
+                    QElapsedTimer timer;
+                    timer.start();
+                    QString result = "ran";
+                    try
+                    {
+                        toQuery query(*lent, sleeps(seconds[i]), toQueryParams());
+                        query.eof();
+                    }
+                    catch (const QString &error)
+                    {
+                        result = error.simplified().left(80);
+                    }
+                    catch (...)
+                    {
+                        result = "an error";
+                    }
+                    {
+                        QMutexLocker lock(&told);
+                        results[i] = result;
+                        took[i] = timer.elapsed();
+                    }
+                    finished = i + 1;
+                }
+            });
+            QMenu early, late;
+            QString saidStale;
+            bool hadEarly = false, hadLate = false;
+            wait(700);
+            m_connection->connectionsMenu(&early);
+            const bool first = waitUntil([&] { return finished.load() >= 1; }, 20);
+            bool second = false, third = false;
+            if (first)
+            {
+                allowed = 1;
+                wait(700);
+                if (QAction *cancel = entryOf(early, serial))
+                {
+                    hadEarly = true;
+                    cancel->trigger();
+                    if (m_window && m_window->statusBar())
+                        saidStale = m_window->statusBar()->currentMessage();
+                }
+                second = waitUntil([&] { return finished.load() >= 2; }, 20);
+            }
+            if (second)
+            {
+                allowed = 2;
+                wait(700);
+                m_connection->connectionsMenu(&late);
+                if (QAction *cancel = entryOf(late, serial))
+                {
+                    hadLate = true;
+                    cancel->trigger();
+                }
+                third = waitUntil([&] { return finished.load() >= 3; }, 40);
+            }
+            // nothing more starts; a statement still at work is stopped, and
+            // each of them ends by itself in the end
+            over = true;
+            if (!third)
+            {
+                try
+                {
+                    (*lent)->cancel();
+                }
+                catch (...)
+                {
+                }
+            }
+            worker.join();
+            lent.reset();
+            if (m_window && m_window->statusBar())
+                m_window->statusBar()->clearMessage();
+            QMutexLocker lock(&told);
+            step("Sessions menu: Cancel made for one statement leaves the next statement of that session alone, the same text or not; Cancel made for the running one stops it",
+                 first && second && third && hadEarly && hadLate && results[0] == "ran" && took[1] >= 2500 && (m_mysql || results[1] == "ran")
+                 && took[2] < 20000 && (m_mysql || results[2] != "ran"),
+                 QString("first: %1 in %2 ms; second, after the first one's Cancel entry (there: %3): %4 in %5 ms; third, after its own entry (there: %6): %7 in %8 ms")
+                     .arg(results[0]).arg(took[0]).arg(hadEarly).arg(results[1]).arg(took[1]).arg(hadLate).arg(results[2]).arg(took[2]));
+        }
+
+        // A session whose rollback failed when it was given back is closed,
+        // not lent again: nobody knows what it still holds.
+        {
+            const QString self = m_oracle ? "select sys_context('userenv', 'sid') || ',' || sys_context('userenv', 'sessionid') from dual"
+                                 : m_pg ? "select pg_backend_pid()" : "select connection_id()";
+            QString said, failed;
+            QStringList lentAfter;
+            try
+            {
+                {
+                    toConnectionSubLoan lent(*m_connection);
+                    toQuery who(lent, self, toQueryParams());
+                    failed = (QString) who.readValue();
+                    qputenv("TORA_TEST_POOL_ROLLBACK_FAILS", "1");
+                }
+                qunsetenv("TORA_TEST_POOL_ROLLBACK_FAILS");
+                std::vector<std::unique_ptr<toConnectionSubLoan>> all;
+                for (int i = 0; i < 6; i++)
+                    all.push_back(std::make_unique<toConnectionSubLoan>(*m_connection));
+                for (auto &each : all)
+                {
+                    toQuery who(*each, self, toQueryParams());
+                    lentAfter << (QString) who.readValue();
+                }
+            }
+            catch (const QString &error)
+            {
+                said = error;
+            }
+            qunsetenv("TORA_TEST_POOL_ROLLBACK_FAILS");
+            step("Session pool: a session whose rollback failed when it was given back is closed, not lent again",
+                 said.isEmpty() && !failed.isEmpty() && lentAfter.size() == 6 && !lentAfter.contains(failed),
+                 QString("session %1; lent after it: %2 %3").arg(failed, lentAfter.join(" "), said));
+            // the failure is told to the user; the test's own is taken away again
+            wait(500);
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (toMessage *message = qobject_cast<toMessage*>(top))
+                    if (message->Message->text().contains("the test had the rollback"))
+                    {
+                        message->Message->clear();
+                        message->hide();
+                    }
+        }
+
+        // PostgreSQL: DDL is committed at once, as on Oracle; after the
+        // user's own BEGIN it joins that transaction and waits
+        if (m_pg)
+        {
+            const QString exists = "select count(*) from information_schema.tables where table_name = 'tora_ddl_test'";
+            otherSession("drop table if exists tora_ddl_test");
+            run("create table tora_ddl_test (x int)");
+            wait(1500);
+            waitIdle(sheet, 30);
+            const QString made = otherSession(exists);
+            const bool none = !sheet->hasTransaction();
+            run("begin");
+            wait(1000);
+            waitIdle(sheet, 30);
+            run("drop table tora_ddl_test");
+            wait(1500);
+            waitIdle(sheet, 30);
+            const QString waiting = otherSession(exists);
+            const bool open = sheet->hasTransaction();
+            rollBack(sheet);
+            wait(1000);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+            const QString back = otherSession(exists);
+            run("drop table tora_ddl_test");
+            wait(1500);
+            waitIdle(sheet, 30);
+            const QString gone = otherSession(exists);
+            step("SQL Editor: CREATE TABLE is committed at once; after BEGIN a DROP waits, and Rollback brings the table back",
+                 made == "1" && none && waiting == "1" && open && back == "1" && gone == "0" && !sheet->hasTransaction(),
+                 QString("another session sees the table: after CREATE %1, after BEGIN; DROP %2, after Rollback %3, after DROP %4; "
+                         "transaction after CREATE: %5, after BEGIN; DROP: %6").arg(made, waiting, back, gone).arg(!none).arg(open));
+        }
+
+        // "Auto commit": the commit belongs to the statement's result. One
+        // that fails is the result, in the status line, in Messages and for
+        // the assistant; one that works leaves nothing waiting.
+        {
+            const QString t = name("TORA_AUTO_COMMIT");
+            const auto sqlRun = [&](const QStringList &statements)
+            {
+                try
+                {
+                    toConnectionSubLoan session(*m_connection);
+                    for (const QString &sql : statements)
+                    {
+                        toQuery query(session, sql, toQueryParams());
+                        query.eof();
+                    }
+                    session->commit();
+                }
+                catch (const QString &said)
+                {
+                    return said;
+                }
+                return QString();
+            };
+            const QString dropIt = m_oracle ? "begin execute immediate 'drop table " + t + " purge'; exception when others then null; end;" : "drop table if exists " + t;
+            sqlRun({ dropIt });
+            const QString made = sqlRun({ "create table " + t + " (id integer primary key, u integer"
+                                          + (m_mysql ? QString() : ", constraint " + t + "_u unique (u) deferrable initially deferred") + ")",
+                                          "insert into " + t + " values (1, 10)", "insert into " + t + " values (2, 20)" });
+            const QString u = "select u from " + t + " where id = 1";
+            QMainWindow *main = qobject_cast<QMainWindow*>(m_window);
+            const auto status = [&]() { return main && main->statusBar() ? main->statusBar()->currentMessage().simplified() : QString(); };
+            const auto logged = [&](const QString &part)
+            {
+                QStringList found;
+                for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+                    for (int i = 0; i < tabs->count(); ++i)
+                        if (tabs->tabText(i).remove('&') == "Messages")
+                            if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                                for (int j = 0; j < list->topLevelItemCount(); ++j)
+                                    if (list->topLevelItem(j)->text(0).contains(part))
+                                        found << list->topLevelItem(j)->text(1).simplified().left(90);
+                return found;
+            };
+            const auto calm = [&]()
+            {
+                wait(1500);
+                waitIdle(sheet, 30);
+                // the failure is told in the window of warnings too: read, taken away
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                        if (message->isVisible())
+                        {
+                            message->Message->clear();
+                            message->hide();
+                        }
+            };
+            const QVariant before = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool);
+            toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+            // a commit that works
+            run("update " + t + " set u = 12 where id = 1");
+            calm();
+            const bool saved = otherSession(u) == "12" && !sheet->hasTransaction() && logged("set u = 12").size() == 1
+                               && logged("set u = 12").first().contains("1 row");
+            const QString savedSaid = QString("another session reads %1, transaction open: %2, Messages %3").arg(otherSession(u)).arg(sheet->hasTransaction())
+                                      .arg(logged("set u = 12").join(" / "));
+            // one made to fail
+            qputenv("TORA_TEST_AUTO_COMMIT_FAILS", "1");
+            run("update " + t + " set u = 13 where id = 1");
+            calm();
+            const QString failedStatus = status();
+            const QStringList failedLog = logged("set u = 13");
+            // and for the assistant
+            bool told = false, toldError = false;
+            QString toldText;
+            sheet->runForAssistant("update " + t + " set u = 14 where id = 1", toSyntaxAnalyzer::DML, [&](bool error, const QString &message)
+            {
+                told = true;
+                toldError = error;
+                toldText = message;
+            });
+            waitUntil([&] { return told; }, 20);
+            calm();
+            qunsetenv("TORA_TEST_AUTO_COMMIT_FAILS");
+            if (sheet->hasTransaction())
+                rollBack(sheet);
+            wait(800);
+            step("SQL Editor, auto commit: a commit that fails is the statement's result, in the status line, in Messages and for the assistant",
+                 made.isEmpty() && saved && failedStatus.contains("commit after it") && failedLog.size() == 1 && failedLog.first().contains("commit after it")
+                 && told && toldError && toldText.contains("commit after it") && otherSession(u) == "12",
+                 QString("%1 a commit that works: %2; made to fail: status [%3], Messages [%4]; the assistant was told: %5 error %6 [%7]; another session reads %8")
+                 .arg(made.left(100), savedSaid, failedStatus.left(120), failedLog.join(" / ")).arg(told).arg(toldError).arg(toldText.simplified().left(90), otherSession(u)));
+            if (!m_mysql)
+            {
+                // the database's own refusal: a constraint it looks at when the commit comes
+                run("update " + t + " set u = 20 where id = 1");
+                calm();
+                const QString refusedStatus = status();
+                const QStringList refusedLog = logged("set u = 20");
+                if (sheet->hasTransaction())
+                    rollBack(sheet);
+                wait(800);
+                step("SQL Editor, auto commit: a commit the database refuses for a deferred constraint is not followed by \"1 row processed\"",
+                     refusedLog.size() == 1 && refusedLog.first().contains("commit after it") && !refusedLog.first().contains("processed")
+                     && refusedStatus.contains("commit after it") && otherSession(u) == "12" && !sheet->hasTransaction(),
+                     QString("status [%1], Messages [%2], another session reads %3").arg(refusedStatus.left(160), refusedLog.join(" / "), otherSession(u)));
+            }
+            {
+                // Several statements selected: each is committed for what it
+                // is itself, whatever Execute ran last, and one whose commit
+                // fails ends the run.
+                const QString dual = m_oracle ? " from dual" : "";
+                const auto selected = [&](const QString &text)
+                {
+                    sheet->editor()->setText(text);
+                    sheet->editor()->selectAll();
+                    sheet->editor()->setFocus();
+                    wait(300);
+                    trigger(sheet, "Execute current statement");
+                    wait(1500);
+                    waitUntil([&]() { return !toQuestion::open(); }, 20);
+                    const QString said = status();
+                    calm();
+                    sheet->editor()->setModified(false);
+                    return said;
+                };
+                const auto held = [&](const QString &ids) { return otherSession("select count(*) from " + t + " where id in (" + ids + ")"); };
+                // the last statement of Execute was a query
+                run("select 1 a" + dual);
+                calm();
+                const QString afterQuery = selected("insert into " + t + " values (5, 50);\ninsert into " + t + " values (6, 60);\n");
+                const QString afterQueryHeld = held("5, 6");
+                const bool afterQueryOpen = sheet->hasTransaction();
+                if (afterQueryOpen)
+                    rollBack(sheet);
+                // it was a change, and the selection only reads
+                run("update " + t + " set u = 16 where id = 2");
+                calm();
+                const QString reads = selected("select 1 a" + dual + ";\nselect 2 b" + dual + ";\n");
+                // the first statement's commit is refused: the second is not sent
+                qputenv("TORA_TEST_AUTO_COMMIT_FAILS", "once");
+                const QString refused = selected("insert into " + t + " values (7, 70);\ninsert into " + t + " values (8, 80);\n");
+                const bool taken = !qEnvironmentVariableIsSet("TORA_TEST_AUTO_COMMIT_FAILS");
+                qunsetenv("TORA_TEST_AUTO_COMMIT_FAILS");
+                const QStringList refusedLog = logged("values (7, 70)");
+                const int second = logged("values (8, 80)").size();
+                const bool refusedOpen = sheet->hasTransaction();
+                if (refusedOpen)
+                    rollBack(sheet);
+                wait(500);
+                const QString refusedHeld = held("7, 8");
+                step("SQL Editor, auto commit: each of several selected statements is committed for what it is, and one whose commit fails ends the run",
+                     afterQuery.startsWith("All 2 selected statements ran") && afterQueryHeld == "2" && !afterQueryOpen
+                     && !reads.contains("failed") && !sheet->hasTransaction()
+                     && taken && refused.startsWith("0 of the 2 selected statements ran; statement 1 failed") && refusedLog.size() == 1
+                     && refusedLog.first().contains("commit after it") && second == 0 && refusedHeld == "0" && !refusedOpen,
+                     QString("after a query, two inserts: [") + afterQuery.left(30) + "], seen by another session: " + afterQueryHeld + ", open: "
+                     + QString::number(afterQueryOpen) + "; after a change, two queries: [" + reads.left(24) + "]; first commit refused (asked: "
+                     + QString::number(taken) + "): [" + refused.left(54) + "], Messages [" + refusedLog.join(" / ").left(50) + "], the second ran "
+                     + QString::number(second) + " times, seen: " + refusedHeld + ", open: " + QString::number(refusedOpen));
+                // with the option off nothing is committed for the user
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                const QString plain = selected("insert into " + t + " values (9, 90);\ninsert into " + t + " values (10, 100);\n");
+                const QString plainHeld = held("9, 10");
+                const bool plainOpen = sheet->hasTransaction();
+                if (plainOpen)
+                    rollBack(sheet);
+                wait(500);
+                step("SQL Editor, auto commit off: selected statements that change rows leave them for the user to commit",
+                     plain.startsWith("All 2 selected statements ran") && plainHeld == "0" && plainOpen && held("9, 10") == "0",
+                     "[" + plain.left(60) + "], another session sees " + plainHeld + " of them before the rollback and " + held("9, 10")
+                     + " after, transaction open: " + QString::number(plainOpen));
+            }
+            toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, before);
+            // Closing the tab: "Discard" for the text, then "Cancel" at the
+            // question about the transaction. The tab stays, and its text is
+            // as unsaved as it was.
+            {
+                run("update " + t + " set u = 15 where id = 1");
+                calm();
+                const bool open = sheet->hasTransaction();
+                toConfiguration &configuration = toConfigurationNewSingle::Instance();
+                const QVariant asks = configuration.option(ToConfiguration::Worksheet::CheckSaveBool);
+                configuration.setOption(ToConfiguration::Worksheet::CheckSaveBool, true);
+                const bool modifiedWas = sheet->editor()->isModified();
+                sheet->editor()->setModified(true);
+                QStringList pressed;
+                QTimer presser;
+                connect(&presser, &QTimer::timeout, this, [&]()
+                {
+                    for (QWidget *top : QApplication::topLevelWidgets())
+                        if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible())
+                        {
+                            if (QAbstractButton *discard = box->button(QMessageBox::Discard))
+                            {
+                                pressed << "Discard";
+                                discard->click();
+                                return;
+                            }
+                            for (QAbstractButton *button : box->buttons())
+                                if (button->text().remove('&') == "Cancel")
+                                {
+                                    pressed << "Cancel";
+                                    button->click();
+                                    return;
+                                }
+                        }
+                });
+                m_answersOwn = true;
+                presser.start(150);
+                const bool closed = sheet->slotClose();
+                wait(300);
+                presser.stop();
+                m_answersOwn = false;
+                const bool unsaved = sheet->editor()->isModified();
+                step("SQL Editor: a close canceled at the transaction's question leaves the text unsaved, though \"Discard\" was answered for it",
+                     !closed && open && unsaved && pressed == QStringList({ "Discard", "Cancel" }),
+                     QString("closed %1, a transaction was open %2, answered: %3; the text counts as changed: %4")
+                     .arg(closed).arg(open).arg(pressed.join(", ")).arg(unsaved));
+                if (sheet->hasTransaction())
+                    rollBack(sheet);
+                wait(500);
+                sheet->editor()->setModified(modifiedWas);
+                configuration.setOption(ToConfiguration::Worksheet::CheckSaveBool, asks);
+            }
+            sqlRun({ dropIt });
+        }
+
+        if (!m_oracle)
+        {
+            run(QString("update %1 set %2 = 'cancel test' where %3 = 1").arg(table, nameColumn, id));
+            wait(2000);
+            waitIdle(sheet, 30);
+            const bool changed = sheet->hasTransaction();
+            // 31: Run Script's step sleeps 30 and is in the same list
+            run(m_pg ? "select pg_sleep(31)" : "select sleep(31)");
+            wait(1000);
+            QElapsedTimer stopping;
+            stopping.start();
+            const bool stopped = trigger(sheet, "Stop execution");
+            bool running = true;
+            while (running && stopping.elapsed() < 35000)
+            {
+                running = false;
+                for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+                    if (found.described.text == "Stop execution" && found.action->isEnabled())
+                        running = true;
+                if (running)
+                    wait(50);
+            }
+            const qint64 took = stopping.elapsed();
+            wait(300);
+            QMainWindow *main = qobject_cast<QMainWindow*>(m_window);
+            const QString status = main && main->statusBar() ? main->statusBar()->currentMessage() : QString();
+            // the session answers, in the same transaction
+            QStringList row;
+            QString ownText, others;
+            const bool usable = both(ownText, others);
+            row = ownText.split(' ');
+            const bool own = ownText.contains("cancel test");
+            // the list of statements names the stopped one, once
+            QStringList logged;
+            for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (tabs->tabText(i).remove('&') == "Messages")
+                        if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                            for (int j = 0; j < list->topLevelItemCount(); ++j)
+                                if (list->topLevelItem(j)->text(0).contains("sleep(31)"))
+                                    logged << list->topLevelItem(j)->text(1);
+            step("SQL Editor: Stop ends a 31 s sleep within 2 s, says Cancelled in the status line and in Messages, the change before it still uncommitted",
+                 changed && stopped && took <= 2000 && status.startsWith("Cancelled") && logged == QStringList("Cancelled.")
+                 && usable && own && others == "one" && sheet->hasTransaction(),
+                 QString("stopped in %1 ms; status \"%2\"; Messages \"%6\"; the worksheet reads \"%3\", another session \"%4\"%5")
+                     .arg(took).arg(status.left(120)).arg(row.join(" | ")).arg(others)
+                     .arg(!changed ? QString("; the UPDATE left no transaction") : !stopped ? QString("; Stop was greyed") : QString())
+                     .arg(logged.join(" / ")));
+            if (sheet->hasTransaction())
+                rollBack(sheet);
+            wait(1000);
+
+            // the same with no transaction open, as a statement alone in a
+            // new tab is: the stop ends the statement and frees the session
+            // in one go, and the row in Messages was lost over it
+            run(m_pg ? "select pg_sleep(29)" : "select sleep(29)");
+            wait(2000);
+            const bool again = trigger(sheet, "Stop execution");
+            wait(3000);
+            waitIdle(sheet, 30);
+            QStringList alone;
+            for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (tabs->tabText(i).remove('&') == "Messages")
+                        if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                            for (int j = 0; j < list->topLevelItemCount(); ++j)
+                                if (list->topLevelItem(j)->text(0).contains("sleep(29)"))
+                                    alone << list->topLevelItem(j)->text(1);
+            step("SQL Editor: Stop with no transaction open lists the statement as Cancelled in Messages",
+                 again && alone == QStringList("Cancelled."),
+                 QString("Messages \"%1\"%2").arg(alone.join(" / "), again ? QString() : QString("; Stop was greyed")));
+        }
+
+        // File > Stop All Queries: lit while a statement of the connection
+        // runs, and it stops it. It was never lit, and what it called was
+        // not written.
+        {
+            QAction *all = nullptr;
+            for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+                if (found.described.text == "Stop All Queries")
+                    all = found.action;
+            waitIdle(sheet, 30);
+            waitUntil([&] { return all && !all->isEnabled(); }, 20);
+            const bool unlit = all && !all->isEnabled();
+            run(m_pg ? "select pg_sleep(27)" : m_mysql ? "select sleep(27)" : "begin dbms_session.sleep(27); end;");
+            waitUntil([&] { return all && all->isEnabled(); }, 5);
+            wait(1000);
+            const bool lit = all && all->isEnabled();
+            QElapsedTimer stopping;
+            stopping.start();
+            if (all && lit)
+                all->trigger();
+            waitUntil([&] { return !sheet->stopEnabled(); }, 35);
+            const qint64 took = stopping.elapsed();
+            waitIdle(sheet, 30);
+            waitUntil([&] { return all && !all->isEnabled(); }, 20);
+            const bool after = all && !all->isEnabled();
+            QStringList said;
+            for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (tabs->tabText(i).remove('&') == "Messages")
+                        if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                            for (int j = 0; j < list->topLevelItemCount(); ++j)
+                                if (list->topLevelItem(j)->text(0).contains("sleep(27)"))
+                                    said << list->topLevelItem(j)->text(1);
+            step("File menu: Stop All Queries is lit while a statement runs, stops it, and is greyed again",
+                 unlit && lit && took <= 5000 && after && said == QStringList("Cancelled."),
+                 QString("greyed before: %1; lit while a 27 s sleep runs: %2; stopped in %3 ms; greyed after: %4; Messages \"%5\"")
+                     .arg(unlit).arg(lit).arg(took).arg(after).arg(said.join(" / ")));
+            if (sheet->hasTransaction())
+                rollBack(sheet);
+            wait(500);
+        }
+
+        // A list of the shared kind (Pending Locks, Wait Chains, plan tables,
+        // binds) holds every row of its statement, not the first 50.
+        {
+            toResultLock *list = new toResultLock(sheet);
+            list->setSQL(m_pg ? QString("select g as \"Session\", g as n from generate_series(1, 120) g")
+                         : m_mysql ? QString("with recursive r(n) as (select 1 union all select n + 1 from r where n < 120) select n as `Session`, n from r")
+                         : QString("select level as \"Session\", level as n from dual connect by level <= 120"));
+            list->refreshWithParams(toQueryParams());
+            waitUntil([&] { return list->rowCount(QModelIndex()) >= 120; }, 20);
+            wait(500);
+            const int rows = list->rowCount(QModelIndex());
+            step("Lists of the shared kind (Pending Locks, Wait Chains): every row of the statement is in the list",
+                 rows == 120, QString("%1 of 120 rows").arg(rows));
+            delete list;
+            if (sheet->hasTransaction())
+                rollBack(sheet);
+        }
+        sheet->editor()->setModified(false);
+    }
+
+}

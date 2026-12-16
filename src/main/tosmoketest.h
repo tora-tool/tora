@@ -10,6 +10,7 @@
 
 #include <QtCore/QObject>
 #include <functional>
+#include <source_location>
 #include <QtCore/QStringList>
 
 class QMainWindow;
@@ -43,7 +44,7 @@ class toSmokeTest : public QObject
 
     private:
         void step(const QString &what, bool ok, const QString &detail = QString());
-        void wait(int milliseconds);
+        void wait(int milliseconds, const std::source_location &from = std::source_location::current());
         bool waitUntil(const std::function<bool()> &there, int seconds);
         bool waitIdle(toToolWidget *tool, int seconds);
         /** What stands in the way after a step: a dialog is noted and closed, a warning noted. False if TOra threw. */
@@ -103,6 +104,18 @@ class toSmokeTest : public QObject
 
         void watch();
 
+        // run() goes on in these, and they share what it found
+        void runPart2();
+        void runPart3();
+        void runPart4();
+        void runPart5();
+        void runPart6();
+        void runPart7();
+        void runPart8();
+        bool m_alive = false;
+        toWorksheet *m_sheet = nullptr;
+        toBrowser *m_browser = nullptr;
+        QString m_editTable;
         QMainWindow *m_window;
         // what the step under way is, for a dialog that opens during it; and whether TOra threw
         QString m_doing;

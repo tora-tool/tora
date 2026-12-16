@@ -1,0 +1,1340 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+// The smoke test, part: data. See tosmoketest.cpp.
+
+#include "main/tosmoketestparts.h"
+
+QString toSmokeTest::otherSession(const QString &sql)
+{
+    // A session of the pool may have been closed by the server meanwhile (a
+    // step that sets an idle timeout sets and resets it in whichever session
+    // each statement gets): TOra says so and drops it, and the next one asked
+    // for is another. That is not what the caller is testing.
+    QString problem;
+    for (int attempt = 0; attempt < 3; attempt++)
+    {
+        try
+        {
+            toConnectionSubLoan other(*m_connection);
+            toQuery query(other, sql, toQueryParams());
+            if (query.eof())
+                return "(none)";
+            return (QString) query.readValue();
+        }
+        catch (const QString &said)
+        {
+            problem = said;
+            if (!said.contains("closed this session"))
+                break;
+        }
+    }
+    return "error: " + problem;
+}
+
+void toSmokeTest::dataFailuresTest(toBrowser *browser)
+{
+    // The Data tab where something goes wrong or moves under it: a key that
+    // changes, a value the database refuses and its correction, a commit
+    // that fails, a row a trigger leaves out, no session to post in. Each
+    // is judged by what another session finds in the table.
+    m_doing = "edit failures";
+    const QString table = m_pg ? "tora_key_move" : "TORA_KEY_MOVE";
+    const QString pair = m_pg ? "tora_key_pair" : "TORA_KEY_PAIR";
+    const QString defer = m_pg ? "tora_key_defer" : "TORA_KEY_DEFER";
+    const auto runAll = [&](const QStringList &statements)
+    {
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            for (const QString &sql : statements)
+            {
+                toQuery query(session, sql, toQueryParams());
+                query.eof();
+            }
+            session->commit();
+        }
+        catch (const QString &said)
+        {
+            return said;
+        }
+        return QString();
+    };
+    const auto dropOf = [&](const QString &name)
+    {
+        return m_oracle ? "begin execute immediate 'drop table " + name + " purge'; exception when others then null; end;"
+                        : "drop table if exists " + name;
+    };
+    const auto print = [&](const QString &name, const QString &key, const QString &value)
+    {
+        return otherSession(m_pg ? "select string_agg(" + key + " || '=' || " + value + ", ',' order by " + key + ") from " + name
+                          : m_oracle ? "select listagg(" + key + " || '=' || " + value + ", ',') within group (order by " + key + ") from " + name
+                          : "select group_concat(concat(" + key + ", '=', " + value + ") order by " + key + " separator ',') from " + name);
+    };
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    const auto column = [&](const QString &heading)
+    {
+        for (int c = 0; c < grid->editModel()->columnCount(); ++c)
+            if (!grid->isColumnHidden(c) && grid->editModel()->headerData(c, Qt::Horizontal).toString().toUpper() == heading)
+                return c;
+        return -1;
+    };
+    const auto rowOf = [&](const QString &heading, const QString &value)
+    {
+        const int c = column(heading);
+        for (int r = 0; c >= 0 && r < grid->editModel()->rowCount(); ++r)
+            if (grid->editModel()->index(r, c).data(Qt::EditRole).toString() == value)
+                return r;
+        return -1;
+    };
+    const auto set = [&](int row, const QString &heading, const QString &text)
+    {
+        if (row < 0 || column(heading) < 0)
+            return false;
+        grid->setCurrentIndex(grid->editModel()->index(row, column(heading)));
+        return grid->editModel()->setData(grid->editModel()->index(row, column(heading)), text, Qt::EditRole);
+    };
+    // what TOra said since the last call: status line and window of warnings
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text += " " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    const auto post = [&]()
+    {
+        data->save();
+        wait(600);
+        waitUntil([&] { return !grid->editModel()->changed(); }, 5);
+        return !grid->editModel()->changed();
+    };
+    const auto commit = [&]()
+    {
+        data->commitPosted();
+        wait(500);
+        waitUntil([&] { return !data->hasUncommitted(); }, 10);
+        wait(500);
+    };
+    const auto shows = [&](const QString &name, int rows)
+    {
+        browser->refresh();
+        wait(1500);
+        if (!openData(browser, name, data, grid))
+            return false;
+        waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() >= rows; }, 10);
+        return grid->editModel() && grid->editModel()->rowCount() == rows;
+    };
+    // the two rows as they were, and the grid reading them
+    const auto fresh = [&]()
+    {
+        if (data && data->hasUncommitted())
+            data->rollbackPosted();
+        if (grid)
+            grid->revertChanges();
+        wait(300);
+        const QString problem = runAll({ "delete from " + table, "insert into " + table + " values (1, 'one')", "insert into " + table + " values (2, 'two')" });
+        data->refreshWarn();
+        wait(800);
+        waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 2 && rowOf("ID", "1") >= 0 && rowOf("NAME", "two") >= 0; }, 10);
+        said();
+        return problem.isEmpty() && print(table, "id", "name") == "1=one,2=two" && grid->editModel()->rowCount() == 2;
+    };
+    const auto tidy = [&]()
+    {
+        if (data && data->hasUncommitted())
+            data->rollbackPosted();
+        if (grid)
+            grid->revertChanges();
+        wait(300);
+        said();
+        if (m_pg)
+            runAll({ "drop trigger if exists tora_key_skip on " + table, "drop function if exists tora_key_skip()" });
+        runAll({ dropOf(table), dropOf(pair), dropOf(defer) });
+    };
+    runAll({ dropOf(table), dropOf(pair), dropOf(defer) });
+    QString problem = runAll({ "create table " + table + " (id integer primary key, name varchar(20))",
+                               "insert into " + table + " values (1, 'one')", "insert into " + table + " values (2, 'two')" });
+    if (!problem.isEmpty() || !shows(table, 2))
+    {
+        step("Data tab: the table of the failure steps", false, "it could not be made or shown: " + problem.simplified().left(200));
+        tidy();
+        return;
+    }
+
+    // 1. two rows exchange places in the key, in two Posts; then the row
+    // that shows 7 is changed. It is the row that was 1.
+    {
+        const bool a = set(rowOf("ID", "1"), "ID", "7") && post();
+        const bool b = set(rowOf("ID", "2"), "ID", "1") && post();
+        const bool c = set(rowOf("ID", "7"), "NAME", "modified") && post();
+        const QString heard = said();
+        commit();
+        const QString stored = print(table, "id", "name");
+        step("Data tab: a row whose key was changed and posted is the row its next change reaches", a && b && c && stored == "1=two,7=modified",
+             QString("posts: %1 %2 %3; the table holds [%4]; said: %5").arg(a).arg(b).arg(c).arg(stored, heard.left(160)));
+    }
+    // A row that was only added is deleted before the cursor has left it:
+    // nothing goes to the database, whatever else waits. The button's
+    // function is called with the cursor and the selection in the row, and
+    // the Post that the toolbar queues runs after it.
+    {
+        const auto draftGone = [&](bool duplicate, bool postedBefore)
+        {
+            QString report;
+            if (!fresh())
+                return QString("the rows were not put back");
+            bool before = true;
+            if (postedBefore)
+                before = set(rowOf("ID", "2"), "NAME", "edited") && post();
+            const int source = rowOf("ID", "1");
+            grid->setCurrentIndex(grid->editModel()->index(source, column("ID")));
+            if (duplicate)
+                grid->duplicateRecord();
+            else
+                grid->addRecord();
+            wait(300);
+            const int draft = grid->currentIndex().row();
+            const bool typed = draft == source + 1
+                               && grid->editModel()->setData(grid->editModel()->index(draft, column("ID")), "7", Qt::EditRole)
+                               && grid->editModel()->setData(grid->editModel()->index(draft, column("NAME")), "draft", Qt::EditRole);
+            grid->selectionModel()->select(grid->editModel()->index(draft, column("ID")), QItemSelectionModel::ClearAndSelect);
+            grid->deleteRecord();
+            wait(600);
+            const bool waits = grid->editModel()->changed();
+            const bool session = data->hasUncommitted();
+            data->save();
+            wait(600);
+            const QString heard = said();
+            commit();
+            const QString stored = print(table, "id", "name");
+            const QString wanted = postedBefore ? "1=one,2=edited" : "1=one,2=two";
+            if (!before || !typed || waits || session != postedBefore || stored != wanted || grid->editModel()->rowCount() != 2)
+                report = QString("%1%2: typed %3, something waited after the delete: %4, a transaction open after it: %5, "
+                                 "the table holds [%6], rows in the grid %7, said: %8")
+                         .arg(duplicate ? "a duplicate" : "a new row", postedBefore ? " with a posted edit before" : "").arg(typed).arg(waits)
+                         .arg(session).arg(stored).arg(grid->editModel()->rowCount()).arg(heard.left(100));
+            return report;
+        };
+        QStringList wrong;
+        for (const bool duplicate : { true, false })
+            for (const bool postedBefore : { false, true })
+            {
+                const QString report = draftGone(duplicate, postedBefore);
+                if (!report.isEmpty())
+                    wrong << report;
+            }
+        step("Data tab: a row that was only added, a duplicate or a new one, is deleted and nothing of it reaches the table", wrong.isEmpty(),
+             wrong.isEmpty() ? "four cases: the table was as before each time" : wrong.join(" | "));
+    }
+    // An added row and rows of the table are selected together and deleted:
+    // the rows that go are the ones selected.
+    if (fresh() && runAll({ "insert into " + table + " values (3, 'three')", "insert into " + table + " values (4, 'four')" }).isEmpty())
+    {
+        data->refreshWarn();
+        wait(800);
+        waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 4 && rowOf("ID", "4") >= 0; }, 10);
+        grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "1"), column("ID")));
+        grid->addRecord();
+        wait(300);
+        const int draft = grid->currentIndex().row();
+        grid->editModel()->setData(grid->editModel()->index(draft, column("ID")), "9", Qt::EditRole);
+        const int two = rowOf("ID", "2"), four = rowOf("ID", "4");
+        grid->selectionModel()->select(grid->editModel()->index(draft, column("ID")), QItemSelectionModel::ClearAndSelect);
+        grid->selectionModel()->select(grid->editModel()->index(two, column("ID")), QItemSelectionModel::Select);
+        grid->selectionModel()->select(grid->editModel()->index(four, column("ID")), QItemSelectionModel::Select);
+        grid->deleteRecord();
+        wait(400);
+        const bool posted = post();
+        const QString heard = said();
+        commit();
+        const QString stored = print(table, "id", "name");
+        step("Data tab: an added row and two rows of the table, selected and deleted together: those two rows go and no other",
+             draft >= 0 && two > draft && four > two && posted && stored == "1=one,3=three",
+             QString("the new row at %1, the rows of 2 and 4 at %2 and %3; posted %4; the table holds [%5]; said: %6")
+             .arg(draft).arg(two).arg(four).arg(posted).arg(stored, heard.left(120)));
+    }
+    // 2. the same, and the row that shows 7 is deleted
+    if (fresh())
+    {
+        const bool a = set(rowOf("ID", "1"), "ID", "7") && post();
+        const bool b = set(rowOf("ID", "2"), "ID", "1") && post();
+        const int row = rowOf("ID", "7");
+        bool c = row >= 0;
+        if (c)
+        {
+            grid->setCurrentIndex(grid->editModel()->index(row, column("NAME")));
+            grid->selectRow(row);
+            grid->deleteRecord();
+            c = post();
+        }
+        const QString heard = said();
+        commit();
+        const QString stored = print(table, "id", "name");
+        step("Data tab: a row whose key was changed and posted is the row its delete removes", a && b && c && stored == "1=two",
+             QString("posts: %1 %2 %3; the table holds [%4]; said: %5").arg(a).arg(b).arg(c).arg(stored, heard.left(160)));
+    }
+    else
+        step("Data tab: a row whose key was changed and posted is the row its delete removes", false, "the rows could not be put back");
+    // 3. key and name of one row in one Post
+    if (fresh())
+    {
+        const bool a = set(rowOf("ID", "1"), "ID", "7") && set(rowOf("ID", "7"), "NAME", "both");
+        const bool b = post();
+        const QString heard = said();
+        commit();
+        const QString stored = print(table, "id", "name");
+        step("Data tab: the key of a row and another cell of it, changed in one Post", a && b && stored == "2=two,7=both",
+             QString("typed: %1; posted: %2; the table holds [%3]; said: %4").arg(a).arg(b).arg(stored, heard.left(160)));
+    }
+    else
+        step("Data tab: the key of a row and another cell of it, changed in one Post", false, "the rows could not be put back");
+    // 4. a value the database refuses, corrected in its cell, while an
+    // earlier Post waits
+    if (fresh())
+    {
+        const bool a = set(rowOf("ID", "2"), "NAME", "prior") && post();
+        set(rowOf("ID", "1"), "NAME", QString(200, QChar('x')));
+        const bool refused = !post();
+        const QString first = said();
+        const bool b = set(rowOf("ID", "1"), "NAME", "fixed") && post();
+        const QString second = said();
+        commit();
+        const QString stored = print(table, "id", "name");
+        step("Data tab: a refused value corrected in its cell is posted as corrected, and the Post before it stays",
+             a && refused && b && stored == "1=fixed,2=prior",
+             QString("prior post: %1; refused: %2 [%3]; corrected post: %4 [%5]; the table holds [%6]").arg(a).arg(refused).arg(first.left(100)).arg(b).arg(second.left(100), stored));
+    }
+    else
+        step("Data tab: a refused value corrected in its cell is posted as corrected, and the Post before it stays", false, "the rows could not be put back");
+    // 5. no session can be opened for the Post: the edit stays, the tab does
+    // not close over it, and with a session it is posted
+    if (fresh())
+    {
+        const bool typed = set(rowOf("ID", "1"), "NAME", "kept");
+        QList<QSharedPointer<toConnectionSubLoan>> taken;
+        const int open = toConnectionSub::open();
+        try
+        {
+            while (toConnectionSub::open() == open && taken.size() < 12)
+                taken << QSharedPointer<toConnectionSubLoan>(new toConnectionSubLoan(*m_connection));
+        }
+        catch (const QString &)
+        {
+        }
+        qputenv("TORA_TEST_LOGIN_FAILS", "1");
+        int closes = 0, thrown = 0;
+        for (int i = 0; i < 2; ++i)
+            try
+            {
+                if (data->mayClose())
+                    ++closes;
+            }
+            catch (...)
+            {
+                ++thrown;
+            }
+        qunsetenv("TORA_TEST_LOGIN_FAILS");
+        wait(400);      // the message is shown from the event loop
+        const QString heard = said();
+        const bool still = grid->editModel()->changed();
+        taken.clear();
+        wait(300);
+        const bool posted = post();
+        commit();
+        const QString stored = print(table, "id", "name");
+        step("Data tab: with no session to post in, the edit stays and the tab stays open; with one, it is posted",
+             typed && closes == 0 && thrown == 0 && still && heard.contains("login fail") && posted && stored == "1=kept,2=two",
+             QString("asked to close twice: closed %1, threw %2; edit still there: %3; said: %4; posted after: %5; the table holds [%6]")
+             .arg(closes).arg(thrown).arg(still).arg(heard.left(120)).arg(posted).arg(stored));
+    }
+    else
+        step("Data tab: with no session to post in, the edit stays and the tab stays open; with one, it is posted", false, "the rows could not be put back");
+    // 6. the commit's answer is an error made by the test
+    if (fresh())
+    {
+        const bool a = set(rowOf("ID", "1"), "NAME", "lost") && post();
+        qputenv("TORA_TEST_DATA_COMMIT_FAILS", "1");
+        data->commitPosted();
+        qunsetenv("TORA_TEST_DATA_COMMIT_FAILS");
+        wait(1500);
+        waitUntil([&] { return rowOf("NAME", "one") >= 0; }, 10);
+        const QString first = said();
+        const bool waits = data->hasPending();
+        const bool reread = rowOf("NAME", "one") >= 0 && rowOf("NAME", "lost") < 0;
+        data->commitPosted();
+        wait(500);
+        const QString second = said();
+        const QString stored = print(table, "id", "name");
+        step("Data tab: a commit that fails says so once and for good: nothing waits, the grid shows the table, a second Commit claims nothing",
+             a && !waits && reread && first.contains("failed") && !second.contains("Committed") && stored == "1=one,2=two",
+             QString("posted: %1; still waiting: %2; grid read again: %3; said: [%4]; second Commit said: [%5]; the table holds [%6]")
+             .arg(a).arg(waits).arg(reread).arg(first.left(140), second.left(80), stored));
+    }
+    else
+        step("Data tab: a commit that fails says so once and for good: nothing waits, the grid shows the table, a second Commit claims nothing", false, "the rows could not be put back");
+    // 7. PostgreSQL: a trigger leaves a new row out without an error
+    if (m_pg)
+    {
+        const QString stepName = "Data tab: a new row the table's trigger leaves out is not said to be posted, and the Post before it stays";
+        problem = runAll({ "create function tora_key_skip() returns trigger language plpgsql as $$ begin if new.id = 99 then return null; end if; return new; end $$",
+                           "create trigger tora_key_skip before insert on " + table + " for each row execute function tora_key_skip()" });
+        if (problem.isEmpty() && fresh())
+        {
+            const bool a = set(rowOf("ID", "2"), "NAME", "prior") && post();
+            grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "2"), column("NAME")));
+            grid->addRecord();
+            wait(300);
+            const int added = rowOf("ID", "");
+            const bool typed = set(added, "ID", "99") && set(rowOf("ID", "99"), "NAME", "skipped");
+            const bool refused = !post();
+            const QString heard = said();
+            const bool still = grid->editModel()->changed();
+            grid->revertChanges();
+            commit();
+            const QString stored = print(table, "id", "name");
+            step(stepName, a && typed && refused && still && heard.contains("stored none") && stored == "1=one,2=prior",
+                 QString("prior post: %1; typed: %2; refused: %3; row still in edit: %4; said: [%5]; the table holds [%6]")
+                 .arg(a).arg(typed).arg(refused).arg(still).arg(heard.left(140), stored));
+        }
+        else
+            step(stepName, false, "the trigger could not be made: " + problem.simplified().left(200));
+        runAll({ "drop trigger if exists tora_key_skip on " + table, "drop function if exists tora_key_skip()" });
+    }
+    // 8. a key of two columns: the rows exchange a place in its second column
+    problem = runAll({ "create table " + pair + " (a integer, b integer, name varchar(20), primary key (a, b))",
+                       "insert into " + pair + " values (1, 1, 'x')", "insert into " + pair + " values (1, 2, 'y')" });
+    if (problem.isEmpty() && shows(pair, 2))
+    {
+        const bool a = set(rowOf("B", "1"), "B", "5") && post();
+        const bool b = set(rowOf("B", "2"), "B", "1") && post();
+        const bool c = set(rowOf("B", "5"), "NAME", "moved") && post();
+        const QString heard = said();
+        commit();
+        const QString stored = print(pair, "b", "name");
+        step("Data tab: with a key of two columns, a row whose key was changed and posted is the row its next change reaches",
+             a && b && c && stored == "1=y,5=moved", QString("posts: %1 %2 %3; the table holds [%4]; said: %5").arg(a).arg(b).arg(c).arg(stored, heard.left(160)));
+    }
+    else
+        step("Data tab: with a key of two columns, a row whose key was changed and posted is the row its next change reaches", false,
+             "the table could not be made or shown: " + problem.simplified().left(200));
+    // 9. Oracle, PostgreSQL: the database itself refuses the commit, for a
+    // constraint it looks at only then
+    if (!m_mysql)
+    {
+        const QString stepName = "Data tab: a commit the database refuses for a deferred constraint is not followed by a Commit that says it worked";
+        problem = runAll({ "create table " + defer + " (id integer primary key, u integer, constraint " + defer + "_u unique (u) deferrable initially deferred)",
+                           "insert into " + defer + " values (1, 10)", "insert into " + defer + " values (2, 20)" });
+        if (problem.isEmpty() && shows(defer, 2))
+        {
+            const bool a = set(rowOf("ID", "1"), "U", "20") && post();
+            said();
+            data->commitPosted();
+            wait(1500);
+            waitUntil([&] { return rowOf("U", "10") >= 0; }, 10);
+            const QString first = said();
+            const bool waits = data->hasPending();
+            const bool reread = rowOf("U", "10") >= 0;
+            data->commitPosted();
+            wait(500);
+            const QString second = said();
+            const QString stored = print(defer, "id", "u");
+            step(stepName, a && !waits && reread && first.contains("failed") && !second.contains("Committed") && stored == "1=10,2=20",
+                 QString("posted: %1; still waiting: %2; grid read again: %3; said: [%4]; second Commit said: [%5]; the table holds [%6]")
+                 .arg(a).arg(waits).arg(reread).arg(first.left(160), second.left(80), stored));
+        }
+        else
+            step(stepName, false, "the table could not be made or shown: " + problem.simplified().left(200));
+    }
+    // Oracle: rows with LOB values. A duplicate holds what the LOBs hold,
+    // or is not made; the memo editor's file holds the whole value, and a
+    // save that fails leaves the file that was there.
+    if (m_oracle)
+    {
+        const QString lobs = "TORA_KEY_LOB";
+        const QString unit = QString::fromUtf8("\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9" "ABCDEFGHIJKL");
+        runAll({ dropOf(lobs) });
+        const QString made = runAll({ "create table " + lobs + " (id integer primary key, doc clob, bin blob, name varchar2(20))",
+                                      "declare c clob; begin dbms_lob.createtemporary(c, true); for i in 1 .. 10000 loop "
+                                      "dbms_lob.writeappend(c, 16, unistr('\\00e9\\00e9\\00e9\\00e9ABCDEFGHIJKL')); end loop; "
+                                      "insert into " + lobs + " values (1, c, hextoraw('CAFE0102'), 'a'); "
+                                      "insert into " + lobs + " values (2, to_clob('one'), utl_raw.copies(hextoraw('AB'), 3000), 'b'); "
+                                      "insert into " + lobs + " values (3, null, null, 'n'); "
+                                      "insert into " + lobs + " values (4, empty_clob(), empty_blob(), 'e'); end;" });
+        if (!made.isEmpty() || !shows(lobs, 4))
+            step("Data tab: the table with LOB values", false, "it could not be made or shown: " + made.simplified().left(200));
+        else
+        {
+            said();
+            // the row with the long text and the short bytes
+            grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "1"), column("ID")));
+            grid->duplicateRecord();
+            wait(500);
+            const int copy = grid->currentIndex().row();
+            const bool typed = copy == rowOf("NAME", "a") + 1
+                               && grid->editModel()->setData(grid->editModel()->index(copy, column("ID")), "7", Qt::EditRole);
+            const QString sourceShows = grid->editModel()->index(rowOf("NAME", "a"), column("DOC")).data(Qt::DisplayRole).toString().left(30);
+            const bool posted = typed && post();
+            const QString heard = said();
+            commit();
+            const QString same = otherSession("select count(*) from " + lobs + " a, " + lobs + " b where a.id = 1 and b.id = 7 "
+                                              "and dbms_lob.compare(a.doc, b.doc) = 0 and dbms_lob.compare(a.bin, b.bin) = 0 "
+                                              "and dbms_lob.getlength(a.doc) = 160000");
+            step("Data tab: the duplicate of a row with a CLOB and a BLOB holds what they hold, and the row it was made from keeps its own",
+                 typed && posted && same == "1" && !sourceShows.contains("deleted"),
+                 QString("typed %1, posted %2, rows whose LOBs are those of the source: %3; the source's cell shows [%4]; said: %5")
+                 .arg(typed).arg(posted).arg(same, sourceShows, heard.left(160)));
+            // more bytes than a new row can be given: no copy, and nothing waits
+            shows(lobs, 5);
+            said();
+            // LOBs that are NULL, and LOBs of no length: the copies are the same
+            {
+                QStringList notes;
+                for (const auto &[from, id] : { std::pair<QString, QString>("n", "8"), std::pair<QString, QString>("e", "9") })
+                {
+                    grid->setCurrentIndex(grid->editModel()->index(rowOf("NAME", from), column("ID")));
+                    grid->duplicateRecord();
+                    wait(500);
+                    const int made = grid->currentIndex().row();
+                    const bool keyed = grid->editModel()->setData(grid->editModel()->index(made, column("ID")), id, Qt::EditRole);
+                    const bool sent = keyed && post();
+                    notes << QString("%1: typed %2, posted %3, said [%4]").arg(from).arg(keyed).arg(sent).arg(said().left(80));
+                }
+                commit();
+                const QString kinds = otherSession("select listagg(id || ':' || case when doc is null then 'null' else to_char(dbms_lob.getlength(doc)) end"
+                                                   " || ':' || case when bin is null then 'null' else to_char(dbms_lob.getlength(bin)) end, ' ')"
+                                                   " within group (order by id) from " + lobs + " where id in (3, 4, 8, 9)");
+                step("Data tab: the duplicate of a row whose LOBs are NULL has NULL, and of one whose LOBs have no length has empty LOBs",
+                     kinds == "3:null:null 4:0:0 8:null:null 9:0:0", "the table holds " + kinds + "; " + notes.join("; "));
+                shows(lobs, 7);
+                said();
+            }
+            const int before = grid->editModel()->rowCount();
+            grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "2"), column("ID")));
+            grid->duplicateRecord();
+            wait(500);
+            const QString refused = said();
+            step("Data tab: a row whose BLOB is larger than a new row can be given is not duplicated, and TOra says so",
+                 grid->editModel()->rowCount() == before && !grid->editModel()->changed() && refused.contains("not duplicated"),
+                 QString("rows %1 then %2, something waits: %3, said: %4").arg(before).arg(grid->editModel()->rowCount())
+                 .arg(grid->editModel()->changed()).arg(refused.left(160)));
+
+            // the memo editor's Save to file
+            QTemporaryDir folder;
+            const auto fileOf = [&](const QString &name)
+            {
+                QFile file(folder.filePath(name));
+                return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("(no file)");
+            };
+            const auto save = [&](int row, const QString &heading, const QString &name)
+            {
+                QString box;
+                qputenv("TORA_TEST_SAVE_FILE_AS", name.isEmpty() ? QByteArray() : folder.filePath(name).toUtf8());
+                toModelEditor memo(grid, grid->editModel(), grid->editModel()->index(row, column(heading)), false, false);
+                QTimer closer;
+                connect(&closer, &QTimer::timeout, this, [&]()
+                {
+                    for (QWidget *top : QApplication::topLevelWidgets())
+                        if (QMessageBox *message = qobject_cast<QMessageBox*>(top); message && message->isVisible())
+                        {
+                            box += message->text().simplified();
+                            message->accept();
+                        }
+                });
+                closer.start(200);
+                QMetaObject::invokeMethod(&memo, "saveFile");
+                wait(300);
+                closer.stop();
+                qunsetenv("TORA_TEST_SAVE_FILE_AS");
+                return box;
+            };
+            const QString textBox = save(rowOf("ID", "1"), "DOC", "doc.txt");
+            const QString bytesBox = save(rowOf("ID", "2"), "BIN", "bin.dat");
+            const QByteArray text = fileOf("doc.txt"), bytes = fileOf("bin.dat");
+            step("Memo editor: Save to file writes the whole of a CLOB with letters of two bytes, and the whole of a BLOB",
+                 textBox.isEmpty() && bytesBox.isEmpty() && text == unit.repeated(10000).toUtf8() && bytes == QByteArray(3000, char(0xAB)),
+                 QString("the text file: %1 bytes of %2, the same to byte %3; the binary file: %4 bytes; said: %5 %6")
+                 .arg(text.size()).arg(unit.repeated(10000).toUtf8().size())
+                 .arg(std::mismatch(text.begin(), text.end(), unit.repeated(10000).toUtf8().begin(), unit.repeated(10000).toUtf8().end()).first - text.begin())
+                 .arg(bytes.size()).arg(textBox.left(80), bytesBox.left(80)));
+            // a read that fails, and Cancel in the dialog: the file that was there stays
+            {
+                QFile kept(folder.filePath("kept.txt"));
+                if (kept.open(QIODevice::WriteOnly))
+                    kept.write("the file that was there");
+                kept.close();
+                toTestBarrier::failNext("memo.save");
+                m_seen.clear();
+                m_awaited = "was not saved";
+                QString failedBox = save(rowOf("ID", "1"), "DOC", "kept.txt");
+                failedBox += m_seen.simplified();
+                m_awaited.clear();
+                const QByteArray afterFailure = fileOf("kept.txt");
+                const QString canceledBox = save(rowOf("ID", "1"), "DOC", QString());
+                const QStringList left = QDir(folder.path()).entryList(QDir::Files, QDir::Name);
+                step("Memo editor: a Save to file that fails, or is canceled, leaves the file that was there and says what happened",
+                     afterFailure == "the file that was there" && failedBox.contains("was not saved") && canceledBox.isEmpty()
+                     && left == QStringList({ "bin.dat", "doc.txt", "kept.txt" }),
+                     QString("after the failure the file holds [%1], said: %2; after Cancel said: [%3]; files there: %4")
+                     .arg(QString::fromUtf8(afterFailure.left(40)), failedBox.left(140), canceledBox.left(60), left.join(" ")));
+            }
+        }
+        if (data && data->hasUncommitted())
+            data->rollbackPosted();
+        if (grid)
+            grid->revertChanges();
+        wait(300);
+        said();
+        runAll({ dropOf(lobs) });
+    }
+    tidy();
+}
+
+bool toSmokeTest::openData(toBrowser *browser, const QString &table, toResultTableData *&data, toResultTableViewEdit *&grid)
+{
+    // the table in the list: on the page of tables (a step before may have
+    // left the browser on another kind), narrowed by the field, then chosen
+    toWorkSpaceSingle::Instance().setCurrentTool(browser);
+    toAssistantGui::setControl(browser, "browserObjectType", "Tables");
+    wait(1000);
+    if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+        filter->setText(table);
+    wait(1500);
+    // the list may still be read (a table made a moment ago, a refresh)
+    waitUntil([&]
+    {
+        for (QTableView *view : browser->findChildren<QTableView*>())
+            if (view->isVisible() && view->model() && !qobject_cast<toResultTableViewEdit*>(view))
+                for (int row = 0; row < view->model()->rowCount(); ++row)
+                    if (!view->isRowHidden(row) && view->model()->index(row, 1).data().toString() == table)
+                        return true;
+        return false;
+    }, 20);
+    QTableView *list = nullptr;
+    for (QTableView *view : browser->findChildren<QTableView*>())
+        if (view->isVisible() && view->model() && !qobject_cast<toResultTableViewEdit*>(view) && !list)
+            for (int row = 0; row < view->model()->rowCount() && !list; ++row)
+                if (!view->isRowHidden(row) && view->model()->index(row, 1).data().toString() == table)
+                {
+                    view->setCurrentIndex(view->model()->index(row, 1));
+                    view->selectRow(row);
+                    list = view;
+                }
+    if (!list)
+    {
+        step("edit: find " + table + " in the Schema Browser", false, "it is not in the list of tables");
+        return false;
+    }
+    wait(2500);
+    data = nullptr;
+    for (toResultTableData *each : browser->findChildren<toResultTableData*>())
+        if (each->isVisible())
+            data = each;
+    grid = data ? data->findChild<toResultTableViewEdit*>() : nullptr;
+    const auto loaded = [&]()
+    {
+        for (int i = 0; i < 40; ++i)
+        {
+            wait(250);
+            if (grid && grid->editModel() && grid->editModel()->rowCount() >= 1)
+                return true;
+        }
+        return false;
+    };
+    if (!data || !grid || !loaded())
+    {
+        step("edit: the rows of " + table + " on the Data tab", false, !data ? "the Data tab does not show" : "no rows came");
+        return false;
+    }
+    return true;
+}
+
+void toSmokeTest::binaryKeyTest(toBrowser *browser)
+{
+    // MySQL, MariaDB, PostgreSQL: a table whose key is bytes. Three keys that
+    // are different as bytes: "A", "A" behind a byte-order mark, and a byte
+    // that is no text at all. A change or a delete has to reach the one row.
+    const QString table = m_pg ? "tora_bin_key" : "TORA_BIN_KEY";
+    const QString stepName = "Data tab: with a key of bytes, a change and a delete reach the row meant and no other";
+    m_doing = "edit " + table;
+    otherSession("drop table if exists " + table);
+    const QString print = m_pg
+        ? "select string_agg(encode(k, 'hex') || '=' || name, ',' order by k) from " + table
+        : "select group_concat(concat(lower(hex(k)), '=', name) order by k separator ',') from " + table;
+    QString problem;
+    try
+    {
+        toConnectionSubLoan session(*m_connection);
+        toQuery make(session, m_pg ? "create table " + table + " (k bytea primary key, name varchar(20))"
+                                   : "create table " + table + " (k varbinary(8) primary key, name varchar(20))", toQueryParams());
+        make.eof();
+        toQuery rows(session, m_pg
+            ? "insert into " + table + " values ('\\x41', 'plain'), ('\\xefbbbf41', 'bom'), ('\\xff', 'ff')"
+            : "insert into " + table + " values (x'41', 'plain'), (x'EFBBBF41', 'bom'), (x'FF', 'ff')", toQueryParams());
+        rows.eof();
+        session->commit();
+    }
+    catch (const QString &said)
+    {
+        problem = said;
+    }
+    const auto drop = [&] { otherSession("drop table if exists " + table); };
+    const QString before = otherSession(print);
+    if (!problem.isEmpty() || before != "41=plain,efbbbf41=bom,ff=ff")
+    {
+        step(stepName, false, "the table could not be made: " + problem + " " + before.left(200));
+        drop();
+        return;
+    }
+    browser->refresh();
+    wait(1500);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        drop();
+        return;
+    }
+    for (int i = 0; i < 20 && grid->editModel()->rowCount() < 3; ++i)
+        wait(250);
+    int nameColumn = -1;
+    for (int c = 0; c < grid->editModel()->columnCount(); ++c)
+        if (!grid->isColumnHidden(c) && grid->editModel()->headerData(c, Qt::Horizontal).toString().toUpper() == "NAME")
+            nameColumn = c;
+    const auto rowOf = [&](const QString &name)
+    {
+        for (int r = 0; r < grid->editModel()->rowCount(); ++r)
+            if (grid->editModel()->index(r, nameColumn).data(Qt::EditRole).toString() == name)
+                return r;
+        return -1;
+    };
+    QStringList said;
+    // each of the three rows changed by itself, posted and committed
+    for (const QString &name : { QString("bom"), QString("ff"), QString("plain") })
+    {
+        const int row = rowOf(name);
+        if (nameColumn < 0 || row < 0)
+        {
+            said << name + ": not in the grid";
+            continue;
+        }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        grid->setCurrentIndex(grid->editModel()->index(row, nameColumn));
+        grid->editModel()->setData(grid->editModel()->index(row, nameColumn), name + " edited", Qt::EditRole);
+        data->save();
+        wait(1000);
+        waitUntil([&] { return !grid->editModel()->changed(); }, 10);
+        data->commitPosted();
+        wait(500);
+        waitUntil([&] { return !data->hasUncommitted(); }, 10);
+        if (m_window && m_window->statusBar() && !m_window->statusBar()->currentMessage().isEmpty())
+            said << name + ": " + m_window->statusBar()->currentMessage().simplified().left(120);
+        data->refreshWarn();
+        wait(1000);
+    }
+    const QString changed = otherSession(print);
+    // the row of the byte that is no text, deleted
+    {
+        const int row = rowOf("ff edited") >= 0 ? rowOf("ff edited") : rowOf("ff");
+        if (row >= 0)
+        {
+            grid->setCurrentIndex(grid->editModel()->index(row, nameColumn));
+            grid->selectRow(row);
+            grid->deleteRecord();
+            data->save();
+            wait(1000);
+            waitUntil([&] { return !grid->editModel()->changed(); }, 10);
+            data->commitPosted();
+            wait(500);
+            waitUntil([&] { return !data->hasUncommitted(); }, 10);
+        }
+    }
+    const QString deleted = otherSession(print);
+    step(stepName,
+         changed == "41=plain edited,efbbbf41=bom edited,ff=ff edited" && deleted == "41=plain edited,efbbbf41=bom edited",
+         QString("after the three changes: [%1]; after the delete: [%2]; said: %3").arg(changed, deleted, said.join("; ")));
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    wait(500);
+    drop();
+}
+
+void toSmokeTest::editTypesTest(toBrowser *browser)
+{
+    // MySQL and PostgreSQL. PostgreSQL: the key from an identity column
+    // (GENERATED ALWAYS refuses a value), a mixed-case name, boolean, jsonb
+    const QString table = m_pg ? "tora_edit_types" : "TORA_EDIT_TYPES";
+    // a name as the database wants it quoted
+    const auto q = [&](const QString &n) { return m_pg ? "\"" + n + "\"" : "`" + n + "`"; };
+    m_doing = "edit " + table;
+    otherSession("drop table if exists " + table);
+    const QString made = otherSession(m_pg
+        ? "create table " + table + " (id int generated always as identity primary key, \"order\" varchar(40), \"my col\" varchar(40),"
+          " d date, ts timestamp, amount numeric(10,2), note text, \"Flag\" boolean, doc jsonb)"
+        : "create table " + table + " (id int auto_increment primary key, `order` varchar(40), `my col` varchar(40),"
+          " d date, ts datetime, amount decimal(10,2), note text)");
+    try
+    {
+        // one session for the row and its commit: a session given back to the pool rolls back
+        toConnectionSubLoan session(*m_connection);
+        toQuery insert(session, "insert into " + table + " (" + q("order") + ", " + q("my col") + ", d, ts, amount, note)"
+                       " values ('first', 'a', '2026-01-02', '2026-01-02 03:04:05', 1.50, 'n')", toQueryParams());
+        insert.eof();
+        session->commit();
+    }
+    catch (const QString &problem)
+    {
+        step("edit types: make the table " + table, false, problem);
+        otherSession("drop table " + table);
+        return;
+    }
+    if (otherSession("select count(*) from " + table) != "1")
+    {
+        step("edit types: make the table " + table, false, made);
+        return;
+    }
+    // the browser's lists come from its cache: read them again for the new table
+    browser->refresh();
+    wait(1500);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        otherSession("drop table " + table);
+        return;
+    }
+    const auto column = [&](const QString &heading)
+    {
+        for (int c = 0; c < grid->editModel()->columnCount(); ++c)
+            if (!grid->isColumnHidden(c) && grid->editModel()->headerData(c, Qt::Horizontal).toString() == heading)
+                return c;
+        return -1;
+    };
+    const auto set = [&](int row, const QString &heading, const QString &text)
+    {
+        grid->setCurrentIndex(grid->editModel()->index(row, column(heading)));
+        return grid->editModel()->setData(grid->editModel()->index(row, column(heading)), text, Qt::EditRole);
+    };
+    const auto post = [&]()
+    {
+        data->save();
+        wait(1000);
+        waitUntil([&] { return !grid->editModel()->changed(); }, 15);
+        const bool posted = !grid->editModel()->changed();
+        data->commitPosted();
+        wait(800);
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        return posted && !data->hasUncommitted();
+    };
+    const auto log = [&]()
+    {
+        QPlainTextEdit *logging = data->findChild<QPlainTextEdit*>("Logging");
+        return logging ? logging->toPlainText().right(300).simplified() : QString();
+    };
+    const QString one = "select %1 from " + table + " where id = 1";
+
+    // names that are a reserved word and have a space; a quote and a backslash
+    const QString tricky = "it's a \\ test";
+    // the main window's Commit: grey with nothing to commit, lit by a row
+    // in edit (Commit posts it first), and grey again after the commit, also
+    // once the File menu was opened (which lit it for any open connection)
+    QAction *mainCommit = nullptr;
+    QMenu *fileMenu = nullptr;
+    for (QWidget *widget : QApplication::allWidgets())
+        if (QMenu *menu = qobject_cast<QMenu*>(widget))
+            for (QAction *action : menu->actions())
+                if (action->text().remove('&') == "Commit Connection")
+                {
+                    mainCommit = action;
+                    fileMenu = menu;
+                }
+    const auto openFileMenu = [&]()
+    {
+        if (fileMenu)
+            emit fileMenu->aboutToShow();
+    };
+    openFileMenu();
+    const bool greyBefore = mainCommit && !mainCommit->isEnabled();
+    bool ok = set(0, "order", tricky) && set(0, "my col", "b c");
+    wait(300);
+    const bool litInEdit = mainCommit && mainCommit->isEnabled();
+    ok = ok && post();
+    openFileMenu();
+    const bool greyAfter = mainCommit && !mainCommit->isEnabled();
+    step("Data tab: the main window's Commit is grey with nothing to commit, lit while a row is in edit, grey after the commit",
+         greyBefore && litInEdit && greyAfter,
+         !mainCommit ? QString("no action named Commit Connection")
+         : QString("before: %1, in edit: %2, after: %3").arg(greyBefore ? "grey" : "lit", litInEdit ? "lit" : "grey", greyAfter ? "grey" : "lit"));
+    step("edit types: columns named order and \"my col\"; a value with a quote and a backslash",
+         ok && otherSession(one.arg(q("order"))) == tricky && otherSession(one.arg(q("my col"))) == "b c",
+         QString("the database has: %1 | %2; %3").arg(otherSession(one.arg(q("order"))), otherSession(one.arg(q("my col"))), log()));
+
+    // dates and a decimal as the grid shows them
+    ok = set(0, "d", "2026-12-03") && set(0, "ts", "2026-12-03 10:11:12") && set(0, "amount", "12.5") && post();
+    step(m_pg ? "edit types: a date, a timestamp and a numeric" : "edit types: a DATE, a DATETIME and a DECIMAL",
+         ok && otherSession(one.arg("d")).startsWith("2026-12-03") && otherSession(one.arg("ts")).startsWith("2026-12-03 10:11:12")
+         && otherSession(one.arg("amount")) == "12.50",
+         QString("the database has: %1 | %2 | %3; %4").arg(otherSession(one.arg("d")), otherSession(one.arg("ts")), otherSession(one.arg("amount")), log()));
+
+    // a value that looks like a place to fill: "50%4" took the key's condition into itself
+    ok = set(0, "my col", "50%4 of %1 %2 %3") && post();
+    step("edit types: a value with %4 and %1 in it is stored as typed",
+         ok && otherSession(one.arg(q("my col"))) == "50%4 of %1 %2 %3",
+         QString("the database has: %1; %2").arg(otherSession(one.arg(q("my col"))), log()));
+
+    // text beyond Latin-1: typed into a cell, and handed to a statement as a value
+    {
+        const QString words = QString::fromUtf8("\xC5\x81\xC3\xB3\x64\xC5\xBA \xE2\x82\xAC \xE8\xA1\xA8 \xF0\x9F\x98\x80");  // Lodz with its accents, the euro sign, a Han character, an emoji
+        ok = set(0, "note", words) && post();
+        QString bound;
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            toQuery query(session, QString("select cast(:v<char[100]> as %1)").arg(m_pg ? "varchar(100)" : "char(100)"), toQueryParams() << words);
+            bound = (QString) query.readValue();
+        }
+        catch (const QString &problem)
+        {
+            bound = "error: " + problem;
+        }
+        const QString stored = otherSession(one.arg("note"));
+        const auto codes = [](const QString &text)
+        {
+            QStringList list;
+            for (const QChar c : text)
+                list << QString::number(c.unicode(), 16);
+            return list.join(' ');
+        };
+        step("edit types: text beyond Latin-1 typed into a cell and given to a statement as a value arrives as it is",
+             ok && stored == words && bound == words,
+             QString("wanted %1; the cell stored %2; the bound value came back %3; %4").arg(codes(words), codes(stored), codes(bound), log()));
+    }
+
+    // PostgreSQL: a boolean and a jsonb, in a column named in mixed case
+    if (m_pg)
+    {
+        ok = set(0, "Flag", "true") && set(0, "doc", "{\"b\": 2}") && post();
+        step("edit types: a boolean in a column named \"Flag\", and a jsonb",
+             ok && otherSession(one.arg(q("Flag"))) == "true" && otherSession(one.arg("doc")) == "{\"b\": 2}",
+             QString("the database has: %1 | %2; %3").arg(otherSession(one.arg(q("Flag"))), otherSession(one.arg("doc")), log()));
+    }
+
+    // a value set to what it is: MySQL changes no row, and the post is no error
+    ok = set(0, "note", "n") && post();
+    step("edit types: a value set to what it was is posted, not \"not found\"", ok, log());
+
+    // a new row with one cell typed: the key from AUTO_INCREMENT, the rest NULL
+    grid->setCurrentIndex(grid->editModel()->index(0, column("order")));
+    grid->addRecord();
+    wait(300);
+    int fresh = -1;
+    for (int r = 0; r < grid->editModel()->rowCount(); ++r)
+        if (grid->editModel()->index(r, column("id")).data(Qt::EditRole).toString().isEmpty())
+            fresh = r;
+    ok = fresh >= 0 && set(fresh, "order", "second") && post();
+    step(m_pg ? "edit types: a new row with one cell typed gets its key from the identity column"
+              : "edit types: a new row with one cell typed gets its key from AUTO_INCREMENT",
+         ok && otherSession("select count(*) from " + table + " where " + q("order") + " = 'second' and id > 1 and d is null") == "1",
+         QString("rows: %1; %2").arg(otherSession("select count(*) from " + table), log()));
+    look("edit types");
+
+    otherSession("drop table " + table);
+    // the name filter named the table that is gone: it would hide every row
+    if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+        filter->clear();
+    browser->refresh();
+    wait(1500);
+}
+
+void toSmokeTest::exportSqlTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_export_test" : "TORA_EXPORT_TEST";
+    const QString stepName = "Export as SQL: a row of every kind of column, with quotes, semicolons and line ends, comes back the same from the script";
+    m_doing = "export " + table;
+    // what the text column holds
+    const QString nasty = QString::fromLatin1("it's; a \"test\"\nline two;\n\nlast & \\ %1 end");
+    // 300 bytes, every value among them
+    QByteArray bytes;
+    for (int i = 0; i < 300; ++i)
+        bytes.append(char((i * 7) % 256));
+    const QString hex = QString::fromLatin1(bytes.toHex());
+
+    QStringList setup;
+    QString print, empty;
+    if (m_oracle)
+    {
+        setup << "create table " + table + " (ID number primary key, TXT varchar2(200), D date, TS timestamp(6),"
+                 " TSTZ timestamp(6) with time zone, IYM interval year to month, IDS interval day to second,"
+                 " C clob, B blob, R raw(100), N number(10,2), \"my col\" varchar2(20))"
+              << "insert into " + table + " (ID, TXT, D, TS, TSTZ, IYM, IDS, C, B, R, N, \"my col\") values (1,"
+                 " 'it''s; a \"test\"' || chr(10) || 'line two;' || chr(10) || chr(10) || 'last & \\ %1 end',"
+                 " to_date('2026-01-02 03:04:05', 'YYYY-MM-DD HH24:MI:SS'),"
+                 " to_timestamp('2026-01-02 03:04:05.123456', 'YYYY-MM-DD HH24:MI:SS.FF6'),"
+                 " to_timestamp_tz('2026-01-02 03:04:05.123456 +02:00', 'YYYY-MM-DD HH24:MI:SS.FF6 TZH:TZM'),"
+                 " interval '1-2' year to month, interval '1 02:03:04.5' day to second,"
+                 " to_clob(rpad('a', 998, 'a')) || to_clob('it''s;' || chr(10) || ';' || chr(10)) || to_clob(rpad('b', 3000, 'b'))"
+                 " || to_clob(rpad('c', 3000, 'c')) || to_clob('''end'),"
+                 " hextoraw('" + hex + "'), hextoraw('00FF27275C0A3B'), -12.5, 'x''y')"
+              << "insert into " + table + " (ID) values (2)";
+        print = "select TXT || '|' || to_char(D, 'YYYY-MM-DD HH24:MI:SS') || '|' || to_char(TS, 'YYYY-MM-DD HH24:MI:SS.FF6') || '|'"
+                " || to_char(TSTZ, 'YYYY-MM-DD HH24:MI:SS.FF6 TZH:TZM') || '|' || to_char(IYM) || '|' || to_char(IDS) || '|'"
+                " || dbms_lob.getlength(C) || '|' || dbms_lob.substr(C, 40, 990) || '|' || dbms_lob.substr(C, 10, 7005) || '|'"
+                " || dbms_lob.getlength(B) || '|' || rawtohex(dbms_lob.substr(B, 300, 1)) || '|' || rawtohex(R) || '|' || to_char(N)"
+                " || '|' || \"my col\" from " + table + " where ID = 1";
+        empty = "select count(*) from " + table + " where ID = 2 and TXT is null and D is null and TS is null and TSTZ is null"
+                " and IYM is null and IDS is null and C is null and B is null and R is null and N is null and \"my col\" is null";
+    }
+    else if (m_pg)
+    {
+        setup << "create table " + table + " (id int primary key, txt varchar(200), d date, ts timestamp, tstz timestamptz, iv interval,"
+                 " c text, b bytea, n numeric(10,2), flag boolean, \"my col\" varchar(20))"
+              << "insert into " + table + " (id, txt, d, ts, tstz, iv, c, b, n, flag, \"my col\") values (1,"
+                 " E'it''s; a \"test\"\\nline two;\\n\\nlast & \\\\ %1 end', '2026-01-02', '2026-01-02 03:04:05.12',"
+                 " '2026-01-02 03:04:05.12+02', '1 day 02:03:04.5',"
+                 " repeat('a', 998) || E'it''s;\\n;\\n' || repeat('b', 6000) || '''end',"
+                 " decode('" + hex + "', 'hex'), -12.50, true, 'x''y')"
+              << "insert into " + table + " (id) values (2)";
+        print = "select concat_ws('|', txt, d, ts, tstz at time zone 'UTC', iv, length(c), md5(c), encode(b, 'hex'), n, flag, \"my col\")"
+                " from " + table + " where id = 1";
+        empty = "select count(*) from " + table + " where id = 2 and txt is null and d is null and ts is null and tstz is null"
+                " and iv is null and c is null and b is null and n is null and flag is null and \"my col\" is null";
+    }
+    else
+    {
+        setup << "create table " + table + " (id int primary key, txt varchar(200), d date, ts datetime(3), t time(3), c text, b blob,"
+                 " r varbinary(100), n decimal(10,2), `my col` varchar(20))"
+              << "insert into " + table + " (id, txt, d, ts, t, c, b, r, n, `my col`) values (1,"
+                 " 'it''s; a \"test\"\\nline two;\\n\\nlast & \\\\ %1 end', '2026-01-02', '2026-01-02 03:04:05.120', '03:04:05.120',"
+                 " concat(repeat('a', 998), 'it''s;\\n;\\n', repeat('b', 6000), '''end'),"
+                 " unhex('" + hex + "'), X'00FF27275C0A3B', -12.50, 'x''y')"
+              << "insert into " + table + " (id) values (2)";
+        print = "select concat_ws('|', txt, d, ts, t, length(c), md5(c), hex(b), hex(r), n, `my col`) from " + table + " where id = 1";
+        empty = "select count(*) from " + table + " where id = 2 and txt is null and d is null and ts is null and t is null"
+                " and c is null and b is null and r is null and n is null and `my col` is null";
+    }
+
+    // each list of statements in one session, committed: a session given back to the pool rolls back
+    const auto runAll = [&](const QStringList &statements)
+    {
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            for (const QString &sql : statements)
+            {
+                toQuery query(session, sql, toQueryParams());
+                query.eof();
+            }
+            session->commit();
+        }
+        catch (const QString &problem)
+        {
+            return problem;
+        }
+        return QString();
+    };
+    const auto drop = [&]() { otherSession("drop table " + table); };
+
+    drop();
+    QString problem = runAll(setup);
+    const QString before = otherSession(print);
+    if (!problem.isEmpty() || !before.startsWith(nasty + "|") || otherSession(empty) != "1")
+    {
+        step(stepName, false, "the table could not be made: " + problem + " " + before.left(200));
+        drop();
+        return;
+    }
+    browser->refresh();
+    wait(1500);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        drop();
+        return;
+    }
+    for (int i = 0; i < 20 && grid->editModel()->rowCount() < 2; ++i)
+        wait(250);
+
+    // as the dialog of Export does it: the rows shown, every column, with the names
+    toExportSettings settings(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::SQL,
+                              false, true, QString(), QString());
+    const QString script = grid->exportAsText(settings);
+
+    // the same as CSV: the columns the grid shows, not the row's key it
+    // keeps out of sight (ROWID, a copy of the primary key), which the
+    // formats other than SQL all wrote out
+    {
+        toExportSettings csv(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
+                             false, true, ",", "\"");
+        const QString heading = grid->exportAsText(csv).section('\n', 0, 0).trimmed();
+        int shown = 0;
+        for (int column = 1; column < grid->model()->columnCount(); ++column)
+            shown += grid->isColumnHidden(column) ? 0 : 1;
+        step("Export as CSV: the columns the grid shows, without its hidden row key", heading.count(',') + 1 == shown && shown > 0,
+             QString("%1 columns shown, the heading: %2").arg(shown).arg(heading));
+    }
+
+    // the same as an Excel workbook, where this TOra writes one and an unzip is at hand to look in it
+    if (toXlsxWriter::available())
+    {
+        const QString unzip = QStandardPaths::findExecutable("unzip");
+        QTemporaryDir folder;
+        const QString file = folder.path() + "/export.xlsx";
+        toExportSettings book(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK,
+                              false, true, QString(), QString());
+        QString notes;
+        const QString problem = grid->exportWorkbook(file, book, &notes);
+        int shown = 0;
+        for (int column = 1; column < grid->model()->columnCount(); ++column)
+            shown += grid->isColumnHidden(column) ? 0 : 1;
+        if (unzip.isEmpty())
+            step("Export as an Excel workbook: skipped", true, "no unzip here to look in the workbook");
+        else
+        {
+            QProcess look;
+            look.start(unzip, { "-p", file, "xl/worksheets/sheet1.xml" });
+            look.waitForFinished(10000);
+            const QString sheet = QString::fromUtf8(look.readAllStandardOutput());
+            // the cells of the heading row: <c r="A1" ...>, <c r="B1" ...>
+            static const QRegularExpression headingCell("<c r=\"[A-Z]+1\"");
+            const int written = int(sheet.count(headingCell));
+            step("Export as an Excel workbook: the columns the grid shows, without its hidden row key", problem.isEmpty() && written == shown && shown > 0,
+                 problem.isEmpty() ? QString("%1 columns shown, %2 in the heading row").arg(shown).arg(written) : problem);
+            step("Export as an Excel workbook: ordinary values written as they are, nothing said", problem.isEmpty() && notes.isEmpty(), notes);
+            // "Include Row Numbers": the numbers, not an empty first column
+            {
+                toExportSettings numbered(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
+                                          true, false, ",", "\"");
+                const QString first = grid->exportAsText(numbered).section('\n', 0, 0).section(',', 0, 0).remove('"').trimmed();
+                const QString numberedFile = folder.path() + "/numbered.xlsx";
+                toExportSettings numberedBook(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK,
+                                              true, false, QString(), QString());
+                const QString refused = grid->exportWorkbook(numberedFile, numberedBook);
+                QProcess numbers;
+                numbers.start(unzip, { "-p", numberedFile, "xl/worksheets/sheet1.xml" });
+                numbers.waitForFinished(10000);
+                const QString numberedSheet = QString::fromUtf8(numbers.readAllStandardOutput());
+                const bool inBook = numberedSheet.contains("<c r=\"A1\"><v>1</v>") || numberedSheet.contains("<c r=\"A1\" t=");
+                step("Export with row numbers: the numbers are written, as CSV and as a workbook", first == "1" && refused.isEmpty() && inBook,
+                     QString("CSV starts with [%1]; the workbook's A1 %2").arg(first, inBook ? "has a value" : "is empty"));
+            }
+            // Copy as text: the heading of the last column is underlined as wide as the column
+            {
+                toExportSettings text(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, 0, false, true, QString(), QString());
+                const QStringList lines = grid->exportAsText(text).split('\n');
+                const QString lastHeading = lines.value(0).trimmed().section(' ', -1);
+                const QString lastLine = lines.value(1).trimmed().section(' ', -1);
+                step("Copy as text: the last column's heading is underlined over its whole width",
+                     lastHeading.size() > 1 && lastLine.size() >= lastHeading.size() && lastLine.count('=') == lastLine.size(),
+                     QString("heading [%1], underline of %2").arg(lastHeading).arg(lastLine.size()));
+            }
+            // Save and Copy follow the window the keyboard is in, without the menus being opened
+            {
+                toFileMenu &file = toFileMenuSingle::Instance();
+                toEditMenu &edit = toEditMenuSingle::Instance();
+                file.saveAct->setEnabled(false);
+                edit.copyAct->setEnabled(false);
+                emit qApp->focusChanged(nullptr, grid);
+                const bool lit = file.saveAct->isEnabled() && file.saveAsAct->isEnabled() && edit.copyAct->isEnabled() && edit.selectAllAct->isEnabled();
+                QWidget plain;      // no editing window, nor inside one
+                emit qApp->focusChanged(grid, &plain);
+                const bool out = !file.saveAct->isEnabled() && !edit.copyAct->isEnabled();
+                emit qApp->focusChanged(nullptr, grid);
+                step("Save and Copy on the toolbar follow the window the keyboard is in", lit && out,
+                     QString("with the keyboard in the grid: %1; in no editing window: %2").arg(lit ? "on" : "off", out ? "off" : "on"));
+            }
+            // Save As has its own button, right after Save on the main toolbar
+            {
+                toFileMenu &file = toFileMenuSingle::Instance();
+                QToolBar *bar = m_window ? m_window->findChild<QToolBar*>("editToolbar") : nullptr;
+                const QList<QAction*> acts = bar ? bar->actions() : QList<QAction*>();
+                const int at = acts.indexOf(file.saveAct);
+                const bool next = at >= 0 && at + 1 < acts.size() && acts.at(at + 1) == file.saveAsAct;
+                const bool drawn = !file.saveAsAct->icon().isNull()
+                                   && file.saveAsAct->icon().pixmap(24, 24).toImage() != file.saveAct->icon().pixmap(24, 24).toImage();
+                step("Main toolbar: Save As has a button of its own after Save", next && drawn,
+                     QString("after Save: %1; an icon of its own: %2").arg(next ? "yes" : "no", drawn ? "yes" : "no"));
+            }
+            // "Selected Only" takes the grid's selection, as the other formats do
+            // (the selection never reached the workbook: headings and no row)
+            {
+                grid->clearSelection();
+                grid->selectionModel()->select(grid->model()->index(0, 1), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+                const QString chosenFile = folder.path() + "/chosen.xlsx";
+                toExportSettings chosen(toExportSettings::RowsSelected, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK,
+                                        false, true, QString(), QString());
+                const QString refused = grid->exportWorkbook(chosenFile, chosen);
+                QProcess some;
+                some.start(unzip, { "-p", chosenFile, "xl/worksheets/sheet1.xml" });
+                some.waitForFinished(10000);
+                const QString chosenSheet = QString::fromUtf8(some.readAllStandardOutput());
+                const bool one = chosenSheet.contains("<row r=\"2\"") && !chosenSheet.contains("<row r=\"3\"");
+                step("Export as an Excel workbook: only the selected rows when asked", refused.isEmpty() && one,
+                     refused.isEmpty() ? QString("row 2 %1, row 3 %2").arg(chosenSheet.contains("<row r=\"2\"") ? "written" : "missing")
+                                                                      .arg(chosenSheet.contains("<row r=\"3\"") ? "written" : "not written")
+                                       : refused);
+                grid->clearSelection();
+            }
+            // binary data as the grid shows it, hexadecimal; a LOB's own text,
+            // not the description the memo editor puts before it
+            const bool hexOk = sheet.contains(hex.left(32).toUpper());
+            const bool lobOk = !sheet.contains("Datatype:") && sheet.contains(QString(40, 'a'));
+            step("Export as an Excel workbook: binary data as hexadecimal, a LOB as its text", problem.isEmpty() && hexOk && lobOk,
+                 QString("hexadecimal %1, LOB text %2").arg(hexOk ? "found" : "missing").arg(lobOk ? "as it is" : "not as it is"));
+        }
+    }
+
+    // the table emptied, and filled by the script, cut as Run Script cuts one
+    const toScriptSplit::Dialect dialect = m_oracle ? toScriptSplit::Oracle : m_pg ? toScriptSplit::Postgres : toScriptSplit::MySql;
+    QStringList statements;
+    statements << "delete from " + table;
+    for (const toScriptSplit::Statement &statement : toScriptSplit::split(script, dialect))
+        if (!statement.sqlplus)
+            statements << statement.sql;
+    problem = runAll(statements);
+    const QString after = otherSession(print);
+    const QString nulls = otherSession(empty);
+    const QString rows = otherSession("select count(*) from " + table);
+    const QString quoted = m_mysql ? "`my col`" : "\"my col\"";
+    const bool ok = problem.isEmpty() && statements.size() == 3 && after == before && nulls == "1" && rows == "2"
+                    && script.contains("." + table + " (ID, ", Qt::CaseInsensitive) && script.contains(quoted);
+    step(stepName, ok,
+         ok ? QString("%1 characters of script").arg(script.size())
+            : QString("%1 statements; %2; rows %3, the empty row %4; before [%5] after [%6]; the script: %7")
+              .arg(statements.size()).arg(problem.simplified().left(300), rows, nulls, before.left(150).simplified(),
+                   after.left(150).simplified(), script.left(1500)));
+    // SQL*Plus ends a statement at a blank line unless told not to: scripts
+    // TOra writes for Oracle say so at their head (the text above has one)
+    if (m_oracle)
+    {
+        QString ddl, why;
+        try
+        {
+            toExtract extract(*m_connection, nullptr);
+            extract.setHeading(true);
+            extract.setPrompt(false);
+            QList<QPair<QString, toCache::ObjectRef> > objects;
+            const QString owner = m_connection->user().toUpper();
+            objects.append(QPair<QString, toCache::ObjectRef>("TABLE", toCache::ObjectRef(owner, table.toUpper(), owner)));
+            ddl = extract.create(objects);
+        }
+        catch (const QString &thrown)
+        {
+            why = thrown;
+        }
+        const auto first = [](const QString &text, const QString &set, const QString &statement)
+        {
+            const int at = text.indexOf(set);
+            return at >= 0 && at < text.indexOf(statement, 0, Qt::CaseInsensitive);
+        };
+        const bool inExport = first(script, "SET SQLBLANKLINES ON", "INSERT INTO");
+        const bool inDdl = first(ddl, "SET SQLBLANKLINES ON", "CREATE TABLE");
+        step("Scripts written for Oracle say SET SQLBLANKLINES ON before their first statement: Export as SQL, and a generated DDL script",
+             inExport && inDdl, QString("Export as SQL: %1; DDL: %2 %3").arg(inExport ? "yes" : "no", inDdl ? "yes" : "no",
+                     inDdl ? QString() : why.isEmpty() ? ddl.left(400).simplified() : why.simplified().left(300)));
+    }
+    // Oracle: a BLOB of more than 2,000 bytes cannot be a literal. The
+    // script would put NULL in its place: Export as SQL refuses and says
+    // which value, rather than writing NULL for it
+    if (m_oracle && grid && grid->editModel() && grid->editModel()->rowCount() >= 1)
+    {
+        QString updated;
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            toQuery update(session, "update " + table + " set B = to_blob(utl_raw.copies(hextoraw('41'), 2001)) where ID = 1", toQueryParams());
+            update.eof();
+            session->commit();
+        }
+        catch (const QString &problem)
+        {
+            updated = problem;
+        }
+        const QString length = otherSession("select dbms_lob.getlength(B) from " + table + " where ID = 1");
+        data->refreshWarn();
+        wait(1500);
+        for (int i = 0; i < 40 && grid->editModel()->rowCount() < 2; ++i)
+            wait(250);
+        toExportSettings settings(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::SQL,
+                                  false, true, QString(), QString());
+        bool whole = true;
+        QString why;
+        const QString text = grid->exportAsText(settings, &whole, &why);
+        step("Export as SQL: a BLOB too long for a literal is not written as NULL: nothing is written, and the value is named",
+             !whole && text.isEmpty() && why.contains("2000") && why.contains("B"),
+             QString("written: %1 characters; said: %2; update: %3, length %4; NULL in it: %5")
+             .arg(text.size()).arg(why, updated.left(80), length, text.contains("NULL /*") ? "yes" : "no"));
+    }
+    // Oracle: a CLOB whose reading fails, at its first piece, at a later one
+    // or by ending early, is not exported as the text read so far or as the
+    // words of the failure. A value that itself holds such words is.
+    if (m_oracle && grid && grid->editModel() && grid->editModel()->rowCount() >= 1)
+    {
+        QString updated;
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            toQuery update(session, "declare\n  s varchar2(32000);\n  big clob;\nbegin\n"
+                           "  for i in 1 .. 2000 loop s := s || unistr('\\00e9\\20ac\\d83d\\de00x'); end loop;\n"
+                           "  for i in 1 .. 50 loop big := big || s; end loop;\n"
+                           "  update " + table + " set B = hextoraw('41'), C = big where ID = 1;\n"
+                           "  update " + table + " set C = '{could not be read: this is the value}' where ID = 2;\nend;", toQueryParams());
+            update.eof();
+            session->commit();
+        }
+        catch (const QString &problem)
+        {
+            updated = problem;
+        }
+        data->refreshWarn();
+        wait(1500);
+        for (int i = 0; i < 40 && grid->editModel()->rowCount() < 2; ++i)
+            wait(250);
+        toExportSettings settings(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::SQL,
+                                  false, true, QString(), QString());
+        const auto exported = [&](const char *failing)
+        {
+            if (failing)
+                toTestBarrier::failNext(failing);
+            bool whole = true;
+            QString why;
+            const QString text = grid->exportAsText(settings, &whole, &why);
+            return QString("%1/%2/%3/%4").arg(whole).arg(text.count('x') >= 100000 ? QString("all") : text.isEmpty() ? QString("none") : QString("part %1 of %2").arg(text.count('x')).arg(text.size()))
+                   .arg(text.contains("{could not be read: this is the value}")).arg(why.simplified().left(110));
+        };
+        const QString good = exported(nullptr);
+        const QString atFirst = exported("oracle.lobread.first");
+        const QString atLater = exported("oracle.lobread.later");
+        const QString early = exported("oracle.lobread.short");
+        const QString again = exported(nullptr);
+        step("Export as SQL: a CLOB whose reading fails or ends early is not written as what was read or as the failure's words; nothing is written, and the value is named",
+             updated.isEmpty() && good.startsWith("1/all/1/") && again == good
+             && atFirst.startsWith("0/none/0/") && atFirst.contains("could not be read") && atFirst.contains("C")
+             && atLater.startsWith("0/none/0/") && atLater.contains("could not be read")
+             && early.startsWith("0/none/0/") && early.contains("ended after"),
+             QString("whole / the text / the value with the words / said. Read well: %1; first piece fails: %2; a later one: %3; ends early: %4; read again: %5; set up: %6")
+             .arg(good, atFirst, atLater, early, again, updated.left(80)));
+    }
+
+    // leave the Data tab before its table goes
+    if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+        filter->clear();
+    drop();
+    browser->refresh();
+    wait(1000);
+}

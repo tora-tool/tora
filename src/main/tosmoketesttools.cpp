@@ -1,0 +1,1450 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+// The smoke test, part: tools. See tosmoketest.cpp.
+
+#include "main/tosmoketestparts.h"
+
+void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QString &folder)
+{
+    m_doing = "pictures for the help";
+    QDir().mkpath(folder);
+    QStringList saved, missed;
+    const auto save = [&](QWidget *widget, const QString &name)
+    {
+        if (!widget)
+        {
+            missed << name;
+            return;
+        }
+        wait(400);
+        if (widget->grab().save(folder + "/" + name + ".png"))
+            saved << name;
+        else
+            missed << name;
+    };
+    const QString table = qEnvironmentVariable("TORA_HELP_TABLE", "EMPLOYEES").toUpper();
+    // one size for every picture of the main window, without the panels
+    // that steps before opened (the template panel of Project Manager)
+    m_window->showNormal();
+    m_window->resize(1200, 800);
+    for (QDockWidget *dock : m_window->findChildren<QDockWidget*>())
+        dock->hide();
+    wait(500);
+
+    // the connection dialog, filled in as for this connection; the password is masked
+    {
+        toNewConnection dialog(m_window);
+        dialog.Username->setText(m_connection->user());
+        dialog.Password->setText("password");
+        // a login by connect string (//host:port/service) is shown as the
+        // dialog asks for it: host, port and service apart
+        QString host = m_connection->host(), database = m_connection->database();
+        static const QRegularExpression easy("^/*([^:/]+)(?::(\\d+))?/(.+)$");
+        const QRegularExpressionMatch parts = easy.match(database);
+        if (parts.hasMatch())
+        {
+            host = parts.captured(1);
+            database = parts.captured(3);
+            if (!parts.captured(2).isEmpty())
+                dialog.Port->setValue(parts.captured(2).toInt());
+        }
+        dialog.Host->setCurrentText(host);
+        dialog.Database->setCurrentText(database);
+        dialog.show();
+        save(&dialog, "new-connection");
+        dialog.reject();
+    }
+
+    // the SQL Editor with a query and its rows
+    if (sheet)
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        sheet->editor()->setText(QString("select * from %1").arg(table.toLower()));
+        sheet->editor()->setCursorPosition(0, 5);
+        sheet->editor()->setFocus();
+        wait(1000);
+        // as the user runs it, and its rows waited for
+        trigger(sheet, "Execute current statement");
+        waitForRows(sheet, 20, nullptr);
+        // its rows: an earlier step left the plan in front
+        for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->tabText(i).remove('&') == "Result")
+                    tabs->setCurrentIndex(i);
+        wait(500);
+        save(m_window, "sql-editor");
+        sheet->editor()->setModified(false);
+    }
+
+    // the Schema Browser on the table: its columns, then its data
+    if (browser)
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        toAssistantGui::setControl(browser, "browserObjectType", "Tables");
+        wait(1500);
+        QString list;
+        for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 5))
+            if (control.kind == "list" && control.label.startsWith("Table Name", Qt::CaseInsensitive))
+                list = control.id;
+        // its list may still be read again (an earlier step changed its schema)
+        QString chose = list.isEmpty() ? QString("no list") : toAssistantGui::setControl(browser, list, table);
+        for (int waited = 0; !list.isEmpty() && !chose.isEmpty() && waited < 10000; waited += 500)
+        {
+            wait(500);
+            chose = toAssistantGui::setControl(browser, list, table);
+        }
+        if (!list.isEmpty() && chose.isEmpty())
+        {
+            wait(1500);
+            for (const char *page : { "Columns", "Data" })
+                for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 1))
+                    if (control.kind == "tabs" && control.options.contains(QString::fromLatin1(page)))
+                    {
+                        toAssistantGui::setControl(browser, control.id, QString::fromLatin1(page));
+                        wait(4000);   // its rows, not "Please wait"
+                        save(m_window, QString("schema-browser-%1").arg(QString::fromLatin1(page).toLower()));
+                        break;
+                    }
+        }
+        else
+            missed << "schema-browser (no table " + table + ")";
+    }
+
+    // the assistant's dock
+    for (QDockWidget *dock : m_window->findChildren<QDockWidget*>())
+        if (dock->windowTitle().contains("Assistant", Qt::CaseInsensitive))
+        {
+            dock->show();
+            wait(500);
+            save(m_window, "assistant-dock");
+            dock->hide();
+        }
+
+    // the help window on its contents
+    toHelp::displayHelp(QString::fromLatin1("toc.html"));
+    wait(800);
+    QWidget *help = nullptr;
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (qobject_cast<toHelp*>(top) && top->isVisible())
+            help = top;
+    if (help)
+        help->resize(1000, 700);
+    save(help, "help-contents");
+    if (help)
+        help->close();
+
+    // each page of the preferences
+    {
+        // at the size it opens at on a screen of a usual size (offscreen the
+        // screen is small, and the dialog keeps within 90% of it)
+        QSettings().remove("toPreferences/geometry");
+        toPreferences preferences(m_window);
+        preferences.resize(preferences.size().expandedTo(QSize(1100, 820)));
+        preferences.show();
+        for (int row = 0; row < preferences.TabSelection->count(); ++row)
+        {
+            QListWidgetItem *item = preferences.TabSelection->item(row);
+            preferences.TabSelection->setCurrentItem(item);
+            preferences.selectTab(item);
+            save(&preferences, "preferences-" + toAssistantGui::slug(item->text()));
+        }
+        preferences.reject();
+    }
+
+    // the local index, at its own size
+    {
+        toMetadataIndexDialog index(*m_connection, m_window);
+        index.show();
+        save(&index, "local-index");
+        index.reject();
+    }
+
+    // About, on its license
+    {
+        toAbout about(m_window, "About", false);
+        about.show();
+        if (QTabWidget *tabs = about.findChild<QTabWidget*>("aboutTabs"))
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->tabText(i).remove('&') == "License")
+                    tabs->setCurrentIndex(i);
+        save(&about, "about-license");
+        about.close();
+    }
+
+    step("Pictures for the help in " + folder, missed.isEmpty(), QString("%1 saved%2").arg(saved.size())
+         .arg(missed.isEmpty() ? QString() : "; missing: " + missed.join(", ")));
+}
+
+// What a session of its own sees: the first value of the first row, "(none)" for no row
+void toSmokeTest::rollBack(toWorksheet *sheet)
+{
+    // the test's own tidying up: a rollback the server refuses is a failed
+    // step, not the end of the test
+    try
+    {
+        sheet->rollbackChanges();
+    }
+    catch (const QString &problem)
+    {
+        step(m_doing + ": rolling back what the step left", false, problem);
+    }
+}
+
+// Issue #62: a login that may read the dictionary (SELECT_CATALOG_ROLE) but
+// has no privilege on another schema's objects saw that schema empty in the
+// Schema Browser, which read the ALL_ views. With TORA_TEST_CATALOG_USER and
+// TORA_TEST_CATALOG_PASS (a login with CREATE SESSION and SELECT_CATALOG_ROLE
+// only) the browser's lists of the test login's schema are read as that login:
+// each holds what the DBA_ view holds, where the ALL_ view holds nothing.
+// What the audit of the tools (auditTools) found broken, each as a step.
+void toSmokeTest::oldToolsTest(toBrowser *browser)
+{
+    // ---- Rollback Segments: it has opened for no connection since 2013 and
+    // is offered nowhere until it is revived; its code is still in the program
+    {
+        toTool *rollback = nullptr;
+        auto &tools = ToolsRegistrySing::Instance();
+        for (auto i = tools.begin(); i != tools.end(); ++i)
+            if (i.value() && i.value()->name() == QLatin1String("Rollback Segments"))
+                rollback = i.value();
+        QStringList found;
+        if (rollback && rollback->offered())
+            found << "offered";
+        for (QAction *action : m_window->findChildren<QAction*>())
+            if (action->text().remove('&') == "Rollback Segments")
+                for (QObject *holder : action->associatedObjects())
+                    if (qobject_cast<QMenu*>(holder) || qobject_cast<QToolBar*>(holder) || qobject_cast<QToolButton*>(holder))
+                        found << QString("in %1").arg(holder->metaObject()->className());
+        QWidget holder;
+        if (rollback && rollback->configurationTab(&holder))
+            found << "Preferences page";
+        {
+            toToolSetting page(&holder);
+            if (auto *list = page.findChild<QTreeWidget*>("Enabled"))
+                for (int i = 0; i < list->topLevelItemCount(); ++i)
+                    if (list->topLevelItem(i)->text(0) == "Rollback Segments")
+                        found << "Preferences, Tools";
+        }
+        step("Rollback Segments: kept in the program, offered nowhere (no menu entry, no button, no Preferences page, no line under Tools)",
+             rollback && found.isEmpty(),
+             !rollback ? QString("the tool is gone from the registry") : QString("found: [%1]").arg(found.join(", ")));
+    }
+
+    // the first row of a list, chosen as a user would
+    const auto choose = [](QAbstractItemView *view)
+    {
+        if (!view || !view->model() || view->model()->rowCount() == 0)
+            return false;
+        const QModelIndex first = view->model()->index(0, 0);
+        if (view->selectionModel())
+            view->selectionModel()->setCurrentIndex(first, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        emit view->clicked(first);
+        return true;
+    };
+    const auto pageOf = [](QWidget *within, const QString &name) -> QWidget*
+    {
+        for (QTabWidget *tabs : within->findChildren<QTabWidget*>())
+            for (int i = 0; i < tabs->count(); i++)
+                if (tabs->tabText(i).remove(QChar('&')) == name)
+                    return tabs->widget(i);
+        return nullptr;
+    };
+
+    // PostgreSQL: the Info of a sequence was empty (the sequence was read as
+    // a table by its bare name). It shows what the sequence is made of.
+    if (m_pg)
+    {
+        m_doing = "Schema Browser: a sequence's Info";
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        frontTab(browser, "Sequences");
+        QWidget *page = pageOf(browser, "Sequences");
+        QAbstractItemView *list = page ? page->findChild<QAbstractItemView*>() : nullptr;
+        waitUntil([&] { return list && list->model() && list->model()->rowCount() > 0; }, 15);
+        const bool chosen = choose(list);
+        if (page)
+            for (QTabWidget *tabs : page->findChildren<QTabWidget*>())
+                for (int i = 0; i < tabs->count(); i++)
+                    if (tabs->tabText(i) == "Info")
+                        tabs->setCurrentIndex(i);
+        QStringList shown;
+        const auto read = [&]
+        {
+            shown.clear();
+            if (page)
+                for (QLabel *label : page->findChildren<QLabel*>())
+                    if (label->isVisible() && !label->text().simplified().isEmpty())
+                        shown << label->text().simplified();
+            return shown.size();
+        };
+        waitUntil([&] { return read() >= 8; }, 15);
+        if (!chosen)
+            printf("SKIP  Schema Browser, PostgreSQL: a sequence's Info: the schema has no sequence\n");
+        else
+            step("Schema Browser, PostgreSQL: the Info of a sequence shows what it is made of",
+                 shown.contains("Increment") && shown.contains("Last value"), QString("%1 texts: %2").arg(shown.size()).arg(shown.join(" | ").left(200)));
+        frontTab(browser, "Tables");
+        wait(500);
+    }
+
+    // MySQL: the Access tab told a login that may not read the database
+    // "mysql" so with an error, at every look. It shows what the login may
+    // read of it, which may be nothing.
+    if (m_mysql)
+    {
+        m_doing = "Schema Browser: Access";
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        if (!pageOf(browser, "Access"))
+            printf("SKIP  Schema Browser, MySQL: the Access tab is not there\n");
+        else
+        {
+            frontTab(browser, "Access");
+            wait(1500);
+            waitIdle(browser, 20);
+            QString warning;
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (toMessage *message = qobject_cast<toMessage*>(top))
+                    if (message->isVisible())
+                    {
+                        warning = message->Message->text().simplified();
+                        message->Message->clear();
+                        message->hide();
+                    }
+            QAbstractItemView *list = pageOf(browser, "Access")->findChild<QAbstractItemView*>();
+            step("Schema Browser, MySQL: the Access tab lists what the login may read of the database mysql and gives no error",
+                 warning.isEmpty(), QString("%1 tables; %2").arg(list && list->model() ? list->model()->rowCount() : -1)
+                 .arg(warning.isEmpty() ? QString("no warning") : warning.left(160)));
+            frontTab(browser, "Tables");
+            wait(500);
+        }
+    }
+
+    // Oracle: ER Schema's button threw "Tried to get unknown SQL": its
+    // statement was filed under version "8000", above every database. It
+    // draws the tables of the schema that foreign keys join: three of the
+    // test's own, made and dropped here.
+    if (m_oracle)
+    {
+        m_doing = "ER Schema";
+        const auto run = [&](const QString &sql)
+        {
+            try
+            {
+                toConnectionSubLoan session(*m_connection);
+                toQuery query(session, sql, toQueryParams());
+                query.eof();
+                return QString();
+            }
+            catch (const QString &problem)
+            {
+                return problem;
+            }
+        };
+        // Nothing is dropped beforehand: a table of one of these names that
+        // this run did not make is not the test's to drop. Where one is in
+        // the way the step is passed over, and says which.
+        QStringList made;
+        QString why;
+        const QList<QPair<QString, QString>> tables =
+        {
+            { "TORA_ER_PARENT", "create table TORA_ER_PARENT (id number primary key)" },
+            { "TORA_ER_CHILD", "create table TORA_ER_CHILD (id number primary key, parent_id number references TORA_ER_PARENT)" },
+            { "TORA_ER_GRANDCHILD", "create table TORA_ER_GRANDCHILD (id number primary key, child_id number references TORA_ER_CHILD)" },
+        };
+        for (const QPair<QString, QString> &table : tables)
+        {
+            if (!why.isEmpty())
+                break;
+            why = run(table.second);
+            if (why.isEmpty())
+                made.prepend(table.first);
+            else
+                why = table.first + ": " + why;
+        }
+        toToolWidget *window = nullptr;
+        if (why.isEmpty())
+            for (toTool *tool : ToolsRegistrySing::Instance())
+                if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "ER Schema" && tool->canHandle(*m_connection))
+                    window = tool->createWindow();
+        // the tool keeps one window to a connection: opened before, it is that one
+        if (why.isEmpty() && !window)
+            for (toToolWidget *each : toWorkSpaceSingle::Instance().toolWindowList())
+                if (each->inherits("toERSchema"))
+                    window = each;
+        if (window)
+            toWorkSpaceSingle::Instance().setCurrentTool(window);
+        int drawn = -1;
+        bool pressed = false;
+        if (window)
+        {
+            wait(500);
+            pressed = trigger(window, "Start reversing");
+            QGraphicsView *drawing = window->findChild<QGraphicsView*>();
+            const auto items = [&] { return drawing && drawing->scene() ? int(drawing->scene()->items().size()) : -1; };
+            waitUntil([&] { return items() >= 5; }, 30);
+            drawn = items();
+        }
+        if (!why.isEmpty())
+            printf("SKIP  ER Schema: the test's tables could not be made: %s\n", qPrintable(why.simplified().left(200)));
+        else
+            step("ER Schema: its button draws the tables of the schema that foreign keys join", pressed && drawn >= 5,
+                 !window ? QString("the tool did not open") : QString("button %1; %2 items drawn (three tables, two foreign keys)").arg(pressed ? "pressed" : "NOT FOUND").arg(drawn));
+        look("ER Schema");
+        if (window)
+        {
+            toWorkSpaceSingle::Instance().closeToolWidget(window);
+            wait(500);
+        }
+        // DB Extraction: a real extraction of two of those tables, first into
+        // the tool's own tab, then into a file. The tool had no test of what
+        // it writes.
+        if (why.isEmpty())
+        {
+            m_doing = "DB Extraction";
+            toToolWidget *extraction = nullptr;
+            for (toTool *tool : ToolsRegistrySing::Instance())
+                if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "DB Extraction/Compare/Search" && tool->canHandle(*m_connection))
+                    extraction = tool->createWindow();
+            if (!extraction)
+                for (toToolWidget *each : toWorkSpaceSingle::Instance().toolWindowList())
+                    if (each->inherits("toScript"))
+                        extraction = each;
+            QString problem;
+            QString inTab, inFile;
+            QTemporaryDir folder;
+            const QString file = folder.filePath("extract.sql");
+            if (!extraction)
+                problem = "the tool did not open";
+            else
+            {
+                toWorkSpaceSingle::Instance().setCurrentTool(extraction);
+                wait(500);
+                auto *extract = extraction->findChild<QRadioButton*>("Extract");
+                auto *toTab = extraction->findChild<QRadioButton*>("OutputTab");
+                auto *toFile = extraction->findChild<QRadioButton*>("OutputFile");
+                auto *name = extraction->findChild<QLineEdit*>("Filename");
+                auto *content = extraction->findChild<QCheckBox*>("IncludeContent");
+                QWidget *source = extraction->findChild<QWidget*>("Source");
+                auto *schemas = source ? source->findChild<QComboBox*>("SchemaComboBox") : nullptr;
+                auto *tree = source ? source->findChild<QTreeView*>("ObjectsView") : nullptr;
+                if (!extract || !toTab || !toFile || !name || !schemas || !tree)
+                    problem = "a control of the tool was not found";
+                else
+                {
+                    extract->click();
+                    toTab->click();
+                    if (content)
+                        content->setChecked(false);
+                    const QString schema = m_connection->user().toUpper();
+                    const int at = schemas->findText(schema);
+                    if (at < 0)
+                        problem = QString("schema %1 is not in the tool's list of %2").arg(schema).arg(schemas->count());
+                    else
+                    {
+                        schemas->setCurrentIndex(at);     // reads the schema's objects
+                        wait(300);
+                        QAbstractItemModel *model = tree->model();
+                        QStringList chosen;
+                        for (int i = 0; model && i < model->rowCount(); i++)
+                        {
+                            const QModelIndex owner = model->index(i, 0);
+                            for (int j = 0; j < model->rowCount(owner); j++)
+                            {
+                                const QModelIndex kind = model->index(j, 0, owner);
+                                if (kind.data().toString() != "TABLE")
+                                    continue;
+                                for (int k = 0; k < model->rowCount(kind); k++)
+                                {
+                                    const QModelIndex table = model->index(k, 0, kind);
+                                    const QString text = table.data().toString();
+                                    if (text == "TORA_ER_PARENT" || text == "TORA_ER_CHILD")
+                                    {
+                                        tree->selectionModel()->select(table, QItemSelectionModel::Select);
+                                        chosen << text;
+                                    }
+                                }
+                            }
+                        }
+                        if (chosen.size() != 2)
+                            problem = QString("the tree offered %1 of the two tables").arg(chosen.size());
+                        else
+                        {
+                            const auto text = [&]
+                            {
+                                QString all;
+                                for (toSqlText *editor : extraction->findChildren<toSqlText*>())
+                                    all += editor->text();
+                                return all;
+                            };
+                            if (!trigger(extraction, "Perform defined extraction"))
+                                problem = "the tool's button was not found";
+                            waitUntil([&] { return text().contains("TORA_ER_CHILD"); }, 60);
+                            inTab = text();
+                            toFile->click();
+                            name->setText(file);
+                            trigger(extraction, "Perform defined extraction");
+                            waitUntil([&] { return QFileInfo(file).size() > 0 && text().contains("generated to file"); }, 60);
+                            QFile written(file);
+                            if (written.open(QIODevice::ReadOnly))
+                                inFile = QString::fromUtf8(written.readAll());
+                            written.close();
+
+                            // an object that fails: the file of the last run stays, the tab names what is missing
+                            {
+                                QFile mark(file);
+                                if (mark.open(QIODevice::WriteOnly))
+                                    mark.write("-- the run before\n");
+                                mark.close();
+                                QTimer yes;
+                                yes.setInterval(20);
+                                connect(&yes, &QTimer::timeout, this, [&]() {
+                                    if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
+                                        for (QAbstractButton *button : box->buttons())
+                                            if (button->text().remove('&') == "Yes")
+                                                QTimer::singleShot(0, button, &QAbstractButton::click);
+                                });
+                                yes.start();
+                                qputenv("TORA_TEST_EXTRACT_FAILS", "TORA_ER_CHILD");
+                                if (m_window && m_window->statusBar())
+                                    m_window->statusBar()->clearMessage();
+                                QString warned;
+                                trigger(extraction, "Perform defined extraction");
+                                waitUntil([&] {
+                                    for (QWidget *top : QApplication::topLevelWidgets())
+                                        if (toMessage *message = qobject_cast<toMessage*>(top))
+                                            if (message->isVisible() && message->Message->text().contains("could not be extracted"))
+                                                warned = message->Message->text().simplified();
+                                    return !warned.isEmpty();
+                                }, 30);
+                                yes.stop();
+                                for (QWidget *top : QApplication::topLevelWidgets())
+                                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                                        if (message->isVisible())
+                                        {
+                                            message->Message->clear();
+                                            message->hide();
+                                        }
+                                QFile after(file);
+                                QString kept;
+                                if (after.open(QIODevice::ReadOnly))
+                                    kept = QString::fromUtf8(after.readAll());
+                                toTab->click();
+                                trigger(extraction, "Perform defined extraction");
+                                waitUntil([&] { return text().contains("could not be extracted"); }, 30);
+                                const bool tabSays = text().contains("could not be extracted") && text().contains("TORA_ER_CHILD");
+                                qunsetenv("TORA_TEST_EXTRACT_FAILS");
+                                // the failure is expected: its warnings are not the tool's
+                                for (QWidget *top : QApplication::topLevelWidgets())
+                                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                                        if (message->isVisible())
+                                        {
+                                            message->Message->clear();
+                                            message->hide();
+                                        }
+                                step("DB Extraction: an object that cannot be extracted leaves the file of the run before, and the tab names it",
+                                     kept == "-- the run before\n" && warned.contains("TORA_ER_CHILD") && tabSays,
+                                     QString("file now [%1]; warned: %2; tab names it: %3").arg(kept.left(60).simplified(), warned.left(160), tabSays ? "yes" : "no"));
+                            }
+                            toTab->click();
+                            name->clear();
+                        }
+                    }
+                }
+            }
+            // each table by its own CREATE TABLE, both keys, and the child's
+            // reference to the parent: a script with the child alone, which
+            // names the parent too, is not enough
+            const auto whole = [](const QString &script)
+            {
+                const QString upper = script.toUpper();
+                const QString name = QString::fromLatin1("(?:\"?\\w+\"?\\s*\\.\\s*)?\"?%1\"?\\b");
+                const QList<QPair<QString, QString>> parts =
+                {
+                    { "CREATE TABLE of the parent", "CREATE\\s+TABLE\\s+" + name.arg("TORA_ER_PARENT") },
+                    { "CREATE TABLE of the child", "CREATE\\s+TABLE\\s+" + name.arg("TORA_ER_CHILD") },
+                    { "column PARENT_ID", "\\bPARENT_ID\\b" },
+                    { "two primary keys", "PRIMARY\\s+KEY[\\s\\S]*PRIMARY\\s+KEY" },
+                    { "the reference to the parent", "REFERENCES\\s+" + name.arg("TORA_ER_PARENT") },
+                };
+                QStringList missing;
+                for (const QPair<QString, QString> &part : parts)
+                    if (!QRegularExpression(part.second).match(upper).hasMatch())
+                        missing << part.first;
+                if (upper.count(QRegularExpression("CREATE\\s+TABLE\\b")) != 2)
+                    missing << QString("%1 CREATE TABLE statements, not 2").arg(upper.count(QRegularExpression("CREATE\\s+TABLE\\b")));
+                return missing;
+            };
+            const QStringList tabLacks = whole(inTab), fileLacks = whole(inFile);
+            step("DB Extraction: two tables with their keys are written as statements, into the tool's tab and into a file",
+                 problem.isEmpty() && tabLacks.isEmpty() && fileLacks.isEmpty(),
+                 !problem.isEmpty() ? problem
+                 : QString("tab: %1 characters, lacks [%2]; file: %3 characters, lacks [%4]")
+                 .arg(inTab.size()).arg(tabLacks.join(", ")).arg(inFile.size()).arg(fileLacks.join(", ")));
+            look("DB Extraction");
+            if (extraction)
+            {
+                toWorkSpaceSingle::Instance().closeToolWidget(extraction);
+                wait(500);
+            }
+        }
+        for (const QString &table : std::as_const(made))
+            run(QString("drop table %1 purge").arg(table));
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        wait(300);
+    }
+}
+
+// The audit of the tools: each one on the menus is opened on the test's
+// connection, the first row of each of its lists is chosen and each of its
+// tabs is shown, as a user going through the tool would. A line per tab
+// says how long it took to come to rest, how many rows each list holds and
+// what TOra said meanwhile (status line and the window of warnings).
+// TORA_AUDIT_ALL=1 also offers the debugger and Server Tuning's views that
+// are off by default. The tools that read the Diagnostics Pack's views
+// (a license) are offered only by a switch of their own,
+// TORA_AUDIT_DIAGNOSTICS_PACK=1.
+void toSmokeTest::auditTools()
+{
+    if (qEnvironmentVariableIsSet("TORA_AUDIT_DIAGNOSTICS_PACK"))
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::DiagnosticsPackBool, QVariant(true));
+    if (qEnvironmentVariableIsSet("TORA_AUDIT_ALL"))
+    {
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::DebuggerEnabledBool, QVariant(true));
+        // Server Tuning's four views that work in the background, off by default
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Tuning::OverviewBool, QVariant(true));
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Tuning::FileIOBool, QVariant(true));
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Tuning::WaitsBool, QVariant(true));
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Tuning::ChartsBool, QVariant(true));
+    }
+
+    QStringList said;
+    const QMetaObject::Connection hears = connect(m_window->statusBar(), &QStatusBar::messageChanged, this, [&said](const QString &text)
+    {
+        const QString line = text.simplified();
+        if (!line.isEmpty() && (said.isEmpty() || said.last() != line))
+            said << line;
+    });
+    const auto warned = []
+    {
+        QString text;
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text = message->Message->text().simplified();
+                    message->Message->clear();
+                    message->hide();
+                }
+        return text;
+    };
+    // no tab widget between the widget and the scope it is looked at in
+    const auto directly = [](const QWidget *widget, const QWidget *scope)
+    {
+        for (const QWidget *up = widget->parentWidget(); up && up != scope; up = up->parentWidget())
+            if (qobject_cast<const QTabWidget*>(up))
+                return false;
+        return true;
+    };
+
+    QStringList registry;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+    {
+        const QString name = tool->menuItem() ? QString::fromLatin1(tool->menuItem()).remove(QChar('&')) : QString("(no menu entry) ") + tool->name();
+        registry << QString("%1 [%2%3%4]").arg(name, tool->menuItem() ? "menu" : "no menu",
+                                               tool->canHandle(*m_connection) ? ", takes this connection" : ", not for this connection",
+                                               tool->offered() ? "" : ", not offered (switched off)");
+    }
+    printf("AUDIT-TOOLS  %s\n", qPrintable(registry.join("; ")));
+    fflush(stdout);
+
+    for (toTool *tool : ToolsRegistrySing::Instance())
+    {
+        if (!tool->menuItem() || !tool->canHandle(*m_connection) || !tool->offered())
+            continue;
+        const QString name = QString::fromLatin1(tool->menuItem()).remove(QChar('&'));
+        // TORA_AUDIT_TOOL=<name>: that tool alone
+        if (qEnvironmentVariableIsSet("TORA_AUDIT_TOOL") && qEnvironmentVariable("TORA_AUDIT_TOOL") != name)
+            continue;
+        m_doing = "audit " + name;
+        said.clear();
+        warned();
+        const QList<toToolWidget*> before = toWorkSpaceSingle::Instance().toolWindowList();
+        QString problem;
+        toToolWidget *window = nullptr;
+        QElapsedTimer opened;
+        opened.start();
+        try
+        {
+            window = tool->createWindow();
+        }
+        catch (const QString &thrown)
+        {
+            problem = thrown;
+        }
+        catch (...)
+        {
+            problem = "an exception";
+        }
+        wait(1500);
+        if (!window)
+            for (toToolWidget *each : toWorkSpaceSingle::Instance().toolWindowList())
+                if (!before.contains(each))
+                    window = each;
+        if (!window)
+        {
+            printf("AUDIT  %s | (no window) | %s | said: %s | warning: %s\n", qPrintable(name), qPrintable(problem),
+                   qPrintable(said.join(" / ").left(400)), qPrintable(warned().left(600)));
+            fflush(stdout);
+            continue;
+        }
+        QPointer<toToolWidget> alive(window);
+        toWorkSpaceSingle::Instance().setCurrentTool(window);
+
+        std::function<void(QWidget*, const QString&, int)> walk = [&](QWidget *scope, const QString &path, int depth)
+        {
+            if (!alive)
+                return;
+            QElapsedTimer taken;
+            taken.start();
+            wait(600);
+            bool rested = waitIdle(window, 90);
+            // the first row of each list in sight here, as a user would choose it
+            QList<QAbstractItemView*> choosable = scope->findChildren<QAbstractItemView*>();
+            if (QAbstractItemView *itself = qobject_cast<QAbstractItemView*>(scope))
+                choosable.prepend(itself);
+            for (QAbstractItemView *view : choosable)
+                if (alive && view->isVisible() && (view == scope || directly(view, scope)) && view->model() && view->model()->rowCount() > 0
+                        && !view->currentIndex().isValid() && !qobject_cast<QHeaderView*>(view))
+                {
+                    const QModelIndex first = view->model()->index(0, 0);
+                    if (view->selectionModel())
+                        view->selectionModel()->setCurrentIndex(first, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                    else
+                        view->setCurrentIndex(first);
+                    emit view->clicked(first);
+                }
+            wait(600);
+            if (!alive)
+                return;
+            rested = waitIdle(window, 90) && rested;
+            wait(300);
+            QStringList lists;
+            // the page itself may be the list or the pane of text
+            QList<QWidget*> inSight = scope->findChildren<QWidget*>();
+            inSight.prepend(scope);
+            int labels = 0, charts = 0;
+            for (QWidget *each : inSight)
+            {
+                if (!each->isVisible() || (each != scope && !directly(each, scope)) || qobject_cast<QHeaderView*>(each))
+                    continue;
+                const QString called = each->objectName().isEmpty() || each->objectName().startsWith("qt_")
+                                       ? QString::fromLatin1(each->metaObject()->className()) : each->objectName();
+                if (QAbstractItemView *view = qobject_cast<QAbstractItemView*>(each))
+                    lists << QString("%1 %2").arg(called, view->model() ? QString("%1 rows").arg(view->model()->rowCount()) : QString("nothing asked"));
+                else if (QsciScintilla *editor = qobject_cast<QsciScintilla*>(each))
+                    lists << QString("text %1 chars").arg(editor->length());
+                else if (QPlainTextEdit *plain = qobject_cast<QPlainTextEdit*>(each))
+                    lists << QString("text %1 chars").arg(plain->toPlainText().size());
+                else if (QTextEdit *rich = qobject_cast<QTextEdit*>(each))
+                    lists << QString("text %1 chars").arg(rich->toPlainText().size());
+                else if (QGraphicsView *drawing = qobject_cast<QGraphicsView*>(each))
+                    lists << QString("drawing of %1 items").arg(drawing->scene() ? drawing->scene()->items().size() : 0);
+                else if (QLabel *label = qobject_cast<QLabel*>(each))
+                    labels += label->text().simplified().isEmpty() ? 0 : 1;
+                else if (called.contains("Chart") || called.contains("toResultBar") || called.contains("toResultLine") || called.contains("toResultPie"))
+                    ++charts;
+            }
+            if (labels)
+                lists << QString("%1 labels").arg(labels);
+            if (charts)
+                lists << QString("%1 charts").arg(charts);
+            if (lists.isEmpty())
+                lists << QString("(%1)").arg(QString::fromLatin1(scope->metaObject()->className()));
+            printf("AUDIT  %s | %s | %lld ms%s | %s | said: %s | warning: %s\n", qPrintable(name), qPrintable(path.isEmpty() ? QString("(window)") : path),
+                   (long long) taken.elapsed(), rested ? "" : " STILL BUSY", qPrintable(lists.join(", ")),
+                   qPrintable(said.join(" / ").left(400)), qPrintable(warned().left(600)));
+            fflush(stdout);
+            said.clear();
+            if (depth >= 3)
+                return;
+            for (QTabWidget *tabs : scope->findChildren<QTabWidget*>())
+            {
+                if (!alive || !tabs->isVisible() || !directly(tabs, scope))
+                    continue;
+                const int was = tabs->currentIndex();
+                for (int i = 0; i < tabs->count() && alive; i++)
+                {
+                    const QString title = tabs->tabText(i).remove(QChar('&'));
+                    if (!tabs->isTabEnabled(i) || !tabs->isTabVisible(i))
+                    {
+                        printf("AUDIT  %s | %s | tab greyed or hidden\n", qPrintable(name), qPrintable(path + (path.isEmpty() ? "" : " > ") + title));
+                        continue;
+                    }
+                    tabs->setCurrentIndex(i);
+                    if (QWidget *page = tabs->widget(i))
+                        walk(page, path + (path.isEmpty() ? "" : " > ") + title, depth + 1);
+                }
+                if (alive && was >= 0)
+                    tabs->setCurrentIndex(was);
+            }
+        };
+        walk(window, QString(), 0);
+        // tools that show nothing before their one button is pressed
+        for (const QString &press : { QString("Start reversing"), QString("Generate report") })
+            if (alive && (name == "ER Schema" || name == "AWR Report") && trigger(window, press))
+            {
+                wait(15000);
+                walk(window, "after \"" + press + "\"", 0);
+            }
+        if (!problem.isEmpty())
+            printf("AUDIT  %s | thrown on opening: %s\n", qPrintable(name), qPrintable(problem));
+        if (!alive)
+            printf("AUDIT  %s | THE WINDOW WENT AWAY while it was looked at\n", qPrintable(name));
+        else
+        {
+            toWorkSpaceSingle::Instance().closeToolWidget(window);
+            wait(800);
+            const QString closing = warned();
+            if (alive || !closing.isEmpty() || !said.isEmpty())
+                printf("AUDIT  %s | closing | %s | said: %s | warning: %s\n", qPrintable(name), alive ? "STAYED OPEN" : "closed",
+                       qPrintable(said.join(" / ").left(300)), qPrintable(closing.left(400)));
+        }
+        fflush(stdout);
+        step("audit: " + name + " was gone through", true, QString("%1 ms").arg(opened.elapsed()));
+    }
+    disconnect(hears);
+}
+
+void toSmokeTest::lookTest()
+{
+    m_doing = "look";
+    wait(500);
+    QMainWindow *window = qobject_cast<QMainWindow*>(m_window);
+    QToolBar *tools = window ? window->findChild<QToolBar*>("toolsToolbar") : nullptr;
+    QToolBar *connections = window ? window->findChild<QToolBar*>("connectionToolbar") : nullptr;
+    QAction *compact = window ? window->findChild<QAction*>("viewResetCompact") : nullptr;
+    QAction *classic = window ? window->findChild<QAction*>("viewResetClassic") : nullptr;
+    if (!tools || !connections || !compact || !classic)
+    {
+        step("A new profile: the compact layout and the Modern theme", false, "the toolbars or the Reset Layout entries were not found");
+        return;
+    }
+    // the tools that are offered and have an icon: each has a button in the classic layout
+    QList<QAction*> offered;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->offered() && !tool->getAction()->icon().isNull())
+            offered << tool->getAction();
+    const auto panels = [&]()
+    {
+        QStringList shown;
+        for (const auto all = toDocklet::docklets(); toDocklet *let : all)
+            if (let->isVisible())
+                shown << QString::fromLatin1(let->metaObject()->className());
+        shown.sort();
+        return shown.join(",");
+    };
+    const auto toolButtons = [&]()
+    {
+        int count = 0;
+        for (QAction *action : tools->actions())
+            if (offered.contains(action))
+                ++count;
+        return count;
+    };
+    const auto allTools = [&]() -> QToolButton *
+    {
+        return tools->findChild<QToolButton*>("allToolsButton");
+    };
+
+    // ---- a new profile
+    {
+        QToolButton *all = allTools();
+        int inMenu = 0;
+        if (all && all->menu())
+        {
+            QList<QAction*> open = all->menu()->actions();
+            while (!open.isEmpty())
+            {
+                QAction *action = open.takeFirst();
+                if (action->menu())
+                    open << action->menu()->actions();
+                else if (offered.contains(action))
+                    ++inMenu;
+            }
+        }
+        const QString shown = panels();
+        const bool themed = toLook::modern() && (toLook::modernStyle().isEmpty() ? !qApp->styleSheet().isEmpty()
+                            : qApp->style()->name().compare(toLook::modernStyle(), Qt::CaseInsensitive) == 0
+                              || (qobject_cast<QProxyStyle*>(qApp->style()) && qobject_cast<QProxyStyle*>(qApp->style())->baseStyle()->name().compare(toLook::modernStyle(), Qt::CaseInsensitive) == 0));
+        step("A new profile: the tools used most and a Tools button in the first row, the connections and the assistant beside the work area, the Modern theme",
+             all && toolButtons() >= 4 && toolButtons() <= 6 && inMenu == offered.size() && tools->y() == connections->y()
+             && shown == "toAssistantDock,toViewConnections" && themed && tools->iconSize().width() == 20 && toLook::compactTools(),
+             QString("%1 tool buttons and a menu of %2 of the %3 tools; tools toolbar at y %4, connections toolbar at y %5; panels shown: %6; "
+                     "theme %7, style sheet of %8 characters, toolbar icons %9 px")
+             .arg(toolButtons()).arg(inMenu).arg(offered.size()).arg(tools->y()).arg(connections->y()).arg(shown,
+                     toLook::modern() ? "Modern" : "System").arg(qApp->styleSheet().size()).arg(tools->iconSize().width()));
+    }
+
+    // ---- View, Reset Layout: classic and back
+    {
+        classic->trigger();
+        wait(800);
+        const int classicButtons = toolButtons();
+        const bool second = tools->y() > connections->y();
+        const QString classicPanels = panels();
+        const bool noMenu = !allTools();
+        const bool kept = !toLook::compactTools();
+        compact->trigger();
+        wait(800);
+        step("View, Reset Layout: Classic has a button for every tool in a second row and no panels, Compact is the new profile's again",
+             classicButtons == offered.size() && second && classicPanels.isEmpty() && noMenu && kept
+             && allTools() && toolButtons() <= 6 && tools->y() == connections->y() && panels() == "toAssistantDock,toViewConnections" && toLook::compactTools(),
+             QString("classic: %1 of %2 tool buttons, second row %3, panels \"%4\"; compact again: %5 buttons, same row %6, panels %7")
+             .arg(classicButtons).arg(offered.size()).arg(second).arg(classicPanels).arg(toolButtons()).arg(tools->y() == connections->y()).arg(panels()));
+    }
+
+    // ---- the theme: System takes the style sheet away, Modern puts it back
+    {
+        const QString modern = qApp->styleSheet();
+        toLook::setModern(false);
+        toLook::apply();
+        const QString system = qApp->styleSheet();
+        toLook::setModern(true);
+        toLook::apply();
+        step("Theme: System is the system's look, Modern is TOra's",
+             system.isEmpty() && qApp->styleSheet() == modern && modern == toLook::styleSheet(),
+             QString("style sheet: Modern %1 characters, System %2").arg(modern.size()).arg(system.size()));
+    }
+
+    // ---- the assistant's panel: one line and the buttons, the rest behind a link
+    {
+        QLabel *message = window->findChild<QLabel*>("assistantMessage");
+        const QString first = message ? message->text() : QString("no label");
+        if (message)
+            emit message->linkActivated("tora:what");
+        wait(200);
+        const QString more = message ? message->text() : QString();
+        if (message)
+            emit message->linkActivated("tora:what");
+        wait(200);
+        const QString again = message ? message->text() : QString();
+        step("Assistant panel: one line and the buttons; \"What is this?\" shows the rest and hides it again",
+             message && first.contains("What is this?") && !first.contains("API key") && more.contains("API key") && more.contains("Less")
+             && again == first,
+             QString("at first %1 characters, with the rest %2").arg(first.size()).arg(more.size()));
+    }
+
+    // ---- the SQL Editor of a new profile: the results get the larger part,
+    // the schema is chosen in one place, and CSV is separated by commas
+    {
+        toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
+        toToolWidget *opened = nullptr;
+        if (!front)
+        {
+            for (toTool *tool : ToolsRegistrySing::Instance())
+                if (!opened && tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "SQL Editor")
+                    opened = tool->createWindow();
+            wait(800);
+            front = opened;
+        }
+        const auto shut = qScopeGuard([&] { if (opened) toWorkSpaceSingle::Instance().closeToolWidget(opened); });
+        QSplitter *split = nullptr;
+        if (front)
+            for (QSplitter *each : front->findChildren<QSplitter*>())
+                if (!split && each->orientation() == Qt::Vertical && each->count() == 2)
+                    split = each;
+        int boxes = 0;
+        if (front)
+            for (QComboBox *each : front->findChildren<QComboBox*>())
+                if (each->inherits("toResultSchema") && each->isVisible())
+                    ++boxes;
+        QComboBox *mainBox = m_window->findChild<QComboBox*>("mainSchemaBox");
+        const QString separator = toConfigurationNewSingle::Instance().option(ToConfiguration::Exporter::CsvSeparator).toString();
+        const QList<int> sizes = split ? split->sizes() : QList<int>();
+        step("SQL Editor of a new profile: the results get more of the height than the editor, one schema box, CSV separated by commas",
+             front && split && sizes.value(1) > sizes.value(0) && boxes == 0 && mainBox && mainBox->isVisible() && separator == ",",
+             !front ? QString("no tool in front")
+             : QString("editor %1, results %2; schema boxes in the editor's toolbar %3, in the main toolbar %4; separator \"%5\"")
+               .arg(sizes.value(0)).arg(sizes.value(1)).arg(boxes).arg(mainBox && mainBox->isVisible() ? "1" : "0", separator));
+    }
+
+    // ---- a docked panel's own close button closes it, in either layout and theme
+    {
+        toDocklet *connections = nullptr;
+        for (const auto all = toDocklet::docklets(); toDocklet *let : all)
+            if (let->inherits("toViewConnections"))
+                connections = let;
+        toMainWindow *main = toMainWindow::lookup();
+        QAction *classic = m_window->findChild<QAction*>("viewResetClassic"), *compact = m_window->findChild<QAction*>("viewResetCompact");
+        QStringList said;
+        bool all = connections && main && classic && compact;
+        for (int round = 0; all && round < 2; ++round)
+        {
+            if (round == 1)
+            {
+                // as a profile from before has it: every tool in a second row, the system's look
+                classic->trigger();
+                toLook::setModern(false);
+                toLook::apply();
+                wait(300);
+            }
+            main->showDocklet(connections, true);
+            wait(400);
+            QAbstractButton *closer = connections->findChild<QAbstractButton*>("qt_dockwidget_closebutton");
+            if (!closer)
+            {
+                all = false;
+                said << "no close button";
+                break;
+            }
+            const bool docked = connections->isVisible() && !connections->isFloating();
+            const QPoint at = closer->rect().center(), global = closer->mapToGlobal(at);
+            QWidget *hit = QApplication::widgetAt(global);
+            QWidget *target = hit ? hit : closer;
+            QMouseEvent down(QEvent::MouseButtonPress, target->mapFromGlobal(global), global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(target, &down);
+            QMouseEvent up(QEvent::MouseButtonRelease, target->mapFromGlobal(global), global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(target, &up);
+            wait(100);
+            const bool closed = !connections->isVisible();
+            wait(1200);
+            const bool stays = !connections->isVisible();
+            // its tab at the side brings it back where it was, docked, and hides it again
+            QAbstractButton *tab = nullptr;
+            for (QToolBar *bar : m_window->findChildren<QToolBar*>())
+                for (QAbstractButton *each : bar->findChildren<QAbstractButton*>())
+                    if (each->isVisible() && each->text().remove(QChar('&')) == connections->name())
+                        tab = each;
+            if (tab)
+                tab->click();
+            wait(400);
+            const bool back = tab && connections->isVisible() && !connections->isFloating();
+            if (tab)
+                tab->click();
+            wait(300);
+            const bool hidden = tab && !connections->isVisible();
+            all = all && docked && hit == closer && closed && stays && back && hidden;
+            said << QString("%1: docked %2, under the pointer %3, closed %4, still closed after a second %5; its tab %6")
+                 .arg(round == 0 ? "Compact, Modern" : "Classic, System", docked ? "yes" : "no",
+                      hit ? QString::fromLatin1(hit->metaObject()->className()) : QString("nothing"), closed ? "yes" : "no", stays ? "yes" : "no",
+                      !tab ? "not found" : back && hidden ? "shows it docked and hides it" : back ? "shows it docked, does not hide it"
+                      : connections->isFloating() ? "brought it back detached" : "did not show it");
+        }
+        step("Connections panel, docked: its close button closes it, its tab at the side shows it docked again and hides it", all, said.join("; "));
+
+        // its list tells two servers of one host apart: the port with the host, and the kind of database
+        QTableView *list = connections ? connections->findChild<QTableView*>() : nullptr;
+        QStringList headings, hosts;
+        if (list && list->model())
+        {
+            for (int at = 0; at < list->model()->columnCount(); ++at)
+            {
+                const int column = list->horizontalHeader()->logicalIndex(at);
+                if (!list->isColumnHidden(column))
+                    headings << list->model()->headerData(column, Qt::Horizontal).toString();
+            }
+            for (int row = 0; row < list->model()->rowCount(); ++row)
+                hosts << list->model()->index(row, 2).data().toString();
+        }
+        bool ported = !hosts.isEmpty();
+        for (const QString &host : std::as_const(hosts))
+            ported = ported && (host.isEmpty() || host.contains(QRegularExpression(":\\d+$")));
+        step("Connections panel: the host with its port, and the kind of database in a column",
+             list && headings == QStringList({ "Host", "Database", "Username", "Provider" }) && ported,
+             QString("columns %1; hosts %2").arg(headings.join(", "), hosts.join(", ")));
+        if (compact)
+        {
+            toLook::setModern(true);
+            toLook::apply();
+            compact->trigger();
+        }
+        wait(400);
+    }
+
+    // ---- QueryModel: opens for a query that joins tables, and stays closed once closed by hand
+    {
+        toDocklet *model = nullptr;
+        for (const auto all = toDocklet::docklets(); toDocklet *let : all)
+            if (let->inherits("toQueryModel"))
+                model = let;
+        toMainWindow *main = toMainWindow::lookup();
+        const bool told = toQueryModel::joins("select * from a join b on a.x = b.x") && toQueryModel::joins("SELECT 1 FROM emp e, dept d WHERE e.d = d.d")
+                          && toQueryModel::joins("with q as (select 1 x from dual) select * from q join q r on q.x = r.x")
+                          && !toQueryModel::joins("select * from emp") && !toQueryModel::joins("update a set x = (select 1 from b join c on 1 = 1)")
+                          && !toQueryModel::joins("select f(a, b) from dual");
+        const bool before = toLook::queryModelOpens();
+        bool closedStays = false, openedAllows = false;
+        int found = 0;
+        QString seen;
+        if (model && main)
+        {
+            main->showDocklet(model, true);
+            wait(300);
+            toLook::setQueryModelOpens(true);
+            model->close();
+            wait(300);
+            closedStays = !model->isVisible() && !toLook::queryModelOpens();
+            // opened by hand again (its tab is still at the side), it may open by itself again
+            main->showDocklet(model, true);
+            found = 1;
+            wait(300);
+            openedAllows = model->isVisible() && toLook::queryModelOpens();
+            seen = QString("entries %1, visible %2, opens %3").arg(found).arg(model->isVisible()).arg(toLook::queryModelOpens());
+            main->showDocklet(model, false);
+            wait(300);
+            toLook::setQueryModelOpens(before);
+        }
+        step("QueryModel: a query of two tables is told from one of one; closed by hand it stays closed, opened by hand it may open by itself again",
+             model && told && closedStays && openedAllows,
+             QString("queries told apart %1; closed by hand stays closed %2; opened by hand allows it again %3").arg(told).arg(closedStays).arg(openedAllows) + " (" + seen + ")");
+    }
+}
+
+void toSmokeTest::lookPictures()
+{
+    m_doing = "look";
+    wait(1500);
+    picture("main-window-empty");
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    wait(1500);
+    bool came = false;
+    if (sheet)
+    {
+        sheet->editor()->setText(m_oracle ? "select level as id, 'row ' || level as name, sysdate + level as due\nfrom dual\nconnect by level <= 8;\n"
+                                 : m_pg ? "select n as id, 'row ' || n as name, current_date + n as due\nfrom generate_series(1, 8) n;\n"
+                                 : "select 1 as id, 'row 1' as name, current_date as due\nunion all\nselect 2, 'row 2', current_date + interval 1 day;\n");
+        sheet->editor()->setCursorPosition(0, 5);
+        sheet->editor()->setFocus();
+        wait(300);
+        came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 30);
+        wait(1000);
+        sheet->editor()->setModified(false);
+    }
+    picture("main-window");
+    step("The main window of a new profile, with a SQL Editor that ran a query", sheet && came,
+         QString("pictures in %1").arg(QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES"))));
+}
+
+void toSmokeTest::catalogRoleTest()
+{
+    // The Oracle client in use, and the rule that chose it (core/tooracleclientorder.h).
+    // TORA_TEST_CLIENT_CHOSEN_AS names the rule a run expects ("ORACLE_HOME").
+    {
+        m_doing = "Oracle client: which one, and why";
+        QString said;
+        for (const QString &line : toLog::instance().lines())
+            if (line.startsWith("Oracle client: ") && line.contains(", chosen as "))
+                said = line;
+        const QString expected = qEnvironmentVariable("TORA_TEST_CLIENT_CHOSEN_AS");
+        step("Oracle client: the log names the client loaded and the rule that chose it",
+             !said.isEmpty() && (expected.isEmpty() || said.endsWith(", chosen as " + expected)),
+             said.isEmpty() ? QString("no such line in the log") : said + (expected.isEmpty() ? QString() : "; expected: " + expected));
+    }
+    // Statements the scanner for bind variables used to refuse ("Parsing
+    // failed") before the database saw them, or read a bind into
+    {
+        m_doing = "Oracle statements the bind scanner used to refuse";
+        const auto first = [&](const QString &sql)
+        {
+            try
+            {
+                toConnectionSubLoan loan(*m_connection);
+                toQuery query(loan, sql, toQueryParams());
+                return query.eof() ? QString("(no row)") : (QString) query.readValue();
+            }
+            catch (const QString &error)
+            {
+                return "ERROR " + error.simplified().left(90);
+            }
+        };
+        const QString alias = first(QString::fromUtf8("select größe from (select 7 größe from dual)"));
+        const QString amp = first("select 'a & b' || chr(38) from dual where 1 = 1 /* & { ? */");
+        const QString comment = first("select 5 from dual -- no line end behind this :notabind");
+        const QString quoted = first("select q'[it's :not a bind]' from dual");
+        const QString open = first("select 'never closed from dual");
+        step("Oracle: a name outside ASCII, a comment at the very end and a q-quoted string run; an unclosed string gets the database's own error",
+             alias == "7" && amp == "a & b&" && comment == "5" && quoted == "it's :not a bind" && open.contains("ORA-01756") && !open.contains("Parsing failed"),
+             QString::fromUtf8("größe: %1; with &: %2; comment with a colon at the end: %3; q-quoted: %4; unclosed string: %5").arg(alias, amp, comment, quoted, open));
+    }
+    // What TOra asks of an Oracle connection once (the DBA_ views the login
+    // can read, the instances): in the background, never by the interface
+    {
+        m_doing = "Oracle connection: its questions asked in the background";
+        waitUntil([&] { return toOracleFacts::known(*m_connection); }, 60);
+        toOracleFacts::Facts facts;
+        const bool known = toOracleFacts::get(*m_connection, &facts);
+        step("Oracle connection: which dictionary views the login can read, and the instances, are asked in the background",
+             known && toOracleFacts::askedOnInterfaceThread() == 0 && !facts.OwnInstance.isEmpty(),
+             QString("answered: %1; asked by the interface's thread: %2 statements; %3 DBA_ views readable, %4 instance(s), this one %5")
+             .arg(known ? "yes" : "NO").arg(toOracleFacts::askedOnInterfaceThread()).arg(facts.DbaViews.size()).arg(facts.Instances).arg(facts.OwnInstance));
+        // a cluster whose GV$ views the login cannot read: the V$ views, and the log says why
+        if (qEnvironmentVariableIsSet("TORA_TEST_FORCE_CLUSTER") && qEnvironmentVariableIsSet("TORA_TEST_GV_UNREADABLE"))
+        {
+            const bool cluster = toOracleCluster::is(*m_connection);
+            QString said;
+            for (const QString &line : toLog::instance().lines())
+                if (line.contains("GV$ views cannot be read"))
+                    said = line;
+            step("Oracle cluster: GV$ views that cannot be read leave the connection on the V$ views, said in the log only",
+                 !cluster && !said.isEmpty(), QString("cluster statements: %1; log: %2").arg(cluster ? "ON" : "off", said.left(220)));
+        }
+    }
+    // A drop-down list whose read fails: said, logged, and the list usable again
+    {
+        m_doing = "A drop-down list whose read fails";
+        toToolWidget *holder = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Schema Browser" && !holder)
+                holder = tool->createWindow();
+        if (holder)
+        {
+            wait(1000);
+            auto *list = new toResultCombo(holder);
+            list->setLogName("Smoke list");
+            list->setSQL(QString("select tora_no_such_column from dual"));
+            if (m_window && m_window->statusBar())
+                m_window->statusBar()->clearMessage();
+            list->refresh();
+            QString failed, schemaRead;
+            waitUntil([&]
+            {
+                for (const QString &line : toLog::instance().lines())
+                    if (line.startsWith("Smoke list") && line.contains("read failed"))
+                        failed = line;
+                return !failed.isEmpty();
+            }, 20);
+            for (const QString &line : toLog::instance().lines())
+                if (line.startsWith("Schema list") && (line.contains("entries")))
+                    schemaRead = line;
+            // and said: TOra's window of warnings holds the database's answer (taken away here: it is this step's)
+            bool said = false;
+            wait(500);
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (toMessage *message = qobject_cast<toMessage*>(top))
+                    if (message->isVisible() && message->Message->text().contains("TORA_NO_SUCH_COLUMN"))
+                    {
+                        said = true;
+                        message->Message->clear();
+                        message->hide();
+                    }
+            step("Drop-down lists: a read that fails is said and logged and leaves the list usable; the schema list logs its reads",
+                 !failed.isEmpty() && said && !list->signalsBlocked() && !schemaRead.isEmpty(),
+                 QString("log: %1; shown to the user: %4; signals %2; schema list: %3").arg(failed.left(160), list->signalsBlocked() ? "BLOCKED" : "free", schemaRead.left(120), said ? "yes" : "NO"));
+            toWorkSpaceSingle::Instance().closeToolWidget(holder);
+            wait(500);
+        }
+        else
+            step("Drop-down lists: a read that fails is said and logged and leaves the list usable; the schema list logs its reads", false, "no Schema Browser window");
+    }
+    const QString user = qEnvironmentVariable("TORA_TEST_CATALOG_USER");
+    const QString pass = qEnvironmentVariable("TORA_TEST_CATALOG_PASS");
+    if (user.isEmpty() || pass.isEmpty())
+    {
+        step("Schema Browser for a login with SELECT_CATALOG_ROLE only: skipped", true, "TORA_TEST_CATALOG_USER and TORA_TEST_CATALOG_PASS are not set");
+        return;
+    }
+    m_doing = "Schema Browser for a login with SELECT_CATALOG_ROLE only";
+    const QString owner = m_connection->user().toUpper();
+    toConnection *other = nullptr;
+    QString why;
+    try
+    {
+        toConnectionOptions second = m_connection->connectionOptions();
+        second.username = user;
+        second.password = pass;
+        second.schema.clear();
+        other = new toConnection(second);
+        toConnectionRegistrySing::Instance().addConnection(other);
+    }
+    catch (const QString &error)
+    {
+        why = error;
+        other = nullptr;
+    }
+    step("Dictionary login: connected", other != nullptr, other ? QString("as %1").arg(user) : why);
+    if (!other)
+        return;
+
+    const auto count = [&](const QString &sql, const toQueryParams &params, QString *error = nullptr)
+    {
+        int rows = 0;
+        try
+        {
+            toConnectionSubLoan loan(*other);
+            toQuery query(loan, sql, params);
+            const int columns = qMax(1, int(query.columns()));
+            while (!query.eof())
+            {
+                for (int c = 0; c < columns; ++c)
+                    query.readValue();
+                ++rows;
+            }
+        }
+        catch (const QString &thrown)
+        {
+            if (error)
+                *error = thrown.left(120);
+            return -1;
+        }
+        return rows;
+    };
+    const auto number = [&](const QString &sql)
+    {
+        try
+        {
+            toConnectionSubLoan loan(*other);
+            toQuery query(loan, sql, toQueryParams());
+            return query.eof() ? -1 : ((QString) query.readValue()).toInt();
+        }
+        catch (const QString &)
+        {
+            return -1;
+        }
+    };
+
+    waitUntil([&] { return toOracleFacts::known(*other); }, 60);
+    const QSet<QString> can = toDbaViews::readable(*other);
+    step("Dictionary login: TOra finds that it may read the DBA_ views", can.size() == toDbaViews::views().size(),
+         QString("%1 of %2 views readable").arg(can.size()).arg(toDbaViews::views().size()));
+    // the same question for the test's own login, whatever it may read: the lists then name the views it can
+    const QSet<QString> mine = toDbaViews::readable(*m_connection);
+    const QString minesTables = toSQL::string("toBrowser:ListTables", *m_connection);
+    step("Dictionary views: a login's lists read DBA_ exactly when it may",
+         mine.contains("ALL_TABLES") == minesTables.contains("DBA_ALL_TABLES", Qt::CaseInsensitive)
+         && toDbaViews::rewritten("select 1 from sys.all_tab_privs a, all_tables b, SYS.ALL_ALL_TABLES c, all_tables_x d", can)
+            .compare("select 1 from (SELECT tora_p.*, tora_p.owner AS table_schema FROM SYS.DBA_TAB_PRIVS tora_p) a, SYS.DBA_TABLES b, SYS.DBA_ALL_TABLES c, all_tables_x d", Qt::CaseInsensitive) == 0
+         && toDbaViews::rewritten("select 1 from all_tables", QSet<QString>()) == "select 1 from all_tables",
+         QString("the test's login: %1 of the views; its list of tables reads %2").arg(mine.size())
+         .arg(minesTables.contains("DBA_", Qt::CaseInsensitive) ? "DBA_ALL_TABLES" : "ALL_ALL_TABLES"));
+
+    // each list of the browser: the statement TOra runs for this login, against the two views
+    struct List { const char *what; const char *statement; const char *view; const char *where; };
+    const List lists[] =
+    {
+        { "tables",      "toBrowser:ListTables",      "all_tables", "owner = '%1' AND iot_name IS NULL" },
+        { "views",       "toBrowser:ListView",        "views",      "owner = '%1'" },
+        { "indexes",     "toBrowser:ListIndex",       "indexes",    "owner = '%1'" },
+        { "sequences",   "toBrowser:ListSequence",    "sequences",  "sequence_owner = '%1'" },
+        { "synonyms",    "toBrowser:ListSynonym",     "synonyms",   "table_owner = '%1' OR owner = '%1'" },
+        { "triggers",    "toBrowser:ListTrigger",     "triggers",   "owner = '%1'" },
+        { "directories", "toBrowser:ListDirectories", "directories", "owner = 'SYS' OR owner = '%1'" }
+    };
+    QStringList told, wrong;
+    for (const List &list : lists)
+    {
+        QString error;
+        const QString sql = toSQL::string(list.statement, *other);
+        const int listed = count(sql, toQueryParams() << owner << QString("%"), &error);
+        const int before = number(QString("SELECT COUNT(*) FROM sys.all_%1 WHERE %2").arg(list.view, QString(list.where).arg(owner)));
+        const int there = number(QString("SELECT COUNT(*) FROM sys.dba_%1 WHERE %2").arg(list.view, QString(list.where).arg(owner)));
+        told << QString("%1: %2 listed, DBA_ holds %3, ALL_ %4").arg(list.what).arg(listed).arg(there).arg(before);
+        if (listed < 0 || listed != there || sql.contains("ALL_" + QString(list.view), Qt::CaseInsensitive) || !error.isEmpty())
+            wrong << QString("%1 (%2 listed, %3 there%4)").arg(list.what).arg(listed).arg(there).arg(error.isEmpty() ? QString() : ": " + error);
+    }
+    // the Grants page of an object, and the grants of the DDL: DBA_TAB_PRIVS, its owner column under the name the statements use
+    {
+        QString granted;
+        try
+        {
+            toConnectionSubLoan loan(*other);
+            toQuery query(loan, QString("SELECT table_name FROM (SELECT table_name, COUNT(*) n FROM sys.dba_tab_privs WHERE owner = '%1' GROUP BY table_name ORDER BY n DESC, table_name) WHERE ROWNUM = 1").arg(owner), toQueryParams());
+            if (!query.eof())
+                granted = (QString) query.readValue();
+        }
+        catch (const QString &) {}
+        QString error;
+        const QString sql = toSQL::string("toBrowser:AnyGrants", *other);
+        const int listed = granted.isEmpty() ? -1 : count(sql, toQueryParams() << owner << granted, &error);
+        const int there = number(QString("SELECT COUNT(*) FROM sys.dba_tab_privs WHERE owner = '%1' AND table_name = '%2'").arg(owner, granted));
+        const int before = number(QString("SELECT COUNT(*) FROM sys.all_tab_privs WHERE table_schema = '%1' AND table_name = '%2'").arg(owner, granted));
+        if (granted.isEmpty())
+            step("Dictionary login: the Grants page skipped", true, QString("no object of %1 has a grant").arg(owner));
+        else
+            step("Dictionary login: the Grants page of another schema's object lists its grants",
+                 listed > 0 && listed == there && before < there && sql.contains("DBA_TAB_PRIVS") && error.isEmpty(),
+                 QString("%1.%2: %3 listed, DBA_TAB_PRIVS holds %4, ALL_TAB_PRIVS shows %5%6").arg(owner, granted).arg(listed).arg(there).arg(before)
+                 .arg(error.isEmpty() ? QString() : "; " + error));
+    }
+    const int tables = number(QString("SELECT COUNT(*) FROM sys.dba_all_tables WHERE owner = '%1' AND iot_name IS NULL").arg(owner));
+    const int seenBefore = number(QString("SELECT COUNT(*) FROM sys.all_all_tables WHERE owner = '%1'").arg(owner));
+    step("Dictionary login: every list of the Schema Browser holds what the DBA_ view holds (issue #62)",
+         wrong.isEmpty() && tables > 0 && seenBefore < tables,
+         told.join("; ") + (wrong.isEmpty() ? QString() : " || WRONG: " + wrong.join(", ")));
+
+    // the browser itself, as that login: the other schema's tables, and the columns of one
+    toBrowser *browser = nullptr;
+    toConnectionRegistrySing::Instance().changeConnection(*other);
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Schema Browser" && !browser)
+            browser = qobject_cast<toBrowser*>(tool->createWindow());
+    toConnectionRegistrySing::Instance().changeConnection(*m_connection);
+    int shown = -1, columns = -1;
+    QString chosen;
+    if (browser)
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        wait(1500);
+        toResultSchema *schema = browser->findChild<toResultSchema*>();
+        waitUntil([&] { return schema && schema->findText(owner) >= 0; }, 60);
+        if (schema && schema->findText(owner) >= 0)
+        {
+            schema->setCurrentIndex(schema->findText(owner));
+            emit schema->activated(schema->currentIndex());   // as a choice with the mouse
+        }
+        // (the names come from the cache of object names, read for that schema now)
+        QStringList first;
+        const bool listed = schema && schema->currentText() == owner && waitForRows(browser, 240, &first);
+        QTableView *names = nullptr;
+        for (QTableView *view : browser->findChildren<QTableView*>())
+            if (view->model() && view->model()->rowCount() > (names ? names->model()->rowCount() : 0)
+                    && QString(view->metaObject()->className()).contains("Schema"))
+                names = view;
+        if (listed && names)
+        {
+            wait(2000);
+            shown = names->model()->rowCount();
+            const int nameColumn = names->model()->columnCount() > 1 ? 1 : 0;
+            names->selectionModel()->setCurrentIndex(names->model()->index(0, nameColumn), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+            chosen = names->model()->index(0, nameColumn).data().toString();
+            waitUntil([&]
+            {
+                for (toResultCols *cols : browser->findChildren<toResultCols*>())
+                    for (QTableView *view : cols->findChildren<QTableView*>())
+                        if (view->model() && view->model()->rowCount() > 0)
+                            columns = view->model()->rowCount();
+                return columns > 0;
+            }, 60);
+        }
+    }
+    look("Dictionary login: the Schema Browser");
+    QString state;
+    if (browser && (shown <= 0 || columns <= 0))
+    {
+        QStringList combos, grids;
+        for (const QComboBox *combo : browser->findChildren<QComboBox*>())
+            if (combo->isVisible())
+                combos << QString("%1 of %2").arg(combo->currentText().left(30)).arg(combo->count());
+        for (QTableView *view : browser->findChildren<QTableView*>())
+            grids << QString("%1%2:%3").arg(view->metaObject()->className(), view->isVisible() ? "(v)" : "").arg(view->model() ? view->model()->rowCount() : -1);
+        state = QString("; its schema \"%1\", connection %2, drop-downs: %3; cache being read: %5; grids: %4")
+                .arg(browser->schema(), browser->connection().description(false), combos.join(", "), grids.join(" ").left(500),
+                     other->getCache().cacheRefreshRunning() ? "yes" : "no");
+    }
+    step("Dictionary login: the Schema Browser lists the other schema's tables and shows the columns of one (issue #62)",
+         browser && shown > 0 && columns > 0,
+         browser ? QString("schema %1: %2 tables shown (DBA_ holds %3, ALL_ %4); %5: %6 columns%7").arg(owner).arg(shown).arg(tables).arg(seenBefore).arg(chosen).arg(columns).arg(state)
+                 : QString("no browser window for that connection"));
+    if (browser)
+        toWorkSpaceSingle::Instance().closeToolWidget(browser);
+    wait(500);
+    toConnectionRegistrySing::Instance().removeConnection(other);
+    wait(1000);
+}

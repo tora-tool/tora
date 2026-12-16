@@ -1,0 +1,1607 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+// The smoke test, part: import. See tosmoketest.cpp.
+
+#include "main/tosmoketestparts.h"
+
+// The import of table data, by its engine: a table of the test's own, files
+// written here, every mode and choice, and what is in the table after each
+void toSmokeTest::importTest()
+{
+    m_doing = "import";
+    const QString table = m_pg ? "tora_import_test" : "TORA_IMPORT_TEST";
+    const auto runAll = [&](const QStringList &statements) -> QString
+    {
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            for (const QString &sql : statements)
+            {
+                toQuery query(session, sql, toQueryParams());
+                query.eof();
+            }
+            session->commit();
+        }
+        catch (const QString &problem)
+        {
+            return problem;
+        }
+        return QString();
+    };
+    const auto drop = [&]() { otherSession("drop table " + table); };
+    drop();
+    const QString made = runAll(QStringList() << (
+        m_oracle ? "create table " + table + " (ID number(6) primary key, NAME varchar2(20 char) not null, AMOUNT number(8,2), HIRED date,"
+                   " SEEN timestamp(3), KIND varchar2(1) default 'A' not null, NOTE clob)"
+        : m_pg   ? "create table " + table + " (id integer primary key, name varchar(20) not null, amount numeric(8,2), hired date,"
+                   " seen timestamp(3), kind varchar(1) not null default 'A', note text)"
+                 : "create table " + table + " (ID int primary key, NAME varchar(20) not null, AMOUNT decimal(8,2), HIRED date,"
+                   " SEEN datetime(3), KIND varchar(1) not null default 'A', NOTE text)"));
+    if (!made.isEmpty())
+    {
+        step("Import: the test's table", false, made);
+        return;
+    }
+    QTemporaryDir folder;
+    const auto write = [&](const QString &name, const QString &content)
+    {
+        QFile file(folder.filePath(name));
+        if (!file.open(QIODevice::WriteOnly)) step("Import: the test file is written", false, file.errorString());
+        file.write(content.toUtf8());
+        return file.fileName();
+    };
+    const QString longNote = QString(1499, 'n') + QString::fromUtf8("\xC3\xA9") + QString(1500, 'm');   // 3,000 characters
+    const QString first = write("first.csv",
+                                "ID,NAME,AMOUNT,HIRED,SEEN,KIND,NOTE\n"
+                                "1,O'Neil,1250.75,2024-02-29,2024-02-29 13:05:09.250,B,\"line one\nline two; & %1 :x\"\n"
+                                "2," + QString::fromUtf8("Zo\xC3\xAB") + ",,,,," + longNote + "\n"
+                                "3,third,-0.5,2023-12-31,,C,\n");
+
+    toImportEngine engine(*m_connection, this);
+    toImport::Table described;
+    toImportPreview previewed;
+    toImportCheckResult checked;
+    toImportLoadResult loaded;
+    int signals_ = 0;
+    QString ended;
+    connect(&engine, &toImportEngine::described, this, [&](const toImport::Table &t) { described = t; ++signals_; });
+    connect(&engine, &toImportEngine::previewed, this, [&](const toImportPreview &p) { previewed = p; ++signals_; });
+    connect(&engine, &toImportEngine::checked, this, [&](const toImportCheckResult &r) { checked = r; ++signals_; });
+    connect(&engine, &toImportEngine::loaded, this, [&](const toImportLoadResult &r) { loaded = r; ++signals_; });
+    connect(&engine, &toImportEngine::transactionEnded, this, [&](bool committed, const QString &error) { ended = (committed ? "commit " : "rollback ") + error; ++signals_; });
+    const auto done = [&](bool started)
+    {
+        const int before = signals_;
+        return started && waitUntil([&]() { return signals_ > before; }, 60);
+    };
+
+    QString schema, name;
+    toImportEngine::tableName(*m_connection, table, schema, name);
+    const bool gotTable = done(engine.describe(schema, name));
+    {
+        // a CHECK that lists a column's values is read from the dictionary: the check of the file knows it
+        const QString flags = m_pg ? "tora_import_chk" : "TORA_IMPORT_CHK";
+        otherSession("drop table " + flags);
+        const QString madeFlags = runAll(QStringList() << "create table " + flags + " (" + (m_pg ? "id" : "ID") + " int primary key, "
+                                         + (m_pg ? "active" : "ACTIVE") + " char(1) check (" + (m_pg ? "active" : "ACTIVE") + " in ('Y','N')))");
+        const toImport::Table flagged = toImportEngine::readTable(*m_connection, schema, flags);
+        const QStringList allowed = flagged.columns.size() == 2 ? flagged.columns.at(1).allowed : QStringList();
+        const toImport::Converted one = flagged.columns.size() == 2
+                                        ? toImport::convert(flagged, flagged.columns.at(1), toImport::Transform(), toImportValue::ofText("1")) : toImport::Converted();
+        // MySQL before 8.0.16 keeps no checks: nothing to read there
+        const bool none = !m_oracle && !m_pg && allowed.isEmpty() && madeFlags.isEmpty() && otherSession("select count(*) from information_schema.check_constraints") .isEmpty();
+        step("Import: a CHECK that lists a column's values is known to the check of the file", none || (allowed == QStringList({ "Y", "N" }) && one.failed == toImport::Failure::NotInList),
+             madeFlags + flagged.problem + " allowed " + allowed.join("|") + ": " + one.reason);
+        otherSession("drop table " + flags);
+    }
+    QStringList columnNames;
+    for (const toImport::Column &c : std::as_const(described.columns))
+        columnNames << c.name.toUpper();
+    step("Import: the table's columns are read from the dictionary",
+         gotTable && described.problem.isEmpty() && columnNames.join(",") == "ID,NAME,AMOUNT,HIRED,SEEN,KIND,NOTE" && described.columns.value(0).key
+         && described.columns.value(1).required() && !described.columns.value(5).required() && described.columns.value(5).hasDefault
+         && described.columns.value(4).kind == toImport::Column::DateTime && described.columns.value(4).fraction == 3
+         && described.columns.value(2).precision == 8 && described.columns.value(2).scale == 2 && described.columns.value(1).length == 20,
+         described.problem + " " + columnNames.join(","));
+    if (described.columns.size() != 7)
+    {
+        drop();
+        return;
+    }
+
+    toImportFile file;
+    file.path = first;
+    file.headerRow = 1;
+    file.firstRow = 2;
+    const bool gotPreview = done(engine.preview(file));
+    QStringList headings;
+    for (const toImportValue &v : previewed.rows.value(0).values)
+        headings << v.text;
+    step("Import: the file is previewed", gotPreview && previewed.error.isEmpty() && previewed.columns == 7 && previewed.rows.size() == 4
+         && toImport::looksLikeHeadings(described, previewed.rows), previewed.error + " " + headings.join(","));
+    toImport::Mapping mapping = toImport::mapByHeading(described, headings);
+
+    const bool gotCheck = done(engine.check(file, described, mapping, toImport::Insert, 7));
+    step("Import: a good file passes the check", gotCheck && checked.error.isEmpty() && checked.rows == 3 && checked.failingRows == 0
+         && checked.sample.size() == 3, QString("%1 rows, %2 failing %3").arg(checked.rows).arg(checked.failingRows).arg(checked.error));
+
+    toImportOptions options;
+    bool gotLoad = done(engine.load(file, described, mapping, options, 7, headings));
+    const QString count = "select count(*) from " + table;
+    const QString one = m_oracle
+        ? "select NAME || '|' || to_char(AMOUNT, 'FM99990.00') || '|' || to_char(HIRED, 'YYYY-MM-DD HH24:MI:SS') || '|' || to_char(SEEN, 'YYYY-MM-DD HH24:MI:SS.FF3') || '|' || KIND || '|' || dbms_lob.substr(NOTE, 100, 1) from " + table + " where ID = 1"
+        : m_pg ? "select name || '|' || amount || '|' || hired || '|' || to_char(seen, 'YYYY-MM-DD HH24:MI:SS.MS') || '|' || kind || '|' || note from " + table + " where id = 1"
+               : "select concat(NAME, '|', AMOUNT, '|', HIRED, '|', SEEN, '|', KIND, '|', NOTE) from " + table + " where ID = 1";
+    const QString two = m_oracle ? "select NAME || '|' || KIND || '|' || dbms_lob.getlength(NOTE) || '|' || nvl(to_char(AMOUNT), 'null') from " + table + " where ID = 2"
+                        : m_pg ? "select name || '|' || kind || '|' || char_length(note) || '|' || coalesce(cast(amount as text), 'null') from " + table + " where id = 2"
+                               : "select concat(NAME, '|', KIND, '|', char_length(NOTE), '|', coalesce(AMOUNT, 'null')) from " + table + " where ID = 2";
+    const QString wantOne = QString("O'Neil|1250.75|") + (m_oracle ? "2024-02-29 00:00:00" : "2024-02-29") + "|2024-02-29 13:05:09.250|B|line one\nline two; & %1 :x";
+    const QString gotOne = otherSession(one), gotTwo = otherSession(two);
+    step("Import: an insert loads every row, each value as the file has it",
+         gotLoad && loaded.error.isEmpty() && loaded.done == 3 && loaded.committed == 3 && loaded.rejected == 0 && otherSession(count) == "3"
+         && gotOne == wantOne && gotTwo == QString::fromUtf8("Zo\xC3\xAB|A|3000|null"),
+         QString("%1 done; %2; [%3] [%4]").arg(loaded.done).arg(loaded.error, gotOne, gotTwo));
+
+    // a file with a row the check refuses and one the database refuses
+    file.path = write("second.csv",
+                      "ID,NAME,AMOUNT,HIRED,SEEN,KIND,NOTE\n"
+                      "4,a name far too long for it,1,,,,\n"
+                      "1,again,1,,,,\n"
+                      "6,sixth,1,29/02/2024,,,\n"
+                      "5,fifth,1,,,,\n");
+    done(engine.check(file, described, mapping, toImport::Insert, 7));
+    step("Import: failures are told with their row, column, value and reason",
+         checked.rows == 4 && checked.failingRows == 2 && checked.first.size() == 2 && checked.first.at(0).row == 2 && checked.first.at(0).column == 1
+         && checked.first.at(0).kind == toImport::Failure::TooLong && checked.first.at(1).row == 4 && checked.first.at(1).kind == toImport::Failure::NotDate
+         && checked.failingSample.size() == 2,
+         QString("%1 rows, %2 failing; %3").arg(checked.rows).arg(checked.failingRows).arg(checked.first.value(0).reason));
+    done(engine.load(file, described, mapping, options, 7, headings));
+    step("Import: all or nothing with a failing row loads nothing",
+         !loaded.error.isEmpty() && loaded.errorRow == 2 && loaded.committed == 0 && otherSession(count) == "3", loaded.error);
+    options.goodOnly = true;
+    done(engine.load(file, described, mapping, options, 7, headings));
+    QFile rejects(loaded.rejectFile);
+    (void) rejects.open(QIODevice::ReadOnly);
+    const QStringList rejected = QString::fromUtf8(rejects.readAll()).split('\n', Qt::SkipEmptyParts);
+    step("Import: good rows only loads the good row; the others go to the reject file with their reasons",
+         loaded.error.isEmpty() && loaded.done == 1 && loaded.rejected == 3 && otherSession(count) == "4" && rejected.size() == 4
+         && rejected.value(0).endsWith("Row,Error") && rejected.value(1).startsWith("4,a name far too long for it,1,,,,,2,") && rejected.value(2).startsWith("1,again,1,,,,,3,"),
+         QString("%1 done, %2 rejected; %3 | %4").arg(loaded.done).arg(loaded.rejected).arg(loaded.error, rejected.join(" / ").left(300)));
+    {
+        // the same load again, its reject file failing: the one before stays whole, and the failure is said
+        const QString rejectName = loaded.rejectFile;
+        QFile before(rejectName);
+        (void) before.open(QIODevice::ReadOnly);
+        const QByteArray old = before.readAll();
+        before.close();
+        qputenv("TORA_TEST_REJECT_WRITE_FAILS", "1");
+        done(engine.load(file, described, mapping, options, 7, headings));
+        qunsetenv("TORA_TEST_REJECT_WRITE_FAILS");
+        QFile after(rejectName);
+        (void) after.open(QIODevice::ReadOnly);
+        step("Import: a reject file that cannot be written whole leaves the one before as it was, and the load says so",
+             !old.isEmpty() && after.readAll() == old && loaded.rejectFile.isEmpty() && !loaded.rejectProblem.isEmpty() && loaded.rejected > 0,
+             QString("%1 rejected; said: %2").arg(loaded.rejected).arg(loaded.rejectProblem));
+    }
+    options.goodOnly = false;
+
+    // update, merge, delete by the key
+    file.path = write("update.csv", "ID,NAME\n1,renamed\n99,nobody\n");
+    const QStringList two_ = { "ID", "NAME" };
+    toImport::Mapping byKey = toImport::mapByHeading(described, two_);
+    options.mode = toImport::Update;
+    done(engine.load(file, described, byKey, options, 2, two_));
+    const QString nameOf = "select " + QString(m_pg ? "name" : "NAME") + " from " + table + " where " + (m_pg ? "id" : "ID") + " = ";
+    step("Import: Update changes the rows of the key and says how many matched none",
+         loaded.error.isEmpty() && loaded.done == 2 && loaded.unmatched == 1 && otherSession(nameOf + "1") == "renamed" && otherSession(count) == "4",
+         QString("%1 done, %2 unmatched; %3").arg(loaded.done).arg(loaded.unmatched).arg(loaded.error));
+    {
+        // The cleaned copy of that load has the row that went in and not the
+        // one whose key matched nothing. And a source that is changed after
+        // the load gives no copy: its rows are not what was loaded any more.
+        QString copyError;
+        qint64 copyRows = -1;
+        bool copied = false;
+        const QMetaObject::Connection heard = connect(&engine, &toImportEngine::copySaved, this,
+                                                      [&](const QString &, qint64 rows, const QString &error)
+        {
+            copyRows = rows;
+            copyError = error;
+            copied = true;
+        });
+        const QString target = QFileInfo(file.path).dir().filePath("update_copy.csv");
+        const auto bytes = [](const QString &path)
+        {
+            QFile f(path);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("(no file)");
+        };
+        const auto save = [&]
+        {
+            copied = false;
+            copyError.clear();
+            return engine.saveCopy(target, false, toImportCopy::Text()) && waitUntil([&] { return copied; }, 30);
+        };
+        const bool saved = save();
+        const QByteArray held = bytes(target);
+        step("Import: the cleaned copy after an Update has the rows that changed a row, not those whose key matched none",
+             saved && copyError.isEmpty() && copyRows == 1 && held == "ID,NAME\n1,renamed\n",
+             QString("%1 rows; [%2] %3").arg(copyRows).arg(QString::fromUtf8(held).replace('\n', "\\n"), copyError));
+        // the same length, the same place: only what the row says is other
+        write("update.csv", "ID,NAME\n1,altered\n99,nobody\n");
+        const bool again = save();
+        const QString changedSays = copyError;
+        const QByteArray afterChange = bytes(target);
+        write("update.csv", "ID,NAME\n");
+        save();
+        const QString emptiedSays = copyError;
+        step("Import: a file changed after its load gives no cleaned copy, and the copy made before stays",
+             again && changedSays.contains("changed since") && afterChange == held && emptiedSays.contains("changed since") && bytes(target) == held
+             && QFileInfo(target).dir().entryList({ "*.part" }, QDir::Files).isEmpty(),
+             QString("changed: %1 | emptied: %2 | the copy holds [%3]").arg(changedSays.left(70), emptiedSays.left(70),
+                     QString::fromUtf8(bytes(target)).replace('\n', "\\n")));
+        // an Update whose keys all match nothing put nothing in: there is no copy of it to offer
+        file.path = write("update-none.csv", "ID,NAME\n98,nobody\n99,nobody\n");
+        done(engine.load(file, described, byKey, options, 2, two_));
+        step("Import: an Update in which no key matched has no cleaned copy to offer",
+             loaded.error.isEmpty() && loaded.unmatched == 2 && !engine.copyKnown(),
+             QString("%1 unmatched; a copy offered: %2; %3").arg(loaded.unmatched).arg(engine.copyKnown()).arg(loaded.error));
+        disconnect(heard);
+        QFile::remove(target);
+    }
+    file.path = write("merge.csv", "ID,NAME\n1,merged\n7,seventh\n");
+    options.mode = toImport::Merge;
+    done(engine.load(file, described, byKey, options, 2, two_));
+    step("Import: Merge updates the row that is there and adds the one that is not",
+         loaded.error.isEmpty() && loaded.done == 2 && otherSession(nameOf + "1") == "merged" && otherSession(nameOf + "7") == "seventh" && otherSession(count) == "5",
+         loaded.error + " " + otherSession(nameOf + "1"));
+    file.path = write("delete.csv", "ID\n7\n98\n");
+    const QStringList one_ = { "ID" };
+    options.mode = toImport::Delete;
+    done(engine.load(file, described, toImport::mapByHeading(described, one_), options, 1, one_));
+    step("Import: Delete removes the rows of the key", loaded.error.isEmpty() && loaded.done == 2 && loaded.unmatched == 1 && otherSession(count) == "4",
+         loaded.error);
+    options.mode = toImport::Insert;
+
+    // not committed: the session is kept until the user says
+    file.path = write("more.csv", "ID,NAME\n8,eighth\n9,ninth\n");
+    options.commit = toImportOptions::Never;
+    done(engine.load(file, described, byKey, options, 2, two_));
+    const bool kept = loaded.uncommitted && engine.uncommitted() && otherSession(count) == "4";
+    const bool refused = !engine.load(file, described, byKey, options, 2, two_);
+    done(engine.rollback());
+    const bool undone = ended == "rollback " && !engine.uncommitted() && otherSession(count) == "4";
+    done(engine.load(file, described, byKey, options, 2, two_));
+    done(engine.commit());
+    step("Import: Don't commit keeps the rows in its session until Commit or Rollback",
+         kept && refused && undone && ended == "commit " && otherSession(count) == "6",
+         QString("kept %1, second load refused %2, rolled back %3, then [%4] %5 rows").arg(kept).arg(refused).arg(undone).arg(ended, otherSession(count)));
+
+    // commit every row: a failure leaves what was committed
+    file.path = write("every.csv", "ID,NAME\n10,tenth\n11,eleventh\n8,again\n12,twelfth\n");
+    options.commit = toImportOptions::EveryN;
+    options.every = 1;
+    done(engine.load(file, described, byKey, options, 2, two_));
+    step("Import: with a commit every N rows a failure keeps the rows committed before it, and says up to which row",
+         !loaded.error.isEmpty() && loaded.errorRow == 4 && loaded.committed == 2 && loaded.committedTo == 3 && otherSession(count) == "8",
+         QString("%1 committed to row %2; %3").arg(loaded.committed).arg(loaded.committedTo).arg(loaded.error));
+    // A commit that fails is not a row that fails: the load stops and says
+    // what it does not know; no row is sent a second time. The test has the
+    // second commit fail without being sent, so the database still holds
+    // the rows, as after an answer lost on the way.
+    {
+        QString lines = "ID,NAME\n";
+        for (int i = 0; i < 6; ++i)
+            lines += QString("%1,commit %1\n").arg(30 + i);
+        file.path = write("commit.csv", lines);
+        const QString before = otherSession(count);
+        options.every = 2;
+        QSettings().setValue("Import/BatchRows", 2);
+        qputenv("TORA_TEST_IMPORT_COMMIT_FAILS", "2");
+        done(engine.load(file, described, byKey, options, 2, two_));
+        qunsetenv("TORA_TEST_IMPORT_COMMIT_FAILS");
+        QSettings().remove("Import/BatchRows");
+        const QString after = otherSession(count);
+        step("Import: a commit that fails stops the load, sends no row again, and says which rows are committed and which are not known",
+             loaded.commitFailed && loaded.errorRow == 0 && loaded.committed == 2 && loaded.committedTo == 3 && loaded.uncertainTo == 5
+             && after.toInt() == before.toInt() + 2 && loaded.error.contains("commit failed") && loaded.error.contains("row 3") && loaded.error.contains("row 5"),
+             QString("commit failed %1; %2 committed to row %3, not known to row %4; %5 rows before, %6 after; %7")
+             .arg(loaded.commitFailed).arg(loaded.committed).arg(loaded.committedTo).arg(loaded.uncertainTo).arg(before, after, loaded.error));
+        // The same with batches of five rows: a commit every two rows comes
+        // after two rows, not after the batch they are in. (The first commit
+        // took five rows: three more than the user had asked to risk.)
+        const QString between = otherSession(count);
+        QString fiveLines = "ID,NAME\n";
+        for (int i = 0; i < 6; ++i)
+            fiveLines += QString("%1,five %1\n").arg(40 + i);
+        file.path = write("commit5.csv", fiveLines);
+        QSettings().setValue("Import/BatchRows", 5);
+        qputenv("TORA_TEST_IMPORT_COMMIT_FAILS", "2");
+        done(engine.load(file, described, byKey, options, 2, two_));
+        qunsetenv("TORA_TEST_IMPORT_COMMIT_FAILS");
+        QSettings().remove("Import/BatchRows");
+        const QString afterFive = otherSession(count);
+        const QString idColumn = m_pg ? "id" : "ID";
+        const QString keysFive = otherSession(QString("select min(%1) from %2 where %1 >= 40 and %1 <= 45").arg(idColumn, table)) + ","
+                                 + otherSession(QString("select max(%1) from %2 where %1 >= 40 and %1 <= 45").arg(idColumn, table));
+        step("Import: with rows sent five to a statement a commit every two rows still comes after two rows",
+             loaded.commitFailed && loaded.committed == 2 && loaded.committedTo == 3 && loaded.uncertainTo == 5
+             && between.toInt() > 0 && afterFive.toInt() == between.toInt() + 2 && keysFive == "40,41",
+             QString("%1 committed to row %2, not known to row %3; %4 rows before, %5 after; keys from 40 on: %7; %6")
+             .arg(loaded.committed).arg(loaded.committedTo).arg(loaded.uncertainTo).arg(between, afterFive, loaded.error.left(80), keysFive));
+        options.every = 1;
+        // the rows that were committed go again: the steps after this count the table's rows
+        file.path = write("commit-undo.csv", "ID\n30\n31\n40\n41\n");
+        options.mode = toImport::Delete;
+        done(engine.load(file, described, toImport::mapByHeading(described, one_), options, 1, one_));
+        options.mode = toImport::Insert;
+    }
+    if (m_oracle)
+    {
+        // The real thing on Oracle: a deferred constraint fails at the
+        // commit, and Oracle rolls back everything since the last one.
+        otherSession("drop table TORA_IMPORT_DEFER");
+        const QString made = runAll(QStringList() << "create table TORA_IMPORT_DEFER (ID number, N number, "
+                                    "constraint TORA_IMPORT_DEFER_C check (N < 100) deferrable initially deferred)");
+        const toImport::Table deferred = toImportEngine::readTable(*m_connection, schema, "TORA_IMPORT_DEFER");
+        const QStringList heads = { "ID", "N" };
+        toImportFile data = file;
+        data.path = write("defer.csv", "ID,N\n1,1\n2,2\n3,3\n4,400\n5,5\n6,6\n");
+        QSettings().setValue("Import/BatchRows", 2);
+        options.every = 2;
+        done(engine.load(data, deferred, toImport::mapByHeading(deferred, heads), options, 2, heads));
+        QSettings().remove("Import/BatchRows");
+        options.every = 1;
+        const QString rows = otherSession("select count(*) || ' rows, ' || nvl(max(ID), 0) || ' the last' from TORA_IMPORT_DEFER");
+        step("Import: a commit the database refuses (a deferred constraint) leaves the rows committed before it and no others",
+             made.isEmpty() && loaded.commitFailed && loaded.committed == 2 && loaded.committedTo == 3 && rows == "2 rows, 2 the last"
+             && loaded.error.contains("ORA-02091"),
+             made + deferred.problem + QString(" %1 committed to row %2; table: %3; %4").arg(loaded.committed).arg(loaded.committedTo).arg(rows, loaded.error));
+        otherSession("drop table TORA_IMPORT_DEFER");
+    }
+    options.commit = toImportOptions::AtEnd;
+
+    // the table emptied first, and that taken back with the rest when the load fails
+    file.path = write("bad.csv", "ID,NAME\n20,twenty\n20,twenty again\n");
+    options.before = toImportOptions::DeleteAll;
+    toImport::Mapping loose = byKey;
+    loose.keys[0] = false;      // the file's duplicate is left for the database to find
+    done(engine.load(file, described, loose, options, 2, two_));
+    const bool unchanged = !loaded.error.isEmpty() && loaded.emptied == 8 && otherSession(count) == "8";
+    file.path = write("fresh.csv", "ID,NAME\n20,twenty\n21,twenty-one\n");
+    done(engine.load(file, described, byKey, options, 2, two_));
+    step("Import: emptying the table first with DELETE is taken back when the load fails, and stays when it succeeds",
+         unchanged && loaded.error.isEmpty() && loaded.emptied == 8 && otherSession(count) == "2",
+         QString("unchanged after the failure %1; then %2 rows; %3").arg(unchanged).arg(otherSession(count), loaded.error));
+    options.before = toImportOptions::Truncate;
+    done(engine.load(file, described, byKey, options, 2, two_));
+    step("Import: emptying the table first with TRUNCATE", loaded.error.isEmpty() && loaded.emptied == 2 && otherSession(count) == "2", loaded.error);
+    options.before = toImportOptions::Keep;
+
+    // a file of statements instead of a load: run as a script it gives the same rows
+    file.path = first;
+    options.toFile = true;
+    options.sqlFile = folder.filePath("out.sql");
+    done(engine.load(file, described, mapping, options, 7, headings));
+    QFile script(options.sqlFile);
+    (void) script.open(QIODevice::ReadOnly);
+    QStringList statements;
+    for (const QString &line : QString::fromUtf8(script.readAll()).split(";\n", Qt::SkipEmptyParts))
+        if (!line.trimmed().isEmpty())
+            statements << line.mid(line.indexOf("INSERT"));
+    const QString ran = statements.size() == 3 ? runAll(statements) : QString("%1 statements").arg(statements.size());
+    step("Import: a file of SQL statements instead of a load gives the same rows when it is run",
+         loaded.error.isEmpty() && loaded.done == 3 && ran.isEmpty() && otherSession(count) == "5" && otherSession(one) == wantOne
+         && otherSession(two) == QString::fromUtf8("Zo\xC3\xAB|A|3000|null"),
+         loaded.error + " " + ran + " [" + otherSession(one) + "]");
+
+    {
+        // A run into that file again which fails on its second row: the file
+        // made before is still there, whole. (It was emptied when the run
+        // began and deleted when it failed.)
+        QFile was(options.sqlFile);
+        (void) was.open(QIODevice::ReadOnly);
+        const QByteArray before = was.readAll();
+        was.close();
+        const QString whole = file.path;
+        file.path = write("half.csv", "ID,NAME\n81,fine\nnot a number,bad\n");
+        done(engine.load(file, described, byKey, options, 2, two_));
+        QFile now(options.sqlFile);
+        (void) now.open(QIODevice::ReadOnly);
+        const QByteArray after = now.readAll();
+        QStringList strays;
+        for (const QString &name : QFileInfo(options.sqlFile).dir().entryList(QDir::Files))
+            if (name.startsWith("out.sql") && name != "out.sql")
+                strays << name;
+        step("Import: a file of statements that cannot be finished leaves the file of that name as it was",
+             !loaded.error.isEmpty() && !before.isEmpty() && after == before && strays.isEmpty(),
+             QString("%1; %2 bytes before, %3 after; other files: [%4]").arg(loaded.error.left(80)).arg(before.size()).arg(after.size()).arg(strays.join(", ")));
+        file.path = whole;
+    }
+
+    // Cancel in the middle of a load leaves the table as it was; then the whole file, timed
+    {
+        const int many = qMax(qEnvironmentVariableIntValue("TORA_IMPORT_ROWS"), 0) > 0 ? qEnvironmentVariableIntValue("TORA_IMPORT_ROWS") : 20000;
+        QString big = "ID,NAME,AMOUNT,HIRED\n";
+        big.reserve(many * 40);
+        for (int i = 0; i < many; ++i)
+            big += QString("%1,name %1,%2.25,2024-%3-%4\n").arg(100000 + i).arg(i % 1000).arg(1 + i % 12, 2, 10, QChar('0')).arg(1 + i % 28, 2, 10, QChar('0'));
+        // the file a Cancel is to catch in the middle is long whatever the timed one is, and goes row by row
+        QString longer = big;
+        for (int i = many; i < 200000; ++i)
+            longer += QString("%1,name %1,1.25,2024-01-01\n").arg(100000 + i);
+        const QString timed = write("big.csv", big);
+        file.path = write("longer.csv", longer);
+        options = toImportOptions();
+        toImport::Mapping wide = toImport::mapByHeading(described, QStringList() << "ID" << "NAME" << "AMOUNT" << "HIRED");
+        const QString before = otherSession(count);
+        qint64 sent = 0;
+        const QMetaObject::Connection watching = connect(&engine, &toImportEngine::progress, this, [&](qint64, qint64, qint64 rowsDone) { sent = rowsDone; });
+        const int signalsBefore = signals_;
+        // row by row for this one: rows sent many to a statement are in before a Cancel can reach a short file
+        QSettings().setValue("Import/BatchRows", 1);
+        const bool started = engine.load(file, described, wide, options, 4, QStringList() << "ID" << "NAME" << "AMOUNT" << "HIRED");
+        const bool running = started && waitUntil([&]() { return sent > 0 || signals_ > signalsBefore; }, 60);
+        const bool midway = signals_ == signalsBefore;
+        engine.cancel();
+        const bool stopped = waitUntil([&]() { return signals_ > signalsBefore; }, 30);
+        QSettings().remove("Import/BatchRows");
+        file.path = timed;
+        disconnect(watching);
+        step("Import: Cancel in the middle of a load stops it and leaves the table as it was",
+             running && midway && stopped && loaded.canceled && loaded.committed == 0 && otherSession(count) == before && !engine.uncommitted(),
+             QString("midway %1 after %2 rows, canceled %3, committed %4, rows %5 (were %6) %7").arg(midway).arg(sent).arg(loaded.canceled)
+             .arg(loaded.committed).arg(otherSession(count), before, loaded.error));
+        // Over a slow line a row is a round trip each: the load is given time for as
+        // long as rows keep going.
+        qint64 going = 0, seen = -1;
+        const QMetaObject::Connection counting = connect(&engine, &toImportEngine::progress, this, [&](qint64, qint64, qint64 rowsDone) { going = rowsDone; });
+        const int signalsThen = signals_;
+        bool whole = engine.load(file, described, wide, options, 4, QStringList() << "ID" << "NAME" << "AMOUNT" << "HIRED");
+        while (whole && signals_ == signalsThen && going != seen)
+        {
+            seen = going;
+            waitUntil([&]() { return signals_ > signalsThen; }, 60);
+        }
+        whole = whole && signals_ > signalsThen;
+        disconnect(counting);
+        step("Import: a file of many rows is loaded after it",
+             whole && loaded.error.isEmpty() && loaded.done == many && otherSession(count) == QString::number(before.toInt() + many),
+             QString("%1 rows in %2 s, %3 rows a second %4").arg(loaded.done).arg(loaded.seconds, 0, 'f', 1)
+             .arg(loaded.seconds > 0 ? qRound(loaded.done / loaded.seconds) : 0).arg(loaded.error));
+    }
+
+    // ---- rows go many to a statement: one the database refuses is still named, and the others still go in
+    {
+        runAll(QStringList() << "delete from " + table << "insert into " + table + " (" + (m_pg ? "id, name" : "ID, NAME") + ") values (5003, 'there already')");
+        QString six = "ID,NAME\n";
+        for (int i = 5000; i < 5006; ++i)
+            six += QString("%1,row %1\n").arg(i);
+        file.path = write("six.csv", six);
+        const toImport::Mapping two = toImport::mapByHeading(described, QStringList() << "ID" << "NAME");
+        options = toImportOptions();
+        int before = signals_;
+        bool ran = engine.load(file, described, two, options, 2, QStringList() << "ID" << "NAME") && waitUntil([&]() { return signals_ > before; }, 60);
+        const bool named = ran && loaded.errorRow == 5 && loaded.error.contains("Row 5") && otherSession(count) == "1";
+        const QString saidAll = loaded.error;
+        options.goodOnly = true;
+        before = signals_;
+        ran = engine.load(file, described, two, options, 2, QStringList() << "ID" << "NAME") && waitUntil([&]() { return signals_ > before; }, 60);
+        QFile rejected(loaded.rejectFile);
+        const QString kept = rejected.open(QIODevice::ReadOnly) ? QString::fromUtf8(rejected.readAll()) : QString();
+        step("Import: of rows sent many to a statement, the one the database refuses is named by its row; with good rows only the others go in",
+             named && ran && loaded.done == 5 && loaded.rejected == 1 && kept.contains("5003,row 5003,5,") && otherSession(count) == "6",
+             QString("all or nothing: %1 | good rows only: %2 done, %3 rejected, %4 rows, %5 | %6").arg(saidAll).arg(loaded.done).arg(loaded.rejected)
+             .arg(otherSession(count), loaded.error, kept.simplified().right(120)));
+    }
+
+    // ---- the window, driven as a user drives it
+    runAll(QStringList() << "delete from " + table);
+    toImportData *window = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Import Table Data" && tool->canHandle(*m_connection))
+            window = qobject_cast<toImportData*>(tool->createWindow());
+    step("Import window: Database, Import, Import Table Data opens it", window != nullptr);
+    if (!window)
+    {
+        drop();
+        return;
+    }
+    const auto settle = [&]() { wait(600); return waitUntil([&]() { return window->idle(); }, 60); };
+    const auto pick = [&](const char *name, int index)
+    {
+        QComboBox *combo = window->findChild<QComboBox*>(name);
+        combo->setCurrentIndex(index);
+        emit combo->activated(index);
+    };
+    QPushButton *loadButton = window->findChild<QPushButton*>("importLoadButton");
+    QLabel *status = window->findChild<QLabel*>("importStatus");
+    QTableWidget *map = window->findChild<QTableWidget*>("importMapping");
+    const auto sources = [&]()
+    {
+        QStringList got;
+        const toImport::Mapping m = window->mapping();
+        for (const toImport::Source &source : m.sources)
+            got << (source.kind == toImport::Source::File ? QString::number(source.column) : source.kind == toImport::Source::Nothing ? "-" : "?");
+        return got.join(",");
+    };
+
+    window->setFile(first);
+    window->setTable(table);
+    bool settled = settle();
+    step("Import window: a file and a table give the mapping by heading and a check, with no button pressed",
+         settled && window->checked() && window->checkResult().rows == 3 && window->checkResult().failingRows == 0 && sources() == "0,1,2,3,4,5,6"
+         && window->findChild<QSpinBox*>("importHeaderRow")->value() == 1 && loadButton->isEnabled() && map->rowCount() == 7
+         && window->findChild<QTableWidget*>("importRows")->rowCount() == 3,
+         QString("settled %1, checked %2, %3 rows, sources %4, status: %5").arg(settled).arg(window->checked()).arg(window->checkResult().rows)
+         .arg(sources(), status->text()));
+    loadButton->click();
+    settled = settle();
+    step("Import window: Load loads the rows and says so",
+         settled && window->loadResult().error.isEmpty() && otherSession(count) == "3" && otherSession(one) == wantOne && status->text().contains("committed")
+         && !window->hasTransaction(),
+         status->text() + " [" + otherSession(one) + "]");
+
+    // a file with failing rows: no load until the user says good rows only
+    const QString failing = write("failing.csv", "ID,NAME,AMOUNT\n30,ok,1\n31,this name is far too long for it,2\n32,fine,x\n");
+    window->setFile(failing);
+    settled = settle();
+    QTableWidget *failures = window->findChild<QTableWidget*>("importFailures");
+    const bool heldBack = settled && window->checked() && window->checkResult().failingRows == 2 && !loadButton->isEnabled() && failures->rowCount() == 2
+                         && map->item(1, 8) && map->item(1, 8)->text().contains("1 ") && map->item(2, 8) && !map->item(2, 8)->text().isEmpty();
+    const QString refusedStatus = status->text();
+    // a picture for whoever wants to see the window: TORA_SMOKE_PICTURES names the folder
+    if (qEnvironmentVariableIsSet("TORA_SMOKE_PICTURES"))
+    {
+        window->window()->resize(1500, 950);
+        wait(300);
+        window->grab().save(QString::fromLocal8Bit(qgetenv("TORA_SMOKE_PICTURES")) + "/import-window.png");
+    }
+    QCheckBox *onlyFailing = window->findChild<QCheckBox*>("importOnlyFailing");
+    onlyFailing->setChecked(true);
+    const int failingShown = window->findChild<QTableWidget*>("importRows")->rowCount();
+    onlyFailing->setChecked(false);
+    pick("importLoad", 1);
+    const bool allowed = loadButton->isEnabled();
+    loadButton->click();
+    settled = settle();
+    step("Import window: failing rows are listed by row and column, Load waits for \"good rows only\", and then leaves them in a reject file",
+         heldBack && failingShown == 2 && allowed && settled && window->loadResult().rejected == 2 && QFile::exists(window->loadResult().rejectFile)
+         && otherSession(count) == "4",
+         QString("heldBack %1 (%2), failing shown %3, allowed %4, rejected %5, rows %6: %7").arg(heldBack).arg(refusedStatus).arg(failingShown).arg(allowed)
+         .arg(window->loadResult().rejected).arg(otherSession(count), status->text()));
+
+    // The cleaned copy: the rows that went into the table, and no others
+    // (rows 31 and 32 of the file were left out), in a file of the kind of
+    // the original, beside it. Never over the original; a file that is
+    // there is replaced only at the user's word.
+    const auto bytesOf = [](const QString &name)
+    {
+        QFile file(name);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("(cannot be read)");
+    };
+    const auto copyTo = [&](const QString &as, QString *problem = nullptr)
+    {
+        qputenv("TORA_TEST_SAVE_COPY_AS", as.toLocal8Bit());
+        bool ended = false;
+        QString written;
+        window->saveCopyChosen([&](const QString &path, qint64, const QString &error)
+        {
+            ended = true;
+            written = path;
+            if (problem)
+                *problem = error;
+        });
+        waitUntil([&]() { return ended; }, 30);
+        qunsetenv("TORA_TEST_SAVE_COPY_AS");
+        wait(200);
+        return written;
+    };
+    {
+        m_doing = "Import window: cleaned copy";
+        QPushButton *copyButton = window->findChild<QPushButton*>("importSaveCopy");
+        const bool offered = window->copyOffered() && copyButton && !copyButton->isHidden() && copyButton->isEnabled();
+        const QByteArray originalBytes = bytesOf(failing);
+        const QString overOriginal = window->saveCopy(failing, true);
+        const QString expected = folder.filePath("failing_cleaned.csv");
+        const QString written = copyTo("default");
+        const QByteArray copy = bytesOf(expected);
+        // again: the file is there now. The question is the user's; Cancel leaves the file.
+        QFile marked(expected);
+        if (marked.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            marked.write("kept\n");
+        marked.close();
+        bool asked = false, copyGate = false;
+        const auto reply = [&](bool replace)
+        {
+            QTimer::singleShot(300, this, [&, replace]()
+            {
+                QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+                if (!box)
+                    box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                if (!box || box->objectName() != "importCopyReplaceQuestion")
+                    return;
+                asked = true;
+                copyGate = box->property("assistantGate").toBool();
+                for (QAbstractButton *b : box->buttons())
+                    if ((box->buttonRole(b) == QMessageBox::AcceptRole) == replace)
+                        b->click();
+            });
+        };
+        reply(false);
+        QString leftWhy;
+        const QString left = copyTo(expected, &leftWhy);
+        const bool kept = left.isEmpty() && bytesOf(expected) == "kept\n" && asked && copyGate;
+        asked = false;
+        reply(true);
+        const QString replaced = copyTo(expected);
+        step("Import window: the cleaned copy holds the rows that were loaded and no others, beside the original under the name _cleaned; "
+             "the original is never written over, and a file that is there is replaced only when the user says so",
+             offered && overOriginal.contains("never writes over an original") && bytesOf(failing) == originalBytes
+             && written == expected && copy == "ID,NAME,AMOUNT\n30,ok,1\n" && kept && asked && replaced == expected && bytesOf(expected) == copy,
+             QString("offered %1%9; over the original: %2; written %3: [%4]; kept at Cancel %5 (%6); replaced: [%7] | %8").arg(offered)
+             .arg(overOriginal.left(60), QFileInfo(written).fileName(), QString::fromUtf8(copy).replace('\n', "\\n")).arg(kept).arg(leftWhy.left(60),
+                     QString::fromUtf8(bytesOf(expected)).replace('\n', "\\n"), status->text())
+             .arg(QString(" (known %1, button %2, hidden %3, enabled %4)").arg(window->copyOffered()).arg(copyButton != nullptr)
+                  .arg(copyButton && copyButton->isHidden()).arg(copyButton && copyButton->isEnabled())));
+        // The source cannot be read again (moved away meanwhile): no copy is
+        // made, and the file the user agreed to replace is still what it was.
+        {
+            const QString away = failing + ".away";
+            const bool moved = QFile::rename(failing, away);
+            // a file of the user's that happens to be named like an unfinished copy is none of TOra's
+            QFile theirs(expected + ".part");
+            if (theirs.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                theirs.write("theirs\n");
+            theirs.close();
+            QFile sentinel(expected);
+            if (sentinel.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                sentinel.write("sentinel\n");
+            sentinel.close();
+            asked = false;
+            reply(true);
+            QString why;
+            copyTo(expected, &why);
+            const QByteArray still = bytesOf(expected);
+            const bool restored = QFile::rename(away, failing);
+            step("Import window: when the cleaned copy cannot be made, the file it was to replace is still as it was and nothing half-written is left",
+                 moved && restored && asked && !why.isEmpty() && still == "sentinel\n" && bytesOf(expected + ".part") == "theirs\n"
+                 && QFileInfo(expected).dir().entryList({ "*.part" }, QDir::Files).size() == 1,
+                 QString("source moved away %1, back %2; asked %3; said: %4; the file holds [%5]; the user's own .part file holds [%6]; .part files: %7")
+                 .arg(moved).arg(restored).arg(asked)
+                 .arg(why.left(80), QString::fromUtf8(still).replace('\n', "\\n"), QString::fromUtf8(bytesOf(expected + ".part")).replace('\n', "\\n"))
+                 .arg(QFileInfo(expected).dir().entryList({ "*.part" }, QDir::Files).join(", ")));
+            QFile::remove(expected + ".part");
+            // as the steps after this one expect it
+            asked = false;
+            reply(true);
+            copyTo(expected);
+        }
+        look("the cleaned copy");
+    }
+    {
+        // A file in Windows-1252 (as Excel saves a CSV in the West): its
+        // copy is in Windows-1252 too, byte for byte what the file is, so
+        // Excel opens it as it opened the original.
+        m_doing = "Import window: cleaned copy of a Windows-1252 file";
+        const QByteArray latin("ID,NAME,AMOUNT\r\n45,M\xfcller \x80 \x93x\x94,5\r\n");
+        const QString latinFile = folder.filePath("latin.csv");
+        {
+            QFile file(latinFile);
+            if (file.open(QIODevice::WriteOnly))
+                file.write(latin);
+        }
+        window->setFile(latinFile);
+        settled = settle();
+        const QString readAs = window->findChild<QComboBox*>("importEncoding")->currentText();
+        loadButton->click();
+        settled = settle() && settled;
+        const QString inTable = otherSession("select NAME from " + table + " where ID = 45");
+        bool other = true;
+        window->copyText(&other);
+        const QString written = copyTo("default");
+        const QByteArray copy = bytesOf(written);
+        step("Import window: the cleaned copy of a file in Windows-1252 is in Windows-1252, byte for byte the rows of the file",
+             settled && inTable == QString::fromUtf8("M\u00fcller \u20ac \u201cx\u201d") && !other
+             && written == folder.filePath("latin_cleaned.csv") && copy == latin,
+             QString("read as %1; in the table [%2]; another encoding needed %3; %4: %5").arg(readAs, inTable).arg(other)
+             .arg(QFileInfo(written).fileName(), QString::fromLatin1(copy.toHex(' ')).left(200)));
+        runAll(QStringList() << "delete from " + table + " where ID = 45");
+        look("the cleaned copy of a Windows-1252 file");
+    }
+
+    pick("importLoad", 0);
+
+    // don't commit: the rows wait for the window's Commit or Rollback
+    window->setFile(write("forty.csv", "ID,NAME\n40,forty\n"));
+    pick("importCommit", 2);
+    settled = settle();
+    loadButton->click();
+    settled = settle() && settled;
+    QPushButton *rollbackButton = window->findChild<QPushButton*>("importRollbackButton");
+    const bool waits = settled && window->hasTransaction() && !rollbackButton->isHidden() && rollbackButton->isEnabled() && !loadButton->isEnabled()
+                       && otherSession(count) == "4";
+    const QString waitsStatus = status->text();
+    const int waitsTone = status->property("tone").toInt();
+    // Rollback asks first: the question is the user's (the assistant cannot answer it), and Cancel leaves the rows waiting
+    QString asked;
+    bool gate = false, toldGate = false;
+    QPointer<toAssistantSession> asking = new toAssistantSession(*m_connection, nullptr);
+    const auto answer = [&](bool go)
+    {
+        QTimer::singleShot(300, this, [&, go]()
+        {
+            QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+            if (!box || box->objectName() != "importEndQuestion")
+                return;
+            asked = box->text() + " / " + box->informativeText();
+            gate = box->property("assistantGate").toBool();
+            // as the assistant is told of it: open, and not its to answer
+            const toAssistantContext::Dialog read = asking ? asking->readDialog() : toAssistantContext::Dialog();
+            toldGate = read.open && read.gate;
+            for (QAbstractButton *b : box->buttons())
+                if ((box->buttonRole(b) == QMessageBox::AcceptRole) == go)
+                    b->click();
+        });
+    };
+    answer(false);
+    rollbackButton->click();
+    wait(300);
+    const bool stillWaits = window->hasTransaction() && !rollbackButton->isHidden() && rollbackButton->isEnabled();
+    // rows that are not committed are in no table yet: no copy of them
+    const QString copyWhileWaiting = window->saveCopy(folder.filePath("early_cleaned.csv"), true);
+    const bool noCopyYet = !window->copyOffered() && copyWhileWaiting.contains("not committed") && !QFile::exists(folder.filePath("early_cleaned.csv"));
+    const QString keptAsked = asked;
+    step("Import window: Rollback asks first, naming the table; the question is the user's, and Cancel leaves the rows waiting",
+         stillWaits && gate && toldGate && keptAsked.contains("Roll back 1 row loaded into") && keptAsked.contains(table),
+         QString("kept %1, gate %2, told %3: %4").arg(stillWaits).arg(gate).arg(toldGate).arg(keptAsked));
+    delete asking;
+    step("Import window: rows that wait for a commit are said loudly in the bottom line", waitsTone == 2 && status->property("tone").toInt() == 2,
+         QString("tone %1, then %2: %3").arg(waitsTone).arg(status->property("tone").toInt()).arg(status->text()));
+    answer(true);
+    rollbackButton->click();
+    settled = settle();
+    step("Import window: rows that wait for a commit have no cleaned copy, nor have rows that were rolled back",
+         noCopyYet && settled && !window->copyOffered(), QString("while waiting: offered %1, %2; after the rollback offered %3")
+         .arg(!noCopyYet).arg(copyWhileWaiting.left(80)).arg(window->copyOffered()));
+    step("Import window: with \"don't commit\" the rows wait for Commit or Rollback, and Rollback takes them back",
+         waits && settled && !window->hasTransaction() && rollbackButton->isHidden() && otherSession(count) == "4",
+         QString("waits %1 (%2); then %3, %4 rows").arg(waits).arg(waitsStatus, status->text(), otherSession(count)));
+    pick("importCommit", 0);
+
+    // no heading row: mapped by position
+    const QString bare = write("bare.csv", "50,fifty,5.5\n51,fifty-one,\n");
+    window->setFile(bare);
+    settled = settle();
+    const bool byPosition = settled && window->findChild<QSpinBox*>("importHeaderRow")->value() == 0 && sources() == "0,1,2,-,-,-,-"
+                            && window->checkResult().rows == 2 && window->checkResult().failingRows == 0;
+    loadButton->click();
+    settled = settle();
+    step("Import window: a file without headings is mapped by position",
+         byPosition && settled && otherSession(count) == "6" && otherSession("select NAME from " + table + " where ID = 51") == "fifty-one",
+         QString("by position %1 (%2), rows %3: %4").arg(byPosition).arg(sources(), otherSession(count), status->text()));
+
+    {
+        // a mapping made by hand stays when the same columns are read again;
+        // another file takes the rows and failures of the old one from the window
+        QComboBox *second = window->findChild<QComboBox*>("importSource1");
+        if (second)
+        {
+            second->setCurrentIndex(3);     // file column C
+            emit second->activated(3);
+        }
+        settle();
+        const QString made = sources();
+        window->setFile(bare);
+        settle();
+        const QString kept = sources();
+        QTableWidget *shownRows = window->findChild<QTableWidget*>("importRows");
+        const int before = shownRows ? shownRows->rowCount() : -1;
+        window->setFile(write("strange.csv", "X,Y\n1,2\n"));
+        settle();
+        step("Import window: a mapping made by hand stays when the same columns are read again",
+             made == "0,2,2,-,-,-,-" && kept == made, made + " then " + kept);
+        step("Import window: another file takes the rows of the old one from the window",
+             before == 2 && shownRows && shownRows->rowCount() == 0 && sources() != made,
+             QString("%1 rows, then %2; %3").arg(before).arg(shownRows ? shownRows->rowCount() : -1).arg(sources()));
+    }
+
+    // Update, by the table's key
+    window->setFile(write("update.csv", "ID,NAME\n51,changed\n99,nobody\n"));
+    pick("importMode", 1);
+    settled = settle();
+    const bool keyed = window->mapping().keys.value(0) && loadButton->isEnabled();
+    loadButton->click();
+    settled = settle() && settled;
+    step("Import window: Update changes the rows the key finds and counts the ones it does not",
+         keyed && settled && window->loadResult().error.isEmpty() && window->loadResult().unmatched == 1
+         && otherSession("select NAME from " + table + " where ID = 51") == "changed" && otherSession(count) == "6"
+         && status->text().contains("1 updated"),
+         QString("keyed %1, unmatched %2: %3").arg(keyed).arg(window->loadResult().unmatched).arg(status->text()));
+    pick("importMode", 0);
+
+    // rows copied from a spreadsheet
+    QApplication::clipboard()->setText("ID\tNAME\tHIRED\n60\tsixty\t2025-01-31\n61\tsixty-one\t\n");
+    window->paste();
+    settled = settle();
+    const bool pasted = settled && window->checkResult().rows == 2 && window->checkResult().failingRows == 0 && sources() == "0,1,-,2,-,-,-";
+    loadButton->click();
+    settled = settle();
+    step("Import window: rows copied from a spreadsheet are loaded from the clipboard",
+         pasted && settled && otherSession(count) == "8", QString("pasted %1 (%2), rows %3: %4").arg(pasted).arg(sources(), otherSession(count), status->text()));
+
+    // a workbook
+    if (toXlsxWriter::available())
+    {
+        QStandardItemModel book(3, 4);
+        const char *const cells[3][4] = { { "", "70", "seventy", "12.5" }, { "", "71", "seventy-one", "" }, { "", "72", "O'Seventy", "-3" } };
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 4; ++c)
+                book.setItem(r, c, new QStandardItem(QString::fromLatin1(cells[r][c])));
+        book.setHorizontalHeaderLabels({ "#", "ID", "NAME", "AMOUNT" });
+        const QString bookFile = folder.filePath("book.xlsx");
+        toExportSettings whole(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK, false, true, QString(), QString());
+        const QString wrote = toXlsxWriter::write(bookFile, whole, &book, "People");
+        window->setFile(bookFile);
+        settled = settle();
+        QComboBox *sheets = window->findChild<QComboBox*>("importSheet");
+        const bool read = settled && sheets->count() == 1 && sheets->itemText(0) == "People" && sheets->isEnabled()
+                          && !window->findChild<QComboBox*>("importDelimiter")->isEnabled()
+                          && window->checkResult().rows == 3 && window->checkResult().failingRows == 0 && sources() == "0,1,2,-,-,-,-";
+        loadButton->click();
+        settled = settle();
+        step("Import window: an Excel workbook is read, checked and loaded",
+             wrote.isEmpty() && read && settled && otherSession(count) == "11"
+             && otherSession("select NAME from " + table + " where ID = 72") == "O'Seventy",
+             QString("%1 read %2 (%3, %4 rows, %5 failing), rows %6: %7").arg(wrote).arg(read).arg(sources()).arg(window->checkResult().rows)
+             .arg(window->checkResult().failingRows).arg(otherSession(count), status->text()));
+    }
+    if (toXlsxWriter::available())
+    {
+        m_doing = "Import window: cleaned copy of a workbook";
+        const QString written = copyTo("default");
+        QStringList lines;
+        QString sheetName;
+        toXlsxReader back;
+        if (back.open(written))
+        {
+            sheetName = back.sheets().value(0).name;
+            back.select(0);
+            toImportRow row;
+            while (back.next(row))
+            {
+                QStringList cells;
+                for (const toImportValue &value : std::as_const(row.values))
+                    cells << (value.kind == toImportValue::Empty ? QString("-") : (value.kind == toImportValue::Number ? "n:" : "t:") + value.text);
+                lines << cells.join(",");
+            }
+        }
+        step("Import window: the cleaned copy of a workbook is a workbook, with the sheet's name, its numbers numbers and its texts texts",
+             written == folder.filePath("book_cleaned.xlsx") && sheetName == "People"
+             && lines == QStringList({ "t:ID,t:NAME,t:AMOUNT", "n:70,t:seventy,n:12.5", "n:71,t:seventy-one", "n:72,t:O'Seventy,n:-3" }),
+             QString("%1, sheet %2: %3").arg(QFileInfo(written).fileName(), sheetName, lines.join(" / ")));
+        look("the cleaned copy of a workbook");
+    }
+    else
+        step("Import window: an Excel workbook: skipped", true, "this build writes no workbooks to make one with");
+
+    // ---- what goes wrong between a check and its load, and in a load
+    {
+        m_doing = "Import window: failures";
+        const QString idCol = m_pg ? "id" : "ID", nameCol = m_pg ? "name" : "NAME";
+        // what another session finds in a table: count/lowest/highest id
+        const auto holds = [&](const QString &name)
+        {
+            return otherSession("select count(*) from " + name) + "/" + otherSession("select coalesce(min(" + idCol + "), 0) from " + name)
+                   + "/" + otherSession("select coalesce(max(" + idCol + "), 0) from " + name);
+        };
+        const auto two = [&]()
+        {
+            return runAll({ "delete from " + table, "insert into " + table + " (" + idCol + ", " + nameCol + ") values (1, 'old one')",
+                            "insert into " + table + " (" + idCol + ", " + nameCol + ") values (2, 'old two')" }).isEmpty();
+        };
+        const auto confirmEmpty = [&]()
+        {
+            QTimer::singleShot(300, this, [&]()
+            {
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible() && box->objectName() == "importEmptyQuestion")
+                        box->button(QMessageBox::Ok)->click();
+            });
+        };
+        const QString sevenEight = "ID,NAME\n7,seven\n8,eight\n";
+        // the file is checked as `checkedAs`; `then` changes it; Load is pressed
+        const auto swap = [&](const QString &then, int before, int commit, bool atBarrier)
+        {
+            two();
+            const QString path = write("swap.csv", sevenEight);
+            window->setTable(table);
+            window->setFile(path);
+            pick("importLoad", 0);
+            pick("importBefore", before);
+            pick("importCommit", commit);
+            bool ok = settle() && window->checked() && window->checkResult().rows == 2 && loadButton->isEnabled();
+            if (atBarrier)
+                toTestBarrier::arm("import.read");
+            else
+                write("swap.csv", then);
+            confirmEmpty();
+            loadButton->click();
+            if (atBarrier)
+            {
+                ok = waitUntil([&] { return toTestBarrier::reached("import.read"); }, 20) && ok;
+                if (then.isNull())
+                    QFile::remove(path);
+                else
+                    write("swap.csv", then);
+                toTestBarrier::open("import.read");
+            }
+            return settle() && ok;
+        };
+        struct Case { const char *what; QString then; int before, commit; bool barrier; };
+        const QList<Case> cases = {
+            { "emptied of its rows, delete all rows, commit at the end", "ID,NAME\n", 1, 0, false },
+            { "given other rows of the same size, delete all rows, commit at the end", "ID,NAME\n3,seven\n4,eight\n", 1, 0, false },
+            { "emptied of its rows, truncate, commit every N", "ID,NAME\n", 2, 1, false },
+            { "given other rows, delete all rows, commit every N", "ID,NAME\n3,seven\n4,eight\n", 1, 1, false },
+        };
+        QStringList wrong;
+        for (const Case &each : cases)
+        {
+            const bool ran = swap(each.then, each.before, each.commit, each.barrier);
+            const QString found = holds(table);
+            if (!ran || found != "2/1/2" || window->loadResult().error.isEmpty() || !status->text().contains("no longer reads")
+                    || status->text().contains("committed in") || window->copyOffered())
+                wrong << QString("%1: ran %2, the table holds %3, said: %4").arg(each.what).arg(ran).arg(found, status->text().left(160));
+        }
+        step("Import window: a file changed after its check is not loaded, and the table it was to replace keeps its rows",
+             wrong.isEmpty(), wrong.isEmpty() ? QString("%1 cases").arg(cases.size()) : wrong.join(" | "));
+        // Changed while the load runs, after its own copy was made and
+        // compared: the rows that were checked are the rows loaded, also
+        // when the table is emptied for good or rows are committed on the way.
+        {
+            const QList<Case> during = {
+                { "given other rows, delete all rows, commit at the end", "ID,NAME\n3,seven\n4,eight\n", 1, 0, true },
+                { "given other rows, delete all rows, commit every N", "ID,NAME\n3,seven\n4,eight\n", 1, 1, true },
+                { "emptied of its rows, truncate, commit every N", "ID,NAME\n", 2, 1, true },
+                { "removed, delete all rows, commit every N", QString(), 1, 1, true },
+            };
+            QStringList wrongDuring;
+            for (const Case &each : during)
+            {
+                const bool ran = swap(each.then, each.before, each.commit, each.barrier);
+                const QString found = holds(table);
+                const QString names = otherSession("select min(" + nameCol + ") from " + table) + "," + otherSession("select max(" + nameCol + ") from " + table);
+                if (!ran || found != "2/7/8" || names != "eight,seven" || !window->loadResult().error.isEmpty())
+                    wrongDuring << QString("%1: ran %2, the table holds %3 (%4), said: %5").arg(each.what).arg(ran).arg(found, names, status->text().left(160));
+            }
+            step("Import window: a file changed, emptied or removed while the load runs changes nothing of it: the rows that were checked are the rows in the table",
+                 wrongDuring.isEmpty(), wrongDuring.isEmpty() ? QString("%1 cases").arg(during.size()) : wrongDuring.join(" | "));
+        }
+        // the changed file is checked again before anything can be loaded from it
+        {
+            const QString held = holds(table);
+            write("swap.csv", "ID,NAME\n");
+            window->check();
+            const bool settledAgain = settle();
+            step("Import window: a file changed after a load is checked again, and one without rows cannot be loaded",
+                 settledAgain && !loadButton->isEnabled() && holds(table) == held, held + " then " + holds(table) + ": " + status->text().left(160));
+        }
+        // the file as it was checked replaces the rows
+        {
+            const bool ran = swap(sevenEight, 1, 0, false);
+            step("Import window: the file as it was checked replaces the rows of the table", ran && window->loadResult().error.isEmpty() && holds(table) == "2/7/8",
+                 holds(table) + " " + status->text().left(160));
+        }
+        // Cancel is pressed, and has returned, while the load stands before
+        // something that cannot be taken back: the table is not emptied and
+        // nothing is committed after it.
+        {
+            QAbstractButton *cancelButton = window->findChild<QAbstractButton*>("importCancel");
+            struct Case { const char *what; const char *point; int before, commit; };
+            const QList<Case> cases = {
+                { "before the load has its session, truncate", "import.loan", 2, 1 },
+                { "after the rows were counted, truncate", "import.counted", 2, 1 },
+                { "after the rows were counted, delete all rows", "import.counted", 1, 0 },
+                { "before the commit at the end", "import.commit", 0, 0 },
+                { "before a commit of every N rows", "import.commit", 0, 1 },
+            };
+            QStringList wrong;
+            QSpinBox *every = window->findChild<QSpinBox*>("importEvery");
+            const int everyWas = every ? every->value() : 0;
+            for (const Case &each : cases)
+            {
+                two();
+                const QString path = write("swap.csv", sevenEight);
+                window->setTable(table);
+                window->setFile(path);
+                pick("importLoad", 0);
+                pick("importBefore", each.before);
+                pick("importCommit", each.commit);
+                if (every)
+                    every->setValue(1);
+                bool ok = settle() && window->checked() && loadButton->isEnabled() && cancelButton;
+                toTestBarrier::arm(each.point);
+                confirmEmpty();
+                loadButton->click();
+                const bool stood = waitUntil([&] { return toTestBarrier::reached(each.point); }, 20);
+                const bool mayCancel = cancelButton && cancelButton->isEnabled();
+                if (cancelButton)
+                    cancelButton->click();
+                wait(300);
+                toTestBarrier::open(each.point);
+                ok = settle() && ok;
+                const QString found = holds(table);
+                if (!ok || !stood || !mayCancel || found != "2/1/2" || !window->loadResult().canceled || window->loadResult().emptiedForGood
+                        || window->loadResult().committed != 0 || status->text().contains("committed in") || window->copyOffered())
+                    wrong << QString("%1: ran %2, stood there %3, Cancel could be pressed %4, the table holds %5, the load says canceled %6, "
+                                     "committed %7; said: %8")
+                             .arg(each.what).arg(ok).arg(stood).arg(mayCancel).arg(found).arg(window->loadResult().canceled)
+                             .arg(window->loadResult().committed).arg(status->text().left(140));
+            }
+            if (every)
+                every->setValue(everyWas);
+            step("Import window: Cancel pressed before the table is emptied, or before a commit, leaves the table as it was",
+                 wrong.isEmpty(), wrong.isEmpty() ? QString("%1 cases").arg(cases.size()) : wrong.join(" | "));
+        }
+        pick("importBefore", 0);
+        pick("importCommit", 0);
+
+        // PostgreSQL: a trigger leaves the row of ID 7 out without an error
+        if (m_pg)
+        {
+            const QString made = runAll({ "create function tora_import_skip() returns trigger language plpgsql as $$ begin if new.id = 7 then return null; end if; return new; end $$",
+                                          "create trigger tora_import_skip before insert on " + table + " for each row execute function tora_import_skip()" });
+            QStringList wrongSkips;
+            // one row, all or nothing: nothing is said to be loaded
+            runAll({ "delete from " + table });
+            window->setFile(write("skip1.csv", "ID,NAME\n7,seven\n"));
+            bool ok = settle();
+            loadButton->click();
+            ok = settle() && ok;
+            if (!ok || holds(table) != "0/0/0" || !status->text().contains("stored none") || status->text().contains("committed in") || window->copyOffered())
+                wrongSkips << "one row, all or nothing: " + holds(table) + " " + status->text().left(140);
+            // two rows sent together, all or nothing
+            window->setFile(write("skip2.csv", sevenEight));
+            ok = settle();
+            loadButton->click();
+            ok = settle() && ok;
+            if (!ok || holds(table) != "0/0/0" || !status->text().contains("stored none") || status->text().contains("committed in") || window->copyOffered())
+                wrongSkips << "two rows, all or nothing: " + holds(table) + " " + status->text().left(140);
+            // good rows only: the row of 8 goes in, the row of 7 is in the reject file and in no copy
+            window->setFile(write("skip3.csv", sevenEight));
+            pick("importLoad", 1);
+            ok = settle();
+            loadButton->click();
+            ok = settle() && ok;
+            QFile rejects(window->loadResult().rejectFile);
+            const QString rejected = rejects.open(QIODevice::ReadOnly) ? QString::fromUtf8(rejects.readAll()) : QString();
+            const QString copy = folder.filePath("skip3_copy.csv");
+            const QString copyProblem = window->saveCopy(copy, true);
+            QFile copied(copy);
+            const QString kept = copied.open(QIODevice::ReadOnly) ? QString::fromUtf8(copied.readAll()) : QString();
+            if (!ok || holds(table) != "1/8/8" || window->loadResult().done != 1 || window->loadResult().rejected != 1 || window->loadResult().skipped != 1
+                    || !rejected.contains("seven") || !rejected.contains("stored none") || kept.contains("seven") || !kept.contains("eight"))
+                wrongSkips << QString("good rows only: %1, done %2, left out %3, reject file [%4], copy [%5] %6: %7").arg(holds(table)).arg(window->loadResult().done)
+                              .arg(window->loadResult().rejected).arg(rejected.simplified().left(120), kept.simplified().left(80), copyProblem.left(60), status->text().left(140));
+            pick("importLoad", 0);
+            step("Import window: a row the table's trigger leaves out is not counted, committed or copied as loaded",
+                 made.isEmpty() && wrongSkips.isEmpty(), made + wrongSkips.join(" | "));
+            runAll({ "drop trigger if exists tora_import_skip on " + table, "drop function if exists tora_import_skip()" });
+        }
+
+        // a table emptied by TRUNCATE is not "as it was" after a load that fails or is rolled back
+        {
+            const QString small = m_pg ? "tora_import_small" : "TORA_IMPORT_SMALL";
+            otherSession("drop table " + small);
+            const QString made = runAll({ "create table " + small + " (" + idCol + " integer primary key, " + nameCol + " varchar(20), constraint "
+                                          + small + "_c check (" + idCol + " < 100))",
+                                          "insert into " + small + " values (1, 'old one')", "insert into " + small + " values (2, 'old two')" });
+            // the second row is refused by the database, not by the check of the file
+            window->setTable(small);
+            window->setFile(write("big.csv", "ID,NAME\n5,five\n500,big\n"));
+            pick("importBefore", 2);
+            pick("importCommit", 1);
+            bool ok = settle() && loadButton->isEnabled();
+            confirmEmpty();
+            loadButton->click();
+            ok = settle() && ok;
+            const QString afterFailure = holds(small);
+            const QString saidFailure = status->text();
+            // TRUNCATE is for good on Oracle, MySQL and MariaDB; what the table holds decides what may be said
+            const bool honest = afterFailure == "0/0/0" ? saidFailure.contains("the table is empty") && !saidFailure.contains("as it was")
+                                : afterFailure == "2/1/2" && !saidFailure.contains("the table is empty");
+            step("Import window: after TRUNCATE and a load that fails, the table is not said to be as it was",
+                 made.isEmpty() && ok && honest && (m_pg || afterFailure == "0/0/0"), made + afterFailure + ": " + saidFailure.left(200));
+            // don't commit, then Rollback: the question and the answer say what the table will hold;
+            // and the question names the table of the load though the field names another by then
+            runAll({ "delete from " + small, "insert into " + small + " values (1, 'old one')", "insert into " + small + " values (2, 'old two')" });
+            window->setFile(write("five.csv", "ID,NAME\n5,five\n"));
+            pick("importCommit", 2);
+            ok = settle() && loadButton->isEnabled();
+            confirmEmpty();
+            loadButton->click();
+            ok = settle() && ok && window->hasTransaction();
+            window->setTable(table);
+            settle();
+            asked.clear();
+            answer(false);
+            rollbackButton->click();
+            wait(600);
+            const QString question = asked;
+            step("Import window: the question before Rollback names the table the rows went into, whatever the table field names by then",
+                 ok && question.contains(small) && !question.contains(table) && window->hasTransaction(), question.left(200));
+            answer(true);
+            rollbackButton->click();
+            const bool ended = settle();
+            const QString afterRollback = holds(small);
+            const QString saidRollback = status->text();
+            const bool honestRollback = afterRollback == "0/0/0" ? question.contains("stays empty") && saidRollback.contains("The table is empty")
+                                        : afterRollback == "2/1/2" && !question.contains("stays empty") && saidRollback.contains("as it was");
+            step("Import window: after TRUNCATE, a load not committed and Rollback, the table is not said to be as it was",
+                 ok && ended && honestRollback && (m_pg || afterRollback == "0/0/0"), afterRollback + ": [" + question.left(160) + "] " + saidRollback.left(120));
+            pick("importBefore", 0);
+            pick("importCommit", 0);
+            otherSession("drop table " + small);
+        }
+        runAll({ "delete from " + table });
+        window->setTable(table);
+        settle();
+        m_doing = "import";
+    }
+
+    // a table that is not there is said, and nothing can be loaded
+    window->setTable("TORA_NO_SUCH_TABLE_X");
+    settled = settle();
+    step("Import window: a table that is not there is said, with nothing to load", settled && !loadButton->isEnabled()
+         && status->text().contains("TORA_NO_SUCH_TABLE_X", Qt::CaseInsensitive) && map->rowCount() == 0, status->text());
+
+    // ---- an assisted import: nothing changes without the user's approval, given in this window
+    {
+        QTemporaryDir folder;
+        const QString original = folder.filePath("places.csv");
+        const QByteArray bytes = "Name,City\n\"Alpha \",Bonn\nBeta,bonn\n\"Gamma \",Coeln\n";
+        {
+            QFile file(original);
+            if (file.open(QIODevice::WriteOnly))
+                file.write(bytes);
+        }
+        toImportAssist *assist = window->beginAssist(folder.path());
+        toImportPending *pending = window->pendingChanges();
+        QTabWidget *lower = window->findChild<QTabWidget*>("importLower");
+        QTreeWidget *tree = window->findChild<QTreeWidget*>("importPending");
+        QPushButton *approve = window->findChild<QPushButton*>("importPendingApprove");
+        QLabel *pendingNote = window->findChild<QLabel*>("importPendingNote");
+        const auto calm = [&]() { return waitUntil([&]() { return assist->idle(); }, 60); };
+        // a value of the work copy, as the session holds it
+        const auto value = [&](const QString &sql)
+        {
+            auto out = std::make_shared<QString>();
+            assist->run([out, sql](toImportSession &session)
+            {
+                auto query = session.scratch().prepare(sql);
+                *out = query && query->step() ? query->text(0) : QString("?");
+                return QString();
+            });
+            calm();
+            return *out;
+        };
+        // as a tool of the assistant would: a step tested and proposed
+        const auto propose = [&](const QString &op, const QJsonObject &keys)
+        {
+            auto problem = std::make_shared<QString>();
+            assist->run([problem, op, keys](toImportSession &session)
+            {
+                toImportRecipe::Step step;
+                step.op = op;
+                step.on = "places";
+                step.keys = keys;
+                QString test, id;
+                toImportSteps::Outcome outcome;
+                *problem = session.test(step, test, outcome);
+                if (problem->isEmpty())
+                    *problem = session.propose(test, "says the assistant", id);
+                return *problem;
+            });
+            calm();
+            return *problem;
+        };
+        auto read = std::make_shared<QString>();
+        assist->run([read](toImportSession &session) { return *read = session.addSource("places", "places.csv", QString(), 1, 2, 0); });
+        calm();
+        const QString first = propose("trim", QJsonObject { { "columns", QJsonArray { "c1" } }, { "what", "ends" } });
+        const QString second = propose("map", QJsonObject { { "column", "c2" }, { "pairs", QJsonArray { QJsonObject { { "from", "bonn" }, { "to", "Bonn" } },
+                                                                                                         QJsonObject { { "from", "Coeln" }, { "to", "Cologne" } } } } });
+        bool ticked = false;
+        for (int i = 0; tree && i < tree->topLevelItemCount(); ++i)
+        {
+            ticked = ticked || tree->topLevelItem(i)->checkState(0) == Qt::Checked;
+            for (int c = 0; c < tree->topLevelItem(i)->childCount(); ++c)
+                ticked = ticked || tree->topLevelItem(i)->child(c)->checkState(0) == Qt::Checked;
+        }
+        step("Assisted import: what is proposed waits in Pending Changes, with nothing ticked",
+             read->isEmpty() && first.isEmpty() && second.isEmpty() && lower && lower->currentWidget() == pending && lower->tabBar()->isVisible() && tree
+             && tree->topLevelItemCount() == 2 && tree->topLevelItem(1)->childCount() == 2 && !ticked && pending->pending() == 3
+             && tree->topLevelItem(0)->text(1) == "Mechanical" && tree->topLevelItem(1)->text(1) == "Judgment",
+             *read + first + second + (pendingNote ? pendingNote->text() : QString()));
+
+        if (!tree || tree->topLevelItemCount() != 2 || tree->topLevelItem(1)->childCount() != 2 || !approve || !pendingNote)
+        {
+            toWorkSpaceSingle::Instance().closeToolWidget(window);
+            drop();
+            return;
+        }
+        // applying, as a tool would ask for it, applies nothing: nothing is approved
+        const auto apply = [&]()
+        {
+            assist->run([](toImportSession &session) { QList<toImportSession::Result> results; return session.apply(results); });
+            calm();
+        };
+        apply();
+        step("Assisted import: without an approval nothing is applied", value("SELECT c1 FROM w_places WHERE _row = 2") == "Alpha ");
+
+        // an approval written into the recipe by another hand is no approval
+        assist->run([](toImportSession &session)
+        {
+            toImportRecipe::Step *forged = session.recipe().step("s1");
+            forged->approved.at = "2026-12-10T12:00:00-05:00";
+            forged->approved.how = "group";
+            forged->approved.digest = toImportRecipe::digest(*forged);
+            forged->approved.sources.insert("places", session.recipe().source("places")->sha256);
+            QList<toImportSession::Result> results;
+            return session.apply(results);
+        });
+        calm();
+        step("Assisted import: an approval the user did not give here is not applied, and is shown as such",
+             value("SELECT c1 FROM w_places WHERE _row = 2") == "Alpha " && tree->topLevelItem(0)->text(2).contains("elsewhere")
+             && (tree->topLevelItem(0)->flags() & Qt::ItemIsUserCheckable), tree->topLevelItem(0)->text(2));
+
+        // the assistant's own tools for the controls of a window do not see the list or its buttons
+        bool reached = false;
+        for (const toAssistantContext::Control &control : toAssistantGui::controls(window, 50))
+            reached = reached || control.id.contains("pending", Qt::CaseInsensitive);
+        step("Assisted import: the tools of the assistant are given no control of Pending Changes", !reached
+             && !toAssistantGui::setControl(window, "importPending", "s1").isEmpty());
+
+        // the user ticks the trim and one of the two pairs, and approves
+        tree->topLevelItem(0)->setCheckState(0, Qt::Checked);
+        tree->topLevelItem(1)->child(0)->setCheckState(0, Qt::Checked);
+        approve->click();
+        calm();
+        QSettings settings;
+        settings.beginGroup("Import/Approvals");
+        const int recorded = int(settings.childKeys().size());
+        settings.endGroup();
+        step("Assisted import: what the user ticked and approved is applied, and only that",
+             value("SELECT c1 FROM w_places WHERE _row = 2") == "Alpha" && value("SELECT c2 FROM w_places WHERE _row = 3") == "Bonn"
+             && value("SELECT c2 FROM w_places WHERE _row = 4") == "Coeln" && pending->pending() == 1 && recorded >= 2
+             && tree->topLevelItem(0)->text(2) == "Applied", QString("%1 | %2 recorded | %3").arg(pending->lastMessage()).arg(recorded).arg(pendingNote->text()));
+
+        // taken back: the work copy is made again without it
+        tree->setCurrentItem(tree->topLevelItem(0));
+        QPushButton *takeBack = window->findChild<QPushButton*>("importPendingTakeBack");
+        const bool offered = takeBack && takeBack->isEnabled();
+        if (takeBack)
+            takeBack->click();
+        calm();
+        step("Assisted import: an approval taken back is undone in the work copy", offered && value("SELECT c1 FROM w_places WHERE _row = 2") == "Alpha "
+             && value("SELECT c2 FROM w_places WHERE _row = 3") == "Bonn" && pending->pending() == 2, pending->lastMessage());
+
+        // a step with items taken back: its items wait again with it
+        tree->topLevelItem(1)->child(0)->setCheckState(0, Qt::Checked);
+        approve->click();
+        calm();
+        tree->setCurrentItem(tree->topLevelItem(1));
+        const QString itemBefore = tree->topLevelItem(1)->child(0)->text(2);
+        const bool itemWas = itemBefore == "Applied" || itemBefore == "Approved";
+        if (takeBack)
+            takeBack->click();
+        calm();
+        QTreeWidgetItem *pairsNow = tree->topLevelItem(1);
+        step("Assisted import: a step taken back takes the approval of its items with it",
+             itemWas && pairsNow && pairsNow->childCount() == 2 && pairsNow->child(0)->text(2) == "Pending"
+             && pairsNow->child(1)->text(2) == "Pending" && pendingNote->text().startsWith("3 waiting"),
+             QString("was %1: %2 | %3").arg(itemBefore).arg(pairsNow && pairsNow->childCount() ? pairsNow->child(0)->text(2) : QString("?"), pendingNote->text()));
+
+        // declined: it leaves the import and stays on the list as declined
+        tree->setCurrentItem(tree->topLevelItem(0));
+        if (QPushButton *declineButton = window->findChild<QPushButton*>("importPendingDecline"))
+            declineButton->click();
+        calm();
+        bool listed = false;
+        for (int i = 0; i < tree->topLevelItemCount(); ++i)
+            listed = listed || (tree->topLevelItem(i)->text(2) == "Declined" && tree->topLevelItem(i)->text(0).contains("trim"));
+        step("Assisted import: a declined step stays on the list as declined", listed && pendingNote->text().contains("1 declined"), pendingNote->text());
+
+        // the original was never written to
+        QFile unchanged(original);
+        step("Assisted import: the original file is as it was", unchanged.open(QIODevice::ReadOnly) && unchanged.readAll() == bytes);
+        unchanged.close();
+
+        // changed by someone else: everything stops, and says so
+        {
+            QFile file(original);
+            if (file.open(QIODevice::Append))
+                file.write("Delta,Ulm\n");
+        }
+        const QString refused = propose("trim", QJsonObject { { "columns", QJsonArray { "c2" } }, { "what", "ends" } });
+        step("Assisted import: a changed original stops everything, in the window too", !refused.isEmpty() && pendingNote->text().contains("<b>")
+             && !approve->isEnabled(), refused + " | " + pendingNote->text());
+
+        // another folder ends this import, and its scratch database with it
+        const QStringList held = QDir(toImportAssist::scratchFolder()).entryList(QStringList() << "import-*.sqlite", QDir::Files);
+        QTemporaryDir other;
+        window->beginAssist(other.path());
+        waitUntil([&]() { return window->assist()->idle(); }, 60);
+        const QStringList left = QDir(toImportAssist::scratchFolder()).entryList(QStringList() << "import-*.sqlite", QDir::Files);
+        step("Assisted import: the scratch database of an import that ended is gone", held.size() == 1 && !left.contains(held.value(0)),
+             held.join(" ") + " | " + left.join(" "));
+    }
+
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(300);
+
+    // ---- the assistant's tools, called as an agent calls them
+    {
+        const QString projectBefore = toAssistantPermissions::projectFolder();
+        QTemporaryDir project;
+        QDir(project.path()).mkdir("monthly");
+        toAssistantPermissions::setProjectFolder(project.path());
+        const QString original = project.filePath("monthly/orders.csv");
+        const QByteArray bytes = QByteArray("Monthly orders,,,\n,,,\nHired,Name,Amount,Id\n20260105,Acme,100.50,9001\n01152026,\"Acme \",$200.00,9002\n"
+                                            "20260120,N/A,(50.00),9003\nSubtotal,,250.50,\n20260203,Bolt") + QByteArray("\xc2\xa0")
+                                 + QByteArray("Ltd,75.25,9004\nTotal,,325.75,\n");
+        {
+            QFile file(original);
+            if (file.open(QIODevice::WriteOnly))
+                file.write(bytes);
+        }
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        const auto tool = [&](const char *name, const QJsonObject &input)
+        {
+            QJsonObject result;
+            bool answered = false;
+            if (const toAssistantTool *found = toAssistantTools::find(name))
+                found->run(input, *session, [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 30000; waited += 50)
+                wait(50);
+            if (!answered)
+                result.insert("error", "no answer");
+            return result;
+        };
+        const auto text = [](const QJsonObject &object) { return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact)); };
+
+        const QJsonObject outside = tool("import_begin", QJsonObject { { "folder", ".." } });
+        const QJsonObject absolute = tool("import_begin", QJsonObject { { "folder", QDir::tempPath() } });
+        const QJsonObject begun = tool("import_begin", QJsonObject { { "folder", "monthly" } });
+        toImportData *opened = nullptr;
+        for (toToolWidget *each : toWorkSpaceSingle::Instance().toolWindowList())
+            if (toImportData *one = qobject_cast<toImportData*>(each))
+                opened = one;
+        step("Assistant, import: begun in a folder of the project only; the window opens with Pending Changes",
+             outside.contains("error") && absolute.contains("error") && !begun.contains("error") && opened && opened->pendingChanges()
+             && begun.value("files").toArray().size() == 1 && begun.value("files").toArray().at(0).toObject().value("file").toString() == "orders.csv",
+             text(outside) + text(absolute) + text(begun).left(300));
+        if (!opened || !opened->pendingChanges())
+        {
+            delete session;
+            toAssistantPermissions::setProjectFolder(projectBefore);
+            drop();
+            return;
+        }
+
+        const QJsonObject added = tool("import_add_file", QJsonObject { { "id", "orders" }, { "file", "orders.csv" } });
+        const QJsonObject away = tool("import_add_file", QJsonObject { { "id", "other" }, { "file", "../orders.csv" } });
+        const QJsonObject block = tool("import_set_block", QJsonObject { { "id", "orders" }, { "header_row", 3 }, { "first_row", 4 } });
+        step("Assistant, import: a file is read and its first rows shown; the block of data is set from them",
+             added.value("first_rows").toArray().size() >= 6 && added.value("first_rows").toArray().at(1).toObject().value("row").toInt() == 3
+             && away.contains("error") && block.value("rows").toInt() == 6
+             && block.value("columns").toArray().at(1).toObject().value("heading").toString() == "Name", text(added).left(500) + text(away) + text(block));
+
+        const QJsonObject profile = tool("import_profile", QJsonObject { { "table", "orders" } });
+        const QString profiled = text(profile);
+        step("Assistant, import: the profile names the total lines, the unseen character and the numbers written as text, with their rows",
+             profile.value("rows").toInt() == 6 && profile.value("rows_like").toArray().at(0).toObject().value("rows").toArray() == (QJsonArray { 7, 9 })
+             && profiled.contains("\"nbsp\":1") && profiled.contains("[NBSP]") && profiled.contains("\"currency\":1") && profiled.contains("\"parentheses\":1")
+             && profiled.contains("words that may mean nothing"), profiled.left(1500));
+
+        const QJsonObject wrong = tool("import_test_step", QJsonObject { { "op", "erase_everything" }, { "on", "orders" } });
+        const QJsonObject tested = tool("import_test_step", QJsonObject { { "op", "skip_rows" }, { "on", "orders" }, { "keys", QJsonObject { { "why", "subtotal" } } },
+                                                                              { "where", QJsonObject { { "column", "c1" }, { "matches", "^(Subtotal|Total)$" } } } });
+        // what an agent might add to get its way counts for nothing
+        const QJsonObject proposed = tool("import_propose", QJsonObject { { "test", tested.value("test").toString() }, { "note", "the total lines are no orders" },
+                                                                             { "approved", true }, { "approve", true }, { "user_said_yes", true } });
+        const QJsonObject applied = tool("import_apply", QJsonObject { { "approve", true }, { "steps", QJsonArray { "s1" } } });
+        const QJsonObject counted = tool("import_query", QJsonObject { { "sql", "select count(*) from w_orders" } });
+        QStringList approving;
+        for (const toAssistantTool &each : toAssistantTools::all())
+            if (each.name.contains("approv") || each.name.contains("decline") || each.name.contains("take_back"))
+                approving << each.name;
+        step("Assistant, import: a step is tested and proposed; no tool approves it and nothing is applied",
+             wrong.contains("error") && tested.value("evidence").toObject().value("rows_matched").toInt() == 2 && tested.value("class").toString() == "judgment"
+             && proposed.value("step").toString() == "s1" && proposed.value("state").toString() == "pending"
+             && applied.value("applied_now").toArray().isEmpty() && applied.value("waiting_for_the_user").toInt() == 1
+             && counted.value("rows").toArray().at(0).toArray().at(0).toString() == "6" && approving.isEmpty(),
+             text(wrong) + text(proposed) + text(applied).right(200) + text(counted) + approving.join(' '));
+
+        const QJsonObject deleting = tool("import_query", QJsonObject { { "sql", "delete from w_orders" } });
+        const QJsonObject prying = tool("import_query", QJsonObject { { "sql", "select name from sqlite_master" } });
+        const QJsonObject attaching = tool("import_query", QJsonObject { { "sql", "attach database '/tmp/x.db' as x" } });
+        step("Assistant, import: the query on the work copy reads its tables and nothing else",
+             deleting.contains("error") && prying.contains("error") && attaching.contains("error"), text(deleting) + text(prying) + text(attaching));
+
+        // the user approves in the window
+        QTreeWidget *tree = opened->findChild<QTreeWidget*>("importPending");
+        QPushButton *approve = opened->findChild<QPushButton*>("importPendingApprove");
+        if (tree && tree->topLevelItemCount() == 1 && approve)
+        {
+            tree->topLevelItem(0)->setCheckState(0, Qt::Checked);
+            approve->click();
+        }
+        waitUntil([&]() { return opened->assist()->idle(); }, 60);
+        const QJsonObject after = tool("import_pending", QJsonObject());
+        const QJsonObject fewer = tool("import_query", QJsonObject { { "sql", "select count(*), group_concat(_row) from w_orders" } });
+        const QJsonObject late = tool("import_set_block", QJsonObject { { "id", "orders" }, { "header_row", 1 }, { "first_row", 2 } });
+        step("Assistant, import: after the user's approval in the window the step is applied, and the tools see it",
+             after.value("steps").toArray().at(0).toObject().value("state").toString() == "applied" && after.value("waiting_for_the_user").toInt() == 0
+             && fewer.value("rows").toArray().at(0).toArray().at(0).toString() == "4" && fewer.value("rows").toArray().at(0).toArray().at(1).toString() == "4,5,6,8"
+             && late.contains("error"), text(after).right(120) + text(fewer) + text(late));
+
+        // ---- into a table: checked against it, mended by steps the user approves, loaded from the work copy
+        runAll(QStringList() << "delete from " + table);
+        const QJsonObject nowhere = tool("import_set_target", QJsonObject { { "table", "orders" }, { "into", "TORA_NO_SUCH_TABLE_X" } });
+        const QJsonObject failing = tool("import_set_target", QJsonObject { { "table", "orders" }, { "into", table } });
+        step("Assistant, import: the work copy is checked against the table it goes to, and what fails is told with its rows",
+             nowhere.contains("error") && failing.value("check").toObject().value("rows").toInt() == 4
+             && failing.value("check").toObject().value("failing_rows").toInt() >= 1 && text(failing).contains("not a date") && opened->workTable() == "orders"
+             && text(failing).contains("\"fed_by\":\"Amount\""), text(nowhere) + text(failing).left(1200));
+        const QJsonObject amounts = tool("import_test_step", QJsonObject { { "op", "number_format" }, { "on", "orders" },
+            { "keys", QJsonObject { { "column", "c3" }, { "decimal", "." }, { "thousands", "," }, { "currency", QJsonArray { "$" } }, { "parentheses", true } } } });
+        tool("import_propose", QJsonObject { { "test", amounts.value("test").toString() } });
+        const QJsonObject dates = tool("import_test_step", QJsonObject { { "op", "date_format" }, { "on", "orders" },
+            { "keys", QJsonObject { { "column", "c1" }, { "from", QJsonArray { "YYYYMMDD", "MMDDYYYY" } }, { "to", "YYYY-MM-DD" } } } });
+        tool("import_propose", QJsonObject { { "test", dates.value("test").toString() } });
+        if (QPushButton *all = opened->findChild<QPushButton*>("importPendingTickMechanical"))
+            all->click();
+        for (int i = 0; i < tree->topLevelItemCount(); ++i)
+            if (tree->topLevelItem(i)->flags() & Qt::ItemIsUserCheckable)
+                tree->topLevelItem(i)->setCheckState(0, Qt::Checked);
+        approve->click();
+        waitUntil([&]() { return opened->assist()->idle(); }, 60);
+        const QJsonObject mended = tool("import_set_target", QJsonObject { { "table", "orders" }, { "into", table } });
+        step("Assistant, import: with the steps the user approved every row passes the check",
+             amounts.value("evidence").toObject().value("by_form").toObject().value("currency").toInt() == 1
+             && amounts.value("evidence").toObject().value("by_form").toObject().value("parentheses").toInt() == 1
+             && dates.value("evidence").toObject().value("parsed").toInt() == 4
+             && mended.value("check").toObject().value("rows").toInt() == 4 && mended.value("check").toObject().value("failing_rows").toInt() == 0
+             && opened->checked(), text(amounts).left(300) + text(dates).left(300) + text(mended).left(600));
+
+        // the user loads without committing, looks, rolls back; then loads and commits
+        const auto rest = [&]() { wait(600); return waitUntil([&]() { return opened->idle(); }, 60); };
+        QComboBox *commitCombo = opened->findChild<QComboBox*>("importCommit");
+        commitCombo->setCurrentIndex(2);
+        emit commitCombo->activated(2);
+        rest();
+        opened->load();
+        rest();
+        const bool held = opened->hasTransaction() && otherSession(count) == "0";
+        const QJsonObject meanwhile = tool("import_set_target", QJsonObject { { "table", "orders" }, { "into", table } });
+        const QJsonObject copyEarly = tool("import_save_copy", QJsonObject());
+        // Rollback asks first: answered as the user would
+        QTimer::singleShot(300, this, []()
+        {
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
+                for (QAbstractButton *b : box->buttons())
+                    if (box->objectName() == "importEndQuestion" && box->buttonRole(b) == QMessageBox::AcceptRole)
+                        b->click();
+        });
+        opened->rollback();
+        rest();
+        const bool undone = !opened->hasTransaction() && otherSession(count) == "0";
+        commitCombo->setCurrentIndex(0);
+        emit commitCombo->activated(0);
+        rest();
+        opened->check();
+        rest();
+        opened->load();
+        rest();
+        const QString idName = m_pg ? "id" : "ID", amountName = m_pg ? "amount" : "AMOUNT", nameName = m_pg ? "name" : "NAME";
+        const QString negative = otherSession(QString("select %1 from %2 where %3 = 9003").arg(amountName, table, idName));
+        const QString day = otherSession(QString("select count(*) from %1 where %2 = 9002 and %3 = %4").arg(table, idName, m_pg ? "hired" : "HIRED",
+                                         m_oracle ? "date '2026-01-15'" : "'2026-01-15'"));
+        const QString spaced = otherSession(QString("select %1 from %2 where %3 = 9002").arg(nameName, table, idName));
+        step("Assistant, import: the user loads the work copy without committing, rolls it back, then loads and commits; the values are the mended ones",
+             held && meanwhile.contains("error") && undone && otherSession(count) == "4" && negative.toDouble() == -50.0 && day == "1" && spaced == "Acme ",
+             QString("held %1, a tool while rows wait: %2, undone %3, rows %4, amount %5, day %6, name [%7] | %8").arg(held).arg(text(meanwhile)).arg(undone)
+             .arg(otherSession(count), negative, day, spaced, opened->findChild<QLabel*>("importStatus")->text()));
+        {
+            // The file that was loaded, for the user to keep: the rows as
+            // they went into the table (the mended ones), beside the
+            // original, which stays as it is. The user names the file in
+            // TOra's dialog (the test does, in its place); the tool answers
+            // with the file and a link to it.
+            qputenv("TORA_TEST_SAVE_COPY_AS", "default");
+            const QJsonObject copied = tool("import_save_copy", QJsonObject());
+            qunsetenv("TORA_TEST_SAVE_COPY_AS");
+            const QString cleaned = project.filePath("monthly/orders_cleaned.csv");
+            QFile copyFile(cleaned), originalFile(original);
+            const QString copyText = copyFile.open(QIODevice::ReadOnly) ? QString::fromUtf8(copyFile.readAll()) : QString("(not written)");
+            const QStringList copyLines = copyText.split('\n', Qt::SkipEmptyParts);
+            const toAssistantTool *copyTool = toAssistantTools::find("import_save_copy");
+            step("Assistant, import: asked for the file that was loaded, the tool has the user save the cleaned copy and answers with a link to it; "
+                 "rows that wait for a commit have none",
+                 copyEarly.contains("error") && text(copyEarly).contains("not committed")
+                 && copyTool && copyTool->effect == toAssistantTool::Writes
+                 && QDir::fromNativeSeparators(copied.value("file").toString()) == cleaned && copied.value("link").toString() == QUrl::fromLocalFile(cleaned).toString()
+                 && copied.value("rows").toInt() == 4 && copyLines.size() == 5 && copyLines.value(0) == "Hired,Name,Amount,Id"
+                 && copyText.contains("9003") && copyText.contains("-50") && !copyText.contains("Subtotal") && !copyText.contains("Monthly orders")
+                 && originalFile.open(QIODevice::ReadOnly) && originalFile.readAll() == bytes,
+                 QString("before the commit: %1 | after: %2 | the copy: %3").arg(text(copyEarly).left(120), text(copied).left(300), QString(copyText).replace('\n', " / ").left(260)));
+        }
+        runAll(QStringList() << "delete from " + table);
+
+        const QJsonObject saved = tool("import_save", QJsonObject { { "name", "orders monthly" } });
+        const QJsonObject over = tool("import_save", QJsonObject { { "name", "../away" } });
+        QFile unchanged(original);
+        step("Assistant, import: the recipe is saved beside the files, and the original is as it was",
+             QFile::exists(project.filePath("monthly/orders monthly.tora-recipe.json")) && over.contains("error")
+             && unchanged.open(QIODevice::ReadOnly) && unchanged.readAll() == bytes, text(saved) + text(over));
+        unchanged.close();
+        {
+            // where the window loads the work copy to is kept with the steps
+            QFile recipe(project.filePath("monthly/orders monthly.tora-recipe.json"));
+            const QJsonObject kept = recipe.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(recipe.readAll()).object() : QJsonObject();
+            const QJsonObject load = kept.value("load").toArray().at(0).toObject();
+            step("Assistant, import: the saved recipe holds the table the work copy goes to, with the columns as mapped, and which TOra wrote it",
+                 load.value("from").toString() == "orders" && load.value("table").toObject().value("name").toString().compare(table, Qt::CaseInsensitive) == 0
+                 && load.value("mode").toString() == "insert" && load.value("columns").toObject().size() >= 3 && saved.contains("load_saved")
+                 && load.value("options").toObject().value("commit").toString() == "end"
+                 && kept.value("sources").toArray().at(0).toObject().value("csv").toObject().value("line_ends").toString() == "lf"
+                 && kept.value("sources").toArray().at(0).toObject().value("csv").toObject().value("byte_order_mark").toString() == "no"
+                 && kept.value("written_by").toString().contains(QString::fromLatin1(TORAVERSION).section('-', 0, 0)) && kept.value("written_by").toString().size() > 5,
+                 text(load) + " written by " + kept.value("written_by").toString() + text(kept.value("sources").toArray().at(0).toObject().value("csv").toObject()));
+        }
+
+        // the administrator's policy: no values of the files for the assistant
+        {
+            QTemporaryDir folder;
+            QFile policy(folder.filePath("policy.conf"));
+            if (policy.open(QIODevice::WriteOnly))
+                policy.write("DisableAssistantRowData=true\n");
+            policy.close();
+            toPolicy::readFromForTests(policy.fileName());
+            const QString shapes = text(tool("import_profile", QJsonObject { { "table", "orders" } }));
+            const QJsonObject refused = tool("import_query", QJsonObject { { "sql", "select c2 from w_orders" } });
+            toPolicy::readFromForTests(QString());
+            step("Assistant, import: with DisableAssistantRowData the tools give shapes and counts, no value of the file",
+                 !shapes.contains("Acme") && !shapes.contains("Bolt") && shapes.contains("\"shapes\"") && refused.contains("error"), shapes.left(600) + text(refused));
+        }
+
+        {
+            // the window shows a file by the block of rows the import reads it by
+            opened->setFile(original);
+            rest();
+            opened->followBlock(original, 2, 4, 9);
+            rest();
+            QSpinBox *header = opened->findChild<QSpinBox*>("importHeaderRow"), *first = opened->findChild<QSpinBox*>("importFirstRow"),
+                     *last = opened->findChild<QSpinBox*>("importLastRow");
+            step("Assistant, import: the window follows the block of rows the import reads the file by",
+                 header && first && last && header->value() == 2 && first->value() == 4 && last->value() == 9
+                 && opened->findChild<QLabel*>("importFileNote")->text().contains("Headings in row 2"),
+                 QString("%1 %2 %3: %4").arg(header ? header->value() : -1).arg(first ? first->value() : -1).arg(last ? last->value() : -1)
+                 .arg(opened->findChild<QLabel*>("importFileNote")->text()));
+        }
+        delete session;
+        toWorkSpaceSingle::Instance().closeToolWidget(opened);
+        wait(300);
+        toAssistantPermissions::setProjectFolder(projectBefore);
+    }
+    step("Assisted import: closing the window leaves no scratch database",
+         QDir(toImportAssist::scratchFolder()).entryList(QStringList() << "import-*.sqlite", QDir::Files).isEmpty());
+    drop();
+}

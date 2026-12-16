@@ -178,6 +178,7 @@ set(TORA_HEADERS
   main/tomain.h
   main/tomessage.h
   main/tosmoketest.h
+  main/tosmoketestparts.h
   main/tometadataindexdialog.h
   main/tonewconnection.h
   main/topreferences.h
@@ -488,6 +489,18 @@ set(TORA_SOURCES
   main/tomain.cpp
   main/tomessage.cpp
   main/tosmoketest.cpp
+  main/tosmoketestrun2.cpp
+  main/tosmoketestrun3.cpp
+  main/tosmoketestrun4.cpp
+  main/tosmoketestrun5.cpp
+  main/tosmoketestrun6.cpp
+  main/tosmoketestrun7.cpp
+  main/tosmoketestrun8.cpp
+  main/tosmoketesttools.cpp
+  main/tosmoketestdebugger.cpp
+  main/tosmoketestdata.cpp
+  main/tosmoketestlife.cpp
+  main/tosmoketestimport.cpp
   main/tometadataindexdialog.cpp
   main/tonewconnection.cpp
   main/topreferences.cpp

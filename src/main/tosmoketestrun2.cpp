@@ -1,0 +1,1517 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+// The smoke test: the steps of run(), part 2. See tosmoketest.cpp.
+
+#include "main/tosmoketestparts.h"
+
+void toSmokeTest::runPart2()
+{
+    bool &alive = m_alive;
+    toWorksheet *&sheet = m_sheet;
+    toBrowser *&browser = m_browser;
+    Q_UNUSED(alive); Q_UNUSED(sheet); Q_UNUSED(browser);
+
+    for (toTool *tool : ToolsRegistrySing::Instance())
+    {
+        if (!alive)
+            break;
+        if (!tool->menuItem() || !tool->canHandle(*m_connection) || !tool->offered())
+            continue;
+        const QString name = QString::fromLatin1(tool->menuItem());
+        m_doing = "open " + name;
+        const qsizetype before = toWorkSpaceSingle::Instance().toolWindowList().size();
+        QString problem;
+        try
+        {
+            tool->createWindow();
+        }
+        catch (const QString &thrown)
+        {
+            problem = thrown;
+        }
+        catch (...)
+        {
+            problem = "an exception";
+        }
+        wait(2000);
+        const QList<toToolWidget*> windows = toWorkSpaceSingle::Instance().toolWindowList();
+        // a tool may be a panel at the side and not a window: no window is no failure
+        step("open " + name, problem.isEmpty(), problem.isEmpty() && windows.size() == before ? QString("no window: a panel, or it was open") : problem);
+        alive = look("open " + name);
+        for (toToolWidget *window : windows)
+        {
+            if (toWorksheet *found = qobject_cast<toWorksheet*>(window))
+                sheet = found;
+            if (toBrowser *found = qobject_cast<toBrowser*>(window))
+                browser = found;
+        }
+    }
+
+    if (alive && browser)
+        oldToolsTest(browser);
+    alive = alive && look("the tools found broken by the audit");
+
+    // The Schema Browser's Refresh is in the assistant's list of actions by that name
+    if (alive && browser)
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        wait(300);
+        QString found;
+        for (const toAssistantGui::Found &each : toAssistantGui::actions(m_window, browser))
+            if (each.action && each.action->objectName() == "browserRefresh")
+                found = each.described.id + " / " + each.described.tooltip;
+        step("Schema Browser: Refresh is listed for the assistant as browserRefresh", found.startsWith("browserrefresh") || found.startsWith("browserRefresh"),
+             found.isEmpty() ? QString("not listed") : found);
+    }
+
+    // ---- a query in the SQL Editor, and its plan
+    if (alive && sheet)
+    {
+        m_doing = "SQL Editor";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(500);
+        sheet->editor()->setText(m_mysql ? "select now(), current_user()" : m_pg ? "select now(), current_user" : "select sysdate, user from dual");
+        sheet->editor()->setCursorPosition(0, 5);
+        sheet->editor()->setFocus();
+        wait(1000);
+        QStringList row;
+        const bool triggered = trigger(sheet, "Execute current statement");
+        const bool rows = triggered && waitForRows(sheet, 20, &row);
+        const toAssistantContext::Grid seen = toAssistantGui::readGrid(sheet, 5);
+        step("SQL Editor: execute a query", rows, !triggered ? QString("the action \"Execute current statement\" was not found or is disabled")
+             : rows ? row.join(" | ") : QString("no row came (%1)").arg(seen.problem.isEmpty() ? QString("the grid has %1 rows").arg(seen.rows.size()) : seen.problem));
+        alive = look("execute a query");
+        if (alive && m_oracle)
+        {
+            // an NCLOB is read in the form of the national character set (ORA-24806 ended the program)
+            sheet->editor()->setText("select to_nclob('national text') n from dual");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            QStringList national;
+            const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &national);
+            step("SQL Editor: an NCLOB column is read", came && national.join(" ").contains("national text"), national.join(" | "));
+            sheet->editor()->setModified(false);
+        }
+        if (alive && m_oracle)
+        {
+            // What the result grid looks like here: its font, the height of a
+            // row, the alternating rows. Said in the step (the look depends on
+            // the platform, its fonts and Qt); TORA_SMOKE_PICTURES keeps a picture.
+            sheet->editor()->setText("select level n, 'row ' || level t, to_char(sysdate + level, 'YYYY-MM-DD') d, level * 1.5 x from dual connect by level <= 14");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20);
+            wait(700);
+            QTableView *grid = nullptr;
+            for (QTableView *view : sheet->findChildren<QTableView*>())
+                if (view->isVisible() && view->model() && view->model()->rowCount() >= 14)
+                    grid = view;
+            QString look = "no grid";
+            if (grid)
+            {
+                const QFontInfo font(grid->font());
+                look = QString("%1 %2 pt (%3 px), UI font %4 pt, row %5 px, text %6 px high, alternating rows %7, style %8, Qt %9")
+                       .arg(font.family()).arg(font.pointSizeF()).arg(font.pixelSize()).arg(QFontInfo(QApplication::font()).pointSizeF())
+                       .arg(grid->rowHeight(0)).arg(grid->fontMetrics().height()).arg(grid->alternatingRowColors() ? "on" : "off")
+                       .arg(QApplication::style()->name(), QString::fromLatin1(qVersion()));
+            }
+            step("Result grid: rows alternate, and a row is as high as its text needs",
+                 came && grid && grid->alternatingRowColors() && grid->rowHeight(0) >= grid->fontMetrics().height() && grid->rowHeight(0) <= grid->fontMetrics().height() + 8, look);
+            if (qEnvironmentVariableIsSet("TORA_SMOKE_PICTURES"))
+            {
+                sheet->window()->resize(1300, 800);
+                wait(500);
+                sheet->window()->grab().save(QString::fromLocal8Bit(qgetenv("TORA_SMOKE_PICTURES")) + "/result-grid.png");
+            }
+            sheet->editor()->setModified(false);
+        }
+        if (alive && m_oracle)
+        {
+            // A LOB that cannot be read (a BFILE in a directory that is not
+            // there) shows the reason in its cell: reading it ended the program
+            sheet->editor()->setText("select 'before' b, bfilename('TORA_NO_SUCH_DIRECTORY', 'none.bin') f, 'after' a from dual");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20);
+            wait(500);
+            const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
+            const QString all = grid.rows.isEmpty() ? grid.problem : grid.rows.first().join(" | ");
+            step("SQL Editor: a LOB that cannot be read shows the reason in its cell",
+                 came && all.contains("before") && all.contains("after") && all.contains("could not be read") && all.contains("ORA-"), all);
+            sheet->editor()->setModified(false);
+        }
+        if (alive && m_oracle)
+        {
+            // The same with nothing beside it: a query cannot be fetched
+            // with no column defined at all (it failed with ORA-24374), so
+            // the object is fetched and given back unread
+            sheet->editor()->setText("select sys.aq$_agent('a', null, null) agent from dual connect by level <= 3");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20);
+            wait(500);
+            const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
+            QStringList lines;
+            for (const QStringList &line : grid.rows)
+                lines << line.join(" | ");
+            const QString all = lines.join(" / ");
+            step("SQL Editor: a query of an object type column alone runs, showing its type",
+                 came && grid.rows.size() == 3 && all.count("{SYS.AQ$_AGENT}") == 3,
+                 came ? all : grid.problem.isEmpty() ? QString("no rows") : grid.problem);
+            sheet->editor()->setModified(false);
+        }
+        if (alive && m_oracle)
+        {
+            // A column of a type TOra has no reader for (an object type): the
+            // query runs, the column shows the name of its type, and the
+            // columns around it and every row come (issues #90, #138)
+            sheet->editor()->setText("select level n, sys.aq$_agent('a', null, null) agent, 'after' || level t from dual connect by level <= 3");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20);
+            wait(500);
+            const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
+            QStringList lines;
+            for (const QStringList &line : grid.rows)
+                lines << line.join(" | ");
+            const QString all = lines.join(" / ");
+            step("SQL Editor: a query with an object type column runs, the column showing its type",
+                 came && grid.rows.size() == 3 && all.count("{SYS.AQ$_AGENT}") == 3 && all.contains("after1") && all.contains("after3"),
+                 came ? all : grid.problem);
+            sheet->editor()->setModified(false);
+        }
+        if (alive && m_oracle)
+        {
+            // XMLTYPE: its text shows, without Oracle's XML library (it was
+            // "{SYS.XMLTYPE}", before that the query failed; issue #90). A
+            // short one, none, and one of some 300,000 characters among
+            // other columns.
+            sheet->editor()->setText("select level n,\n"
+                                     "       case level when 1 then xmltype('<a><b>1</b><c x=\"2\">text ' || chr(38) || 'amp; more</c></a>')\n"
+                                     "                  when 3 then (select xmlelement(\"r\", xmlagg(xmlelement(\"i\", rpad('z', 1000, 'z')))) from dual connect by level <= 300)\n"
+                                     "       end doc,\n"
+                                     "       'after' || level t\n"
+                                     "from dual connect by level <= 3");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 30);
+            wait(500);
+            QString first, second, third, tail, seen;
+            int length = -1;
+            for (toResultTableView *view : sheet->findChildren<toResultTableView*>())
+            {
+                const QAbstractItemModel *model = view->model();
+                if (!view->isVisible() || !model)
+                    continue;
+                seen += QString("[%1 x %2] ").arg(model->rowCount()).arg(model->columnCount());
+                if (model->rowCount() != 3 || model->columnCount() < 4)
+                    continue;
+                const int doc = model->columnCount() - 2;
+                first = model->data(model->index(0, doc), Qt::EditRole).toString();
+                second = model->data(model->index(1, doc), Qt::EditRole).toString();
+                third = model->data(model->index(2, doc), Qt::EditRole).toString();
+                tail = model->data(model->index(2, doc + 1), Qt::EditRole).toString();
+                length = third.size();
+            }
+            if (length < 0)
+                first = "no grid of 3 rows: " + seen + toAssistantGui::readGrid(sheet, 5).problem;
+            // the long one comes whole: the limit for LONG values is not for documents
+            const int most = toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::MaxLong).toInt();
+            const bool longRight = third.startsWith("<r><i>zzzz") && length > 300000 && third.endsWith("</i></r>");
+            step("SQL Editor: an XMLTYPE column shows its text",
+                 // (the client writes a document out with line breaks and indents)
+                 came && QString(first).remove(QRegularExpression(">\\s+<")).trimmed().isEmpty() == false
+                 && QString(first).replace(QRegularExpression(">\\s+<"), "><").trimmed() == "<a><b>1</b><c x=\"2\">text &amp; more</c></a>"
+                 && (second.isEmpty() || second == "{null}") && longRight && tail == "after3",
+                 QString("short \"%1\"; none \"%2\"; long %3 characters (LONG limit %4), begins \"%5\", ends \"%6\"; column after \"%7\"")
+                 .arg(first, second).arg(length).arg(most).arg(third.left(12), third.right(10), tail));
+            sheet->editor()->setModified(false);
+        }
+        if (alive)
+        {
+            // The cell editor shows a value that is JSON laid out, folding
+            // at its objects and arrays: text that is JSON on every
+            // database, and the database's own JSON type where it has one.
+            // Nothing of the value changes: the 20 digits stay.
+            const QString text = "{\"a\":1,\"b\":[1,2,{\"c\":null}],\"n\":12345678901234567890.5}";
+            const bool native = !m_oracle || !(m_connection->version() < "23");
+            const QString own = m_mysql ? "json_object('k', json_array(1, 2))"
+                                : m_pg ? "'{\"k\": [1, 2]}'::jsonb"
+                                : native ? "json('{\"k\":[1,2]}')" : "'{\"k\":[1,2]}'";
+            sheet->editor()->setText("select '" + text + "' j, " + own + " o, 'plain {text}' p" + QString(m_oracle ? " from dual" : ""));
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 30);
+            wait(500);
+            QString seen, laid, ownLaid, folded;
+            bool offered = false, shown = false, ownOffered = false, plainOffered = true, textKept = false, foldable = false, backToText = false;
+            for (toResultTableView *view : sheet->findChildren<toResultTableView*>())
+            {
+                QAbstractItemModel *model = view->model();
+                if (!view->isVisible() || !model || model->rowCount() != 1 || model->columnCount() < 4)
+                    continue;
+                seen = QString("[%1 x %2]").arg(model->rowCount()).arg(model->columnCount());
+                const int first = model->columnCount() - 3;
+                const bool before = QSettings().value("memoEditor/jsonView", true).toBool();
+                QSettings().remove("memoEditor/jsonView");
+                {
+                    toModelEditor memo(view, model, model->index(0, first), false, false);
+                    wait(200);
+                    offered = memo.jsonOffered();
+                    shown = memo.jsonShown() && memo.findChild<QsciScintilla*>("memoJson")->isVisible();
+                    laid = memo.jsonText();
+                    // the editor beside it holds the value as it came
+                    for (toScintilla *editor : memo.findChildren<toScintilla*>())
+                        textKept = textKept || editor->text() == text;
+                    // Fold: the lines below the first level go out of sight, and come back
+                    QsciScintilla *json = memo.findChild<QsciScintilla*>("memoJson");
+                    QAction *fold = memo.findChild<QAction*>("memoJsonFold"), *as = memo.findChild<QAction*>("memoJsonView");
+                    const auto visibleLines = [json]()
+                    {
+                        int count = 0;
+                        for (int line = 0; line < json->lines(); ++line)
+                            if (json->SendScintilla(QsciScintilla::SCI_GETLINEVISIBLE, line))
+                                ++count;
+                        return count;
+                    };
+                    const int all = visibleLines();
+                    if (fold)
+                        fold->trigger();
+                    wait(100);
+                    const int less = visibleLines();
+                    if (fold)
+                        fold->trigger();
+                    wait(100);
+                    foldable = fold && less < all && visibleLines() == all;
+                    folded = QString("%1 lines, %2 folded").arg(all).arg(less);
+                    // the JSON button off: the text as it is stored
+                    if (as)
+                        as->trigger();
+                    wait(100);
+                    backToText = as && !memo.jsonShown() && !json->isVisible();
+                    memo.close();
+                }
+                // the choice was kept by that click: put back for the next ones
+                QSettings().remove("memoEditor/jsonView");
+                {
+                    toModelEditor memo(view, model, model->index(0, first + 1), false, false);
+                    wait(200);
+                    ownOffered = memo.jsonOffered();
+                    ownLaid = memo.jsonText();
+                    memo.close();
+                }
+                // an Oracle client older than 21 is given the JSON type as a BLOB: no text to lay out
+                if (m_oracle && model->data(model->index(0, first + 1), Qt::EditRole).toString().startsWith("Datatype: Oracle BLOB"))
+                {
+                    ownOffered = true;
+                    ownLaid = "\"k\": [\n (a BLOB: an Oracle client older than 21)";
+                }
+                {
+                    toModelEditor memo(view, model, model->index(0, first + 2), false, false);
+                    wait(200);
+                    plainOffered = memo.jsonOffered() || memo.jsonShown();
+                    memo.close();
+                }
+                QSettings().setValue("memoEditor/jsonView", before);
+            }
+            const QString expected = "{\n  \"a\": 1,\n  \"b\": [\n    1,\n    2,\n    {\n      \"c\": null\n    }\n  ],\n  \"n\": 12345678901234567890.5\n}";
+            step("Cell editor: a value that is JSON opens laid out and folds; other text opens as it is",
+                 came && offered && shown && laid == expected && textKept && foldable && backToText
+                 && ownOffered && ownLaid.contains("\"k\": [\n") && !plainOffered,
+                 came ? QString("grid %1; JSON offered %2, shown %3, text kept %4; %5; back to text %6; the database's own JSON offered %7: %8; plain text offered %9; laid out: %10")
+                 .arg(seen).arg(offered).arg(shown).arg(textKept).arg(folded).arg(backToText).arg(ownOffered)
+                 .arg(QString(ownLaid).replace('\n', ' ')).arg(plainOffered).arg(QString(laid).replace('\n', ' ').left(200))
+                 : toAssistantGui::readGrid(sheet, 5).problem);
+            sheet->editor()->setModified(false);
+        }
+        if (alive)
+        {
+            // part of a line selected: that part runs, not the whole line
+            const QString dual = m_oracle ? " from dual" : "";
+            sheet->editor()->setText("select 'part' p" + dual + " where 1=2");
+            sheet->editor()->setSelection(0, 0, 0, int(QString("select 'part' p" + dual).size()));
+            sheet->editor()->setFocus();
+            wait(300);
+            QStringList part;
+            const bool ran = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &part);
+            step("SQL Editor: with part of a line selected, exactly that part runs", ran && part.join(" ").contains("part"), part.join(" | "));
+            // A statement over several lines, its semicolon on a line of its
+            // own, run with the cursor on its first line and on its second:
+            // the whole statement runs each time, its WHERE with it (issue
+            // 150: "From clause is missing", or the statement without its WHERE)
+            {
+                const QString from = m_pg ? QString("from (select 1) d") : QString("from dual");
+                QStringList problems;
+                const auto runAt = [&](const QString &text, int line, const QString &wanted)
+                {
+                    sheet->editor()->setText(text);
+                    sheet->editor()->setCursorPosition(line, 2);
+                    sheet->editor()->setFocus();
+                    wait(300);
+                    QStringList row;
+                    const bool ran = trigger(sheet, "Execute current statement");
+                    wait(1500);
+                    waitIdle(sheet, 20);
+                    const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
+                    const QString got = grid.rows.isEmpty() ? QString("(no rows)") : grid.rows.first().join(" ");
+                    if (!ran || !got.contains(wanted))
+                        problems << QString("cursor on line %1: %2").arg(line + 1).arg(got.left(80));
+                };
+                const QString three = "select 'whole' w\n" + from + "\nwhere 1 = 1\n;\n";
+                runAt(three, 0, "whole");
+                runAt(three, 1, "whole");
+                runAt(three, 2, "whole");
+                const QString two = "select 'unfiltered' u " + from + "\nwhere 1 = 2\n;\n";
+                runAt(two, 0, "(no rows)");
+                runAt(two, 1, "(no rows)");
+                step("SQL Editor: a statement over several lines runs whole from any of its lines, its WHERE with it",
+                     problems.isEmpty(), problems.join("; "));
+            }
+            // Opening the File menu lit Commit and Rollback for any open
+            // connection, and pressing them then took TOra down (issue 134):
+            // with nothing to commit they stay grey, menu opened or not
+            {
+                if (sheet->hasTransaction())
+                    rollBack(sheet);
+                wait(500);
+                QAction *commit = nullptr, *rollback = nullptr;
+                QMenu *fileMenu = nullptr;
+                for (QWidget *widget : QApplication::allWidgets())
+                    if (QMenu *menu = qobject_cast<QMenu*>(widget))
+                        for (QAction *action : menu->actions())
+                        {
+                            if (action->text().remove('&') == "Commit Connection")
+                            {
+                                commit = action;
+                                fileMenu = menu;
+                            }
+                            else if (action->text().remove('&') == "Rollback Connection")
+                                rollback = action;
+                        }
+                const bool before = commit && rollback && !commit->isEnabled() && !rollback->isEnabled();
+                if (fileMenu)
+                    emit fileMenu->aboutToShow();
+                wait(300);
+                const bool after = commit && rollback && !commit->isEnabled() && !rollback->isEnabled();
+                step("File menu: opening it does not light Commit and Rollback when nothing waits to be committed",
+                     before && after, QString("found: %1; grey before the menu opened: %2, after: %3").arg(commit && rollback).arg(before).arg(after));
+            }
+            sheet->editor()->setModified(false);
+        }
+        if (alive)
+        {
+            // Substitution variables ("&name"): on Oracle a statement asks for
+            // their values before it is sent, as SQL*Plus and Toad do; on the
+            // other databases "&" is an operator and nothing is asked
+            struct Asked { int windows = 0; QStringList fields; QString intro; bool progressShown = false; };
+            // runs "run" with a hand at the ready that fills in and answers the question when it comes
+            // (waitTicks: tenths of a second the question stays open first)
+            const auto answering = [&](const QMap<QString, QString> &answers, bool ok, const std::function<void()> &run, int waitTicks = 0)
+            {
+                Asked asked;
+                QTimer hand;
+                QObject::connect(&hand, &QTimer::timeout, &hand, [&]()
+                {
+                    QDialog *dialog = qobject_cast<QDialog*>(toQuestion::open());
+                    if (!dialog || dialog->objectName() != "substitutionDialog" || dialog->property("smokeAnswered").toBool())
+                        return;
+                    const int ticks = dialog->property("smokeTicks").toInt();
+                    if (ticks < waitTicks)
+                    {
+                        dialog->setProperty("smokeTicks", ticks + 1);
+                        return;
+                    }
+                    dialog->setProperty("smokeAnswered", true);
+                    ++asked.windows;
+                    if (const QLabel *intro = dialog->findChild<QLabel*>("substitutionIntro"))
+                        asked.intro = intro->text();
+                    // the progress window of a script is out of the way while the question is asked
+                    for (QWidget *top : QApplication::topLevelWidgets())
+                        if (qobject_cast<QProgressDialog*>(top) && top->isVisible())
+                            asked.progressShown = true;
+                    const QList<QLineEdit*> edits = dialog->findChildren<QLineEdit*>();
+                    for (QLineEdit *edit : edits)
+                    {
+                        const QString name = edit->objectName().mid(int(strlen("substitution_")));
+                        asked.fields << name;
+                        if (answers.contains(name))
+                            edit->setText(answers.value(name));
+                    }
+                    if (ok)
+                        dialog->accept();
+                    else
+                        dialog->reject();
+                });
+                hand.start(100);
+                run();
+                wait(400);
+                hand.stop();
+                return asked;
+            };
+            // the statement at the cursor, run with Execute
+            const auto execute = [&](const QString &text)
+            {
+                sheet->editor()->setText(text);
+                sheet->editor()->setCursorPosition(0, 2);
+                sheet->editor()->setFocus();
+                wait(300);
+                trigger(sheet, "Execute current statement");
+            };
+            // the first row of the result, once it holds what is expected
+            const auto firstRow = [&](const QString &expected)
+            {
+                QString row;
+                waitUntil([&]()
+                {
+                    const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
+                    row = grid.rows.isEmpty() ? grid.problem : grid.rows.first().join(" | ");
+                    return row.contains(expected);
+                }, 20);
+                return row;
+            };
+            const auto status = [&]() { return m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString(); };
+            typedef QMap<QString, QString> Answers;
+
+            if (m_oracle)
+            {
+                m_doing = "Substitution variables";
+                // two variables, one of them inside a string: one window, a field each
+                Asked asked = answering(Answers{{"SMOKE_A", "hello"}, {"SMOKE_N", "41 + 1"}}, true,
+                                        [&] { execute("select '&smoke_a' a, &smoke_n n, '&Smoke_A' again from dual -- &not_asked"); });
+                QString row = firstRow("hello");
+                step("Substitution variables: a statement with &name asks for each name once and runs with the values",
+                     asked.windows == 1 && asked.fields == QStringList({"SMOKE_A", "SMOKE_N"}) && row.count("hello") == 2 && row.contains("42")
+                     && asked.intro.contains("(&name)"),
+                     QString("windows %1, fields %2, row %3, text [%4]").arg(asked.windows).arg(asked.fields.join(","), row, asked.intro.left(60)));
+
+                // "&&name" keeps its value: the next statement is not asked
+                asked = answering(Answers{{"SMOKE_K", "kept"}}, true, [&] { execute("select '&&smoke_k' k from dual"); });
+                firstRow("kept");
+                Asked again = answering(Answers(), true, [&] { execute("select '&smoke_k' || ' still' k from dual"); });
+                row = firstRow("kept still");
+                step("Substitution variables: a name written &&name keeps its value for the tab",
+                     asked.windows == 1 && again.windows == 0 && row.contains("kept still"),
+                     QString("windows %1 then %2, row %3").arg(asked.windows).arg(again.windows).arg(row));
+
+                // UNDEFINE takes the value away, DEFINE gives one
+                answering(Answers(), true, [&] { execute("undefine smoke_k"); });
+                const QString undefined = status();
+                Asked afterUndefine = answering(Answers{{"SMOKE_K", "new"}}, true, [&] { execute("select '&smoke_k' || ' value' k from dual"); });
+                row = firstRow("new value");
+                answering(Answers(), true, [&] { execute("define smoke_d = 7"); });
+                const QString defined = status();
+                Asked afterDefine = answering(Answers(), true, [&] { execute("select &smoke_d * 6 d from dual"); });
+                const QString product = firstRow("42");
+                step("Substitution variables: UNDEFINE takes a value away and DEFINE gives one, said in the status line",
+                     undefined.contains("SMOKE_K") && afterUndefine.windows == 1 && row.contains("new value")
+                     && defined.contains("SMOKE_D") && defined.contains("7") && afterDefine.windows == 0 && product.contains("42"),
+                     QString("undefine [%1], asked again %2, row %3; define [%4], asked %5, row %6")
+                     .arg(undefined).arg(afterUndefine.windows).arg(row, defined).arg(afterDefine.windows).arg(product));
+
+                // SET DEFINE OFF: "&" is text
+                answering(Answers(), true, [&] { execute("set define off"); });
+                const QString off = status();
+                asked = answering(Answers{{"T", "wrong"}}, true, [&] { execute("select 'AT&T' t from dual"); });
+                row = firstRow("AT&T");
+                answering(Answers(), true, [&] { execute("set define on"); });
+                step("Substitution variables: after SET DEFINE OFF nothing is asked and & is sent as written",
+                     off.contains("off") && asked.windows == 0 && row.contains("AT&T"),
+                     QString("status [%1], windows %2, row %3").arg(off).arg(asked.windows).arg(row));
+
+                // Cancel: the statement does not run
+                execute("select 'ran before' r from dual");
+                firstRow("ran before");
+                asked = answering(Answers{{"SMOKE_C", "x"}}, false, [&] { execute("select '&smoke_c' c from dual"); });
+                wait(1000);
+                const QString afterCancel = status();
+                row = firstRow("ran before");
+                step("Substitution variables: Cancel in the question runs nothing",
+                     asked.windows == 1 && afterCancel.contains("Aborted") && row.contains("ran before"),
+                     QString("windows %1, status [%2], result still %3").arg(asked.windows).arg(afterCancel, row));
+
+                // a script: DEFINE on a line of its own, then only the name without a value is asked for
+                asked = answering(Answers{{"SMOKE_T", "37"}}, true, [&]
+                {
+                    sheet->editor()->setText("define smoke_s = 5\nselect &smoke_s + &smoke_t total from dual;\nundefine smoke_s smoke_d\n");
+                    QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+                }, 15);     // long enough for the progress window to come up by its timer
+                // after a script its log is in front: it lists the statement as it was sent
+                QString sent;
+                waitUntil([&]()
+                {
+                    QStringList lines;
+                    frontTab(sheet, "Messages");
+                    const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 500);   // (the log of the whole tab: this script's line is its last)
+                    for (const QStringList &line : grid.rows)
+                        lines << line.join(" | ");
+                    sent = lines.join(" / ");
+                    return sent.contains("select 5 + 37 total");
+                }, 20);
+                Asked later = answering(Answers{{"SMOKE_S", "1"}}, true, [&] { execute("select &smoke_s + 1 s from dual"); });
+                const QString two = firstRow("2");
+                step("Substitution variables: Run Script carries out DEFINE and UNDEFINE and asks only for names without a value",
+                     asked.windows == 1 && asked.fields == QStringList({"SMOKE_T"}) && !asked.progressShown && sent.contains("select 5 + 37 total")
+                     && later.windows == 1 && two.contains("2"),
+                     QString("windows %1, fields %2, progress window beside the question: %3; after UNDEFINE asked %4, row %5; the log: %6")
+                     .arg(asked.windows).arg(asked.fields.join(","), asked.progressShown ? "yes" : "no").arg(later.windows).arg(two, sent.right(300)));
+
+                // "Turn Off Substitution" in the question: the statement runs as
+                // written (an &amp; of XML text), the tab asks no more, and
+                // SET DEFINE ON brings the question back
+                {
+                    bool pressed = false;
+                    QTimer hand;
+                    QObject::connect(&hand, &QTimer::timeout, &hand, [&]()
+                    {
+                        QDialog *dialog = qobject_cast<QDialog*>(toQuestion::open());
+                        if (!dialog || dialog->objectName() != "substitutionDialog" || pressed)
+                            return;
+                        if (QPushButton *off = dialog->findChild<QPushButton*>("substitutionOff"))
+                        {
+                            pressed = true;
+                            off->click();
+                        }
+                    });
+                    hand.start(100);
+                    execute("select '<a>x &amp; y</a>' x from dual");
+                    const QString asWritten = firstRow("&amp;");
+                    hand.stop();
+                    const bool offNow = !sheet->substitutionState().On;
+                    const Asked next = answering(Answers{{"Q", "wrong"}}, true, [&] { execute("select 'p&q' x from dual"); });
+                    const QString plain = firstRow("p&q");
+                    execute("set define on");
+                    wait(300);
+                    const Asked again = answering(Answers{{"SMOKE_ON", "7"}}, true, [&] { execute("select &smoke_on + 1 s from dual"); });
+                    const QString eight = firstRow("8");
+                    const bool onAgain = sheet->substitutionState().On;
+                    step("Substitution variables: \"Turn Off Substitution\" in the question runs the statement as written and asks no more in the tab",
+                         pressed && asWritten.contains("<a>x &amp; y</a>") && offNow && onAgain && next.windows == 0 && plain.contains("p&q")
+                         && again.windows == 1 && eight.contains("8"),
+                         QString("button %1; row %2; variables of the tab then %3; next statement asked %4 times, row %5; after SET DEFINE ON asked %6, row %7")
+                         .arg(pressed ? "pressed" : "NOT FOUND", asWritten, offNow ? "off" : "STILL ON").arg(next.windows).arg(plain).arg(again.windows).arg(eight));
+                }
+
+                // switched off in Preferences: as before
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Worksheet::SubstitutionBool, false);
+                asked = answering(Answers{{"B", "wrong"}}, true, [&] { execute("select 'A&B off' x from dual"); });
+                row = firstRow("A&B off");
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Worksheet::SubstitutionBool, true);
+                step("Substitution variables: with the preference off nothing is asked",
+                     asked.windows == 0 && row.contains("A&B off"), QString("windows %1, row %2").arg(asked.windows).arg(row));
+                m_doing.clear();
+            }
+            else
+            {
+                const Asked asked = answering(Answers{{"B", "wrong"}}, true, [&] { execute("select 'A&B' x, 5 & 3 y"); });
+                const QString row = firstRow("A&B");
+                step("SQL Editor: & is an operator here and asks for nothing",
+                     asked.windows == 0 && row.contains("A&B") && row.contains("1"), QString("windows %1, row %2").arg(asked.windows).arg(row));
+            }
+            sheet->editor()->setModified(false);
+        }
+        if (alive && m_oracle)
+        {
+            // Describe (F4) on a public synonym of a table: the table's columns, no error
+            const auto run = [&](const QString &sql)
+            {
+                try
+                {
+                    toConnectionSubLoan other(*m_connection);
+                    other.execute(sql);
+                }
+                catch (const QString &)
+                {
+                }
+            };
+            run("drop public synonym TORA_F4_SYN");
+            run("drop table TORA_F4_T purge");
+            run("create table TORA_F4_T (ID number, F4_NAME varchar2(20))");
+            run("create public synonym TORA_F4_SYN for TORA_F4_T");
+            sheet->editor()->setText("select * from TORA_F4_SYN");
+            sheet->editor()->setCursorPosition(0, 18);
+            sheet->editor()->setFocus();
+            wait(500);
+            const bool described = trigger(sheet, "Describe under cursor");
+            // the description opens in a window of its own (the default) or in the Columns tab
+            QString seen, said;
+            for (int waited = 0; waited < 15000 && !seen.contains("F4_NAME") && said.isEmpty(); waited += 500)
+            {
+                wait(500);
+                seen.clear();
+                QList<QAbstractItemView*> views = sheet->findChildren<QAbstractItemView*>();
+                for (const QAbstractItemView *view : std::as_const(views))
+                    if (view->model())
+                        for (int row = 0; row < qMin(view->model()->rowCount(), 20); ++row)
+                            for (int column = 0; column < qMin(view->model()->columnCount(), 4); ++column)
+                                seen += view->model()->index(row, column).data().toString() + " ";
+                if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
+                {
+                    said = box->text();
+                    box->close();
+                }
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                        if (message->isVisible())
+                        {
+                            said = message->Message->text();
+                            message->Message->clear();
+                            message->hide();
+                        }
+            }
+            // the window goes again: the steps after this read the worksheet's own grids
+            for (toDescribe *window : sheet->findChildren<toDescribe*>())
+            {
+                window->close();
+                delete window;
+            }
+            wait(300);
+            run("drop public synonym TORA_F4_SYN");
+            run("drop table TORA_F4_T purge");
+            step("SQL Editor: Describe on a public synonym of a table shows the table's columns",
+                 described && seen.contains("F4_NAME") && said.isEmpty(),
+                 !described ? QString("the action was not found or is disabled") : said.isEmpty() ? seen.left(300) : said.left(300));
+            sheet->editor()->setModified(false);
+        }
+        if (alive)
+        {
+            // blank lines inside a statement: its end by default, part of it with the option off
+            toConfiguration &configuration = toConfigurationNewSingle::Instance();
+            const QVariant before = configuration.option(ToConfiguration::Editor::BlankLineEndsStatementBool);
+            const QString dual = m_oracle ? "\n\nfrom dual" : "";
+            const QString text = "select 'blank' b\n" + dual + "\n\nwhere 1 = 1;\n\nselect 'next' n" + (m_oracle ? " from dual" : "") + ";\n";
+            const auto at = [&](bool ends) {
+                configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, QVariant(ends));
+                sheet->editor()->setText(text);
+                sheet->editor()->setCursorPosition(0, 3);
+                // the kind of a statement is read from the colors of its words
+                wait(500);
+                return sheet->editor()->currentStatement().sql.simplified();
+            };
+            const QString cut = at(true);
+            const QString whole = at(false);
+            // and the statement margin numbers the statement's lines as the option cuts it
+            const int whereLine = text.left(text.indexOf("where")).count('\n');
+            QString numbered;
+            waitUntil([&]() {
+                char buffer[32] = {};
+                const long length = sheet->editor()->SendScintilla(QsciScintilla::SCI_MARGINGETTEXT, whereLine, (long) 0);
+                if (length > 0 && length < 30)
+                    sheet->editor()->SendScintilla(QsciScintilla::SCI_MARGINGETTEXT, whereLine, buffer);
+                numbered = QString::fromLatin1(buffer);
+                return numbered == QString::number(whereLine + 1);
+            }, 5);
+            QStringList row;
+            sheet->editor()->setFocus();
+            wait(300);
+            const bool ran = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &row);
+            configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, before);
+            step("SQL Editor: a blank line ends the statement at the cursor, and with the option off it is part of it",
+                 before.toBool() && cut == "select 'blank' b" && whole == QString("select 'blank' b %1where 1 = 1").arg(m_oracle ? "from dual " : "")
+                 && ran && row.join(" ").contains("blank") && numbered == QString::number(whereLine + 1),
+                 QString("on: [%1]; off: [%2]; run: %3; statement margin at \"where\": %4").arg(cut, whole, row.join(" | "), numbered));
+            sheet->editor()->setModified(false);
+        }
+        if (alive)
+        {
+            // several statements selected: each runs in its order, and the first that fails ends it
+            const QString dual = m_oracle ? " from dual" : "";
+            const auto selected = [&](const QString &text)
+            {
+                sheet->editor()->setText(text);
+                sheet->editor()->selectAll();
+                sheet->editor()->setFocus();
+                wait(300);
+                trigger(sheet, "Execute current statement");
+                wait(1500);
+                waitUntil([&]() { return !toQuestion::open(); }, 20);
+                sheet->editor()->setModified(false);
+                return m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+            };
+            // (the last being a query, its rows are in the grid)
+            selected("select 1 a" + dual + ";\nselect 2 b" + dual + ";\n");
+            frontTab(sheet, "Result");
+            QStringList lastRow;
+            waitForRows(sheet, 10, &lastRow);
+            const QString both = lastRow.value(0) == "2" ? QString("All 2 selected statements ran") : "the grid holds: " + lastRow.join(", ");
+            const QString broken = selected("select 1 a" + dual + ";\nselect * from tora_no_such_table_here;\nselect 3 c" + dual + ";\n");
+            step("SQL Editor: several statements selected run in their order, and the first that fails ends it",
+                 both.startsWith("All 2 selected statements ran") && broken.startsWith("1 of the 3 selected statements ran; statement 2 failed"),
+                 both + " || " + broken);
+            // a selection of only a comment runs nothing, and says so
+            const QString comment = selected("-- only a comment here\n");
+            step("SQL Editor: a selection with nothing to run in it says so",
+                 comment.startsWith("Nothing to run"), comment);
+            // Search and replace in the editor
+            {
+                m_doing = "Search and replace";
+                toScintilla *editor = sheet->editor();
+                const Search::SearchFlags plain = Search::Plaintext | Search::Forward;
+                const auto filled = [&](const QString &text, int at)
+                {
+                    editor->findStop();
+                    editor->setText(text);
+                    editor->SendScintilla(QsciScintilla::SCI_GOTOPOS, at);
+                };
+                // every byte a search mark lies on
+                const auto marked = [&]()
+                {
+                    QStringList at;
+                    const long length = editor->SendScintilla(QsciScintilla::SCI_GETLENGTH);
+                    for (long position = 0; position < length; ++position)
+                        for (int indicator = 3; indicator < 32; ++indicator)
+                            if (editor->SendScintilla(QsciScintilla::SCI_INDICATORVALUEAT, indicator, position))
+                            {
+                                at << QString::number(position);
+                                break;
+                            }
+                    return at.join(",");
+                };
+                QStringList all;
+                // capitals not told apart: what was put in is found by the same search
+                filled("select id, id", 9);
+                editor->findText("id", "ID", plain | Search::ReplaceAll);
+                all << editor->text();
+                editor->undo();
+                all << editor->text();
+                // the replacement holds the text looked for
+                filled("select id, id", 13);
+                editor->findText("id", "order_id", plain | Search::CaseSensitive | Search::ReplaceAll);
+                all << editor->text();
+                // matches side by side, a shorter text and none at all
+                filled("abab ab", 3);
+                editor->findText("ab", "b", plain | Search::ReplaceAll);
+                all << editor->text();
+                filled("x-x-x", 0);
+                editor->findText("x", "", plain | Search::ReplaceAll);
+                all << editor->text();
+                // a regular expression that matches nothing of a length
+                filled(QString::fromUtf8("select 1\nselect 2\ncaf\xc3\xa9"), 4);
+                const bool emptyFound = editor->findText("^", QString(), Search::Regexp | Search::Forward | Search::Search);
+                const QString emptyMarks = marked();
+                editor->findText("^", "-- ", Search::Regexp | Search::Forward | Search::ReplaceAll);
+                all << editor->text().replace('\n', '|');
+                step("Search and replace: \"Replace all\" changes each match once, as one step of Undo, and a regular expression that matches nothing of a length ends",
+                     all == QStringList({ "select ID, ID", "select id, id", "select order_id, order_id", "bb b", "--", QString::fromUtf8("-- select 1|-- select 2|-- caf\xc3\xa9") })
+                     && emptyMarks.isEmpty(),
+                     all.join(" / ") + QString("; \"^\" found: %1, bytes marked: [%2]").arg(emptyFound).arg(emptyMarks));
+
+                // the bar: Enter in Find goes to a match, Enter in Replace changes that one and goes to the next
+                toSearchReplaceDocklet &bar = toSearchReplaceDockletSingle::Instance();
+                QComboBox *find = bar.findChild<QComboBox*>("SearchText"), *with = bar.findChild<QComboBox*>("ReplacementText");
+                QComboBox *mode = bar.findChild<QComboBox*>("SearchMode");
+                QCheckBox *words = bar.findChild<QCheckBox*>("WholeWords"), *capitals = bar.findChild<QCheckBox*>("MatchCase");
+                QStringList steps;
+                if (find && with && mode && words && capitals && find->lineEdit() && with->lineEdit())
+                {
+                    const int modeWas = mode->currentIndex();
+                    const bool wordsWas = words->isChecked(), capitalsWas = capitals->isChecked();
+                    mode->setCurrentIndex(0);
+                    words->setChecked(false);
+                    capitals->setChecked(true);
+                    filled("select id, id", 0);
+                    bar.registerEdit(editor);
+                    find->setEditText("id");
+                    with->setEditText("order_id");
+                    const auto selection = [&]()
+                    {
+                        return QString("%1-%2").arg(editor->SendScintilla(QsciScintilla::SCI_GETSELECTIONSTART))
+                               .arg(editor->SendScintilla(QsciScintilla::SCI_GETSELECTIONEND));
+                    };
+                    emit find->lineEdit()->returnPressed();
+                    steps << editor->text() + " " + selection();
+                    emit with->lineEdit()->returnPressed();
+                    steps << editor->text() + " " + selection();
+                    emit with->lineEdit()->returnPressed();
+                    steps << editor->text() + " " + selection();
+                    // with no match selected, the next one from the cursor on is the one changed
+                    filled("id one, id two", 3);
+                    emit with->lineEdit()->returnPressed();
+                    steps << editor->text() + " " + selection();
+                    mode->setCurrentIndex(modeWas);
+                    words->setChecked(wordsWas);
+                    capitals->setChecked(capitalsWas);
+                    find->setEditText(QString());
+                    with->setEditText(QString());
+                }
+                step("Search and replace: Enter in Replace changes the match that Find went to, then goes to the next one",
+                     steps == QStringList({ "select id, id 7-9", "select order_id, id 17-19", "select order_id, order_id 13-15", "id one, order_id two 0-2" }),
+                     steps.isEmpty() ? QString("the bar's fields were not found") : steps.join(" / "));
+
+                // matches are marked where they are, also behind letters of more than one byte
+                filled(QString::fromUtf8("caf\xc3\xa9 d\xc3\xa9j\xc3\xa0\nx"), 0);
+                editor->findText(QString::fromUtf8("\xc3\xa9"), QString(), plain | Search::Search);
+                const QString accents = marked();
+                filled(QString::fromUtf8("\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9 x\nax"), 0);
+                editor->findText("x", QString(), plain | Search::Search);
+                const QString behind = marked();
+                filled("a id, id", 0);
+                editor->findText("id", QString(), plain | Search::Search);
+                const QString simple = marked();
+                step("Search: every match is marked, also a letter of two bytes and a match behind such letters",
+                     accents == "3,4,7,8" && behind == "9,12" && simple == "2,3,6,7",
+                     QString("\"\xc3\xa9\" in \"caf\xc3\xa9 d\xc3\xa9j\xc3\xa0\": bytes %1; \"x\" behind four of them: %2; \"id\" twice: %3").arg(accents, behind, simple));
+                editor->findStop();
+                editor->setText(QString());
+                editor->setModified(false);
+            }
+            // text the assistant writes leaves no selection behind: Execute ran
+            // the statement the last run had highlighted, now other text
+            {
+                toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+                QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+                QStringList left;
+                const QList<QPair<QString, toAssistantContext::WriteMode>> modes {
+                    { "replace", toAssistantContext::ReplaceAll },
+                    { "insert", toAssistantContext::InsertAtCursor },
+                    { "replace_selection", toAssistantContext::ReplaceSelection } };
+                for (const auto &mode : modes)
+                {
+                    sheet->editor()->setText("select 1 a" + dual + ";\n\nselect 2 b" + dual + ";\n");
+                    sheet->editor()->setSelection(2, 0, 2, 10);
+                    session->writeEditor("-- written\nselect 3 c" + dual + ";\n", mode.second);
+                    if (sheet->editor()->hasSelectedText())
+                        left << mode.first + ": [" + sheet->editor()->selectedText() + "]";
+                }
+                // and Execute right after a replace runs the new text's statement
+                sheet->editor()->setText("select 1 a" + dual + ";\n\nselect 2 b" + dual + ";\n");
+                sheet->editor()->setCursorPosition(2, 3);
+                sheet->editor()->setFocus();
+                wait(300);
+                trigger(sheet, "Execute current statement");
+                wait(1500);
+                session->writeEditor("-- written\nselect 3 c" + dual + ";\n", toAssistantContext::ReplaceAll);
+                QStringList row;
+                const bool ran = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &row);
+                const QString status = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+                left << QString("after replace: selected [%1] ran [%2] status [%3]")
+                        .arg(sheet->editor()->selectedText(), row.join(" | "), status);
+                delete session.data();
+                sheet->editor()->setModified(false);
+                step("Assistant: text written into the editor leaves no selection that Execute would run",
+                     left.size() == 1 && ran && row.join(" ").contains("3"), left.join("; "));
+            }
+            // the steps after this one work on the statement the editor began with
+            sheet->editor()->setText(m_mysql ? "select now(), current_user()" : m_pg ? "select now(), current_user" : "select sysdate, user from dual");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            sheet->editor()->setModified(false);
+            wait(500);
+        }
+        if (alive && m_oracle)
+        {
+            // an invalid synonym is compiled again; a public one by ALTER PUBLIC SYNONYM
+            const toConnectionTraits &traits = m_connection->getTraits();
+            const QString me = otherSession("select user from dual");
+            const auto run = [&](const QString &sql) -> QString
+            {
+                try
+                {
+                    toConnectionSubLoan other(*m_connection);
+                    other.execute(sql);
+                    return QString();
+                }
+                catch (const QString &problem) { return problem; }
+            };
+            run("drop synonym TORA_SYN_S");
+            run("drop table TORA_SYN_T");
+            QString problem = run("create table TORA_SYN_T (X number)");
+            problem += run("create synonym TORA_SYN_S for TORA_SYN_T");
+            problem += run("drop table TORA_SYN_T");
+            problem += run("create table TORA_SYN_T (X number)");
+            const QString status = "select status from user_objects where object_name = 'TORA_SYN_S'";
+            const QString before = otherSession(status);
+            const QString sql = toInvalid::recompileSql(me, "TORA_SYN_S", "SYNONYM", traits);
+            problem += run(sql);
+            const QString after = otherSession(status);
+            run("drop synonym TORA_SYN_S");
+            run("drop table TORA_SYN_T");
+            step("Invalid Objects: an invalid synonym is compiled again, a public one by ALTER PUBLIC SYNONYM",
+                 problem.isEmpty() && before == "INVALID" && after == "VALID"
+                 && toInvalid::recompileSql("PUBLIC", "Some Name", "SYNONYM", traits) == "ALTER PUBLIC SYNONYM \"Some Name\" COMPILE",
+                 QString("%1 -> %2 by %3 %4").arg(before, after, sql, problem));
+        }
+        if (alive && m_mysql)
+        {
+            // EXPLAIN FORMAT=JSON read into the plan tree: the query above
+            // has no table; a table's row says how it is read
+            const QString table = qEnvironmentVariable("TORA_TEST_EDIT_TABLE");
+            QStringList explained;
+            for (const QString &sql : { QString("select now(), current_user()"),
+                                        table.isEmpty() ? QString() : QString("select * from %1 where id = 2").arg(table) })
+            {
+                if (sql.isEmpty())
+                    continue;
+                sheet->editor()->setText(sql);
+                sheet->editor()->setCursorPosition(0, 5);
+                sheet->editor()->setFocus();
+                wait(300);
+                if (!trigger(sheet, "Explain plan of current statement") && !trigger(sheet, "Explain plan"))
+                    break;
+                QString text;
+                const QString want = sql.contains(" where ") ? QString("TABLE") : QString("QUERY BLOCK");
+                for (int waited = 0; waited < 10000 && !text.contains(want); waited += 500)
+                {
+                    wait(500);
+                    text.clear();
+                    for (const QStringList &line : toAssistantGui::readGrid(sheet, 20, "Operation").rows)
+                        text += line.join(" ").simplified() + " / ";
+                }
+                alive = look("explain plan");
+                explained << text;
+                if (!alive)
+                    break;
+            }
+            picture("sql-editor-plan");
+            const bool ok = explained.size() == (table.isEmpty() ? 1 : 2) && explained.first().contains("QUERY BLOCK")
+                            && (table.isEmpty() || (explained.last().contains("TABLE") && explained.last().contains("PRIMARY")));
+            step("SQL Editor: explain plan", ok, explained.isEmpty() ? QString("the action was not found or is disabled") : explained.join(" || ").left(300));
+            sheet->editor()->setModified(false);
+        }
+        if (alive && m_pg)
+        {
+            // EXPLAIN (FORMAT JSON) read into the plan tree: the query above
+            // is a Result; a table's row names it; a DELETE is planned, not run
+            const QString table = qEnvironmentVariable("TORA_TEST_EDIT_TABLE").toLower();
+            const QString before = table.isEmpty() ? QString() : otherSession("select count(*) from " + table);
+            QStringList explained;
+            for (const QString &sql : { QString("select now(), current_user"),
+                                        table.isEmpty() ? QString() : QString("select * from %1 where id = 2").arg(table),
+                                        table.isEmpty() ? QString() : QString("delete from %1").arg(table) })
+            {
+                if (sql.isEmpty())
+                    continue;
+                sheet->editor()->setText(sql);
+                sheet->editor()->setCursorPosition(0, 5);
+                sheet->editor()->setFocus();
+                wait(300);
+                if (!trigger(sheet, "Explain plan of current statement") && !trigger(sheet, "Explain plan"))
+                    break;
+                QString text;
+                const QString want = sql.startsWith("delete") ? QString("Delete") : sql.contains(" where ") ? table : QString("Result");
+                for (int waited = 0; waited < 10000 && !text.contains(want); waited += 500)
+                {
+                    wait(500);
+                    text.clear();
+                    for (const QStringList &line : toAssistantGui::readGrid(sheet, 20, "Operation").rows)
+                        text += line.join(" ").simplified() + " / ";
+                }
+                alive = look("explain plan");
+                explained << text;
+                if (!alive)
+                    break;
+            }
+            picture("sql-editor-plan");
+            const QString after = table.isEmpty() ? QString() : otherSession("select count(*) from " + table);
+            const bool ok = explained.size() == (table.isEmpty() ? 1 : 3) && explained.first().contains("Result")
+                            && (table.isEmpty() || (explained.at(1).contains(table) && explained.at(2).contains("Delete")
+                                                    && before == after && !sheet->hasTransaction()));
+            step("SQL Editor: explain plan (a DELETE is planned, not run)", ok,
+                 explained.isEmpty() ? QString("the action was not found or is disabled")
+                 : explained.join(" || ").left(300) + QString("; rows before %1, after %2").arg(before, after));
+            sheet->editor()->setModified(false);
+        }
+        if (alive && m_oracle)
+        {
+            const bool explained = trigger(sheet, "Explain plan of current statement") || trigger(sheet, "Explain plan");
+            wait(3000);
+            picture("sql-editor-plan");
+            alive = look("explain plan");
+            const toAssistantContext::Grid plan = toAssistantGui::readGrid(sheet, 20);
+            QString text;
+            for (const QStringList &line : plan.rows)
+                text += line.join(" ") + " / ";
+            step("SQL Editor: explain plan", explained && text.contains("SELECT STATEMENT", Qt::CaseInsensitive),
+                 !explained ? QString("the action was not found or is disabled") : text.isEmpty() ? QString("the plan is empty") : text);
+
+            // an explain and a cursor's plan read in the same widget at once:
+            // the cursor's end let the explain's session go, and the explain
+            // then read its plan on none (TOra ended, SIGSEGV)
+            {
+                QString sqlId = otherSession("select sql_id || ',' || child_number from v$sql "
+                                             "where sql_text like 'select sysdate, user from dual%' and rownum = 1");
+                toResultPlanAbstr *plan = nullptr;
+                for (toResultPlanAbstr *each : sheet->findChildren<toResultPlanAbstr*>())
+                    plan = plan ? plan : each;
+                int rounds = 0;
+                if (plan && sqlId.contains(','))
+                    for (; rounds < 5 && alive; ++rounds)
+                    {
+                        plan->queryPlanTable(toQueryParams() << QString("select * from dual"));
+                        plan->queryCursorPlan(toQueryParams() << sqlId.section(',', 0, 0) << sqlId.section(',', 1, 1));
+                        wait(2500);
+                        alive = look("explain with a cursor's plan read at the same time");
+                    }
+                // and a cursor's plan alone fills the tree
+                int planRows = -1;
+                if (plan && sqlId.contains(',') && alive)
+                {
+                    plan->queryCursorPlan(toQueryParams() << sqlId.section(',', 0, 0) << sqlId.section(',', 1, 1));
+                    QTreeView *tree = nullptr;
+                    for (QTreeView *each : plan->findChildren<QTreeView*>())
+                        tree = tree ? tree : each;
+                    waitUntil([&]() { planRows = tree && tree->model() ? tree->model()->rowCount() : -2; return planRows > 0; }, 10);
+                }
+                // a read of a plan that fails ends too: the pane waited for it for
+                // good, blank, and the error was never said ("x" is no child number)
+                if (plan && sqlId.contains(',') && alive)
+                {
+                    if (m_window && m_window->statusBar())
+                        m_window->statusBar()->clearMessage();
+                    // the message is taken as it is shown: under load another message
+                    // may replace it before the status line is next looked at
+                    QString said;
+                    QMetaObject::Connection heard;
+                    if (m_window && m_window->statusBar())
+                        heard = QObject::connect(m_window->statusBar(), &QStatusBar::messageChanged, m_window->statusBar(),
+                                                 [&said](const QString &text) { if (text.contains("ORA-")) said = text; });
+                    // The error comes only while the cursor is in the shared pool: with
+                    // no row of that SQL ID the database never looks at the child number
+                    // and gives an empty plan, no error (the step failed so whenever the
+                    // cursor had aged out, on a busy database). So the cursor is loaded
+                    // again and its SQL ID read anew before the read, and once more
+                    // should the read have ended with nothing said.
+                    int primed = 0;
+                    for (int round = 0; round < 3 && !said.contains("ORA-"); ++round)
+                    {
+                        otherSession("select sysdate, user from dual");
+                        const QString now = otherSession("select sql_id || ',' || child_number from v$sql "
+                                                         "where sql_text like 'select sysdate, user from dual%' and rownum = 1");
+                        if (now.contains(','))
+                            sqlId = now;
+                        ++primed;
+                        plan->queryCursorPlan(toQueryParams() << sqlId.section(',', 0, 0) << QString("x"));
+                        // (or in TOra's window of warnings: where it is said first is a matter of timing)
+                        waitUntil([&]()
+                        {
+                            if (!said.contains("ORA-"))
+                                for (QWidget *top : QApplication::topLevelWidgets())
+                                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                                        if (message->isVisible() && message->Message->text().contains("ORA-01722"))
+                                            said = message->Message->text().simplified().left(120);
+                            return said.contains("ORA-");
+                        }, 15);
+                    }
+                    QObject::disconnect(heard);
+                    wait(600);
+                    plan->grab();   // draws it: a pane still waiting puts its cover up here
+                    bool covered = false;
+                    for (toWorkingWidget *cover : plan->findChildren<toWorkingWidget*>())
+                        covered = covered || cover->isVisible();
+                    // and the next plan is shown
+                    plan->queryCursorPlan(toQueryParams() << sqlId.section(',', 0, 0) << sqlId.section(',', 1, 1));
+                    {
+                        QTreeView *tree = nullptr;
+                        for (QTreeView *each : plan->findChildren<QTreeView*>())
+                            tree = tree ? tree : each;
+                        waitUntil([&]() { return tree && tree->model() && tree->model()->rowCount() > 0; }, 10);
+                        wait(300);
+                    }
+                    plan->grab();
+                    bool coveredAfter = false;
+                    for (toWorkingWidget *cover : plan->findChildren<toWorkingWidget*>())
+                        coveredAfter = coveredAfter || cover->isVisible();
+                    step("Plan pane: a read of a plan that fails says its error and leaves the pane ready",
+                         said.contains("ORA-") && !covered && !coveredAfter,
+                         QString("status [%1]; still covered after the failure: %2; after the next plan: %3; cursor loaded %4 time(s)").arg(said.left(80), covered ? "yes" : "no", coveredAfter ? "yes" : "no").arg(primed));
+                    // the error the step asked for, in TOra's window of warnings: taken away
+                    for (QWidget *top : QApplication::topLevelWidgets())
+                        if (toMessage *message = qobject_cast<toMessage*>(top))
+                            if (message->isVisible() && message->Message->text().contains("ORA-01722"))
+                            {
+                                message->Message->clear();
+                                message->hide();
+                            }
+                    alive = look("a plan read that fails");
+                    // an explain that fails says the database's error, not that
+                    // its session was closed (the explain's end, which follows
+                    // the error, said that over it)
+                    if (m_window && m_window->statusBar())
+                        m_window->statusBar()->clearMessage();
+                    plan->queryPlanTable(toQueryParams() << QString("select * from tora_no_such_table_x"));
+                    QString failed;
+                    waitUntil([&]() { failed = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString(); return failed.contains("ORA-00942"); }, 30);
+                    wait(1500);
+                    const QString later = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+                    // and the next explain shows its plan
+                    plan->queryPlanTable(toQueryParams() << QString("select * from dual"));
+                    QTreeView *tree = nullptr;
+                    for (QTreeView *each : plan->findChildren<QTreeView*>())
+                        tree = tree ? tree : each;
+                    int next = -1;
+                    waitUntil([&]() { next = tree && tree->model() ? tree->model()->rowCount() : -2; return next > 0; }, 30);
+                    step("Plan pane: an explain that fails says the database's error, and the next explain shows its plan",
+                         failed.contains("ORA-00942") && !later.contains("session was closed") && next > 0,
+                         QString("status [%1], then [%2]; next plan: %3 rows").arg(failed.left(80), later.left(80)).arg(next));
+                    alive = look("an explain that fails");
+                }
+                if (plan && sqlId.contains(','))
+                    step("SQL Editor: an explain and a cursor's plan read at once in the same plan widget leave TOra running, and a cursor's plan fills the tree",
+                         alive && rounds == 5 && planRows > 0, QString("%1 rounds; cursor %2: %3 rows in the tree").arg(rounds).arg(sqlId).arg(planRows));
+                else
+                    printf("SKIP  SQL Editor: an explain and a cursor's plan read at once: %s\n", plan ? "no cursor of the test's statement in V$SQL" : "no plan widget");
+            }
+
+            // a statement never run is explained, not the one last executed
+            // (the plan of that one came, or nothing)
+            sheet->editor()->setText("select table_name from user_tables where table_name like 'X%'");
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            trigger(sheet, "Explain plan of current statement") || trigger(sheet, "Explain plan");
+            // a plan of a dictionary view can take more than a few seconds
+            // on a cold database
+            QString other, front;
+            for (int waited = 0; waited < 20000 && !other.contains("SELECT STATEMENT", Qt::CaseInsensitive); waited += 1000)
+            {
+                wait(1000);
+                other.clear();
+                for (const QStringList &line : toAssistantGui::readGrid(sheet, 40, "Operation").rows)
+                    other += line.join(" ") + " / ";
+            }
+            for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+                if (tabs->isVisible() && tabs->count() > 3)
+                    front = tabs->tabText(tabs->currentIndex()).remove('&');
+            step("SQL Editor: explain plan of a statement not run, not of the last one",
+                 other.contains("SELECT STATEMENT", Qt::CaseInsensitive) && !other.contains("FAST DUAL", Qt::CaseInsensitive),
+                 (other.isEmpty() ? QString("the plan is empty") : other.left(200)) + " (in front: " + front + ")");
+            sheet->editor()->setModified(false);
+        }
+    }
+    else if (alive)
+        step("SQL Editor: execute a query", false, "no SQL Editor window was opened");
+
+    // ---- the Schema Browser: the list of tables, one table, its data
+    if (alive && browser)
+    {
+        m_doing = "Schema Browser";
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        // the names of a schema of some thousand objects, over a slow line, take their time
+        const bool listed = waitForRows(browser, 120);
+        QString why;
+        if (!listed)
+        {
+            // what there is to see, for the one who reads the failure
+            const toAssistantContext::Grid seen = toAssistantGui::readGrid(browser, 3);
+            int views = 0, showing = 0, withRows = 0;
+            for (QTableView *view : browser->findChildren<QTableView*>())
+            {
+                ++views;
+                showing += view->isVisible() ? 1 : 0;
+                withRows += view->model() && view->model()->rowCount() > 0 ? 1 : 0;
+            }
+            why = QString("no table was listed in 2 minutes (%1; %2 grids, %3 showing, %4 with rows; the browser shows: %5; in front: %6)")
+                  .arg(seen.problem.isEmpty() ? QString("the grid read has %1 rows").arg(seen.rows.size()) : seen.problem)
+                  .arg(views).arg(showing).arg(withRows).arg(browser->isVisible() ? "yes" : "no")
+                  .arg(toWorkSpaceSingle::Instance().currentTool() == browser ? "the browser" : "another tool");
+            QStringList combos;
+            for (const QComboBox *combo : browser->findChildren<QComboBox*>())
+                if (combo->isVisible())
+                    combos << QString("%1 of %2").arg(combo->currentText().left(30)).arg(combo->count());
+            why += QString("; its schema: \"%1\"; the connection's: \"%2\"; drop-downs: %3; the cache of names is being read: %4")
+                   .arg(browser->schema(), m_connection->defaultSchema(), combos.join(", "),
+                        m_connection->getCache().cacheRefreshRunning() ? "yes" : "no");
+        }
+        step("Schema Browser: the list of tables", listed, why);
+        alive = look("the list of tables");
+        picture("schema-browser-tables");
+        if (alive && listed)
+        {
+            // the list is the first visible table view with rows; choose its first row
+            QTableView *list = nullptr;
+            for (QTableView *view : browser->findChildren<QTableView*>())
+                if (view->isVisible() && view->model() && view->model()->rowCount() > 0 && !list)
+                    list = view;
+            if (list)
+            {
+                list->setCurrentIndex(list->model()->index(0, 1));
+                list->selectRow(0);
+                // until its columns are listed
+                waitUntil([&]
+                {
+                    for (toResultCols *cols : browser->findChildren<toResultCols*>("columnsWidget"))
+                        if (cols->isVisible())
+                            for (toResultTableView *view : cols->findChildren<toResultTableView*>())
+                                if (view->model() && view->model()->rowCount() > 0)
+                                    return true;
+                    return false;
+                }, 30);
+                wait(500);
+                alive = look("choose a table");
+                step("Schema Browser: choose a table", alive, list->model()->index(0, 1).data().toString());
+                // its Columns tab, in front after the choice: the columns of the
+                // table under the headings of TOra's grid, not a dictionary view's
+                {
+                    int rows = -1;
+                    QString heading;
+                    for (toResultCols *cols : browser->findChildren<toResultCols*>("columnsWidget"))
+                        if (cols->isVisible())
+                            for (toResultTableView *view : cols->findChildren<toResultTableView*>())
+                                if (view->model())
+                                {
+                                    rows = view->model()->rowCount();
+                                    heading = view->model()->headerData(1, Qt::Horizontal).toString();
+                                }
+                    step("Schema Browser: the Columns tab", rows > 0 && heading == "Column Name",
+                         QString("%1 columns, the first heading \"%2\"").arg(rows).arg(heading));
+                }
+                // its Indexes tab: the list, and below it the parameters of the first index
+                {
+                    bool there = false;
+                    // of the table's own tabs - the ones with a Data tab -, not the browser's tab of all indexes
+                    for (QTabWidget *tabs : browser->findChildren<QTabWidget*>())
+                    {
+                        bool ofTable = false;
+                        for (int i = 0; i < tabs->count(); ++i)
+                            ofTable = ofTable || tabs->tabText(i).remove('&') == "Data";
+                        for (int i = 0; i < tabs->count() && ofTable && !there; ++i)
+                            if (tabs->isVisible() && tabs->tabText(i).remove('&') == "Indexes")
+                            {
+                                tabs->setCurrentIndex(i);
+                                there = true;
+                            }
+                    }
+                    int listed = -1, parameters = -1;
+                    auto read = [&]
+                    {
+                        listed = parameters = -1;
+                        // MySQL and PostgreSQL: one list of the indexes, no parameters
+                        if (!m_oracle)
+                            for (toResultTableView *view : browser->findChildren<toResultTableView*>("indexView"))
+                                if (view->isVisible() && view->model())
+                                    listed = parameters = view->model()->rowCount() > 0 ? 100 : 0;
+                        for (toResultTableIndexes *indexes : browser->findChildren<toResultTableIndexes*>())
+                            if (indexes->isVisible())
+                                for (toResultTableView *view : indexes->findChildren<toResultTableView*>())
+                                {
+                                    const int rows = view->model() ? view->model()->rowCount() : 0;
+                                    if (view->objectName() == "tableIndexes")
+                                        listed = rows;
+                                    else if (view->objectName() == "tableIndexParameters")
+                                        parameters = rows;
+                                }
+                    };
+                    // a table without an index never lists one: that much is
+                    // waited for at most; with one, its parameters are
+                    waitUntil([&] { read(); return listed > 0; }, 4);
+                    if (listed > 0)
+                        waitUntil([&] { read(); return parameters > 20; }, 30);
+                    alive = look("the Indexes tab");
+                    read();
+                    // a table without an index has nothing in either part; with one, the lower part is filled
+                    step("Schema Browser: the Indexes tab", there && alive && listed >= 0 && (listed == 0 || parameters > 20),
+                         QString("%1 index columns, %2 parameters of the first index").arg(listed).arg(parameters));
+                }
+                // its Data tab
+                bool shown = false;
+                for (QTabWidget *tabs : browser->findChildren<QTabWidget*>())
+                    for (int i = 0; i < tabs->count() && !shown; ++i)
+                        if (tabs->isVisible() && tabs->tabText(i).remove('&') == "Data")
+                        {
+                            tabs->setCurrentIndex(i);
+                            shown = true;
+                        }
+                wait(4000);
+                waitIdle(browser, 30);
+                if (alive)
+                    alive = look("the Data tab");
+                step("Schema Browser: the Data tab", shown && alive, shown ? QString() : QString("no tab named Data"));
+            }
+            else
+                step("Schema Browser: choose a table", false, "no list of tables shows");
+        }
+    }
+    else if (alive)
+        step("Schema Browser: the list of tables", false, "no Schema Browser window was opened");
+
+    // ---- the Code tab: a package's spec read after its body. The two tabs
+    // once went by one name, and the spec stayed empty. MySQL has no packages.
+    if (alive && browser && m_oracle)
+    {
+        m_doing = "Schema Browser, Code";
+        const QString package = otherSession("select min(object_name) from user_objects where object_type = 'PACKAGE BODY'");
+        toBrowserCodeWidget *code = browser->findChild<toBrowserCodeWidget*>();
+        if (!code)
+            step("Schema Browser: a package's spec and body", false, "no code view in the browser");
+        else if (package.isEmpty() || package == "(none)")
+            step("Schema Browser: a package's spec and body", true, "skipped: the user owns no package body");
+        else
+        {
+            auto shown = [code](const char *view)
+            {
+                QWidget *page = code->findChild<QWidget*>(QLatin1String(view));
+                toSqlText *text = page ? page->findChild<toSqlText*>() : nullptr;
+                return text ? text->text().trimmed() : QString();
+            };
+            code->setCurrentIndex(toBrowserCodeWidget::BodyTab);
+            code->changeParams(browser->schema(), package, "PACKAGE");
+            // each waited for until its text is there: the body first, since
+            // the spec is asked for through the same session behind it
+            waitUntil([&] { return !shown("bodyView").isEmpty(); }, 60);
+            code->setCurrentIndex(toBrowserCodeWidget::SpecTab);
+            waitUntil([&] { return !shown("declarationView").isEmpty(); }, 60);
+            const QString body = shown("bodyView"), spec = shown("declarationView");
+            const bool ok = body.startsWith("PACKAGE BODY", Qt::CaseInsensitive)
+                            && spec.startsWith("PACKAGE", Qt::CaseInsensitive) && !spec.startsWith("PACKAGE BODY", Qt::CaseInsensitive);
+            step("Schema Browser: a package's spec and body", ok,
+                 QString("%1: spec \"%2\", body \"%3\"").arg(package, spec.left(40).simplified(), body.left(40).simplified()));
+        }
+    }
+
+    // ---- the DDL tab with the BODY row of a package chosen in the Code tree:
+    // the tree names the part "BODY", which is no object type ("Unsupported
+    // object type to handle BODY" before)
+    if (alive && browser && m_oracle)
+    {
+        m_doing = "Schema Browser, DDL of a package body";
+        const QString package = otherSession("select min(object_name) from user_objects where object_type = 'PACKAGE BODY'");
+        toBrowserCodeWidget *code = browser->findChild<toBrowserCodeWidget*>();
+        toResultCode *ddl = code ? code->findChild<toResultCode*>("extractView") : nullptr;
+        if (!code || !ddl)
+            step("Schema Browser: the DDL of a package chosen by its body", false, "no DDL tab in the browser");
+        else if (package.isEmpty() || package == "(none)")
+            step("Schema Browser: the DDL of a package chosen by its body", true, "skipped: the user owns no package body");
+        else
+        {
+            // a warning shown now is the DDL tab's
+            auto warning = []()
+            {
+                QString seen;
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                        if (message->isVisible())
+                        {
+                            seen += message->Message->text().simplified().left(200);
+                            message->Message->clear();
+                            message->hide();
+                        }
+                return seen;
+            };
+            warning();
+            ddl->clear();
+            code->setCurrentWidget(ddl);
+            code->changeParams(browser->schema(), package, "BODY");
+            waitUntil([ddl] { return !ddl->text().trimmed().isEmpty(); }, 60);
+            wait(500);
+            const QString text = ddl->text(), shown = warning();
+            const bool ok = text.contains(QRegularExpression("PACKAGE\\s+BODY", QRegularExpression::CaseInsensitiveOption)) && shown.isEmpty();
+            step("Schema Browser: the DDL of a package chosen by its body", ok,
+                 QString("%1: %2 lines").arg(package).arg(text.count('\n')) + (shown.isEmpty() ? QString() : "; warning: " + shown));
+        }
+    }
+
+    // ---- the Code tab's toolbar: a package chosen in the list, loaded into the PL/SQL Editor
+    if (alive && browser && m_oracle)
+    {
+        m_doing = "Schema Browser, Load in PL/SQL Editor";
+        const QString package = otherSession("select min(object_name) from user_objects where object_type = 'PACKAGE BODY'");
+        QAction *load = browser->findChild<QAction*>("browserLoadCode");
+        toBrowserSchemaCodeBrowser *list = browser->findChild<toBrowserSchemaCodeBrowser*>();
+        QTabWidget *tabs = nullptr;
+        for (QTabWidget *each : browser->findChildren<QTabWidget*>(Qt::FindDirectChildrenOnly))
+            tabs = tabs ? tabs : each;
+        if (package.isEmpty() || package == "(none)")
+            step("Schema Browser: Load in PL/SQL Editor", true, "skipped: the user owns no package body");
+        else if (!load || !list || !tabs)
+            step("Schema Browser: Load in PL/SQL Editor", false, "no Code tab, list or button");
+        else
+        {
+            // as the user does: "Packages" in the drop-down of object kinds, or the code tab
+            QComboBox *kinds = browser->findChild<QComboBox*>("browserObjectType");
+            const int packages = kinds ? kinds->findText("Packages") : -1;
+            if (kinds && kinds->isVisible() && packages >= 0)
+            {
+                kinds->setCurrentIndex(packages);
+                emit kinds->activated(packages);
+            }
+            else
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (tabs->widget(i)->isAncestorOf(list))
+                        tabs->setCurrentIndex(i);
+            QModelIndex found;
+            for (int tries = 0; tries < 40 && !found.isValid(); ++tries)
+            {
+                wait(500);
+                const QModelIndexList hits = list->model()->match(list->model()->index(0, 0), Qt::DisplayRole, package, 1,
+                                                                  Qt::MatchExactly | Qt::MatchRecursive);
+                if (!hits.isEmpty())
+                    found = hits.first();
+            }
+            QString text;
+            QStringList seen;
+            toToolWidget *opened = nullptr;
+            if (found.isValid())
+            {
+                list->setCurrentIndex(found);
+                wait(2000);
+                picture("schema-browser-packages");
+                load->trigger();
+                // until the editor it opens holds the package
+                waitUntil([&]
+                {
+                    for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+                        if (tool->metaObject()->className() == QByteArray("toPLSQL"))
+                            for (toSqlText *editor : tool->findChildren<toSqlText*>())
+                                if (editor->text().contains(package, Qt::CaseInsensitive))
+                                    return true;
+                    return false;
+                }, 30);
+                wait(500);
+                for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+                    if (tool->metaObject()->className() == QByteArray("toPLSQL"))
+                    {
+                        opened = tool;
+                        for (toSqlText *editor : tool->findChildren<toSqlText*>())
+                        {
+                            // the editor writes the code as it is to be run: CREATE OR REPLACE PACKAGE ...
+                            const QString first = editor->text().trimmed().section('\n', 0, 0);
+                            if (first.contains("PACKAGE", Qt::CaseInsensitive) && first.contains(package, Qt::CaseInsensitive))
+                                text = editor->text().trimmed();
+                            else if (text.isEmpty() && !first.isEmpty())
+                                seen << first.left(60);
+                        }
+                    }
+            }
+            step("Schema Browser: Load in PL/SQL Editor", !text.isEmpty(),
+                 !found.isValid() ? QString("%1 is not in the Code list").arg(package)
+                 : !opened ? QString("no PL/SQL Editor opened") : text.isEmpty() ? QString("the editor shows no package; it shows: %1").arg(seen.join(" | "))
+                 : QString("%1: \"%2\"").arg(package, text.left(40).simplified()));
+            if (opened)
+                toWorkSpaceSingle::Instance().closeToolWidget(opened);
+            toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        }
+    }
+
+    // PostgreSQL folds unquoted names to lower case: its scratch table is tora_edit_test
+    m_editTable = m_pg ? QString::fromLocal8Bit(qgetenv("TORA_TEST_EDIT_TABLE")).toLower()
+                                   : QString::fromLocal8Bit(qgetenv("TORA_TEST_EDIT_TABLE")).toUpper();
+    const QString &editTable = m_editTable;
+    if (alive && browser && !editTable.isEmpty())
+        editTest(browser, editTable);
+    if (alive && browser && !editTable.isEmpty() && !m_oracle)
+        editTypesTest(browser);
+    if (alive && browser && !editTable.isEmpty() && !m_oracle)
+        binaryKeyTest(browser);
+    if (alive && browser && !editTable.isEmpty())
+        dataFailuresTest(browser);
+    // TORA_SMOKE_ONLY=datatab: the steps up to here, which end with the Data tab's
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("datatab"))
+    {
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
+}
