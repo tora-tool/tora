@@ -91,9 +91,9 @@ class toStorageTablespace : public QWidget, public Ui::toStorageTablespaceUI
         Q_OBJECT
 
         bool Modify;
-        bool LoggingOrig;
-        bool OnlineOrig;
-        bool PermanentOrig;
+        bool LoggingOrig = false;
+        bool OnlineOrig = false;
+        bool PermanentOrig = false;
 
     public:
         toStorageTablespace(QWidget *parent = 0, const char *name = 0, toWFlags fl = {});
