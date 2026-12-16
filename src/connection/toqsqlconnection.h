@@ -159,6 +159,8 @@ class toQSqlConnectionSub: public toConnectionSub
         /** What is said when the server has closed a session: idle for longer
          *  than it allows, killed, or the server went down */
         static QString sessionGone();
+        /** What a commit says when its session was lost before the answer came. */
+        static QString commitUnknown();
 
         QMutex Lock;
         QSqlDatabase Connection;

@@ -226,6 +226,13 @@ QString toQSqlConnectionSub::sessionGone()
                        "Run the statement again: TOra opens a new session.");
 }
 
+QString toQSqlConnectionSub::commitUnknown()
+{
+    return QObject::tr("The session was lost while the commit was sent: the server closed it, or the network failed. Whether the "
+                       "commit took effect is not known. Look at the data before you run anything again: what was committed must "
+                       "not be sent a second time.");
+}
+
 void toQSqlConnectionSub::throwError(const QString &sql)
 {
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);

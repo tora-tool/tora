@@ -1970,6 +1970,38 @@ void toWorksheet::slotFirstResult(const QString &sql,
 
     m_FirstDataReceived = true;
 
+    // With "auto commit" the commit is part of what the statement comes to:
+    // it runs before anybody is told that the statement worked, and a
+    // commit that fails is the statement's result.
+    if (!error && m_lastQuery.statementType == toSyntaxAnalyzer::DML && LockedConnection
+            && toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool).toBool())
+    {
+        QString refused;
+        try
+        {
+            if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_AUTO_COMMIT_FAILS"))
+                throw QString("the commit was made to fail by the test");
+            (*LockedConnection)->commit();
+        }
+        catch (const QString &said)
+        {
+            refused = said.trimmed().isEmpty() ? tr("no reason was given") : said.trimmed();
+        }
+        if (!refused.isEmpty())
+        {
+            slotFirstResult(sql, toConnection::exception(tr("The statement ran, and the commit after it (auto commit) failed: %1\n"
+                                                            "Look at the data before you run the statement again.").arg(refused)), true);
+            try
+            {
+                setNeedCommit(this->hasTransaction());
+            }
+            catch (...)
+            {
+            }
+            return;
+        }
+    }
+
     // the query that ended a script: what the grid got of it, or its error,
     // is the last piece of the script's output
     // the query that ended a script: what it gave is in Script Output
@@ -2041,16 +2073,9 @@ void toWorksheet::slotFirstResult(const QString &sql,
         {
             // TODO: DDL commit/rollback on non-Oracle DBs
             // TODO: move this into queryDone
+            // (with auto commit the commit has run above: nothing waits)
             if (m_lastQuery.statementType == toSyntaxAnalyzer::DML)
-            {
-                if (toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool).toBool())
-                {
-                    Q_ASSERT_X(LockedConnection, qPrintable(__QHERE__), "Connection was not lent for DML");
-                    (*LockedConnection)->commit();
-                }
-                else
-                    setNeedCommit(this->hasTransaction());
-            }
+                setNeedCommit(this->hasTransaction());
         }
         TOCATCH;
 

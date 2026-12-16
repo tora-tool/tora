@@ -598,7 +598,7 @@ void toQPSqlConnectionSub::commit()
         if (gone(error))
         {
             ptr.unlock();
-            throw sessionGone() + QObject::tr(" Nothing was committed.");
+            throw commitUnknown();
         }
         // a commit the server refuses has rolled the transaction back
         pathAtEnd(*ptr, true);

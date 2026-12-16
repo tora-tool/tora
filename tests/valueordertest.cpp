@@ -47,7 +47,10 @@ int main()
     add("null", Key());
     add("null again", Key());
     for (const char *text : { "2", "10", "1a", "2", "", " ", "abc", "ABC", "-3", "2.5", "2.0", "1e3", "nan", "inf", "-inf", "0x10",
-                              "9007199254740992", "9007199254740993", "9007199254740993.0", "99999999999999999999", "010", "+2" })
+                              "9007199254740992", "9007199254740993", "9007199254740993.0", "99999999999999999999", "010", "+2",
+                              "18446744073709551615", "18446744073709551614", "9223372036854775807", "9223372036854775808",
+                              "-9223372036854775808", "-9223372036854775809", "-99999999999999999999", "99999999999999999999.5",
+                              "00018446744073709551615", "123456789012345678901234567890", "123456789012345678901234567891" })
         add(QString("text %1").arg(text), ofText(QString::fromLatin1(text)));
     add("whole 2", ofWhole(2));
     add("whole 9007199254740993", ofWhole(Q_INT64_C(9007199254740993)));
@@ -97,6 +100,14 @@ int main()
     check(sorted({ "10", "1a", "2" }) == "2 10 1a", "and from a third");
     check(compare(Key(), ofText("")) < 0 && compare(Key(), ofWhole(-5)) < 0, "empty values first");
     check(compare(ofText("9007199254740992"), ofText("9007199254740993")) < 0, "whole numbers past what a double holds");
+    check(compare(ofText("18446744073709551614"), ofText("18446744073709551615")) < 0
+          && compare(ofText("18446744073709551615"), ofText("18446744073709551614")) > 0, "whole numbers past 64 bits, either way round");
+    check(sorted({ "18446744073709551615", "18446744073709551614", "9223372036854775808", "9223372036854775807" })
+          == "9223372036854775807 9223372036854775808 18446744073709551614 18446744073709551615", "across the end of the signed range");
+    check(sorted({ "-9223372036854775808", "-9223372036854775809", "-99999999999999999999" })
+          == "-99999999999999999999 -9223372036854775809 -9223372036854775808", "and below zero");
+    check(compare(ofText("00018446744073709551615"), ofText("18446744073709551615")) == 0, "leading zeros change nothing");
+    check(compare(ofText("123456789012345678901234567890"), ofText("123456789012345678901234567891")) < 0, "thirty digits");
     check(compare(ofWhole(2), ofText("2")) == 0 && compare(ofText("2.0"), ofNumber(2.0)) == 0, "a number is the same number as text");
     check(compare(ofBytes("A"), ofText("A")) < 0 && compare(ofWhole(7), ofBytes("A")) < 0, "numbers, then binary, then text");
 

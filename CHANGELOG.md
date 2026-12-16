@@ -181,6 +181,13 @@ A release of fixes only. No new tools, screens or options.
   statement. *(long-standing)*
 - A session lent for work on another schema no longer leaves that schema to
   the next borrower. *(long-standing)*
+- SQL Editor, auto commit: a commit that fails after a statement is that
+  statement's result, in the status line, in Messages and for the
+  assistant. The statement was reported as done ("1 row updated") though
+  the database had refused the commit. *(long-standing)*
+- MySQL, MariaDB, PostgreSQL: when the session is lost while a commit is
+  sent, TOra says that the outcome is not known and to look at the data.
+  It said that nothing was committed.
 
 ### Stability
 
@@ -208,6 +215,8 @@ A release of fixes only. No new tools, screens or options.
   the next statement at once, could end the program. The stopped statement
   is now ended on the server, and off the session, before anything else
   runs there. *(long-standing)*
+- Oracle: a LOB or collection value that could not be made ready for the
+  grid no longer keeps its session open at the database.
 
 ### SQL Editor and tools
 
@@ -232,6 +241,9 @@ A release of fixes only. No new tools, screens or options.
   Empty values now come first, then numbers by value, then other text. The
   selected row stays selected when the rows move, and rows read after a sort
   are sorted too when the same sort is asked for again. *(long-standing)*
+- Sorting a grid: whole numbers too long for 64 bits are put in order by
+  their digits. Neighbors such as 18446744073709551614 and
+  18446744073709551615 counted as equal.
 - Rollback Segments is taken off the menus until it works again. It was
   greyed for every connection.
 

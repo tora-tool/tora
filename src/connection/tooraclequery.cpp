@@ -33,6 +33,8 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "connection/tooraclequery.h"
+#include "core/toconnectionlife.h"
+#include <memory>
 #include <QtCore/QRegularExpression>
 
 oracleQuery::oracleQuery(toQueryAbstr *query, toOracleConnectionSub *) : queryImpl(query)
@@ -439,12 +441,15 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                         }
                         else
                         {
-                            toOracleCollection *i = new toOracleCollection(_conn, Session);
+                            // held here until the cell has it: a conversion that throws frees it, and its hold on the session
+                            auto i = std::make_unique<toOracleCollection>(_conn, Session);
+                            toTestBarrier::failAt("oracle.convert");
                             trotl::ConvertorForRead c(_last_buff_row);
                             trotl::DispatcherForRead::Go(BP, i->data, c);
                             QVariant v;
-                            v.setValue((toQValue::complexType*)i);
+                            v.setValue((toQValue::complexType*)i.get());
                             value = toQValue::fromVariant(v);
+                            i.release();
                             //TLOG(4, toDecorator, __HERE__) << "Just read: collection:" << (::trotl::tstring)i->data << std::endl;
                         }
                     }
@@ -457,12 +462,15 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                         }
                         else
                         {
-                            toOracleCollection *i = new toOracleCollection(_conn, Session);
+                            // held here until the cell has it: a conversion that throws frees it, and its hold on the session
+                            auto i = std::make_unique<toOracleCollection>(_conn, Session);
+                            toTestBarrier::failAt("oracle.convert");
                             trotl::ConvertorForRead c(_last_buff_row);
                             trotl::DispatcherForRead::Go(BP, i->data, c);
                             QVariant v;
-                            v.setValue((toQValue::complexType*)i);
+                            v.setValue((toQValue::complexType*)i.get());
                             value = toQValue::fromVariant(v);
+                            i.release();
                             //TLOG(4, toDecorator, __HERE__) << "Just read: collection:" << (::trotl::tstring)i->data << std::endl;
                         }
                     }
@@ -485,12 +493,15 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                 }
                 else
                 {
-                    toOracleClob *i = new toOracleClob(_conn, Session);
+                    // held here until the cell has it: a conversion that throws frees it, and its hold on the session
+                    auto i = std::make_unique<toOracleClob>(_conn, Session);
+                    toTestBarrier::failAt("oracle.convert");
                     trotl::ConvertorForRead c(_last_buff_row);
                     trotl::DispatcherForRead::Go(BP, i->data, c);
                     QVariant v;
-                    v.setValue((toQValue::complexType*)i);
+                    v.setValue((toQValue::complexType*)i.get());
                     value = toQValue::fromVariant(v);
+                    i.release();
                     //int id = qMetaTypeId<toQValue::complexType*>();
                     //TLOG(4, toDecorator, __HERE__) << "Just read: \"CLOB\"" << std::endl;
                 }
@@ -516,12 +527,15 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                     }
                 }
                 {
-                    toOracleBlob *i = new toOracleBlob(_conn, Session);
+                    // held here until the cell has it: a conversion that throws frees it, and its hold on the session
+                    auto i = std::make_unique<toOracleBlob>(_conn, Session);
+                    toTestBarrier::failAt("oracle.convert");
                     trotl::ConvertorForRead c(_last_buff_row);
                     trotl::DispatcherForRead::Go(BP, i->data, c);
                     QVariant v;
-                    v.setValue((toQValue::complexType*)i);
+                    v.setValue((toQValue::complexType*)i.get());
                     value = toQValue::fromVariant(v);
+                    i.release();
                     //TLOG(4, toDecorator, __HERE__) << "Just read: \"BLOB\"" << std::endl;
                 }
                 break;

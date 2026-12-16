@@ -225,7 +225,7 @@ void toQMySqlConnectionSub::commit()
         // the session keeps saying that changes wait
         ptr.unlock();
         if (gone(query.lastError()))
-            throw sessionGone() + QObject::tr(" Nothing was committed.");
+            throw commitUnknown();
         throw ErrorString(query.lastError(), QString::fromLatin1("COMMIT"));
     }
     Changed = false;

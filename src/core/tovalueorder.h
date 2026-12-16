@@ -32,6 +32,9 @@ namespace toValueOrder
         // whole numbers also by their exact value: a double holds 53 bits
         bool exact = false;
         qlonglong whole = 0;
+        // a whole number past 64 bits: its digits without sign and leading zeros
+        QString big;
+        bool negative = false;
         QString text;
         QByteArray bytes;
     };
@@ -74,6 +77,27 @@ namespace toValueOrder
         const qlonglong whole = text.toLongLong(&ok);
         if (ok)
             return ofWhole(whole);
+        // a whole number too long for 64 bits keeps its digits: as doubles
+        // such numbers are equal from the seventeenth digit on
+        {
+            const QString trimmed = text.trimmed();
+            const bool negative = trimmed.startsWith(QLatin1Char('-'));
+            qsizetype at = negative || trimmed.startsWith(QLatin1Char('+')) ? 1 : 0;
+            bool digits = at < trimmed.size();
+            for (qsizetype i = at; digits && i < trimmed.size(); ++i)
+                digits = trimmed.at(i) >= QLatin1Char('0') && trimmed.at(i) <= QLatin1Char('9');
+            if (digits)
+            {
+                while (at < trimmed.size() - 1 && trimmed.at(at) == QLatin1Char('0'))
+                    ++at;
+                Key key;
+                key.kind = Number;
+                key.number = trimmed.toDouble();
+                key.big = trimmed.mid(at);
+                key.negative = negative;
+                return key;
+            }
+        }
         const double number = text.toDouble(&ok);
         if (ok && !std::isnan(number))
             return ofNumber(number);
@@ -95,10 +119,25 @@ namespace toValueOrder
             case Number:
                 if (left.number != right.number)
                     return left.number < right.number ? -1 : 1;
-                if (left.exact != right.exact)
-                    return left.exact ? -1 : 1;
-                if (left.exact && left.whole != right.whole)
-                    return left.whole < right.whole ? -1 : 1;
+                // Equal as doubles. Whole numbers go by their exact value: those
+                // of 64 bits, then (below zero: before them) the longer ones;
+                // a number with a fraction comes after the whole ones.
+                {
+                    const auto rank = [](const Key &key)
+                    {
+                        return key.exact ? 1 : key.big.isEmpty() ? 3 : key.negative ? 0 : 2;
+                    };
+                    if (rank(left) != rank(right))
+                        return rank(left) < rank(right) ? -1 : 1;
+                    if (left.exact)
+                        return left.whole == right.whole ? 0 : left.whole < right.whole ? -1 : 1;
+                    if (!left.big.isEmpty())
+                    {
+                        const int byDigits = left.big.size() != right.big.size() ? (left.big.size() < right.big.size() ? -1 : 1)
+                                             : left.big < right.big ? -1 : right.big < left.big ? 1 : 0;
+                        return left.negative ? -byDigits : byDigits;
+                    }
+                }
                 return 0;
             case Binary:
                 return left.bytes < right.bytes ? -1 : right.bytes < left.bytes ? 1 : 0;

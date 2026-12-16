@@ -6311,6 +6311,116 @@ void toSmokeTest::run()
                          "transaction after CREATE: %5, after BEGIN; DROP: %6").arg(made, waiting, back, gone).arg(!none).arg(open));
         }
 
+        // "Auto commit": the commit belongs to the statement's result. One
+        // that fails is the result, in the status line, in Messages and for
+        // the assistant; one that works leaves nothing waiting.
+        {
+            const QString t = name("TORA_AUTO_COMMIT");
+            const auto sqlRun = [&](const QStringList &statements)
+            {
+                try
+                {
+                    toConnectionSubLoan session(*m_connection);
+                    for (const QString &sql : statements)
+                    {
+                        toQuery query(session, sql, toQueryParams());
+                        query.eof();
+                    }
+                    session->commit();
+                }
+                catch (const QString &said)
+                {
+                    return said;
+                }
+                return QString();
+            };
+            const QString dropIt = m_oracle ? "begin execute immediate 'drop table " + t + " purge'; exception when others then null; end;" : "drop table if exists " + t;
+            sqlRun({ dropIt });
+            const QString made = sqlRun({ "create table " + t + " (id integer primary key, u integer"
+                                          + (m_mysql ? QString() : ", constraint " + t + "_u unique (u) deferrable initially deferred") + ")",
+                                          "insert into " + t + " values (1, 10)", "insert into " + t + " values (2, 20)" });
+            const QString u = "select u from " + t + " where id = 1";
+            QMainWindow *main = qobject_cast<QMainWindow*>(m_window);
+            const auto status = [&]() { return main && main->statusBar() ? main->statusBar()->currentMessage().simplified() : QString(); };
+            const auto logged = [&](const QString &part)
+            {
+                QStringList found;
+                for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+                    for (int i = 0; i < tabs->count(); ++i)
+                        if (tabs->tabText(i).remove('&') == "Messages")
+                            if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                                for (int j = 0; j < list->topLevelItemCount(); ++j)
+                                    if (list->topLevelItem(j)->text(0).contains(part))
+                                        found << list->topLevelItem(j)->text(1).simplified().left(90);
+                return found;
+            };
+            const auto calm = [&]()
+            {
+                wait(1500);
+                waitIdle(sheet, 30);
+                // the failure is told in the window of warnings too: read, taken away
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                        if (message->isVisible())
+                        {
+                            message->Message->clear();
+                            message->hide();
+                        }
+            };
+            const QVariant before = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool);
+            toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+            // a commit that works
+            run("update " + t + " set u = 12 where id = 1");
+            calm();
+            const bool saved = otherSession(u) == "12" && !sheet->hasTransaction() && logged("set u = 12").size() == 1
+                               && logged("set u = 12").first().contains("1 row");
+            const QString savedSaid = QString("another session reads %1, transaction open: %2, Messages %3").arg(otherSession(u)).arg(sheet->hasTransaction())
+                                      .arg(logged("set u = 12").join(" / "));
+            // one made to fail
+            qputenv("TORA_TEST_AUTO_COMMIT_FAILS", "1");
+            run("update " + t + " set u = 13 where id = 1");
+            calm();
+            const QString failedStatus = status();
+            const QStringList failedLog = logged("set u = 13");
+            // and for the assistant
+            bool told = false, toldError = false;
+            QString toldText;
+            sheet->runForAssistant("update " + t + " set u = 14 where id = 1", toSyntaxAnalyzer::DML, [&](bool error, const QString &message)
+            {
+                told = true;
+                toldError = error;
+                toldText = message;
+            });
+            waitUntil([&] { return told; }, 20);
+            calm();
+            qunsetenv("TORA_TEST_AUTO_COMMIT_FAILS");
+            if (sheet->hasTransaction())
+                rollBack(sheet);
+            wait(800);
+            step("SQL Editor, auto commit: a commit that fails is the statement's result, in the status line, in Messages and for the assistant",
+                 made.isEmpty() && saved && failedStatus.contains("commit after it") && failedLog.size() == 1 && failedLog.first().contains("commit after it")
+                 && told && toldError && toldText.contains("commit after it") && otherSession(u) == "12",
+                 QString("%1 a commit that works: %2; made to fail: status [%3], Messages [%4]; the assistant was told: %5 error %6 [%7]; another session reads %8")
+                 .arg(made.left(100), savedSaid, failedStatus.left(120), failedLog.join(" / ")).arg(told).arg(toldError).arg(toldText.simplified().left(90), otherSession(u)));
+            if (!m_mysql)
+            {
+                // the database's own refusal: a constraint it looks at when the commit comes
+                run("update " + t + " set u = 20 where id = 1");
+                calm();
+                const QString refusedStatus = status();
+                const QStringList refusedLog = logged("set u = 20");
+                if (sheet->hasTransaction())
+                    rollBack(sheet);
+                wait(800);
+                step("SQL Editor, auto commit: a commit the database refuses for a deferred constraint is not followed by \"1 row processed\"",
+                     refusedLog.size() == 1 && refusedLog.first().contains("commit after it") && !refusedLog.first().contains("processed")
+                     && refusedStatus.contains("commit after it") && otherSession(u) == "12" && !sheet->hasTransaction(),
+                     QString("status [%1], Messages [%2], another session reads %3").arg(refusedStatus.left(160), refusedLog.join(" / "), otherSession(u)));
+            }
+            toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, before);
+            sqlRun({ dropIt });
+        }
+
         if (!m_oracle)
         {
             run(QString("update %1 set %2 = 'cancel test' where %3 = 1").arg(table, nameColumn, id));
@@ -12931,6 +13041,88 @@ void toSmokeTest::lobLifeTest()
          QString("%1session given up (%3 of TOra's ended): %4; at the database with the values, then without: %5; "
                  "dropped unread (%6 ended): %7; ended by the database, the cells say: %8; session kept: %2")
              .arg(problem, controlShown).arg(gone.ended).arg(goneShown, goneLife).arg(unread.ended).arg(unreadLife, killedShown));
+
+    // The conversion of such a value fails after its holder was made: the
+    // holder goes, and with it its hold on the session. Each kind alone.
+    {
+        struct Kind { const char *name; QString sql; };
+        const QList<Kind> kinds = {
+            { "CLOB", "select to_clob('text of the test') from dual" },
+            { "BLOB", "select to_blob(hextoraw('CAFE0102')) from dual" },
+            { "collection of numbers", "select TORA_LOB_NUMBERS(1, 2, 3) from dual" },
+            { "collection of texts", "select TORA_LOB_TEXTS('a', 'b') from dual" },
+        };
+        QStringList wrong, done;
+        // nested tables of the test's own: the kinds of collection read as values
+        const auto ddl = [&](const QString &sql)
+        {
+            try
+            {
+                toConnectionSubLoan lent(*m_connection);
+                toQuery query(lent, sql, toQueryParams());
+                query.eof();
+            }
+            catch (const QString &error)
+            {
+                return error.simplified().left(80);
+            }
+            catch (...)
+            {
+                return QString("another error");
+            }
+            return QString();
+        };
+        const QStringList types = { "TORA_LOB_NUMBERS", "TORA_LOB_TEXTS" };
+        for (const QString &type : types)
+            ddl("begin execute immediate 'drop type " + type + " force'; exception when others then null; end;");
+        const QString typesMade = ddl("create type TORA_LOB_NUMBERS as table of number")
+                                  + ddl("create type TORA_LOB_TEXTS as table of varchar2(40)");
+        if (!typesMade.isEmpty())
+            wrong << "the collection types of the test were not made: " + typesMade;
+        for (const Kind &kind : kinds)
+            for (const bool fails : { false, true })
+            {
+                QString session, said;
+                bool complex = false;
+                try
+                {
+                    toConnectionSubLoan lent(*m_connection);
+                    const toQueryParams id = lent->sessionId();
+                    session = id.size() == 2 ? QString("%1,%2").arg((QString) id.at(0), (QString) id.at(1)) : QString();
+                    lent->setAltered();     // given back, it is closed and not pooled
+                    if (fails)
+                        toTestBarrier::failNext("oracle.convert");
+                    toQuery query(lent, kind.sql, toQueryParams());
+                    while (!query.eof())
+                        complex = query.readValue().isComplexType() || complex;
+                }
+                catch (const QString &error)
+                {
+                    said = error.simplified().left(80);
+                }
+                catch (...)
+                {
+                    said = "another error";
+                }
+                if (fails && !said.contains("the test asked for"))
+                    try { toTestBarrier::failAt("oracle.convert"); } catch (...) { }   // not reached: taken back
+                QString left = there(session);
+                for (int waited = 0; left == "1" && waited < 5000; waited += 250)
+                {
+                    wait(250);
+                    left = there(session);
+                }
+                const bool asWanted = fails ? said.contains("the test asked for") && left == "0" : said.isEmpty() && complex && left == "0";
+                done << QString("%1 %2").arg(kind.name, fails ? "failing" : "read");
+                if (!asWanted)
+                    wrong << QString("%1, conversion %2: said [%3], a value of that kind: %4, session at the database after: %5")
+                             .arg(kind.name, fails ? "made to fail" : "left alone", said).arg(complex).arg(left);
+            }
+        for (const QString &type : types)
+            ddl("begin execute immediate 'drop type " + type + " force'; exception when others then null; end;");
+        step("Oracle: a LOB or collection value whose conversion fails does not keep its session at the database",
+             wrong.isEmpty(), wrong.isEmpty() ? done.join(", ") : wrong.join(" | "));
+    }
 }
 
 // Closing a connection that is still in use (docs/CONNECTION-OWNERSHIP.md).

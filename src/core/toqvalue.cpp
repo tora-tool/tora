@@ -215,8 +215,9 @@ toValueOrder::Key toQValue::sortKey() const
     if (isuLong())
     {
         const qulonglong value = touLong();
+        // past the signed range by its digits: a double would make neighbors equal
         return value <= qulonglong(std::numeric_limits<qlonglong>::max()) ? toValueOrder::ofWhole(qlonglong(value))
-               : toValueOrder::ofNumber(double(value));
+               : toValueOrder::ofText(QString::number(value));
     }
     if (isDouble())
         return toValueOrder::ofNumber(toDouble());
