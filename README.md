@@ -312,7 +312,7 @@ git clone -b tora4 https://github.com/tora-tool/tora.git
 cd tora
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 ninja -C build
-(cd build && ctest)
+(cd build && ctest -j 8)
 build/bin/tora
 ```
 

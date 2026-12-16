@@ -37,7 +37,7 @@ that fails without it.
 **Unit tests** need no database:
 
 ```sh
-(cd build && ctest)
+(cd build && ctest -j 8)
 ```
 
 They cover the lexers, the statement parser, the formatter, completion, the
@@ -57,6 +57,8 @@ utils/smoke-test.sh mysql               # MySQL or MariaDB
 
 export TORA_TEST_PG_USER=... TORA_TEST_PG_PASS=... TORA_TEST_PG_DSN=localhost:5432/test
 utils/smoke-test.sh postgres            # PostgreSQL
+
+utils/smoke-all.sh                      # all that have a login, at the same time
 ```
 
 Without the variables a suite is skipped and says so. A test account with
@@ -67,7 +69,7 @@ own objects, named `TORA_...`, and drops them again. The steps that edit
 table data also want a small table of the account's own, named in
 `TORA_TEST_EDIT_TABLE` (columns `ID` number primary key and `NAME`
 varchar(40) not null, rows 1 `one`, 2 `two`, 3 `three`); without it they
-are left out. Never point the test at a schema whose data matters. Steps that need more rights, such as the PL/SQL
+are left out. Never point the test at a schema whose data matters, and never run it twice at once against the same database: its tables have fixed names. A suite takes five to ten minutes; `TORA_TEST_TIMES=1` adds each step's time to the output. Steps that need more rights, such as the PL/SQL
 debugger's (`DEBUG CONNECT SESSION`), are skipped with a note when the
 account lacks them.
 
