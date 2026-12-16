@@ -3170,7 +3170,9 @@ void toSmokeTest::run()
     if (alive && !m_oracle)
     {
         // 10,000 rows, of which one cannot be worked out: the server sends
-        // rows first and the error after them
+        // rows first and the error after them. (Qt's MySQL driver reads a
+        // result whole when the statement is run, with a bound value or
+        // without: there the error is the statement's and no row is given.)
         const QString digits = "(select 0 n union all select 1 union all select 2 union all select 3 union all select 4 union all"
                                " select 5 union all select 6 union all select 7 union all select 8 union all select 9)";
         const QString sql = "select case when a.n + 10 * b.n + 100 * c.n + 1000 * d.n = 7777"
