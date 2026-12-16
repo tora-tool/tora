@@ -156,6 +156,14 @@ class TORA_EXPORT toConnectionSub
             return SchemaSwitched;
         }
 
+        /** True while TOra's own schema statement runs on the session. A
+         * user may type the same text; a provider that has to tell the two
+         * apart asks here. Set through toSchemaStatement. */
+        inline bool schemaStatement() const
+        {
+            return SchemaStatement;
+        }
+
         inline bool isInitialized()
         {
             return Initialized;
@@ -263,6 +271,8 @@ class TORA_EXPORT toConnectionSub
         bool Broken, Initialized;
         bool Altered = false;
         bool SchemaSwitched = false;
+        bool SchemaStatement = false;
+        friend class toSchemaStatement;
         QString Schema;
         QDateTime LastUsed; // last time this db connection was actually used
 
@@ -277,3 +287,23 @@ class TORA_EXPORT toConnectionSub
         static QAtomicInt NextSerial;
         QString LastSql;
 };
+
+/** Marks the statement run while it lives as TOra's own schema statement
+ * (toConnectionTraits::schemaSwitchSQL(), schemaResetSQL()). */
+class toSchemaStatement
+{
+    public:
+        explicit toSchemaStatement(toConnectionSub &session) : Session(session)
+        {
+            Session.SchemaStatement = true;
+        }
+        ~toSchemaStatement()
+        {
+            Session.SchemaStatement = false;
+        }
+        toSchemaStatement(const toSchemaStatement &) = delete;
+        toSchemaStatement &operator=(const toSchemaStatement &) = delete;
+    private:
+        toConnectionSub &Session;
+};
+

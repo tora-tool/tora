@@ -352,10 +352,15 @@ void toAssistantSession::next()
                                : value.isComplexType() ? value.userData()
                                : value.isBinary() ? QString::fromLatin1("0x" + value.toByteArray().toHex().toUpper())
                                : (QString) value;
-                const qint64 room = MostCharacters - *kept;
+                const bool firstRow = width <= 0 || values->size() < width;
+                qint64 room = MostCharacters - *kept;
+                // each value of the first row gets its share, so that a long
+                // one leaves room for those after it
+                if (firstRow && width > 0)
+                    room /= width - values->size();
                 if (text.size() > room)
                 {
-                    if (width > 0 && values->size() >= width)
+                    if (!firstRow)
                     {
                         // the row it belongs to goes, with what was kept of it
                         const qsizetype rowAt = values->size() - values->size() % width;

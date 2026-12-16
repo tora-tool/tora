@@ -4069,6 +4069,19 @@ void toSmokeTest::run()
                      .arg(wideRows).arg(second.value("more_rows_exist").toBool()).arg(tookWide)
                      .arg(second.contains("error") ? " (" + second.value("error").toString().left(80) + ")" : QString())
                      .arg(after.value("rows").toArray().at(0).toArray().at(0).toString()).arg(limits));
+            // one value as long as everything that is kept, and a short one
+            // after it in the same row
+            const QString longFirst = m_pg || m_mysql ? QString("select repeat('x', 16000000) a, 'OK' b")
+                                      : QString("select rpad(to_clob('x'), 16000000, 'x') a, 'OK' b from dual");
+            const QJsonObject both = ask(longFirst, 10, &unused);
+            const QJsonArray bothRow = both.value("rows").toArray().at(0).toArray();
+            step("Assistant: a value as long as all the text that is kept leaves the values after it in its row as they are",
+                 !both.contains("error") && both.value("row_count").toInt() == 1 && !both.value("more_rows_exist").toBool()
+                 && bothRow.at(1).toString() == "OK" && bothRow.at(0).toString().size() == 2000 && both.value("long_values_cut").toBool(),
+                 QString("rows: %1%2; the long value: %3 characters given, said to be cut: %4; the value after it: \"%5\"%6")
+                     .arg(both.value("row_count").toInt()).arg(both.value("more_rows_exist").toBool() ? "+" : "")
+                     .arg(bothRow.at(0).toString().size()).arg(both.value("long_values_cut").toBool()).arg(bothRow.at(1).toString().left(20))
+                     .arg(both.contains("error") ? " (" + both.value("error").toString().left(80) + ")" : QString()));
             delete reader.data();
         }
         // a query that works for a long time, so that it has a plan to show
@@ -6016,7 +6029,10 @@ void toSmokeTest::run()
             };
             auto lent = std::make_unique<toConnectionSubLoan>(*m_connection);
             const int serial = (*lent)->serial();
-            std::atomic<int> stage{0};
+            // what the test allows, what the thread has done, and the test's
+            // word that nothing more is to start: each written by one side
+            std::atomic<int> allowed{0}, finished{0};
+            std::atomic<bool> over{false};
             QMutex told;
             QString results[3];
             qint64 took[3] = {0, 0, 0};
@@ -6026,8 +6042,10 @@ void toSmokeTest::run()
                 for (int i = 0; i < 3; i++)
                 {
                     // the test says when the next one starts
-                    while (stage.load() < 2 * i)
+                    while (allowed.load() < i && !over.load())
                         QThread::msleep(20);
+                    if (over.load())
+                        break;
                     QElapsedTimer timer;
                     timer.start();
                     QString result = "ran";
@@ -6049,7 +6067,7 @@ void toSmokeTest::run()
                         results[i] = result;
                         took[i] = timer.elapsed();
                     }
-                    stage = 2 * i + 1;
+                    finished = i + 1;
                 }
             });
             QMenu early, late;
@@ -6057,29 +6075,38 @@ void toSmokeTest::run()
             bool hadEarly = false, hadLate = false;
             wait(700);
             m_connection->connectionsMenu(&early);
-            const bool first = waitUntil([&] { return stage.load() >= 1; }, 20);
-            stage = 2;
-            wait(700);
-            if (QAction *cancel = entryOf(early, serial))
+            const bool first = waitUntil([&] { return finished.load() >= 1; }, 20);
+            bool second = false, third = false;
+            if (first)
             {
-                hadEarly = true;
-                cancel->trigger();
-                if (m_window && m_window->statusBar())
-                    saidStale = m_window->statusBar()->currentMessage();
+                allowed = 1;
+                wait(700);
+                if (QAction *cancel = entryOf(early, serial))
+                {
+                    hadEarly = true;
+                    cancel->trigger();
+                    if (m_window && m_window->statusBar())
+                        saidStale = m_window->statusBar()->currentMessage();
+                }
+                second = waitUntil([&] { return finished.load() >= 2; }, 20);
             }
-            const bool second = waitUntil([&] { return stage.load() >= 3; }, 20);
-            stage = 4;
-            wait(700);
-            m_connection->connectionsMenu(&late);
-            if (QAction *cancel = entryOf(late, serial))
+            if (second)
             {
-                hadLate = true;
-                cancel->trigger();
+                allowed = 2;
+                wait(700);
+                m_connection->connectionsMenu(&late);
+                if (QAction *cancel = entryOf(late, serial))
+                {
+                    hadLate = true;
+                    cancel->trigger();
+                }
+                third = waitUntil([&] { return finished.load() >= 3; }, 40);
             }
-            const bool third = waitUntil([&] { return stage.load() >= 5; }, 40);
+            // nothing more starts; a statement still at work is stopped, and
+            // each of them ends by itself in the end
+            over = true;
             if (!third)
             {
-                // never leave the thread behind: the session's statement is stopped
                 try
                 {
                     (*lent)->cancel();
@@ -6088,7 +6115,6 @@ void toSmokeTest::run()
                 {
                 }
             }
-            stage = 6;
             worker.join();
             lent.reset();
             if (m_window && m_window->statusBar())
@@ -12046,7 +12072,11 @@ void toSmokeTest::pgTransactionTest()
 {
     const QString other = "information_schema";
     const QString where = "select current_schema()";
-    const QString scratch = "tora_smoke_path";
+    // names of this run alone: nothing that was there before is touched
+    const QString scratch = QString("tora_smoke_path_%1_%2").arg(QCoreApplication::applicationPid())
+                            .arg(QRandomGenerator::global()->generate(), 8, 16, QLatin1Char('0'));
+    const QString unique = scratch + "_u", never = scratch + "_never";
+    const QString title = "PostgreSQL: a session is on the schema TOra put it on, and a statement's failure undoes that statement alone, whichever way its transaction or its rows end";
     const auto ask = [](toConnectionSubLoan &on, const QString &sql)
     {
         toQuery query(on, sql, toQueryParams());
@@ -12114,12 +12144,12 @@ void toSmokeTest::pgTransactionTest()
     try
     {
         toConnectionSubLoan make(*m_connection);
-        refused(make, "drop table public." + scratch);
-        ask(make, "create table public." + scratch + " (id integer, constraint tora_smoke_path_u unique (id) deferrable initially deferred)");
+        ask(make, "create table public." + scratch + " (id integer, constraint " + unique + " unique (id) deferrable initially deferred)");
     }
     catch (const QString &error)
     {
-        wrong << "the table of the test: " + error.simplified();
+        step(title, false, "not tried: the table of the test was not made: " + error.simplified());
+        return;
     }
     const QString twice = "insert into public." + scratch + " values (1), (1)";
     const QString once = "insert into public." + scratch + " values (7)";
@@ -12157,7 +12187,7 @@ void toSmokeTest::pgTransactionTest()
         ask(lent, twice);
         onto(lent);
         const QString error = refused(lent, "commit");
-        return (error.contains("23505") || error.contains("tora_smoke_path_u") ? QString() : "the commit said: " + error + ". ")
+        return (error.contains("23505") || error.contains(unique) ? QString() : "the commit said: " + error + ". ")
                + expect("schema", ask(lent, where), other) + expect("rows", seen(), "0")
                + (lent->hasTransaction() ? "a transaction is still open. " : "");
     });
@@ -12174,17 +12204,17 @@ void toSmokeTest::pgTransactionTest()
         {
             error = e.simplified();
         }
-        return (error.contains("23505") || error.contains("tora_smoke_path_u") ? QString() : "the commit said: " + error + ". ")
+        return (error.contains("23505") || error.contains(unique) ? QString() : "the commit said: " + error + ". ")
                + expect("schema", ask(lent, where), other) + expect("rows", seen(), "0");
     });
     scenario("the commit before a definition refused", [&](toConnectionSubLoan &lent)
     {
         ask(lent, twice);
         onto(lent);
-        const QString error = refused(lent, "create table public.tora_smoke_path_never (x integer)");
-        return (error.contains("23505") || error.contains("tora_smoke_path_u") ? QString() : "the statement said: " + error + ". ")
+        const QString error = refused(lent, "create table public." + never + " (x integer)");
+        return (error.contains("23505") || error.contains(unique) ? QString() : "the statement said: " + error + ". ")
                + expect("schema", ask(lent, where), other)
-               + expect("tables made", ask(lent, "select count(*) from pg_tables where tablename = 'tora_smoke_path_never'"), "0");
+               + expect("tables made", ask(lent, "select count(*) from pg_tables where tablename = '" + never + "'"), "0");
     });
     scenario("Commit of a transaction that failed", [&](toConnectionSubLoan &lent)
     {
@@ -12248,17 +12278,79 @@ void toSmokeTest::pgTransactionTest()
         lent->commit();
         return problem;
     });
+    // The same text as TOra's own statements, typed by the user: the server
+    // undoes it with the transaction, and TOra adds nothing of its own.
+    scenario("the user's own RESET, rolled back", [&](toConnectionSubLoan &lent)
+    {
+        onto(lent);
+        ask(lent, "begin");
+        ask(lent, "RESET search_path");
+        lent->rollback();
+        return expect("schema", ask(lent, where), other);
+    });
+    scenario("the user's own SET, written as TOra writes its own, rolled back", [&](toConnectionSubLoan &lent)
+    {
+        onto(lent);
+        ask(lent, "begin");
+        ask(lent, "SET search_path TO pg_catalog, \"$user\", public");
+        const QString within = ask(lent, where);
+        lent->rollback();
+        return expect("schema in the transaction", within, "pg_catalog") + expect("schema", ask(lent, where), other);
+    });
+    // A savepoint's name is the same name quoted or not, unless its case says otherwise
+    scenario("a savepoint named bare, rolled back to by its quoted name", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, "begin");
+        onto(lent);
+        ask(lent, "set search_path to pg_catalog");
+        ask(lent, "savepoint tora_smoke_s");
+        ask(lent, "rollback to \"tora_smoke_s\"");
+        return expect("schema", ask(lent, where), "pg_catalog");
+    });
+    scenario("a savepoint named quoted, rolled back to by its bare name", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, "begin");
+        onto(lent);
+        ask(lent, "set search_path to pg_catalog");
+        ask(lent, "savepoint \"tora_smoke_s\"");
+        ask(lent, "rollback to TORA_SMOKE_S");
+        return expect("schema", ask(lent, where), "pg_catalog");
+    });
+    scenario("two savepoints whose names differ in case only", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, "begin");
+        ask(lent, "savepoint \"Tora_Smoke_S\"");
+        onto(lent);
+        ask(lent, "set search_path to pg_catalog");
+        ask(lent, "savepoint tora_smoke_s");
+        ask(lent, "rollback to \"Tora_Smoke_S\"");
+        return expect("schema", ask(lent, where), other);
+    });
+    // The schema cannot be put back before a definition: the definition does not run
+    scenario("the schema not put back before a definition", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, "savepoint tora_smoke_s");     // TOra opens the transaction for it
+        onto(lent);
+        const QString failedBy = refused(lent, "release savepoint tora_smoke_never_set");
+        toTestBarrier::failNext("pg.path");
+        const QString error = refused(lent, "create table public." + never + " (x integer)");
+        const QString next = refused(lent, where);
+        toConnectionSubLoan observer(*m_connection);
+        return QString(failedBy.isEmpty() ? "the release ran. " : "") + (error.isEmpty() ? "the definition ran. " : "")
+               + (next.isEmpty() ? "the session took another statement. " : "")
+               + expect("tables made", ask(observer, "select count(*) from pg_tables where tablename = '" + never + "'"), "0");
+    });
     try
     {
         toConnectionSubLoan drop(*m_connection);
+        ask(drop, "drop table if exists public." + never);
         ask(drop, "drop table public." + scratch);
     }
     catch (const QString &error)
     {
         wrong << "dropping the table of the test: " + error.simplified();
     }
-    step("PostgreSQL: a session is on the schema TOra put it on, and a statement's failure undoes that statement alone, whichever way its transaction or its rows end",
-         wrong.isEmpty(), wrong.join(" | "));
+    step(title, wrong.isEmpty(), wrong.join(" | "));
 }
 
 // Closing a connection that is still in use (docs/CONNECTION-OWNERSHIP.md).

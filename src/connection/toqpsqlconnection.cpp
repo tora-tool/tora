@@ -36,6 +36,7 @@
 #include "connection/toqpsqlquery.h"
 #include "core/tosql.h"
 #include "core/topgstatement.h"
+#include "core/toconnectionlife.h"
 #include "parsing/topgnames.h"
 
 #include <QtSql/QSqlError>
@@ -367,6 +368,9 @@ void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
                 throw ErrorString(error, QString::fromLatin1("COMMIT"));
             }
             pathAtEnd(db, now == Failed);
+            // not on the schema the definition is meant for
+            if (Broken)
+                throw sessionGone();
         }
         Open = Aborted = Savepoint = false;
         return;
@@ -401,14 +405,28 @@ QString toQPSqlConnectionSub::savepointName(const QStringList &tokens)
     for (int i = tokens.size() - 1; i >= 0; --i)
     {
         const QString &t = tokens.at(i);
-        if (t != QLatin1String(";"))
-            return t.startsWith('"') ? t : t.toLower();
+        if (t == QLatin1String(";"))
+            continue;
+        // as the server compares them: a bare name folded, a quoted one as
+        // written; the two forms kept apart by what they decode to
+        if (t.size() >= 2 && t.startsWith('"') && t.endsWith('"'))
+            return t.mid(1, t.size() - 2).replace(QLatin1String("\"\""), QLatin1String("\""));
+        return t.toLower();
     }
     return QString();
 }
 
 void toQPSqlConnectionSub::pathAgain(QSqlDatabase &db)
 {
+    try
+    {
+        toTestBarrier::failAt("pg.path");
+    }
+    catch (const QString &)
+    {
+        setBroken();
+        return;
+    }
     QSqlQuery query(db);
     if (!query.exec(PathSql))
         setBroken();
@@ -502,13 +520,10 @@ void toQPSqlConnectionSub::afterStatement(QSqlDatabase &db, bool failed, const Q
     }
     if (!failed)
     {
-        const QString text = sql.trimmed();
         // (the server may still be at the statement: TOra's count says it too)
-        if ((Open || status() == InTransaction)
-                && (text == QLatin1String("RESET search_path")
-                    || (text.startsWith(QLatin1String("SET search_path TO ")) && text.endsWith(QLatin1String(", \"$user\", public")))))
+        if (schemaStatement() && (Open || status() == InTransaction))
         {
-            PathSql = text;
+            PathSql = sql.trimmed();
             ++PathCount;
         }
         return;

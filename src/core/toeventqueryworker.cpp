@@ -102,6 +102,7 @@ void toEventQueryWorker::toQueryPriv::init()
                     throw QString("The session is on another schema and cannot be put back.");
                 m_Query = m_ConnectionSubLoan->createQuery(this);
                 m_ConnectionSubLoan->setQuery(this);
+                toSchemaStatement own(*m_ConnectionSubLoan);
                 m_Query->execute(sql);
                 delete m_Query;
                 m_Query = NULL;
@@ -123,6 +124,7 @@ void toEventQueryWorker::toQueryPriv::init()
             {
                 m_Query = m_ConnectionSubLoan->createQuery(this);
                 m_ConnectionSubLoan->setQuery(this);
+                toSchemaStatement own(*m_ConnectionSubLoan);
                 m_Query->execute(sql);
                 delete m_Query;
                 m_Query = NULL;
