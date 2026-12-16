@@ -287,6 +287,22 @@ namespace Utils
         return file;
     }
 
+    // An export adds its extension to a name that ends otherwise
+    // ("report.v2" for a workbook): that is another file than the dialog
+    // asked about, and one that is there is asked about here.
+    QString toExportFilename(const QString &given, const QString &extension, QWidget *parent)
+    {
+        if (given.isEmpty() || given.endsWith(extension, Qt::CaseInsensitive))
+            return given;
+        const QString file = given + extension;
+        if (QFile::exists(file)
+                && QMessageBox::question(parent, QObject::tr("Save File", "utils/toSaveFilename"),
+                                         QObject::tr("%1 already exists.\nDo you want to replace it?", "utils/toSaveFilename").arg(QDir::toNativeSeparators(file)),
+                                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+            return QString();
+        return file;
+    }
+
     // Where a save dialog starts when no name is proposed: the folder last
     // used, not the file last opened or saved there, whose name was put into
     // the dialog as if it were the name to save to.
@@ -349,8 +365,22 @@ namespace Utils
     {
         // a text the encoding cannot hold is written as UTF-8: its characters
         // became question marks (an export of Chinese on Windows, issue #61)
+        // The line ends of the preference are set in the text, before it is
+        // encoded: in the bytes of UTF-16 a line end's byte is also half of
+        // other characters.
+        QString text = data;
+        const QString lineEnds = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LineEnd).toString();
+        if (lineEnds == "Linux" || lineEnds == "Windows" || lineEnds == "Mac")
+        {
+            text.replace(QLatin1String("\r\n"), QLatin1String("\n"));
+            text.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+            if (lineEnds == "Windows")
+                text.replace(QLatin1Char('\n'), QLatin1String("\r\n"));
+            else if (lineEnds == "Mac")
+                text.replace(QLatin1Char('\n'), QLatin1Char('\r'));
+        }
         bool asUtf8 = false;
-        const QByteArray bytes = toTextFile::encode(data, toConfigurationNewSingle::Instance().option(ToConfiguration::Main::Encoding).toString(), &asUtf8);
+        const QByteArray bytes = toTextFile::encode(text, toConfigurationNewSingle::Instance().option(ToConfiguration::Main::Encoding).toString(), &asUtf8);
         const bool written = toWriteFile(filename, bytes);
         if (written && asUtf8)
             toStatusMessage(qApp->translate("toWriteFile", "%1 was written as UTF-8: the text has characters the file encoding of this system cannot hold").arg(filename), false, false);
@@ -376,25 +406,9 @@ namespace Utils
                     QString("Couldn't open %1 for writing").arg(filename).toLatin1().constData()));
             return false;
         }
-        // Check if line end type should be changed to particular one
-        // Note that line end type can be changed manually via menu
-        QString lineEndSetting = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LineEnd).toString();
-        bool whole = false;
-        if (lineEndSetting == "Linux" ||
-                lineEndSetting == "Windows" ||
-                lineEndSetting == "Mac")
-        {
-            QByteArray ba = data;
-            if (lineEndSetting == "Linux")
-                changeLineEnds(&ba, T_EOL_LF);
-            else if (lineEndSetting == "Windows")
-                changeLineEnds(&ba, T_EOL_CRLF);
-            else if (lineEndSetting == "Mac")
-                changeLineEnds(&ba, T_EOL_CR);
-            whole = file.write(ba) == ba.size();
-        }
-        else
-            whole = file.write(data) == data.size();
+        // bytes are written as they are: the line ends of a text are set
+        // before it is encoded
+        const bool whole = file.write(data) == data.size();
 
         // a write that took only a part is no error to Qt: the new file is
         // given up, the old one stays

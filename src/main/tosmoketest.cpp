@@ -36,6 +36,8 @@
 #include <QtGui/QFontDatabase>
 #include <QtWidgets/QSpinBox>
 #include <QtGui/QStandardItemModel>
+#include <QtCore/QXmlStreamReader>
+#include <QtWidgets/QTreeView>
 #include <QtCore/QProcess>
 #include <QtCore/QStandardPaths>
 #include "core/toxlsxwriter.h"
@@ -118,6 +120,7 @@
 #include "core/toconnectionsub.h"
 #include "core/tolistviewformatter.h"
 #include "core/tolistviewformatteridentifier.h"
+#include "core/tolistviewformatterfactory.h"
 #include "core/toscriptsplit.h"
 #include "core/tometadataindex.h"
 #include "core/tometadataindexer.h"
@@ -353,6 +356,9 @@ void toSmokeTest::watch()
     if (m_doing == "Test in the connection dialog")
         if (const QMessageBox *box = qobject_cast<const QMessageBox*>(dialog); box && box->text().startsWith("Connection"))
             return;
+    // a step that presses the buttons of its questions itself
+    if (m_answersOwn)
+        return;
     dialog->setProperty("smokeSeen", true);
     // the step that wants this question open looks at it and answers it itself
     if ((m_doing == "Run Script: the progress window during the error question" || m_doing == "Run Script: the Assistant stays usable")
@@ -385,6 +391,9 @@ void toSmokeTest::watch()
         m_seen = says;   // macOS gives a message box no title: its text as well
     // the warning of a save that failed, which that step wants
     else if (m_doing == "save to a full disk" && says.contains("write data to file"))
+        m_seen = says;
+    // the warning of a value that could not be saved, which that step wants
+    else if (m_awaited.size() && says.contains(m_awaited))
         m_seen = says;
     else
         step(m_doing + ": a dialog opened", false, says);
@@ -593,6 +602,41 @@ void toSmokeTest::run()
             m_doing = "connect";
         }
 #endif
+        // the line ends of the preference, in files of every encoding
+        {
+            QTemporaryDir folder;
+            toConfiguration &configuration = toConfigurationNewSingle::Instance();
+            const QVariant endsWas = configuration.option(ToConfiguration::Main::LineEnd), encodingWas = configuration.option(ToConfiguration::Main::Encoding);
+            const QString text = QString::fromUtf8("a \xe4\xb8\x8a\nb \xe0\xb4\x8a\r\nc\n");   // U+4E0A, U+0D0A: bytes 0A and 0D in them
+            QStringList wrong;
+            int tried = 0;
+            for (const char *encoding : { "UTF-8", "UTF-16LE", "UTF-16BE", "UTF-16" })
+                for (const char *ends : { "Windows", "Linux", "Mac" })
+                {
+                    configuration.setOption(ToConfiguration::Main::Encoding, QVariant(QString::fromLatin1(encoding)));
+                    configuration.setOption(ToConfiguration::Main::LineEnd, QVariant(QString::fromLatin1(ends)));
+                    const QString file = folder.filePath(QString("%1-%2.sql").arg(encoding, ends));
+                    const bool written = Utils::toWriteFile(file, text);
+                    QString back;
+                    try
+                    {
+                        back = Utils::toReadFile(file);
+                    }
+                    catch (...)
+                    {
+                        back = "(not read)";
+                    }
+                    const QString end = QLatin1String(ends) == "Windows" ? "\r\n" : QLatin1String(ends) == "Mac" ? "\r" : "\n";
+                    const QString wanted = QString::fromUtf8("a \xe4\xb8\x8a") + end + QString::fromUtf8("b \xe0\xb4\x8a") + end + "c" + end;
+                    ++tried;
+                    if (!written || back != wanted)
+                        wrong << QString("%1 with %2 line ends: %3 characters back, %4 wanted").arg(encoding, ends).arg(back.size()).arg(wanted.size());
+                }
+            configuration.setOption(ToConfiguration::Main::LineEnd, endsWas);
+            configuration.setOption(ToConfiguration::Main::Encoding, encodingWas);
+            step("Save: the line ends of the preference are set in the text, whatever the file's encoding",
+                 wrong.isEmpty(), wrong.isEmpty() ? QString("%1 files written and read back").arg(tried) : wrong.join(" | "));
+        }
         // The file a drawing is laid out from (Query Model, ER diagram, plan
         // drawing): its owner's alone, and none where the folder for
         // temporary files takes none, which ended the program
@@ -4789,6 +4833,141 @@ void toSmokeTest::run()
              (wrong.isEmpty() ? QString() : "WRONG: " + wrong.join(", ") + ". ") + says.join("; "));
     }
 
+    // The file of an editor: a change made to it by another program is asked
+    // about, also after a Save As that was canceled, an Open that failed
+    // and a "No" to the question; and opening another file over a changed
+    // text does what the button chosen says.
+    {
+        m_doing = "editor files";
+        QTemporaryDir folder;
+        toWorksheetText *editor = sheet->editor();
+        const QString textWas = editor->text();
+        const auto closeMessages = [&]()
+        {
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (toMessage *message = qobject_cast<toMessage*>(top); message && message->isVisible())
+                {
+                    message->Message->clear();
+                    message->hide();
+                }
+        };
+        const auto put = [&](const QString &name, const QByteArray &bytes)
+        {
+            QFile file(folder.filePath(name));
+            if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                file.write(bytes);
+            file.close();
+            return folder.filePath(name);
+        };
+        // boxes shown and the button pressed in each, by its text
+        int boxes = 0;
+        QString press = "No";
+        QTimer presser;
+        connect(&presser, &QTimer::timeout, this, [&]()
+        {
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible())
+                    for (QAbstractButton *button : box->buttons())
+                        if (button->text().remove('&') == press)
+                        {
+                            ++boxes;
+                            button->click();
+                            return;
+                        }
+        });
+        m_answersOwn = true;
+        presser.start(100);
+        const auto asked = [&](const std::function<void()> &change)
+        {
+            const int before = boxes;
+            change();
+            wait(1200);
+            return boxes - before;
+        };
+        const QString one = put("one.sql", "select 1 from dual"), two = folder.filePath("two.sql");
+        QStringList wrong;
+        editor->openFilename(one);
+        wait(300);
+        if (asked([&] { put("one.sql", "select 11 from dual"); }) != 1)
+            wrong << "a change to the opened file was not asked about once";
+        if (asked([&] { put("one.sql", "select 12 from dual"); }) != 1)
+            wrong << "after No, the next change was not asked about";
+        // Save As, canceled in the dialog
+        qputenv("TORA_TEST_SAVE_FILE_AS", QByteArray());
+        const bool canceled = !editor->editSave(true);
+        qunsetenv("TORA_TEST_SAVE_FILE_AS");
+        if (!canceled || asked([&] { put("one.sql", "select 13 from dual"); }) != 1)
+            wrong << "after a canceled Save As, a change was not asked about";
+        // an Open that fails
+        bool threw = false;
+        try
+        {
+            editor->openFilename(folder.filePath("none.sql"));
+        }
+        catch (...)
+        {
+            threw = true;
+        }
+        wait(300);
+        closeMessages();
+        if (!threw || editor->filename() != one || asked([&] { put("one.sql", "select 14 from dual"); }) != 1)
+            wrong << QString("after an Open that failed (threw %1, file %2), a change was not asked about").arg(threw).arg(QFileInfo(editor->filename()).fileName());
+        // another program saves by putting a new file in its place; Yes reads it
+        press = "Yes";
+        if (asked([&] { put("new.sql", "select 15 from dual"); QFile::remove(one); QFile::rename(folder.filePath("new.sql"), one); }) != 1
+                || editor->text() != "select 15 from dual")
+            wrong << "a file replaced by another was not asked about and read: the editor holds " + editor->text().left(30);
+        press = "No";
+        if (asked([&] { put("one.sql", "select 16 from dual"); }) != 1)
+            wrong << "after such a replacement, the next change was not asked about";
+        // Save As to another file: that one is watched, the first no more
+        qputenv("TORA_TEST_SAVE_FILE_AS", two.toUtf8());
+        const bool savedAs = editor->editSave(true);
+        qunsetenv("TORA_TEST_SAVE_FILE_AS");
+        wait(300);
+        if (!savedAs || asked([&] { put("two.sql", "select 2 from dual"); }) != 1 || asked([&] { put("one.sql", "select 17 from dual"); }) != 0)
+            wrong << "after Save As, the new file was not watched alone";
+        step("SQL Editor: a file changed by another program is asked about each time, also after a canceled Save As, a failed Open and a \"No\"",
+             wrong.isEmpty(), wrong.isEmpty() ? QString("%1 questions answered").arg(boxes) : wrong.join(" | "));
+
+        // opening a file over a text that was changed
+        QStringList openWrong;
+        const QString three = put("three.sql", "select 3 from dual");
+        const auto openOver = [&](const QString &button)
+        {
+            editor->setText("a draft");
+            editor->setModified(true);
+            press = button;
+            const bool opened = editor->editOpen(three);
+            wait(300);
+            return opened;
+        };
+        // Discard: the file is opened here
+        if (!openOver("Discard") || editor->text() != "select 3 from dual" || editor->filename() != three)
+            openWrong << "Discard did not open the file: the editor holds " + editor->text().left(30);
+        // Save: the draft goes to the editor's file, then the other is opened
+        editor->openFilename(two);
+        wait(200);
+        if (!openOver("Save") || editor->text() != "select 3 from dual" || Utils::toReadFile(two) != "a draft")
+            openWrong << QString("Save did not save and open: the editor holds [%1], its file had [%2]").arg(editor->text().left(30), Utils::toReadFile(two).left(30));
+        // Save that is canceled at the name: the draft stays
+        editor->setFilename(QString());
+        qputenv("TORA_TEST_SAVE_FILE_AS", QByteArray());
+        const bool openedAnyway = openOver("Save");
+        qunsetenv("TORA_TEST_SAVE_FILE_AS");
+        if (openedAnyway || editor->text() != "a draft" || !editor->isModified())
+            openWrong << "a Save canceled at the file name did not keep the draft: the editor holds " + editor->text().left(30);
+        presser.stop();
+        m_answersOwn = false;
+        step("SQL Editor: opening a file over a changed text saves it, or discards it, as chosen, and a Save that is canceled keeps the text",
+             openWrong.isEmpty(), openWrong.isEmpty() ? QString("Discard, Save, Save canceled") : openWrong.join(" | "));
+        editor->openFilename(three);     // a file that stays: none of the folder is watched for long
+        editor->setFilename(QString());
+        editor->setText(textWas);
+        editor->setModified(false);
+        closeMessages();
+        m_doing = "connect";
+    }
     // Save last SQL, then Insert saved and Recall: their buttons open their
     // menus on a click (they did nothing), and Recall runs the saved
     // statement itself, not what stands in the editor
@@ -5760,12 +5939,125 @@ void toSmokeTest::run()
                  !grid ? QString("no result grid (query shown: %1)").arg(shown)
                  : QString("stopped %1 times with %2 of 3,000,000 rows read; workbook: %3 (file there: %4); text whole: %5, %6 characters")
                    .arg(stops).arg(read).arg(bookSays.isEmpty() ? QString("no message") : bookSays).arg(QFile::exists(book)).arg(textWhole).arg(textGot.size()));
-            // the rest of the rows is not wanted
+            // the rest of the rows is not wanted: Stop, and then the rows
+            // shown are still not the result
             trigger(sheet, "Stop execution");
             wait(1000);
             waitIdle(sheet, 30);
+            if (grid)
+            {
+                {
+                    QFile was(book);
+                    if (was.open(QIODevice::WriteOnly))
+                        was.write("the workbook that was there");
+                }
+                const int stopsBefore = stops;
+                stopper.start(20);
+                toExportSettings all(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::XLSX_BOOK,
+                                     false, true, QString(), QString());
+                const QString allSays = toXlsxWriter::available() ? grid->exportWorkbook(book, all) : QString();
+                toExportSettings csv(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
+                                     false, true, ",", "\"");
+                bool whole = true;
+                QString why;
+                const QString allText = grid->exportAsText(csv, &whole, &why);
+                stopper.stop();
+                QFile kept(book);
+                const QByteArray holds = kept.open(QIODevice::ReadOnly) ? kept.readAll() : QByteArray();
+                toExportSettings shownRows(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
+                                           false, true, ",", "\"");
+                bool shownWhole = false;
+                const QString shownText = grid->exportAsText(shownRows, &shownWhole);
+                const int rows = grid->model()->rowCount();
+                step("Export of all rows after Stop: the rows shown are not the result, nothing is written and the file there stays; the rows shown can still be exported",
+                     stops == stopsBefore && !whole && allText.isEmpty() && why.contains("stopped") && holds == "the workbook that was there"
+                     && (!toXlsxWriter::available() || allSays.contains("stopped")) && shownWhole && shownText.count('\n') >= rows,
+                     QString("%1 rows shown; workbook: %2; the file holds %3 bytes; text whole: %4 (%5), %6 characters; the rows shown: whole %7, %8 lines")
+                     .arg(rows).arg(allSays.isEmpty() ? QString("no message") : allSays).arg(holds.size()).arg(whole).arg(why).arg(allText.size())
+                     .arg(shownWhole).arg(shownText.count('\n')));
+                QFile::remove(book);
+            }
+            // and a statement run after it is whole again
+            {
+                const bool again = run(m_oracle ? QString("select level as n from dual connect by level <= 700")
+                                       : m_pg ? QString("select n from generate_series(1, 700) as n")
+                                       : QString("select a.n from %1 a, %1 b, %1 c limit 700").arg(digits)) && waitForRows(sheet, 30);
+                toResultTableView *fresh = nullptr;
+                for (toResultTableView *each : sheet->findChildren<toResultTableView*>())
+                    if (each->isVisible() && each->model() && each->model()->rowCount() > 0)
+                        fresh = each;
+                toExportSettings csv(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
+                                     false, false, ",", "\"");
+                bool whole = false;
+                const QString text = again && fresh ? fresh->exportAsText(csv, &whole) : QString();
+                step("Export of all rows of a statement run after a stopped one: all its rows", again && whole && text.count('\n') >= 700,
+                     QString("ran %1, whole %2, %3 lines").arg(again).arg(whole).arg(text.count('\n')));
+            }
             run("select 1" + dual);
             waitForRows(sheet, 15);
+        }
+        // What the writers of text make of awkward values, read back: a
+        // heading with "%1", the chosen text delimiter inside a value, a
+        // character XML has no way to write; and a tree, which the
+        // assistant's export does not take for rows.
+        {
+            QStandardItemModel model(2, 3);
+            model.setHorizontalHeaderLabels({ "#", "Share %1", "Label" });
+            model.setItem(0, 0, new QStandardItem("1"));
+            model.setItem(0, 1, new QStandardItem("O'Brien said \"no\""));
+            model.setItem(0, 2, new QStandardItem("50 %2"));
+            model.setItem(1, 0, new QStandardItem("2"));
+            model.setItem(1, 1, new QStandardItem(QString::fromUtf8("caf\xc3\xa9")));
+            model.setItem(1, 2, new QStandardItem("x"));
+            const auto made = [&](int type, const QString &delimiter, QString *refused = nullptr)
+            {
+                toExportSettings settings(toExportSettings::RowsAll, toExportSettings::ColumnsAll, type, false, true, ",", delimiter);
+                std::unique_ptr<toListViewFormatter> formatter(toListViewFormatterFactory::Instance().CreateObject(type));
+                const QString text = formatter->getFormattedString(settings, &model);
+                if (refused)
+                    *refused = settings.notWritten;
+                return text;
+            };
+            const QStringList quoted = made(toListViewFormatterIdentifier::CSV, "\"").split(QRegularExpression("\r?\n"), Qt::SkipEmptyParts);
+            const QStringList single = made(toListViewFormatterIdentifier::CSV, "'").split(QRegularExpression("\r?\n"), Qt::SkipEmptyParts);
+            const bool csv = quoted.value(0) == "\"Share %1\",\"Label\"" && quoted.value(1) == "\"O'Brien said \"\"no\"\"\",\"50 %2\""
+                             && single.value(0) == "'Share %1','Label'" && single.value(1) == "'O''Brien said \"no\"','50 %2'";
+            QString refusedPlain, refusedTab;
+            const QString xml = made(toListViewFormatterIdentifier::XLSX, QString(), &refusedPlain);
+            QXmlStreamReader reader(xml.toUtf8());
+            QStringList cells;
+            while (!reader.atEnd())
+                if (reader.readNext() == QXmlStreamReader::StartElement && reader.name() == QLatin1String("Data"))
+                    cells << reader.readElementText();
+            const bool xmlReads = !reader.hasError() && refusedPlain.isEmpty() && cells.value(0) == "Share %1" && cells.contains(QString::fromUtf8("caf\xc3\xa9"));
+            model.setItem(1, 2, new QStandardItem(QString("a") + QChar(0x0B) + "b"));
+            made(toListViewFormatterIdentifier::XLSX, QString(), &refusedTab);
+            // a tree in a tool in front of the assistant
+            QWidget holder(m_window);
+            holder.setWindowFlag(Qt::Window);
+            holder.resize(400, 300);
+            QTreeView tree(&holder);
+            tree.resize(400, 300);
+            QStandardItemModel plan;
+            plan.setHorizontalHeaderLabels({ "Operation", "Options", "Object name" });
+            QStandardItem *root = new QStandardItem(QString());
+            root->appendRow({ new QStandardItem("TABLE ACCESS"), new QStandardItem("FULL"), new QStandardItem("EMP") });
+            plan.appendRow(root);
+            tree.setModel(&plan);
+            holder.show();
+            wait(200);
+            QTemporaryDir folder;
+            const QString book = folder.filePath("plan.xlsx"), text = folder.filePath("plan.csv");
+            const QString bookSays = toAssistantGui::exportGrid(&holder, "xlsx", book, nullptr);
+            const QString textSays = toAssistantGui::exportGrid(&holder, "csv", text, nullptr);
+            holder.hide();
+            step("Export: a heading with \"%1\" and a value with the text delimiter are written so that they read back; XML refuses a character it cannot hold; a tree is not exported as rows",
+                 csv && xmlReads && refusedTab.contains("row 2, column 2") && bookSays.contains("tree") && textSays.contains("tree")
+                 && !QFile::exists(book) && !QFile::exists(text),
+                 // put together: the values hold "%1"
+                 "with quotes: " + quoted.value(0) + " | " + quoted.value(1) + "; with apostrophes: " + single.value(0) + " | " + single.value(1)
+                 + QString("; the XML reads: %1 (").arg(xmlReads) + reader.errorString() + "), with a vertical tab: " + refusedTab
+                 + "; the tree: " + bookSays.left(60) + QString(" (files: %1 %2)").arg(QFile::exists(book)).arg(QFile::exists(text)));
         }
         // Oracle: a result whose reading fails after the first rows (a
         // division by zero at row 20,000). The rows read are not the result:
@@ -6418,6 +6710,57 @@ void toSmokeTest::run()
                      QString("status [%1], Messages [%2], another session reads %3").arg(refusedStatus.left(160), refusedLog.join(" / "), otherSession(u)));
             }
             toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, before);
+            // Closing the tab: "Discard" for the text, then "Cancel" at the
+            // question about the transaction. The tab stays, and its text is
+            // as unsaved as it was.
+            {
+                run("update " + t + " set u = 15 where id = 1");
+                calm();
+                const bool open = sheet->hasTransaction();
+                toConfiguration &configuration = toConfigurationNewSingle::Instance();
+                const QVariant asks = configuration.option(ToConfiguration::Worksheet::CheckSaveBool);
+                configuration.setOption(ToConfiguration::Worksheet::CheckSaveBool, true);
+                const bool modifiedWas = sheet->editor()->isModified();
+                sheet->editor()->setModified(true);
+                QStringList pressed;
+                QTimer presser;
+                connect(&presser, &QTimer::timeout, this, [&]()
+                {
+                    for (QWidget *top : QApplication::topLevelWidgets())
+                        if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible())
+                        {
+                            if (QAbstractButton *discard = box->button(QMessageBox::Discard))
+                            {
+                                pressed << "Discard";
+                                discard->click();
+                                return;
+                            }
+                            for (QAbstractButton *button : box->buttons())
+                                if (button->text().remove('&') == "Cancel")
+                                {
+                                    pressed << "Cancel";
+                                    button->click();
+                                    return;
+                                }
+                        }
+                });
+                m_answersOwn = true;
+                presser.start(150);
+                const bool closed = sheet->slotClose();
+                wait(300);
+                presser.stop();
+                m_answersOwn = false;
+                const bool unsaved = sheet->editor()->isModified();
+                step("SQL Editor: a close canceled at the transaction's question leaves the text unsaved, though \"Discard\" was answered for it",
+                     !closed && open && unsaved && pressed == QStringList({ "Discard", "Cancel" }),
+                     QString("closed %1, a transaction was open %2, answered: %3; the text counts as changed: %4")
+                     .arg(closed).arg(open).arg(pressed.join(", ")).arg(unsaved));
+                if (sheet->hasTransaction())
+                    rollBack(sheet);
+                wait(500);
+                sheet->editor()->setModified(modifiedWas);
+                configuration.setOption(ToConfiguration::Worksheet::CheckSaveBool, asks);
+            }
             sqlRun({ dropIt });
         }
 
@@ -7634,6 +7977,48 @@ void toSmokeTest::run()
         step("Save to a file: starts in the last folder without the last name; asks before replacing a file whose extension it added",
              written && Utils::toSaveFolder(there) == folder.path() && Utils::toSaveFolder(folder.path()) == folder.path() && asked && notTwice && notNew,
              QString("folder of %1: %2; asked %3, not twice %4, not for a new file %5").arg(there, Utils::toSaveFolder(there)).arg(asked).arg(notTwice).arg(notNew));
+        // an export's own extension, added to a name that ends otherwise
+        {
+            QDir(folder.path()).mkdir("dir.v1");
+            for (const QString &name : { QString("report.v2.xlsx"), QString("REPORT.XLSX") })
+            {
+                QFile file(folder.filePath(name));
+                if (file.open(QIODevice::WriteOnly))
+                    file.write("the workbook that was there");
+            }
+            m_answersOwn = true;
+            int questions = 0;
+            const auto ask = [&](const QString &given, QMessageBox::StandardButton answer)
+            {
+                QTimer timer;
+                connect(&timer, &QTimer::timeout, this, [&]()
+                {
+                    for (QWidget *top : QApplication::topLevelWidgets())
+                        if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible() && box->button(answer))
+                        {
+                            ++questions;
+                            box->button(answer)->click();
+                        }
+                });
+                timer.start(150);
+                return Utils::toExportFilename(folder.filePath(given), ".xlsx", m_window);
+            };
+            const QString refusedName = ask("report.v2", QMessageBox::No);
+            const int afterNo = questions;
+            const QString acceptedName = ask("report.v2", QMessageBox::Yes);
+            const int afterYes = questions;
+            const QString upper = ask("REPORT.XLSX", QMessageBox::No);
+            const QString fresh = ask("budget.2026", QMessageBox::No);
+            const QString inDotted = ask("dir.v1/report", QMessageBox::No);
+            m_answersOwn = false;
+            step("Export to a workbook: a name that gains \".xlsx\" is asked about when a file of the full name is there, and only then",
+                 refusedName.isEmpty() && afterNo == 1 && acceptedName == folder.filePath("report.v2.xlsx") && afterYes == 2
+                 && upper == folder.filePath("REPORT.XLSX") && fresh == folder.filePath("budget.2026.xlsx")
+                 && inDotted == folder.filePath("dir.v1/report.xlsx") && questions == 2,
+                 QString("No gave [%1], Yes gave [%2], upper case [%3], a new name [%4], a dot in the folder only [%5]; questions: %6")
+                 .arg(refusedName, QFileInfo(acceptedName).fileName(), QFileInfo(upper).fileName(), QFileInfo(fresh).fileName(),
+                      QFileInfo(inDotted).fileName()).arg(questions));
+        }
     }
 
     // A click on the number of a row selects the row (a grid that numbers its rows)
@@ -10782,6 +11167,209 @@ void toSmokeTest::debuggerTest()
                  saved && written.contains("dbms_output", Qt::CaseInsensitive),
                  QString("saved %1, %2 characters in the file").arg(saved).arg(written.size()));
         }
+        // Tabs and what is typed in them: a sheet with a file is not taken
+        // for another object, a draft is not read over, a body that is not
+        // there gets no tab, and a changed tab is closed only when asked.
+        if (editor)
+        {
+            m_doing = "PL/SQL Editor: tabs and drafts";
+            const QString me = m_connection->user().toUpper();
+            const auto ddl = [&](const QString &sql)
+            {
+                try
+                {
+                    toConnectionSubLoan lent(*m_connection);
+                    toQuery query(lent, sql, toQueryParams());
+                    query.eof();
+                }
+                catch (const QString &error)
+                {
+                    return error.simplified().left(100);
+                }
+                return QString();
+            };
+            const auto dropBoth = [&]()
+            {
+                ddl("begin execute immediate 'drop procedure TORA_PLS_P'; exception when others then null; end;");
+                ddl("begin execute immediate 'drop package TORA_PLS_K'; exception when others then null; end;");
+            };
+            dropBoth();
+            const QString made = ddl("create procedure TORA_PLS_P as\nbegin\n  null;\nend;")
+                                 + ddl("create package TORA_PLS_K as\n  n number;\nend;");
+            QTabWidget *tabs = nullptr;
+            for (QTabWidget *each : editor->findChildren<QTabWidget*>())
+                if (qobject_cast<toPLSQLWidget*>(each->widget(0)))
+                    tabs = each;
+            QTemporaryDir folder;
+            const auto fileOf = [&](const QString &name)
+            {
+                QFile file(folder.filePath(name));
+                return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString("(no file)");
+            };
+            const auto tabOf = [&](const QString &part)
+            {
+                for (int i = 0; tabs && i < tabs->count(); ++i)
+                    if (tabs->tabText(i).contains(part))
+                        return qobject_cast<toPLSQLWidget*>(tabs->widget(i));
+                return static_cast<toPLSQLWidget*>(nullptr);
+            };
+            QStringList answers, pressed;
+            QTimer presser;
+            connect(&presser, &QTimer::timeout, this, [&]()
+            {
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible() && !answers.isEmpty())
+                        for (QAbstractButton *button : box->buttons())
+                            if (button->text().remove('&') == answers.first())
+                            {
+                                pressed << answers.takeFirst();
+                                button->click();
+                                return;
+                            }
+            });
+            m_answersOwn = true;
+            presser.start(120);
+            if (!made.isEmpty() || !tabs)
+                step("PL/SQL Editor: the objects of the tab steps", false, made + (tabs ? "" : " no tabs found"));
+            else
+            {
+                // a new sheet saved to a file, one line
+                QMetaObject::invokeMethod(editor, "newSheet");
+                wait(200);
+                toPLSQLWidget *notes = editor->currentEditor();
+                notes->editor()->setText("select 1 from dual");
+                notes->editor()->setFilename(folder.filePath("notes.sql"));
+                const bool notesSaved = static_cast<toScintilla*>(notes->editor())->editSave(false);
+                const int before = tabs->count();
+                editor->openObject(me, "TORA_PLS_P", "PROCEDURE", false);
+                wait(300);
+                toPLSQLWidget *proc = tabOf("TORA_PLS_P");
+                const bool own = proc && proc != notes && tabs->count() == before + 1 && proc->editor()->filename().isEmpty()
+                                 && proc->editor()->text().contains("TORA_PLS_P", Qt::CaseInsensitive);
+                // changed there, and Save: the notes are not what is written
+                bool notesKept = false;
+                if (proc)
+                {
+                    qputenv("TORA_TEST_SAVE_FILE_AS", folder.filePath("proc.sql").toUtf8());
+                    static_cast<toScintilla*>(proc->editor())->editSave(false);
+                    qunsetenv("TORA_TEST_SAVE_FILE_AS");
+                    notesKept = fileOf("notes.sql") == "select 1 from dual" && notes->editor()->text() == "select 1 from dual"
+                                && fileOf("proc.sql").contains("TORA_PLS_P", Qt::CaseInsensitive);
+                }
+                step("PL/SQL Editor: code opened from the list gets a tab of its own beside a sheet that was saved to a file, and that file stays",
+                     notesSaved && own && notesKept,
+                     QString("the sheet saved %1; tabs %2 then %3; a tab of its own %4; notes.sql holds [%5]")
+                     .arg(notesSaved).arg(before).arg(tabs->count()).arg(own).arg(fileOf("notes.sql").left(40)));
+
+                // one line typed over the procedure, and the procedure opened again
+                bool draftKept = false;
+                if (proc)
+                {
+                    proc->editor()->setText("a draft of one line");
+                    proc->editor()->setModified(true);
+                    editor->openObject(me, "TORA_PLS_P", "PROCEDURE", false);
+                    wait(300);
+                    draftKept = proc->editor()->text() == "a draft of one line" && proc->editor()->isModified() && editor->currentEditor() == proc;
+                }
+                step("PL/SQL Editor: opening code whose tab holds a draft shows the draft, and reads nothing over it", draftKept,
+                     proc ? QString("the tab holds [%1], changed: %2").arg(proc->editor()->text().left(40)).arg(proc->editor()->isModified()) : QString("no tab"));
+
+                // a package without a body
+                const int beforePackage = tabs->count();
+                editor->openObject(me, "TORA_PLS_K", "PACKAGE", true);
+                wait(300);
+                toPLSQLWidget *spec = tabOf("TORA_PLS_K");
+                bool bogus = false;
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (toPLSQLWidget *each = qobject_cast<toPLSQLWidget*>(tabs->widget(i)))
+                        bogus = bogus || each->editor()->text().simplified() == "CREATE OR REPLACE /";
+                bool specSaved = false;
+                if (spec)
+                {
+                    tabs->setCurrentWidget(spec);
+                    qputenv("TORA_TEST_SAVE_FILE_AS", folder.filePath("k.pls").toUtf8());
+                    specSaved = static_cast<toScintilla*>(spec->editor())->editSave(true);
+                    qunsetenv("TORA_TEST_SAVE_FILE_AS");
+                }
+                step("PL/SQL Editor: a package without a body gets one tab, and its .pls file holds the specification alone",
+                     spec && !bogus && tabs->count() == beforePackage + 1 && specSaved && fileOf("k.pls").count("CREATE OR REPLACE", Qt::CaseInsensitive) == 1
+                     && fileOf("k.pls").contains("TORA_PLS_K", Qt::CaseInsensitive),
+                     QString("tabs %1 then %2, an empty statement in a tab: %3, saved %4, the file has %5 statements")
+                     .arg(beforePackage).arg(tabs->count()).arg(bogus).arg(specSaved).arg(fileOf("k.pls").count("CREATE OR REPLACE", Qt::CaseInsensitive)));
+
+                // closing the tab with the draft
+                QStringList closeWrong;
+                const auto has = [&](toPLSQLWidget *tab) { return tabs->indexOf(tab) >= 0; };
+                if (proc)
+                {
+                    tabs->setCurrentWidget(proc);
+                    answers = QStringList({ "Cancel" });
+                    QMetaObject::invokeMethod(editor, "closeEditor");
+                    wait(400);
+                    if (!has(proc) || proc->editor()->text() != "a draft of one line")
+                        closeWrong << "Close with Cancel did not keep the tab";
+                    answers = QStringList({ "Cancel" });
+                    QMetaObject::invokeMethod(editor, "closeAllEditor");
+                    wait(400);
+                    if (!has(proc) || !has(notes) || (spec && !has(spec)))
+                        closeWrong << "Close All with Cancel did not keep the tabs";
+                    // closing the tool
+                    answers = QStringList({ "Cancel" });
+                    toWorkSpaceSingle::Instance().closeToolWidget(editor);
+                    wait(400);
+                    bool toolThere = false;
+                    for (QWidget *each : QApplication::allWidgets())
+                        toolThere = toolThere || each == editor;
+                    if (!toolThere)
+                        closeWrong << "closing the tool with Cancel closed it";
+                    else
+                    {
+                        // Save, canceled at the file name: the tab stays
+                        tabs->setCurrentWidget(proc);
+                        proc->editor()->setFilename(QString());
+                        answers = QStringList({ "Save" });
+                        qputenv("TORA_TEST_SAVE_FILE_AS", QByteArray());
+                        QMetaObject::invokeMethod(editor, "closeEditor");
+                        wait(400);
+                        if (!has(proc) || !proc->editor()->isModified())
+                            closeWrong << "Save canceled at the file name did not keep the tab";
+                        // Save to a file: written, closed, and nothing compiled
+                        answers = QStringList({ "Save" });
+                        qputenv("TORA_TEST_SAVE_FILE_AS", folder.filePath("draft.sql").toUtf8());
+                        QMetaObject::invokeMethod(editor, "closeEditor");
+                        wait(400);
+                        qunsetenv("TORA_TEST_SAVE_FILE_AS");
+                        const QString stillValid = otherSession("select status || '/' || (select count(*) from user_source where name = 'TORA_PLS_P') "
+                                                                "from user_objects where object_name = 'TORA_PLS_P'");
+                        if (has(proc) || fileOf("draft.sql") != "a draft of one line" || stillValid != "VALID/4")
+                            closeWrong << QString("Save did not write the draft and close the tab, or compiled: file [%1], the procedure is %2")
+                                          .arg(fileOf("draft.sql").left(30), stillValid);
+                        // Discard
+                        notes->editor()->setText("another draft");
+                        notes->editor()->setModified(true);
+                        tabs->setCurrentWidget(notes);
+                        answers = QStringList({ "Discard" });
+                        QMetaObject::invokeMethod(editor, "closeEditor");
+                        wait(400);
+                        if (has(notes) || fileOf("notes.sql") != "select 1 from dual")
+                            closeWrong << "Discard did not close the tab and leave its file";
+                    }
+                }
+                else
+                    closeWrong << "no tab to close";
+                step("PL/SQL Editor: a changed tab is closed only as answered: Cancel keeps it (Close, Close All, the tool), Save writes a file and compiles nothing, Discard drops it",
+                     closeWrong.isEmpty(), closeWrong.isEmpty() ? "answered: " + pressed.join(", ") : closeWrong.join(" | ") + "; answered: " + pressed.join(", "));
+            }
+            presser.stop();
+            m_answersOwn = false;
+            qunsetenv("TORA_TEST_SAVE_FILE_AS");
+            // what is left open has nothing to ask about
+            if (tabs)
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (toPLSQLWidget *each = qobject_cast<toPLSQLWidget*>(tabs->widget(i)))
+                        each->editor()->setModified(false);
+            dropBoth();
+        }
         if (editor)
         {
             toWorkSpaceSingle::Instance().closeToolWidget(editor);
@@ -12554,7 +13142,11 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                     kept.write("the file that was there");
                 kept.close();
                 toTestBarrier::failNext("memo.save");
-                const QString failedBox = save(rowOf("ID", "1"), "DOC", "kept.txt");
+                m_seen.clear();
+                m_awaited = "was not saved";
+                QString failedBox = save(rowOf("ID", "1"), "DOC", "kept.txt");
+                failedBox += m_seen.simplified();
+                m_awaited.clear();
                 const QByteArray afterFailure = fileOf("kept.txt");
                 const QString canceledBox = save(rowOf("ID", "1"), "DOC", QString());
                 const QStringList left = QDir(folder.path()).entryList(QDir::Files, QDir::Name);

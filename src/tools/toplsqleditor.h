@@ -98,6 +98,8 @@ public:
     void clear(void) override;
 
     bool readData(toConnection &connection/*, toTreeWidget **/);
+    /** Whether the last readData() found source of the object. */
+    bool sourceRead() const { return SourceRead; }
     bool readErrors(toConnection &connection);
     bool compile(CompilationType t);
 
@@ -116,6 +118,7 @@ protected:
     QString Type;
 
     QString Filename;
+    bool SourceRead = false;
 
     static int ID;
 

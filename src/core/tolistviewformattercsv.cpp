@@ -61,11 +61,13 @@ toListViewFormatterCSV::~toListViewFormatterCSV()
 {
 }
 
-QString toListViewFormatterCSV::QuoteString(const QString &str)
+// The text delimiter inside a value is written twice, as readers of
+// delimited files expect.
+QString toListViewFormatterCSV::QuoteString(const QString &str, const QString &delimiter)
 {
-    static QRegularExpression quote(QString::fromLatin1("\""));
     QString t = str;
-    t.replace(quote, QString::fromLatin1("\"\""));
+    if (!delimiter.isEmpty())
+        t.replace(delimiter, delimiter + delimiter);
     return t;
 }
 
@@ -90,14 +92,10 @@ QString toListViewFormatterCSV::getFormattedString(toExportSettings &settings,
         {
             if (settings.skips(j, clist))
                 continue;
-            output += QString::fromLatin1("%1%2%3%4").
-                      arg(delimiter).
-                      arg(QuoteString(model->headerData(
-                                          j,
-                                          Qt::Horizontal,
-                                          Qt::DisplayRole).toString())).
-                      arg(delimiter).
-                      arg(separator);
+            // put together, not formatted: a heading may hold "%1"
+            output += delimiter
+                      + QuoteString(model->headerData(j, Qt::Horizontal, Qt::DisplayRole).toString(), delimiter)
+                      + delimiter + separator;
         }
         if (output.length() > 0)
             output = output.left(output.length() - separator.length());
@@ -123,11 +121,7 @@ QString toListViewFormatterCSV::getFormattedString(toExportSettings &settings,
             QString text = model->data(mi, mi.column() == 0 ? Qt::DisplayRole : Qt::EditRole).toString();
             line += indent;
 
-            line += QString::fromLatin1("%1%2%3%4").
-                    arg(delimiter,
-                        QuoteString(text),
-                        delimiter,
-                        separator);
+            line += delimiter + QuoteString(text, delimiter) + delimiter + separator;
         }
 
         line = line.left(line.length() - separator.length());

@@ -132,17 +132,23 @@ bool toPLSQL::viewSource(const QString &schema, const QString &name, const QStri
         toPLSQLWidget *editor = NULL;
         int row = line - 1;
         int col = 0;
+        // The object's own tab is shown as it is: what was typed there is
+        // not read over. Else an empty sheet that belongs to nothing is
+        // used: one with text, or with a file it was saved to, is the
+        // user's, and the object gets a tab of its own.
+        bool open = false, made = false;
+        const QString tabname = editorName(schema, name, type);
         for (int i = 0; i < Editors->count(); i++)
         {
-            QString tabname = editorName(schema, name, type);
             toPLSQLWidget *te = dynamic_cast<toPLSQLWidget *>(Editors->widget(i));
-            te->setObjectName(tabname);
             if (Editors->tabText(Editors->indexOf(te)) == tabname)
             {
                 editor = te;
+                open = true;
                 break;
             }
-            if (Editors->tabText(Editors->indexOf(te)) == tr("Unknown") && !te->editor()->isModified())
+            if (Editors->tabText(Editors->indexOf(te)) == tr("Unknown") && !te->editor()->isModified()
+                    && te->editor()->filename().isEmpty() && te->editor()->text().trimmed().isEmpty())
                 editor = te;
         }
         if (!editor)
@@ -150,6 +156,7 @@ bool toPLSQL::viewSource(const QString &schema, const QString &name, const QStri
             editor = new toPLSQLWidget(Editors);
             Editors->addTab(editor, editorName(editor));
             editor->setObjectName(editorName(editor));
+            made = true;
         }
         else
         {
@@ -157,10 +164,23 @@ bool toPLSQL::viewSource(const QString &schema, const QString &name, const QStri
         }
         // set pointer to this PLSQLEditor to be used when saving packages/types
         editor->editor()->setEditor(this);
-        if (editor->editor()->lines() <= 1)
+        if (!open)
         {
             editor->editor()->setData(schema, type, name);
             editor->editor()->readData(connection()/*, StackTrace*/);
+            if (!editor->editor()->sourceRead())
+            {
+                // no source of that name and type (a package without a
+                // body), or it could not be read: no tab that looks like one
+                editor->editor()->setData(QString(), QString(), QString());
+                if (made)
+                {
+                    Editors->removeTab(Editors->indexOf(editor));
+                    delete editor;
+                }
+                return false;
+            }
+            editor->setObjectName(tabname);
             Editors->setTabText(Editors->indexOf(editor), editorName(editor));
             editor->setObjectName(editorName(editor));
             // The object list follows to the schema of the code opened (Toad)
@@ -416,8 +436,38 @@ void toPLSQL::refresh(void)
     QApplication::restoreOverrideCursor();
 }
 
+// A tab whose text was changed is closed only by the user's word: saved to
+// a file (which compiles nothing), given up, or kept open.
+bool toPLSQL::settled(toPLSQLWidget *editor)
+{
+    if (!editor || !editor->editor()->isModified())
+        return true;
+    Editors->setCurrentIndex(Editors->indexOf(editor));
+    const int answer = Utils::toAskUser(this, QMessageBox::Question, tr("PL/SQL Editor"),
+                                        tr("The text of \"%1\" has been changed.\n"
+                                           "Save it to a file before it is closed? Saving to a file does not compile it.")
+                                        .arg(Editors->tabText(Editors->indexOf(editor))),
+                                        QStringList() << tr("&Save") << tr("&Discard") << tr("Cancel"), 0, 2);
+    if (answer == 1)
+        return true;
+    if (answer != 0)
+        return false;
+    // a save that fails or is canceled keeps the tab
+    return static_cast<toScintilla*>(editor->editor())->editSave(false);
+}
+
 void toPLSQL::closeEvent(QCloseEvent *e)
 {
+    for (int i = 0; i < Editors->count(); i++)
+        if (!settled(dynamic_cast<toPLSQLWidget *>(Editors->widget(i))))
+        {
+            e->ignore();
+            return;
+        }
+    // asked once: the tabs go with the tool
+    for (int i = 0; i < Editors->count(); i++)
+        if (toPLSQLWidget *editor = dynamic_cast<toPLSQLWidget *>(Editors->widget(i)))
+            editor->editor()->setModified(false);
     QSettings s;
     s.beginGroup("toPLSQLEditor");
     s.setValue("splitter", splitter->saveState());
@@ -602,12 +652,19 @@ void toPLSQL::closeEditor(int ix)
 void toPLSQL::closeAllEditor()
 {
     int editorCount = Editors->count();
+    // each changed tab is asked about first; "Cancel" at one keeps them all
+    for (int i = 0; i < Editors->count(); i++)
+        if (!settled(dynamic_cast<toPLSQLWidget *>(Editors->widget(i))))
+            return;
     while (editorCount > 0)
     {
         editorCount--;
         toPLSQLWidget *editor = dynamic_cast<toPLSQLWidget *>(Editors->widget(editorCount));
         if (editor)
+        {
+            editor->editor()->setModified(false);
             closeEditor(editor);
+        }
     }
 }
 
@@ -616,6 +673,8 @@ void toPLSQL::closeEditor(toPLSQLWidget* &editor)
 
     if (editor)
     {
+        if (!settled(editor))
+            return;
         QString name = editor->objectName();
 //         if (Objects->selectedItem() &&
 //                 Objects->selectedItem()->text(0) == editor->editor()->object() &&

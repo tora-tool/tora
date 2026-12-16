@@ -214,6 +214,9 @@ class toResultModel : public QAbstractTableModel
          */
         void stop(void)
         {
+            // rows were still to come: what is shown is not the whole result
+            if (Query && Failure.isEmpty())
+                Failure = tr("the reading was stopped before the last row");
             cleanup();
         }
 

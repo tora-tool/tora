@@ -352,6 +352,11 @@ QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const Q
         return "no grid of results shows in the tool in front; run a query in the worksheet first";
     if (!view->model() || gridName(view).isEmpty())
         return "There is no column to export";
+    // the writers take rows of a table: of a tree (an execution plan) they
+    // would write headings and little else
+    if (!qobject_cast<QTableView*>(view))
+        return "what shows in the tool in front is a tree (an execution plan, for one), which cannot be exported as rows: "
+               "nothing was written. read_results gives its lines.";
     // a real workbook where TOra was built to write one
     // what the grid hides (the keys of the Data tab) is left out, as the user's Export does
     QList<int> hidden;

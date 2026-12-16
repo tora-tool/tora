@@ -469,10 +469,10 @@ add_test(NAME pgpassword COMMAND pgpasswordtest)
 
 # The Excel workbook written for a grid of results, where the library for it is.
 if(XLSXWRITER_FOUND)
-  add_executable(xlsxtest xlsxtest.cpp ${PROJECT_SOURCE_DIR}/src/core/toxlsxwriter.cpp)
+  add_executable(xlsxtest xlsxtest.cpp ${PROJECT_SOURCE_DIR}/src/core/toxlsxwriter.cpp ${PROJECT_SOURCE_DIR}/src/core/tozipreader.cpp)
   target_include_directories(xlsxtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
   target_compile_definitions(xlsxtest PRIVATE TORA_HAVE_XLSXWRITER)
-  target_link_libraries(xlsxtest PRIVATE Qt6::Core Qt6::Gui ${TORA_XLSXWRITER})
+  target_link_libraries(xlsxtest PRIVATE Qt6::Core Qt6::Gui ${TORA_XLSXWRITER} ZLIB::ZLIB)
   set_target_properties(xlsxtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
   add_test(NAME xlsx COMMAND xlsxtest)
 endif()

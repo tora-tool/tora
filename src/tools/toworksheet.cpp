@@ -832,7 +832,7 @@ bool toWorksheet::checkSave()
 {
     using namespace ToConfiguration;
 
-    if (!Editor->isModified())
+    if (!Editor->isModified() || DiscardedAtClose)
         return true;
 
     if (!toConfigurationNewSingle::Instance().option(Worksheet::CheckSaveBool).toBool())
@@ -928,9 +928,10 @@ bool toWorksheet::checkSave()
             break;
         case QMessageBox::Discard:
             {
-                // only ever called if closing widget, make sure this
-                // is not called again.
-                Editor->setModified(false);
+                // Asked once for a close. The text stays marked as changed
+                // (an editor cannot be marked so again), for a close that
+                // is canceled further on.
+                DiscardedAtClose = true;
                 return true;
             }
         default: // QMessageBox::Cancel
@@ -947,17 +948,26 @@ bool toWorksheet::slotClose()
         Statistics = NULL;
     }
 
+    // closing the window comes back here through its close event
+    const bool outer = !Closing;
+    if (outer)
+        DiscardedAtClose = false;
     if (!checkSave())
         return false;
 
+    Closing = true;
     Result->slotStop();
     unlockConnection();
-    if (!LockedConnection)
+    const bool closed = !LockedConnection && toToolWidget::close();
+    if (outer)
     {
-        return toToolWidget::close();
+        Closing = false;
+        // not closed (Cancel at the transaction's question): "Discard"
+        // was an answer for that close only
+        if (!closed)
+            DiscardedAtClose = false;
     }
-    else
-        return false;
+    return closed;
 }
 
 void toWorksheet::slotSchemaChanged(const QString &)

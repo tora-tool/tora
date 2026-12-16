@@ -234,7 +234,7 @@ struct toZipPart::State
     QByteArray input;
 };
 
-std::unique_ptr<toZipPart> toZipReader::part(const Entry &entry, quint64 limit, QString *problem) const
+std::unique_ptr<toZipPart> toZipReader::part(const Entry &entry, quint64 limit, QString *problem, bool written) const
 {
     auto refuse = [&](const QString &why) {
         if (problem)
@@ -251,7 +251,7 @@ std::unique_ptr<toZipPart> toZipReader::part(const Entry &entry, quint64 limit, 
         return refuse(tr("The zip file is damaged: the sizes of %1 do not agree.").arg(entry.name));
     if (entry.size > limit)
         return refuse(tr("%1 unpacks to %L2 bytes, over the limit of %L3.").arg(entry.name).arg(entry.size).arg(limit));
-    if (entry.size > RatioFrom && entry.size / qMax<quint64>(entry.packed, 1) > MaxRatio)
+    if (!written && entry.size > RatioFrom && entry.size / qMax<quint64>(entry.packed, 1) > MaxRatio)
         return refuse(tr("%1 unpacks to %L2 times its size in the file: refused, as no real workbook does.")
                           .arg(entry.name)
                           .arg(entry.size / qMax<quint64>(entry.packed, 1)));

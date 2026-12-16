@@ -38,6 +38,7 @@
 #include "core/utils.h"
 #include "core/tolistviewformatter.h"
 #include "core/tolistviewformatterfactory.h"
+#include "core/tolistviewformatteridentifier.h"
 #include "editor/tomemoeditor.h"
 #include "widgets/toresultlistformat.h"
 #include "core/toconfiguration.h"
@@ -972,6 +973,8 @@ bool toListView::editSave(bool)
             return false;
         std::unique_ptr<toListViewFormatter> pFormatter(
             toListViewFormatterFactory::Instance().CreateObject(settings.type));
+        if (settings.type == toListViewFormatterIdentifier::XLSX)
+            return Utils::toWriteFile(filename, exportAsText(settings).toUtf8());
         return Utils::toWriteFile(filename, exportAsText(settings));
     }
     TOCATCH

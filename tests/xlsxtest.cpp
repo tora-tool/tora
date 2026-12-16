@@ -10,9 +10,12 @@
 // one, and what is in its sheet. Built only where libxlsxwriter is.
 #include "core/toxlsxwriter.h"
 #include "core/toexportsettings.h"
+#include "core/toqvalue.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDir>
 #include <QtCore/QFile>
+#include <QtCore/QHash>
 #include <QtCore/QProcess>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTemporaryDir>
@@ -20,9 +23,61 @@
 
 #include <iostream>
 
+#ifndef Q_OS_WIN
+#include <csignal>
+#include <sys/resource.h>
+#endif
+
 namespace
 {
 int failures = 0;
+
+// a LOB as the grid holds one: its text, or a read that fails
+class Lob : public toQValue::complexType
+{
+public:
+    Lob(const QByteArray &holds, bool binary, bool fails) : Holds(holds), Binary(binary), Fails(fails) { }
+    bool isBinary() const override { return Binary; }
+    bool isLarge() const override { return true; }
+    QString const &displayData() const throw() override { return Name; }
+    QString editData() const throw() override { return QString("{could not be read: unavailable}"); }
+    QString userData() const throw() override { return QString("{could not be read: unavailable}"); }
+    QString const &tooltipData() const throw() override { return Name; }
+    QString const &dataTypeName() const override { return Name; }
+    QByteArray read(unsigned offset) const override
+    {
+        if (Fails && offset >= 4)
+            throw QString("ORA-03113: end-of-file on communication channel");
+        return Holds.mid(offset, 4);
+    }
+    void write(QByteArray const &) override { }
+private:
+    QByteArray Holds;
+    bool Binary, Fails;
+    QString Name = "LOB";
+};
+
+// a grid whose last column holds LOBs
+class LobModel : public QStandardItemModel
+{
+public:
+    using QStandardItemModel::QStandardItemModel;
+    QHash<int, toQValue::complexType*> Lobs;    // by row
+    QVariant data(const QModelIndex &index, int role) const override
+    {
+        if (role == Qt::UserRole && index.column() == columnCount() - 1 && Lobs.contains(index.row()))
+            return QVariant::fromValue(Lobs.value(index.row()));
+        if (role == Qt::UserRole)
+            return QStandardItemModel::data(index, Qt::EditRole);
+        return QStandardItemModel::data(index, role);
+    }
+};
+
+QByteArray bytesOf(const QString &file)
+{
+    QFile f(file);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("(no file)");
+}
 
 void check(bool ok, const char *what)
 {
@@ -177,6 +232,75 @@ int main(int argc, char **argv)
     // a name beyond any one code page (Windows: not in the system's code page)
     const QString named = folder.path() + QString::fromUtf8("/R\xC3\xA9sum\xC3\xA9 \xC4\x9F \xE6\x97\xA5\xE6\x9C\xAC.xlsx");
     check(toXlsxWriter::write(named, whole, &model).isEmpty() && QFile::exists(named), "a file whose name has letters of several languages");
+
+    // A workbook that is there stays until the new one is whole.
+    {
+        const QString kept = folder.path() + "/kept.xlsx";
+        check(toXlsxWriter::write(kept, whole, &model).isEmpty(), "a workbook to keep is written");
+        const QByteArray before = bytesOf(kept);
+        const auto partsLeft = [&]() { return QDir(folder.path()).entryList({ "*.part", ".*.part" }, QDir::Files | QDir::Hidden).size(); };
+
+        LobModel lobs(3, 3);
+        lobs.setHorizontalHeaderLabels({ "#", "ID", "DOC" });
+        for (int row = 0; row < 3; ++row)
+        {
+            lobs.setData(lobs.index(row, 0), row + 1, Qt::EditRole);
+            lobs.setData(lobs.index(row, 1), row + 10, Qt::EditRole);
+        }
+        Lob good("a text of the LOB", false, false), bad("a text of the LOB", false, true), badBytes("0123456789", true, true), goodBytes("\x01\x02", true, false);
+        // a text that reads like an error's is data all the same
+        lobs.setData(lobs.index(0, 2), QString("{could not be read: unavailable}"), Qt::EditRole);
+        lobs.Lobs.insert(1, &good);
+        lobs.Lobs.insert(2, &goodBytes);
+        const QString readable = folder.path() + "/lobs.xlsx";
+        check(toXlsxWriter::write(readable, whole, &lobs).isEmpty() && bytesOf(readable).startsWith("PK"), "LOBs that can be read are written");
+        if (!unzip.isEmpty())
+        {
+            QProcess look;
+            look.start(unzip, { "-p", readable, "xl/worksheets/sheet1.xml", "xl/sharedStrings.xml" });
+            look.waitForFinished(10000);
+            const QString texts = QString::fromUtf8(look.readAllStandardOutput());
+            check(texts.contains("a text of the LOB") && texts.contains("0102") && texts.contains("{could not be read: unavailable}"),
+                  "the LOB's whole text, the bytes as hexadecimal, and a text that only reads like an error");
+        }
+        // one that cannot: after a row that was written
+        lobs.Lobs.insert(2, &bad);
+        QString said = toXlsxWriter::write(kept, whole, &lobs);
+        check(said.contains("could not be read") && said.contains("ORA-03113") && said.contains("row 4") && bytesOf(kept) == before && partsLeft() == 0,
+              "a CLOB that cannot be read ends the export, says where, and leaves the workbook that was there");
+        lobs.Lobs.insert(2, &badBytes);
+        said = toXlsxWriter::write(kept, whole, &lobs);
+        check(said.contains("could not be read") && bytesOf(kept) == before && partsLeft() == 0,
+              "a BLOB that cannot be read does the same");
+        said = toXlsxWriter::write(folder.path() + "/new.xlsx", whole, &lobs);
+        check(!said.isEmpty() && !QFile::exists(folder.path() + "/new.xlsx") && partsLeft() == 0, "and no new file is made for it");
+
+#ifndef Q_OS_WIN
+        // The file cannot grow past a size, as on a disk that fills: at any
+        // point of the writing the old workbook stays and the failure is said.
+        struct rlimit was;
+        getrlimit(RLIMIT_FSIZE, &was);
+        std::signal(SIGXFSZ, SIG_IGN);
+        for (const rlim_t most : { rlim_t(100), rlim_t(2048), rlim_t(4096), rlim_t(before.size() - 200), rlim_t(before.size() - 1) })
+        {
+            struct rlimit tight = was;
+            tight.rlim_cur = most;
+            setrlimit(RLIMIT_FSIZE, &tight);
+            const QString full = toXlsxWriter::write(kept, whole, &model);
+            setrlimit(RLIMIT_FSIZE, &was);
+            const bool held = !full.isEmpty() && bytesOf(kept) == before && partsLeft() == 0;
+            if (!held)
+                std::cout << "  with files held to " << most << " bytes: said [" << qPrintable(full) << "], the workbook "
+                          << (bytesOf(kept) == before ? "stayed" : "was replaced") << ", staged files left: " << partsLeft() << "\n";
+            check(held, "a workbook that cannot be written whole is not put in the old one's place, and that is said");
+        }
+        std::signal(SIGXFSZ, SIG_DFL);
+#endif
+        // and one that can replaces it
+        lobs.Lobs.insert(2, &goodBytes);
+        check(toXlsxWriter::write(kept, whole, &lobs).isEmpty() && bytesOf(kept) != before && bytesOf(kept).startsWith("PK") && partsLeft() == 0,
+              "a workbook written whole takes the old one's place");
+    }
 
     std::cout << (failures ? "xlsx: failed\n" : "xlsx: ok\n");
     return failures ? 1 : 0;

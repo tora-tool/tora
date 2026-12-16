@@ -14,11 +14,21 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QUuid>
 #include <QtCore/QList>
 #include <QtCore/QRegularExpression>
 
 #ifdef TORA_HAVE_XLSXWRITER
 #include <xlsxwriter.h>
+
+#include "core/tozipreader.h"
+
+#include <QtCore/QXmlStreamReader>
+
+#include <filesystem>
+#include <limits>
+#include <memory>
 #endif
 
 bool toXlsxWriter::available()
@@ -120,25 +130,39 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
 
     lxw_workbook_options options = {};
     options.constant_memory = LXW_TRUE;   // row by row: a large result is not held twice
+    // Written beside the file and put in its place when the workbook is
+    // complete: a workbook that was there stays until then.
+    const QFileInfo target(file);
+    const QString staged = target.absolutePath() + QLatin1String("/.") + target.fileName() + QLatin1Char('.')
+                           + QUuid::createUuid().toString(QUuid::Id128).left(8) + QLatin1String(".part");
 #ifdef Q_OS_WIN
     // libxlsxwriter takes the name as UTF-8 there (and opens it with _wfopen),
     // not in the code page of the system, which cannot hold every name
-    const QByteArray name8 = QDir::toNativeSeparators(file).toUtf8();
+    const QByteArray name8 = QDir::toNativeSeparators(staged).toUtf8();
 #else
-    const QByteArray name8 = QFile::encodeName(file);
+    const QByteArray name8 = QFile::encodeName(staged);
 #endif
     lxw_workbook *book = workbook_new_opt(name8.constData(), &options);
     if (!book)
+    {
+        QFile::remove(staged);
         return QCoreApplication::translate("toXlsxWriter", "The workbook could not be started");
+    }
+    // given up: nothing of it stays, and the file of that name is as it was
+    const auto dropped = [&](const QString &why)
+    {
+        if (book)
+            lxw_workbook_free(book);
+        book = nullptr;
+        QFile::remove(staged);
+        return why;
+    };
     // a sheet's name: at most 31 characters, none of []:*?/\ .
     QString name = sheetName.isEmpty() ? QString("Result") : sheetName;
     name.replace(QRegularExpression("[\\[\\]:*?/\\\\]"), "_");
     lxw_worksheet *sheet = workbook_add_worksheet(book, name.left(31).toUtf8().constData());
     if (!sheet)
-    {
-        workbook_close(book);
-        return QCoreApplication::translate("toXlsxWriter", "The sheet could not be made");
-    }
+        return dropped(QCoreApplication::translate("toXlsxWriter", "The sheet could not be made"));
     lxw_format *bold = workbook_add_format(book);
     format_set_bold(bold);
 
@@ -172,16 +196,28 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
     };
 
     lxw_row_t line = 0;
+    const auto refused = [&](lxw_error error, int i)
+    {
+        return QCoreApplication::translate("toXlsxWriter", "The workbook could not be written: %1 (%2)")
+               .arg(QString::fromUtf8(lxw_strerror(error)), place(line, i));
+    };
     if (settings.columnsHeader)
     {
         for (int i = 0; i < columns.size(); ++i)
-            worksheet_write_string(sheet, line, lxw_col_t(i),
-                                   text(model->headerData(columns.at(i), Qt::Horizontal, Qt::DisplayRole).toString(), line, i).constData(), bold);
+        {
+            const lxw_error error = worksheet_write_string(sheet, line, lxw_col_t(i),
+                                    text(model->headerData(columns.at(i), Qt::Horizontal, Qt::DisplayRole).toString(), line, i).constData(), bold);
+            if (error != LXW_NO_ERROR)
+                return dropped(refused(error, i));
+        }
         worksheet_freeze_panes(sheet, 1, 0);
         ++line;
     }
     // Export binary as hex (at most 16,383 bytes per cell) and use raw LOB text
     // without the EditRole description. Plain text may represent a number.
+    // A LOB that cannot be read ends the export: its cell would hold the
+    // error's text as if that were the data.
+    QString unread;
     const auto valueOf = [&](const QModelIndex &index, bool &plain) -> QString
     {
         plain = false;
@@ -191,22 +227,34 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
         if (raw.canConvert<toQValue::complexType *>() && raw.value<toQValue::complexType *>())
         {
             const toQValue::complexType *lob = raw.value<toQValue::complexType *>();
-            if (!lob->isBinary())
+            if (!lob->readable())
                 return lob->userData();
             QByteArray bytes;
+            QString why;
+            if (!lob->isBinary())
+            {
+                if (!lob->readWhole(bytes, why))
+                    unread = why.isEmpty() ? QStringLiteral("?") : why;
+                return QString::fromUtf8(bytes);
+            }
             try
             {
+                quint64 position = 0;
                 while (bytes.size() <= 16383)
                 {
-                    const QByteArray piece = lob->read(unsigned(bytes.size()));
+                    const QByteArray piece = lob->readNext(position);
                     if (piece.isEmpty())
                         break;
                     bytes += piece;
                 }
             }
+            catch (const QString &error)
+            {
+                unread = error.simplified();
+            }
             catch (...)
             {
-                return QCoreApplication::translate("toXlsxWriter", "(could not be read)");
+                unread = QStringLiteral("?");
             }
             return QString::fromLatin1(bytes.left(16384).toHex().toUpper());
         }
@@ -222,18 +270,64 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
         {
             bool plain = false;
             const QString value = valueOf(model->index(row, columns.at(i)), plain);
+            if (!unread.isEmpty())
+                return dropped(QCoreApplication::translate("toXlsxWriter", "The value in %1 could not be read: %2. No workbook was written.")
+                               .arg(place(line, i), unread == QLatin1String("?")
+                                    ? QCoreApplication::translate("toXlsxWriter", "the database gave no reason") : unread));
             if (value.isEmpty())
                 continue;   // a null, or nothing: an empty cell
-            if (plain && isNumber(value))
-                worksheet_write_number(sheet, line, lxw_col_t(i), value.toDouble(), nullptr);
-            else
-                worksheet_write_string(sheet, line, lxw_col_t(i), text(value, line, i).constData(), nullptr);
+            const lxw_error error = plain && isNumber(value)
+                                    ? worksheet_write_number(sheet, line, lxw_col_t(i), value.toDouble(), nullptr)
+                                    : worksheet_write_string(sheet, line, lxw_col_t(i), text(value, line, i).constData(), nullptr);
+            if (error != LXW_NO_ERROR)
+                return dropped(refused(error, i));
         }
         ++line;
     }
-    const lxw_error problem = workbook_close(book);
+    const lxw_error problem = workbook_close(book);     // frees the workbook either way
+    book = nullptr;
     if (problem != LXW_NO_ERROR)
-        return QCoreApplication::translate("toXlsxWriter", "The workbook could not be written: %1").arg(QString::fromUtf8(lxw_strerror(problem)));
+        return dropped(QCoreApplication::translate("toXlsxWriter", "The workbook could not be written: %1").arg(QString::fromUtf8(lxw_strerror(problem))));
+    // The library's word is not enough: where a disk fills, it leaves parts
+    // out, or cuts them, and reports no error. Every part of what was
+    // written has to be there whole and read as XML.
+    {
+        toZipReader made;
+        QString lacks;
+        if (!made.open(staged))
+            lacks = made.error();
+        else
+        {
+            for (const char *part : { "[Content_Types].xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/styles.xml" })
+                if (lacks.isEmpty() && !made.find(QString::fromLatin1(part)))
+                    lacks = QCoreApplication::translate("toXlsxWriter", "it lacks %1").arg(QString::fromLatin1(part));
+            for (const toZipReader::Entry &entry : made.entries())
+            {
+                if (!lacks.isEmpty())
+                    break;
+                QString why;
+                const std::unique_ptr<toZipPart> part = made.part(entry, std::numeric_limits<quint64>::max(), &why, true);
+                if (!part)
+                {
+                    lacks = why.isEmpty() ? entry.name : why;
+                    break;
+                }
+                QXmlStreamReader xml(part.get());
+                while (!xml.atEnd())
+                    xml.readNext();
+                if (xml.hasError() || part->failed())
+                    lacks = QCoreApplication::translate("toXlsxWriter", "%1 is not whole").arg(entry.name);
+            }
+        }
+        if (!lacks.isEmpty())
+            return dropped(QCoreApplication::translate("toXlsxWriter", "The workbook was not written whole (%1): is the disk full? No workbook was written.").arg(lacks));
+    }
+    {
+        std::error_code failed;
+        std::filesystem::rename(std::filesystem::path(staged.toStdU16String()), std::filesystem::path(file.toStdU16String()), failed);
+        if (failed)
+            return dropped(QCoreApplication::translate("toXlsxWriter", "The workbook could not be put in its place: %1").arg(QString::fromStdString(failed.message())));
+    }
     if (notes)
     {
         QStringList said;

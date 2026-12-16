@@ -55,6 +55,40 @@ toListViewFormatterXLSX::toListViewFormatterXLSX() : toListViewFormatter()
 {
 }
 
+// A text as XML holds it. A character XML has no way to write (a control
+// character other than tab and the line ends, half of a pair) is named in
+// "refused", once, and left out.
+static QString xmlText(const QString &text, const QString &where, QString &refused)
+{
+    QString kept;
+    kept.reserve(text.size());
+    for (qsizetype i = 0; i < text.size(); ++i)
+    {
+        const QChar c = text.at(i);
+        const ushort u = c.unicode();
+        bool fits = u >= 0x20 || u == 0x9 || u == 0xA || u == 0xD;
+        if (u == 0xFFFE || u == 0xFFFF)
+            fits = false;
+        if (c.isHighSurrogate())
+        {
+            if (i + 1 < text.size() && text.at(i + 1).isLowSurrogate())
+            {
+                kept += c;
+                kept += text.at(++i);
+                continue;
+            }
+            fits = false;
+        }
+        else if (c.isLowSurrogate())
+            fits = false;
+        if (fits)
+            kept += c;
+        else if (refused.isEmpty())
+            refused = QString::fromLatin1("%1: a character (code %2) that XML cannot hold").arg(where).arg(u);
+    }
+    return kept.toHtmlEscaped();
+}
+
 QString toListViewFormatterXLSX::getFormattedString(toExportSettings &settings, const QAbstractItemModel * model)
 {
     // Thx to ClipView tool
@@ -108,12 +142,9 @@ QString toListViewFormatterXLSX::getFormattedString(toExportSettings &settings, 
             if (settings.skips(column, clist))
                 continue;
 
-            output += ROW_LINE
-                    .arg("String")
-                    .arg(TO_ESCAPE(model->headerData(
-                            column,
-                            Qt::Horizontal,
-                            Qt::DisplayRole).toString()));
+            output += ROW_LINE.arg(QStringLiteral("String"),
+                                   xmlText(model->headerData(column, Qt::Horizontal, Qt::DisplayRole).toString(),
+                                           QString::fromLatin1("the heading of column %1").arg(column), settings.notWritten));
         }
         output += ROW_END;
     }
@@ -137,7 +168,9 @@ QString toListViewFormatterXLSX::getFormattedString(toExportSettings &settings, 
             else if (toXlsxWriter::isNumber(data.toString()))
                 output += ROW_LINE.arg("Number").arg(data.toString());
             else
-                output += ROW_LINE.arg("String").arg(TO_ESCAPE(data.toString()));
+                output += ROW_LINE.arg(QStringLiteral("String"),
+                                       xmlText(data.toString(), QString::fromLatin1("row %1, column %2").arg(row + 1).arg(column),
+                                               settings.notWritten));
         }
         output += ROW_END;
     }

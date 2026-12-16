@@ -757,6 +757,11 @@ void toResultModel::slotFetchLast(toEventQuery*q, unsigned long rows)
 	if (Query && q == Query && Query->rowsProcessed() > 0)
 		emit lastResult(toRowsMessage(Query->sql(), Query->rowsProcessed()), false);
 	receiveData(q);
+	// every row was taken before the end was told (a number of rows that
+	// is a multiple of the fetch size): nothing above reads again, and the
+	// result would never count as read to its end
+	if (Query && q == Query && !Query->hasMore() && Query->eof())
+		cleanup();
 }
 
 void toResultModel::fetchMore(const QModelIndex &parent)

@@ -376,6 +376,7 @@ bool toPLSQLEditor::readData(toConnection &conn/*, toTreeWidget *Stack*/)
         toConnectionSubLoan c(conn);
         toQuery lines(c, SQLReadSource, toQueryParams() << Schema << Object << Type);
 
+        SourceRead = false;
         QString str = "CREATE OR REPLACE ";
         bool firstLine = true; // first line of code returned, this line contains program unit type, name etc.
         while (!lines.eof())
@@ -421,7 +422,13 @@ bool toPLSQLEditor::readData(toConnection &conn/*, toTreeWidget *Stack*/)
                 str += (QString)lines.readValue();
             }
         }
-        str += "\n/";
+        // no line: there is no such source, and what would stand here is
+        // no statement
+        SourceRead = !firstLine;
+        if (!SourceRead)
+            str.clear();
+        else
+            str += "\n/";
         setText(str);
         setModified(false);
         setCurrentDebugLine(-1);
@@ -864,8 +871,26 @@ bool toPLSQLEditor::editSave(bool askfile)
 
             if (other_part == NULL)
             {
-                // other part of package could not be found. Panic!
-                Utils::toStatusMessage(qApp->translate("toPLSQLText", "Other part of a package was not found!!!\nNothing will be saved to file."));
+                // a specification without a body in the database is all
+                // there is: it is saved as such
+                const bool specAlone = (Type == "PACKAGE" || Type == "TYPE") && !Editor->hasCode(Schema, Type + " BODY", Object);
+                if (!specAlone)
+                {
+                    Utils::toStatusMessage(qApp->translate("toPLSQLText", "The other part, specification or body, is not open in a tab: nothing was "
+                                                           "saved. Open it, or save this part alone as a .sql file."));
+                    return false;
+                }
+                if (!Utils::toWriteFile(fn, text() + "\n"))
+                    return false;
+                toGlobalEventSingle::Instance().addRecentFile(fn);
+                setFilename(fn);
+                setModified(false);
+                return true;
+            }
+            // half a file is none: a part without text is not written as a statement
+            if (text().trimmed().isEmpty() || other_part->text().trimmed().isEmpty())
+            {
+                Utils::toStatusMessage(qApp->translate("toPLSQLText", "One of the two parts has no text: nothing was saved."));
                 return false;
             }
 

@@ -68,7 +68,9 @@ public:
     // The part as a stream, open for reading; null, with the reason in
     // problem, when it cannot be read or would inflate to more than limit
     // bytes. Parts may be read side by side. The reader has to outlive them.
-    std::unique_ptr<toZipPart> part(const Entry &entry, quint64 limit, QString *problem) const;
+    /** @param written true for a file this program has just written: how far
+     * a part unpacks is then no reason to refuse it. */
+    std::unique_ptr<toZipPart> part(const Entry &entry, quint64 limit, QString *problem, bool written = false) const;
 
 private:
     bool readDirectory();

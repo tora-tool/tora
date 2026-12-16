@@ -41,7 +41,7 @@
 class toListViewFormatterCSV : public toListViewFormatter
 {
     private:
-        QString QuoteString(const QString &str);
+        QString QuoteString(const QString &str, const QString &delimiter);
 
     public:
         toListViewFormatterCSV();

@@ -107,8 +107,11 @@ class toPLSQL : public toToolWidget
                         bool current = false);
 
         void closeEditor(toPLSQLWidget* &editor);
+        /** Asks about a tab whose text was changed. False: it stays open. */
+        bool settled(toPLSQLWidget *editor);
         void parseResults(const QString buf, QMultiMap<int, QString> &res);
 
+    public:
         // checks if given object has any source code
         bool hasCode(const QString &schema, const QString &type, const QString &name);
 

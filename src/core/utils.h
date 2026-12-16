@@ -275,6 +275,10 @@ namespace Utils
     * @return Selected filename.
     */
     QString toSaveFilename(const QString &filename, const QString &filter, QWidget *parent);
+    /** The file an export goes to for the name a save dialog gave: the
+     * extension (".xlsx") is added where the name ends otherwise, and a file
+     * of the resulting name is asked about. Empty: not to be replaced. */
+    TORA_EXPORT QString toExportFilename(const QString &given, const QString &extension, QWidget *parent);
     /** The folder a save dialog starts in, of the path last used (a file or a folder). */
     QString toSaveFolder(const QString &last);
     /** The name to save under: @p typed as the dialog gave it, with the

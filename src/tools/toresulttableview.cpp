@@ -1303,8 +1303,9 @@ bool toResultTableView::copyOrExport(bool toFile)
         // a workbook is not a text: it is written to its file as it is made
         if (settings.type == toListViewFormatterIdentifier::XLSX_BOOK)
         {
-            if (!filename.endsWith(".xlsx", Qt::CaseInsensitive))
-                filename += ".xlsx";
+            filename = Utils::toExportFilename(filename, QStringLiteral(".xlsx"), this);
+            if (filename.isEmpty())
+                return false;
             QString notes;
             const QString problem = exportWorkbook(filename, settings, &notes);
             if (!problem.isEmpty())
@@ -1325,6 +1326,9 @@ bool toResultTableView::copyOrExport(bool toFile)
                                    : tr("Export stopped before all rows were read: no file was written."));
             return false;
         }
+        // the XML spreadsheet says that it is UTF-8, whatever encoding files are saved in
+        if (settings.type == toListViewFormatterIdentifier::XLSX)
+            return Utils::toWriteFile(filename, text.toUtf8());
         return Utils::toWriteFile(filename, text);
     }
     TOCATCH;

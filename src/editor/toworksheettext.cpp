@@ -647,14 +647,18 @@ QString const& toWorksheetText::filename(void) const
 void toWorksheetText::setFilename(const QString &filename)
 {
     m_filename = filename;
+    // an editor without a file watches none
+    if (filename.isEmpty())
+        fsWatcherClear();
 }
 
 void toWorksheetText::openFilename(const QString &file)
 {
 #pragma message WARN("TODO/FIXME: clear markers!")
-    fsWatcherClear();
-
+    // read first: a file that cannot be read leaves this editor with the
+    // file it has, still watched
     QString data = Utils::toReadFile(file);
+    fsWatcherClear();
     setText(data);
     setFilename(file);
     setModified(false);
@@ -675,11 +679,12 @@ bool toWorksheetText::editOpen(const QString &suggestedFile)
 
         ret = Utils::toAskUser(this, QMessageBox::Information, tr("Save changes?"), tr("The editor has been changed, do you want to save them\n"
                                                "before opening a new file?"), QStringList() << tr("&Save") << tr("&Discard") << tr("New worksheet"), 0);
-        if (ret < 2)
+        // closed without a choice: nothing happens. Save that fails or is
+        // canceled keeps the text here.
+        if (ret < 0)
             return false;
-        else if (ret == 0)
-            if (!editSave(false))
-                return false;
+        if (ret == 0 && !editSave(false))
+            return false;
     }
 
     QString fname;
@@ -709,7 +714,6 @@ bool toWorksheetText::editOpen(const QString &suggestedFile)
 
 bool toWorksheetText::editSave(bool askfile)
 {
-    fsWatcherClear();
     bool ret = false;
 
     QString fn;
@@ -723,16 +727,22 @@ bool toWorksheetText::editSave(bool askfile)
     if (askfile || fn.isEmpty())
         fn = Utils::toSaveFilename(fn, QString(), this);
 
-    if (!fn.isEmpty() && Utils::toWriteFile(fn, text()))
+    // no name chosen: the file of this editor stays watched
+    if (fn.isEmpty())
+        return false;
+    // not watched while TOra itself writes
+    fsWatcherClear();
+    if (Utils::toWriteFile(fn, text()))
     {
         toGlobalEventSingle::Instance().addRecentFile(fn);
         setFilename(fn);
         setModified(false);
         emit fileSaved(fn);
-
-        m_fsWatcher->addPath(fn);
         ret = true;
     }
+    // the file this editor now has, written or not
+    if (!filename().isEmpty() && QFile::exists(filename()))
+        m_fsWatcher->addPath(filename());
     return ret;
 }
 
@@ -843,6 +853,20 @@ void toWorksheetText::focusOutEvent(QFocusEvent *e)
 
 void toWorksheetText::m_fsWatcher_fileChanged(const QString & filename)
 {
+    // One question at a time; and whatever the answer, the file is watched
+    // after it. A program that saves by putting a new file in the old
+    // one's place ends the watch of the old one.
+    struct Quiet
+    {
+        QFileSystemWatcher *watcher;
+        QString file;
+        ~Quiet()
+        {
+            watcher->blockSignals(false);
+            if (!watcher->files().contains(file) && QFile::exists(file))
+                watcher->addPath(file);
+        }
+    } quiet { m_fsWatcher, filename };
     m_fsWatcher->blockSignals(true);
     setFocus(Qt::OtherFocusReason);
     if (QMessageBox::question(this, tr("External File Modification"),
@@ -857,8 +881,6 @@ void toWorksheetText::m_fsWatcher_fileChanged(const QString & filename)
         openFilename(filename);
     }
     TOCATCH;
-
-    m_fsWatcher->blockSignals(false);
 }
 
 void toWorksheetText::fsWatcherClear()

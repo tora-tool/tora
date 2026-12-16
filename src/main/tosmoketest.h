@@ -107,11 +107,13 @@ class toSmokeTest : public QObject
         // what the step under way is, for a dialog that opens during it; and whether TOra threw
         QString m_doing;
         bool m_thrown = false;
+        bool m_answersOwn = false;      // a step answers every question it raises itself
         bool m_answersFormat = false;   // a step answers the Copy or Export dialog itself
         // dialogs that belong to a step and are no failure: the offer to build the local index
         int m_expected = 0;
         toConnection *m_connection = nullptr;
         QString m_seen;  // what a window said, for a step's detail
+        QString m_awaited;   // text of a warning the step in hand waits for
         int m_failed = 0, m_steps = 0;
         bool m_mysql = false;  // testing against MySQL, not Oracle
         bool m_pg = false;     // testing against PostgreSQL

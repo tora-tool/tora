@@ -407,6 +407,8 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         QString m_failedSql, m_failedWith;
 
         QSharedPointer<toConnectionSubLoan> LockedConnection;
+        bool DiscardedAtClose = false;
+        bool Closing = false;
         // waits for the outcome of a statement run for the assistant
         std::function<void(bool, const QString &)> m_assistantDone;
         bool lockConnectionActClicked;

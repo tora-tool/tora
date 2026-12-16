@@ -208,6 +208,50 @@ A release of fixes only. No new tools, screens or options.
 - MySQL, MariaDB, PostgreSQL: when the session is lost while a commit is
   sent, TOra says that the outcome is not known and to look at the data.
   It said that nothing was committed.
+- Export to a workbook (.xlsx): the workbook is made beside the file,
+  checked, and only then put in its place. A write that failed (a full
+  disk) could leave a damaged workbook where a good one was and say
+  "Exported". *(new in 4.0)*
+- Export to a workbook: a LOB that cannot be read ends the export with its
+  error, and no file is written. The error's text went into the cell.
+- Export to a workbook: a name such as "report.v2" becomes
+  "report.v2.xlsx", and TOra asks before it replaces a file of that name.
+- Export of all rows, or a copy of all rows, after Stop: the rows read
+  before the stop are not the result, and nothing is written. They were
+  written as if they were all of it. The rows shown, or selected, can
+  still be exported. *(long-standing)*
+- Result grid: a result whose number of rows is a multiple of the fetch
+  size (50 by default) could stay "not read to its end": Export of all
+  rows then waited at "Fetching All Data" until Abort. *(long-standing)*
+- Export as CSV: the text delimiter you chose is doubled inside a value
+  (the double quote was doubled whatever the choice), and a column heading
+  that holds "%1" is written as it is. *(long-standing)*
+- Export as an XML spreadsheet: the file is written as UTF-8, as it says,
+  whatever encoding files are saved in; a character XML cannot hold ends
+  the export with the row and column named. *(long-standing)*
+- PL/SQL Editor: Close, Close All and closing the tool ask about a tab
+  whose text was changed: Save (to a file; nothing is compiled), Discard
+  or Cancel. The text was dropped without a word. *(long-standing)*
+- PL/SQL Editor: code opened from the database gets a tab of its own. It
+  took over a sheet that had been saved to a file, and Save then wrote the
+  code over that file. A tab already open for the object is shown as it
+  is, with what was typed in it. *(long-standing)*
+- PL/SQL Editor: a package without a body gets no empty second tab, and
+  its .pls file holds the specification alone. *(long-standing)*
+- SQL Editor: closing a tab with "Discard" for its text and then "Cancel"
+  at the question about the transaction leaves the text marked as
+  changed. *(long-standing)*
+- SQL Editor: a file changed by another program is asked about every
+  time, also after a canceled Save As, an Open that failed, or a program
+  that replaces the file instead of writing into it. *(long-standing)*
+- SQL Editor: opening a recent file over a changed text does what was
+  answered: Save saves first, Discard opens the file. Both did nothing.
+  *(long-standing)*
+- Save: Windows, Linux or Mac line ends, when chosen in Preferences, are
+  set in the text before it is encoded. A file saved as UTF-16 was
+  damaged. *(long-standing)*
+- Assistant: export_results refuses an execution plan or another tree; it
+  wrote a workbook with headings only.
 
 ### Stability
 
