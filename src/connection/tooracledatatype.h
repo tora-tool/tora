@@ -39,6 +39,8 @@
 #include "core/utils.h"
 
 #include "trotl.h"
+
+#include <memory>
 #include "trotl_convertor.h"
 
 #define MAXTOMAXLONG 30000
@@ -47,8 +49,9 @@
 class toOracleClob: public toQValue::complexType
 {
     public:
-        toOracleClob(trotl::OciConnection &_conn)
+        toOracleClob(trotl::OciConnection &_conn, std::shared_ptr<void> session)
             : toQValue::complexType()
+            , Session(std::move(session))
             , data(_conn)
             , _length(0)
             , _displayData()
@@ -99,6 +102,10 @@ class toOracleClob: public toQValue::complexType
             TLOG(1, toDecorator, __HERE__) << "toOracleClob DELETED:" << this << std::endl;
         }
 
+        // The value uses its session's connection when it is shown, edited
+        // or dropped, which may be after the session was given up: it holds
+        // the connection open. Declared before data, so that it goes last.
+        const std::shared_ptr<void> Session;
         mutable trotl::SqlClob data;
     protected:
         oraub8 getLength() const
@@ -120,8 +127,9 @@ class toOracleClob: public toQValue::complexType
 class toOracleBlob: public toQValue::complexType
 {
     public:
-        toOracleBlob(trotl::OciConnection &_conn)
+        toOracleBlob(trotl::OciConnection &_conn, std::shared_ptr<void> session)
             : toQValue::complexType()
+            , Session(std::move(session))
             , data(_conn)
             , _length(0)
             , _displayData()
@@ -175,6 +183,10 @@ class toOracleBlob: public toQValue::complexType
             TLOG(1, toDecorator, __HERE__) << "toOracleBlob DELETED:" << this << std::endl;
         }
 
+        // The value uses its session's connection when it is shown, edited
+        // or dropped, which may be after the session was given up: it holds
+        // the connection open. Declared before data, so that it goes last.
+        const std::shared_ptr<void> Session;
         mutable trotl::SqlBlob data;
     protected:
         oraub8 getLength() const
@@ -196,8 +208,9 @@ class toOracleBlob: public toQValue::complexType
 class toOracleCollection: public toQValue::complexType
 {
     public:
-        toOracleCollection(trotl::OciConnection &_conn)
+        toOracleCollection(trotl::OciConnection &_conn, std::shared_ptr<void> session)
             : toQValue::complexType()
+            , Session(std::move(session))
             , data(_conn)
             , _dataTypeName()
         {};
@@ -252,6 +265,10 @@ class toOracleCollection: public toQValue::complexType
             TLOG(1, toDecorator, __HERE__) << "toOracleCollection DELETED:" << this << std::endl;
         }
 
+        // The value uses its session's connection when it is shown, edited
+        // or dropped, which may be after the session was given up: it holds
+        // the connection open. Declared before data, so that it goes last.
+        const std::shared_ptr<void> Session;
         mutable trotl::SqlCollection data;
     protected:
         mutable QString _dataTypeName;

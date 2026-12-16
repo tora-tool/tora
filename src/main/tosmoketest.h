@@ -90,6 +90,7 @@ class toSmokeTest : public QObject
         void catalogRoleTest();
         void pgTransactionTest();
         void ownershipTest();
+        void lobLifeTest();
         void exitTest();
         bool debuggerJdwpTest(const QString &owner);
         void debuggerEngineTest(const QString &owner, bool jdwpWorks);

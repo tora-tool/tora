@@ -47,6 +47,8 @@
 #include "core/toconnectionsub.h"
 #include "core/utils.h"
 
+#include <memory>
+
 class toOracleProvider;
 
 namespace trotl
@@ -79,6 +81,20 @@ class toOracleConnectionImpl: public toConnection::connectionImpl
         ::trotl::OciEnv &_env;
 };
 
+/** A session at the database: its connection and its login. The session
+ * object shares it with the LOB and collection values read through it; it
+ * is ended by the last of them to go. */
+struct toOraclePhysical
+{
+    toOraclePhysical(::trotl::OciConnection *c, ::trotl::OciLogin *l) : conn(c), login(l) {}
+    ~toOraclePhysical();
+    toOraclePhysical(const toOraclePhysical &) = delete;
+    toOraclePhysical &operator=(const toOraclePhysical &) = delete;
+
+    ::trotl::OciConnection *conn;
+    ::trotl::OciLogin *login;
+};
+
 class toOracleConnectionSub: public toConnectionSub
 {
         friend class oracleQuery;
@@ -107,8 +123,8 @@ class toOracleConnectionSub: public toConnectionSub
             HAS_TRANSACTION,
             DIRTY_FLAG
         };
-        ::trotl::OciConnection *_conn;
-        ::trotl::OciLogin *_login;
+        std::shared_ptr<toOraclePhysical> _physical;
+        ::trotl::OciConnection *_conn;      // _physical's
         ::trotl::SqlStatement *_hasTransactionStat;
         mutable TransactionFlagStateEnum _hasTransaction; // cache calls to hasTransaction()
 };

@@ -1740,6 +1740,16 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=loblife: Oracle LOB values that outlive their session, alone
+    if (alive && m_oracle)
+        lobLifeTest();
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("loblife"))
+    {
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=ownership: closing a connection that is still in use, alone
     if (alive)
         ownershipTest();
@@ -12435,6 +12445,133 @@ void toSmokeTest::pgTransactionTest()
         wrong << "dropping the table of the test: " + error.simplified();
     }
     step(title, wrong.isEmpty(), wrong.join(" | "));
+}
+
+// A grid keeps the LOB values of its rows; the session that read them may be
+// gone before they are shown, edited or dropped (a tab that gave its own
+// session back, a session more than the pool keeps).
+void toSmokeTest::lobLifeTest()
+{
+    const QString sql = "select to_clob(rpad('text of the test ', 5000, 'x')) c, to_blob(hextoraw('CAFE0102')) b from dual";
+    // whether the database still has the session
+    const auto there = [&](const QString &session)
+    {
+        try
+        {
+            toConnectionSubLoan observer(*m_connection);
+            toQuery query(observer, "select count(*) from v$session where sid || ',' || serial# = '" + session + "'", toQueryParams());
+            return query.eof() ? QString("?") : (QString) query.readValue();
+        }
+        catch (const QString &error)
+        {
+            return "? " + error.simplified().left(60);
+        }
+    };
+    struct Round
+    {
+        QList<toQValue> kept;
+        std::unique_ptr<toConnectionSubLoan> held;
+        QString session;
+        int ended = 0;          // session objects of TOra's that went
+    };
+    // the values of the one row, their session given up or (the control) kept
+    QString problem;
+    const auto read = [&](bool giveUp, Round &round)
+    {
+        int during = 0;
+        try
+        {
+            auto lent = std::make_unique<toConnectionSubLoan>(*m_connection);
+            {
+                toQuery query(*lent, sql, toQueryParams());
+                while (!query.eof())
+                    round.kept << query.readValue();
+            }
+            const toQueryParams id = (*lent)->sessionId();
+            round.session = id.size() == 2 ? QString("%1,%2").arg((QString) id.at(0), (QString) id.at(1)) : QString();
+            during = toConnectionSub::open();
+            if (giveUp)
+                (*lent)->setAltered();    // given back, it is closed and not pooled
+            else
+                round.held = std::move(lent);
+        }
+        catch (const QString &error)
+        {
+            problem += "reading: " + error.simplified() + ". ";
+        }
+        wait(300);
+        round.ended = during - toConnectionSub::open();
+    };
+    const auto shown = [](const QList<toQValue> &kept)
+    {
+        if (kept.size() != 2)
+            return QString("%1 values").arg(kept.size());
+        const QString text = kept.at(0).userData();
+        // as the grid asks them: what a cell shows, its tool tip, what its editor opens with
+        toQValue::complexType *clob = kept.at(0).toQVariant().value<toQValue::complexType*>();
+        toQValue::complexType *blob = kept.at(1).toQVariant().value<toQValue::complexType*>();
+        if (!clob || !blob)
+            return QString("not LOB values");
+        const bool asked = clob->tooltipData().contains("CLOB") && blob->tooltipData().contains("BLOB")
+                           && clob->editData().contains("text of the test xxx") && blob->editData().contains("CA FE 01 02");
+        return QString("%1 characters%2; cells \"%3\" and \"%4\"%5").arg(text.size())
+               .arg(text.startsWith("text of the test xxx") ? "" : " (other text)")
+               .arg(clob->displayData().left(16), blob->displayData().left(20), asked ? "" : "; tool tip or editor text not as expected");
+    };
+    // a session of the database is there while its values are, and gone a moment after them
+    const auto life = [&](Round &round)
+    {
+        const QString with = there(round.session);
+        round.kept.clear();
+        QString without = there(round.session);
+        for (int waited = 0; without == "1" && waited < 5000; waited += 250)
+        {
+            wait(250);
+            without = there(round.session);
+        }
+        return with + " then " + without;
+    };
+    const QString wanted = "5000 characters; cells \"{clob}text of th\" and \"{blob} CA FE 01 02\"";
+    Round control, gone, unread;
+    read(false, control);
+    const QString controlShown = shown(control.kept);
+    control.kept.clear();
+    control.held.reset();
+    read(true, gone);
+    const QString goneShown = shown(gone.kept);
+    const QString goneLife = life(gone);
+    // dropped without having been looked at
+    read(true, unread);
+    const QString unreadLife = life(unread);
+    // The database ends the session while its values are held: a cell says
+    // so, and the values are dropped all the same.
+    Round killed;
+    read(true, killed);
+    QString killedShown = "not tried";
+    if (killed.kept.size() == 2 && !killed.session.isEmpty())
+    {
+        try
+        {
+            toConnectionSubLoan observer(*m_connection);
+            toQuery end(observer, "alter system kill session '" + killed.session + "' immediate", toQueryParams());
+            end.eof();
+        }
+        catch (const QString &error)
+        {
+            problem += "ending the session: " + error.simplified().left(80) + ". ";
+        }
+        wait(500);
+        toQValue::complexType *clob = killed.kept.at(0).toQVariant().value<toQValue::complexType*>();
+        toQValue::complexType *blob = killed.kept.at(1).toQVariant().value<toQValue::complexType*>();
+        killedShown = clob && blob ? clob->displayData().left(40) + " / " + blob->editData().left(40).simplified() : QString("not LOB values");
+        killed.kept.clear();
+    }
+    step("Oracle: LOB values of a grid are shown, edited and dropped after their session was given up, and its session at the database ends with them",
+         problem.isEmpty() && controlShown == wanted && goneShown == wanted && control.ended == 0 && gone.ended == 1 && unread.ended == 1
+         && goneLife == "1 then 0" && unreadLife == "1 then 0" && killedShown.count("could not be read") == 2,
+         QString("%1session given up (%3 of TOra's ended): %4; at the database with the values, then without: %5; "
+                 "dropped unread (%6 ended): %7; ended by the database, the cells say: %8; session kept: %2")
+             .arg(problem, controlShown).arg(gone.ended).arg(goneShown, goneLife).arg(unread.ended).arg(unreadLife, killedShown));
 }
 
 // Closing a connection that is still in use (docs/CONNECTION-OWNERSHIP.md).

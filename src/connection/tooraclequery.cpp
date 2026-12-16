@@ -71,6 +71,7 @@ void oracleQuery::execute(void)
         sql.replace(stripnl, "");
 
         Query = new oracleQuery::trotlQuery(*conn->_conn, ::std::string(sql.toUtf8().constData()));
+        Query->Session = conn->_physical;
         TLOG(0, toDecorator, __HERE__) << "SQL(conn=" << conn->_conn << ", this=" << Query << "): " << ::std::string(sql.toUtf8().constData()) << std::endl;
         conn->_hasTransaction = toOracleConnectionSub::DIRTY_FLAG;
         // TODO autocommit ??
@@ -191,6 +192,7 @@ void oracleQuery::execute(QString const& sql)
         Running = true;
 
         Query = new oracleQuery::trotlQuery(*conn->_conn, ::std::string(sql.toUtf8().constData()));
+        Query->Session = conn->_physical;
         TLOG(0, toDecorator, __HERE__) << "SQL(conn=" << conn->_conn << ", this=" << Query << "): " << ::std::string(sql.toUtf8().constData()) << std::endl;
         // TODO autocommit ??
         // Query->set_commit(0);
@@ -437,7 +439,7 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                         }
                         else
                         {
-                            toOracleCollection *i = new toOracleCollection(_conn);
+                            toOracleCollection *i = new toOracleCollection(_conn, Session);
                             trotl::ConvertorForRead c(_last_buff_row);
                             trotl::DispatcherForRead::Go(BP, i->data, c);
                             QVariant v;
@@ -455,7 +457,7 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                         }
                         else
                         {
-                            toOracleCollection *i = new toOracleCollection(_conn);
+                            toOracleCollection *i = new toOracleCollection(_conn, Session);
                             trotl::ConvertorForRead c(_last_buff_row);
                             trotl::DispatcherForRead::Go(BP, i->data, c);
                             QVariant v;
@@ -483,7 +485,7 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                 }
                 else
                 {
-                    toOracleClob *i = new toOracleClob(_conn);
+                    toOracleClob *i = new toOracleClob(_conn, Session);
                     trotl::ConvertorForRead c(_last_buff_row);
                     trotl::DispatcherForRead::Go(BP, i->data, c);
                     QVariant v;
@@ -514,7 +516,7 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                     }
                 }
                 {
-                    toOracleBlob *i = new toOracleBlob(_conn);
+                    toOracleBlob *i = new toOracleBlob(_conn, Session);
                     trotl::ConvertorForRead c(_last_buff_row);
                     trotl::DispatcherForRead::Go(BP, i->data, c);
                     QVariant v;

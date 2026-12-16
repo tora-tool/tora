@@ -286,9 +286,28 @@ void toOracleConnectionImpl::closeConnection(toConnectionSub *)
 {
 }
 
+toOraclePhysical::~toOraclePhysical()
+{
+    // (from a value's destructor too: nothing may leave it)
+    try
+    {
+        delete conn;
+    }
+    catch (...)
+    {
+    }
+    try
+    {
+        delete login;
+    }
+    catch (...)
+    {
+    }
+}
+
 toOracleConnectionSub::toOracleConnectionSub(::trotl::OciConnection *conn, ::trotl::OciLogin *login)
-    : _conn(conn)
-    , _login(login)
+    : _physical(std::make_shared<toOraclePhysical>(conn, login))
+    , _conn(conn)
     , _hasTransactionStat(new ::trotl::SqlStatement(*_conn, "select nvl2(dbms_transaction.local_transaction_id, 1, 0) from dual"))
     , _hasTransaction(NO_TRANSACTION)
 {
@@ -297,10 +316,8 @@ toOracleConnectionSub::toOracleConnectionSub(::trotl::OciConnection *conn, ::tro
 toOracleConnectionSub::~toOracleConnectionSub()
 {
     delete _hasTransactionStat;
-    // The session ends with the object: a session given up (broken, or one
-    // more than the pool keeps) stayed open on the server until TOra exited
-    delete _conn;
-    delete _login;
+    // The session at the database ends here, unless values read through it
+    // are still held: then with the last of them (toOraclePhysical)
 }
 
 void toOracleConnectionSub::cancel()
@@ -380,14 +397,14 @@ QString toOracleConnectionSub::version()
 {
     QString ver("%1%2");
     return ver
-           .arg((int)_login->_server.versionNumber(), 2, 10, QChar('0'))
-           .arg((int)_login->_server.releaseNumber(), 2, 10, QChar('0'));
+           .arg((int)_physical->login->_server.versionNumber(), 2, 10, QChar('0'))
+           .arg((int)_physical->login->_server.releaseNumber(), 2, 10, QChar('0'));
 }
 
 toQueryParams toOracleConnectionSub::sessionId()
 {
     toQueryParams retval;
-    return retval << _login->sid() << _login->serial();
+    return retval << _physical->login->sid() << _physical->login->serial();
 }
 
 bool toOracleConnectionSub::hasTransaction()
