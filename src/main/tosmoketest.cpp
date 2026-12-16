@@ -15306,7 +15306,10 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     // A copy of a row is a row of its own: changed after its Post, without a
     // read in between, the change goes to the copy and the row it was copied
     // from stays as it is
-    if (rowOf("1") >= 0 && rowOf("7") < 0)
+    if (!(rowOf("1") >= 0 && rowOf("7") < 0))
+        step("edit: a copy of a row, posted and then changed, is the row that changes; the row it was copied from stays", false,
+             QString("not tried: row 1 is %1, a row 7 is %2").arg(rowOf("1") >= 0 ? "shown" : "not shown", rowOf("7") < 0 ? "not shown" : "there already"));
+    else
     {
         grid->setCurrentIndex(grid->editModel()->index(rowOf("1"), column("NAME")));
         grid->duplicateRecord();
@@ -15392,7 +15395,11 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
 
     // A Post the database refuses, whose undo fails too: nothing of it, and
     // nothing posted before it, is left where a Commit would save it
-    if (rowOf("3") >= 0 && rowOf("1") >= 0 && !data->hasUncommitted())
+    if (!(rowOf("3") >= 0 && rowOf("1") >= 0 && !data->hasUncommitted()))
+        step("edit: a refused Post that cannot be undone by itself rolls back all that was posted; a Commit after it saves nothing", false,
+             QString("not tried: row 3 is %1, row 1 is %2, uncommitted rows waiting: %3")
+             .arg(rowOf("3") >= 0 ? "shown" : "not shown", rowOf("1") >= 0 ? "shown" : "not shown").arg(data->hasUncommitted()));
+    else
     {
         type("3", "THREE posted");
         data->save();
