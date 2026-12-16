@@ -52,8 +52,7 @@ toQueryAbstr::toQueryAbstr(toConnectionSubLoan &conn, const toSQL &sql, toQueryP
     , m_rowsProcessed(0)
     , m_Query(NULL)
 {
-	conn->setLastSql(sql.name());
-	m_Shown = conn->lastSql();
+	m_Statement = conn->started(sql.name());
 	m_SQLName.remove('\'');
 }
 
@@ -67,8 +66,7 @@ toQueryAbstr::toQueryAbstr(toConnectionSubLoan &conn, QString const& sql, toQuer
     , m_Query(NULL)
 {
 	// the start of the statement on one line, for the Session menu
-	conn->setLastSql(sql.left(200).simplified().left(60));
-	m_Shown = conn->lastSql();
+	m_Statement = conn->started(sql.left(200).simplified().left(60));
     m_SQLName.remove('\'');
 }
 
@@ -107,12 +105,8 @@ toQueryAbstr::~toQueryAbstr()
 //    } catch (...) {
 //    }
 
-    if (m_ConnectionSubLoan->query() == this)
-        m_ConnectionSubLoan->setQuery(NULL);
-    // "#" at the end: the statement is over (the Session menu reads it so)
-    // unless a later statement of the session has taken its place
-    if (m_ConnectionSubLoan->lastSql() == m_Shown && !m_Shown.endsWith('#'))
-        m_ConnectionSubLoan->setLastSql(m_Shown + "#");
+    m_ConnectionSubLoan->clearQuery(this);
+    m_ConnectionSubLoan->ended(m_Statement);
 }
 
 bool toQueryAbstr::eof(void)

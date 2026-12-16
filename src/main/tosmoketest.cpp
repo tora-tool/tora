@@ -5934,6 +5934,113 @@ void toSmokeTest::run()
                      .arg(openBefore).arg(hadCancel).arg(afterStale).arg(hadClose).arg(afterClose).arg(after));
         }
 
+        // "Cancel" of the menu stops the statement the menu named and no
+        // other: one session runs the same statement twice and then a long
+        // one, the menu made during the first is used during the second, and
+        // a menu made during the third is used at once.
+        {
+            const auto sleeps = [&](int seconds)
+            {
+                return m_pg ? QString("select pg_sleep(%1)").arg(seconds)
+                       : m_mysql ? QString("select sleep(%1)").arg(seconds)
+                       : QString("begin dbms_session.sleep(%1); end;").arg(seconds);
+            };
+            const auto entryOf = [](QMenu &menu, int serial) -> QAction*
+            {
+                for (QAction *top : menu.actions())
+                    if (top->menu())
+                        for (QAction *action : top->menu()->actions())
+                            if (action->property("cancels").toBool() && action->property("session").toInt() == serial)
+                                return action;
+                return nullptr;
+            };
+            auto lent = std::make_unique<toConnectionSubLoan>(*m_connection);
+            const int serial = (*lent)->serial();
+            std::atomic<int> stage{0};
+            QMutex told;
+            QString results[3];
+            qint64 took[3] = {0, 0, 0};
+            std::thread worker([&]
+            {
+                const int seconds[3] = {3, 3, 30};
+                for (int i = 0; i < 3; i++)
+                {
+                    // the test says when the next one starts
+                    while (stage.load() < 2 * i)
+                        QThread::msleep(20);
+                    QElapsedTimer timer;
+                    timer.start();
+                    QString result = "ran";
+                    try
+                    {
+                        toQuery query(*lent, sleeps(seconds[i]), toQueryParams());
+                        query.eof();
+                    }
+                    catch (const QString &error)
+                    {
+                        result = error.simplified().left(80);
+                    }
+                    catch (...)
+                    {
+                        result = "an error";
+                    }
+                    {
+                        QMutexLocker lock(&told);
+                        results[i] = result;
+                        took[i] = timer.elapsed();
+                    }
+                    stage = 2 * i + 1;
+                }
+            });
+            QMenu early, late;
+            QString saidStale;
+            bool hadEarly = false, hadLate = false;
+            wait(700);
+            m_connection->connectionsMenu(&early);
+            const bool first = waitUntil([&] { return stage.load() >= 1; }, 20);
+            stage = 2;
+            wait(700);
+            if (QAction *cancel = entryOf(early, serial))
+            {
+                hadEarly = true;
+                cancel->trigger();
+                if (m_window && m_window->statusBar())
+                    saidStale = m_window->statusBar()->currentMessage();
+            }
+            const bool second = waitUntil([&] { return stage.load() >= 3; }, 20);
+            stage = 4;
+            wait(700);
+            m_connection->connectionsMenu(&late);
+            if (QAction *cancel = entryOf(late, serial))
+            {
+                hadLate = true;
+                cancel->trigger();
+            }
+            const bool third = waitUntil([&] { return stage.load() >= 5; }, 40);
+            if (!third)
+            {
+                // never leave the thread behind: the session's statement is stopped
+                try
+                {
+                    (*lent)->cancel();
+                }
+                catch (...)
+                {
+                }
+            }
+            stage = 6;
+            worker.join();
+            lent.reset();
+            if (m_window && m_window->statusBar())
+                m_window->statusBar()->clearMessage();
+            QMutexLocker lock(&told);
+            step("Sessions menu: Cancel made for one statement leaves the next statement of that session alone, the same text or not; Cancel made for the running one stops it",
+                 first && second && third && hadEarly && hadLate && results[0] == "ran" && took[1] >= 2500 && (m_mysql || results[1] == "ran")
+                 && took[2] < 20000 && (m_mysql || results[2] != "ran"),
+                 QString("first: %1 in %2 ms; second, after the first one's Cancel entry (there: %3): %4 in %5 ms; third, after its own entry (there: %6): %7 in %8 ms")
+                     .arg(results[0]).arg(took[0]).arg(hadEarly).arg(results[1]).arg(took[1]).arg(hadLate).arg(results[2]).arg(took[2]));
+        }
+
         // A session whose rollback failed when it was given back is closed,
         // not lent again: nobody knows what it still holds.
         {

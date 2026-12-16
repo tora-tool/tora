@@ -6,6 +6,7 @@
 #include "core/tora_export.h"
 #include "core/toconnectionlife.h"
 
+#include <QtCore/QWaitCondition>
 #include <QtCore/QDateTime>
 
 class queryImpl;
@@ -181,6 +182,73 @@ class TORA_EXPORT toConnectionSub
         	return LastSql;
         }
 
+        /** A statement starts: its text for the Session menu. Waits while a
+         * cancel meant for the statement before is on its way to the server.
+         * @return the number of this statement, for ended() and beginCancel() */
+        quint64 started(QString const& sql)
+        {
+            QMutexLocker l(&mutex);
+            while (Canceling)
+                CancelOver.wait(&mutex);
+            LastSql = sql;
+            LastSql.remove('\'');
+            Over = false;
+            return ++Statement;
+        }
+
+        /** That statement is over, unless a later one has taken its place */
+        void ended(quint64 statement)
+        {
+            QMutexLocker l(&mutex);
+            if (Statement == statement && !Over)
+            {
+                Over = true;
+                LastSql += '#';   // the Session menu reads "#" as "over"
+            }
+        }
+
+        /** The last statement's text, its number and whether it is over, as of one moment */
+        QString statement(quint64 &number, bool &over) const
+        {
+            QMutexLocker l(&mutex);
+            number = Statement;
+            over = Over || Statement == 0;
+            return LastSql;
+        }
+
+        /** A cancel is about to be sent for that statement.
+         * @return false when it is over or another has started: nothing is to be sent.
+         * After true, endCancel() must follow: no statement starts on the
+         * session, and the session is not given back, in between. */
+        bool beginCancel(quint64 statement)
+        {
+            QMutexLocker l(&mutex);
+            if (Statement != statement || Over || Canceling)
+                return false;
+            Canceling = true;
+            return true;
+        }
+
+        void endCancel()
+        {
+            QMutexLocker l(&mutex);
+            Canceling = false;
+            CancelOver.wakeAll();
+        }
+
+        void waitCancel()
+        {
+            QMutexLocker l(&mutex);
+            while (Canceling)
+                CancelOver.wait(&mutex);
+        }
+
+        /** The session runs no query any more, if it was that one */
+        void clearQuery(toQueryAbstr *query)
+        {
+            Query.compare_exchange_strong(query, nullptr);
+        }
+
     protected:
         void setLastSql(QString const& last)
         {
@@ -199,6 +267,10 @@ class TORA_EXPORT toConnectionSub
         QDateTime LastUsed; // last time this db connection was actually used
 
         mutable QMutex mutex;
+        QWaitCondition CancelOver;
+        quint64 Statement = 0;
+        bool Over = false;
+        bool Canceling = false;
         const int OpenedOn;     // toSessionTrace::thread() of the thread that opened it
         const int Serial;
         static QAtomicInt Open;

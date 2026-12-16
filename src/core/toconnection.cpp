@@ -445,11 +445,10 @@ bool toConnection::closeWidgets(void)
 namespace
 {
     // The session and the start of its last statement, on one line
-    QString sessionLabel(toConnectionSub *conn)
+    QString sessionLabel(toConnectionSub *conn, quint64 &statement)
     {
-        // toQuery puts "#" behind a statement that is over
-        QString sql = conn->lastSql().simplified();
-        const bool over = sql.endsWith('#');
+        bool over = false;
+        QString sql = conn->statement(statement, over).simplified();
         while (sql.endsWith('#'))
             sql.chop(1);
         QString label = QCoreApplication::translate("toConnection", "Session %1").arg(conn->sessionId().value(0));
@@ -475,10 +474,12 @@ void toConnection::connectionsMenu(QMenu *menu)
     active->setDisabled(true);
     for (const auto lentConnections = LentConnections; toConnectionSub*conn : lentConnections)
     {
-        QMenu *sess = menu->addMenu(sessionLabel(conn));
+        quint64 statement = 0;
+        QMenu *sess = menu->addMenu(sessionLabel(conn, statement));
         QAction *cancel = new QAction(tr("Cancel the statement of this database session"), this);
         cancel->setData(VPtr<toConnectionSub>::asQVariant(conn));
         cancel->setProperty("session", conn->serial());
+        cancel->setProperty("statement", statement);
         cancel->setProperty("cancels", true);
         sess->addAction(cancel);
         ConnectionActions.insert(cancel);
@@ -489,7 +490,8 @@ void toConnection::connectionsMenu(QMenu *menu)
     inactive->setDisabled(true);
     for (const auto connectionsCopy = Connections; toConnectionSub*conn : connectionsCopy)
     {
-        QMenu *sess = menu->addMenu(sessionLabel(conn));
+        quint64 statement = 0;
+        QMenu *sess = menu->addMenu(sessionLabel(conn, statement));
         QAction *close = new QAction(tr("Close this database session"), this);
         close->setData(VPtr<toConnectionSub>::asQVariant(conn));
         close->setProperty("session", conn->serial());
@@ -504,7 +506,7 @@ void toConnection::commandCallback(QAction *act)
 {
     // The menu was made a while ago: the action is carried out only on the
     // session it was made for, and only if that session is still what the
-    // menu showed, lent or idle.
+    // menu showed: idle, or running the statement the menu named.
     toConnectionSub *wanted = VPtr<toConnectionSub>::asPtr(act->data());
     const int serial = act->property("session").toInt();
     const bool cancels = act->property("cancels").toBool();
@@ -513,14 +515,26 @@ void toConnection::commandCallback(QAction *act)
     {
         QMutexLocker lock(&ConnectionLock);
         const QSet<toConnectionSub*> &among = cancels ? LentConnections : Connections;
-        if (!among.contains(wanted) || wanted->serial() != serial)
+        // beginCancel: from here to endCancel the session starts no other
+        // statement and is not given back, so the pool's lock is not held
+        // while the server is told
+        if (!among.contains(wanted) || wanted->serial() != serial
+                || (cancels && !wanted->beginCancel(act->property("statement").toULongLong())))
         {
             lock.unlock();
-            Utils::toStatusMessage(cancels ? tr("That session runs no statement any more.") : tr("That session is in use or closed by now."), false, false);
+            Utils::toStatusMessage(cancels ? tr("That statement is over by now.") : tr("That session is in use or closed by now."), false, false);
             return;
         }
         if (cancels)
-            wanted->cancel();   // under the lock: the session cannot be given back and ended meanwhile
+        {
+            lock.unlock();
+            struct Ends
+            {
+                toConnectionSub *Session;
+                ~Ends() { Session->endCancel(); }
+            } ends{wanted};
+            wanted->cancel();
+        }
         else
         {
             Connections.remove(wanted);
@@ -705,6 +719,8 @@ void toConnection::returnSub(toConnectionSub *conn)
     // always was, or kept. A kept session of a closing connection is ended
     // by the interface thread, which is where the pool's sessions end.
     bool keep = false;
+    // a cancel sent from the Session menu is still on its way
+    conn->waitCancel();
     if (conn->isBroken())
     {
         // Sessions of unknown state are not probed (ORA-06543 after
