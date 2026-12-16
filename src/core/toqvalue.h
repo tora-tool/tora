@@ -34,6 +34,7 @@
 
 #pragma once
 
+#include "core/tovalueorder.h"
 #include "core/tora_export.h"
 
 #include <QtCore/QString>
@@ -195,6 +196,9 @@ class TORA_EXPORT toQValue
         /** Used for UserRole(CSV export)
          */
         QString userData() const;
+
+        /** Where a grid sorted on this value's column puts it. */
+        toValueOrder::Key sortKey() const;
 
         /** Check if this value is long.
          */

@@ -44,7 +44,6 @@ so, or end the program. "Review" means the code review of 2026-12-14.
 
 | # | Defect | Where from | Size |
 |---|---|---|---|
-| A6 | Sorting a result grid uses a comparison that is no ordering (mixed types, NULLs), which the sort function does not allow; the sort cache is not reset when more rows arrive | inherited, 4.x chose the sort (review H9, M7) | small to medium |
 | A15 | Oracle: a LOB value kept by a result grid uses its session's connection when it is shown, edited or freed; the session may be closed by then (pool at its limit, a tab that gave its session back) | inherited (reviewer O1); to be proven under the sanitizer first | medium |
 | A23 | MySQL, MariaDB: an error that ends the rows of a query after the first of them. Fixed for PostgreSQL with a step that fails without it; the same code is in the MySQL provider, but no test provokes a late error there yet (the test query fails before its first row) | inherited (reviewer pass 6) | small |
 

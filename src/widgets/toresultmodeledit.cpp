@@ -97,6 +97,7 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
 
     Rows.insert(newRowPos, row);
     endInsertRows();
+    unsorted();
     recordAdd(row);
     return newRowPos;
 } // addRow
@@ -293,6 +294,7 @@ bool toResultModelEdit::setData(const QModelIndex &index,
         // If no prikey is used, data is recorded in change list
         toQueryAbstr::Row oldRow = row;           // keep old version
         row[index.column()] = newValue;
+        unsorted();
         // for writing to the database
         recordChange(index, newValue, oldRow);
 

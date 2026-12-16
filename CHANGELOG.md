@@ -195,6 +195,11 @@ A release of fixes only. No new tools, screens or options.
   for a session that had finished since closed that session instead, and
   chosen late it could stop the session's next statement.
   *(long-standing)*
+- Sorting a grid: a column that holds numbers and other text ("2", "10",
+  "1A") came out in an order that depended on how its rows had arrived.
+  Empty values now come first, then numbers by value, then other text. The
+  selected row stays selected when the rows move, and rows read after a sort
+  are sorted too when the same sort is asked for again. *(long-standing)*
 - Rollback Segments is taken off the menus until it works again. It was
   greyed for every connection.
 

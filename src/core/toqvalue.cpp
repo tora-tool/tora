@@ -35,6 +35,7 @@
 #include "core/toqvalue.h"
 
 #include <cmath>
+#include <limits>
 #include "core/utils.h"
 #include "core/toconfiguration.h"
 #include "core/todatabaseconfig.h"
@@ -201,6 +202,27 @@ bool toQValue::operator<=(const toQValue &other) const
 bool toQValue::operator>=(const toQValue &other) const
 {
     return !operator<=(other);
+}
+
+toValueOrder::Key toQValue::sortKey() const
+{
+    if (isNull())
+        return toValueOrder::Key();
+    if (isInt())
+        return toValueOrder::ofWhole(toInt());
+    if (isLong())
+        return toValueOrder::ofWhole(toLong());
+    if (isuLong())
+    {
+        const qulonglong value = touLong();
+        return value <= qulonglong(std::numeric_limits<qlonglong>::max()) ? toValueOrder::ofWhole(qlonglong(value))
+               : toValueOrder::ofNumber(double(value));
+    }
+    if (isDouble())
+        return toValueOrder::ofNumber(toDouble());
+    if (isBinary())
+        return toValueOrder::ofBytes(Value.toByteArray());
+    return toValueOrder::ofText(Value.toString());
 }
 
 bool toQValue::isNumber() const

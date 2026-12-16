@@ -499,8 +499,10 @@ toQueryAbstr::RowList toTableModelPriv::merge(toQueryAbstr::RowList &left,
 
     while (left.size() > 0 && right.size() > 0)
     {
-        if ((order == Qt::AscendingOrder && left.at(0).at(column) <= right.at(0).at(column)) ||
-                (order == Qt::DescendingOrder && left.at(0).at(column) >= right.at(0).at(column)))
+        // one order for whatever the column is mixed of (core/tovalueorder.h)
+        const int way = toValueOrder::compare(left.at(0).at(column).sortKey(), right.at(0).at(column).sortKey());
+        if ((order == Qt::AscendingOrder && way <= 0) ||
+                (order == Qt::DescendingOrder && way >= 0))
             result.append(left.takeAt(0));
         else
             result.append(right.takeAt(0));

@@ -313,7 +313,14 @@ class toResultModel : public QAbstractTableModel
         void cleanup(void);
 
         // helpers for sort implementation
-        toQueryAbstr::RowList mergesort(toQueryAbstr::RowList&, int, Qt::SortOrder);
+        static QList<int> sortedOrder(const toQueryAbstr::RowList&, int, Qt::SortOrder);
+
+        /** Rows came or a value changed: the grid is no longer known to be
+         * in the order of the last sort. */
+        void unsorted()
+        {
+            SortedOnColumn = -1;
+        }
 
         toEventQuery *Query;
 

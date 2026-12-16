@@ -4481,6 +4481,88 @@ void toSmokeTest::run()
         alive = look("sort the grid");
     }
 
+    // A column of numbers and codes is sorted the same way whatever order
+    // its rows came in; the row that is selected stays selected; and a grid
+    // that has read more rows since is sorted again when asked the same way.
+    if (alive && sheet)
+    {
+        m_doing = "sort a column of mixed values";
+        const auto run = [&](const QString &sql, int columns, int atLeast) -> QTableView*
+        {
+            sheet->editor()->setText(sql);
+            sheet->editor()->setCursorPosition(0, 5);
+            sheet->editor()->setFocus();
+            wait(300);
+            QTableView *view = nullptr;
+            const bool triggered = trigger(sheet, "Execute current statement");
+            for (int waited = 0; triggered && !view && waited < 20000; waited += 200)
+            {
+                wait(200);
+                for (QTableView *candidate : sheet->findChildren<QTableView*>())
+                    if (candidate->isVisible() && candidate->model() && candidate->model()->rowCount() >= atLeast
+                            && candidate->model()->columnCount() == columns)
+                        view = candidate;
+            }
+            return view;
+        };
+        const auto column = [](QTableView *view, int which, int most)
+        {
+            QStringList cells;
+            for (int row = 0; row < view->model()->rowCount() && row < most; ++row)
+                cells << view->model()->index(row, which).data().toString();
+            return cells.join(' ');
+        };
+        const QString dual = m_pg ? "" : " from dual";
+        QString up, down, chosen;
+        if (QTableView *view = run(QString("select '1a' c%1 union all select '10'%1 union all select '2'%1").arg(dual), 2, 3))
+        {
+            view->sortByColumn(1, Qt::AscendingOrder);
+            wait(200);
+            up = column(view, 1, 10);
+            for (int row = 0; row < view->model()->rowCount(); ++row)
+                if (view->model()->index(row, 1).data().toString() == "10")
+                    view->setCurrentIndex(view->model()->index(row, 1));
+            view->sortByColumn(1, Qt::DescendingOrder);
+            wait(200);
+            down = column(view, 1, 10);
+            chosen = view->currentIndex().data().toString() + " in row " + QString::number(view->currentIndex().row() + 1);
+        }
+        // more rows than the first reading takes, the largest first
+        const int many = 5000;
+        const QString big = m_pg ? QString("select %1 - g n from generate_series(0, %1 - 1) g").arg(many)
+                            : m_mysql ? QString("select n from (select row_number() over () n from information_schema.columns a, "
+                                                "information_schema.columns b limit %1) t order by n desc").arg(many)
+                            : QString("select %1 - level + 1 n from dual connect by level <= %1").arg(many);
+        int first = 0, all = 0;
+        bool ordered = false;
+        QString head;
+        if (QTableView *view = run(big, 2, 1))
+        {
+            QAbstractItemModel *model = view->model();
+            first = model->rowCount();
+            model->sort(1, Qt::AscendingOrder);
+            for (int waited = 0; model->rowCount() < many && waited < 60000; waited += 100)
+            {
+                if (model->canFetchMore(QModelIndex()))
+                    model->fetchMore(QModelIndex());
+                wait(100);
+            }
+            all = model->rowCount();
+            model->sort(1, Qt::AscendingOrder);
+            wait(200);
+            ordered = all == many;
+            for (int row = 0; ordered && row < all; ++row)
+                ordered = model->index(row, 1).data().toString().remove(QRegularExpression("[^0-9]")).toInt() == row + 1;
+            head = column(view, 1, 3);
+        }
+        const bool tried = first > 0 && first < all;
+        step("Grid: a column of numbers and codes is in one order however its rows came, the chosen row stays chosen, and rows read after a sort are sorted when the same sort is asked again",
+             up == "2 10 1a" && down == "1a 10 2" && chosen == "10 in row 2" && tried && ordered,
+             QString("ascending: %1; descending: %2; chosen: %3; %4 of %5 rows there at the first sort%6; in order after the second: %7 (begins %8)")
+                 .arg(up, down, chosen).arg(first).arg(all).arg(tried ? "" : " - not tried: every row was there already").arg(ordered).arg(head));
+        alive = look("sort a column of mixed values");
+    }
+
     // A LONG longer than one piece of the fetch (8 KB): the text of a view.
     // Rows with one were lost without an error when they came first. Oracle's.
     if (alive && m_connection && m_oracle)

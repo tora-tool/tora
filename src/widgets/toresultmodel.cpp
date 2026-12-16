@@ -138,6 +138,7 @@ toResultModel::toResultModel(const QString &owner,
         row.clear();
     }
     endInsertRows();
+    unsorted();
 }
 
 toResultModel::~toResultModel()
@@ -244,6 +245,7 @@ void toResultModel::slotReadData()
             beginInsertRows(QModelIndex(), Rows.size(), current - 1);
             Rows << tmp;
             endInsertRows();
+            unsorted();
         }
 
         // not really first, but just be sure to emit before done()
@@ -813,7 +815,7 @@ void toResultModel::setAlignment(int col, Qt::AlignmentFlag fl)
 
 void toResultModel::sort(int column, Qt::SortOrder order)
 {
-    if (column > Headers.size() - 1)
+    if (column < 0 || column > Headers.size() - 1)
         return;
 
     // Do nothing if data was already sorted in the requested way
@@ -821,41 +823,64 @@ void toResultModel::sort(int column, Qt::SortOrder order)
             SortedOrder == order)
         return;
 
-    Rows = mergesort(Rows, column, order);
+    const QList<int> from = sortedOrder(Rows, column, order);
+    if (from.size() != Rows.size())
+        return;
+    // rows move: the views keep their selection and current cell on the
+    // rows they were on
+    emit layoutAboutToBeChanged(QList<QPersistentModelIndex>(), QAbstractItemModel::VerticalSortHint);
+    QList<int> to(from.size());
+    toQueryAbstr::RowList sorted;
+    sorted.reserve(from.size());
+    for (int now = 0; now < from.size(); now++)
+    {
+        to[from.at(now)] = now;
+        // (a copy of a row shares its values: none of them is copied)
+        sorted.append(Rows.at(from.at(now)));
+    }
+    const QModelIndexList before = persistentIndexList();
+    QModelIndexList after;
+    after.reserve(before.size());
+    for (const QModelIndex &index : before)
+        after << (index.row() < to.size() ? createIndex(to.at(index.row()), index.column()) : QModelIndex());
+    Rows = sorted;
+    changePersistentIndexList(before, after);
     SortedOnColumn = column;
     SortedOrder = order;
-    emit dataChanged(createIndex(0, 0),
-                     createIndex(rowCount(), columnCount()));
+    emit layoutChanged(QList<QPersistentModelIndex>(), QAbstractItemModel::VerticalSortHint);
 }
 
 
-// Copying a LOB transfers it out of its cell. Sort without copying values.
-// Preserve tie order ascending and reverse it descending so consecutive clicks
-// reverse the entire grid.
-toQueryAbstr::RowList toResultModel::mergesort(toQueryAbstr::RowList &rows,
-        int column,
-        Qt::SortOrder order)
+// The place each row comes from, in the order asked for. Rows with the same
+// value keep their order ascending and turn around descending, so that
+// consecutive clicks reverse the entire grid.
+QList<int> toResultModel::sortedOrder(const toQueryAbstr::RowList &rows, int column, Qt::SortOrder order)
 {
-    if (rows.size() <= 1)
-        return rows;
-
-    toQueryAbstr::RowList result = rows;
+    const int count = int(rows.size());
+    QList<int> from(count);
+    for (int i = 0; i < count; i++)
+        from[i] = i;
     // 0th column contains row description (including row number)
-    const auto before = [column](const toQueryAbstr::Row &left, const toQueryAbstr::Row &right)
-    {
-        if (column == 0)
-            return left.at(0).getRowDesc().key < right.at(0).getRowDesc().key;
-        return !(right.at(column) <= left.at(column));
-    };
-    if (order == Qt::AscendingOrder)
-        std::stable_sort(result.begin(), result.end(), before);
+    if (column == 0)
+        std::stable_sort(from.begin(), from.end(), [&rows](int left, int right)
+        {
+            return rows.at(left).at(0).getRowDesc().key < rows.at(right).at(0).getRowDesc().key;
+        });
     else
     {
-        std::reverse(result.begin(), result.end());
-        std::stable_sort(result.begin(), result.end(),
-                         [&before](const toQueryAbstr::Row &left, const toQueryAbstr::Row &right) { return before(right, left); });
+        // (a short row has no value there: as an empty one)
+        QList<toValueOrder::Key> keys;
+        keys.reserve(count);
+        for (const toQueryAbstr::Row &row : rows)
+            keys << (column < row.size() ? row.at(column).sortKey() : toValueOrder::Key());
+        std::stable_sort(from.begin(), from.end(), [&keys](int left, int right)
+        {
+            return toValueOrder::compare(keys.at(left), keys.at(right)) < 0;
+        });
     }
-    return result;
+    if (order == Qt::DescendingOrder)
+        std::reverse(from.begin(), from.end());
+    return from;
 }
 
 toQueryAbstr::RowList& toResultModel::getRawData(void)
