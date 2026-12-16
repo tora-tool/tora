@@ -1159,13 +1159,13 @@ void toSmokeTest::ownershipTest()
             for (toTool *tool : ToolsRegistrySing::Instance())
                 if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
                     tool->createWindow();
-        wait(1000);
+        waitQuiet(15);
         const QList<toToolWidget*> before = toWorkSpaceSingle::Instance().toolWindowList();
         toConnectionRegistrySing::Instance().changeConnection(*other);
         for (toTool *tool : ToolsRegistrySing::Instance())
             if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*other))
                 tool->createWindow();
-        wait(1000);
+        waitQuiet(15);
         QPointer<toWorksheet> sheet;
         int opened = 0;
         for (toToolWidget *window : toWorkSpaceSingle::Instance().toolWindowList())

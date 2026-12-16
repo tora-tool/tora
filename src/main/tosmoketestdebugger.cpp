@@ -1191,7 +1191,7 @@ void toSmokeTest::debuggerKeysTest(const QString &owner, bool jdwpWorks)
         if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
         {
             tool->createWindow();
-            wait(1000);
+            waitQuiet(15);
         }
     for (toToolWidget *window : toWorkSpaceSingle::Instance().toolWindowList())
         if (toWorksheet *found = qobject_cast<toWorksheet*>(window))
@@ -1262,7 +1262,7 @@ void toSmokeTest::debuggerKeysTest(const QString &owner, bool jdwpWorks)
 
     // ---- in the SQL Editor
     toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-    wait(500);
+    wait(50);
     sheet->editor()->setText("select dummy from dual");
     sheet->editor()->setCursorPosition(0, 20);
     m_window->activateWindow();
@@ -1302,7 +1302,7 @@ void toSmokeTest::debuggerKeysTest(const QString &owner, bool jdwpWorks)
 
     // ---- in the debugger, halted at a breakpoint
     toWorkSpaceSingle::Instance().setCurrentTool(window);
-    wait(500);
+    wait(50);
     window->debug({owner, "TORA_DBG_SMOKE", "PROCEDURE"}, QString(), 0, false);
     toDebugText *source = nullptr;
     waitUntil([&] {
@@ -1394,7 +1394,7 @@ void toSmokeTest::debuggerKeysTest(const QString &owner, bool jdwpWorks)
 
     // The same keys back in the SQL Editor, with the debugger still open
     toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-    wait(500);
+    wait(50);
     sheet->editor()->setFocus();
     wait(300);
     const QString againF4 = press(Qt::Key_F4);

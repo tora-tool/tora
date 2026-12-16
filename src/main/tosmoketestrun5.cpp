@@ -31,7 +31,7 @@ void toSmokeTest::runPart5()
             sheet->editor()->setText(sql);
             sheet->editor()->setCursorPosition(0, 3);
             sheet->editor()->setFocus();
-            wait(300);
+            QCoreApplication::processEvents();
             return trigger(sheet, "Execute current statement");
         };
         // PostgreSQL folds unquoted names to lower case
@@ -58,21 +58,17 @@ void toSmokeTest::runPart5()
             const QString count = QString("select count(*) from %1 where %2 = 4").arg(table, id);
             const QString mine = QString("select %1 from %2 where %3 = 4").arg(nameColumn, table, id);
             run(QString("insert into %1 (%2, %3) values (4, 'survivor')").arg(table, id, nameColumn));
-            wait(2000);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
             run("select 1/0 as broken" + dual);
-            wait(2000);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
             run(QString("insert into %1 (%2, %3) values (1, 'duplicate')").arg(table, id, nameColumn));
-            wait(2000);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
             QStringList row;
             const bool usable = run(mine) && waitForRows(sheet, 10, &row);
             const QString own = row.join(" ");
             const QString before = otherSession(count);
             const bool open = sheet->hasTransaction();
             sheet->commitChanges();
-            wait(1500);
             waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             const QString after = otherSession(count);
             step("SQL Editor: insert, then two failing statements: the insert is still there, uncommitted, and Commit saves it",
@@ -81,10 +77,8 @@ void toSmokeTest::runPart5()
                      .arg(own, before, after).arg(open));
             // the table as it was
             run(QString("delete from %1 where %2 = 4").arg(table, id));
-            wait(1500);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
             sheet->commitChanges();
-            wait(1000);
             waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             if (otherSession(count) != "0")
                 step("SQL Editor: the inserted row removed again", false, "another session still counts " + otherSession(count));
@@ -98,7 +92,7 @@ void toSmokeTest::runPart5()
         {
             const QString count = QString("select count(*) from %1 where %2 = 5").arg(table, id);
             const QString mine = QString("select %1 from %2 where %3 = 5").arg(nameColumn, table, id);
-            const auto then = [&](const QString &sql) { run(sql); wait(1500); waitIdle(sheet, 30); };
+            const auto then = [&](const QString &sql) { run(sql); waitRan(sheet, 30); };
             then(QString("insert into %1 (%2, %3) values (5, 'kept')").arg(table, id, nameColumn));
             then("savepoint tora_smoke_sp");
             then(QString("update %1 set %2 = 'changed' where %3 = 5").arg(table, nameColumn, id));
@@ -109,7 +103,6 @@ void toSmokeTest::runPart5()
             const QString own = row.join(" ");
             const QString before = otherSession(count);
             sheet->commitChanges();
-            wait(1500);
             waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             const QString after = otherSession(count);
             step("SQL Editor: after a rollback to a savepoint the changes before it still wait, the tab says so, and Commit saves them",
@@ -118,7 +111,6 @@ void toSmokeTest::runPart5()
                      .arg(open).arg(own, before, after));
             then(QString("delete from %1 where %2 = 5").arg(table, id));
             sheet->commitChanges();
-            wait(1000);
             waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             if (otherSession(count) != "0")
                 step("SQL Editor: the row of the savepoint step removed again", false, "another session still counts " + otherSession(count));
@@ -131,7 +123,7 @@ void toSmokeTest::runPart5()
         if (m_pg)
         {
             const QString was = otherSession(read);
-            const auto then = [&](const QString &sql) { run(sql); wait(1500); waitIdle(sheet, 30); };
+            const auto then = [&](const QString &sql) { run(sql); waitRan(sheet, 30); };
             QStringList said;
             bool fine = true;
             const QStringList statements =
@@ -146,7 +138,6 @@ void toSmokeTest::runPart5()
                 const bool open = sheet->hasTransaction();
                 const QString during = otherSession(read);
                 sheet->rollbackChanges();
-                wait(1000);
                 waitUntil([&] { return !sheet->hasTransaction(); }, 15);
                 const QString after = otherSession(read);
                 fine = fine && open && during == was && after == was;
@@ -160,7 +151,6 @@ void toSmokeTest::runPart5()
                 // the table as it was, whatever happened
                 then(QString("update %1 set %2 = '%3' where %4 = 1").arg(table, nameColumn, was, id));
                 sheet->commitChanges();
-                wait(1000);
                 waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             }
         }
@@ -220,8 +210,7 @@ void toSmokeTest::runPart5()
             // the rest of the rows is not wanted: Stop, and then the rows
             // shown are still not the result
             trigger(sheet, "Stop execution");
-            wait(1000);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
             if (grid)
             {
                 {
@@ -424,7 +413,7 @@ void toSmokeTest::runPart5()
         if (!m_oracle && !m_pg)
         {
             const QString count = QString("select count(*) from %1 where %2 = 6").arg(table, id);
-            const auto then = [&](const QString &sql) { run(sql); wait(1500); waitIdle(sheet, 30); };
+            const auto then = [&](const QString &sql) { run(sql); waitRan(sheet, 30); };
             then(QString("insert into %1 (%2, %3) values (6, 'behind a comment')").arg(table, id, nameColumn));
             then("savepoint tora_smoke_sp2");
             then("rollback /* probe */ to savepoint tora_smoke_sp2");
@@ -450,7 +439,6 @@ void toSmokeTest::runPart5()
             const bool readable = run(QString("select %1 from %2 where %3 = 6").arg(nameColumn, table, id)) && waitForRows(sheet, 10, &mine);
             const QString before = otherSession(count);
             sheet->commitChanges();
-            wait(1500);
             waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             const QString after = otherSession(count);
             step("SQL Editor, MySQL: a rollback to a savepoint and a temporary table written with a comment inside leave the row waiting, and Commit saves it",
@@ -461,7 +449,6 @@ void toSmokeTest::runPart5()
                      .arg(afterRollbackTo).arg(afterTemporary).arg(before, after).arg(afterExecutable).arg(mine.join(" ")));
             then(QString("delete from %1 where %2 = 6").arg(table, id));
             sheet->commitChanges();
-            wait(1000);
             waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             if (otherSession(count) != "0")
                 step("SQL Editor: the row of the commented statements removed again", false, "another session still counts " + otherSession(count));
@@ -472,14 +459,13 @@ void toSmokeTest::runPart5()
         if (!m_oracle && !m_pg)
         {
             const QString count = QString("select count(*) from %1 where %2 = 7").arg(table, id);
-            const auto then = [&](const QString &sql) { run(sql); wait(1500); waitIdle(sheet, 30); };
+            const auto then = [&](const QString &sql) { run(sql); waitRan(sheet, 30); };
             then(QString("insert into %1 (%2, %3) values (7, 'before a temporary table')").arg(table, id, nameColumn));
             then("create temporary table tora_smoke_temp (id int)");
             const bool afterCreate = sheet->hasTransaction();
             then("drop temporary table tora_smoke_temp");
             const bool afterDrop = sheet->hasTransaction();
             rollBack(sheet);
-            wait(1000);
             waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             const QString left = otherSession(count);
             step("SQL Editor, MySQL: making and dropping a temporary table commits nothing; the changes before it still wait, and Rollback undoes them",
@@ -897,25 +883,20 @@ void toSmokeTest::runPart5()
             const QString exists = "select count(*) from information_schema.tables where table_name = 'tora_ddl_test'";
             otherSession("drop table if exists tora_ddl_test");
             run("create table tora_ddl_test (x int)");
-            wait(1500);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
             const QString made = otherSession(exists);
             const bool none = !sheet->hasTransaction();
             run("begin");
-            wait(1000);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
             run("drop table tora_ddl_test");
-            wait(1500);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
             const QString waiting = otherSession(exists);
             const bool open = sheet->hasTransaction();
             rollBack(sheet);
-            wait(1000);
             waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             const QString back = otherSession(exists);
             run("drop table tora_ddl_test");
-            wait(1500);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
             const QString gone = otherSession(exists);
             step("SQL Editor: CREATE TABLE is committed at once; after BEGIN a DROP waits, and Rollback brings the table back",
                  made == "1" && none && waiting == "1" && open && back == "1" && gone == "0" && !sheet->hasTransaction(),
@@ -968,8 +949,7 @@ void toSmokeTest::runPart5()
             };
             const auto calm = [&]()
             {
-                wait(1500);
-                waitIdle(sheet, 30);
+                waitRan(sheet, 30);
                 // the failure is told in the window of warnings too: read, taken away
                 for (QWidget *top : QApplication::topLevelWidgets())
                     if (toMessage *message = qobject_cast<toMessage*>(top))
@@ -1008,7 +988,7 @@ void toSmokeTest::runPart5()
             qunsetenv("TORA_TEST_AUTO_COMMIT_FAILS");
             if (sheet->hasTransaction())
                 rollBack(sheet);
-            wait(800);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             step("SQL Editor, auto commit: a commit that fails is the statement's result, in the status line, in Messages and for the assistant",
                  made.isEmpty() && saved && failedStatus.contains("commit after it") && failedLog.size() == 1 && failedLog.first().contains("commit after it")
                  && told && toldError && toldText.contains("commit after it") && otherSession(u) == "12",
@@ -1023,7 +1003,7 @@ void toSmokeTest::runPart5()
                 const QStringList refusedLog = logged("set u = 20");
                 if (sheet->hasTransaction())
                     rollBack(sheet);
-                wait(800);
+                waitUntil([&] { return !sheet->hasTransaction(); }, 15);
                 step("SQL Editor, auto commit: a commit the database refuses for a deferred constraint is not followed by \"1 row processed\"",
                      refusedLog.size() == 1 && refusedLog.first().contains("commit after it") && !refusedLog.first().contains("processed")
                      && refusedStatus.contains("commit after it") && otherSession(u) == "12" && !sheet->hasTransaction(),
@@ -1039,9 +1019,9 @@ void toSmokeTest::runPart5()
                     sheet->editor()->setText(text);
                     sheet->editor()->selectAll();
                     sheet->editor()->setFocus();
-                    wait(300);
+                    QCoreApplication::processEvents();
                     trigger(sheet, "Execute current statement");
-                    wait(1500);
+                    wait(100);
                     waitUntil([&]() { return !toQuestion::open(); }, 20);
                     const QString said = status();
                     calm();
@@ -1071,7 +1051,7 @@ void toSmokeTest::runPart5()
                 const bool refusedOpen = sheet->hasTransaction();
                 if (refusedOpen)
                     rollBack(sheet);
-                wait(500);
+                waitUntil([&] { return !sheet->hasTransaction(); }, 15);
                 const QString refusedHeld = held("7, 8");
                 step("SQL Editor, auto commit: each of several selected statements is committed for what it is, and one whose commit fails ends the run",
                      afterQuery.startsWith("All 2 selected statements ran") && afterQueryHeld == "2" && !afterQueryOpen
@@ -1089,7 +1069,7 @@ void toSmokeTest::runPart5()
                 const bool plainOpen = sheet->hasTransaction();
                 if (plainOpen)
                     rollBack(sheet);
-                wait(500);
+                waitUntil([&] { return !sheet->hasTransaction(); }, 15);
                 step("SQL Editor, auto commit off: selected statements that change rows leave them for the user to commit",
                      plain.startsWith("All 2 selected statements ran") && plainHeld == "0" && plainOpen && held("9, 10") == "0",
                      "[" + plain.left(60) + "], another session sees " + plainHeld + " of them before the rollback and " + held("9, 10")
@@ -1143,7 +1123,7 @@ void toSmokeTest::runPart5()
                      .arg(closed).arg(open).arg(pressed.join(", ")).arg(unsaved));
                 if (sheet->hasTransaction())
                     rollBack(sheet);
-                wait(500);
+                waitUntil([&] { return !sheet->hasTransaction(); }, 15);
                 sheet->editor()->setModified(modifiedWas);
                 configuration.setOption(ToConfiguration::Worksheet::CheckSaveBool, asks);
             }
@@ -1153,8 +1133,7 @@ void toSmokeTest::runPart5()
         if (!m_oracle)
         {
             run(QString("update %1 set %2 = 'cancel test' where %3 = 1").arg(table, nameColumn, id));
-            wait(2000);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
             const bool changed = sheet->hasTransaction();
             // 31: Run Script's step sleeps 30 and is in the same list
             run(m_pg ? "select pg_sleep(31)" : "select sleep(31)");
@@ -1200,7 +1179,7 @@ void toSmokeTest::runPart5()
                      .arg(logged.join(" / ")));
             if (sheet->hasTransaction())
                 rollBack(sheet);
-            wait(1000);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
 
             // the same with no transaction open, as a statement alone in a
             // new tab is: the stop ends the statement and frees the session
@@ -1208,8 +1187,7 @@ void toSmokeTest::runPart5()
             run(m_pg ? "select pg_sleep(29)" : "select sleep(29)");
             wait(2000);
             const bool again = trigger(sheet, "Stop execution");
-            wait(3000);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
             QStringList alone;
             for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
                 for (int i = 0; i < tabs->count(); ++i)
@@ -1261,7 +1239,7 @@ void toSmokeTest::runPart5()
                      .arg(unlit).arg(lit).arg(took).arg(after).arg(said.join(" / ")));
             if (sheet->hasTransaction())
                 rollBack(sheet);
-            wait(500);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
         }
 
         // A list of the shared kind (Pending Locks, Wait Chains, plan tables,

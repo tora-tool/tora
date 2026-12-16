@@ -443,8 +443,7 @@ void toSmokeTest::runPart6()
                         const QString before = open && open->currentIndex().isValid()
                                                ? open->model()->index(open->currentIndex().row(), 1).data().toString() : QString();
                         QMetaObject::invokeMethod(sessions, "slotRefreshTabs");
-                        wait(3000);
-                        waitIdle(sessions, 10);
+                        waitQuiet(10);
                         QString after;
                         waitUntil([&]
                         {
@@ -614,8 +613,7 @@ void toSmokeTest::runPart6()
                                 if (m_window && m_window->statusBar())
                                     m_window->statusBar()->clearMessage();
                                 tabs->setCurrentIndex(i);
-                                wait(700);
-                                waitIdle(sessions, 20);
+                                waitQuiet(20);
                                 const QString said = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
                                 if (said.contains("ORA-") || said.contains("reads the instance"))
                                     wrong << QString("%1: %2").arg(name, said.left(120));
@@ -768,8 +766,7 @@ void toSmokeTest::runPart6()
             const bool stillCluster = toOracleCluster::is(*m_connection);
             query->start();
             waitUntil([&] { return errored || ended; }, 20);
-            wait(4000);
-            waitIdle(sessions, 20);
+            waitQuiet(20);
             bool instShown = false;
             int rows = 0;
             for (QTableView *view : sessions->findChildren<QTableView*>())
@@ -938,7 +935,7 @@ void toSmokeTest::runPart6()
                 }
             if (browser && define && clear)
             {
-                waitIdle(browser, 30);
+                waitQuiet(30);
                 const QString before = m_doing;
                 m_doing = "browser filter dialog";
                 bool answered = false;
@@ -966,9 +963,9 @@ void toSmokeTest::runPart6()
                 const bool litWith = define->isChecked();
                 const int kind = conf.option(ToConfiguration::Browser::FilterType).toInt();
                 const QString text = conf.option(ToConfiguration::Browser::FilterText).toString();
-                waitIdle(browser, 30);
+                waitQuiet(30);
                 clear->trigger();
-                waitIdle(browser, 30);
+                waitQuiet(30);
                 const int cleared = conf.option(ToConfiguration::Browser::FilterType).toInt();
                 m_doing = before;
                 const bool litAfter = define->isChecked();

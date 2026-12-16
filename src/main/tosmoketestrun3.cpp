@@ -139,7 +139,7 @@ void toSmokeTest::runPart3()
         // Ctrl+Space after "t." offers the columns of the table
         m_doing = "completion";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        wait(300);
+        wait(50);
         toWorksheetText *text = sheet->findChild<toWorksheetText*>();
         QStringList offered;
         if (text)
@@ -174,13 +174,13 @@ void toSmokeTest::runPart3()
     {
         m_doing = "Run Script: after a query with rows left to read";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        wait(300);
+        wait(50);
         sheet->editor()->setText(m_oracle ? QString("select level n from dual connect by level <= 20000")
                                  : m_pg ? QString("select n from generate_series(1, 20000) n")
                                  : QString("select a.table_name from information_schema.columns a, information_schema.columns b limit 20000"));
         sheet->editor()->setCursorPosition(0, 5);
         sheet->editor()->setFocus();
-        wait(300);
+        QCoreApplication::processEvents();
         const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 30);
         wait(700);
         bool held = false;
@@ -211,7 +211,7 @@ void toSmokeTest::runPart3()
     {
         m_doing = "Run Script: a change stays to be committed";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        wait(300);
+        wait(50);
         sheet->editor()->setText(QString("update %1 set name = name where id = 1;\nselect count(*) from %1;\n").arg(editTable));
         QMetaObject::invokeMethod(sheet, "slotExecuteAll");
         waitUntil([&] { return sheet->hasTransaction(); }, 30);
@@ -228,7 +228,7 @@ void toSmokeTest::runPart3()
         for (toTool *tool : ToolsRegistrySing::Instance())
             if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "SQL Editor")
                 other = tool->createWindow();
-        wait(1000);
+        waitQuiet(15);
         QAction *rollback = nullptr;
         for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, toWorkSpaceSingle::Instance().currentTool()))
             if (found.described.text == "Rollback Connection")
@@ -259,7 +259,7 @@ void toSmokeTest::runPart3()
     {
         m_doing = "Run Script: the client's rules";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        wait(300);
+        wait(50);
         const QString script = m_pg
                                ? QString("set application_name = 'tora_smoke_script';\n"
                                          "create temporary table tora_script_test (a int);\n"
@@ -294,7 +294,7 @@ void toSmokeTest::runPart3()
             sheet->editor()->setText(read);
             sheet->editor()->setCursorPosition(0, 5);
             sheet->editor()->setFocus();
-            wait(300);
+            QCoreApplication::processEvents();
             trigger(sheet, "Execute current statement");
             QElapsedTimer timer;
             timer.start();
@@ -321,7 +321,7 @@ void toSmokeTest::runPart3()
     {
         m_doing = "Run Script: the rows of its last query";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        wait(300);
+        wait(50);
         const QString marker = QString("tora_f5_%1").arg(QDateTime::currentSecsSinceEpoch());
         const QString dual = m_oracle ? " from dual" : "";
         const QString last = QString("select '%1' as marker, 7 as seven%2").arg(marker, dual);
@@ -421,7 +421,7 @@ void toSmokeTest::runPart3()
     {
         m_doing = "Run Script: the Assistant stays usable";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        wait(300);
+        wait(50);
         QWidget *dock = nullptr;
         for (QWidget *each : m_window->findChildren<QWidget*>())
             if (each->property(toQuestion::StaysUsable).toBool())
@@ -498,7 +498,7 @@ void toSmokeTest::runPart3()
     {
         m_doing = "Run Script: the progress window during the error question";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        wait(300);
+        wait(50);
         const QString sleep = m_pg ? QString("select pg_sleep(5);\n")
                               : (m_mysql ? QString("select sleep(5);\n")
                                  : QString("begin dbms_session.sleep(5); end;\n/\n"));
@@ -550,7 +550,7 @@ void toSmokeTest::runPart3()
     {
         m_doing = "assistant: the Production gate";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        wait(300);
+        wait(50);
         toAssistantPermissions production;
         production.type = toAssistantContext::Production;
         // what the user has said of their connections, put back as it was afterwards, exactly

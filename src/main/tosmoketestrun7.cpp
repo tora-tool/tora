@@ -855,7 +855,7 @@ void toSmokeTest::runPart7()
         if (mainBox && fresh)
         {
             toWorkSpaceSingle::Instance().setCurrentTool(browser);
-            wait(500);
+            wait(50);
             box << "browser " + mainBox->currentText();
             for (const QComboBox *own : browser->findChildren<QComboBox*>())
                 if (own->inherits("toResultSchema"))
@@ -883,12 +883,12 @@ void toSmokeTest::runPart7()
             toWorkSpaceSingle::Instance().closeToolWidget(fresh);
         // the browser back on the user's own, for the steps after
         toWorkSpaceSingle::Instance().setCurrentTool(browser);
-        wait(300);
+        wait(50);
         for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 1))
             for (const QString &option : control.options)
                 if (control.kind == "drop-down" && option.compare(ownSchema, Qt::CaseInsensitive) == 0)
                     toAssistantGui::setControl(browser, control.id, option);
-        wait(1500);
+        waitQuiet(15);
     }
 
 
@@ -905,7 +905,7 @@ void toSmokeTest::runPart7()
             return toAssistantContext::Control();
         };
         QString why = toAssistantGui::setControl(browser, "browserObjectType", "Tables");
-        wait(1500);
+        waitQuiet(15);
         waitUntil([&]
         {
             return !find([](const toAssistantContext::Control &c)
@@ -919,7 +919,7 @@ void toSmokeTest::runPart7()
         });
         if (why.isEmpty())
             why = list.id.isEmpty() ? QString("no list of tables shows") : toAssistantGui::setControl(browser, list.id, list.options.value(0));
-        wait(1500);
+        waitQuiet(15);
         if (why.isEmpty())
             waitUntil([&] { return !find([](const toAssistantContext::Control &c) { return c.kind == "tabs" && c.options.contains("DDL"); }).id.isEmpty(); }, 30);
         const toAssistantContext::Control tabs = find([](const toAssistantContext::Control &c) { return c.kind == "tabs" && c.options.contains("DDL"); });
@@ -957,14 +957,14 @@ void toSmokeTest::runPart7()
             // package, its Declaration, then another package. The list gives the
             // packages (the branch the tree shows), not the kinds of code.
             why = toAssistantGui::setControl(browser, "browserObjectType", "Packages");
-            wait(1500);
+            waitQuiet(15);
             // a user with one package or none never has two: that much is waited for at most
             waitUntil([&] { return !find([](const toAssistantContext::Control &c) { return c.kind == "list" && c.options.size() >= 2; }).id.isEmpty(); }, 10);
             const toAssistantContext::Control code = find([](const toAssistantContext::Control &c) { return c.kind == "list" && c.options.size() >= 2; });
             const bool packages = !code.options.isEmpty() && !code.options.contains("Procedure");
             if (why.isEmpty())
                 why = code.id.isEmpty() ? QString("no list of packages shows") : toAssistantGui::setControl(browser, code.id, code.options.value(0));
-            wait(1500);
+            waitQuiet(15);
             if (why.isEmpty())
                 waitUntil([&] { return !find([](const toAssistantContext::Control &c) { return c.kind == "tabs" && c.options.contains("Declaration"); }).id.isEmpty(); }, 30);
             const toAssistantContext::Control parts = find([](const toAssistantContext::Control &c) { return c.kind == "tabs" && c.options.contains("Declaration"); });
@@ -973,7 +973,7 @@ void toSmokeTest::runPart7()
             wait(500);
             if (why.isEmpty())
                 why = toAssistantGui::setControl(browser, code.id, code.options.value(1));
-            wait(1500);
+            waitQuiet(15);
             if (why.isEmpty() && code.options.size() >= 2)
                 waitUntil([&] { return find([&](const toAssistantContext::Control &c) { return c.id == code.id; }).current == code.options.value(1); }, 30);
             const QString second = find([&](const toAssistantContext::Control &c) { return c.id == code.id; }).current;

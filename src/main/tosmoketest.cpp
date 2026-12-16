@@ -106,6 +106,30 @@ bool toSmokeTest::waitIdle(toToolWidget *tool, int seconds)
     }, seconds);
 }
 
+// After a statement was started in a tool: until it is over, and what the
+// tool does with its end (the transaction's state, the list of messages)
+// has been through the event loop. A worksheet lights Stop before the call
+// that starts a statement returns, so nothing has to pass before this.
+bool toSmokeTest::waitRan(toToolWidget *tool, int seconds)
+{
+    const bool over = waitIdle(tool, seconds);
+    pause(100);
+    return over;
+}
+
+// Until the connection under test runs no query: what a tool reads when it
+// opens, when an object is chosen in it or when it is refreshed. Asked
+// twice, since one reading often starts the next.
+bool toSmokeTest::waitQuiet(int seconds)
+{
+    int calm = 0;
+    return waitUntil([&]
+    {
+        calm = m_connection && !toEventQuery::running(*m_connection).isEmpty() ? 0 : calm + 1;
+        return calm > 2;
+    }, seconds);
+}
+
 // A dialog runs a loop of its own, inside whatever the test is waiting in:
 // so dialogs are seen to from a timer, which goes on in that loop. One that
 // asks or tells something is noted against the step under way and backed
@@ -1338,7 +1362,7 @@ void toSmokeTest::run()
             for (toTool *tool : ToolsRegistrySing::Instance())
                 if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
                     tool->createWindow();
-            wait(1000);
+            waitQuiet(15);
             QString result = "no editor";
             for (toToolWidget *window : toWorkSpaceSingle::Instance().toolWindowList())
                 if (toWorksheet *sheet = qobject_cast<toWorksheet*>(window); sheet && !known.contains(window))
@@ -1435,7 +1459,7 @@ void toSmokeTest::run()
             for (toTool *tool : ToolsRegistrySing::Instance())
                 if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
                     tool->createWindow();
-            wait(1000);
+            waitQuiet(15);
             QString result = "no editor";
             for (toToolWidget *window : toWorkSpaceSingle::Instance().toolWindowList())
                 if (toWorksheet *sheet = qobject_cast<toWorksheet*>(window); sheet && !known.contains(window))
@@ -1470,7 +1494,7 @@ void toSmokeTest::run()
         for (toTool *tool : ToolsRegistrySing::Instance())
             if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
                 tool->createWindow();
-        wait(1000);
+        waitQuiet(15);
         for (toToolWidget *window : toWorkSpaceSingle::Instance().toolWindowList())
             if (toWorksheet *sheet = qobject_cast<toWorksheet*>(window); sheet && !known.contains(window))
             {
@@ -1703,7 +1727,7 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     const auto reread = [&]()
     {
         data->refreshWarn();
-        wait(500);
+        waitQuiet(15);
         return loaded();
     };
     step("edit: the rows of " + table + " on the Data tab", column("ID") > 0 && column("NAME") > 0 && rowOf("1") >= 0 && shown("2") == "two",
@@ -1714,7 +1738,6 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     // 1. a cell is edited; leaving the row posts it
     bool typed = type("1", "ONE edited");
     grid->setCurrentIndex(grid->editModel()->index(rowOf("2"), column("NAME")));
-    wait(1500);
     waitUntil([&] { return data->hasUncommitted() && !grid->editModel()->changed(); }, 15);
     step("edit: leaving an edited row posts it", typed && data->hasUncommitted() && !grid->editModel()->changed(),
          !typed ? QString("the cell took no value") : !data->hasUncommitted() ? QString("nothing waits for a commit") : QString());
@@ -1734,8 +1757,8 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
 
     // 3. rollback
     data->rollbackPosted();
-    wait(500);
     waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    waitQuiet(15);
     loaded();
     step("edit: Rollback takes it back and reads the table again", !data->hasUncommitted() && shown("1") == "one" && otherSession(name + "1") == "one",
          "the tab shows: " + shown("1"));
@@ -1744,12 +1767,11 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     // 4. Post with the button, then Commit
     typed = type("2", "TWO edited");
     data->save();
-    wait(1000);
     waitUntil([&] { return data->hasUncommitted() && !grid->editModel()->changed(); }, 15);
     const bool posted = data->hasUncommitted() && otherSession(name + "2") == "two";
     data->commitPosted();
-    wait(500);
     waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    waitQuiet(15);
     loaded();
     step("edit: Post, then Commit: now the other session sees it", typed && posted && !data->hasUncommitted() && otherSession(name + "2") == "TWO edited",
          "posted and unseen: " + QString(posted ? "yes" : "no") + "; after the commit the other session sees: " + otherSession(name + "2"));
@@ -1758,7 +1780,6 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     // 5. a row the database refuses (NAME is not null): what was posted before it stays, nothing is lost
     typed = type("3", "THREE edited");
     data->save();
-    wait(800);
     waitUntil([&] { return data->hasUncommitted() && !grid->editModel()->changed(); }, 15);
     step("edit: a second post after a commit", typed && data->hasUncommitted() && !grid->editModel()->changed() && otherSession(name + "3") == "three",
          QString("waits for a commit: %1; still edited: %2; last statements: %3").arg(data->hasUncommitted() ? "yes" : "no", grid->editModel()->changed() ? "yes" : "no",
@@ -1767,7 +1788,6 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     // the same row again before any commit, without reading in between
     typed = type("3", "THREE twice");
     data->save();
-    wait(800);
     waitUntil([&] { return !grid->editModel()->changed(); }, 15);
     step("edit: a row posted is edited and posted again", typed && !grid->editModel()->changed() && otherSession(name + "3") == "three",
          QString("still edited: %1").arg(grid->editModel()->changed() ? "yes" : "no"));
@@ -1793,8 +1813,8 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
             }
     grid->revertChanges();
     data->rollbackPosted();
-    wait(500);
     waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    waitQuiet(15);
     loaded();
     step("edit: after cancel and Rollback the table is as before that", shown("3") == "three" && shown("1") == "one" && otherSession(name + "3") == "three",
          "row 3 shows: " + shown("3"));
@@ -1813,7 +1833,6 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
         grid->editModel()->setData(grid->editModel()->index(fresh, column("ID")), "4", Qt::EditRole);
         grid->editModel()->setData(grid->editModel()->index(fresh, column("NAME")), "four", Qt::EditRole);
         data->save();
-        wait(1000);
         waitUntil([&] { return data->hasUncommitted() && !grid->editModel()->changed(); }, 15);
     }
     step("edit: a new row is posted, and unseen by another session", added && data->hasUncommitted() && !grid->editModel()->changed() && otherSession(count) == "3",
@@ -1826,15 +1845,14 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     grid->selectRow(rowOf("1"));
     grid->deleteRecord();
     data->save();
-    wait(1000);
     waitUntil([&] { return !grid->editModel()->changed(); }, 15);
     reread();
     step("edit: a deleted row is posted: gone here, still there for another session", rowOf("1") < 0 && grid->editModel()->rowCount() == 3 && otherSession(name + "1") == "one",
          QString("%1 rows here; the other session sees row 1 as: %2").arg(grid->editModel()->rowCount()).arg(otherSession(name + "1")));
     look("delete a row");
     data->rollbackPosted();
-    wait(500);
     waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    waitQuiet(15);
     loaded();
     step("edit: Rollback brings the deleted row back and takes the new one away", rowOf("1") >= 0 && rowOf("4") < 0 && grid->editModel()->rowCount() == 3 && otherSession(count) == "3",
          QString("%1 rows").arg(grid->editModel()->rowCount()));
@@ -1842,11 +1860,10 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     // 6. back to what the test found: row 2 gets its name again, committed
     type("2", "two");
     data->save();
-    wait(800);
     waitUntil([&] { return !grid->editModel()->changed(); }, 15);
     data->commitPosted();
-    wait(500);
     waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    waitQuiet(15);
     loaded();
     step("edit: the table is left as it was found", otherSession(name + "2") == "two" && otherSession(count) == "3" && !data->hasUncommitted(),
          "row 2 is: " + otherSession(name + "2"));
@@ -1893,7 +1910,7 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
         warned();
         qputenv("TORA_TEST_NO_ROWSCN_TABLE", table.toUtf8());
         data->refreshWarn();
-        wait(1500);
+        waitQuiet(15);
         waitUntil([&] { return keys() == 1 && grid->editModel()->rowCount() == 3; }, 20);
         const QString window = warned();
         const int refused = keys();
@@ -1905,20 +1922,18 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
         {
             type("2", "two by rowid");
             data->save();
-            wait(800);
             waitUntil([&] { return !grid->editModel()->changed(); }, 15);
             data->commitPosted();
-            wait(500);
             waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            waitQuiet(15);
             loaded();
             edited = otherSession(name + "2") == "two by rowid";
             type("2", "two");
             data->save();
-            wait(800);
             waitUntil([&] { return !grid->editModel()->changed(); }, 15);
             data->commitPosted();
-            wait(500);
             waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            waitQuiet(15);
             loaded();
         }
         qunsetenv("TORA_TEST_NO_ROWSCN_TABLE");
@@ -2024,7 +2039,6 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
             grid->editModel()->setData(grid->editModel()->index(copy, column("ID")), "7", Qt::EditRole);
             grid->editModel()->setData(grid->editModel()->index(copy, column("NAME")), "copy", Qt::EditRole);
             data->save();
-            wait(1000);
             waitUntil([&] { return !grid->editModel()->changed(); }, 15);
             made = rowOf("7") >= 0;
         }
@@ -2043,7 +2057,6 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
         {
             type("7", "copy edited");
             data->save();
-            wait(1000);
             waitUntil([&] { return !grid->editModel()->changed(); }, 15);
         }
         reread();
@@ -2052,8 +2065,8 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
              QString("the copy was made: %1; row 1 is [%2], the copy is [%3]; row 1 after a change made at once: [%4]")
              .arg(made ? "yes" : "no", shown("1"), shown("7"), early));
         data->rollbackPosted();
-        wait(500);
         waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
         loaded();
     }
 
@@ -2076,7 +2089,6 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
                 grid->deleteRecord();
             }
             data->save();
-            wait(1000);
             waitUntil([&] { return !grid->editModel()->changed(); }, 15);
         }
         step("edit: two rows next to each other deleted in one Post both leave the grid",
@@ -2087,8 +2099,8 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
         if (ready)
         {
             data->rollbackPosted();
-            wait(500);
             waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            waitQuiet(15);
             loaded();
         }
     }
@@ -2103,7 +2115,6 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
     {
         type("3", "THREE posted");
         data->save();
-        wait(800);
         waitUntil([&] { return data->hasUncommitted() && !grid->editModel()->changed(); }, 15);
         const bool waited = data->hasUncommitted();
         qputenv("TORA_TEST_POST_UNDO_FAILS", "1");

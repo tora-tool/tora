@@ -39,7 +39,7 @@ void toSmokeTest::runPart2()
         {
             problem = "an exception";
         }
-        wait(2000);
+        waitQuiet(15);
         const QList<toToolWidget*> windows = toWorkSpaceSingle::Instance().toolWindowList();
         // a tool may be a panel at the side and not a window: no window is no failure
         step("open " + name, problem.isEmpty(), problem.isEmpty() && windows.size() == before ? QString("no window: a panel, or it was open") : problem);
@@ -61,7 +61,7 @@ void toSmokeTest::runPart2()
     if (alive && browser)
     {
         toWorkSpaceSingle::Instance().setCurrentTool(browser);
-        wait(300);
+        wait(50);
         QString found;
         for (const toAssistantGui::Found &each : toAssistantGui::actions(m_window, browser))
             if (each.action && each.action->objectName() == "browserRefresh")
@@ -75,7 +75,7 @@ void toSmokeTest::runPart2()
     {
         m_doing = "SQL Editor";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        wait(500);
+        wait(50);
         sheet->editor()->setText(m_mysql ? "select now(), current_user()" : m_pg ? "select now(), current_user" : "select sysdate, user from dual");
         sheet->editor()->setCursorPosition(0, 5);
         sheet->editor()->setFocus();
@@ -107,7 +107,7 @@ void toSmokeTest::runPart2()
             sheet->editor()->setText("select level n, 'row ' || level t, to_char(sysdate + level, 'YYYY-MM-DD') d, level * 1.5 x from dual connect by level <= 14");
             sheet->editor()->setCursorPosition(0, 5);
             sheet->editor()->setFocus();
-            wait(300);
+            QCoreApplication::processEvents();
             const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20);
             wait(700);
             QTableView *grid = nullptr;
@@ -140,7 +140,7 @@ void toSmokeTest::runPart2()
             sheet->editor()->setText("select 'before' b, bfilename('TORA_NO_SUCH_DIRECTORY', 'none.bin') f, 'after' a from dual");
             sheet->editor()->setCursorPosition(0, 5);
             sheet->editor()->setFocus();
-            wait(300);
+            QCoreApplication::processEvents();
             const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20);
             wait(500);
             const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
@@ -157,7 +157,7 @@ void toSmokeTest::runPart2()
             sheet->editor()->setText("select sys.aq$_agent('a', null, null) agent from dual connect by level <= 3");
             sheet->editor()->setCursorPosition(0, 5);
             sheet->editor()->setFocus();
-            wait(300);
+            QCoreApplication::processEvents();
             const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20);
             wait(500);
             const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
@@ -178,7 +178,7 @@ void toSmokeTest::runPart2()
             sheet->editor()->setText("select level n, sys.aq$_agent('a', null, null) agent, 'after' || level t from dual connect by level <= 3");
             sheet->editor()->setCursorPosition(0, 5);
             sheet->editor()->setFocus();
-            wait(300);
+            QCoreApplication::processEvents();
             const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20);
             wait(500);
             const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
@@ -205,7 +205,7 @@ void toSmokeTest::runPart2()
                                      "from dual connect by level <= 3");
             sheet->editor()->setCursorPosition(0, 5);
             sheet->editor()->setFocus();
-            wait(300);
+            QCoreApplication::processEvents();
             const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 30);
             wait(500);
             QString first, second, third, tail, seen;
@@ -253,7 +253,7 @@ void toSmokeTest::runPart2()
             sheet->editor()->setText("select '" + text + "' j, " + own + " o, 'plain {text}' p" + QString(m_oracle ? " from dual" : ""));
             sheet->editor()->setCursorPosition(0, 5);
             sheet->editor()->setFocus();
-            wait(300);
+            QCoreApplication::processEvents();
             const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 30);
             wait(500);
             QString seen, laid, ownLaid, folded;
@@ -363,8 +363,7 @@ void toSmokeTest::runPart2()
                     wait(300);
                     QStringList row;
                     const bool ran = trigger(sheet, "Execute current statement");
-                    wait(1500);
-                    waitIdle(sheet, 20);
+                    waitRan(sheet, 20);
                     const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
                     const QString got = grid.rows.isEmpty() ? QString("(no rows)") : grid.rows.first().join(" ");
                     if (!ran || !got.contains(wanted))
@@ -386,7 +385,7 @@ void toSmokeTest::runPart2()
             {
                 if (sheet->hasTransaction())
                     rollBack(sheet);
-                wait(500);
+                waitUntil([&] { return !sheet->hasTransaction(); }, 15);
                 QAction *commit = nullptr, *rollback = nullptr;
                 QMenu *fileMenu = nullptr;
                 for (QWidget *widget : QApplication::allWidgets())
@@ -467,7 +466,7 @@ void toSmokeTest::runPart2()
                 sheet->editor()->setText(text);
                 sheet->editor()->setCursorPosition(0, 2);
                 sheet->editor()->setFocus();
-                wait(300);
+                QCoreApplication::processEvents();
                 trigger(sheet, "Execute current statement");
             };
             // the first row of the result, once it holds what is expected
@@ -643,7 +642,7 @@ void toSmokeTest::runPart2()
             sheet->editor()->setText("select * from TORA_F4_SYN");
             sheet->editor()->setCursorPosition(0, 18);
             sheet->editor()->setFocus();
-            wait(500);
+            QCoreApplication::processEvents();
             const bool described = trigger(sheet, "Describe under cursor");
             // the description opens in a window of its own (the default) or in the Columns tab
             QString seen, said;
@@ -715,7 +714,7 @@ void toSmokeTest::runPart2()
             }, 5);
             QStringList row;
             sheet->editor()->setFocus();
-            wait(300);
+            QCoreApplication::processEvents();
             const bool ran = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &row);
             configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, before);
             step("SQL Editor: a blank line ends the statement at the cursor, and with the option off it is part of it",
@@ -733,9 +732,9 @@ void toSmokeTest::runPart2()
                 sheet->editor()->setText(text);
                 sheet->editor()->selectAll();
                 sheet->editor()->setFocus();
-                wait(300);
+                QCoreApplication::processEvents();
                 trigger(sheet, "Execute current statement");
-                wait(1500);
+                wait(100);
                 waitUntil([&]() { return !toQuestion::open(); }, 20);
                 sheet->editor()->setModified(false);
                 return m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
@@ -889,7 +888,7 @@ void toSmokeTest::runPart2()
                 sheet->editor()->setText("select 1 a" + dual + ";\n\nselect 2 b" + dual + ";\n");
                 sheet->editor()->setCursorPosition(2, 3);
                 sheet->editor()->setFocus();
-                wait(300);
+                QCoreApplication::processEvents();
                 trigger(sheet, "Execute current statement");
                 wait(1500);
                 session->writeEditor("-- written\nselect 3 c" + dual + ";\n", toAssistantContext::ReplaceAll);
@@ -957,7 +956,7 @@ void toSmokeTest::runPart2()
                 sheet->editor()->setText(sql);
                 sheet->editor()->setCursorPosition(0, 5);
                 sheet->editor()->setFocus();
-                wait(300);
+                QCoreApplication::processEvents();
                 if (!trigger(sheet, "Explain plan of current statement") && !trigger(sheet, "Explain plan"))
                     break;
                 QString text;
@@ -996,7 +995,7 @@ void toSmokeTest::runPart2()
                 sheet->editor()->setText(sql);
                 sheet->editor()->setCursorPosition(0, 5);
                 sheet->editor()->setFocus();
-                wait(300);
+                QCoreApplication::processEvents();
                 if (!trigger(sheet, "Explain plan of current statement") && !trigger(sheet, "Explain plan"))
                     break;
                 QString text;
@@ -1169,7 +1168,7 @@ void toSmokeTest::runPart2()
             sheet->editor()->setText("select table_name from user_tables where table_name like 'X%'");
             sheet->editor()->setCursorPosition(0, 5);
             sheet->editor()->setFocus();
-            wait(300);
+            QCoreApplication::processEvents();
             trigger(sheet, "Explain plan of current statement") || trigger(sheet, "Explain plan");
             // a plan of a dictionary view can take more than a few seconds
             // on a cold database
@@ -1323,8 +1322,7 @@ void toSmokeTest::runPart2()
                             tabs->setCurrentIndex(i);
                             shown = true;
                         }
-                wait(4000);
-                waitIdle(browser, 30);
+                waitQuiet(30);
                 if (alive)
                     alive = look("the Data tab");
                 step("Schema Browser: the Data tab", shown && alive, shown ? QString() : QString("no tab named Data"));

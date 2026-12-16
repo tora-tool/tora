@@ -311,7 +311,7 @@ bool toResultModelEdit::setData(const QModelIndex &index,
     if (index.column() == 0)
         return false;           // can't change number column
 
-    if (index.row() >= Rows.size() || index.column() >= Headers.size())
+    if (!index.isValid() || index.row() >= Rows.size() || index.column() >= Headers.size())
         return false;
 
     toQueryAbstr::Row &row = Rows[index.row()];

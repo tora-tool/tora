@@ -119,21 +119,19 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
     const auto post = [&]()
     {
         data->save();
-        wait(600);
         waitUntil([&] { return !grid->editModel()->changed(); }, 5);
         return !grid->editModel()->changed();
     };
     const auto commit = [&]()
     {
         data->commitPosted();
-        wait(500);
         waitUntil([&] { return !data->hasUncommitted(); }, 10);
-        wait(500);
+        waitQuiet(15);
     };
     const auto shows = [&](const QString &name, int rows)
     {
         browser->refresh();
-        wait(1500);
+        waitQuiet(15);
         if (!openData(browser, name, data, grid))
             return false;
         waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() >= rows; }, 10);
@@ -149,7 +147,7 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         wait(300);
         const QString problem = runAll({ "delete from " + table, "insert into " + table + " values (1, 'one')", "insert into " + table + " values (2, 'two')" });
         data->refreshWarn();
-        wait(800);
+        waitQuiet(15);
         waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 2 && rowOf("ID", "1") >= 0 && rowOf("NAME", "two") >= 0; }, 10);
         said();
         return problem.isEmpty() && print(table, "id", "name") == "1=one,2=two" && grid->editModel()->rowCount() == 2;
@@ -246,7 +244,7 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
     if (fresh() && runAll({ "insert into " + table + " values (3, 'three')", "insert into " + table + " values (4, 'four')" }).isEmpty())
     {
         data->refreshWarn();
-        wait(800);
+        waitQuiet(15);
         waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 4 && rowOf("ID", "4") >= 0; }, 10);
         grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "1"), column("ID")));
         grid->addRecord();
@@ -371,7 +369,6 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         qputenv("TORA_TEST_DATA_COMMIT_FAILS", "1");
         data->commitPosted();
         qunsetenv("TORA_TEST_DATA_COMMIT_FAILS");
-        wait(1500);
         waitUntil([&] { return rowOf("NAME", "one") >= 0; }, 10);
         const QString first = said();
         const bool waits = data->hasPending();
@@ -444,7 +441,6 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             const bool a = set(rowOf("ID", "1"), "U", "20") && post();
             said();
             data->commitPosted();
-            wait(1500);
             waitUntil([&] { return rowOf("U", "10") >= 0; }, 10);
             const QString first = said();
             const bool waits = data->hasPending();
@@ -610,10 +606,11 @@ bool toSmokeTest::openData(toBrowser *browser, const QString &table, toResultTab
     // left the browser on another kind), narrowed by the field, then chosen
     toWorkSpaceSingle::Instance().setCurrentTool(browser);
     toAssistantGui::setControl(browser, "browserObjectType", "Tables");
-    wait(1000);
+    waitQuiet(15);
     if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
         filter->setText(table);
-    wait(1500);
+    wait(400);
+    waitQuiet(15);
     // the list may still be read (a table made a moment ago, a refresh)
     waitUntil([&]
     {
@@ -639,7 +636,7 @@ bool toSmokeTest::openData(toBrowser *browser, const QString &table, toResultTab
         step("edit: find " + table + " in the Schema Browser", false, "it is not in the list of tables");
         return false;
     }
-    wait(2500);
+    waitQuiet(15);
     data = nullptr;
     for (toResultTableData *each : browser->findChildren<toResultTableData*>())
         if (each->isVisible())
@@ -701,7 +698,7 @@ void toSmokeTest::binaryKeyTest(toBrowser *browser)
         return;
     }
     browser->refresh();
-    wait(1500);
+    waitQuiet(15);
     toResultTableData *data = nullptr;
     toResultTableViewEdit *grid = nullptr;
     if (!openData(browser, table, data, grid))
@@ -737,15 +734,14 @@ void toSmokeTest::binaryKeyTest(toBrowser *browser)
         grid->setCurrentIndex(grid->editModel()->index(row, nameColumn));
         grid->editModel()->setData(grid->editModel()->index(row, nameColumn), name + " edited", Qt::EditRole);
         data->save();
-        wait(1000);
         waitUntil([&] { return !grid->editModel()->changed(); }, 10);
         data->commitPosted();
-        wait(500);
         waitUntil([&] { return !data->hasUncommitted(); }, 10);
+        waitQuiet(15);
         if (m_window && m_window->statusBar() && !m_window->statusBar()->currentMessage().isEmpty())
             said << name + ": " + m_window->statusBar()->currentMessage().simplified().left(120);
         data->refreshWarn();
-        wait(1000);
+        waitQuiet(15);
     }
     const QString changed = otherSession(print);
     // the row of the byte that is no text, deleted
@@ -757,11 +753,10 @@ void toSmokeTest::binaryKeyTest(toBrowser *browser)
             grid->selectRow(row);
             grid->deleteRecord();
             data->save();
-            wait(1000);
             waitUntil([&] { return !grid->editModel()->changed(); }, 10);
             data->commitPosted();
-            wait(500);
             waitUntil([&] { return !data->hasUncommitted(); }, 10);
+            waitQuiet(15);
         }
     }
     const QString deleted = otherSession(print);
@@ -810,7 +805,7 @@ void toSmokeTest::editTypesTest(toBrowser *browser)
     }
     // the browser's lists come from its cache: read them again for the new table
     browser->refresh();
-    wait(1500);
+    waitQuiet(15);
     toResultTableData *data = nullptr;
     toResultTableViewEdit *grid = nullptr;
     if (!openData(browser, table, data, grid))
@@ -833,12 +828,11 @@ void toSmokeTest::editTypesTest(toBrowser *browser)
     const auto post = [&]()
     {
         data->save();
-        wait(1000);
         waitUntil([&] { return !grid->editModel()->changed(); }, 15);
         const bool posted = !grid->editModel()->changed();
         data->commitPosted();
-        wait(800);
         waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
         return posted && !data->hasUncommitted();
     };
     const auto log = [&]()
@@ -958,7 +952,7 @@ void toSmokeTest::editTypesTest(toBrowser *browser)
     if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
         filter->clear();
     browser->refresh();
-    wait(1500);
+    waitQuiet(15);
 }
 
 void toSmokeTest::exportSqlTest(toBrowser *browser)
@@ -1059,7 +1053,7 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
         return;
     }
     browser->refresh();
-    wait(1500);
+    waitQuiet(15);
     toResultTableData *data = nullptr;
     toResultTableViewEdit *grid = nullptr;
     if (!openData(browser, table, data, grid))
@@ -1267,7 +1261,7 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
         }
         const QString length = otherSession("select dbms_lob.getlength(B) from " + table + " where ID = 1");
         data->refreshWarn();
-        wait(1500);
+        waitQuiet(15);
         for (int i = 0; i < 40 && grid->editModel()->rowCount() < 2; ++i)
             wait(250);
         toExportSettings settings(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::SQL,
@@ -1302,7 +1296,7 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
             updated = problem;
         }
         data->refreshWarn();
-        wait(1500);
+        waitQuiet(15);
         for (int i = 0; i < 40 && grid->editModel()->rowCount() < 2; ++i)
             wait(250);
         toExportSettings settings(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::SQL,
@@ -1336,5 +1330,5 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
         filter->clear();
     drop();
     browser->refresh();
-    wait(1000);
+    waitQuiet(15);
 }

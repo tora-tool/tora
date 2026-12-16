@@ -30,7 +30,7 @@ void toSmokeTest::runPart4()
         sheet->editor()->setText("select 'tora recall test' saved" + dual);
         sheet->editor()->setCursorPosition(0, 5);
         sheet->editor()->setFocus();
-        wait(500);
+        QCoreApplication::processEvents();
         trigger(sheet, "Execute current statement");
         waitForRows(sheet, 20, nullptr);
         trigger(sheet, "Save last SQL");
@@ -90,7 +90,7 @@ void toSmokeTest::runPart4()
         sheet->editor()->setText(m_oracle ? "select object_name from all_objects" : "select * from information_schema.columns");
         sheet->editor()->setCursorPosition(0, 5);
         sheet->editor()->setFocus();
-        wait(300);
+        QCoreApplication::processEvents();
         trigger(sheet, "Execute current statement");
         waitForRows(sheet, 30, nullptr);
         const int first = toAssistantGui::readGrid(sheet, 1).loaded;
@@ -123,7 +123,7 @@ void toSmokeTest::runPart4()
         waitIdle(sheet, 30);
         if (sheet->hasTransaction())
             rollBack(sheet);
-        wait(500);
+        waitUntil([&] { return !sheet->hasTransaction(); }, 15);
         QAction *lock = nullptr;
         for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
             if (found.described.text == "Lock connection to this worksheet")
@@ -138,10 +138,9 @@ void toSmokeTest::runPart4()
             sheet->editor()->setText(sql);
             sheet->editor()->setCursorPosition(0, 2);
             sheet->editor()->setFocus();
-            wait(300);
+            QCoreApplication::processEvents();
             trigger(sheet, "Execute current statement");
-            wait(1500);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
         };
         run(m_pg ? "set tora.pin = 'held'" : m_mysql ? "set @tora_pin = 'held'"
             : "alter session set nls_date_format = 'YYYY\"-held-\"MM'");
@@ -248,10 +247,9 @@ void toSmokeTest::runPart4()
             sheet->editor()->setText(sql);
             sheet->editor()->setCursorPosition(0, 2);
             sheet->editor()->setFocus();
-            wait(300);
+            QCoreApplication::processEvents();
             trigger(sheet, "Execute current statement");
-            wait(2500);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
             for (QWidget *top : QApplication::topLevelWidgets())
                 if (toMessage *message = qobject_cast<toMessage*>(top))
                     if (message->isVisible())
@@ -304,7 +302,7 @@ void toSmokeTest::runPart4()
     {
         m_doing = "Run Script: Cancel during a long statement";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        wait(300);
+        wait(50);
         // the statement after the one stopped leaves a mark in the session: it must not run
         const QString sleep = m_pg ? QString("select pg_sleep(30);\nselect set_config('tora.after_cancel', 'ran', false);\n")
                               : (m_mysql ? QString("select sleep(30);\nset @tora_after_cancel = 'ran';\n")
@@ -357,7 +355,7 @@ void toSmokeTest::runPart4()
         sheet->editor()->setText(mark);
         sheet->editor()->setCursorPosition(0, 5);
         sheet->editor()->setFocus();
-        wait(300);
+        QCoreApplication::processEvents();
         trigger(sheet, "Execute current statement");
         waitForRows(sheet, 10, &row);
         step(m_doing + ": the window shows, Cancel stops the statement without asking, and the rest of the script is not run",
@@ -589,10 +587,9 @@ void toSmokeTest::runPart4()
             sheet->editor()->setText(sql);
             sheet->editor()->setCursorPosition(0, 2);
             sheet->editor()->setFocus();
-            wait(300);
+            QCoreApplication::processEvents();
             trigger(sheet, "Execute current statement");
-            wait(1000);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
             for (QWidget *top : QApplication::topLevelWidgets())
                 if (toMessage *message = qobject_cast<toMessage*>(top))
                     if (message->isVisible())
@@ -660,10 +657,9 @@ void toSmokeTest::runPart4()
         sheet->editor()->setText(statement);
         sheet->editor()->setCursorPosition(0, 5);
         sheet->editor()->setFocus();
-        wait(500);
+        QCoreApplication::processEvents();
         trigger(sheet, "Execute current statement");
-        wait(3000);
-        waitIdle(sheet, 30);
+        waitRan(sheet, 30);
         QStringList where;
         auto look = [&](const QString &text, const QString &place) {
             if (text.contains(secret) && !where.contains(place))
@@ -767,10 +763,9 @@ void toSmokeTest::runPart4()
         sheet->editor()->setText(QString("delete from %1 where 1 = 0").arg(editTable));
         sheet->editor()->setCursorPosition(0, 3);
         sheet->editor()->setFocus();
-        wait(500);
+        QCoreApplication::processEvents();
         trigger(sheet, "Execute current statement");
-        wait(3000);
-        waitIdle(sheet, 30);
+        waitRan(sheet, 30);
         QString said;
         bool front = false;
         for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())

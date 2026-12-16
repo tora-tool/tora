@@ -51,6 +51,8 @@ class toSmokeTest : public QObject
         bool look(const QString &after);
         void picture(const QString &name);
         bool trigger(toToolWidget *tool, const QString &text);
+        bool waitRan(toToolWidget *tool, int seconds = 30);
+        bool waitQuiet(int seconds = 30);
         bool waitForRows(toToolWidget *tool, int seconds, QStringList *firstRow = nullptr);
         /** Editing rows on the Data tab, on the table TORA_TEST_EDIT_TABLE
          * names (columns ID number primary key, NAME varchar2 not null, with

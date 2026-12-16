@@ -47,12 +47,11 @@ void toSmokeTest::runPart8()
             sheet->editor()->setText(QString("delete from %1 where id = 1").arg(editTable));
             sheet->editor()->setCursorPosition(0, 3);
             QMetaObject::invokeMethod(sheet, "slotExecute");
-            wait(1500);
-            waitIdle(sheet, 30);
+            waitRan(sheet, 30);
             const bool open = sheet->hasTransaction();
             const QJsonObject dirty = count();
             rollBack(sheet);
-            wait(500);
+            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             const QString rows = dirty.value("rows").toArray().at(0).toArray().at(0).toString();
             step("Assistant: a query of its own says that it cannot see what the user has not committed",
                  open && !clean.contains("uncommitted_not_seen") && !clean.contains("error") && rows == "1"
@@ -342,7 +341,7 @@ void toSmokeTest::runPart8()
     {
         m_doing = "assistant: a transaction ended by dynamic SQL";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        wait(300);
+        wait(50);
         QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
         const auto run = [&](const QString &sql, int kind)
         {
@@ -505,7 +504,7 @@ void toSmokeTest::runPart8()
     {
         m_doing = "sort the grid";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
-        wait(300);
+        wait(50);
         QStringList selects;
         for (int n = 1; n <= 6; ++n)
             selects << QString("select %1 n, %2 k, %3 c%4").arg(n).arg(n % 2)
@@ -513,7 +512,7 @@ void toSmokeTest::runPart8()
         sheet->editor()->setText(selects.join(" union all "));
         sheet->editor()->setCursorPosition(0, 5);
         sheet->editor()->setFocus();
-        wait(300);
+        QCoreApplication::processEvents();
         const bool triggered = trigger(sheet, "Execute current statement");
         QTableView *view = nullptr;
         for (int waited = 0; triggered && !view && waited < 20000; waited += 200)

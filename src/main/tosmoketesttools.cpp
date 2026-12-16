@@ -87,7 +87,7 @@ void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QSt
     {
         toWorkSpaceSingle::Instance().setCurrentTool(browser);
         toAssistantGui::setControl(browser, "browserObjectType", "Tables");
-        wait(1500);
+        waitQuiet(15);
         QString list;
         for (const toAssistantContext::Control &control : toAssistantGui::controls(browser, 5))
             if (control.kind == "list" && control.label.startsWith("Table Name", Qt::CaseInsensitive))
@@ -304,8 +304,7 @@ void toSmokeTest::oldToolsTest(toBrowser *browser)
         else
         {
             frontTab(browser, "Access");
-            wait(1500);
-            waitIdle(browser, 20);
+            waitQuiet(20);
             QString warning;
             for (QWidget *top : QApplication::topLevelWidgets())
                 if (toMessage *message = qobject_cast<toMessage*>(top))
@@ -423,7 +422,7 @@ void toSmokeTest::oldToolsTest(toBrowser *browser)
             else
             {
                 toWorkSpaceSingle::Instance().setCurrentTool(extraction);
-                wait(500);
+                wait(50);
                 auto *extract = extraction->findChild<QRadioButton*>("Extract");
                 auto *toTab = extraction->findChild<QRadioButton*>("OutputTab");
                 auto *toFile = extraction->findChild<QRadioButton*>("OutputFile");
@@ -595,7 +594,7 @@ void toSmokeTest::oldToolsTest(toBrowser *browser)
         for (const QString &table : std::as_const(made))
             run(QString("drop table %1 purge").arg(table));
         toWorkSpaceSingle::Instance().setCurrentTool(browser);
-        wait(300);
+        wait(50);
     }
 }
 
@@ -711,8 +710,7 @@ void toSmokeTest::auditTools()
                 return;
             QElapsedTimer taken;
             taken.start();
-            wait(600);
-            bool rested = waitIdle(window, 90);
+            bool rested = waitQuiet(90);
             // the first row of each list in sight here, as a user would choose it
             QList<QAbstractItemView*> choosable = scope->findChildren<QAbstractItemView*>();
             if (QAbstractItemView *itself = qobject_cast<QAbstractItemView*>(scope))
@@ -731,7 +729,7 @@ void toSmokeTest::auditTools()
             wait(600);
             if (!alive)
                 return;
-            rested = waitIdle(window, 90) && rested;
+            rested = waitQuiet(90) && rested;
             wait(300);
             QStringList lists;
             // the page itself may be the list or the pane of text
@@ -1123,7 +1121,7 @@ void toSmokeTest::lookPictures()
                                  : "select 1 as id, 'row 1' as name, current_date as due\nunion all\nselect 2, 'row 2', current_date + interval 1 day;\n");
         sheet->editor()->setCursorPosition(0, 5);
         sheet->editor()->setFocus();
-        wait(300);
+        QCoreApplication::processEvents();
         came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 30);
         wait(1000);
         sheet->editor()->setModified(false);

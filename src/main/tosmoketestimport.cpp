@@ -512,7 +512,7 @@ void toSmokeTest::importTest()
         drop();
         return;
     }
-    const auto settle = [&]() { wait(600); return waitUntil([&]() { return window->idle(); }, 60); };
+    const auto settle = [&]() { return waitUntil([&]() { return window->idle(); }, 60); };
     const auto pick = [&](const char *name, int index)
     {
         QComboBox *combo = window->findChild<QComboBox*>(name);
@@ -1083,6 +1083,8 @@ void toSmokeTest::importTest()
             const QString rejected = rejects.open(QIODevice::ReadOnly) ? QString::fromUtf8(rejects.readAll()) : QString();
             const QString copy = folder.filePath("skip3_copy.csv");
             const QString copyProblem = window->saveCopy(copy, true);
+            // the copy is written on the engine's thread
+            waitUntil([&] { return window->idle() && QFile::exists(copy); }, 20);
             QFile copied(copy);
             const QString kept = copied.open(QIODevice::ReadOnly) ? QString::fromUtf8(copied.readAll()) : QString();
             if (!ok || holds(table) != "1/8/8" || window->loadResult().done != 1 || window->loadResult().rejected != 1 || window->loadResult().skipped != 1
@@ -1482,7 +1484,7 @@ void toSmokeTest::importTest()
              && opened->checked(), text(amounts).left(300) + text(dates).left(300) + text(mended).left(600));
 
         // the user loads without committing, looks, rolls back; then loads and commits
-        const auto rest = [&]() { wait(600); return waitUntil([&]() { return opened->idle(); }, 60); };
+        const auto rest = [&]() { return waitUntil([&]() { return opened->idle(); }, 60); };
         QComboBox *commitCombo = opened->findChild<QComboBox*>("importCommit");
         commitCombo->setCurrentIndex(2);
         emit commitCombo->activated(2);
