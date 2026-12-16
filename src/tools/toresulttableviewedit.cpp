@@ -45,6 +45,9 @@
 #include <QtGui/QClipboard>
 #include <QtGui/QKeyEvent>
 #include <QScrollBar>
+
+#include <algorithm>
+#include <functional>
 #include <QItemDelegate>
 #include <QtCore/QSize>
 #include <QtGui/QFont>
@@ -225,19 +228,17 @@ void toResultTableViewEdit::deleteRecord(void)
 
     if (selectionModel()->hasSelection())
     {
-        QSet<QModelIndex> rows;
+        // from the last row up: a row that was only added is taken out of
+        // the grid, which moves the rows below it
+        QSet<int> chosen;
         QItemSelection const sel(selectionModel()->selection());
         for (const QItemSelectionRange &r : std::as_const(sel))
-        {
-            for (const auto indexes = r.indexes(); const QModelIndex &i : indexes)
-            {
-                rows << Model->createIndex(i.row(), 0);
-            }
-        }
-        for (const QModelIndex &ind : std::as_const(rows))
-        {
-            editModel()->deleteRow(ind);
-        }
+            for (int row = r.top(); row <= r.bottom(); ++row)
+                chosen << row;
+        QList<int> rows(chosen.begin(), chosen.end());
+        std::sort(rows.begin(), rows.end(), std::greater<int>());
+        for (const int row : std::as_const(rows))
+            editModel()->deleteRow(editModel()->index(row, 0));
         return;
     }
 

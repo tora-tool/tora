@@ -142,10 +142,6 @@ class toModelEditor : public QDialog
         /** Change value of editor.
          */
         void setText(const QString &);
-
-        /** Retun next chunk of data(for write into a file
-         */
-        QByteArray nextData() const;
     private:
         // Editor of widget
         toScintilla *Editor;
@@ -165,6 +161,4 @@ class toModelEditor : public QDialog
         bool                Editable;
         QModelIndex         Current;
         QAbstractItemModel *Model;
-
-        mutable unsigned offset;
 };

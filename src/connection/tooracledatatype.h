@@ -94,6 +94,7 @@ class toOracleClob: public toQValue::complexType
         }
 
         QByteArray read(unsigned offset) const override;
+        QByteArray readNext(quint64 &position) const override;
 
         void write(QByteArray const &data) override {}
 
@@ -257,6 +258,10 @@ class toOracleCollection: public toQValue::complexType
         {
             return QByteArray();
         }
+        bool readable() const override
+        {
+            return false;
+        }
         /* virtual */ void write(QByteArray const &data)
         {
         }
@@ -325,6 +330,10 @@ class toOracleCursor: public toQValue::complexType
         /* virtual */ QByteArray read(unsigned offset) const
         {
             return QByteArray();
+        }
+        bool readable() const override
+        {
+            return false;
         }
         /* virtual */ void write(QByteArray const &data)
         {

@@ -37,6 +37,8 @@
 #include "core/toglobalevent.h"
 #include "core/tomainwindow.h"
 #include "core/toqvalue.h"
+#include "core/toconnectionlife.h"
+#include "core/utils.h"
 #include "core/tojsonpretty.h"
 #include "core/toeditortheme.h"
 #include "widgets/toscintilla.h"
@@ -46,6 +48,7 @@
 #include <QVBoxLayout>
 #include <QDialogButtonBox>
 #include <QtCore/QSettings>
+#include <QtCore/QSaveFile>
 #include <QtCore/QAbstractItemModel>
 #include <QCheckBox>
 #include <QAction>
@@ -63,44 +66,59 @@ void toModelEditor::saveFile()
     QVariant const &data = Model->data(Current, Qt::UserRole);
     if (data.typeId() >= QMetaType::User)
     {
-        QString fn;
-        fn = Utils::toSaveFilename(QString(), QString(), this);
-        QFile file(fn);
+        toQValue::complexType *value = data.value<toQValue::complexType*>();
+        const QString fn = Utils::toSaveFilename(QString(), QString(), this);
+        if (fn.isEmpty() || !value)
+            return;
+        // Written beside the file and put in its place when all of the value
+        // is there: a read or a write that fails leaves the file that was.
+        QSaveFile file(fn);
+        QString problem;
         if (!file.open(QIODevice::WriteOnly))
+            problem = file.errorString();
+        else if (!value->readable())
+            problem = tr("a value of type %1 is not written to a file").arg(value->dataTypeName());
+        else
         {
-            TOMessageBox::warning(
-                toMainWindow::lookup(),
-                QT_TRANSLATE_NOOP("toWriteFile", "File error"),
-                QT_TRANSLATE_NOOP("toWriteFile", QString("Couldn't open %1 for writing")
-                                  .arg(fn).toLatin1().constData())); // TODO test this in MSVC
+            try
+            {
+                quint64 position = 0;
+                while (problem.isEmpty())
+                {
+                    toTestBarrier::failAt("memo.save");
+                    const QByteArray piece = value->readNext(position);
+                    if (piece.isEmpty())
+                        break;
+                    if (file.write(piece) != piece.size())
+                        problem = file.errorString();
+                }
+            }
+            catch (const QString &error)
+            {
+                problem = error.simplified();
+            }
+            catch (...)
+            {
+                problem = tr("the value could not be read");
+            }
+            if (problem.isEmpty() && !file.commit())
+                problem = file.errorString();
+        }
+        if (!problem.isEmpty())
+        {
+            file.cancelWriting();
+            TOMessageBox::warning(this, tr("File error"),
+                                  tr("The value was not saved to %1: %2.\nA file of that name that was there is as it was.").arg(fn, problem));
             return;
         }
-        offset = 0;
-        bool retval = Utils::toWriteLargeFile(file, *this, /*progressbar*/false, /*parent*/this);
-        if (retval)
-            toGlobalEventSingle::Instance().addRecentFile(fn);
+        toGlobalEventSingle::Instance().addRecentFile(fn);
+        Utils::toStatusMessage(tr("Saved to %1").arg(fn), false, false);
     }
     else
     {
         Editor->editSave(true);
     }
 };
-
-QByteArray toModelEditor::nextData() const
-{
-    QVariant const &data = Model->data(Current, Qt::UserRole);
-    if (data.typeId() >= QMetaType::User)
-    {
-        toQValue::complexType *i = data.value<toQValue::complexType*>();
-        QByteArray a = i->read(offset);
-        offset += a.size();
-        return a;
-    }
-    else
-    {
-        return QByteArray();
-    }
-}
 
 toModelEditor::toModelEditor(QWidget *parent,
                              QAbstractItemModel *model,

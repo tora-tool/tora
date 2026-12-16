@@ -196,6 +196,26 @@ QByteArray toOracleClob::read(unsigned offset) const
     return retval;
 }
 
+// Oracle places a read in a text LOB by characters, and says how many
+// characters the bytes it gave hold.
+QByteArray toOracleClob::readNext(quint64 &position) const
+{
+    QByteArray buffer(524288, Qt::Uninitialized);
+    oraub8 bytes = 0, characters = 0;
+    try
+    {
+        ::trotl::SqlOpenLob clob_open(data, OCI_LOB_READONLY);
+        bytes = data.read(buffer.data(), buffer.size(), position + 1, qMin<oraub8>(16 * data.getChunkSize(), buffer.size()), &characters);
+    }
+    catch (const ::trotl::OciException &exc)
+    {
+        ReThrowException(exc);
+    }
+    position += characters;
+    buffer.truncate(qsizetype(bytes));
+    return buffer;
+}
+
 QString const& toOracleBlob::displayData() const throw()
 {
     if (!_displayData.isNull())

@@ -12188,6 +12188,86 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         step("Data tab: a row whose key was changed and posted is the row its next change reaches", a && b && c && stored == "1=two,7=modified",
              QString("posts: %1 %2 %3; the table holds [%4]; said: %5").arg(a).arg(b).arg(c).arg(stored, heard.left(160)));
     }
+    // A row that was only added is deleted before the cursor has left it:
+    // nothing goes to the database, whatever else waits. The button's
+    // function is called with the cursor and the selection in the row, and
+    // the Post that the toolbar queues runs after it.
+    {
+        const auto draftGone = [&](bool duplicate, bool postedBefore)
+        {
+            QString report;
+            if (!fresh())
+                return QString("the rows were not put back");
+            bool before = true;
+            if (postedBefore)
+                before = set(rowOf("ID", "2"), "NAME", "edited") && post();
+            const int source = rowOf("ID", "1");
+            grid->setCurrentIndex(grid->editModel()->index(source, column("ID")));
+            if (duplicate)
+                grid->duplicateRecord();
+            else
+                grid->addRecord();
+            wait(300);
+            const int draft = grid->currentIndex().row();
+            const bool typed = draft == source + 1
+                               && grid->editModel()->setData(grid->editModel()->index(draft, column("ID")), "7", Qt::EditRole)
+                               && grid->editModel()->setData(grid->editModel()->index(draft, column("NAME")), "draft", Qt::EditRole);
+            grid->selectionModel()->select(grid->editModel()->index(draft, column("ID")), QItemSelectionModel::ClearAndSelect);
+            grid->deleteRecord();
+            wait(600);
+            const bool waits = grid->editModel()->changed();
+            const bool session = data->hasUncommitted();
+            data->save();
+            wait(600);
+            const QString heard = said();
+            commit();
+            const QString stored = print(table, "id", "name");
+            const QString wanted = postedBefore ? "1=one,2=edited" : "1=one,2=two";
+            if (!before || !typed || waits || session != postedBefore || stored != wanted || grid->editModel()->rowCount() != 2)
+                report = QString("%1%2: typed %3, something waited after the delete: %4, a transaction open after it: %5, "
+                                 "the table holds [%6], rows in the grid %7, said: %8")
+                         .arg(duplicate ? "a duplicate" : "a new row", postedBefore ? " with a posted edit before" : "").arg(typed).arg(waits)
+                         .arg(session).arg(stored).arg(grid->editModel()->rowCount()).arg(heard.left(100));
+            return report;
+        };
+        QStringList wrong;
+        for (const bool duplicate : { true, false })
+            for (const bool postedBefore : { false, true })
+            {
+                const QString report = draftGone(duplicate, postedBefore);
+                if (!report.isEmpty())
+                    wrong << report;
+            }
+        step("Data tab: a row that was only added, a duplicate or a new one, is deleted and nothing of it reaches the table", wrong.isEmpty(),
+             wrong.isEmpty() ? "four cases: the table was as before each time" : wrong.join(" | "));
+    }
+    // An added row and rows of the table are selected together and deleted:
+    // the rows that go are the ones selected.
+    if (fresh() && runAll({ "insert into " + table + " values (3, 'three')", "insert into " + table + " values (4, 'four')" }).isEmpty())
+    {
+        data->refreshWarn();
+        wait(800);
+        waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 4 && rowOf("ID", "4") >= 0; }, 10);
+        grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "1"), column("ID")));
+        grid->addRecord();
+        wait(300);
+        const int draft = grid->currentIndex().row();
+        grid->editModel()->setData(grid->editModel()->index(draft, column("ID")), "9", Qt::EditRole);
+        const int two = rowOf("ID", "2"), four = rowOf("ID", "4");
+        grid->selectionModel()->select(grid->editModel()->index(draft, column("ID")), QItemSelectionModel::ClearAndSelect);
+        grid->selectionModel()->select(grid->editModel()->index(two, column("ID")), QItemSelectionModel::Select);
+        grid->selectionModel()->select(grid->editModel()->index(four, column("ID")), QItemSelectionModel::Select);
+        grid->deleteRecord();
+        wait(400);
+        const bool posted = post();
+        const QString heard = said();
+        commit();
+        const QString stored = print(table, "id", "name");
+        step("Data tab: an added row and two rows of the table, selected and deleted together: those two rows go and no other",
+             draft >= 0 && two > draft && four > two && posted && stored == "1=one,3=three",
+             QString("the new row at %1, the rows of 2 and 4 at %2 and %3; posted %4; the table holds [%5]; said: %6")
+             .arg(draft).arg(two).arg(four).arg(posted).arg(stored, heard.left(120)));
+    }
     // 2. the same, and the row that shows 7 is deleted
     if (fresh())
     {
@@ -12379,6 +12459,119 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         }
         else
             step(stepName, false, "the table could not be made or shown: " + problem.simplified().left(200));
+    }
+    // Oracle: rows with LOB values. A duplicate holds what the LOBs hold,
+    // or is not made; the memo editor's file holds the whole value, and a
+    // save that fails leaves the file that was there.
+    if (m_oracle)
+    {
+        const QString lobs = "TORA_KEY_LOB";
+        const QString unit = QString::fromUtf8("\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9" "ABCDEFGHIJKL");
+        runAll({ dropOf(lobs) });
+        const QString made = runAll({ "create table " + lobs + " (id integer primary key, doc clob, bin blob, name varchar2(20))",
+                                      "declare c clob; begin dbms_lob.createtemporary(c, true); for i in 1 .. 10000 loop "
+                                      "dbms_lob.writeappend(c, 16, unistr('\\00e9\\00e9\\00e9\\00e9ABCDEFGHIJKL')); end loop; "
+                                      "insert into " + lobs + " values (1, c, hextoraw('CAFE0102'), 'a'); "
+                                      "insert into " + lobs + " values (2, to_clob('one'), utl_raw.copies(hextoraw('AB'), 3000), 'b'); end;" });
+        if (!made.isEmpty() || !shows(lobs, 2))
+            step("Data tab: the table with LOB values", false, "it could not be made or shown: " + made.simplified().left(200));
+        else
+        {
+            said();
+            // the row with the long text and the short bytes
+            grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "1"), column("ID")));
+            grid->duplicateRecord();
+            wait(500);
+            const int copy = grid->currentIndex().row();
+            const bool typed = copy == rowOf("NAME", "a") + 1
+                               && grid->editModel()->setData(grid->editModel()->index(copy, column("ID")), "7", Qt::EditRole);
+            const QString sourceShows = grid->editModel()->index(rowOf("NAME", "a"), column("DOC")).data(Qt::DisplayRole).toString().left(30);
+            const bool posted = typed && post();
+            const QString heard = said();
+            commit();
+            const QString same = otherSession("select count(*) from " + lobs + " a, " + lobs + " b where a.id = 1 and b.id = 7 "
+                                              "and dbms_lob.compare(a.doc, b.doc) = 0 and dbms_lob.compare(a.bin, b.bin) = 0 "
+                                              "and dbms_lob.getlength(a.doc) = 160000");
+            step("Data tab: the duplicate of a row with a CLOB and a BLOB holds what they hold, and the row it was made from keeps its own",
+                 typed && posted && same == "1" && !sourceShows.contains("deleted"),
+                 QString("typed %1, posted %2, rows whose LOBs are those of the source: %3; the source's cell shows [%4]; said: %5")
+                 .arg(typed).arg(posted).arg(same, sourceShows, heard.left(160)));
+            // more bytes than a new row can be given: no copy, and nothing waits
+            shows(lobs, 3);
+            said();
+            const int before = grid->editModel()->rowCount();
+            grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "2"), column("ID")));
+            grid->duplicateRecord();
+            wait(500);
+            const QString refused = said();
+            step("Data tab: a row whose BLOB is larger than a new row can be given is not duplicated, and TOra says so",
+                 grid->editModel()->rowCount() == before && !grid->editModel()->changed() && refused.contains("not duplicated"),
+                 QString("rows %1 then %2, something waits: %3, said: %4").arg(before).arg(grid->editModel()->rowCount())
+                 .arg(grid->editModel()->changed()).arg(refused.left(160)));
+
+            // the memo editor's Save to file
+            QTemporaryDir folder;
+            const auto fileOf = [&](const QString &name)
+            {
+                QFile file(folder.filePath(name));
+                return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("(no file)");
+            };
+            const auto save = [&](int row, const QString &heading, const QString &name)
+            {
+                QString box;
+                qputenv("TORA_TEST_SAVE_FILE_AS", name.isEmpty() ? QByteArray() : folder.filePath(name).toUtf8());
+                toModelEditor memo(grid, grid->editModel(), grid->editModel()->index(row, column(heading)), false, false);
+                QTimer closer;
+                connect(&closer, &QTimer::timeout, this, [&]()
+                {
+                    for (QWidget *top : QApplication::topLevelWidgets())
+                        if (QMessageBox *message = qobject_cast<QMessageBox*>(top); message && message->isVisible())
+                        {
+                            box += message->text().simplified();
+                            message->accept();
+                        }
+                });
+                closer.start(200);
+                QMetaObject::invokeMethod(&memo, "saveFile");
+                wait(300);
+                closer.stop();
+                qunsetenv("TORA_TEST_SAVE_FILE_AS");
+                return box;
+            };
+            const QString textBox = save(rowOf("ID", "1"), "DOC", "doc.txt");
+            const QString bytesBox = save(rowOf("ID", "2"), "BIN", "bin.dat");
+            const QByteArray text = fileOf("doc.txt"), bytes = fileOf("bin.dat");
+            step("Memo editor: Save to file writes the whole of a CLOB with letters of two bytes, and the whole of a BLOB",
+                 textBox.isEmpty() && bytesBox.isEmpty() && text == unit.repeated(10000).toUtf8() && bytes == QByteArray(3000, char(0xAB)),
+                 QString("the text file: %1 bytes of %2, the same to byte %3; the binary file: %4 bytes; said: %5 %6")
+                 .arg(text.size()).arg(unit.repeated(10000).toUtf8().size())
+                 .arg(std::mismatch(text.begin(), text.end(), unit.repeated(10000).toUtf8().begin(), unit.repeated(10000).toUtf8().end()).first - text.begin())
+                 .arg(bytes.size()).arg(textBox.left(80), bytesBox.left(80)));
+            // a read that fails, and Cancel in the dialog: the file that was there stays
+            {
+                QFile kept(folder.filePath("kept.txt"));
+                if (kept.open(QIODevice::WriteOnly))
+                    kept.write("the file that was there");
+                kept.close();
+                toTestBarrier::failNext("memo.save");
+                const QString failedBox = save(rowOf("ID", "1"), "DOC", "kept.txt");
+                const QByteArray afterFailure = fileOf("kept.txt");
+                const QString canceledBox = save(rowOf("ID", "1"), "DOC", QString());
+                const QStringList left = QDir(folder.path()).entryList(QDir::Files, QDir::Name);
+                step("Memo editor: a Save to file that fails, or is canceled, leaves the file that was there and says what happened",
+                     afterFailure == "the file that was there" && failedBox.contains("was not saved") && canceledBox.isEmpty()
+                     && left == QStringList({ "bin.dat", "doc.txt", "kept.txt" }),
+                     QString("after the failure the file holds [%1], said: %2; after Cancel said: [%3]; files there: %4")
+                     .arg(QString::fromUtf8(afterFailure.left(40)), failedBox.left(140), canceledBox.left(60), left.join(" ")));
+            }
+        }
+        if (data && data->hasUncommitted())
+            data->rollbackPosted();
+        if (grid)
+            grid->revertChanges();
+        wait(300);
+        said();
+        runAll({ dropOf(lobs) });
     }
     tidy();
 }
@@ -15115,6 +15308,57 @@ void toSmokeTest::importTest()
             const bool ran = swap(sevenEight, 1, 0, false);
             step("Import window: the file as it was checked replaces the rows of the table", ran && window->loadResult().error.isEmpty() && holds(table) == "2/7/8",
                  holds(table) + " " + status->text().left(160));
+        }
+        // Cancel is pressed, and has returned, while the load stands before
+        // something that cannot be taken back: the table is not emptied and
+        // nothing is committed after it.
+        {
+            QAbstractButton *cancelButton = window->findChild<QAbstractButton*>("importCancel");
+            struct Case { const char *what; const char *point; int before, commit; };
+            const QList<Case> cases = {
+                { "before the load has its session, truncate", "import.loan", 2, 1 },
+                { "after the rows were counted, truncate", "import.counted", 2, 1 },
+                { "after the rows were counted, delete all rows", "import.counted", 1, 0 },
+                { "before the commit at the end", "import.commit", 0, 0 },
+                { "before a commit of every N rows", "import.commit", 0, 1 },
+            };
+            QStringList wrong;
+            QSpinBox *every = window->findChild<QSpinBox*>("importEvery");
+            const int everyWas = every ? every->value() : 0;
+            for (const Case &each : cases)
+            {
+                two();
+                const QString path = write("swap.csv", sevenEight);
+                window->setTable(table);
+                window->setFile(path);
+                pick("importLoad", 0);
+                pick("importBefore", each.before);
+                pick("importCommit", each.commit);
+                if (every)
+                    every->setValue(1);
+                bool ok = settle() && window->checked() && loadButton->isEnabled() && cancelButton;
+                toTestBarrier::arm(each.point);
+                confirmEmpty();
+                loadButton->click();
+                const bool stood = waitUntil([&] { return toTestBarrier::reached(each.point); }, 20);
+                const bool mayCancel = cancelButton && cancelButton->isEnabled();
+                if (cancelButton)
+                    cancelButton->click();
+                wait(300);
+                toTestBarrier::open(each.point);
+                ok = settle() && ok;
+                const QString found = holds(table);
+                if (!ok || !stood || !mayCancel || found != "2/1/2" || !window->loadResult().canceled || window->loadResult().emptiedForGood
+                        || window->loadResult().committed != 0 || status->text().contains("committed in") || window->copyOffered())
+                    wrong << QString("%1: ran %2, stood there %3, Cancel could be pressed %4, the table holds %5, the load says canceled %6, "
+                                     "committed %7; said: %8")
+                             .arg(each.what).arg(ok).arg(stood).arg(mayCancel).arg(found).arg(window->loadResult().canceled)
+                             .arg(window->loadResult().committed).arg(status->text().left(140));
+            }
+            if (every)
+                every->setValue(everyWas);
+            step("Import window: Cancel pressed before the table is emptied, or before a commit, leaves the table as it was",
+                 wrong.isEmpty(), wrong.isEmpty() ? QString("%1 cases").arg(cases.size()) : wrong.join(" | "));
         }
         pick("importBefore", 0);
         pick("importCommit", 0);

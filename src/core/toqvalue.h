@@ -82,6 +82,62 @@ class TORA_EXPORT toQValue
                 virtual QString const& dataTypeName() const = 0;
 
                 virtual QByteArray read(unsigned offset) const = 0;
+
+                /** The piece of the value at `position`, which is moved
+                 * past it: a text LOB counts characters there, its pieces
+                 * are UTF-8. Empty at the end. Throws as read() does. */
+                virtual QByteArray readNext(quint64 &position) const
+                {
+                    const QByteArray piece = read(unsigned(position));
+                    position += piece.size();
+                    return piece;
+                }
+
+                /** Whether readNext() gives the value: a collection does not. */
+                virtual bool readable() const
+                {
+                    return true;
+                }
+
+                /** The whole value, a text as UTF-8. False, with the reason,
+                 * when it cannot be read or holds more than `most` bytes
+                 * (below 0: any size). */
+                bool readWhole(QByteArray &bytes, QString &problem, qint64 most = -1) const
+                {
+                    bytes.clear();
+                    if (!readable())
+                    {
+                        problem = QStringLiteral("a value of type %1 is not read as text or bytes").arg(dataTypeName());
+                        return false;
+                    }
+                    try
+                    {
+                        quint64 position = 0;
+                        while (true)
+                        {
+                            const QByteArray piece = readNext(position);
+                            if (piece.isEmpty())
+                                return true;
+                            bytes += piece;
+                            if (most >= 0 && bytes.size() > most)
+                            {
+                                problem = QStringLiteral("it holds more than %L1 bytes").arg(most);
+                                bytes.clear();
+                                return false;
+                            }
+                        }
+                    }
+                    catch (const QString &error)
+                    {
+                        problem = error.simplified();
+                    }
+                    catch (...)
+                    {
+                        problem = QStringLiteral("it could not be read");
+                    }
+                    bytes.clear();
+                    return false;
+                }
                 virtual void write(QByteArray const &) = 0;
                 virtual ~complexType() {};
         };

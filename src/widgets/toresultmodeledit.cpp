@@ -70,8 +70,6 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
     else
         newRowPos = Rows.size(); // new row is appended at the end (row zero)
 
-    beginInsertRows(QModelIndex(), newRowPos, newRowPos);
-
     toQueryAbstr::Row row;
     toRowDesc rowDesc;
     rowDesc.key = CurrRowKey++;
@@ -79,10 +77,36 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
 
     if (duplicate)
     {
-        // Create a duplicate of current row
-        row = Rows[ind.row()];
-        // Reset a 0'th column
-        row[0] = rowDesc;
+        // Cell by cell, the source read and not written: a LOB's value goes
+        // with the one cell that holds it, so the copy gets what the LOB
+        // holds, as a text or as bytes. A copy that would not be the row is
+        // not made.
+        const toQueryAbstr::Row &source = std::as_const(Rows).at(ind.row());
+        row.append(toQValue(rowDesc));
+        for (int i = 1; i < source.size(); ++i)
+        {
+            const toQValue &cell = source.at(i);
+            if (i <= PriKeys.size())
+                // a new row has no key of its own: the source's stays with the source
+                row.append(toQValue());
+            else if (!cell.isComplexType())
+                row.append(cell);
+            else
+            {
+                const toQValue::complexType *held = cell.toQVariant().value<toQValue::complexType*>();
+                QByteArray bytes;
+                QString problem;
+                // bytes go into the new row as a literal, which holds 2,000 of them
+                if (!held || !held->readWhole(bytes, problem, held->isBinary() ? 2000 : -1))
+                {
+                    Utils::toStatusMessage(tr("The row was not duplicated: its value in column %1 cannot be copied (%2).")
+                                           .arg(headerData(i, Qt::Horizontal, Qt::DisplayRole).toString(),
+                                                held ? problem : tr("no value")));
+                    return -1;
+                }
+                row.append(held->isBinary() ? toQValue::createBinary(bytes) : toQValue(QString::fromUtf8(bytes)));
+            }
+        }
     }
     else
     {
@@ -95,6 +119,7 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
             row.append(toQValue());
     }
 
+    beginInsertRows(QModelIndex(), newRowPos, newRowPos);
     Rows.insert(newRowPos, row);
     endInsertRows();
     unsorted();
@@ -118,10 +143,19 @@ void toResultModelEdit::deleteRow(QModelIndex index)
     }
     else if (rowDesc.status == ADDED)
     {
-        //Newly added record can be removed regularly
+        // A row the database has not seen: what waited for it is dropped
+        // first, and nothing is to be deleted there. Taking the row away
+        // moves the cursor, which is no reason to post anything.
+        for (int i = Changes.size() - 1; i >= 0; --i)
+            if (!Changes.at(i).row.isEmpty() && Changes.at(i).row.at(0).getRowDesc().key == rowDesc.key)
+                Changes.removeAt(i);
+        Removing = true;
         beginRemoveRows(QModelIndex(), index.row(), index.row());
         Rows.takeAt(index.row());
         endRemoveRows();
+        Removing = false;
+        emit changed(changed());
+        return;
     }
     else  //Existed and Modified
     {

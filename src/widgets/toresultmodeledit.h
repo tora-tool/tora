@@ -117,6 +117,8 @@ class toResultModelEdit : public toResultModel
 
         /** True if the row (of this model) was edited or added and not posted */
         bool rowChanged(int row) const;
+        /** True while a row that was only added is taken out of the grid. */
+        bool removing() const { return Removing; }
 
         /**
          * Sets the role data for the item at index to value. Returns true
@@ -217,6 +219,7 @@ class toResultModelEdit : public toResultModel
 
     private:
         const QList<QString> PriKeys;
+        bool Removing = false;
 
         // keep a history of changes to commit.
         // this is a fifo -- don't sort or insert. just append.

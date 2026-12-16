@@ -564,7 +564,7 @@ void toResultTableData::rowLeft(const QModelIndex &current, const QModelIndex &p
 {
     // only a row that was edited or added: moving into a row just added
     // left a row with nothing to post, and posted the new row empty
-    if (Posting || !Model || !previous.isValid() || current.row() == previous.row() || !Model->changed()
+    if (Posting || !Model || Model->removing() || !previous.isValid() || current.row() == previous.row() || !Model->changed()
         || !Model->rowChanged(previous.row()))
         return;
     const Flagged posting(Posting);
@@ -1232,6 +1232,12 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
             sqlValuePlaceHolders += QString::fromLatin1("'\\x%1'").arg(QString::fromLatin1(change.row[i].toByteArray().toHex()));
             continue;
         }
+        // Oracle: the bytes of a duplicated row's BLOB or RAW, as hextoraw()
+        if (!mysql && !postgres && change.row[i].isBinary() && !change.row[i].toByteArray().isEmpty())
+        {
+            sqlValuePlaceHolders += rowLiteral(conn.ParentConnection, connTraits, change.row[i]);
+            continue;
+        }
         if (val.isBinary())
         {
             if (Headers[i].datatype.toUpper().contains("LOB"))
@@ -1249,6 +1255,13 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
             if (!mysql && !postgres && Headers[i].datatype.toUpper().contains("LOB") && val.editData().isEmpty())
             {
                 sqlValuePlaceHolders += ("empty_clob()");
+                continue;
+            }
+            // a text longer than Oracle takes as one literal, for its CLOB
+            if (conn.ParentConnection.providerIs("Oracle") && Headers[i].datatype.toUpper().contains("LOB")
+                    && val.editData().toUtf8().size() > 4000)
+            {
+                sqlValuePlaceHolders += toSqlLiteral::longText(toSqlLiteral::Oracle, val.editData());
                 continue;
             }
             sqlValuePlaceHolders += rowLiteral(conn.ParentConnection, connTraits, val);

@@ -181,6 +181,26 @@ A release of fixes only. No new tools, screens or options.
   statement. *(long-standing)*
 - A session lent for work on another schema no longer leaves that schema to
   the next borrower. *(long-standing)*
+- Data tab: deleting a row that was only added, a duplicate or a new one,
+  before leaving it sends nothing to the database. The row was posted as
+  the cursor left it, and for a duplicate the row it was made from was
+  deleted in its place.
+- Data tab: when added rows and rows of the table are selected and deleted
+  together, the rows that go are the ones selected.
+- Data tab, Oracle: the duplicate of a row with a CLOB or BLOB holds what
+  they hold. A CLOB was written as the text "deleted value(clone)", and the
+  row it came from lost its value in the grid. A row whose BLOB is larger
+  than a new row can be given (2,000 bytes) is not duplicated, and TOra
+  says so.
+- Import: Cancel, once it has returned, holds for what was not yet sent:
+  the table is not emptied and nothing more is committed. A Cancel pressed
+  as the load began could be followed by the TRUNCATE, and one pressed
+  before a commit by that commit.
+- Memo editor, Oracle: Save to file writes the whole of a CLOB that holds
+  letters of more than one byte; characters were left out. *(long-standing)*
+- Memo editor: a Save to file that fails leaves the file that was there
+  and says what went wrong; Cancel in the file dialog writes nothing.
+  *(long-standing)*
 - SQL Editor, auto commit: a commit that fails after a statement is that
   statement's result, in the status line, in Messages and for the
   assistant. The statement was reported as done ("1 row updated") though

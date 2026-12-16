@@ -762,15 +762,30 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             }
             else
             {
+                // A Cancel that has returned holds for everything not yet
+                // sent: it is asked about before the table is emptied and
+                // before each commit, which cannot be taken back.
+                const auto notCanceled = [&]()
+                {
+                    if (state->cancel)
+                    {
+                        result.canceled = true;
+                        throw QString();
+                    }
+                };
+                toTestBarrier::at("import.loan");
                 loan = std::make_unique<toConnectionSubLoan>(Connection);
                 {
                     QMutexLocker locker(&state->lock);
                     state->sub = *loan;
                 }
+                notCanceled();
                 if (options.before != toImportOptions::Keep)
                 {
                     for (const QStringList &row : rowsOf(*loan, statements.countRows(), toQueryParams(), 1))
                         result.emptied = row.at(0).toLongLong();
+                    toTestBarrier::at("import.counted");
+                    notCanceled();
                     run(statements.emptyTable(options.before == toImportOptions::Truncate, options.reuseStorage));
                     result.emptiedForGood = options.before == toImportOptions::Truncate;
                 }
@@ -816,6 +831,9 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                 sinceCommit += rows;
                 if (options.commit == toImportOptions::EveryN && sinceCommit >= qMax(options.every, 1))
                 {
+                    toTestBarrier::at("import.commit");
+                    if (state->cancel)
+                        return;     // the loop ends the load: these rows go back
                     commitNow();
                     sinceCommit = 0;
                     result.committed = result.done;
@@ -1056,6 +1074,12 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     result.uncommitted = true;
                 else
                 {
+                    toTestBarrier::at("import.commit");
+                    if (state->cancel)
+                    {
+                        result.canceled = true;
+                        throw QString();
+                    }
                     commitNow();
                     result.committed = result.done;
                     result.committedTo = lastDoneRow;
