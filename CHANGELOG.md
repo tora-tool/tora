@@ -152,8 +152,10 @@ each line stands for several corrections of the same behavior.
   fails ends a run of selected statements; Run Script asks whether to
   stop, as it does after any statement that fails.
   *(long-standing)*
-- PostgreSQL: a statement that changes rows never runs outside a
-  transaction, whatever its text looks like; a query stopped or ended by
+- PostgreSQL: every statement runs in a transaction, as in psql with
+  AUTOCOMMIT off, so a change can be rolled back whatever made it (a
+  function called from a query, too); a query that changed nothing leaves
+  no transaction open; a query stopped or ended by
   an error no longer costs the transaction's earlier changes; a session
   stays on the schema chosen for it across rollbacks. *(partly
   long-standing)*
