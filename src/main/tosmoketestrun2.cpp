@@ -862,6 +862,40 @@ void toSmokeTest::runPart2()
                 step("Search: every match is marked, also a letter of two bytes and a match behind such letters",
                      accents == "3,4,7,8" && behind == "9,12" && simple == "2,3,6,7",
                      QString("\"\xc3\xa9\" in \"caf\xc3\xa9 d\xc3\xa9j\xc3\xa0\": bytes %1; \"x\" behind four of them: %2; \"id\" twice: %3").arg(accents, behind, simple));
+                // Find Previous goes back a match at a time; a match without length
+                // is left for the next one; the same text as replacement sets the case
+                const auto at = [&]() { return QString::number(editor->SendScintilla(QsciScintilla::SCI_GETSELECTIONSTART)); };
+                QStringList back, forth, lines, linesBack;
+                filled("abc 1 abc 2 abc", 15);
+                for (int i = 0; i < 4; ++i)
+                {
+                    editor->findText("abc", QString(), Search::Plaintext | Search::Backward | Search::Search);
+                    back << at();
+                }
+                for (int i = 0; i < 3; ++i)
+                {
+                    editor->findText("abc", QString(), plain | Search::Search);
+                    forth << at();
+                }
+                // (the cursor is at a line's beginning: the next one is the match to go to)
+                filled("a\nb\nc", 0);
+                for (int i = 0; i < 4; ++i)
+                {
+                    editor->findText("^", QString(), Search::Regexp | Search::Forward | Search::Search);
+                    lines << at();
+                }
+                for (int i = 0; i < 3; ++i)
+                {
+                    editor->findText("^", QString(), Search::Regexp | Search::Backward | Search::Search);
+                    linesBack << at();
+                }
+                filled("x = 1 or X = 2", 0);
+                editor->findText("x", "x", plain | Search::ReplaceAll);
+                const QString sameCase = editor->text();
+                step("Search: Previous goes back one match at a time, a match without length is left behind in either direction, and the text itself as replacement sets its case",
+                     back.join(",") == "12,6,0,12" && forth.join(",") == "0,6,12" && lines.join(",") == "2,4,0,2" && linesBack.join(",") == "0,4,2"
+                     && sameCase == "x = 1 or x = 2",
+                     QString("back %1; forward again %2; \"^\" forward %3, back %4; x by x: [%5]").arg(back.join(","), forth.join(","), lines.join(","), linesBack.join(","), sameCase));
                 editor->findStop();
                 editor->setText(QString());
                 editor->setModified(false);

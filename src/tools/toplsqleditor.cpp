@@ -890,6 +890,17 @@ bool toPLSQLEditor::editSave(bool askfile)
                 setModified(false);
                 return true;
             }
+            // The other part has a file of its own: Save does not move it
+            // into this one unasked. (Save As to a .pls file is the user's
+            // word that both parts go there.)
+            if (!askfile && !other_part->filename().isEmpty() && other_part->filename() != fn)
+            {
+                Utils::toStatusMessage(qApp->translate("toPLSQLText", "The other part, specification or body, is kept in a file of its own, %1, "
+                                                       "and a .pls file holds both parts: nothing was saved. Use Save As to put both into one "
+                                                       "file, or to save this part alone as a .sql file.")
+                                       .arg(QDir::toNativeSeparators(other_part->filename())));
+                return false;
+            }
             if (other_part->discarded() && other_part->isModified())
             {
                 Utils::toStatusMessage(qApp->translate("toPLSQLText", "The changes of the other part were discarded, and a .pls file holds both "
@@ -904,7 +915,7 @@ bool toPLSQLEditor::editSave(bool askfile)
             }
 
             // save specification first
-            if (Type == "PACKAGE")
+            if (Type == "PACKAGE" || Type == "TYPE")
             {
                 if (!Utils::toWriteFile(fn, text() + "\n" + other_part->text() + "\n"))
                     return false;

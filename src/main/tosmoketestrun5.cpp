@@ -57,12 +57,31 @@ void toSmokeTest::runPart5()
         {
             const QString count = QString("select count(*) from %1 where %2 = 4").arg(table, id);
             const QString mine = QString("select %1 from %2 where %3 = 4").arg(nameColumn, table, id);
-            run(QString("insert into %1 (%2, %3) values (4, 'survivor')").arg(table, id, nameColumn));
-            waitRan(sheet, 30);
-            run("select 1/0 as broken" + dual);
-            waitRan(sheet, 30);
-            run(QString("insert into %1 (%2, %3) values (1, 'duplicate')").arg(table, id, nameColumn));
-            waitRan(sheet, 30);
+            // what a statement's failure said: the status line and the window of warnings, taken away
+            const auto failure = [&]()
+            {
+                QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                    {
+                        text += " " + message->Message->text();
+                        message->Message->clear();
+                        message->hide();
+                    }
+                if (m_window && m_window->statusBar())
+                    m_window->statusBar()->clearMessage();
+                return text.simplified();
+            };
+            bool ran = run(QString("insert into %1 (%2, %3) values (4, 'survivor')").arg(table, id, nameColumn)) && waitRan(sheet, 30);
+            failure();
+            // (a division by zero is no error on MySQL: a table that is not there is one everywhere)
+            ran = run("select * from tora_smoke_no_such_table") && waitRan(sheet, 30) && ran;
+            const QString firstFailure = failure();
+            ran = run(QString("insert into %1 (%2, %3) values (1, 'duplicate')").arg(table, id, nameColumn)) && waitRan(sheet, 30) && ran;
+            const QString secondFailure = failure();
+            const bool bothFailed = firstFailure.contains("tora_smoke_no_such_table", Qt::CaseInsensitive) || firstFailure.contains("ORA-00942");
+            const bool duplicateFailed = secondFailure.contains("duplicate", Qt::CaseInsensitive) || secondFailure.contains("unique", Qt::CaseInsensitive)
+                                         || secondFailure.contains("ORA-00001");
             QStringList row;
             const bool usable = run(mine) && waitForRows(sheet, 10, &row);
             const QString own = row.join(" ");
@@ -72,9 +91,10 @@ void toSmokeTest::runPart5()
             waitUntil([&] { return !sheet->hasTransaction(); }, 15);
             const QString after = otherSession(count);
             step("SQL Editor: insert, then two failing statements: the insert is still there, uncommitted, and Commit saves it",
-                 usable && own.contains("survivor") && before == "0" && open && after == "1" && !sheet->hasTransaction(),
-                 QString("the worksheet reads \"%1\"; another session counts %2 before the commit, %3 after; transaction open before: %4")
-                     .arg(own, before, after).arg(open));
+                 ran && bothFailed && duplicateFailed && usable && own.contains("survivor") && before == "0" && open && after == "1" && !sheet->hasTransaction(),
+                 QString("the worksheet reads \"%1\"; another session counts %2 before the commit, %3 after; transaction open before: %4; all three ran: %5; "
+                         "the failures said [%6] and [%7]")
+                     .arg(own, before, after).arg(open).arg(ran).arg(firstFailure.left(70), secondFailure.left(70)));
             // the table as it was
             run(QString("delete from %1 where %2 = 4").arg(table, id));
             waitRan(sheet, 30);
@@ -1062,6 +1082,38 @@ void toSmokeTest::runPart5()
                      + QString::number(afterQueryOpen) + "; after a change, two queries: [" + reads.left(24) + "]; first commit refused (asked: "
                      + QString::number(taken) + "): [" + refused.left(54) + "], Messages [" + refusedLog.join(" / ").left(50) + "], the second ran "
                      + QString::number(second) + " times, seen: " + refusedHeld + ", open: " + QString::number(refusedOpen));
+                // PostgreSQL: a WITH that writes is committed as an INSERT is, alone
+                // and among selected statements; a WITH that only reads commits
+                // nothing, also not what waited before it
+                if (m_pg)
+                {
+                    const auto with = [&](int id) { return QString("with x(i) as (select %1) insert into %2 select i, %3 from x").arg(id).arg(t).arg(id * 10); };
+                    const QString first = selected(with(21) + ";\nrollback;\n");
+                    const QString firstHeld = held("21");
+                    run(with(22));
+                    calm();
+                    const QString aloneHeld = held("22");
+                    const bool aloneOpen = sheet->hasTransaction();
+                    const QString last = selected("select 1 a;\n" + with(24) + ";\n");
+                    const QString lastHeld = held("24");
+                    const bool lastOpen = sheet->hasTransaction();
+                    // a row that waits, made with the option off
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                    run("insert into " + t + " values (23, 230)");
+                    calm();
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+                    run("with x(i) as (select 1) select i from x");
+                    calm();
+                    const QString readHeld = held("23");
+                    const bool readOpen = sheet->hasTransaction();
+                    if (readOpen)
+                        rollBack(sheet);
+                    waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                    step("SQL Editor, auto commit, PostgreSQL: a WITH that inserts is committed, alone, before a ROLLBACK and as the last of a selection; a WITH that reads commits nothing",
+                         firstHeld == "1" && aloneHeld == "1" && !aloneOpen && lastHeld == "1" && !lastOpen && readHeld == "0" && readOpen && held("23") == "0",
+                         QString("before a ROLLBACK: [%1] kept %2; alone: kept %3, open %4; last of two: [%5] kept %6, open %7; a waiting row after a WITH that reads: seen %8, still open %9")
+                         .arg(first.left(40), firstHeld, aloneHeld).arg(aloneOpen).arg(last.left(40), lastHeld).arg(lastOpen).arg(readHeld).arg(readOpen));
+                }
                 // with the option off nothing is committed for the user
                 toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
                 const QString plain = selected("insert into " + t + " values (9, 90);\ninsert into " + t + " values (10, 100);\n");

@@ -148,7 +148,9 @@ each line stands for several corrections of the same behavior.
   they are, NULL ones included. *(partly long-standing)*
 - SQL Editor, auto commit: a commit that fails is the statement's result.
   With several statements selected, or Run Script, each statement is
-  committed for what it is, and one whose commit fails ends the run.
+  committed for what it is, a WITH that writes included. A commit that
+  fails ends a run of selected statements; Run Script asks whether to
+  stop, as it does after any statement that fails.
   *(long-standing)*
 - PostgreSQL: a statement that changes rows never runs outside a
   transaction, whatever its text looks like; a query stopped or ended by
@@ -179,7 +181,8 @@ each line stands for several corrections of the same behavior.
 - PL/SQL Editor: closing a changed tab asks first (Save, Discard, Cancel);
   code opened from the database gets a tab of its own and no longer takes
   over a sheet saved to a file; a specification and body kept in one .pls
-  file are saved or discarded together. *(long-standing)*
+  file are saved or discarded together, for types as for packages; tabs
+  that only share a file name are each asked about. *(long-standing)*
 - SQL Editor: a file changed by another program is always asked about; a
   recent file opened over changed text does what was answered; line ends
   chosen in Preferences no longer damage a UTF-16 file. *(long-standing)*
@@ -195,14 +198,16 @@ each line stands for several corrections of the same behavior.
   any more. *(long-standing)*
 - Search and replace: "Replace all" changes each match once and ends, a
   regular expression that matches nothing of a length (`^`) no longer
-  hangs the editor, Replace changes the match that Find went to, and
-  matches in text with letters of more than one byte are marked.
+  hangs the editor, Replace changes the match that Find went to, Find Previous
+  goes back a match at a time, and matches in text with letters of more
+  than one byte are marked.
   *(long-standing)*
 
 ### Fixed: other
 
 - Run Script: a PostgreSQL nested comment by itself is no statement; a
-  comment after an Oracle `EXEC` is no part of the block; MySQL reads
+  comment after an Oracle `EXEC` is no part of the block, and a `q'[...]'`
+  text in its arguments is read whole; MySQL reads
   `5--2` as arithmetic, not as a comment.
 - Sorting a grid puts numbers in order by value, also beside text and
   beyond 64 bits, and keeps the selected row. *(long-standing)*

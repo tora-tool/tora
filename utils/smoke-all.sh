@@ -22,22 +22,37 @@ here=$(dirname "$0")
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 started=
-[ -n "${TORA_TEST_USER:-}" ] && { "$here/smoke-test.sh" "$tora" > "$out/oracle" 2>&1 & started="$started oracle"; }
-[ -n "${TORA_TEST_MYSQL_USER:-}" ] && { "$here/smoke-test.sh" mysql "$tora" > "$out/mysql" 2>&1 & started="$started mysql"; }
-[ -n "${TORA_TEST_PG_USER:-}" ] && { "$here/smoke-test.sh" postgres "$tora" > "$out/postgres" 2>&1 & started="$started postgres"; }
+start()
+{
+    name=$1
+    shift
+    "$here/smoke-test.sh" "$@" "$tora" > "$out/$name" 2>&1 &
+    eval "pid_$name=$!"
+    started="$started $name"
+}
+[ -n "${TORA_TEST_USER:-}" ] && start oracle
+[ -n "${TORA_TEST_MYSQL_USER:-}" ] && start mysql mysql
+[ -n "${TORA_TEST_PG_USER:-}" ] && start postgres postgres
 if [ -z "$started" ]; then
     echo "no login is set: see utils/smoke-test.sh"
     exit 77
 fi
-wait
+# A run has passed when its process ended well and its last line counts
+# steps, at least one, none of them failed: the summary is printed before
+# the program closes down, and a crash after it is a failure too.
 failed=0
 for each in $started; do
+    eval "pid=\$pid_$each"
+    status=0
+    wait "$pid" || status=$?
     last=$(tail -n 1 "$out/$each")
-    echo "$each: $last"
     grep -a '^FAIL' "$out/$each"
-    case $last in
-        "0 of "*" steps failed") ;;
-        *) failed=1 ;;
-    esac
+    steps=$(printf '%s\n' "$last" | sed -n 's/^0 of \([1-9][0-9]*\) steps failed$/\1/p')
+    if [ "$status" -eq 0 ] && [ -n "$steps" ]; then
+        echo "$each: $last"
+    else
+        echo "$each: FAILED (exit status $status): $last"
+        failed=1
+    fi
 done
 exit $failed

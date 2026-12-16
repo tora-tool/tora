@@ -1089,6 +1089,112 @@ void toSmokeTest::debuggerTest()
                     }
                     step("PL/SQL Editor: a specification and body kept in one .pls file are asked about once and saved or discarded together; a new sheet saved as .pls is its own text",
                          pairWrong.isEmpty(), pairWrong.isEmpty() ? "answered: " + pressed.join(", ") : pairWrong.join(" | "));
+                    // Tabs that only have a file name in common are texts of their
+                    // own; a part with a file of its own is not moved into the
+                    // other's file by a Save; a type's two parts are a pair too.
+                    {
+                        m_doing = "PL/SQL Editor: tabs with one file name, parts with two files, a type";
+                        QStringList wrong;
+                        const auto closeAll = [&](const QStringList &given)
+                        {
+                            const int before = pressed.size();
+                            answers = given;
+                            QMetaObject::invokeMethod(editor, "closeAllEditor");
+                            wait(500);
+                            const QStringList got = pressed.mid(before);
+                            answers.clear();
+                            return got.join(",");
+                        };
+                        const auto saveAs = [&](toPLSQLWidget *tab, const QString &name)
+                        {
+                            tabs->setCurrentWidget(tab);
+                            qputenv("TORA_TEST_SAVE_FILE_AS", folder.filePath(name).toUtf8());
+                            const bool saved = static_cast<toScintilla*>(tab->editor())->editSave(true);
+                            qunsetenv("TORA_TEST_SAVE_FILE_AS");
+                            return saved;
+                        };
+                        const auto parts = [&](const QString &object, const QString &specType, toPLSQLWidget *&spec, toPLSQLWidget *&body)
+                        {
+                            spec = body = nullptr;
+                            for (int i = 0; i < tabs->count(); ++i)
+                                if (toPLSQLWidget *each = qobject_cast<toPLSQLWidget*>(tabs->widget(i)); each && each->editor()->object() == object)
+                                    (each->editor()->type() == specType ? spec : body) = each;
+                            return spec && body;
+                        };
+                        // whatever the steps before left open goes
+                        closeAll({ "Discard", "Discard", "Discard", "Discard" });
+
+                        // 1. two sheets saved under one name, the second changed after: its text is what Save writes
+                        toPLSQLWidget *one = editor->currentEditor();
+                        QMetaObject::invokeMethod(editor, "newSheet");
+                        wait(200);
+                        toPLSQLWidget *two = editor->currentEditor();
+                        if (!one || !two || one == two)
+                            wrong << "no two sheets";
+                        else
+                        {
+                            one->editor()->setText("draft one");
+                            two->editor()->setText("draft two");
+                            const bool both = saveAs(one, "same.pls") && saveAs(two, "same.pls");
+                            two->editor()->setText("draft two, edited");
+                            const QString asked = closeAll({ "Save" });
+                            if (!both || asked != "Save" || fileOf("same.pls") != "draft two, edited" || has(two))
+                                wrong << QString("two sheets with one file name: saved %1, answered [%2], the file holds [%3], the changed tab closed %4")
+                                         .arg(both).arg(asked, fileOf("same.pls").left(40)).arg(!has(two));
+                        }
+                        closeAll({ "Discard", "Discard" });
+
+                        // 2. a package in one file, its body then saved to a file of its own: Save at the close of the
+                        //    specification writes neither file, and both tabs stay as they are
+                        editor->openObject(me, "TORA_PLS_B", "PACKAGE", true);
+                        wait(500);
+                        toPLSQLWidget *spec = nullptr, *body = nullptr;
+                        if (!parts("TORA_PLS_B", "PACKAGE", spec, body))
+                            wrong << "the package's two tabs did not open";
+                        else
+                        {
+                            const bool together = saveAs(spec, "orig.pls");
+                            const bool apart = saveAs(body, "second.sql");
+                            const QString origWas = fileOf("orig.pls"), secondWas = fileOf("second.sql");
+                            spec->editor()->setText(spec->editor()->text() + "\n-- S9");
+                            body->editor()->setText(body->editor()->text() + "\n-- B9");
+                            const QString asked = closeAll({ "Save" });
+                            const bool kept = has(spec) && has(body);
+                            if (!together || !apart || asked != "Save" || !kept || fileOf("orig.pls") != origWas || fileOf("second.sql") != secondWas
+                                    || (kept && (!spec->editor()->isModified() || !body->editor()->isModified()
+                                                 || !body->editor()->filename().endsWith("second.sql"))))
+                                wrong << QString("a body with a file of its own: saved %1 %2, answered [%3], tabs kept %4, orig.pls as it was %5, second.sql as it was %6")
+                                         .arg(together).arg(apart).arg(asked).arg(kept).arg(fileOf("orig.pls") == origWas).arg(fileOf("second.sql") == secondWas);
+                        }
+                        closeAll({ "Discard", "Discard", "Discard" });
+
+                        // 3. a type and its body: one .pls file from either tab, the specification first
+                        ddl("begin execute immediate 'drop type TORA_PLS_T'; exception when others then null; end;");
+                        const QString typeMade = ddl("create type TORA_PLS_T as object (n number, member function f return number)")
+                                                 + ddl("create type body TORA_PLS_T as\n  member function f return number is\n  begin\n    return n;\n  end;\nend;");
+                        editor->openObject(me, "TORA_PLS_T", "TYPE", true);
+                        wait(500);
+                        if (!typeMade.isEmpty() || !parts("TORA_PLS_T", "TYPE", spec, body))
+                            wrong << "the type and its two tabs: " + typeMade;
+                        else
+                        {
+                            const bool fromSpec = saveAs(spec, "type.pls");
+                            const QString first = fileOf("type.pls");
+                            body->editor()->setText(body->editor()->text() + "\n-- TB");
+                            tabs->setCurrentWidget(body);
+                            const bool fromBody = static_cast<toScintilla*>(body->editor())->editSave(false);
+                            const QString second = fileOf("type.pls");
+                            const auto order = [](const QString &text) { return text.indexOf("member function f return number)") >= 0
+                                                                              && text.indexOf("member function f return number)") < text.indexOf("return n;"); };
+                            if (!fromSpec || !fromBody || !order(first) || !order(second) || !second.contains("-- TB") || body->editor()->isModified())
+                                wrong << QString("a type as .pls: from the specification %1 (in order %2), from the body %3 (in order %4, its change in the file %5)")
+                                         .arg(fromSpec).arg(order(first)).arg(fromBody).arg(order(second)).arg(second.contains("-- TB"));
+                        }
+                        closeAll({ "Discard", "Discard", "Discard" });
+                        ddl("begin execute immediate 'drop type TORA_PLS_T'; exception when others then null; end;");
+                        step("PL/SQL Editor: two tabs with one file name are each their own text, a part with a file of its own is not written into the other's, and a type's two parts are saved as a pair",
+                             wrong.isEmpty(), wrong.join(" | "));
+                    }
                     ddl("begin execute immediate 'drop package TORA_PLS_B'; exception when others then null; end;");
                     // what the refused save said was read here
                     for (QWidget *top : QApplication::topLevelWidgets())

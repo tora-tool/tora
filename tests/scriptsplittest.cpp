@@ -218,6 +218,11 @@ int main(int argc, char **argv)
     // Oracle: the comment after an EXEC is no part of the block made of it
     cut = split("exec p(1); -- report\nselect 1 from dual;\n");
     check(shape(cut) == "1-1b 2-2" && cut[0].sql == "BEGIN p(1); END;", "EXEC with a comment after it: " + shape(cut) + " " + (cut.isEmpty() ? QString() : cut[0].sql));
+    // an alternative-quoted text holds quotes and "--" that end nothing
+    cut = split("exec p(q'[it's--fine]'); -- comment\n");
+    check(cut.size() == 1 && cut[0].sql == "BEGIN p(q'[it's--fine]'); END;", "EXEC with q'[...]' and a comment: " + (cut.isEmpty() ? QString() : cut[0].sql));
+    cut = split("exec p('a--b', q'!x'y!') -- c\n");
+    check(cut.size() == 1 && cut[0].sql == "BEGIN p('a--b', q'!x'y!'); END;", "EXEC with a string holding -- and q'!...!': " + (cut.isEmpty() ? QString() : cut[0].sql));
     cut = split("exec p(1) -- report\n");
     check(shape(cut) == "1-1b" && cut[0].sql == "BEGIN p(1); END;", "EXEC without a semicolon, with a comment: " + (cut.isEmpty() ? QString() : cut[0].sql));
     cut = split("exec p('a -- b', \"x--y\") ; -- c\n");

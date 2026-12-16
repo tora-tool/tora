@@ -39,6 +39,7 @@
 #include <QFontDatabase>
 #include <QPlainTextEdit>
 #include "core/toscriptsplit.h"
+#include "core/topgstatement.h"
 #include "core/tosessionstate.h"
 #include "tools/tosubstitutionask.h"
 #include "core/torowsmessage.h"
@@ -1363,6 +1364,28 @@ namespace
         return toScriptSplit::Oracle;
     }
 
+    // Whether "auto commit" commits after the statement: one that changes
+    // rows. A WITH is a query to look at, and changes rows when a statement
+    // that writes follows its queries or is one of them (PostgreSQL, MySQL).
+    // FOR UPDATE locks rows and changes none.
+    bool changesRows(const toSyntaxAnalyzer::statement &stat)
+    {
+        if (stat.statementType == toSyntaxAnalyzer::DML)
+            return true;
+        const QStringList tokens = toPgStatement::tokens(stat.sql);
+        if (tokens.isEmpty() || tokens.first() != "WITH")
+            return false;
+        for (qsizetype i = 1; i < tokens.size(); ++i)
+        {
+            const QString &word = tokens.at(i);
+            if (word == "INSERT" || word == "DELETE" || word == "MERGE")
+                return true;
+            if (word == "UPDATE" && tokens.at(i - 1) != "FOR" && tokens.at(i - 1) != "KEY")
+                return true;
+        }
+        return false;
+    }
+
     void classifyStatement(toSyntaxAnalyzer::statement &stat, const toScriptSplit::Statement &each, toScriptSplit::Dialect dialect)
     {
         stat.sql = each.sql;
@@ -1654,7 +1677,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                     // this statement's own kind decides its commit, and a
                     // commit that fails is this statement's failure: the
                     // script does not go on as if it had worked
-                    if (statement.statementType == toSyntaxAnalyzer::DML)
+                    if (changesRows(statement))
                     {
                         const QString refused = autoCommit();
                         if (!refused.isEmpty())
@@ -2044,7 +2067,7 @@ void toWorksheet::slotFirstResult(const QString &sql,
     // commit that fails is the statement's result.
     // (m_lastQuery is the statement run by Execute; a statement of a script
     // or a local command reports here too, and has seen to its own commit)
-    if (!error && !m_resultOfScript && m_lastQuery.statementType == toSyntaxAnalyzer::DML)
+    if (!error && !m_resultOfScript && changesRows(m_lastQuery))
     {
         const QString refused = autoCommit();
         if (!refused.isEmpty())

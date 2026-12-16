@@ -531,7 +531,9 @@ bool toScintilla::findText(const QString &searchText, const QString &replaceText
         return SendScintilla(QsciScintilla::SCI_GETTARGETEND);
     };
 
-    const bool changes = !isReadOnly() && !needle.isEmpty() && searchText != replaceText;
+    // (the same text as replacement is a replacement too: without "match
+    // case" it gives every occurrence the case that was typed)
+    const bool changes = !isReadOnly() && !needle.isEmpty();
 
     if ((flags & Search::ReplaceAll) && changes)
     {
@@ -584,13 +586,32 @@ bool toScintilla::findText(const QString &searchText, const QString &replaceText
         return found;
     }
 
-    int line, index;
-    getCursorPosition(&line, &index);
-    const bool found = findFirst(searchText, regexp, caseSensitive, wholeWords,
-                                 true, // wrap
-                                 (bool)(flags & Search::Forward),
-                                 line, index,
-                                 true); // show
+    // From the end of what is selected on, or backward from its beginning:
+    // from the cursor a search backward found the selected match again.
+    const bool forward = flags & Search::Forward;
+    const long length = SendScintilla(QsciScintilla::SCI_GETLENGTH);
+    long from = SendScintilla(forward ? QsciScintilla::SCI_GETSELECTIONEND : QsciScintilla::SCI_GETSELECTIONSTART);
+    const auto find = [&]()
+    {
+        int line = 0, index = 0;
+        lineIndexFromPosition(from, &line, &index);
+        return findFirst(searchText, regexp, caseSensitive, wholeWords,
+                         true, // wrap
+                         forward, line, index,
+                         true); // show
+    };
+    bool found = find();
+    // a match without length where the search began ("^") is the one the
+    // user is at: the next one in the direction is a character away
+    if (found && SendScintilla(QsciScintilla::SCI_GETSELECTIONSTART) == from && SendScintilla(QsciScintilla::SCI_GETSELECTIONEND) == from
+            && length > 0)
+    {
+        if (forward)
+            from = from >= length ? 0 : SendScintilla(QsciScintilla::SCI_POSITIONAFTER, from);
+        else
+            from = from <= 0 ? length : SendScintilla(QsciScintilla::SCI_POSITIONBEFORE, from);
+        found = find();
+    }
 
     if (m_searchText != searchText || m_flags != flags)
     {

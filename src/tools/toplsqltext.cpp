@@ -453,13 +453,22 @@ bool toPLSQL::settled(toPLSQLWidget *editor, bool all)
 {
     if (!editor || Settled.contains(editor))
         return true;
-    toPLSQLWidget *other = nullptr;
+    // The other part: the specification or body of the same object, kept in
+    // the same file. A tab that merely has the same file name is a text of
+    // its own, asked about by itself.
+    toPLSQLWidget *other = nullptr, *sameFile = nullptr;
     const QString file = editor->editor()->filename();
-    if (all && file.endsWith(".pls"))
-        for (int i = 0; i < Editors->count(); i++)
-            if (toPLSQLWidget *each = dynamic_cast<toPLSQLWidget *>(Editors->widget(i)))
-                if (each != editor && each->editor()->filename() == file)
+    QString schema = editor->editor()->schema(), object = editor->editor()->object(), type = editor->editor()->type();
+    toPLSQLEditor *part = all && file.endsWith(".pls") ? getAnotherPart(schema, object, type) : nullptr;
+    for (int i = 0; i < Editors->count(); i++)
+        if (toPLSQLWidget *each = dynamic_cast<toPLSQLWidget *>(Editors->widget(i)))
+            if (each != editor && !file.isEmpty() && each->editor()->filename() == file)
+            {
+                if (each->editor() == part)
                     other = each;
+                else
+                    sameFile = each;
+            }
     if (!editor->editor()->isModified() && !(other && other->editor()->isModified()))
         return true;
     Editors->setCurrentIndex(Editors->indexOf(editor));
@@ -468,6 +477,11 @@ bool toPLSQL::settled(toPLSQLWidget *editor, bool all)
                                         other ? tr("\"%1\" and \"%2\" are kept in one file, %3, and their text has been changed.\n"
                                                    "Save both to that file before they are closed? Saving to a file does not compile.")
                                         .arg(name, Editors->tabText(Editors->indexOf(other)), file)
+                                        : sameFile && editor->editor()->isModified()
+                                        ? tr("The text of \"%1\" has been changed. Another tab, \"%2\", is kept in the same file, %3: "
+                                             "saving writes the text of \"%1\" alone to that file, in place of what it holds.\n"
+                                             "Save it before it is closed? Saving to a file does not compile it.")
+                                        .arg(name, Editors->tabText(Editors->indexOf(sameFile)), file)
                                         : tr("The text of \"%1\" has been changed.\n"
                                              "Save it to a file before it is closed? Saving to a file does not compile it.").arg(name),
                                         QStringList() << tr("&Save") << tr("&Discard") << tr("Cancel"), 0, 2);
@@ -750,13 +764,21 @@ toPLSQLEditor* toPLSQL::getAnotherPart(QString &pSchema, QString &pObject, QStri
 
     if (pType == "PACKAGE")
         other_part_type = "PACKAGE BODY";
-    else
+    else if (pType == "PACKAGE BODY")
         other_part_type = "PACKAGE";
+    else if (pType == "TYPE")
+        other_part_type = "TYPE BODY";
+    else if (pType == "TYPE BODY")
+        other_part_type = "TYPE";
+    else
+        return NULL;
+    if (pObject.isEmpty())
+        return NULL;
 
     for (int i = 0; i < Editors->count(); i++)
     {
         toPLSQLWidget *te = dynamic_cast<toPLSQLWidget *>(Editors->widget(i));
-        if ((te->editor()->schema() == pSchema) &&
+        if (te && (te->editor()->schema() == pSchema) &&
                 (te->editor()->object() == pObject) &&
                 (te->editor()->type()   == other_part_type))
         {

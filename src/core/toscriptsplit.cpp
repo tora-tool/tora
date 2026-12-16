@@ -53,6 +53,17 @@ QString withoutLineComment(const QString &call)
             if (c == quote)
                 quote = QChar();
         }
+        else if ((c == 'q' || c == 'Q') && i + 2 < call.size() && call[i + 1] == '\''
+                 && (i == 0 || !(call[i - 1].isLetterOrNumber() || call[i - 1] == '_' || call[i - 1] == '$' || call[i - 1] == '#')))
+        {
+            // q'[...]': to its own end, whatever quotes it holds
+            const QChar open = call[i + 2];
+            const QChar close = open == '[' ? QChar(']') : open == '(' ? QChar(')') : open == '{' ? QChar('}') : open == '<' ? QChar('>') : open;
+            const qsizetype end = call.indexOf(QString(close) + '\'', i + 3);
+            if (end < 0)
+                break;
+            i = end + 1;
+        }
         else if (c == '\'' || c == '"')
             quote = c;
         else if (c == '-' && i + 1 < call.size() && call[i + 1] == '-')
