@@ -144,6 +144,8 @@ class toResultTableData
         // posting when the cursor leaves a row that was edited, as Toad does
         void rowLeft(const QModelIndex &current, const QModelIndex &previous);
         bool Posting = false;
+        // the last Commit was refused, or its answer never came
+        bool CommitRefused = false;
         QAction *commitAct, *rollbackAct;
 
         // read the rows now, whatever Auto Refresh says

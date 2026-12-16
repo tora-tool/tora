@@ -94,6 +94,14 @@ bool toResultTableData::hasRowKey(const toQueryAbstr::Row &row) const
 
 namespace
 {
+    // Set for as long as a Post runs, whichever way it ends
+    struct Flagged
+    {
+        bool &Flag;
+        explicit Flagged(bool &flag) : Flag(flag) { Flag = true; }
+        ~Flagged() { Flag = false; }
+    };
+
     // A value of a row as the statement names it. Bytes (the key of a
     // VARBINARY or bytea column, as the Qt drivers give it) are written as
     // bytes: read as a text they lose a byte-order mark and every byte that
@@ -559,13 +567,12 @@ void toResultTableData::rowLeft(const QModelIndex &current, const QModelIndex &p
     if (Posting || !Model || !previous.isValid() || current.row() == previous.row() || !Model->changed()
         || !Model->rowChanged(previous.row()))
         return;
-    Posting = true;
+    const Flagged posting(Posting);
     const bool posted = commitChanges();
     if (posted)
         emit changesSaved();
     else if (previous.row() < Model->rowCount())
         Edit->setCurrentIndex(Model->index(previous.row(), qMax(1, previous.column())));
-    Posting = false;
 }
 
 // The session is there from the first post to the commit or rollback: that
@@ -610,6 +617,7 @@ void toResultTableData::endSession()
 
 void toResultTableData::commitPosted()
 {
+    CommitRefused = false;
     if (!Session && !(Model && Model->changed()))
         return;
     try
@@ -617,16 +625,47 @@ void toResultTableData::commitPosted()
         // a row still in edit is posted first, as in Toad
         if (Model && Model->changed())
         {
-            Posting = true;
-            const bool posted = commitChanges();
-            Posting = false;
+            bool posted = false;
+            {
+                const Flagged posting(Posting);
+                posted = commitChanges();
+            }
             if (!posted)
                 return;   // an edit the database refuses: nothing is committed around it
             emit changesSaved();
         }
         if (!Session)
             return;
-        (*Session)->commit();
+        try
+        {
+            if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_DATA_COMMIT_FAILS"))
+                throw QString("the commit was made to fail by the test");
+            (*Session)->commit();
+        }
+        catch (const QString &refused)
+        {
+            // The transaction is over, one way or the other: a database that
+            // refuses a commit has rolled back, and of a commit whose answer
+            // was lost nobody here knows. Nothing may go on waiting in this
+            // session as if a second Commit could still save it. What the
+            // table holds is read again.
+            try
+            {
+                (*Session)->rollback();
+            }
+            catch (...)
+            {
+                (*Session)->setBroken();
+            }
+            CommitRefused = true;
+            Edit->revertChanges();
+            endSession();
+            reload();
+            Utils::toStatusMessage(tr("The commit to %1.%2 failed: %3\nNothing waits for a commit here any more. The rows were read "
+                                      "again: the grid shows what the table holds now. Look at it before you make the changes again.")
+                                   .arg(Owner, Table, refused.trimmed()));
+            return;
+        }
         Utils::toStatusMessage(tr("Committed the rows posted to %1.%2").arg(Owner, Table), false, false);
         endSession();
         // Read again: a row is known by its ROWID and the mark of its last
@@ -688,7 +727,8 @@ bool toResultTableData::mayClose()
     {
         case 0:
             commitPosted();
-            return !hasUncommitted();
+            // a commit that failed has said so in this tab: it stays to be read
+            return !hasUncommitted() && !CommitRefused;
         case 1:
             try
             {
@@ -861,9 +901,8 @@ bool toResultTableData::maybeSave(void)
     // is lost by that, a rollback takes it back.
     if (Posting)
         return true;
-    Posting = true;
+    const Flagged posting(Posting);
     const bool posted = commitChanges();
-    Posting = false;
     if (posted)
         emit changesSaved();
     return posted;
@@ -896,30 +935,44 @@ bool toResultTableData::commitChanges()
     // In the session of this tab, made with the first post. A savepoint
     // before the rows: if the database refuses one, what was posted before
     // stays and these rows stay edited.
-    if (!Session)
-        Session = QSharedPointer<toConnectionSubLoan>(new toConnectionSubLoan(connection()));
-    else
-        Edit->slotStop();   // the grid may still read in this session; one statement at a time
-    toConnectionSubLoan &conn = *Session;
     try
     {
-        toQuery savepoint(conn, QString("SAVEPOINT tora_post"), toQueryParams());
+        if (!Session)
+            Session = QSharedPointer<toConnectionSubLoan>(new toConnectionSubLoan(connection()));
+        else
+            Edit->slotStop();   // the grid may still read in this session; one statement at a time
+        toQuery savepoint(*Session, QString("SAVEPOINT tora_post"), toQueryParams());
         savepoint.eof();
     }
     catch (const QString &str)
     {
+        // no session to post in, or one that takes no savepoint: the edits stay
         Utils::toStatusMessage(str);
         ProgressBar->setVisible(false);
         showUncommitted();
         return false;
     }
+    toConnectionSubLoan &conn = *Session;
+    // The rows are found by the hidden copy of their key. A change of this
+    // Post that gives a row another key is followed here for the changes
+    // behind it, and in the grid once the whole Post is in.
+    QHash<int, QHash<int, toQValue>> rekeyed;
+    const auto asPosted = [&](toResultModelEdit::ChangeSet change)
+    {
+        const auto found = rekeyed.constFind(change.row[0].getRowDesc().key);
+        if (found != rekeyed.constEnd())
+            for (auto key = found->constBegin(); key != found->constEnd(); ++key)
+                if (key.key() < change.row.size())
+                    change.row[key.key()] = key.value();
+        return change;
+    };
     for (int changeIndex = 0; changeIndex < Changes.size(); changeIndex++)
     {
         ProgressBar->setValue(changeIndex);
 
         try
         {
-            struct toResultModelEdit::ChangeSet &change = Changes[changeIndex];
+            struct toResultModelEdit::ChangeSet change = asPosted(Changes[changeIndex]);
 
             switch (change.kind)
             {
@@ -931,6 +984,9 @@ bool toResultTableData::commitChanges()
                     break;
                 case toResultModelEdit::Update:
                     updated += commitUpdate(conn, change);
+                    for (int key = 1; key <= Model->getPriKeys().size(); ++key)
+                        if (Model->headerData(key, Qt::Horizontal, Qt::DisplayRole).toString() == change.columnName)
+                            rekeyed[change.row[0].getRowDesc().key][key] = change.newValue;
                     break;
                 default:
                     Utils::toStatusMessage(tr("Internal error."));
@@ -980,6 +1036,9 @@ bool toResultTableData::commitChanges()
     }
     if (!error)
     {
+        for (auto row = rekeyed.constBegin(); row != rekeyed.constEnd(); ++row)
+            for (auto key = row->constBegin(); key != row->constEnd(); ++key)
+                Model->keyPosted(row.key(), key.key(), key.value());
         Changes.clear();
         Model->clearStatus();
     }
@@ -1204,6 +1263,10 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         // TODO use event query
         toQuery q(conn, sql, toQueryParams());
         q.eof();
+        // thrown, so that the post goes back to its savepoint and the row stays in edit
+        if (q.rowsProcessed() == 0)
+            throw tr("The database took the new row and stored none: a trigger or a rule of the table left it out. Nothing was "
+                     "posted, the row is still in edit. Add it with an INSERT in the SQL Editor to see what the table does with it.");
         return q.rowsProcessed();
     }
 }

@@ -369,6 +369,22 @@ void toResultModelEdit::recordChange(const QModelIndex &index,
         }
     }
 
+    // A cell changed again before its change was posted is one change, from
+    // the value read to the last one typed: a value the database refused is
+    // not sent again ahead of its correction.
+    for (int changeIndex = 0; changeIndex < Changes.size(); changeIndex++)
+    {
+        ChangeSet &known = Changes[changeIndex];
+        if (known.kind != Update || known.column != index.column() || known.row[0].getRowDesc().key != rowDesc.getRowDesc().key)
+            continue;
+        if (newValue == known.row[index.column()])
+            Changes.removeAt(changeIndex);   // back at what was read: nothing to post
+        else
+            known.newValue = newValue;
+        emit changed(changed());
+        return;
+    }
+
     // don't record if not changed
     if (newValue == row[index.column()])
         return;
@@ -388,6 +404,18 @@ void toResultModelEdit::recordChange(const QModelIndex &index,
     emit changed(changed());
 }
 
+
+void toResultModelEdit::keyPosted(int rowKey, int keyColumn, const toQValue &value)
+{
+    if (keyColumn < 1 || keyColumn > PriKeys.size())
+        return;
+    for (toQueryAbstr::Row &row : Rows)
+        if (keyColumn < row.size() && row.at(0).getRowDesc().key == rowKey)
+        {
+            row[keyColumn] = value;
+            return;
+        }
+}
 
 bool toResultModelEdit::rowChanged(int row) const
 {

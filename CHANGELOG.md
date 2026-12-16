@@ -145,6 +145,20 @@ A release of fixes only. No new tools, screens or options.
   different binary keys could be taken for one, and the wrong row changed.
 - Data tab: a Post that fails is never left half done; a posted copy of a
   row is changed as itself; two adjacent deleted rows both go.
+- Data tab, MySQL, MariaDB, PostgreSQL: after the key of a row was changed
+  and posted, the next change or delete of that row could reach another row
+  that had meanwhile taken the old key. The row is now followed by its new
+  key at once, also within one Post. *(long-standing)*
+- Data tab: a commit that fails ends what waited there, says so, and reads
+  the table again. The tab went on showing the edits, and a second Commit
+  said it had committed them. *(long-standing)*
+- Data tab: when no session can be opened for a Post, the edit stays and
+  the tab does not close over it. *(long-standing)*
+- Data tab: a new row that a trigger or rule of the table leaves out is
+  reported and stays in edit; it was counted as posted. *(long-standing)*
+- Data tab: a value the database refused and that you then correct in its
+  cell is posted as corrected. The refused value was sent again first, so
+  the correction never got through. *(long-standing)*
 - Export of all rows writes nothing when the rows could not all be read.
   *(long-standing)*
 - Export as SQL refuses a value it cannot write exactly.

@@ -3177,6 +3177,16 @@ void toSmokeTest::run()
         editTypesTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         binaryKeyTest(browser);
+    if (alive && browser && !editTable.isEmpty())
+        dataFailuresTest(browser);
+    // TORA_SMOKE_ONLY=datatab: the steps up to here, which end with the Data tab's
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("datatab"))
+    {
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     if (alive && !m_oracle)
     {
         // 10,000 rows, of which one cannot be worked out: the server sends
@@ -11912,6 +11922,352 @@ QString toSmokeTest::otherSession(const QString &sql)
         }
     }
     return "error: " + problem;
+}
+
+void toSmokeTest::dataFailuresTest(toBrowser *browser)
+{
+    // The Data tab where something goes wrong or moves under it: a key that
+    // changes, a value the database refuses and its correction, a commit
+    // that fails, a row a trigger leaves out, no session to post in. Each
+    // is judged by what another session finds in the table.
+    m_doing = "edit failures";
+    const QString table = m_pg ? "tora_key_move" : "TORA_KEY_MOVE";
+    const QString pair = m_pg ? "tora_key_pair" : "TORA_KEY_PAIR";
+    const QString defer = m_pg ? "tora_key_defer" : "TORA_KEY_DEFER";
+    const auto runAll = [&](const QStringList &statements)
+    {
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            for (const QString &sql : statements)
+            {
+                toQuery query(session, sql, toQueryParams());
+                query.eof();
+            }
+            session->commit();
+        }
+        catch (const QString &said)
+        {
+            return said;
+        }
+        return QString();
+    };
+    const auto dropOf = [&](const QString &name)
+    {
+        return m_oracle ? "begin execute immediate 'drop table " + name + " purge'; exception when others then null; end;"
+                        : "drop table if exists " + name;
+    };
+    const auto print = [&](const QString &name, const QString &key, const QString &value)
+    {
+        return otherSession(m_pg ? "select string_agg(" + key + " || '=' || " + value + ", ',' order by " + key + ") from " + name
+                          : m_oracle ? "select listagg(" + key + " || '=' || " + value + ", ',') within group (order by " + key + ") from " + name
+                          : "select group_concat(concat(" + key + ", '=', " + value + ") order by " + key + " separator ',') from " + name);
+    };
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    const auto column = [&](const QString &heading)
+    {
+        for (int c = 0; c < grid->editModel()->columnCount(); ++c)
+            if (!grid->isColumnHidden(c) && grid->editModel()->headerData(c, Qt::Horizontal).toString().toUpper() == heading)
+                return c;
+        return -1;
+    };
+    const auto rowOf = [&](const QString &heading, const QString &value)
+    {
+        const int c = column(heading);
+        for (int r = 0; c >= 0 && r < grid->editModel()->rowCount(); ++r)
+            if (grid->editModel()->index(r, c).data(Qt::EditRole).toString() == value)
+                return r;
+        return -1;
+    };
+    const auto set = [&](int row, const QString &heading, const QString &text)
+    {
+        if (row < 0 || column(heading) < 0)
+            return false;
+        grid->setCurrentIndex(grid->editModel()->index(row, column(heading)));
+        return grid->editModel()->setData(grid->editModel()->index(row, column(heading)), text, Qt::EditRole);
+    };
+    // what TOra said since the last call: status line and window of warnings
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text += " " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    const auto post = [&]()
+    {
+        data->save();
+        wait(600);
+        waitUntil([&] { return !grid->editModel()->changed(); }, 5);
+        return !grid->editModel()->changed();
+    };
+    const auto commit = [&]()
+    {
+        data->commitPosted();
+        wait(500);
+        waitUntil([&] { return !data->hasUncommitted(); }, 10);
+        wait(500);
+    };
+    const auto shows = [&](const QString &name, int rows)
+    {
+        browser->refresh();
+        wait(1500);
+        if (!openData(browser, name, data, grid))
+            return false;
+        waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() >= rows; }, 10);
+        return grid->editModel() && grid->editModel()->rowCount() == rows;
+    };
+    // the two rows as they were, and the grid reading them
+    const auto fresh = [&]()
+    {
+        if (data && data->hasUncommitted())
+            data->rollbackPosted();
+        if (grid)
+            grid->revertChanges();
+        wait(300);
+        const QString problem = runAll({ "delete from " + table, "insert into " + table + " values (1, 'one')", "insert into " + table + " values (2, 'two')" });
+        data->refreshWarn();
+        wait(800);
+        waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 2 && rowOf("ID", "1") >= 0 && rowOf("NAME", "two") >= 0; }, 10);
+        said();
+        return problem.isEmpty() && print(table, "id", "name") == "1=one,2=two" && grid->editModel()->rowCount() == 2;
+    };
+    const auto tidy = [&]()
+    {
+        if (data && data->hasUncommitted())
+            data->rollbackPosted();
+        if (grid)
+            grid->revertChanges();
+        wait(300);
+        said();
+        if (m_pg)
+            runAll({ "drop trigger if exists tora_key_skip on " + table, "drop function if exists tora_key_skip()" });
+        runAll({ dropOf(table), dropOf(pair), dropOf(defer) });
+    };
+    runAll({ dropOf(table), dropOf(pair), dropOf(defer) });
+    QString problem = runAll({ "create table " + table + " (id integer primary key, name varchar(20))",
+                               "insert into " + table + " values (1, 'one')", "insert into " + table + " values (2, 'two')" });
+    if (!problem.isEmpty() || !shows(table, 2))
+    {
+        step("Data tab: the table of the failure steps", false, "it could not be made or shown: " + problem.simplified().left(200));
+        tidy();
+        return;
+    }
+
+    // 1. two rows exchange places in the key, in two Posts; then the row
+    // that shows 7 is changed. It is the row that was 1.
+    {
+        const bool a = set(rowOf("ID", "1"), "ID", "7") && post();
+        const bool b = set(rowOf("ID", "2"), "ID", "1") && post();
+        const bool c = set(rowOf("ID", "7"), "NAME", "modified") && post();
+        const QString heard = said();
+        commit();
+        const QString stored = print(table, "id", "name");
+        step("Data tab: a row whose key was changed and posted is the row its next change reaches", a && b && c && stored == "1=two,7=modified",
+             QString("posts: %1 %2 %3; the table holds [%4]; said: %5").arg(a).arg(b).arg(c).arg(stored, heard.left(160)));
+    }
+    // 2. the same, and the row that shows 7 is deleted
+    if (fresh())
+    {
+        const bool a = set(rowOf("ID", "1"), "ID", "7") && post();
+        const bool b = set(rowOf("ID", "2"), "ID", "1") && post();
+        const int row = rowOf("ID", "7");
+        bool c = row >= 0;
+        if (c)
+        {
+            grid->setCurrentIndex(grid->editModel()->index(row, column("NAME")));
+            grid->selectRow(row);
+            grid->deleteRecord();
+            c = post();
+        }
+        const QString heard = said();
+        commit();
+        const QString stored = print(table, "id", "name");
+        step("Data tab: a row whose key was changed and posted is the row its delete removes", a && b && c && stored == "1=two",
+             QString("posts: %1 %2 %3; the table holds [%4]; said: %5").arg(a).arg(b).arg(c).arg(stored, heard.left(160)));
+    }
+    else
+        step("Data tab: a row whose key was changed and posted is the row its delete removes", false, "the rows could not be put back");
+    // 3. key and name of one row in one Post
+    if (fresh())
+    {
+        const bool a = set(rowOf("ID", "1"), "ID", "7") && set(rowOf("ID", "7"), "NAME", "both");
+        const bool b = post();
+        const QString heard = said();
+        commit();
+        const QString stored = print(table, "id", "name");
+        step("Data tab: the key of a row and another cell of it, changed in one Post", a && b && stored == "2=two,7=both",
+             QString("typed: %1; posted: %2; the table holds [%3]; said: %4").arg(a).arg(b).arg(stored, heard.left(160)));
+    }
+    else
+        step("Data tab: the key of a row and another cell of it, changed in one Post", false, "the rows could not be put back");
+    // 4. a value the database refuses, corrected in its cell, while an
+    // earlier Post waits
+    if (fresh())
+    {
+        const bool a = set(rowOf("ID", "2"), "NAME", "prior") && post();
+        set(rowOf("ID", "1"), "NAME", QString(200, QChar('x')));
+        const bool refused = !post();
+        const QString first = said();
+        const bool b = set(rowOf("ID", "1"), "NAME", "fixed") && post();
+        const QString second = said();
+        commit();
+        const QString stored = print(table, "id", "name");
+        step("Data tab: a refused value corrected in its cell is posted as corrected, and the Post before it stays",
+             a && refused && b && stored == "1=fixed,2=prior",
+             QString("prior post: %1; refused: %2 [%3]; corrected post: %4 [%5]; the table holds [%6]").arg(a).arg(refused).arg(first.left(100)).arg(b).arg(second.left(100), stored));
+    }
+    else
+        step("Data tab: a refused value corrected in its cell is posted as corrected, and the Post before it stays", false, "the rows could not be put back");
+    // 5. no session can be opened for the Post: the edit stays, the tab does
+    // not close over it, and with a session it is posted
+    if (fresh())
+    {
+        const bool typed = set(rowOf("ID", "1"), "NAME", "kept");
+        QList<QSharedPointer<toConnectionSubLoan>> taken;
+        const int open = toConnectionSub::open();
+        try
+        {
+            while (toConnectionSub::open() == open && taken.size() < 12)
+                taken << QSharedPointer<toConnectionSubLoan>(new toConnectionSubLoan(*m_connection));
+        }
+        catch (const QString &)
+        {
+        }
+        qputenv("TORA_TEST_LOGIN_FAILS", "1");
+        int closes = 0, thrown = 0;
+        for (int i = 0; i < 2; ++i)
+            try
+            {
+                if (data->mayClose())
+                    ++closes;
+            }
+            catch (...)
+            {
+                ++thrown;
+            }
+        qunsetenv("TORA_TEST_LOGIN_FAILS");
+        wait(400);      // the message is shown from the event loop
+        const QString heard = said();
+        const bool still = grid->editModel()->changed();
+        taken.clear();
+        wait(300);
+        const bool posted = post();
+        commit();
+        const QString stored = print(table, "id", "name");
+        step("Data tab: with no session to post in, the edit stays and the tab stays open; with one, it is posted",
+             typed && closes == 0 && thrown == 0 && still && heard.contains("login fail") && posted && stored == "1=kept,2=two",
+             QString("asked to close twice: closed %1, threw %2; edit still there: %3; said: %4; posted after: %5; the table holds [%6]")
+             .arg(closes).arg(thrown).arg(still).arg(heard.left(120)).arg(posted).arg(stored));
+    }
+    else
+        step("Data tab: with no session to post in, the edit stays and the tab stays open; with one, it is posted", false, "the rows could not be put back");
+    // 6. the commit's answer is an error made by the test
+    if (fresh())
+    {
+        const bool a = set(rowOf("ID", "1"), "NAME", "lost") && post();
+        qputenv("TORA_TEST_DATA_COMMIT_FAILS", "1");
+        data->commitPosted();
+        qunsetenv("TORA_TEST_DATA_COMMIT_FAILS");
+        wait(1500);
+        waitUntil([&] { return rowOf("NAME", "one") >= 0; }, 10);
+        const QString first = said();
+        const bool waits = data->hasPending();
+        const bool reread = rowOf("NAME", "one") >= 0 && rowOf("NAME", "lost") < 0;
+        data->commitPosted();
+        wait(500);
+        const QString second = said();
+        const QString stored = print(table, "id", "name");
+        step("Data tab: a commit that fails says so once and for good: nothing waits, the grid shows the table, a second Commit claims nothing",
+             a && !waits && reread && first.contains("failed") && !second.contains("Committed") && stored == "1=one,2=two",
+             QString("posted: %1; still waiting: %2; grid read again: %3; said: [%4]; second Commit said: [%5]; the table holds [%6]")
+             .arg(a).arg(waits).arg(reread).arg(first.left(140), second.left(80), stored));
+    }
+    else
+        step("Data tab: a commit that fails says so once and for good: nothing waits, the grid shows the table, a second Commit claims nothing", false, "the rows could not be put back");
+    // 7. PostgreSQL: a trigger leaves a new row out without an error
+    if (m_pg)
+    {
+        const QString stepName = "Data tab: a new row the table's trigger leaves out is not said to be posted, and the Post before it stays";
+        problem = runAll({ "create function tora_key_skip() returns trigger language plpgsql as $$ begin if new.id = 99 then return null; end if; return new; end $$",
+                           "create trigger tora_key_skip before insert on " + table + " for each row execute function tora_key_skip()" });
+        if (problem.isEmpty() && fresh())
+        {
+            const bool a = set(rowOf("ID", "2"), "NAME", "prior") && post();
+            grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "2"), column("NAME")));
+            grid->addRecord();
+            wait(300);
+            const int added = rowOf("ID", "");
+            const bool typed = set(added, "ID", "99") && set(rowOf("ID", "99"), "NAME", "skipped");
+            const bool refused = !post();
+            const QString heard = said();
+            const bool still = grid->editModel()->changed();
+            grid->revertChanges();
+            commit();
+            const QString stored = print(table, "id", "name");
+            step(stepName, a && typed && refused && still && heard.contains("stored none") && stored == "1=one,2=prior",
+                 QString("prior post: %1; typed: %2; refused: %3; row still in edit: %4; said: [%5]; the table holds [%6]")
+                 .arg(a).arg(typed).arg(refused).arg(still).arg(heard.left(140), stored));
+        }
+        else
+            step(stepName, false, "the trigger could not be made: " + problem.simplified().left(200));
+        runAll({ "drop trigger if exists tora_key_skip on " + table, "drop function if exists tora_key_skip()" });
+    }
+    // 8. a key of two columns: the rows exchange a place in its second column
+    problem = runAll({ "create table " + pair + " (a integer, b integer, name varchar(20), primary key (a, b))",
+                       "insert into " + pair + " values (1, 1, 'x')", "insert into " + pair + " values (1, 2, 'y')" });
+    if (problem.isEmpty() && shows(pair, 2))
+    {
+        const bool a = set(rowOf("B", "1"), "B", "5") && post();
+        const bool b = set(rowOf("B", "2"), "B", "1") && post();
+        const bool c = set(rowOf("B", "5"), "NAME", "moved") && post();
+        const QString heard = said();
+        commit();
+        const QString stored = print(pair, "b", "name");
+        step("Data tab: with a key of two columns, a row whose key was changed and posted is the row its next change reaches",
+             a && b && c && stored == "1=y,5=moved", QString("posts: %1 %2 %3; the table holds [%4]; said: %5").arg(a).arg(b).arg(c).arg(stored, heard.left(160)));
+    }
+    else
+        step("Data tab: with a key of two columns, a row whose key was changed and posted is the row its next change reaches", false,
+             "the table could not be made or shown: " + problem.simplified().left(200));
+    // 9. Oracle, PostgreSQL: the database itself refuses the commit, for a
+    // constraint it looks at only then
+    if (!m_mysql)
+    {
+        const QString stepName = "Data tab: a commit the database refuses for a deferred constraint is not followed by a Commit that says it worked";
+        problem = runAll({ "create table " + defer + " (id integer primary key, u integer, constraint " + defer + "_u unique (u) deferrable initially deferred)",
+                           "insert into " + defer + " values (1, 10)", "insert into " + defer + " values (2, 20)" });
+        if (problem.isEmpty() && shows(defer, 2))
+        {
+            const bool a = set(rowOf("ID", "1"), "U", "20") && post();
+            said();
+            data->commitPosted();
+            wait(1500);
+            waitUntil([&] { return rowOf("U", "10") >= 0; }, 10);
+            const QString first = said();
+            const bool waits = data->hasPending();
+            const bool reread = rowOf("U", "10") >= 0;
+            data->commitPosted();
+            wait(500);
+            const QString second = said();
+            const QString stored = print(defer, "id", "u");
+            step(stepName, a && !waits && reread && first.contains("failed") && !second.contains("Committed") && stored == "1=10,2=20",
+                 QString("posted: %1; still waiting: %2; grid read again: %3; said: [%4]; second Commit said: [%5]; the table holds [%6]")
+                 .arg(a).arg(waits).arg(reread).arg(first.left(160), second.left(80), stored));
+        }
+        else
+            step(stepName, false, "the table could not be made or shown: " + problem.simplified().left(200));
+    }
+    tidy();
 }
 
 bool toSmokeTest::openData(toBrowser *browser, const QString &table, toResultTableData *&data, toResultTableViewEdit *&grid)
