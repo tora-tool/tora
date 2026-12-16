@@ -200,6 +200,8 @@
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QCheckBox>
+#include "widgets/tosearch.h"
+#include "editor/toeditglobals.h"
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QPlainTextEdit>
@@ -2588,6 +2590,119 @@ void toSmokeTest::run()
             const QString comment = selected("-- only a comment here\n");
             step("SQL Editor: a selection with nothing to run in it says so",
                  comment.startsWith("Nothing to run"), comment);
+            // Search and replace in the editor
+            {
+                m_doing = "Search and replace";
+                toScintilla *editor = sheet->editor();
+                const Search::SearchFlags plain = Search::Plaintext | Search::Forward;
+                const auto filled = [&](const QString &text, int at)
+                {
+                    editor->findStop();
+                    editor->setText(text);
+                    editor->SendScintilla(QsciScintilla::SCI_GOTOPOS, at);
+                };
+                // every byte a search mark lies on
+                const auto marked = [&]()
+                {
+                    QStringList at;
+                    const long length = editor->SendScintilla(QsciScintilla::SCI_GETLENGTH);
+                    for (long position = 0; position < length; ++position)
+                        for (int indicator = 3; indicator < 32; ++indicator)
+                            if (editor->SendScintilla(QsciScintilla::SCI_INDICATORVALUEAT, indicator, position))
+                            {
+                                at << QString::number(position);
+                                break;
+                            }
+                    return at.join(",");
+                };
+                QStringList all;
+                // capitals not told apart: what was put in is found by the same search
+                filled("select id, id", 9);
+                editor->findText("id", "ID", plain | Search::ReplaceAll);
+                all << editor->text();
+                editor->undo();
+                all << editor->text();
+                // the replacement holds the text looked for
+                filled("select id, id", 13);
+                editor->findText("id", "order_id", plain | Search::CaseSensitive | Search::ReplaceAll);
+                all << editor->text();
+                // matches side by side, a shorter text and none at all
+                filled("abab ab", 3);
+                editor->findText("ab", "b", plain | Search::ReplaceAll);
+                all << editor->text();
+                filled("x-x-x", 0);
+                editor->findText("x", "", plain | Search::ReplaceAll);
+                all << editor->text();
+                // a regular expression that matches nothing of a length
+                filled(QString::fromUtf8("select 1\nselect 2\ncaf\xc3\xa9"), 4);
+                const bool emptyFound = editor->findText("^", QString(), Search::Regexp | Search::Forward | Search::Search);
+                const QString emptyMarks = marked();
+                editor->findText("^", "-- ", Search::Regexp | Search::Forward | Search::ReplaceAll);
+                all << editor->text().replace('\n', '|');
+                step("Search and replace: \"Replace all\" changes each match once, as one step of Undo, and a regular expression that matches nothing of a length ends",
+                     all == QStringList({ "select ID, ID", "select id, id", "select order_id, order_id", "bb b", "--", QString::fromUtf8("-- select 1|-- select 2|-- caf\xc3\xa9") })
+                     && emptyMarks.isEmpty(),
+                     all.join(" / ") + QString("; \"^\" found: %1, bytes marked: [%2]").arg(emptyFound).arg(emptyMarks));
+
+                // the bar: Enter in Find goes to a match, Enter in Replace changes that one and goes to the next
+                toSearchReplaceDocklet &bar = toSearchReplaceDockletSingle::Instance();
+                QComboBox *find = bar.findChild<QComboBox*>("SearchText"), *with = bar.findChild<QComboBox*>("ReplacementText");
+                QComboBox *mode = bar.findChild<QComboBox*>("SearchMode");
+                QCheckBox *words = bar.findChild<QCheckBox*>("WholeWords"), *capitals = bar.findChild<QCheckBox*>("MatchCase");
+                QStringList steps;
+                if (find && with && mode && words && capitals && find->lineEdit() && with->lineEdit())
+                {
+                    const int modeWas = mode->currentIndex();
+                    const bool wordsWas = words->isChecked(), capitalsWas = capitals->isChecked();
+                    mode->setCurrentIndex(0);
+                    words->setChecked(false);
+                    capitals->setChecked(true);
+                    filled("select id, id", 0);
+                    bar.registerEdit(editor);
+                    find->setEditText("id");
+                    with->setEditText("order_id");
+                    const auto selection = [&]()
+                    {
+                        return QString("%1-%2").arg(editor->SendScintilla(QsciScintilla::SCI_GETSELECTIONSTART))
+                               .arg(editor->SendScintilla(QsciScintilla::SCI_GETSELECTIONEND));
+                    };
+                    emit find->lineEdit()->returnPressed();
+                    steps << editor->text() + " " + selection();
+                    emit with->lineEdit()->returnPressed();
+                    steps << editor->text() + " " + selection();
+                    emit with->lineEdit()->returnPressed();
+                    steps << editor->text() + " " + selection();
+                    // with no match selected, the next one from the cursor on is the one changed
+                    filled("id one, id two", 3);
+                    emit with->lineEdit()->returnPressed();
+                    steps << editor->text() + " " + selection();
+                    mode->setCurrentIndex(modeWas);
+                    words->setChecked(wordsWas);
+                    capitals->setChecked(capitalsWas);
+                    find->setEditText(QString());
+                    with->setEditText(QString());
+                }
+                step("Search and replace: Enter in Replace changes the match that Find went to, then goes to the next one",
+                     steps == QStringList({ "select id, id 7-9", "select order_id, id 17-19", "select order_id, order_id 13-15", "id one, order_id two 0-2" }),
+                     steps.isEmpty() ? QString("the bar's fields were not found") : steps.join(" / "));
+
+                // matches are marked where they are, also behind letters of more than one byte
+                filled(QString::fromUtf8("caf\xc3\xa9 d\xc3\xa9j\xc3\xa0\nx"), 0);
+                editor->findText(QString::fromUtf8("\xc3\xa9"), QString(), plain | Search::Search);
+                const QString accents = marked();
+                filled(QString::fromUtf8("\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9 x\nax"), 0);
+                editor->findText("x", QString(), plain | Search::Search);
+                const QString behind = marked();
+                filled("a id, id", 0);
+                editor->findText("id", QString(), plain | Search::Search);
+                const QString simple = marked();
+                step("Search: every match is marked, also a letter of two bytes and a match behind such letters",
+                     accents == "3,4,7,8" && behind == "9,12" && simple == "2,3,6,7",
+                     QString("\"\xc3\xa9\" in \"caf\xc3\xa9 d\xc3\xa9j\xc3\xa0\": bytes %1; \"x\" behind four of them: %2; \"id\" twice: %3").arg(accents, behind, simple));
+                editor->findStop();
+                editor->setText(QString());
+                editor->setModified(false);
+            }
             // text the assistant writes leaves no selection behind: Execute ran
             // the statement the last run had highlighted, now other text
             {
@@ -3266,6 +3381,14 @@ void toSmokeTest::run()
     }
     if (alive && browser && !editTable.isEmpty())
         exportSqlTest(browser);
+    // TORA_SMOKE_ONLY=exportsql: the steps up to here, which end with Export as SQL's
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("exportsql"))
+    {
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     if (alive && !editTable.isEmpty())
         importTest();
     // The Schema Browser's Import Data button opens the window with the table chosen there
@@ -4400,6 +4523,9 @@ void toSmokeTest::run()
             // Qt's MySQL driver reads a DATETIME to the millisecond
             { "cast('2026-11-30 10:16:15.123456' as datetime(6))", "^2026-11-30 10:16:15\\.123$" },
             { "cast('2026-11-30 10:16:15' as datetime)", "^2026-11-30 10:16:15$" },
+            { "cast('03:04:05.120' as time(3))", "^03:04:05\\.120$" },
+            { "cast('03:04:05.987654' as time(6))", "^03:04:05\\.987654$" },
+            { "cast('03:04:05' as time)", "^03:04:05$" },
             { "date '2026-11-30'", "^2026-11-30$" },
             { "true", "^1$" },
             { "json_object('a', 1)", "^\\{\\s*\"a\"\\s*:\\s*1\\s*\\}$" },
@@ -4468,7 +4594,7 @@ void toSmokeTest::run()
             if (!QRegularExpression(QString::fromUtf8(check.pattern), QRegularExpression::CaseInsensitiveOption).match(got).hasMatch())
                 wrong << QString("%1 gave \"%2\"").arg(QString::fromUtf8(check.expression).left(40), got.left(60));
         }
-        step(m_mysql ? "Values as MySQL has them: DECIMAL digits, DATETIME(6), JSON, Unicode, bytes"
+        step(m_mysql ? "Values as MySQL has them: DECIMAL digits, DATETIME(6), TIME with a fraction, JSON, Unicode, bytes"
              : m_pg ? "Values as PostgreSQL has them: numeric digits, timestamps to the microsecond, interval, JSON, Unicode, bytea, arrays, uuid, inet"
              : "Values as Oracle has them: NUMBER digits, timestamps, BINARY_*, BOOLEAN, JSON, VECTOR", wrong.isEmpty(),
              wrong.isEmpty() ? read.join(" | ") : wrong.join("; "));
@@ -5976,6 +6102,20 @@ void toSmokeTest::run()
                      .arg(rows).arg(allSays.isEmpty() ? QString("no message") : allSays).arg(holds.size()).arg(whole).arg(why).arg(allText.size())
                      .arg(shownWhole).arg(shownText.count('\n')));
                 QFile::remove(book);
+                // the assistant's export writes the rows the grid holds, and says that they are not the result
+                {
+                    const QString asked = folder.filePath("asked.csv"), askedBook = folder.filePath("asked.xlsx");
+                    QString partial, partialBook;
+                    const QString says = toAssistantGui::exportGrid(sheet, "csv", asked, nullptr, &partial);
+                    const QString bookSaid = toXlsxWriter::available() ? toAssistantGui::exportGrid(sheet, "xlsx", askedBook, nullptr, &partialBook) : QString();
+                    QFile written(asked);
+                    const int lines = written.open(QIODevice::ReadOnly) ? written.readAll().count('\n') : -1;
+                    step("Assistant, export of a stopped result: the file holds the rows read, and the answer says that they are not the whole result, with their number",
+                         says.isEmpty() && lines >= rows && partial.contains("stopped") && partial.contains(QString::number(rows))
+                         && (!toXlsxWriter::available() || (bookSaid.isEmpty() && partialBook == partial && QFile::exists(askedBook))),
+                         QString("%1 rows in the grid, %2 lines written; said: [%3]; told: [%4]; workbook: [%5] [%6]")
+                         .arg(rows).arg(lines).arg(says, partial, bookSaid, partialBook.left(40)));
+                }
             }
             // and a statement run after it is whole again
             {
@@ -5986,12 +6126,30 @@ void toSmokeTest::run()
                 for (toResultTableView *each : sheet->findChildren<toResultTableView*>())
                     if (each->isVisible() && each->model() && each->model()->rowCount() > 0)
                         fresh = each;
+                // the assistant first, while the grid has read a part only
+                QTemporaryDir askedIn;
+                const int readSoFar = fresh ? fresh->model()->rowCount() : -1;
+                const bool more = fresh && fresh->model()->canFetchMore(QModelIndex());
+                QString partBefore, partAfter;
+                const QString saysBefore = toAssistantGui::exportGrid(sheet, "csv", askedIn.filePath("part.csv"), nullptr, &partBefore);
                 toExportSettings csv(toExportSettings::RowsAll, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV,
                                      false, false, ",", "\"");
                 bool whole = false;
                 const QString text = again && fresh ? fresh->exportAsText(csv, &whole) : QString();
                 step("Export of all rows of a statement run after a stopped one: all its rows", again && whole && text.count('\n') >= 700,
                      QString("ran %1, whole %2, %3 lines").arg(again).arg(whole).arg(text.count('\n')));
+                const QString saysAfter = toAssistantGui::exportGrid(sheet, "csv", askedIn.filePath("whole.csv"), nullptr, &partAfter);
+                const auto linesOf = [&](const QString &name)
+                {
+                    QFile file(askedIn.filePath(name));
+                    return file.open(QIODevice::ReadOnly) ? int(file.readAll().count('\n')) : -1;
+                };
+                step("Assistant, export of a result the grid has read a part of: the answer says so, with the number of rows; of a result read to its end it says nothing",
+                     more && readSoFar > 0 && readSoFar < 700 && saysBefore.isEmpty() && partBefore.contains(QString::number(readSoFar))
+                     && partBefore.contains("has more") && linesOf("part.csv") >= readSoFar && linesOf("part.csv") < 700
+                     && saysAfter.isEmpty() && partAfter.isEmpty() && linesOf("whole.csv") >= 700,
+                     QString("the grid had read %1 rows (more to read: %2): [%3] told [%4], %5 lines; read whole: [%6] told [%7], %8 lines")
+                     .arg(readSoFar).arg(more).arg(saysBefore, partBefore.left(70)).arg(linesOf("part.csv")).arg(saysAfter, partAfter).arg(linesOf("whole.csv")));
             }
             run("select 1" + dual);
             waitForRows(sheet, 15);
@@ -6095,6 +6253,16 @@ void toSmokeTest::run()
                  !grid ? QString("no result grid (query shown: %1)").arg(shown)
                  : QString("%1 rows read; workbook: %2 (file there: %3); text whole: %4, %5 characters")
                    .arg(read).arg(bookSays.isEmpty() ? QString("no message") : bookSays.left(120)).arg(QFile::exists(book)).arg(textWhole).arg(textGot.size()));
+            if (grid)
+            {
+                QString partial;
+                const QString says = toAssistantGui::exportGrid(sheet, "csv", folder.filePath("asked.csv"), nullptr, &partial);
+                QFile written(folder.filePath("asked.csv"));
+                const int lines = written.open(QIODevice::ReadOnly) ? written.readAll().count('\n') : -1;
+                step("Assistant, export of a result whose reading failed part way: the answer names the error and the number of rows in the file",
+                     says.isEmpty() && partial.contains("ORA-01476") && partial.contains(QString::number(read)) && lines >= read,
+                     QString("%1 rows read, %2 lines written; said: [%3]; told: [%4]").arg(read).arg(lines).arg(says, partial.left(160)));
+            }
             run("select 1" + dual);
             waitForRows(sheet, 15);
         }
@@ -6708,6 +6876,72 @@ void toSmokeTest::run()
                      refusedLog.size() == 1 && refusedLog.first().contains("commit after it") && !refusedLog.first().contains("processed")
                      && refusedStatus.contains("commit after it") && otherSession(u) == "12" && !sheet->hasTransaction(),
                      QString("status [%1], Messages [%2], another session reads %3").arg(refusedStatus.left(160), refusedLog.join(" / "), otherSession(u)));
+            }
+            {
+                // Several statements selected: each is committed for what it
+                // is itself, whatever Execute ran last, and one whose commit
+                // fails ends the run.
+                const QString dual = m_oracle ? " from dual" : "";
+                const auto selected = [&](const QString &text)
+                {
+                    sheet->editor()->setText(text);
+                    sheet->editor()->selectAll();
+                    sheet->editor()->setFocus();
+                    wait(300);
+                    trigger(sheet, "Execute current statement");
+                    wait(1500);
+                    waitUntil([&]() { return !toQuestion::open(); }, 20);
+                    const QString said = status();
+                    calm();
+                    sheet->editor()->setModified(false);
+                    return said;
+                };
+                const auto held = [&](const QString &ids) { return otherSession("select count(*) from " + t + " where id in (" + ids + ")"); };
+                // the last statement of Execute was a query
+                run("select 1 a" + dual);
+                calm();
+                const QString afterQuery = selected("insert into " + t + " values (5, 50);\ninsert into " + t + " values (6, 60);\n");
+                const QString afterQueryHeld = held("5, 6");
+                const bool afterQueryOpen = sheet->hasTransaction();
+                if (afterQueryOpen)
+                    rollBack(sheet);
+                // it was a change, and the selection only reads
+                run("update " + t + " set u = 16 where id = 2");
+                calm();
+                const QString reads = selected("select 1 a" + dual + ";\nselect 2 b" + dual + ";\n");
+                // the first statement's commit is refused: the second is not sent
+                qputenv("TORA_TEST_AUTO_COMMIT_FAILS", "once");
+                const QString refused = selected("insert into " + t + " values (7, 70);\ninsert into " + t + " values (8, 80);\n");
+                const bool taken = !qEnvironmentVariableIsSet("TORA_TEST_AUTO_COMMIT_FAILS");
+                qunsetenv("TORA_TEST_AUTO_COMMIT_FAILS");
+                const QStringList refusedLog = logged("values (7, 70)");
+                const int second = logged("values (8, 80)").size();
+                const bool refusedOpen = sheet->hasTransaction();
+                if (refusedOpen)
+                    rollBack(sheet);
+                wait(500);
+                const QString refusedHeld = held("7, 8");
+                step("SQL Editor, auto commit: each of several selected statements is committed for what it is, and one whose commit fails ends the run",
+                     afterQuery.startsWith("All 2 selected statements ran") && afterQueryHeld == "2" && !afterQueryOpen
+                     && !reads.contains("failed") && !sheet->hasTransaction()
+                     && taken && refused.startsWith("0 of the 2 selected statements ran; statement 1 failed") && refusedLog.size() == 1
+                     && refusedLog.first().contains("commit after it") && second == 0 && refusedHeld == "0" && !refusedOpen,
+                     QString("after a query, two inserts: [") + afterQuery.left(30) + "], seen by another session: " + afterQueryHeld + ", open: "
+                     + QString::number(afterQueryOpen) + "; after a change, two queries: [" + reads.left(24) + "]; first commit refused (asked: "
+                     + QString::number(taken) + "): [" + refused.left(54) + "], Messages [" + refusedLog.join(" / ").left(50) + "], the second ran "
+                     + QString::number(second) + " times, seen: " + refusedHeld + ", open: " + QString::number(refusedOpen));
+                // with the option off nothing is committed for the user
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                const QString plain = selected("insert into " + t + " values (9, 90);\ninsert into " + t + " values (10, 100);\n");
+                const QString plainHeld = held("9, 10");
+                const bool plainOpen = sheet->hasTransaction();
+                if (plainOpen)
+                    rollBack(sheet);
+                wait(500);
+                step("SQL Editor, auto commit off: selected statements that change rows leave them for the user to commit",
+                     plain.startsWith("All 2 selected statements ran") && plainHeld == "0" && plainOpen && held("9, 10") == "0",
+                     "[" + plain.left(60) + "], another session sees " + plainHeld + " of them before the rollback and " + held("9, 10")
+                     + " after, transaction open: " + QString::number(plainOpen));
             }
             toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, before);
             // Closing the tab: "Discard" for the text, then "Cancel" at the
@@ -11359,6 +11593,136 @@ void toSmokeTest::debuggerTest()
                     closeWrong << "no tab to close";
                 step("PL/SQL Editor: a changed tab is closed only as answered: Cancel keeps it (Close, Close All, the tool), Save writes a file and compiles nothing, Discard drops it",
                      closeWrong.isEmpty(), closeWrong.isEmpty() ? "answered: " + pressed.join(", ") : closeWrong.join(" | ") + "; answered: " + pressed.join(", "));
+
+                // A specification and a body kept in one .pls file are asked
+                // about once, for both: the file is never one part saved and
+                // the other as it was before a Discard.
+                {
+                    m_doing = "PL/SQL Editor: the two parts of a package in one file";
+                    ddl("begin execute immediate 'drop package TORA_PLS_B'; exception when others then null; end;");
+                    const QString pairMade = ddl("create package TORA_PLS_B as\n  procedure p;\nend;")
+                                             + ddl("create package body TORA_PLS_B as\n  procedure p is\n  begin\n    null;\n  end;\nend;");
+                    editor->openObject(me, "TORA_PLS_B", "PACKAGE", true);
+                    wait(500);
+                    toPLSQLWidget *head = nullptr, *body = nullptr;
+                    for (int i = 0; i < tabs->count(); ++i)
+                        if (toPLSQLWidget *each = qobject_cast<toPLSQLWidget*>(tabs->widget(i)); each && each->editor()->object() == "TORA_PLS_B")
+                            (each->editor()->type() == "PACKAGE" ? head : body) = each;
+                    QStringList pairWrong;
+                    QString asked;
+                    if (!pairMade.isEmpty() || !head || !body)
+                        pairWrong << "the package and its two tabs: " + pairMade + QString(" %1 %2").arg(head != nullptr).arg(body != nullptr);
+                    else
+                    {
+                        const QString headText = head->editor()->text(), bodyText = body->editor()->text();
+                        tabs->setCurrentWidget(head);
+                        qputenv("TORA_TEST_SAVE_FILE_AS", folder.filePath("pair.pls").toUtf8());
+                        const bool pairSaved = static_cast<toScintilla*>(head->editor())->editSave(true);
+                        qunsetenv("TORA_TEST_SAVE_FILE_AS");
+                        const QString first = fileOf("pair.pls");
+                        if (!pairSaved || first.count("TORA_PLS_B", Qt::CaseInsensitive) < 2 || body->editor()->filename() != head->editor()->filename())
+                            pairWrong << "the pair was not saved as one file";
+                        // a sheet behind them whose question is answered with Cancel
+                        QMetaObject::invokeMethod(editor, "newSheet");
+                        wait(200);
+                        toPLSQLWidget *last = editor->currentEditor();
+                        const auto edit = [&](const QString &mark)
+                        {
+                            head->editor()->setText(headText + "\n-- S" + mark);
+                            body->editor()->setText(bodyText + "\n-- B" + mark);
+                            last->editor()->setText("a sheet " + mark);
+                        };
+                        const auto answered = [&](const QStringList &given, const char *how)
+                        {
+                            const int before = pressed.size();
+                            answers = given;
+                            if (how)
+                                QMetaObject::invokeMethod(editor, how);
+                            else
+                                toWorkSpaceSingle::Instance().closeToolWidget(editor);
+                            wait(500);
+                            const QStringList got = pressed.mid(before);
+                            answers.clear();
+                            return got.join(",");
+                        };
+                        const auto there = [&]() { return has(head) && has(body) && has(last); };
+                        // Close All: Discard for the pair, Cancel at the sheet
+                        edit("1");
+                        asked = answered({ "Discard", "Cancel" }, "closeAllEditor");
+                        if (asked != "Discard,Cancel" || !there() || fileOf("pair.pls") != first)
+                            pairWrong << "Close All, Discard then Cancel: answered " + asked + QString(", tabs there %1, file as it was %2").arg(there()).arg(fileOf("pair.pls") == first);
+                        // the close did not happen: the Discard is no more, and Save writes both parts
+                        tabs->setCurrentWidget(body);
+                        const bool afterCancel = there() && static_cast<toScintilla*>(body->editor())->editSave(false);
+                        if (!afterCancel || !fileOf("pair.pls").contains("-- S1") || !fileOf("pair.pls").contains("-- B1"))
+                            pairWrong << "Save after the canceled close did not write both parts";
+                        // Close All: Save for the pair, Cancel at the sheet
+                        if (there())
+                        {
+                            edit("2");
+                            asked = answered({ "Save", "Cancel" }, "closeAllEditor");
+                            const QString now = fileOf("pair.pls");
+                            if (asked != "Save,Cancel" || !there() || !now.contains("-- S2") || !now.contains("-- B2") || now.indexOf("-- S2") > now.indexOf("-- B2")
+                                    || head->editor()->isModified() || body->editor()->isModified())
+                                pairWrong << "Close All, Save then Cancel: answered " + asked + ", the file: " + now.right(40).simplified();
+                        }
+                        // the tool closed: Discard for the pair, Cancel at the sheet
+                        if (there())
+                        {
+                            const QString was = fileOf("pair.pls");
+                            edit("3");
+                            asked = answered({ "Discard", "Cancel" }, nullptr);
+                            bool toolThere = false;
+                            for (QWidget *each : QApplication::allWidgets())
+                                toolThere = toolThere || each == editor;
+                            if (asked != "Discard,Cancel" || !toolThere || fileOf("pair.pls") != was)
+                                pairWrong << "closing the tool, Discard then Cancel: answered " + asked + QString(", the tool is there %1").arg(toolThere);
+                            if (!toolThere)
+                                head = body = last = nullptr;
+                        }
+                        // one tab closed with Discard: the other keeps its text, and the file neither
+                        if (head && there())
+                        {
+                            const QString was = fileOf("pair.pls");
+                            edit("4");
+                            tabs->setCurrentWidget(body);
+                            asked = answered({ "Discard" }, "closeEditor");
+                            const bool bodyGone = !has(body);
+                            tabs->setCurrentWidget(head);
+                            const bool refused = !static_cast<toScintilla*>(head->editor())->editSave(false);
+                            if (asked != "Discard" || !bodyGone || !refused || fileOf("pair.pls") != was || !head->editor()->text().endsWith("-- S4"))
+                                pairWrong << "Close of the body with Discard: answered " + asked + QString(", body closed %1, .pls save of the specification alone refused %2, file as it was %3")
+                                             .arg(bodyGone).arg(refused).arg(fileOf("pair.pls") == was);
+                        }
+                        // a sheet that is no object of the database, saved under a .pls name: its text, as it is
+                        if (last && has(last))
+                        {
+                            tabs->setCurrentWidget(last);
+                            last->editor()->setText("select 2 from dual");
+                            qputenv("TORA_TEST_SAVE_FILE_AS", folder.filePath("sheet.pls").toUtf8());
+                            const bool sheetSaved = static_cast<toScintilla*>(last->editor())->editSave(true);
+                            // and by the question of its close
+                            last->editor()->setText("select 3 from dual");
+                            last->editor()->setFilename(QString());
+                            qputenv("TORA_TEST_SAVE_FILE_AS", folder.filePath("closed.pls").toUtf8());
+                            asked = answered({ "Save" }, "closeEditor");
+                            qunsetenv("TORA_TEST_SAVE_FILE_AS");
+                            if (!sheetSaved || fileOf("sheet.pls") != "select 2 from dual" || asked != "Save" || has(last) || fileOf("closed.pls") != "select 3 from dual")
+                                pairWrong << QString("a new sheet as .pls: saved %1 [%2]; at its close answered %3, closed %4 [%5]")
+                                             .arg(sheetSaved).arg(fileOf("sheet.pls").left(30), asked).arg(!has(last)).arg(fileOf("closed.pls").left(30));
+                        }
+                    }
+                    step("PL/SQL Editor: a specification and body kept in one .pls file are asked about once and saved or discarded together; a new sheet saved as .pls is its own text",
+                         pairWrong.isEmpty(), pairWrong.isEmpty() ? "answered: " + pressed.join(", ") : pairWrong.join(" | "));
+                    ddl("begin execute immediate 'drop package TORA_PLS_B'; exception when others then null; end;");
+                    // what the refused save said was read here
+                    for (QWidget *top : QApplication::topLevelWidgets())
+                        if (toMessage *message = qobject_cast<toMessage*>(top))
+                        {
+                            message->Message->clear();
+                            message->hide();
+                        }
+                }
             }
             presser.stop();
             m_answersOwn = false;
@@ -13060,8 +13424,10 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                                       "declare c clob; begin dbms_lob.createtemporary(c, true); for i in 1 .. 10000 loop "
                                       "dbms_lob.writeappend(c, 16, unistr('\\00e9\\00e9\\00e9\\00e9ABCDEFGHIJKL')); end loop; "
                                       "insert into " + lobs + " values (1, c, hextoraw('CAFE0102'), 'a'); "
-                                      "insert into " + lobs + " values (2, to_clob('one'), utl_raw.copies(hextoraw('AB'), 3000), 'b'); end;" });
-        if (!made.isEmpty() || !shows(lobs, 2))
+                                      "insert into " + lobs + " values (2, to_clob('one'), utl_raw.copies(hextoraw('AB'), 3000), 'b'); "
+                                      "insert into " + lobs + " values (3, null, null, 'n'); "
+                                      "insert into " + lobs + " values (4, empty_clob(), empty_blob(), 'e'); end;" });
+        if (!made.isEmpty() || !shows(lobs, 4))
             step("Data tab: the table with LOB values", false, "it could not be made or shown: " + made.simplified().left(200));
         else
         {
@@ -13085,8 +13451,30 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                  QString("typed %1, posted %2, rows whose LOBs are those of the source: %3; the source's cell shows [%4]; said: %5")
                  .arg(typed).arg(posted).arg(same, sourceShows, heard.left(160)));
             // more bytes than a new row can be given: no copy, and nothing waits
-            shows(lobs, 3);
+            shows(lobs, 5);
             said();
+            // LOBs that are NULL, and LOBs of no length: the copies are the same
+            {
+                QStringList notes;
+                for (const auto &[from, id] : { std::pair<QString, QString>("n", "8"), std::pair<QString, QString>("e", "9") })
+                {
+                    grid->setCurrentIndex(grid->editModel()->index(rowOf("NAME", from), column("ID")));
+                    grid->duplicateRecord();
+                    wait(500);
+                    const int made = grid->currentIndex().row();
+                    const bool keyed = grid->editModel()->setData(grid->editModel()->index(made, column("ID")), id, Qt::EditRole);
+                    const bool sent = keyed && post();
+                    notes << QString("%1: typed %2, posted %3, said [%4]").arg(from).arg(keyed).arg(sent).arg(said().left(80));
+                }
+                commit();
+                const QString kinds = otherSession("select listagg(id || ':' || case when doc is null then 'null' else to_char(dbms_lob.getlength(doc)) end"
+                                                   " || ':' || case when bin is null then 'null' else to_char(dbms_lob.getlength(bin)) end, ' ')"
+                                                   " within group (order by id) from " + lobs + " where id in (3, 4, 8, 9)");
+                step("Data tab: the duplicate of a row whose LOBs are NULL has NULL, and of one whose LOBs have no length has empty LOBs",
+                     kinds == "3:null:null 4:0:0 8:null:null 9:0:0", "the table holds " + kinds + "; " + notes.join("; "));
+                shows(lobs, 7);
+                said();
+            }
             const int before = grid->editModel()->rowCount();
             grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "2"), column("ID")));
             grid->duplicateRecord();
@@ -15863,7 +16251,10 @@ void toSmokeTest::importTest()
             if (atBarrier)
             {
                 ok = waitUntil([&] { return toTestBarrier::reached("import.read"); }, 20) && ok;
-                write("swap.csv", then);
+                if (then.isNull())
+                    QFile::remove(path);
+                else
+                    write("swap.csv", then);
                 toTestBarrier::open("import.read");
             }
             return settle() && ok;
@@ -15874,7 +16265,6 @@ void toSmokeTest::importTest()
             { "given other rows of the same size, delete all rows, commit at the end", "ID,NAME\n3,seven\n4,eight\n", 1, 0, false },
             { "emptied of its rows, truncate, commit every N", "ID,NAME\n", 2, 1, false },
             { "given other rows, delete all rows, commit every N", "ID,NAME\n3,seven\n4,eight\n", 1, 1, false },
-            { "given other rows between the load's two readings, delete all rows, commit at the end", "ID,NAME\n3,seven\n4,eight\n", 1, 0, true },
         };
         QStringList wrong;
         for (const Case &each : cases)
@@ -15887,13 +16277,36 @@ void toSmokeTest::importTest()
         }
         step("Import window: a file changed after its check is not loaded, and the table it was to replace keeps its rows",
              wrong.isEmpty(), wrong.isEmpty() ? QString("%1 cases").arg(cases.size()) : wrong.join(" | "));
+        // Changed while the load runs, after its own copy was made and
+        // compared: the rows that were checked are the rows loaded, also
+        // when the table is emptied for good or rows are committed on the way.
+        {
+            const QList<Case> during = {
+                { "given other rows, delete all rows, commit at the end", "ID,NAME\n3,seven\n4,eight\n", 1, 0, true },
+                { "given other rows, delete all rows, commit every N", "ID,NAME\n3,seven\n4,eight\n", 1, 1, true },
+                { "emptied of its rows, truncate, commit every N", "ID,NAME\n", 2, 1, true },
+                { "removed, delete all rows, commit every N", QString(), 1, 1, true },
+            };
+            QStringList wrongDuring;
+            for (const Case &each : during)
+            {
+                const bool ran = swap(each.then, each.before, each.commit, each.barrier);
+                const QString found = holds(table);
+                const QString names = otherSession("select min(" + nameCol + ") from " + table) + "," + otherSession("select max(" + nameCol + ") from " + table);
+                if (!ran || found != "2/7/8" || names != "eight,seven" || !window->loadResult().error.isEmpty())
+                    wrongDuring << QString("%1: ran %2, the table holds %3 (%4), said: %5").arg(each.what).arg(ran).arg(found, names, status->text().left(160));
+            }
+            step("Import window: a file changed, emptied or removed while the load runs changes nothing of it: the rows that were checked are the rows in the table",
+                 wrongDuring.isEmpty(), wrongDuring.isEmpty() ? QString("%1 cases").arg(during.size()) : wrongDuring.join(" | "));
+        }
         // the changed file is checked again before anything can be loaded from it
         {
+            const QString held = holds(table);
             write("swap.csv", "ID,NAME\n");
             window->check();
             const bool settledAgain = settle();
-            step("Import window: after such a refusal the file is checked again, and one without rows cannot be loaded",
-                 settledAgain && !loadButton->isEnabled() && holds(table) == "2/1/2", status->text().left(160));
+            step("Import window: a file changed after a load is checked again, and one without rows cannot be loaded",
+                 settledAgain && !loadButton->isEnabled() && holds(table) == held, held + " then " + holds(table) + ": " + status->text().left(160));
         }
         // the file as it was checked replaces the rows
         {
@@ -16564,10 +16977,10 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
     }
     else
     {
-        setup << "create table " + table + " (id int primary key, txt varchar(200), d date, ts datetime(3), t time, c text, b blob,"
+        setup << "create table " + table + " (id int primary key, txt varchar(200), d date, ts datetime(3), t time(3), c text, b blob,"
                  " r varbinary(100), n decimal(10,2), `my col` varchar(20))"
               << "insert into " + table + " (id, txt, d, ts, t, c, b, r, n, `my col`) values (1,"
-                 " 'it''s; a \"test\"\\nline two;\\n\\nlast & \\\\ %1 end', '2026-01-02', '2026-01-02 03:04:05.120', '03:04:05',"
+                 " 'it''s; a \"test\"\\nline two;\\n\\nlast & \\\\ %1 end', '2026-01-02', '2026-01-02 03:04:05.120', '03:04:05.120',"
                  " concat(repeat('a', 998), 'it''s;\\n;\\n', repeat('b', 6000), '''end'),"
                  " unhex('" + hex + "'), X'00FF27275C0A3B', -12.50, 'x''y')"
               << "insert into " + table + " (id) values (2)";
@@ -16827,6 +17240,56 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
              !whole && text.isEmpty() && why.contains("2000") && why.contains("B"),
              QString("written: %1 characters; said: %2; update: %3, length %4; NULL in it: %5")
              .arg(text.size()).arg(why, updated.left(80), length, text.contains("NULL /*") ? "yes" : "no"));
+    }
+    // Oracle: a CLOB whose reading fails, at its first piece, at a later one
+    // or by ending early, is not exported as the text read so far or as the
+    // words of the failure. A value that itself holds such words is.
+    if (m_oracle && grid && grid->editModel() && grid->editModel()->rowCount() >= 1)
+    {
+        QString updated;
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            toQuery update(session, "declare\n  s varchar2(32000);\n  big clob;\nbegin\n"
+                           "  for i in 1 .. 2000 loop s := s || unistr('\\00e9\\20ac\\d83d\\de00x'); end loop;\n"
+                           "  for i in 1 .. 50 loop big := big || s; end loop;\n"
+                           "  update " + table + " set B = hextoraw('41'), C = big where ID = 1;\n"
+                           "  update " + table + " set C = '{could not be read: this is the value}' where ID = 2;\nend;", toQueryParams());
+            update.eof();
+            session->commit();
+        }
+        catch (const QString &problem)
+        {
+            updated = problem;
+        }
+        data->refreshWarn();
+        wait(1500);
+        for (int i = 0; i < 40 && grid->editModel()->rowCount() < 2; ++i)
+            wait(250);
+        toExportSettings settings(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::SQL,
+                                  false, true, QString(), QString());
+        const auto exported = [&](const char *failing)
+        {
+            if (failing)
+                toTestBarrier::failNext(failing);
+            bool whole = true;
+            QString why;
+            const QString text = grid->exportAsText(settings, &whole, &why);
+            return QString("%1/%2/%3/%4").arg(whole).arg(text.count('x') >= 100000 ? QString("all") : text.isEmpty() ? QString("none") : QString("part %1 of %2").arg(text.count('x')).arg(text.size()))
+                   .arg(text.contains("{could not be read: this is the value}")).arg(why.simplified().left(110));
+        };
+        const QString good = exported(nullptr);
+        const QString atFirst = exported("oracle.lobread.first");
+        const QString atLater = exported("oracle.lobread.later");
+        const QString early = exported("oracle.lobread.short");
+        const QString again = exported(nullptr);
+        step("Export as SQL: a CLOB whose reading fails or ends early is not written as what was read or as the failure's words; nothing is written, and the value is named",
+             updated.isEmpty() && good.startsWith("1/all/1/") && again == good
+             && atFirst.startsWith("0/none/0/") && atFirst.contains("could not be read") && atFirst.contains("C")
+             && atLater.startsWith("0/none/0/") && atLater.contains("could not be read")
+             && early.startsWith("0/none/0/") && early.contains("ended after"),
+             QString("whole / the text / the value with the words / said. Read well: %1; first piece fails: %2; a later one: %3; ends early: %4; read again: %5; set up: %6")
+             .arg(good, atFirst, atLater, early, again, updated.left(80)));
     }
 
     // leave the Data tab before its table goes

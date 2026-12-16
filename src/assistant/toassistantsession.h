@@ -114,7 +114,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         Dialog readDialog() override;
         QString screenshot(const QString &what, const QString &path, QString &saved, int &width, int &height) override;
         QString pressDialogButton(const QString &button) override;
-        QString exportResults(const QString &format, const QString &path, QString &saved, QString &notes) override;
+        QString exportResults(const QString &format, const QString &path, QString &saved, QString &notes, QString &partial) override;
         void importCall(const QString &what, const QJsonObject &input, std::function<void(const QJsonObject &)> done) override;
         IndexStatus indexStatus() const override;
         void refreshIndex(bool full, std::function<void(const QString &result, bool ok)> done) override;

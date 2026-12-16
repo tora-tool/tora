@@ -34,6 +34,7 @@
 
 #pragma once
 
+#include <QtCore/QSet>
 #include "widgets/totoolwidget.h"
 #include "editor/tosqltext.h"
 
@@ -108,7 +109,9 @@ class toPLSQL : public toToolWidget
 
         void closeEditor(toPLSQLWidget* &editor);
         /** Asks about a tab whose text was changed. False: it stays open. */
-        bool settled(toPLSQLWidget *editor);
+        bool settled(toPLSQLWidget *editor, bool all = false);
+        void beginClose();
+        QSet<toPLSQLWidget*> Settled;   // answered for in the close under way
         void parseResults(const QString buf, QMultiMap<int, QString> &res);
 
     public:

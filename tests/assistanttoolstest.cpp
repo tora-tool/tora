@@ -160,7 +160,7 @@ class Fake : public toAssistantContext
             return shown;
         }
         QString exportNotes;
-        QString exportResults(const QString &format, const QString &path, QString &saved, QString &notes) override
+        QString exportResults(const QString &format, const QString &path, QString &saved, QString &notes, QString &partial) override
         {
             exported << format + ":" + path;
             saved = "/home/u/project/" + path;

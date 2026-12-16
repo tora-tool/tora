@@ -862,7 +862,10 @@ bool toPLSQLEditor::editSave(bool askfile)
 
     if (!fn.isEmpty())
     {
-        if (fn.endsWith(".pls"))
+        // a sheet that is no object of the database, and code that has no
+        // second part, is saved as it is, whatever the file is called
+        if (fn.endsWith(".pls") && Editor && !Object.isEmpty()
+                && (Type == "PACKAGE" || Type == "PACKAGE BODY" || Type == "TYPE" || Type == "TYPE BODY"))
         {
             // if .pls was chosen - both spec and body must be saved in one file
 
@@ -886,6 +889,12 @@ bool toPLSQLEditor::editSave(bool askfile)
                 setFilename(fn);
                 setModified(false);
                 return true;
+            }
+            if (other_part->discarded() && other_part->isModified())
+            {
+                Utils::toStatusMessage(qApp->translate("toPLSQLText", "The changes of the other part were discarded, and a .pls file holds both "
+                                                       "parts: nothing was saved. Save this part alone as a .sql file."));
+                return false;
             }
             // half a file is none: a part without text is not written as a statement
             if (text().trimmed().isEmpty() || other_part->text().trimmed().isEmpty())

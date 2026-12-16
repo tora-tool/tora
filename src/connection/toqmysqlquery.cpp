@@ -212,8 +212,11 @@ toQValue mysqlQuery::readValue(void)
             retval = retval.toDate().toString(QString::fromLatin1("yyyy-MM-dd"));
             break;
         case QMetaType::QTime:
-            retval = retval.toTime().toString(QString::fromLatin1("HH:mm:ss"));
+        {
+            const QTime time = retval.toTime();
+            retval = time.toString(time.msec() ? QString::fromLatin1("HH:mm:ss.zzz") : QString::fromLatin1("HH:mm:ss"));
             break;
+        }
         default:
             break;
     }

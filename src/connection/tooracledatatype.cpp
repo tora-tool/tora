@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "connection/tooraclequery.h"
+#include "core/toconnectionlife.h"
 
 #define MAXTOMAXLONG 30000
 #define MAXLOBSHOWN 64
@@ -202,6 +203,15 @@ QByteArray toOracleClob::readNext(quint64 &position) const
 {
     QByteArray buffer(524288, Qt::Uninitialized);
     oraub8 bytes = 0, characters = 0;
+    toTestBarrier::failAt(position ? "oracle.lobread.later" : "oracle.lobread.first");
+    try
+    {
+        toTestBarrier::failAt("oracle.lobread.short");
+    }
+    catch (...)
+    {
+        return QByteArray();
+    }
     try
     {
         ::trotl::SqlOpenLob clob_open(data, OCI_LOB_READONLY);

@@ -56,5 +56,7 @@ namespace toAssistantGui
     QString setControl(QWidget *tool, const QString &id, const QString &value);
     /** Write that grid to a file. @param format "csv" or "excel" @param notes what was
      * changed to fit a sheet @return why not, or empty */
-    QString exportGrid(QWidget *tool, const QString &format, const QString &file, QString *notes = nullptr);
+    /** `partial` is told when the grid does not hold the whole result: the
+     *  file then holds the rows read, and says how many. */
+    QString exportGrid(QWidget *tool, const QString &format, const QString &file, QString *notes = nullptr, QString *partial = nullptr);
 }

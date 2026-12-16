@@ -1252,9 +1252,13 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         // Everything else --> varchar. The header of this column is i, as
         // its name above; an empty CLOB is an empty one, a typed text is kept
         {
+            // Oracle: a LOB that is NULL stays NULL; one of no length is an
+            // empty LOB of the column's own kind
             if (!mysql && !postgres && Headers[i].datatype.toUpper().contains("LOB") && val.editData().isEmpty())
             {
-                sqlValuePlaceHolders += ("empty_clob()");
+                sqlValuePlaceHolders += change.row[i].isNull() ? QLatin1String("NULL")
+                                        : Headers[i].datatype.toUpper().contains("BLOB") ? QLatin1String("empty_blob()")
+                                        : QLatin1String("empty_clob()");
                 continue;
             }
             // a text longer than Oracle takes as one literal, for its CLOB

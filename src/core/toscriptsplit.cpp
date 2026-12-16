@@ -27,6 +27,46 @@ QString dollarTag(const QString &text, qsizetype at)
     const QRegularExpressionMatch found = tag.match(text, at, QRegularExpression::NormalMatch, QRegularExpression::AnchorAtOffsetMatchOption);
     return found.hasMatch() ? found.captured() : QString();
 }
+
+// Whether "--" here starts a comment. MySQL wants a blank or the line's end
+// after the two hyphens: "5--2" is five minus minus two.
+bool dashComment(const QString &text, qsizetype at, toScriptSplit::Dialect dialect)
+{
+    if (at + 1 >= text.size() || text[at] != '-' || text[at + 1] != '-')
+        return false;
+    if (dialect != toScriptSplit::MySql || at + 2 >= text.size())
+        return true;
+    const QChar after = text[at + 2];
+    return after.isSpace() || after.unicode() < 0x20;
+}
+
+// An argument of EXEC without the comment that ends its line: a block is made
+// of it on one line, and "END" must not come to stand in the comment.
+QString withoutLineComment(const QString &call)
+{
+    QChar quote;
+    for (qsizetype i = 0; i < call.size(); ++i)
+    {
+        const QChar c = call[i];
+        if (!quote.isNull())
+        {
+            if (c == quote)
+                quote = QChar();
+        }
+        else if (c == '\'' || c == '"')
+            quote = c;
+        else if (c == '-' && i + 1 < call.size() && call[i + 1] == '-')
+            return call.left(i);
+        else if (c == '/' && i + 1 < call.size() && call[i + 1] == '*')
+        {
+            const qsizetype end = call.indexOf("*/", i + 2);
+            if (end < 0)
+                break;
+            i = end + 1;
+        }
+    }
+    return call;
+}
 }
 
 QString toScriptSplit::bare(const QString &sql, Dialect dialect, bool executableComments)
@@ -53,10 +93,33 @@ QString toScriptSplit::bare(const QString &sql, Dialect dialect, bool executable
             executable = false;
             bare += ' ';
         }
-        else if ((c == '-' && sql.mid(i, 2) == "--") || (c == '#' && dialect == MySql))
+        else if (dashComment(sql, i, dialect) || (c == '#' && dialect == MySql))
         {
             while (i < sql.size() && sql[i] != '\n')
                 ++i;
+            bare += ' ';
+        }
+        else if (c == '/' && sql.mid(i, 2) == "/*" && dialect == Postgres)
+        {
+            // PostgreSQL's block comments nest
+            int depth = 1;
+            i += 2;
+            while (i < sql.size() && depth > 0)
+            {
+                if (sql.mid(i, 2) == "*/")
+                {
+                    --depth;
+                    i += 2;
+                }
+                else if (sql.mid(i, 2) == "/*")
+                {
+                    ++depth;
+                    i += 2;
+                }
+                else
+                    ++i;
+            }
+            --i;
             bare += ' ';
         }
         else if (c == '/' && sql.mid(i, 2) == "/*")
@@ -228,7 +291,13 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dial
                 const QRegularExpressionMatch called = exec.match(whole);
                 if (called.hasMatch())
                 {
-                    statement.sql = "BEGIN " + called.captured(1).trimmed() + "; END;";
+                    QString call = withoutLineComment(called.captured(1)).trimmed();
+                    while (call.endsWith(';'))
+                    {
+                        call.chop(1);
+                        call = call.trimmed();
+                    }
+                    statement.sql = "BEGIN " + call + "; END;";
                     statement.block = true;
                 }
                 else
@@ -258,7 +327,7 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dial
             {
                 case Code:
                 {
-                    const bool lineComment = (c == '-' && next == '-') || (c == '#' && dialect == MySql);
+                    const bool lineComment = dashComment(line, i, dialect) || (c == '#' && dialect == MySql);
                     if (!c.isSpace() && !lineComment && !(c == '/' && next == '*'))
                         hasCode = true;
                     if (delimiter != ";" && line.mid(i, delimiter.size()) == delimiter)

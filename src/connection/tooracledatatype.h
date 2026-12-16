@@ -108,6 +108,17 @@ class toOracleClob: public toQValue::complexType
         // the connection open. Declared before data, so that it goes last.
         const std::shared_ptr<void> Session;
         mutable trotl::SqlClob data;
+        qint64 wholeSize() const override
+        {
+            try
+            {
+                return qint64(data.length());
+            }
+            catch (...)
+            {
+                return -1;
+            }
+        }
     protected:
         oraub8 getLength() const
         {
@@ -189,6 +200,17 @@ class toOracleBlob: public toQValue::complexType
         // the connection open. Declared before data, so that it goes last.
         const std::shared_ptr<void> Session;
         mutable trotl::SqlBlob data;
+        qint64 wholeSize() const override
+        {
+            try
+            {
+                return qint64(data.length());
+            }
+            catch (...)
+            {
+                return -1;
+            }
+        }
     protected:
         oraub8 getLength() const
         {

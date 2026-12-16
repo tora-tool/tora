@@ -438,28 +438,64 @@ void toPLSQL::refresh(void)
 
 // A tab whose text was changed is closed only by the user's word: saved to
 // a file (which compiles nothing), given up, or kept open.
-bool toPLSQL::settled(toPLSQLWidget *editor)
+void toPLSQL::beginClose()
 {
-    if (!editor || !editor->editor()->isModified())
+    Settled.clear();
+    for (int i = 0; i < Editors->count(); i++)
+        if (toPLSQLWidget *each = dynamic_cast<toPLSQLWidget *>(Editors->widget(i)))
+            each->editor()->setDiscarded(false);
+}
+
+// `all`: every tab is being closed. Two parts kept in one .pls file are
+// then asked about once, for both: the file cannot hold one part saved
+// and the other discarded.
+bool toPLSQL::settled(toPLSQLWidget *editor, bool all)
+{
+    if (!editor || Settled.contains(editor))
+        return true;
+    toPLSQLWidget *other = nullptr;
+    const QString file = editor->editor()->filename();
+    if (all && file.endsWith(".pls"))
+        for (int i = 0; i < Editors->count(); i++)
+            if (toPLSQLWidget *each = dynamic_cast<toPLSQLWidget *>(Editors->widget(i)))
+                if (each != editor && each->editor()->filename() == file)
+                    other = each;
+    if (!editor->editor()->isModified() && !(other && other->editor()->isModified()))
         return true;
     Editors->setCurrentIndex(Editors->indexOf(editor));
+    const QString name = Editors->tabText(Editors->indexOf(editor));
     const int answer = Utils::toAskUser(this, QMessageBox::Question, tr("PL/SQL Editor"),
-                                        tr("The text of \"%1\" has been changed.\n"
-                                           "Save it to a file before it is closed? Saving to a file does not compile it.")
-                                        .arg(Editors->tabText(Editors->indexOf(editor))),
+                                        other ? tr("\"%1\" and \"%2\" are kept in one file, %3, and their text has been changed.\n"
+                                                   "Save both to that file before they are closed? Saving to a file does not compile.")
+                                        .arg(name, Editors->tabText(Editors->indexOf(other)), file)
+                                        : tr("The text of \"%1\" has been changed.\n"
+                                             "Save it to a file before it is closed? Saving to a file does not compile it.").arg(name),
                                         QStringList() << tr("&Save") << tr("&Discard") << tr("Cancel"), 0, 2);
-    if (answer == 1)
-        return true;
-    if (answer != 0)
+    // "Cancel", or a save that fails or is canceled: the tabs stay, and
+    // what was answered for the others is answered no more
+    if ((answer != 0 && answer != 1)
+            || (answer == 0 && !static_cast<toScintilla*>(editor->editor())->editSave(false)))
+    {
+        beginClose();
         return false;
-    // a save that fails or is canceled keeps the tab
-    return static_cast<toScintilla*>(editor->editor())->editSave(false);
+    }
+    if (answer == 1)
+    {
+        editor->editor()->setDiscarded(true);
+        if (other)
+            other->editor()->setDiscarded(true);
+    }
+    Settled << editor;
+    if (other)
+        Settled << other;
+    return true;
 }
 
 void toPLSQL::closeEvent(QCloseEvent *e)
 {
+    beginClose();
     for (int i = 0; i < Editors->count(); i++)
-        if (!settled(dynamic_cast<toPLSQLWidget *>(Editors->widget(i))))
+        if (!settled(dynamic_cast<toPLSQLWidget *>(Editors->widget(i)), true))
         {
             e->ignore();
             return;
@@ -638,6 +674,7 @@ void toPLSQL::slotWindowActivated(toToolWidget *widget)
 
 void toPLSQL::closeEditor()
 {
+    beginClose();
     toPLSQLWidget *editor = currentEditor();
     closeEditor(editor);
 }
@@ -646,6 +683,7 @@ void toPLSQL::closeEditor(int ix)
 {
     toPLSQLWidget * w = qobject_cast<toPLSQLWidget*>(Editors->widget(ix));
     assert(w);
+    beginClose();
     closeEditor(w);
 }
 
@@ -653,8 +691,9 @@ void toPLSQL::closeAllEditor()
 {
     int editorCount = Editors->count();
     // each changed tab is asked about first; "Cancel" at one keeps them all
+    beginClose();
     for (int i = 0; i < Editors->count(); i++)
-        if (!settled(dynamic_cast<toPLSQLWidget *>(Editors->widget(i))))
+        if (!settled(dynamic_cast<toPLSQLWidget *>(Editors->widget(i)), true))
             return;
     while (editorCount > 0)
     {

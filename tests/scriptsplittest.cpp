@@ -202,6 +202,42 @@ int main(int argc, char **argv)
     cut = split("/*! set @probe = 1 */;\nselect 1;\n");
     check(shape(cut) == "2-2", "for Oracle /*! is a comment as any other: " + shape(cut));
 
+    // PostgreSQL: a nested comment by itself is no statement, and one before
+    // a statement leaves the statement's first word what it is
+    cut = split("select 1; /* top /* inner */ outer */\n", Postgres);
+    check(shape(cut) == "1-1" && cut[0].sql == "select 1", "a nested comment after the last statement: " + shape(cut));
+    cut = split("/* top /* inner */ outer */ select 1;\nselect 2;\n", Postgres);
+    check(shape(cut) == "1-1 2-2" && bare(cut[0].sql, Postgres) == "SELECT 1",
+          "a nested comment before a statement: " + shape(cut) + " " + (cut.isEmpty() ? QString() : bare(cut[0].sql, Postgres)));
+    cut = split("/* only /* a */ note */;\n/* a /* b /* c */ */ */ select 3;\n", Postgres);
+    check(shape(cut) == "2-2" && bare(cut[0].sql, Postgres) == "SELECT 3", "comments nested twice, and one alone: " + shape(cut));
+    check(bare("select /* a /* b */ c */ 1 -- d", Postgres) == "SELECT 1", "bare, nested: " + bare("select /* a /* b */ c */ 1 -- d", Postgres));
+    // elsewhere a comment ends at the first "*/"
+    check(bare("select /* a /* b */ 1") == "SELECT 1", "bare, not nested for Oracle: " + bare("select /* a /* b */ 1"));
+
+    // Oracle: the comment after an EXEC is no part of the block made of it
+    cut = split("exec p(1); -- report\nselect 1 from dual;\n");
+    check(shape(cut) == "1-1b 2-2" && cut[0].sql == "BEGIN p(1); END;", "EXEC with a comment after it: " + shape(cut) + " " + (cut.isEmpty() ? QString() : cut[0].sql));
+    cut = split("exec p(1) -- report\n");
+    check(shape(cut) == "1-1b" && cut[0].sql == "BEGIN p(1); END;", "EXEC without a semicolon, with a comment: " + (cut.isEmpty() ? QString() : cut[0].sql));
+    cut = split("exec p('a -- b', \"x--y\") ; -- c\n");
+    check(shape(cut) == "1-1b" && cut[0].sql == "BEGIN p('a -- b', \"x--y\"); END;", "hyphens in a text and a name stay: " + (cut.isEmpty() ? QString() : cut[0].sql));
+    cut = split("exec p(1 /* -- in a comment */, 2);\n");
+    check(shape(cut) == "1-1b" && cut[0].sql == "BEGIN p(1 /* -- in a comment */, 2); END;", "hyphens in a block comment stay: " + (cut.isEmpty() ? QString() : cut[0].sql));
+    cut = split("exec p(1)\nexec q;\n");
+    check(shape(cut) == "1-1b 2-2b" && cut[0].sql == "BEGIN p(1); END;" && cut[1].sql == "BEGIN q; END;", "EXEC with and without a semicolon: " + shape(cut));
+
+    // MySQL: "--" is a comment only before a blank or the line's end
+    cut = split("select 5--2; select 8;\nselect 9;\n", MySql);
+    check(shape(cut) == "1-1 1-1 2-2" && cut[0].sql == "select 5--2", "minus minus is no comment for MySQL: " + shape(cut));
+    check(bare("select 5--2", MySql) == "SELECT 5--2", "bare, minus minus: " + bare("select 5--2", MySql));
+    cut = split("select 5 -- two; select 8;\nselect 9;\nselect 10 --\n;\nselect 11;--\tx; y\n", MySql);
+    check(shape(cut) == "1-2 3-4 5-5" && bare(cut[0].sql, MySql) == "SELECT 5 SELECT 9", "a real comment of two hyphens: " + shape(cut)
+          + " " + (cut.isEmpty() ? QString() : bare(cut[0].sql, MySql)));
+    // elsewhere two hyphens are a comment whatever follows
+    cut = split("select 5--2; select 8;\nselect 9;\n", Postgres);
+    check(shape(cut) == "1-2", "minus minus is a comment for PostgreSQL: " + shape(cut));
+
     if (failures)
         std::cout << failures << " check(s) failed\n";
     else

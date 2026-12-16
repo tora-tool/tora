@@ -1877,7 +1877,7 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
     toImportAssistTools::call(window, what, input, !toPolicy::isSet(QStringLiteral("DisableAssistantRowData")), done);
 }
 
-QString toAssistantSession::exportResults(const QString &format, const QString &path, QString &saved, QString &notes)
+QString toAssistantSession::exportResults(const QString &format, const QString &path, QString &saved, QString &notes, QString &partial)
 {
     const QDir project(toAssistantPermissions::projectFolder());
     // "~" is no home folder here: it would be a folder of that name in the project
@@ -1887,12 +1887,16 @@ QString toAssistantSession::exportResults(const QString &format, const QString &
     if (!target.startsWith(project.absolutePath() + "/"))
         return "the file has to be inside the project folder " + project.absolutePath();
     QDir().mkpath(QFileInfo(target).absolutePath());
-    const QString problem = toAssistantGui::exportGrid(toWorkSpaceSingle::Instance().currentTool(), format, target, &notes);
+    const QString problem = toAssistantGui::exportGrid(toWorkSpaceSingle::Instance().currentTool(), format, target, &notes, &partial);
     if (problem.isEmpty())
     {
         saved = target;
-        emit activity(tr("The results were saved as %1.").arg(QDir::toNativeSeparators(target)));
+        // the user reads it here, whatever the agent goes on to say
+        emit activity(partial.isEmpty() ? tr("The results were saved as %1.").arg(QDir::toNativeSeparators(target))
+                      : tr("Rows of the grid were saved as %1. %2").arg(QDir::toNativeSeparators(target), partial));
     }
+    else
+        partial.clear();
     return problem;
 }
 

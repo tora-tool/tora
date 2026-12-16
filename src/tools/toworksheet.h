@@ -408,6 +408,8 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
 
         QSharedPointer<toConnectionSubLoan> LockedConnection;
         bool DiscardedAtClose = false;
+        bool m_resultOfScript = false;  // slotFirstResult() is told of a script's statement or a local command
+        QString autoCommit();
         bool Closing = false;
         // waits for the outcome of a statement run for the assistant
         std::function<void(bool, const QString &)> m_assistantDone;

@@ -2041,7 +2041,9 @@ QList<toAssistantTool> makeTools()
     add("export_results",
         "Write the rows of the grid of results that shows in the tool in front to a file in the user's project folder, as TOra's own export does: "
         "csv (comma separated, with the column names), xlsx (an Excel workbook: headings bold, numbers as numbers), or excel (an XML "
-        "spreadsheet that Excel and LibreOffice open, for a TOra built without the workbook library).",
+        "spreadsheet that Excel and LibreOffice open, for a TOra built without the workbook library). The file holds the rows the grid has read: "
+        "where that is not the whole result (more rows not read yet, a query stopped or ended by an error) the answer has not_the_whole_result, "
+        "which you tell the user.",
         inputSchema({ { "path!", "string", "The file, relative to the project folder, for example exports/accounts.xlsx. Folders are made as needed." },
                       { "format", "string", "csv, xlsx or excel. Taken from the ending of the path if left out: .csv, .xlsx, else .xml or .xls for excel." } }),
         true, {},
@@ -2057,11 +2059,13 @@ QList<toAssistantTool> makeTools()
             done(error("the format is csv, xlsx or excel; name it, or end the path in .csv, .xlsx or .xml"));
             return;
         }
-        QString saved, notes;
-        const QString problem = context.exportResults(format, path, saved, notes);
+        QString saved, notes, partial;
+        const QString problem = context.exportResults(format, path, saved, notes, partial);
         QJsonObject written { { "saved_as", saved }, { "format", format == "csv" ? "CSV" : format == "xlsx" ? "Excel workbook" : "XML spreadsheet" } };
         if (!notes.isEmpty())
             written["changed_to_fit"] = notes;   // tell the user
+        if (!partial.isEmpty())
+            written["not_the_whole_result"] = partial;   // tell the user
         done(problem.isEmpty() ? written : error(problem));
     });
 

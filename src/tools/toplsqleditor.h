@@ -100,6 +100,10 @@ public:
     bool readData(toConnection &connection/*, toTreeWidget **/);
     /** Whether the last readData() found source of the object. */
     bool sourceRead() const { return SourceRead; }
+    // "Discard" was answered for this text in the close that is under way:
+    // a save of the other part does not write it
+    bool discarded() const { return Discarded; }
+    void setDiscarded(bool discarded) { Discarded = discarded; }
     bool readErrors(toConnection &connection);
     bool compile(CompilationType t);
 
@@ -119,6 +123,7 @@ protected:
 
     QString Filename;
     bool SourceRead = false;
+    bool Discarded = false;
 
     static int ID;
 

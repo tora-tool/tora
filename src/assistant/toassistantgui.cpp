@@ -8,6 +8,7 @@
 
 #include "core/toxlsxwriter.h"
 #include "assistant/toassistantgui.h"
+#include "widgets/toresultmodel.h"
 
 #include "core/tolistviewformatter.h"
 #include "core/tolistviewformatterfactory.h"
@@ -345,7 +346,7 @@ toAssistantContext::Grid toAssistantGui::readGrid(QWidget *tool, int maxRows, co
     return grid;
 }
 
-QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const QString &file, QString *notes)
+QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const QString &file, QString *notes, QString *partial)
 {
     QAbstractItemView *view = gridOf(tool);
     if (!view)
@@ -357,6 +358,21 @@ QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const Q
     if (!qobject_cast<QTableView*>(view))
         return "what shows in the tool in front is a tree (an execution plan, for one), which cannot be exported as rows: "
                "nothing was written. read_results gives its lines.";
+    // The rows the grid holds are the rows written. Where that is not the
+    // whole result, the one who asked is told, with the number.
+    if (partial)
+    {
+        const int rows = view->model()->rowCount();
+        const toResultModel *result = qobject_cast<toResultModel*>(view->model());
+        const QString failure = result ? result->failure() : QString();
+        if (!failure.isEmpty())
+            *partial = QString("The result in the grid is not whole (%1). The file holds the %2 rows that were read, not the result.")
+                       .arg(failure.simplified()).arg(rows);
+        else if (view->model()->canFetchMore(QModelIndex()))
+            *partial = QString("The grid had read %1 rows of a result that has more, and the file holds only those. "
+                               "For all of them the user reads the result to its end first (Export with \"All rows\" in the grid's menu does), "
+                               "or you write a query for run_query.").arg(rows);
+    }
     // a real workbook where TOra was built to write one
     // what the grid hides (the keys of the Data tab) is left out, as the user's Export does
     QList<int> hidden;

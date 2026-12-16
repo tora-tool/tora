@@ -93,6 +93,13 @@ class TORA_EXPORT toQValue
                     return piece;
                 }
 
+                /** Where readNext() ends when all of the value was given, in
+                 * the units of its position; below 0 when that is not known. */
+                virtual qint64 wholeSize() const
+                {
+                    return -1;
+                }
+
                 /** Whether readNext() gives the value: a collection does not. */
                 virtual bool readable() const
                 {
@@ -117,7 +124,14 @@ class TORA_EXPORT toQValue
                         {
                             const QByteArray piece = readNext(position);
                             if (piece.isEmpty())
-                                return true;
+                            {
+                                const qint64 all = wholeSize();
+                                if (all < 0 || quint64(all) == position)
+                                    return true;
+                                problem = QStringLiteral("it ended after %L1 of %L2").arg(position).arg(all);
+                                bytes.clear();
+                                return false;
+                            }
                             bytes += piece;
                             if (most >= 0 && bytes.size() > most)
                             {

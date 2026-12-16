@@ -302,7 +302,7 @@ class toAssistantContext
          * @param format "csv" or "excel" @param path relative to that folder
          * @return why not, or empty; the full path in "saved", what was
          * changed to fit a sheet in "notes" */
-        virtual QString exportResults(const QString &format, const QString &path, QString &saved, QString &notes)
+        virtual QString exportResults(const QString &format, const QString &path, QString &saved, QString &notes, QString &partial)
         {
             Q_UNUSED(format);
             Q_UNUSED(path);

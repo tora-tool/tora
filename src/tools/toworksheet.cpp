@@ -43,6 +43,7 @@
 #include "tools/tosubstitutionask.h"
 #include "core/torowsmessage.h"
 #include "core/toicons.h"
+#include <QtCore/QScopedValueRollback>
 #include <QtWidgets/QToolButton>
 #include <QtCore/QRegularExpression>
 #include "ui_toworksheetsetupui.h"
@@ -1481,7 +1482,11 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
         QString t = connection().providerIs("QPSQL") ? tr("Ignoring psql command")
                     : connection().providerIs("QMYSQL") ? tr("Ignoring mysql client command") : tr("Ignoring SQL*Plus command");
         Time.start(); // nothing ran: its duration is none, not the time since the last statement
-        slotFirstResult(statement.sql, toConnection::exception(t), false);
+        {
+            // a local command changes no rows: nothing of it is committed
+            QScopedValueRollback<bool> ofScript(m_resultOfScript, true);
+            slotFirstResult(statement.sql, toConnection::exception(t), false);
+        }
         Utils::toStatusMessage(t, true);
         return ;
     }
@@ -1646,6 +1651,25 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                     if (buffer.isEmpty())
                         buffer = tr("Statement executed");
 
+                    // this statement's own kind decides its commit, and a
+                    // commit that fails is this statement's failure: the
+                    // script does not go on as if it had worked
+                    if (statement.statementType == toSyntaxAnalyzer::DML)
+                    {
+                        const QString refused = autoCommit();
+                        if (!refused.isEmpty())
+                        {
+                            try
+                            {
+                                setNeedCommit(this->hasTransaction());
+                            }
+                            catch (...)
+                            {
+                            }
+                            throw refused;
+                        }
+                    }
+                    QScopedValueRollback<bool> ofScript(m_resultOfScript, true);
                     slotFirstResult(statement.sql, toConnection::exception(buffer), false);
                     showMessages();
                     // whether it left changes to commit, as after a statement run alone
@@ -1845,7 +1869,11 @@ bool toWorksheet::substitutionCommand(toSyntaxAnalyzer::statement const& stateme
                           : tr("Substitution variable %1 is \"%2\"").arg(command.Name, value);
     }
     Time.start(); // nothing ran on the database: its duration is none
-    slotFirstResult(statement.sql, toConnection::exception(command.Message), false);
+    {
+        // a local command changes no rows: nothing of it is committed
+        QScopedValueRollback<bool> ofScript(m_resultOfScript, true);
+        slotFirstResult(statement.sql, toConnection::exception(command.Message), false);
+    }
     Utils::toStatusMessage(command.Message, false, false);
     return true;
 }
@@ -1970,6 +1998,37 @@ QString toWorksheet::duration(int dur, bool hundreds)
     return QString::fromLatin1(buf);
 }
 
+// The commit after a statement that changed rows, with "auto commit" on.
+// Returns why it failed; empty when it worked or none was due.
+QString toWorksheet::autoCommit()
+{
+    if (!LockedConnection || !toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool).toBool())
+        return QString();
+    QString refused;
+    try
+    {
+        if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_AUTO_COMMIT_FAILS"))
+        {
+            // the test's refusal: the first commit only, or every one
+            const bool once = qgetenv("TORA_TEST_AUTO_COMMIT_FAILS") == "once";
+            if (once)
+                qunsetenv("TORA_TEST_AUTO_COMMIT_FAILS");
+            if (once)
+                (*LockedConnection)->rollback();
+            throw QString("the commit was made to fail by the test");
+        }
+        (*LockedConnection)->commit();
+    }
+    catch (const QString &said)
+    {
+        refused = said.trimmed().isEmpty() ? tr("no reason was given") : said.trimmed();
+    }
+    if (refused.isEmpty())
+        return QString();
+    return tr("The statement ran, and the commit after it (auto commit) failed: %1\n"
+              "Look at the data before you run the statement again.").arg(refused);
+}
+
 void toWorksheet::slotFirstResult(const QString &sql,
                                   const toConnection::exception &result,
                                   bool error)
@@ -1983,24 +2042,14 @@ void toWorksheet::slotFirstResult(const QString &sql,
     // With "auto commit" the commit is part of what the statement comes to:
     // it runs before anybody is told that the statement worked, and a
     // commit that fails is the statement's result.
-    if (!error && m_lastQuery.statementType == toSyntaxAnalyzer::DML && LockedConnection
-            && toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool).toBool())
+    // (m_lastQuery is the statement run by Execute; a statement of a script
+    // or a local command reports here too, and has seen to its own commit)
+    if (!error && !m_resultOfScript && m_lastQuery.statementType == toSyntaxAnalyzer::DML)
     {
-        QString refused;
-        try
-        {
-            if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_AUTO_COMMIT_FAILS"))
-                throw QString("the commit was made to fail by the test");
-            (*LockedConnection)->commit();
-        }
-        catch (const QString &said)
-        {
-            refused = said.trimmed().isEmpty() ? tr("no reason was given") : said.trimmed();
-        }
+        const QString refused = autoCommit();
         if (!refused.isEmpty())
         {
-            slotFirstResult(sql, toConnection::exception(tr("The statement ran, and the commit after it (auto commit) failed: %1\n"
-                                                            "Look at the data before you run the statement again.").arg(refused)), true);
+            slotFirstResult(sql, toConnection::exception(refused), true);
             try
             {
                 setNeedCommit(this->hasTransaction());

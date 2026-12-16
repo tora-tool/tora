@@ -80,6 +80,26 @@ code opened over a saved sheet or a draft; the SQL Editor's file watch,
 recent file over changed text, line ends in UTF-16, and a close canceled
 after "Discard".
 
+Fixed on 2026-12-16 from the reviewer's passes 17 to 21 (each with its
+test): an import that committed other rows than the ones checked when the
+file was changed while the load ran (the load now reads from its own copy,
+taken and compared before the table is touched: a later change of the file
+changes nothing, and the checked rows are the rows loaded); auto commit in
+a selection or a script decided by the statement Execute ran last, and a
+refused commit that did not end the run; the duplicate of an Oracle row
+turning NULL LOBs into empty ones; a specification and body kept in one
+.pls file saved with edits that had been discarded, and a new sheet saved
+as .pls; "Replace all" going over its own replacements without end, a
+regular expression matching nothing of a length hanging Find, Replace
+changing the match after the current one, matches behind letters of more
+than one byte not marked; an Oracle CLOB that could not be read written
+into a SQL export as the failure's words; MySQL TIME fractions (the driver
+in use hands TIME over as text, so the corrected branch was not reached by
+a test); the assistant's export of a grid that does not hold the whole
+result, now named with its count; in scripts, PostgreSQL nested comments
+alone or before a statement, a comment after an Oracle EXEC, and MySQL's
+"5--2".
+
 ## B. Fix, or ship with a line in the notes
 
 Wrong or awkward, but nothing is lost. Each is fixed if it is small, else
@@ -132,7 +152,7 @@ round of testing.
 | D5 | Tests the review asked for and that are not written yet: A1's two statements, an aborted export leaves no file, a disconnect under a statement that does not return (under the sanitizer): done with the connection-ownership steps | with A1, A2 |
 | D5a | Tests the reviewer found too weak: the failed-commit case with a commit that reached the database and whose answer was lost; the failed-rollback case with a row really pending; steps that wait a fixed time where they should wait for a result; import fixtures dropped by a fixed name before the run has made them | open |
 | D5b | Paths of the 2026-12-15 fixes that no step provokes: a PostgreSQL session that cannot be put back on its schema, other than before a definition (there a step makes it fail); a PostgreSQL session lent again from the pool after one of the transaction cases (the test discards them); RELEASE of a savepoint by the other spelling of its name (nothing a user sees depends on it); a second statement registered while a Session-menu cancel is on its way, and another loan going on meanwhile; an error of an assistant query that arrives between the limit and the stop; a worker's error with the driver's statement still on the session; an index file of another identity that cannot be deleted; two logins of one database, live; an error after the first rows on MySQL or MariaDB (measured 2026-12-16: a statement that fails after 3,000 rows in the mysql client fails as a whole when TOra runs it, with a bound value or without, since Qt's driver reads the result at execution; the error is said and no row is shown, so the provider's handling of a late error stays unreached); Oracle LOB values still held when TOra exits, or held by a memo editor after their grid is gone (the step keeps them in a list); an Oracle session kept at the database by values read on another thread than the one that drops them; the Stop button on a large PostgreSQL grid with a change waiting (covered through a query given up, not through the button) | open; the reviewer's isolated checks cover the first five |
-| D5c | Paths of the 2026-12-16 fixes that no step provokes: an Oracle LOB that cannot be read during a workbook export on a live database (a stand-in in the unit test); the Data tab's Delete key (the toolbar's function is the one tested); a memo Save whose read fails after the first piece, or whose write comes up short; a batch that stores fewer rows than sent on Oracle, MySQL and MariaDB; a commit whose answer is really lost; Disconnect and Quit with changed tabs in the PL/SQL Editor; the XML spreadsheet written with a file encoding other than UTF-8 set (two lines, read; the formatter is tested); replacing a file and the file watch on Windows and macOS | open |
+| D5c | Paths of the 2026-12-16 fixes that no step provokes: the import's own copy that cannot be made (a full disk), or is changed by another program while the load reads it; a refused auto commit inside Run Script (F5: the selection is the path tested) and a real deferred constraint there; the two parts of a TYPE in one .pls file, parts first saved to separate files, and a pair save whose write fails; Replace through its shortcut, backward search, and whole-word or regular-expression replacement beyond `^`; a CLOB read that really fails on a live database during a SQL export (test points stand in), the file a refused export leaves alone (the refusal is tested, the file by the export dialog's other steps); a QTime with milliseconds from a MySQL driver that delivers one; the assistant's partial export through the MCP tool itself (the function under it is tested) and as an XML spreadsheet; an Oracle LOB that cannot be read during a workbook export on a live database (a stand-in in the unit test); the Data tab's Delete key (the toolbar's function is the one tested); a memo Save whose read fails after the first piece, or whose write comes up short; a batch that stores fewer rows than sent on Oracle, MySQL and MariaDB; a commit whose answer is really lost; Disconnect and Quit with changed tabs in the PL/SQL Editor; the XML spreadsheet written with a file encoding other than UTF-8 set (two lines, read; the formatter is tested); replacing a file and the file watch on Windows and macOS | open |
 | D6 | Every tool opened on every database (`TORA_SMOKE_ONLY=audit`): rerun at the baseline, differences from 2026-12-14 looked at | run once |
 | D7 | Installed-package tests of the baseline and of the beta (release rule), with upgrades from the release before, both Windows installers | every release |
 | D8 | By hand, by Mark: the cleaned copy, the chat during Run Script and an open question, the "This tab keeps its session" label, the PL/SQL Editor's Compile, the DBA screens on MySQL, MariaDB and PostgreSQL, the debugger's firewall prompt on macOS, the installer's debugger page | open |

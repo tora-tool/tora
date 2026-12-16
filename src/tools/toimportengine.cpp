@@ -8,6 +8,7 @@
 
 #include "tools/toimportengine.h"
 
+#include <QtCore/QDir>
 #include <QtCore/QCryptographicHash>
 #include <QtCore/QSaveFile>
 #include <QtCore/QTemporaryFile>
@@ -707,14 +708,44 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
         RowsMark read;
         const QString changedFile = tr("The file no longer reads as it did when it was checked: %1. Check it again; what the check "
                                        "shows then is what a load puts into the table.");
+        // The load reads a copy of its own, made before anything is sent
+        // and compared with what the check read: a file changed or replaced
+        // while the load runs changes nothing of what goes into the table.
+        toImportFile source = file;
+        QTemporaryFile snapshot(QDir::temp().filePath(QStringLiteral("tora-import-XXXXXX.") + QFileInfo(file.path).suffix()));
         try
         {
+            if (file.scratch.isEmpty())
+            {
+                QFile original(file.path);
+                if (!original.open(QIODevice::ReadOnly))
+                    throw tr("The file %1 cannot be read: %2").arg(file.path, original.errorString());
+                if (!snapshot.open())
+                    throw tr("No copy of the file could be made to load from (%1). Nothing was sent to the database.").arg(snapshot.errorString());
+                QByteArray piece;
+                while (!(piece = original.read(1 << 20)).isEmpty())
+                {
+                    if (state->cancel)
+                    {
+                        result.canceled = true;
+                        throw QString();
+                    }
+                    if (snapshot.write(piece) != piece.size())
+                        throw tr("No copy of the file could be made to load from (%1). Nothing was sent to the database.").arg(snapshot.errorString());
+                }
+                if (original.error() != QFileDevice::NoError)
+                    throw tr("The file %1 cannot be read: %2").arg(file.path, original.errorString());
+                if (!snapshot.flush())
+                    throw tr("No copy of the file could be made to load from (%1). Nothing was sent to the database.").arg(snapshot.errorString());
+                snapshot.close();
+                source.path = snapshot.fileName();
+            }
             if (options.checked.known)
             {
                 // Read through once before anything is sent: the table is
                 // emptied, and rows are committed, only for the rows the
                 // user saw checked.
-                Opened first = open(file);
+                Opened first = open(source);
                 if (!first.reader)
                     throw first.error;
                 RowsMark now;
@@ -743,7 +774,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                           + QLatin1Char(' ') + tr("Nothing was sent to the database.");
             }
             toTestBarrier::at("import.read");
-            Opened o = open(file);
+            Opened o = open(source);
             if (!o.reader)
                 throw o.error;
             if (options.toFile)
@@ -1064,10 +1095,10 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                 throw o.reader->error();
             if (result.canceled)
                 throw QString();
-            // the file was replaced between the two readings: what is not
-            // committed yet goes back
+            // both readings were of the load's own copy: they differ only
+            // if that copy was touched
             if (options.checked.known && !read.is(options.checked))
-                throw changedFile.arg(tr("it was changed while the load ran"));
+                throw changedFile.arg(tr("the copy the load read from was changed while it ran"));
             if (loan)
             {
                 if (options.commit == toImportOptions::Never)

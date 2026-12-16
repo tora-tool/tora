@@ -210,8 +210,25 @@ QString toListViewFormatterSQL::getFormattedString(toExportSettings &settings,
                     else
                         values += toSqlLiteral::binary(dialect, bytes);
                 }
-                else
+                else if (!lob->readable())
                     values += toSqlLiteral::longText(dialect, lob->userData());
+                else
+                {
+                    // its text and whether all of it came are two answers:
+                    // a value may itself hold the words of a failure
+                    QByteArray bytes;
+                    QString why;
+                    if (lob->readWhole(bytes, why))
+                        values += toSqlLiteral::longText(dialect, QString::fromUtf8(bytes));
+                    else
+                    {
+                        if (settings.notWritten.isEmpty())
+                            settings.notWritten = QString::fromLatin1("row %1, column %2: a LOB that could not be read%3")
+                                                  .arg(row + 1).arg(model->headerData(i, Qt::Horizontal).toString(),
+                                                       why.simplified().isEmpty() ? QString() : QString::fromLatin1(" (%1)").arg(why.simplified()));
+                        values += QString::fromLatin1("NULL /* a LOB that could not be read, not exported */");
+                    }
+                }
             }
             else
             {

@@ -473,89 +473,139 @@ void toScintilla::setSelection(long posFrom, long posTo)
 
 bool toScintilla::findText(const QString &searchText, const QString &replaceText, Search::SearchFlags flags)
 {
+    const bool regexp = flags & Search::Regexp;
+    const bool caseSensitive = flags & Search::CaseSensitive;
+    const bool wholeWords = flags & Search::WholeWords;
+
+    int searchFlags = 0;
+    if (regexp)
+        searchFlags |= QsciScintilla::SCFIND_REGEXP;
+    if (caseSensitive)
+        searchFlags |= QsciScintilla::SCFIND_MATCHCASE;
+    if (wholeWords)
+        searchFlags |= QsciScintilla::SCFIND_WHOLEWORD;
+
+    // Scintilla counts in bytes of UTF-8, not in characters
+    const QByteArray needle = searchText.toUtf8();
+    const QByteArray with = replaceText.toUtf8();
+
+    // the first match in [from, to): it becomes Scintilla's target
+    const auto match = [&](long from, long to, long &start, long &end)
+    {
+        SendScintilla(QsciScintilla::SCI_SETTARGETSTART, from);
+        SendScintilla(QsciScintilla::SCI_SETTARGETEND, to);
+        SendScintilla(QsciScintilla::SCI_SETSEARCHFLAGS, searchFlags);
+        start = SendScintilla(QsciScintilla::SCI_SEARCHINTARGET, (unsigned long)needle.size(), needle.constData());
+        if (start < 0)
+            return false;
+        end = SendScintilla(QsciScintilla::SCI_GETTARGETEND);
+        return true;
+    };
+    // where to look on after a match of no length ("^"): past the next
+    // character, and nowhere at the end of the text
+    const auto pastEmpty = [&](long at, long &next)
+    {
+        next = SendScintilla(QsciScintilla::SCI_POSITIONAFTER, at);
+        return next > at;
+    };
+    const auto mark = [&]()
+    {
+        SendScintilla(QsciScintilla::SCI_SETINDICATORCURRENT, m_searchIndicator);
+        SendScintilla(QsciScintilla::SCI_INDICATORCLEARRANGE, 0, SendScintilla(QsciScintilla::SCI_GETLENGTH));
+        long from = 0, start = 0, end = 0;
+        while (match(from, SendScintilla(QsciScintilla::SCI_GETLENGTH), start, end))
+        {
+            if (end > start)
+            {
+                SendScintilla(QsciScintilla::SCI_INDICATORFILLRANGE, start, end - start);
+                from = end;
+            }
+            else if (!pastEmpty(end, from))
+                break;
+        }
+    };
+    const auto replaceTarget = [&]()
+    {
+        SendScintilla(regexp ? QsciScintilla::SCI_REPLACETARGETRE : QsciScintilla::SCI_REPLACETARGET,
+                      (unsigned long)with.size(), with.constData());
+        return SendScintilla(QsciScintilla::SCI_GETTARGETEND);
+    };
+
+    const bool changes = !isReadOnly() && !needle.isEmpty() && searchText != replaceText;
+
+    if ((flags & Search::ReplaceAll) && changes)
+    {
+        // One pass from the top to the end: what was put in is not searched
+        // again, so the replacement may hold the text looked for.
+        int replaced = 0;
+        long from = 0, start = 0, end = 0;
+        QsciScintilla::beginUndoAction();
+        while (match(from, SendScintilla(QsciScintilla::SCI_GETLENGTH), start, end))
+        {
+            const bool empty = start == end;
+            from = replaceTarget();
+            replaced++;
+            if (empty && !pastEmpty(from, from))
+                break;
+        }
+        QsciScintilla::endUndoAction();
+        m_searchText = searchText;
+        m_flags = flags;
+        mark();
+        return replaced > 0;
+    }
+
+    if ((flags & Search::Replace) && changes)
+    {
+        // The match that is selected is the one replaced; with none selected,
+        // the next one from the cursor on. Then the next match is shown.
+        const long selectionStart = SendScintilla(QsciScintilla::SCI_GETSELECTIONSTART);
+        const long selectionEnd = SendScintilla(QsciScintilla::SCI_GETSELECTIONEND);
+        const long length = SendScintilla(QsciScintilla::SCI_GETLENGTH);
+        long start = 0, end = 0;
+        bool found = selectionEnd > selectionStart && match(selectionStart, selectionEnd, start, end)
+                     && start == selectionStart && end == selectionEnd;
+        if (!found)
+            found = match(selectionEnd, length, start, end) || match(0, length, start, end);
+        if (found)
+        {
+            const bool empty = start == end;
+            long after = replaceTarget();
+            SendScintilla(QsciScintilla::SCI_GOTOPOS, after);
+            if (empty)
+                pastEmpty(after, after);
+            int line = 0, index = 0;
+            lineIndexFromPosition(after, &line, &index);
+            findFirst(searchText, regexp, caseSensitive, wholeWords, true, true, line, index, true);
+        }
+        m_searchText = searchText;
+        m_flags = flags;
+        mark();
+        return found;
+    }
+
     int line, index;
-    bool found = false;
-
     getCursorPosition(&line, &index);
-
-    found = findFirst(searchText,
-                      (bool)(flags & Search::Regexp),
-                      (bool)(flags & Search::CaseSensitive),
-                      (bool)(flags & Search::WholeWords),
-                      true, //bool   wrap,
-                      (bool)(flags & Search::Forward),
-                      line,
-                      index,
-                      true //bool   show = true
-                     );
+    const bool found = findFirst(searchText, regexp, caseSensitive, wholeWords,
+                                 true, // wrap
+                                 (bool)(flags & Search::Forward),
+                                 line, index,
+                                 true); // show
 
     if (m_searchText != searchText || m_flags != flags)
     {
         m_searchText = searchText;
         m_flags = flags;
-
-        // find and highlight all occurrences of m_searchText
-        // from the beginning to the end
-        int from = 0;
-        int to = text().length();
-
-        // clear previously used marked text
-        clearIndicatorRange(0, 0, lines(), lineLength(lines()-1), m_searchIndicator);
-
-        if (!found)
-            return found;
-
-        // set searching flags
-        int searchFlags = 0;
-        //QsciScintilla::SCFIND_WORDSTART;
-        if (flags & Search::Regexp)
-            searchFlags |= QsciScintilla::SCFIND_REGEXP;
-        if (flags & Search::CaseSensitive)
-            searchFlags |= QsciScintilla::SCFIND_MATCHCASE;
-        if (flags & Search::WholeWords)
-            searchFlags |= QsciScintilla::SCFIND_WHOLEWORD;
-
-        SendScintilla(QsciScintilla::SCI_SETINDICATORCURRENT, m_searchIndicator);
-
-        while (from < to)
+        // every occurrence is marked, from the beginning to the end
+        if (found)
+            mark();
+        else
         {
-            // set searching range
-            SendScintilla(QsciScintilla::SCI_SETTARGETSTART, from);
-            SendScintilla(QsciScintilla::SCI_SETTARGETEND, to);
-
-            SendScintilla(QsciScintilla::SCI_SETSEARCHFLAGS, searchFlags);
-            from = SendScintilla(QsciScintilla::SCI_SEARCHINTARGET,
-                                 m_searchText.length(), m_searchText.toUtf8().data());
-
-            // SCI_SEARCHINTARGET returns -1 when it doesn't find anything
-            if (from == -1)
-            {
-                break;
-            }
-
-            int end = SendScintilla(QsciScintilla::SCI_GETTARGETEND);
-            // mark current occurrence of searchText
-            SendScintilla(QsciScintilla::SCI_INDICATORFILLRANGE, from, end - from);
-            from = end;
-        } // while
-    }
-
-    if (!isReadOnly() && found && searchText != replaceText)
-    {
-        if (m_flags & Search::Replace)
-        {
-            this->replace(replaceText);
-        }
-        else if (m_flags & Search::ReplaceAll)
-        {
-            QsciScintilla::beginUndoAction();
-            while (findNext())
-                this->replace(replaceText);
-            QsciScintilla::endUndoAction();
+            SendScintilla(QsciScintilla::SCI_SETINDICATORCURRENT, m_searchIndicator);
+            SendScintilla(QsciScintilla::SCI_INDICATORCLEARRANGE, 0, SendScintilla(QsciScintilla::SCI_GETLENGTH));
         }
     }
-
-    return found; // TODO/FIXME: what to do with a retval?
+    return found;
 }
 
 void toScintilla::findStop()
