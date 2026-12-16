@@ -8,6 +8,8 @@
 
 #include "core/topgstatement.h"
 
+#include <QtCore/QRegularExpression>
+
 namespace
 {
     bool wordChar(QChar c)
@@ -206,4 +208,82 @@ bool toPgStatement::readsOnly(const QStringList &tokens)
         return true;
     }
     return false;
+}
+
+bool toPgStatement::withWrites(const QString &text, bool backticks)
+{
+    QString sql = text;
+    if (backticks)
+    {
+        // a MySQL name in backticks is a name whatever it holds
+        static const QRegularExpression name("`(?:[^`]|``)*`");
+        static const QRegularExpression escaped("\\\\.", QRegularExpression::DotMatchesEverythingOption);
+        sql.replace(escaped, QString());
+        sql.replace(name, "\"n\"");
+    }
+    const QStringList tokens = toPgStatement::tokens(sql);
+    const qsizetype size = tokens.size();
+    const auto writes = [&tokens, size](qsizetype at)
+    {
+        if (at >= size)
+            return false;
+        const QString &word = tokens.at(at);
+        return word == "INSERT" || word == "UPDATE" || word == "DELETE"
+               || (word == "MERGE" && at + 1 < size && tokens.at(at + 1) == "INTO");
+    };
+    // past the bracket opened at `at`
+    const auto past = [&tokens, size](qsizetype at)
+    {
+        int depth = 0;
+        for (; at < size; ++at)
+        {
+            if (tokens.at(at) == "(")
+                ++depth;
+            else if (tokens.at(at) == ")" && --depth == 0)
+                return at + 1;
+        }
+        return size;
+    };
+    if (size == 0 || tokens.first() != "WITH")
+        return false;
+    qsizetype at = 1;
+    if (at < size && tokens.at(at) == "RECURSIVE")
+        ++at;
+    for (;;)
+    {
+        // name [(columns)] AS [[NOT] MATERIALIZED] (query)
+        ++at;
+        if (at < size && tokens.at(at) == "(")
+            at = past(at);
+        if (at >= size || tokens.at(at) != "AS")
+            return false;
+        ++at;
+        if (at < size && tokens.at(at) == "NOT")
+            ++at;
+        if (at < size && tokens.at(at) == "MATERIALIZED")
+            ++at;
+        if (at >= size || tokens.at(at) != "(")
+            return false;
+        if (writes(at + 1))
+            return true;
+        at = past(at);
+        // SEARCH and CYCLE clauses of a recursive query name columns only
+        if (at < size && (tokens.at(at) == "SEARCH" || tokens.at(at) == "CYCLE"))
+        {
+            static const QStringList beforeName{"SEARCH", "CYCLE", "BY", "SET", "USING", "TO", "DEFAULT", ","};
+            for (++at; at < size; ++at)
+            {
+                const QString &word = tokens.at(at);
+                const bool name = beforeName.contains(tokens.at(at - 1));
+                if (word == "," && at + 2 < size && (tokens.at(at + 2) == "AS" || tokens.at(at + 2) == "("))
+                    break; // the next query of the WITH (a list of columns goes on with "," or SET)
+                if (!name && (word == "(" || word == "SELECT" || word == "VALUES" || word == "TABLE" || writes(at)))
+                    break;
+            }
+        }
+        if (at >= size || tokens.at(at) != ",")
+            break;
+        ++at;
+    }
+    return writes(at);
 }

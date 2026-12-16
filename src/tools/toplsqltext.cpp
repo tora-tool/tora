@@ -459,7 +459,7 @@ bool toPLSQL::settled(toPLSQLWidget *editor, bool all)
     toPLSQLWidget *other = nullptr, *sameFile = nullptr;
     const QString file = editor->editor()->filename();
     QString schema = editor->editor()->schema(), object = editor->editor()->object(), type = editor->editor()->type();
-    toPLSQLEditor *part = all && file.endsWith(".pls") ? getAnotherPart(schema, object, type) : nullptr;
+    toPLSQLEditor *part = file.endsWith(".pls") ? getAnotherPart(schema, object, type) : nullptr;
     for (int i = 0; i < Editors->count(); i++)
         if (toPLSQLWidget *each = dynamic_cast<toPLSQLWidget *>(Editors->widget(i)))
             if (each != editor && !file.isEmpty() && each->editor()->filename() == file)
@@ -469,12 +469,18 @@ bool toPLSQL::settled(toPLSQLWidget *editor, bool all)
                 else
                     sameFile = each;
             }
-    if (!editor->editor()->isModified() && !(other && other->editor()->isModified()))
+    // One tab closed by itself: the other part stays open with its text
+    if (!editor->editor()->isModified() && !(all && other && other->editor()->isModified()))
         return true;
     Editors->setCurrentIndex(Editors->indexOf(editor));
     const QString name = Editors->tabText(Editors->indexOf(editor));
     const int answer = Utils::toAskUser(this, QMessageBox::Question, tr("PL/SQL Editor"),
-                                        other ? tr("\"%1\" and \"%2\" are kept in one file, %3, and their text has been changed.\n"
+                                        other && !all
+                                        ? tr("The text of \"%1\" has been changed. It is kept in one file with \"%2\", %3: "
+                                             "saving writes both parts to that file as they are now, and \"%2\" stays open.\n"
+                                             "Save before \"%1\" is closed? Saving to a file does not compile.")
+                                        .arg(name, Editors->tabText(Editors->indexOf(other)), file)
+                                        : other ? tr("\"%1\" and \"%2\" are kept in one file, %3, and their text has been changed.\n"
                                                    "Save both to that file before they are closed? Saving to a file does not compile.")
                                         .arg(name, Editors->tabText(Editors->indexOf(other)), file)
                                         : sameFile && editor->editor()->isModified()
@@ -496,11 +502,11 @@ bool toPLSQL::settled(toPLSQLWidget *editor, bool all)
     if (answer == 1)
     {
         editor->editor()->setDiscarded(true);
-        if (other)
+        if (other && all)
             other->editor()->setDiscarded(true);
     }
     Settled << editor;
-    if (other)
+    if (other && all)
         Settled << other;
     return true;
 }

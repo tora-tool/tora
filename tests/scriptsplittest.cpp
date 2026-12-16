@@ -223,6 +223,18 @@ int main(int argc, char **argv)
     check(cut.size() == 1 && cut[0].sql == "BEGIN p(q'[it's--fine]'); END;", "EXEC with q'[...]' and a comment: " + (cut.isEmpty() ? QString() : cut[0].sql));
     cut = split("exec p('a--b', q'!x'y!') -- c\n");
     check(cut.size() == 1 && cut[0].sql == "BEGIN p('a--b', q'!x'y!'); END;", "EXEC with a string holding -- and q'!...!': " + (cut.isEmpty() ? QString() : cut[0].sql));
+    // national text, in any case of its letters; a name that ends in q is no text
+    cut = split("exec p(nq'[it's--fine]'); -- note\n");
+    check(cut.size() == 1 && cut[0].sql == "BEGIN p(nq'[it's--fine]'); END;", "EXEC with nq'[...]': " + (cut.isEmpty() ? QString() : cut[0].sql));
+    cut = split("exec p(Nq'{a'b;--c}', nQ'<d'e>'); -- note\n");
+    check(cut.size() == 1 && cut[0].sql == "BEGIN p(Nq'{a'b;--c}', nQ'<d'e>'); END;", "EXEC with Nq and nQ: " + (cut.isEmpty() ? QString() : cut[0].sql));
+    cut = split("select nq'[it's; good]' from dual;\nselect NQ'!a'b; c!' from dual;\n");
+    check(cut.size() == 2 && cut[0].sql == "select nq'[it's; good]' from dual" && cut[1].sql == "select NQ'!a'b; c!' from dual",
+          "nq'[...]' holding a semicolon: " + QString::number(cut.size()) + " [" + (cut.isEmpty() ? QString() : cut[0].sql) + "]");
+    cut = split("select seq'x' from dual;\nselect 2 from dual;\n");
+    check(cut.size() == 2 && cut[1].sql == "select 2 from dual", "a name that ends in q before a text: " + QString::number(cut.size()));
+    cut = split("select xnq'[a]' from dual;\nselect 2 from dual;\n");
+    check(cut.size() == 2 && cut[1].sql == "select 2 from dual", "a name that ends in nq before a text: " + QString::number(cut.size()));
     cut = split("exec p(1) -- report\n");
     check(shape(cut) == "1-1b" && cut[0].sql == "BEGIN p(1); END;", "EXEC without a semicolon, with a comment: " + (cut.isEmpty() ? QString() : cut[0].sql));
     cut = split("exec p('a -- b', \"x--y\") ; -- c\n");

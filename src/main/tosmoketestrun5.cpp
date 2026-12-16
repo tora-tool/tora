@@ -1114,6 +1114,72 @@ void toSmokeTest::runPart5()
                          QString("before a ROLLBACK: [%1] kept %2; alone: kept %3, open %4; last of two: [%5] kept %6, open %7; a waiting row after a WITH that reads: seen %8, still open %9")
                          .arg(first.left(40), firstHeld, aloneHeld).arg(aloneOpen).arg(last.left(40), lastHeld).arg(lastOpen).arg(readHeld).arg(readOpen));
                 }
+                // A WITH that reads commits nothing, whatever its columns are
+                // called and with FOR UPDATE: a row that waited goes with a ROLLBACK
+                if (m_pg || m_mysql)
+                {
+                    const QStringList readsOf =
+                    {
+                        m_pg ? "with x as (select 1 as merge) select merge from x" : "with x as (select 1 as `update`) select `update` from x",
+                        m_pg ? "with x as (select 1 as insert, 2 as delete, 3 as update) select insert, delete, update from x"
+                             : "with `delete` as (select 1 as `insert`) select `insert` from `delete`",
+                        "with x as (select 1 as a) select id from " + t + " where id = 1 for update",
+                    };
+                    QStringList wrong;
+                    int id = 31;
+                    for (const QString &read : readsOf)
+                    {
+                        // by Execute: the row still waits, and a rollback takes it
+                        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                        run(QString("insert into %1 values (%2, %3)").arg(t).arg(id).arg(id * 10));
+                        calm();
+                        const bool waited = sheet->hasTransaction() && held(QString::number(id)) == "0";
+                        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+                        run(read);
+                        calm();
+                        const QString said = status();
+                        const bool ran = !said.contains("rror", Qt::CaseInsensitive) && !said.contains("commit");
+                        const QString seen = held(QString::number(id));
+                        const bool open = sheet->hasTransaction();
+                        if (open)
+                            rollBack(sheet);
+                        waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                        const QString after = held(QString::number(id));
+                        if (!waited || !ran || seen != "0" || !open || after != "0")
+                            wrong << QString("Execute of [%1]: the row waited %2, the read ran %3 [%4], seen by another session %5, still open %6, after ROLLBACK %7")
+                                     .arg(read.left(50)).arg(waited).arg(ran).arg(said.left(60), seen).arg(open).arg(after);
+                        ++id;
+                        // among selected statements, a ROLLBACK after it
+                        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                        run(QString("insert into %1 values (%2, %3)").arg(t).arg(id).arg(id * 10));
+                        calm();
+                        const bool waitedToo = sheet->hasTransaction() && held(QString::number(id)) == "0";
+                        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+                        const QString both = selected(read + ";\nrollback;\n");
+                        const QString afterBoth = held(QString::number(id));
+                        const bool openBoth = sheet->hasTransaction();
+                        if (openBoth)
+                            rollBack(sheet);
+                        waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                        if (!waitedToo || !both.startsWith("All 2 selected statements ran") || afterBoth != "0" || openBoth)
+                            wrong << QString("[%1] and ROLLBACK selected: the row waited %2, said [%3], seen by another session after it %4, open %5")
+                                     .arg(read.left(50)).arg(waitedToo).arg(both.left(50), afterBoth).arg(openBoth);
+                        ++id;
+                    }
+                    // and a WITH that writes is still committed
+                    const QString write = m_pg ? "with x as (insert into " + t + " values (41, 410) returning id) select id from x"
+                                               : "with x as (select 41 as `select`) update " + t + " set u = 77 where id = 1";
+                    run(write);
+                    calm();
+                    const QString written = m_pg ? held("41") : otherSession("select count(*) from " + t + " where id = 1 and u = 77");
+                    if (written != "1" || sheet->hasTransaction())
+                        wrong << QString("a WITH that writes: seen by another session %1, open %2 [%3]").arg(written).arg(sheet->hasTransaction()).arg(status().left(60));
+                    if (sheet->hasTransaction())
+                        rollBack(sheet);
+                    waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                    step("SQL Editor, auto commit: a WITH that reads, with columns named as statements are or with FOR UPDATE, commits nothing that waited, by Execute and among selected statements; one that writes is committed",
+                         wrong.isEmpty(), wrong.join(" | "));
+                }
                 // with the option off nothing is committed for the user
                 toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
                 const QString plain = selected("insert into " + t + " values (9, 90);\ninsert into " + t + " values (10, 100);\n");

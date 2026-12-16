@@ -106,6 +106,47 @@ int main()
     same("unterminated 'string", "UNTERMINATED");
     same("unterminated $$ text", "UNTERMINATED");
 
+    // a WITH: whether it writes is read from the statement after its queries
+    // and from the beginning of each query, never from a name
+    struct With { const char *sql; bool writes; bool mysql; };
+    const With withs[] =
+    {
+        {"with x(i) as (select 7) insert into t select i from x", true, false},
+        {"with x as (select 1) update t set a = 1", true, false},
+        {"with x as (select 1) delete from t", true, false},
+        {"with x as (select 1) merge into t using x on (true) when matched then do nothing", true, false},
+        {"with x as (insert into t values (1) returning a) select * from x", true, false},
+        {"with a as (select 1), b as materialized (delete from t returning *) select * from a, b", true, false},
+        {"with recursive r(n) as (select 1 union all select n + 1 from r where n < 3) search depth first by n set o insert into t select n from r", true, false},
+        {"with x as (select 1 as merge) select * from x", false, false},
+        {"with x as (select 1 as insert, 2 as update, 3 as delete) select insert, update, delete from x", false, false},
+        {"with merge as (select 1 as a) select * from merge", false, false},
+        {"with update(delete) as not materialized (select 1) select delete from update", false, false},
+        {"with x as (select 1 as \"merge\") select * from x", false, false},
+        {"with x as (select 1) select * from t for update", false, false},
+        {"with x as (select 1) select * from t for no key update", false, false},
+        {"with x as (select 'insert into t' as a) select * from x -- delete\n", false, false},
+        {"with recursive r(n) as (select 1 union all select n + 1 from r where n < 3) cycle n set insert using update select * from r", false, false},
+        {"with recursive r(n) as (select 1) search breadth first by n set o, s as (select 2) select * from r, s", false, false},
+        {"with x as (select 1) (select * from x)", false, false},
+        {"with x as (select 1) table x", false, false},
+        {"with", false, false},
+        {"with x as", false, false},
+        {"with x as (select 1", false, false},
+        {"select 1", false, false},
+        {"with x as (select 1 as `update`) select * from x", false, true},
+        {"with `delete` as (select 1 as `a(b`) select * from `delete`", false, true},
+        {"with x as (select 'it\\'s (' as a) select * from x", false, true},
+        {"with x as (select 1 as `a`) update t set a = 1", true, true},
+        {"with x as (select 1) delete from t where a in (select * from x)", true, true},
+    };
+    for (const With &each : withs)
+        if (withWrites(QString::fromUtf8(each.sql), each.mysql) != each.writes)
+        {
+            ++failed;
+            out << "FAILED: a WITH that " << (each.writes ? "writes" : "reads") << ": " << each.sql << "\n";
+        }
+
     out << (failed ? QString("%1 checks failed\n").arg(failed) : QString("all checks passed\n"));
     return failed ? 1 : 0;
 }

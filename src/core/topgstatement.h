@@ -38,4 +38,10 @@ namespace toPgStatement
 
     /** Statements that only read: they run by themselves when no transaction is open. */
     bool readsOnly(const QStringList &tokens);
+
+    /** Whether a statement that begins with WITH changes rows: the statement
+     *  after its queries writes, or one of the queries is itself a statement
+     *  that writes. Read by place, so a column or query called MERGE is a
+     *  name. `backticks`: MySQL's quoting of names and backslashes in texts. */
+    bool withWrites(const QString &sql, bool backticks = false);
 }

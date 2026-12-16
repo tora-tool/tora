@@ -40,6 +40,18 @@ bool dashComment(const QString &text, qsizetype at, toScriptSplit::Dialect diale
     return after.isSpace() || after.unicode() < 0x20;
 }
 
+// Whether q'...' begins at `i`: q, or nq for national text, that is no end
+// of a name.
+bool alternativeQuote(const QString &text, qsizetype i)
+{
+    if (i + 2 >= text.size() || (text[i] != 'q' && text[i] != 'Q') || text[i + 1] != '\'')
+        return false;
+    qsizetype before = i - 1;
+    if (before >= 0 && (text[before] == 'n' || text[before] == 'N'))
+        --before;
+    return before < 0 || !(text[before].isLetterOrNumber() || text[before] == '_' || text[before] == '$' || text[before] == '#');
+}
+
 // An argument of EXEC without the comment that ends its line: a block is made
 // of it on one line, and "END" must not come to stand in the comment.
 QString withoutLineComment(const QString &call)
@@ -53,8 +65,7 @@ QString withoutLineComment(const QString &call)
             if (c == quote)
                 quote = QChar();
         }
-        else if ((c == 'q' || c == 'Q') && i + 2 < call.size() && call[i + 1] == '\''
-                 && (i == 0 || !(call[i - 1].isLetterOrNumber() || call[i - 1] == '_' || call[i - 1] == '$' || call[i - 1] == '#')))
+        else if (alternativeQuote(call, i))
         {
             // q'[...]': to its own end, whatever quotes it holds
             const QChar open = call[i + 2];
@@ -357,8 +368,7 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dial
                         current += next;
                         ++i;
                     }
-                    else if (dialect == Oracle && (c == 'q' || c == 'Q') && next == '\'' && i + 2 < line.size()
-                             && (i == 0 || !(line[i - 1].isLetterOrNumber() || line[i - 1] == '_')))
+                    else if (dialect == Oracle && alternativeQuote(line, i))
                     {
                         // q'[ ... ]': ends at the closing bracket and a quote
                         const QChar open = line[i + 2];

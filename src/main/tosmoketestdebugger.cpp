@@ -823,6 +823,7 @@ void toSmokeTest::debuggerTest()
                 return static_cast<toPLSQLWidget*>(nullptr);
             };
             QStringList answers, pressed;
+            QString lastAsked;
             QTimer presser;
             connect(&presser, &QTimer::timeout, this, [&]()
             {
@@ -832,6 +833,7 @@ void toSmokeTest::debuggerTest()
                             if (button->text().remove('&') == answers.first())
                             {
                                 pressed << answers.takeFirst();
+                                lastAsked = box->text();
                                 button->click();
                                 return;
                             }
@@ -1191,8 +1193,86 @@ void toSmokeTest::debuggerTest()
                                          .arg(fromSpec).arg(order(first)).arg(fromBody).arg(order(second)).arg(second.contains("-- TB"));
                         }
                         closeAll({ "Discard", "Discard", "Discard" });
+
+                        // 4. one tab of a pair kept in one file closed by itself: the question says that
+                        //    Save writes both parts, and the other tab stays open with what is its own
+                        const auto closeOne = [&](toPLSQLWidget *tab, const QString &given)
+                        {
+                            const int before = pressed.size();
+                            lastAsked.clear();
+                            answers = QStringList({ given });
+                            QMetaObject::invokeMethod(editor, "closeEditor", Q_ARG(int, tabs->indexOf(tab)));
+                            wait(500);
+                            const QStringList got = pressed.mid(before);
+                            answers.clear();
+                            return got.join(",");
+                        };
+                        for (const QString &side : { QString("PACKAGE"), QString("PACKAGE BODY") })
+                        {
+                            editor->openObject(me, "TORA_PLS_B", "PACKAGE", true);
+                            wait(500);
+                            if (!parts("TORA_PLS_B", "PACKAGE", spec, body))
+                            {
+                                wrong << "the package's two tabs did not open again";
+                                break;
+                            }
+                            const QString name = side == "PACKAGE" ? "fromspec.pls" : "frombody.pls";
+                            toPLSQLWidget *closed = side == "PACKAGE" ? spec : body, *stays = side == "PACKAGE" ? body : spec;
+                            const bool together = saveAs(spec, name);
+                            const QString was = fileOf(name);
+                            spec->editor()->setText(spec->editor()->text() + "\n-- S4");
+                            body->editor()->setText(body->editor()->text() + "\n-- B4");
+                            // Cancel: nothing happens
+                            const QString canceled = closeOne(closed, "Cancel");
+                            const QString canceledAsked = lastAsked;
+                            const bool canceledKept = has(spec) && has(body) && spec->editor()->isModified() && body->editor()->isModified() && fileOf(name) == was;
+                            // Discard: this tab goes, the other keeps its change, the file is as it was
+                            const QString discarded = closeOne(closed, "Discard");
+                            const bool discardedRight = !has(closed) && has(stays) && stays->editor()->isModified() && !stays->editor()->discarded() && fileOf(name) == was;
+                            if (!together || canceled != "Cancel" || !canceledAsked.contains("both parts") || !canceledAsked.contains("stays open") || !canceledKept
+                                    || discarded != "Discard" || !discardedRight)
+                                wrong << QString("one tab of a pair closed (%1): saved %2; Cancel [%3] asked [%4] all kept %5; Discard [%6] right %7")
+                                         .arg(side).arg(together).arg(canceled, canceledAsked.left(60)).arg(canceledKept).arg(discarded).arg(discardedRight);
+                            closeAll({ "Discard", "Discard", "Discard" });
+                            // Save: both parts are in the file, the other tab stays open and unchanged
+                            editor->openObject(me, "TORA_PLS_B", "PACKAGE", true);
+                            wait(500);
+                            if (!parts("TORA_PLS_B", "PACKAGE", spec, body))
+                            {
+                                wrong << "the package's two tabs did not open a third time";
+                                break;
+                            }
+                            closed = side == "PACKAGE" ? spec : body;
+                            stays = side == "PACKAGE" ? body : spec;
+                            const bool again = saveAs(spec, name);
+                            spec->editor()->setText(spec->editor()->text() + "\n-- S5");
+                            body->editor()->setText(body->editor()->text() + "\n-- B5");
+                            const QString saved = closeOne(closed, "Save");
+                            const QString held = fileOf(name);
+                            if (!again || saved != "Save" || !lastAsked.contains("both parts") || has(closed) || !has(stays) || stays->editor()->isModified()
+                                    || !held.contains("-- S5") || !held.contains("-- B5") || held.indexOf("-- S5") > held.indexOf("-- B5"))
+                                wrong << QString("one tab of a pair closed with Save (%1): saved %2, answered [%3], asked [%4], closed %5, the other open %6, the file holds S5 %7 B5 %8")
+                                         .arg(side).arg(again).arg(saved, lastAsked.left(60)).arg(!has(closed)).arg(has(stays)).arg(held.contains("-- S5")).arg(held.contains("-- B5"));
+                            // only the tab closed by itself is unchanged: the other part's change asks nothing
+                            stays->editor()->setText(stays->editor()->text() + "\n-- X6");
+                            closeAll({ "Discard", "Discard", "Discard" });
+                        }
+                        // an unchanged tab of a pair whose other part is changed closes without a question
+                        editor->openObject(me, "TORA_PLS_B", "PACKAGE", true);
+                        wait(500);
+                        if (parts("TORA_PLS_B", "PACKAGE", spec, body))
+                        {
+                            const bool together = saveAs(spec, "quiet.pls");
+                            const QString was = fileOf("quiet.pls");
+                            body->editor()->setText(body->editor()->text() + "\n-- B7");
+                            const QString asked = closeOne(spec, "Cancel");
+                            if (!together || !asked.isEmpty() || has(spec) || !has(body) || !body->editor()->isModified() || fileOf("quiet.pls") != was)
+                                wrong << QString("an unchanged tab of a pair: saved %1, answered [%2], closed %3, the other kept changed %4")
+                                         .arg(together).arg(asked).arg(!has(spec)).arg(has(body) && body->editor()->isModified());
+                        }
+                        closeAll({ "Discard", "Discard", "Discard" });
                         ddl("begin execute immediate 'drop type TORA_PLS_T'; exception when others then null; end;");
-                        step("PL/SQL Editor: two tabs with one file name are each their own text, a part with a file of its own is not written into the other's, and a type's two parts are saved as a pair",
+                        step("PL/SQL Editor: two tabs with one file name are each their own text, a part with a file of its own is not written into the other's, a type's two parts are saved as a pair, and one tab of a pair closed by itself says what Save writes",
                              wrong.isEmpty(), wrong.join(" | "));
                     }
                     ddl("begin execute immediate 'drop package TORA_PLS_B'; exception when others then null; end;");
