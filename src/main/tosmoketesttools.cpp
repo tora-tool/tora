@@ -9,6 +9,7 @@
 // The smoke test, part: tools. See tosmoketest.cpp.
 
 #include "main/tosmoketestparts.h"
+#include "dotgraph.h"
 
 void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QString &folder)
 {
@@ -327,7 +328,9 @@ void toSmokeTest::oldToolsTest(toBrowser *browser)
     // statement was filed under version "8000", above every database. It
     // draws the tables of the schema that foreign keys join: three of the
     // test's own, made and dropped here.
-    if (m_oracle)
+    if (m_oracle && !DotGraph::hasValidPath())
+        printf("SKIP  ER Schema: Graphviz (dot) is not installed where TOra looks for it\n");
+    else if (m_oracle)
     {
         m_doing = "ER Schema";
         const auto run = [&](const QString &sql)
