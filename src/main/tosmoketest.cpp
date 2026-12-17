@@ -182,8 +182,9 @@ void toSmokeTest::watch()
     if (dialog->objectName() == "importEmptyQuestion" && m_doing == "Import window: failures")
         return;
     // the question about a file that is there: the DB Extraction step answers it
+    // (known by its text: a message box on macOS has no title)
     if (m_doing == "DB Extraction")
-        if (const QMessageBox *box = qobject_cast<const QMessageBox*>(dialog); box && box->windowTitle().startsWith("Overwrite file"))
+        if (const QMessageBox *box = qobject_cast<const QMessageBox*>(dialog); box && box->text().contains("already exists"))
             return;
     // the question of an editor that is closed with text not saved: the
     // ownership step presses its Cancel, then its Discard
