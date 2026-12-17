@@ -151,6 +151,18 @@ class toSyntaxAnalyzer : public QObject
                 int posFrom, posTo;
                 QString sql, firstWord;
                 statementClassEnum statementType;
+                /** No statement was found where one was asked for; the lines
+                 * and the rest say nothing then. refused: and the user was
+                 * told why. */
+                bool none = false, refused = false;
+                /** Part of its lines only (two statements on a line): the
+                 * characters from columnFrom on lineFrom to columnTo on
+                 * lineTo; -1 for the whole lines. */
+                int columnFrom = -1, columnTo = -1;
+                /** sql is what is to be sent, as a script's statement is cut:
+                 * not to be read again from the positions, which are those
+                 * of the text in the editor, its terminator included. */
+                bool sqlGiven = false;
                 statement();
                 statement(unsigned lf, unsigned lt);
                 statement& operator=(statement const& other);
@@ -174,6 +186,9 @@ class toSyntaxAnalyzer : public QObject
         virtual QsciLexer* createLexer(QObject *parent = 0) = 0;
 
         virtual void sanitizeStatement(statement&) = 0;
+
+        /** What is said of a statement that is refused */
+        static QString modeUnread();
     private:
         /** Colors allocated for the different @ref wordClass values.
          */

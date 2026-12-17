@@ -283,7 +283,7 @@ namespace
         QList<Mark> marks;      // one for each statement
         bool unsure = false;    // a statement left the modes unknown
     };
-    void cut(const QString &script, toScriptSplit::Dialect dialect, int textModes, int whenUnsure, Cut &result);
+    void cut(const QString &script, toScriptSplit::Dialect dialect, int textModes, int whenUnsure, Cut &result, bool fixed = false, bool blankEnds = false);
 
     bool same(const toScriptSplit::Statement &a, const toScriptSplit::Statement &b)
     {
@@ -291,14 +291,27 @@ namespace
     }
 }
 
+namespace
+{
+    QList<toScriptSplit::Statement> splitBy(const QString &script, toScriptSplit::Dialect dialect, int textModes, bool fixed, bool blankEnds = false);
+}
+
 QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dialect dialect, int textModes)
+{
+    return splitBy(script, dialect, textModes, false);
+}
+
+namespace
+{
+using namespace toScriptSplit;
+QList<Statement> splitBy(const QString &script, Dialect dialect, int textModes, bool fixed, bool blankEnds)
 {
     // the mode is not known as the script starts: every reading from its first statement
     const bool fromStart = dialect == MySql && (textModes & ModesUnknown);
     Cut first;
     if (!fromStart)
     {
-        cut(script, dialect, textModes, -1, first);
+        cut(script, dialect, textModes, -1, first, fixed, blankEnds);
         if (!first.unsure)
             return first.statements;
     }
@@ -308,7 +321,7 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dial
     // agreeing, the rest is handed on whole, to be cut when the mode is known.
     Cut each[4];
     for (int modes = 0; modes < 4; ++modes)
-        cut(script, dialect, fromStart ? modes : textModes, modes, each[modes]);
+        cut(script, dialect, fromStart ? modes : textModes, modes, each[modes], fixed, blankEnds);
     qsizetype agreed = 0;
     for (;; ++agreed)
     {
@@ -330,6 +343,9 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dial
         lines[0] = QString(mark.column, QLatin1Char(' ')) + lines[0].mid(mark.column);
     Statement rest;
     rest.undecided = true;
+    // to its last line that holds something
+    while (lines.size() > 1 && lines.last().trimmed().isEmpty())
+        lines.removeLast();
     rest.lastLine = int(mark.line + lines.size());
     // from its first line that holds something
     while (lines.size() > 1 && lines.first().trimmed().isEmpty())
@@ -337,9 +353,14 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dial
     rest.sql = lines.join('\n');
     rest.firstLine = rest.lastLine - int(lines.size()) + 1;
     rest.delimiter = mark.delimiter;
+    while (rest.firstColumn < lines.first().size() && lines.first().at(rest.firstColumn).isSpace())
+        ++rest.firstColumn;
+    rest.endColumn = int(lines.last().size());
     if (!rest.sql.trimmed().isEmpty())
         statements << rest;
     return statements;
+}
+
 }
 
 QList<toScriptSplit::Statement> toScriptSplit::splitRest(const Statement &rest, Dialect dialect, int textModes)
@@ -356,30 +377,15 @@ QList<toScriptSplit::Statement> toScriptSplit::splitRest(const Statement &rest, 
     return statements;
 }
 
-QList<toScriptSplit::Statement> toScriptSplit::splitUnrun(const QString &script, Dialect dialect, int textModes)
+QList<toScriptSplit::Statement> toScriptSplit::splitUnrun(const QString &script, Dialect dialect, int textModes, bool blankEnds)
 {
-    QList<Statement> statements = split(script, dialect, textModes);
-    // each rest is shorter than the one before it
-    while (!statements.isEmpty() && statements.last().undecided)
-    {
-        const Statement rest = statements.takeLast();
-        const QList<Statement> more = splitRest(rest, dialect, textModes & ~ModesUnknown);
-        if (more.size() == 1 && more.first().undecided && more.first().sql.size() >= rest.sql.size())
-        {
-            Statement whole = rest;
-            whole.undecided = false;
-            statements << whole;
-            break;
-        }
-        statements << more;
-    }
-    return statements;
+    return splitBy(script, dialect, textModes, true, blankEnds);
 }
 
 namespace
 {
 using namespace toScriptSplit;
-void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, Cut &result)
+void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, Cut &result, bool fixed, bool blankEnds)
 {
     QList<Statement> &statements = result.statements;
     // where the reading is: the line, from 0, and the column behind the character read
@@ -407,21 +413,45 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     {
         return mysqlWhole.match(bare(sql, dialect)).hasMatch();
     };
+    // A block read as far as its END (or, a type or a library, as far as a
+    // semicolon): a blank line after it is one between statements
+    static const QRegularExpression ended("\\bEND(?: (?!IF\\b|LOOP\\b|CASE\\b|WHILE\\b|REPEAT\\b)[\\w$#\"`]+)? ?;? ?$");
+    static const QRegularExpression bodiless("^CREATE [^(]*?\\b(?:TYPE|LIBRARY)\\b(?! BODY\\b)");
+    static const QRegularExpression begun("\\bBEGIN\\b");
+    const auto unitOver = [&](const QString &sql)
+    {
+        const QString text = bare(sql, dialect).trimmed();
+        if (ended.match(text).hasMatch())
+            return true;
+        if (!text.endsWith(';'))
+            return false;
+        return dialect == MySql ? !begun.match(text).hasMatch() : bodiless.match(text).hasMatch();
+    };
     // MySQL: what ends a statement, as DELIMITER sets it
     static const QRegularExpression delimiterLine("^\\s*DELIMITER\\s+(\\S+)\\s*$", QRegularExpression::CaseInsensitiveOption);
     QString delimiter = ";";
     QString current;
     // the lines, from 1, of the first character of the statement that is no blank, and of the line being read
     int firstLine = 0, lineNumber = 0;
+    qsizetype firstColumn = 0;
     // the statement being read holds code, not only comments: a command of
     // SQL*Plus counts as one only before that
     bool hasCode = false;
+    // the last character of the statement being read that is no blank: its line, and the column behind it
+    int contentLine = 0;
+    qsizetype contentEnd = 0;
+    // the line on which a statement last ended at its semicolon or delimiter
+    int closedLine = 0;
+    // lastLine 0: the statement ends with what it holds, not where the reading is
     const auto close = [&](bool keepSemicolons, int lastLine)
     {
         Statement statement;
         statement.sql = current.trimmed();
         statement.firstLine = firstLine;
-        statement.lastLine = lastLine;
+        statement.lastLine = lastLine ? lastLine : contentLine;
+        statement.firstColumn = int(firstColumn);
+        statement.endColumn = int(lastLine ? nowColumn : contentEnd);
+        closedLine = lastLine;
         statement.block = keepSemicolons && dialect == Oracle;
         current.clear();
         firstLine = 0;
@@ -436,8 +466,9 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             while (result.marks.size() < statements.size())
                 result.marks << Mark { nowLine, nowColumn, delimiter };
         }
-        // the statements after a SET of sql_mode are read as it leaves the session
-        if (dialect == MySql)
+        // the statements after a SET of sql_mode are read as it leaves the
+        // session; not where nothing of the text is run in its order
+        if (dialect == MySql && !fixed)
         {
             const int after = textModesAfter(statement.sql, textModes);
             if ((after & ModesUnknown) && !(textModes & ModesUnknown))
@@ -484,6 +515,8 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             statement.firstLine = statement.lastLine = lineNumber;
             statement.sql = line.trimmed();
             statement.sqlplus = true;
+            statement.firstColumn = int(line.indexOf(statement.sql));
+            statement.endColumn = int(line.size());
             statements << statement;
             current.clear();
             firstLine = 0;
@@ -512,6 +545,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                         break;
                 }
                 statement.lastLine = lineNumber;
+                statement.endColumn = int(lines[at].size());
                 statement.sql = text.join('\n');
                 statement.sqlplus = true;
                 statements << statement;
@@ -535,6 +569,9 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                         ++lineNumber;
                     }
                 statement.lastLine = lineNumber;
+                while (statement.firstColumn < line.size() && line[statement.firstColumn].isSpace())
+                    ++statement.firstColumn;
+                statement.endColumn = int(lines[at].size());
                 const QRegularExpressionMatch called = exec.match(whole);
                 if (called.hasMatch())
                 {
@@ -560,15 +597,49 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         }
         if (state == Code && line.trimmed() == "/" && dialect != Postgres)
         {
-            close(isUnit(current), lineNumber - 1);
+            close(isUnit(current), 0);
             continue;
+        }
+        // a blank line between statements
+        if (blankEnds && state == Code && firstLine != 0 && delimiter == ";" && line.trimmed().isEmpty())
+        {
+            const bool unit = isUnit(current);
+            if (!unit || unitOver(current))
+            {
+                close(unit, 0);
+                continue;
+            }
         }
         for (qsizetype i = 0; i < line.size(); ++i)
         {
             const QChar c = line[i];
             const QChar next = i + 1 < line.size() ? line[i + 1] : QChar();
+            // A comment behind a statement on the line it ended on is that
+            // line's, not the beginning of the next statement
+            if (state == Code && firstLine == 0 && closedLine == lineNumber && !c.isSpace())
+            {
+                if (dashComment(line, i, dialect) || (c == '#' && dialect == MySql))
+                    break;
+                // not one MySQL runs: /*!50000 ... */
+                const bool runs = dialect == MySql && (line.mid(i, 3) == "/*!" || line.mid(i, 4) == "/*M!");
+                const qsizetype end = c == '/' && next == '*' && !runs ? line.indexOf("*/", i + 2) : -1;
+                if (end >= 0 && !line.mid(i + 2, end - i - 2).contains("/*"))
+                {
+                    i = end + 1;
+                    continue;
+                }
+            }
+            // where the statement ends, for the character read last time round
+            if (firstLine != 0 && i > 0 && !line[i - 1].isSpace())
+            {
+                contentLine = lineNumber;
+                contentEnd = i;
+            }
             if (firstLine == 0 && !c.isSpace())
+            {
                 firstLine = lineNumber;
+                firstColumn = i;
+            }
             current += c;
             switch (state)
             {
@@ -689,9 +760,14 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                     break;
             }
         }
+        if (firstLine != 0 && !line.isEmpty() && !line.back().isSpace())
+        {
+            contentLine = lineNumber;
+            contentEnd = line.size();
+        }
         current += '\n';
     }
-    close(isUnit(current), lineNumber);
+    close(isUnit(current), 0);
     // every statement has its mark, the commands that are no statements of the database too
     while (result.marks.size() < statements.size())
         result.marks << Mark { nowLine, nowColumn, delimiter };

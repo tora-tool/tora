@@ -32,13 +32,29 @@ running statement.
 ### Which text is a statement {#statement}
 <!-- index: statement, delimiting; blank lines -->
 
-Running a statement runs the selection if there is one; otherwise the
-statement the cursor is in. In the editor, statements are separated by
-**blank lines**; a query or DML statement also ends at a line ending in a
-semicolon. A trailing `;` or `/` is removed before the statement is sent.
+Running a statement runs the selection if there is one, exactly as
+selected; otherwise the statement the cursor is in. A statement ends at its
+semicolon, a PL/SQL block at a line holding only `/`, and both at a **blank
+line** between statements. A blank line inside a quoted text, a comment or
+a block that has not reached its `END` ends nothing. Comments directly
+above a statement belong to it; a comment behind a statement on the same
+line belongs to that line. A trailing `;` or
+`/` is removed before the statement is sent.
 
-A selection is taken in whole lines: selecting part of a line runs all of
-that line.
+Two statements on one line are two statements: the one the cursor is in
+runs, and a cursor in the space between them belongs to the first. **Step
+through statements** runs the statement at the cursor and moves to the next
+one, on the same line or further down.
+
+With **A blank line ends the statement at the cursor** switched off under **Preferences >
+Editor Settings**, blank lines are part of a statement, and only the
+semicolon or the `/` ends it.
+
+On MySQL and MariaDB, where a statement ends can depend on the session's
+`sql_mode` (a backslash before a closing quote). When TOra could not read
+the mode and the text reads differently by it, nothing is run and the
+status line says so; run `SET SESSION sql_mode = '...'` on a line of its
+own first.
 
 ### Line numbers of each statement {#linenumbers}
 <!-- index: line numbers; error line -->

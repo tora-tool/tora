@@ -1113,7 +1113,7 @@ void toSmokeTest::runPart5()
                 const bool started = ran("reindex (concurrently 1) index public." + t + "_x");
                 open(false);
                 const QString after = otherSession(file);
-                if (!started || after == before || after.toLongLong() <= 0)
+                if (!started || after == before || after.toLongLong() <= 0 || before.toLongLong() <= 0)
                     wrong << QString("part 6: REINDEX (CONCURRENTLY 1): ran %1, the index's file %2 before, %3 after").arg(started).arg(before, after);
                 ran("reset statement_timeout");
                 ran("drop index public." + t + "_x");
@@ -1753,11 +1753,104 @@ void toSmokeTest::runPart5()
                             return QString("%1-%2").arg(found.lineFrom).arg(found.lineTo);
                         };
                         const QString first = at(0), second = at(1);
+                        // Execute itself, at a cursor: what it sends is read from Messages
+                        const auto execute = [&](const QString &text, int line)
+                        {
+                            sheet->editor()->setText(text);
+                            sheet->editor()->setCursorPosition(line, 0);
+                            QCoreApplication::processEvents();
+                            QMetaObject::invokeMethod(sheet, "slotExecute");
+                            wait(300);
+                            waitRan(sheet, 30);
+                            calm();
+                            sheet->editor()->setModified(false);
+                            return status();
+                        };
+                        // a SET further up that has not run changes nothing for the statement at the cursor
+                        sheet->editor()->setText("set session sql_mode='';\nselect 'C:\\' as path85;\nselect 85 as third85;\n");
+                        sheet->editor()->setCursorPosition(2, 0);
+                        QCoreApplication::processEvents();
+                        const QString below = sheet->editor()->currentStatement().sql.simplified();
+                        if (below != "select 85 as third85")
+                            wrong << "the statement at the cursor under a SET that has not run: [" + below.left(80) + "]";
+                        // the mode not known: nothing is sent, the first line least of all, and the reason stays in the status line
+                        qputenv("TORA_TEST_TEXT_MODES_UNKNOWN", "1");
+                        const QString refused = execute("select 81 as first81;\nselect 'C:\\' as path81;\nselect 82 as third82;\n", 2);
+                        const QStringList sent = logged("first81") + logged("path81") + logged("third82");
+                        if (!refused.contains("could not be read") || !sent.isEmpty())
+                            wrong << QString("Execute with the mode unknown: status [%1], sent [%2]").arg(refused.left(100), sent.join(" / ").left(120));
+                        // the first line reads one way whatever the mode: it runs
+                        execute("select 86 as first86;\nselect 'C:\\' as path86;\nselect 87 as third87;\n", 0);
+                        if (!clean(logged("first86")) || !logged("path86").isEmpty())
+                            wrong << "Execute on the first line with the mode unknown: [" + (logged("first86") + logged("path86")).join(" / ").left(120) + "]";
+                        qunsetenv("TORA_TEST_TEXT_MODES_UNKNOWN");
+                        // a blank line between statements is no statement, and not the first one
+                        const QString blank = execute("select 83 as first83;\n\nselect 84 as other84;\n", 1);
+                        if (!blank.contains("Nothing to run") || !(logged("first83") + logged("other84")).isEmpty())
+                            wrong << QString("Execute on a blank line: status [%1], sent [%2]").arg(blank.left(80), (logged("first83") + logged("other84")).join(" / ").left(120));
+                        execute("select 83 as first83;\n\nselect 84 as other84;\n", 2);
+                        if (!clean(logged("other84")) || !logged("first83").isEmpty())
+                            wrong << "Execute on the line under the blank one: [" + (logged("first83") + logged("other84")).join(" / ").left(120) + "]";
                         ran("set session sql_mode = ''");
                         const QString merged = at(1);
                         if (first != "0-0" || second != "1-1" || !merged.startsWith("0-") || merged == "0-0")
                             wrong << QString("the statement at the cursor: with NO_BACKSLASH_ESCAPES on the tab %1 and %2 (wanted 0-0 and 1-1), "
                                              "without it %3 (wanted both lines)").arg(first, second, merged);
+                        // Blank lines ending statements, as a new profile has it: the lines
+                        // up to the blank ones are read as a whole before one is chosen
+                        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, true);
+                        const auto alone = [&](const QStringList &lines, const QString &other)
+                        {
+                            return lines.size() == 1 && clean(lines) && !lines.first().contains(other);
+                        };
+                        // backslashes escape: the second line's string runs on, so the third line is no statement of its own
+                        execute("select 88 as first88;\nselect 'C:\\' as path88;\nselect 89 as third89;\n", 2);
+                        sheet->editor()->setText("select 88 as first88;\nselect 'C:\\' as path88;\nselect 89 as third89;\n");
+                        sheet->editor()->setCursorPosition(2, 0);
+                        QCoreApplication::processEvents();
+                        const QString runOn = sheet->editor()->currentStatement().sql;
+                        sheet->editor()->setModified(false);
+                        // sent once, as one statement of both lines (Messages lists it by its first line)
+                        if (!runOn.contains("path88") || !runOn.contains("third89") || runOn.contains("first88")
+                            || logged("path88").size() != 1 || !logged("first88").isEmpty())
+                            wrong << QString("blank lines end statements, backslashes escape: the statement at the third line [%1], sent [%2]")
+                                     .arg(runOn.simplified().left(100), (logged("first88") + logged("path88") + logged("third89")).join(" / ").left(160));
+                        // a SET alone in the editor is a statement and runs: the one the refusal asks for
+                        const QString setSaid = execute("set session sql_mode = 'NO_BACKSLASH_ESCAPES';\n", 0);
+                        if (setSaid.contains("Nothing to run") || sheet->textModes() != toScriptSplit::NoBackslashEscapes)
+                            wrong << QString("blank lines end statements, a SET alone: status [%1], the tab's modes %2").arg(setSaid.left(80)).arg(sheet->textModes());
+                        // they do not escape: three statements, each its own
+                        execute("select 90 as first90;\nselect 'C:\\' as path90;\nselect 91 as third91;\n", 2);
+                        execute("select 90 as first90;\nselect 'C:\\' as path90;\nselect 91 as third91;\n", 1);
+                        if (!alone(logged("third91"), "path90") || !alone(logged("path90"), "third91") || !logged("first90").isEmpty())
+                            wrong << QString("blank lines end statements, NO_BACKSLASH_ESCAPES: sent [%1]")
+                                     .arg((logged("first90") + logged("path90") + logged("third91")).join(" / ").left(200));
+                        // the mode not known: neither the second nor the third line is sent, nor another in their place; the first is
+                        qputenv("TORA_TEST_TEXT_MODES_UNKNOWN", "1");
+                        const QString third = execute("select 92 as first92;\nselect 'C:\\' as path92;\nselect 93 as third93;\n", 2);
+                        const QString middle = execute("select 92 as first92;\nselect 'C:\\' as path92;\nselect 93 as third93;\n", 1);
+                        const QStringList sent92 = logged("first92") + logged("path92") + logged("third93");
+                        if (!third.contains("could not be read") || !middle.contains("could not be read") || !sent92.isEmpty())
+                            wrong << QString("blank lines end statements, the mode unknown: status [%1] and [%2], sent [%3]")
+                                     .arg(third.left(60), middle.left(60), sent92.join(" / ").left(120));
+                        execute("select 92 as first92;\nselect 'C:\\' as path92;\nselect 93 as third93;\n", 0);
+                        if (!alone(logged("first92"), "path92") || !logged("third93").isEmpty())
+                            wrong << "blank lines end statements, the mode unknown, the first line: sent ["
+                                     + (logged("first92") + logged("path92") + logged("third93")).join(" / ").left(120) + "]";
+                        // Format where the statement is refused lays out nothing, not the first line either
+                        const QString unformatted = "select    94   as   first94;\nselect 'C:\\' as path94;\nselect 95 as third95;\n";
+                        sheet->editor()->setText(unformatted);
+                        sheet->editor()->setCursorPosition(2, 0);
+                        QCoreApplication::processEvents();
+                        QMetaObject::invokeMethod(sheet->editor(), "indentCurrentSql");
+                        QCoreApplication::processEvents();
+                        if (sheet->editor()->text() != unformatted || sheet->editor()->isUndoAvailable() || sheet->editor()->hasSelectedText()
+                            || !status().contains("could not be read"))
+                            wrong << QString("Format at a refused statement: text changed %1, undo %2, selection %3, status [%4]")
+                                     .arg(sheet->editor()->text() != unformatted).arg(sheet->editor()->isUndoAvailable())
+                                     .arg(sheet->editor()->hasSelectedText()).arg(status().left(60));
+                        sheet->editor()->setModified(false);
+                        qunsetenv("TORA_TEST_TEXT_MODES_UNKNOWN");
                         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, blankWas);
                     }
                     ran("deallocate prepare tora_mode_on");

@@ -95,6 +95,8 @@ toSyntaxAnalyzer::statementList toSyntaxAnalyzerOracle::getStatements(const QStr
 toSyntaxAnalyzer::statement toSyntaxAnalyzerOracle::getStatementAt(unsigned line, unsigned linePos)
 {
     toSyntaxAnalyzer::statement retval;
+    // until one is found at the cursor
+    retval.none = true;
 
     toScintilla *editor = qobject_cast<toScintilla *>(parent());
     std::string str(editor->text().toStdString());

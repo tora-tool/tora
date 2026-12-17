@@ -259,7 +259,7 @@ int main(int argc, char **argv)
     {
         const QString script = "select 'C:\\'; select 2;\nselect 3;\n";
         cut = split(script, MySql);
-        check(shape(cut) == "1-3", "a backslash escapes the quote by default: " + shape(cut));
+        check(shape(cut) == "1-2", "a backslash escapes the quote by default: " + shape(cut));
         cut = split(script, MySql, NoBackslashEscapes);
         check(shape(cut) == "1-1 1-1 2-2" && cut[0].sql == "select 'C:\\'", "NO_BACKSLASH_ESCAPES: the text ends at its quote: " + shape(cut));
         check(bare("select 'C:\\' as a, ') update' as b", MySql) != bare("select 'C:\\' as a, ') update' as b", MySql, true, NoBackslashEscapes),
@@ -268,14 +268,14 @@ int main(int argc, char **argv)
               "bare, NO_BACKSLASH_ESCAPES: " + bare("select 'C:\\' as a, ') update' as b", MySql, true, NoBackslashEscapes));
         // a SET in the script changes the reading for what comes after it
         cut = split("set sql_mode = 'NO_BACKSLASH_ESCAPES';\n" + script + "set session sql_mode = '';\n" + script, MySql);
-        check(shape(cut) == "1-1 2-2 2-2 3-3 4-4 5-7", "SET sql_mode in the script, on and off again: " + shape(cut));
+        check(shape(cut) == "1-1 2-2 2-2 3-3 4-4 5-6", "SET sql_mode in the script, on and off again: " + shape(cut));
         cut = split("set sql_mode = '';\n" + script, MySql, NoBackslashEscapes);
-        check(shape(cut) == "1-1 2-4", "SET sql_mode = '' in the script: " + shape(cut));
+        check(shape(cut) == "1-1 2-3", "SET sql_mode = '' in the script: " + shape(cut));
         // ANSI_QUOTES: double quotes hold a name, where no backslash escapes
         cut = split("select 1 as \"a\\\"; select 2;\n", MySql, AnsiQuotes);
         check(shape(cut) == "1-1 1-1", "ANSI_QUOTES: a name in double quotes: " + shape(cut));
         cut = split("select 1 as \"a\\\"; select 2;\n", MySql);
-        check(shape(cut) == "1-2", "double quotes hold a text by default: " + shape(cut));
+        check(shape(cut) == "1-1", "double quotes hold a text by default: " + shape(cut));
 
         check(textModesAfter("select 1", NoBackslashEscapes) == NoBackslashEscapes, "no SET keeps the modes");
         check(textModesAfter("SET sql_mode = 'ANSI_QUOTES,NO_BACKSLASH_ESCAPES'", 0) == (AnsiQuotes | NoBackslashEscapes), "SET to two modes");
@@ -309,7 +309,7 @@ int main(int argc, char **argv)
         cut = split(uncertain + "SELECT 1 AS a;\nSELECT 2;\n", MySql);
         check(shape(cut) == "1-1 2-2 3-3" && !cut[1].undecided && !cut[2].undecided, "the rest reads one way: cut as ever: " + shape(cut));
         cut = split(uncertain + "SELECT 'C:\\' AS path;\nSELECT 2;\n", MySql);
-        check(cut.size() == 2 && shape(cut) == "1-1 2-4" && cut[1].undecided && cut[1].sql.startsWith("SELECT 'C:\\' AS path;\nSELECT 2;"),
+        check(cut.size() == 2 && shape(cut) == "1-1 2-3" && cut[1].undecided && cut[1].sql.startsWith("SELECT 'C:\\' AS path;\nSELECT 2;"),
               "a text that ends by the mode: the rest is undecided: " + shape(cut));
         if (cut.size() == 2)
         {
@@ -317,11 +317,11 @@ int main(int argc, char **argv)
             check(shape(rest) == "2-2 3-3" && rest.value(0).sql == "SELECT 'C:\\' AS path" && rest.value(1).sql == "SELECT 2",
                   "the rest, the mode known to have no escapes: " + shape(rest));
             rest = splitRest(cut[1], MySql, 0);
-            check(shape(rest) == "2-4", "the rest, the mode known to escape: " + shape(rest));
+            check(shape(rest) == "2-3", "the rest, the mode known to escape: " + shape(rest));
         }
         // statements that agree stay cut, up to the first that does not
         cut = split("select 0;\n" + uncertain + "select 1; select 'it\\'s; done' as value1; select 3;\nselect 4;\n", MySql, NoBackslashEscapes);
-        check(cut.size() == 4 && shape(cut) == "1-1 2-2 3-3 3-5" && cut[3].undecided && cut[3].sql.trimmed().startsWith("select 'it"),
+        check(cut.size() == 4 && shape(cut) == "1-1 2-2 3-3 3-4" && cut[3].undecided && cut[3].sql.trimmed().startsWith("select 'it"),
               "undecided from the middle of a line: " + shape(cut) + " [" + cut.value(3).sql + "]");
         if (cut.size() == 4)
         {
@@ -331,7 +331,7 @@ int main(int argc, char **argv)
         }
         // EXECUTE of what was prepared
         cut = split("PREPARE m FROM 'SET SESSION sql_mode = ''NO_BACKSLASH_ESCAPES''';\nEXECUTE m;\nSELECT 'C:\\' AS a, ') update' AS b;\nSELECT 2;\n", MySql);
-        check(cut.size() == 3 && shape(cut) == "1-1 2-2 3-5" && cut[2].undecided, "EXECUTE, then a text that ends by the mode: " + shape(cut));
+        check(cut.size() == 3 && shape(cut) == "1-1 2-2 3-4" && cut[2].undecided, "EXECUTE, then a text that ends by the mode: " + shape(cut));
         cut = split("PREPARE m FROM 'select 1';\nEXECUTE m;\nDEALLOCATE PREPARE m;\n", MySql);
         check(shape(cut) == "1-1 2-2 3-3" && !cut.value(2).undecided, "EXECUTE, and nothing after it depends on the mode: " + shape(cut));
         // DELIMITER in force where the undecided rest begins
@@ -350,29 +350,91 @@ int main(int argc, char **argv)
               && textModesAfter("select /*!80000 1 + */ 1", NoBackslashEscapes) == NoBackslashEscapes,
               "a mode set in an executable comment: unknown");
         cut = split("/*!40101 SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES' */;\nSELECT 'C:\\' AS path;\nSELECT 2;\n", MySql);
-        check(cut.size() == 2 && shape(cut) == "1-1 2-4" && cut[1].undecided, "the rest after an executable comment that sets the mode: " + shape(cut));
+        check(cut.size() == 2 && shape(cut) == "1-1 2-3" && cut[1].undecided, "the rest after an executable comment that sets the mode: " + shape(cut));
         if (cut.size() == 2)
         {
             const QList<Statement> rest = splitRest(cut[1], MySql, NoBackslashEscapes);
             check(shape(rest) == "2-2 3-3" && rest.value(0).sql == "SELECT 'C:\\' AS path" && rest.value(1).sql == "SELECT 2",
                   "that rest, the comment having run: " + shape(rest));
-            check(shape(splitRest(cut[1], MySql, 0)) == "2-4", "that rest, the comment passed over");
+            check(shape(splitRest(cut[1], MySql, 0)) == "2-3", "that rest, the comment passed over");
         }
         // the mode not known as the script starts
         cut = split("SELECT 0;\nSELECT 'C:\\' AS path;\nSELECT 2;\n", MySql, ModesUnknown);
-        check(cut.size() == 2 && shape(cut) == "1-1 2-4" && !cut[0].undecided && cut[1].undecided, "unknown from the start: cut where the readings agree: " + shape(cut));
+        check(cut.size() == 2 && shape(cut) == "1-1 2-3" && !cut[0].undecided && cut[1].undecided, "unknown from the start: cut where the readings agree: " + shape(cut));
         cut = split("SELECT 'C:\\' AS path;\nSELECT 2;\n", MySql, ModesUnknown | AnsiQuotes);
-        check(cut.size() == 1 && shape(cut) == "1-3" && cut[0].undecided && cut[0].sql.startsWith("SELECT 'C:"),
+        check(cut.size() == 1 && shape(cut) == "1-2" && cut[0].undecided && cut[0].sql.startsWith("SELECT 'C:"),
               "unknown from the start, the first statement read two ways: all undecided: " + shape(cut));
         cut = split("SELECT 1;\nSELECT 2;\n", MySql, ModesUnknown);
         check(shape(cut) == "1-1 2-2" && !cut.value(1).undecided, "unknown from the start, one reading: cut as ever");
         cut = splitUnrun("SELECT 'C:\\' AS path;\nSELECT 2;\n", MySql, NoBackslashEscapes);
         check(shape(cut) == "1-1 2-2", "the tab's mode decides for the statement at the cursor: " + shape(cut));
         cut = splitUnrun("SELECT 'C:\\' AS path;\nSELECT 2;\n", MySql, 0);
-        check(shape(cut) == "1-3", "and the other way: " + shape(cut));
-        // a user variable of the name is no change of the mode
+        check(shape(cut) == "1-2", "and the other way: " + shape(cut));
+        // a SET earlier in the text has not run: the tab's mode holds to the end
+        cut = splitUnrun("SET SESSION sql_mode='';\nSELECT 'C:\\' AS path;\nSELECT 20;\n", MySql, NoBackslashEscapes);
+        check(shape(cut) == "1-1 2-2 3-3" && cut.value(1).sql == "SELECT 'C:\\' AS path" && cut.value(2).sql == "SELECT 20",
+              "an unexecuted SET does not change the cut at the cursor: " + shape(cut));
+        cut = splitUnrun("SET SESSION sql_mode='NO_BACKSLASH_ESCAPES';\nSELECT 'C:\\' AS path;\nSELECT 20;\n", MySql, 0);
+        check(shape(cut) == "1-1 2-3", "nor one that would set the mode: " + shape(cut));
+        cut = splitUnrun("SELECT 10;\nSELECT 'C:\\' AS path;\nSELECT 20;\n", MySql, ModesUnknown);
+        check(cut.size() == 2 && shape(cut) == "1-1 2-3" && cut[1].undecided, "at the cursor with the mode unknown: undecided from the second line: " + shape(cut));
+        cut = splitUnrun("SET SESSION sql_mode='';\nSELECT 'C:\\' AS path;\nSELECT 20;\n", MySql, ModesUnknown);
+        check(cut.size() == 2 && cut[1].undecided, "and a SET in the text does not make it known: " + shape(cut));
+        // where a statement stands: the "/" that ends it is not its end
+    {
+        QList<Statement> at = splitUnrun("SELECT 10 FROM dual; SELECT 20 FROM dual\n  /\n", Oracle, 0);
+        check(at.size() == 2 && at.value(1).sql == "SELECT 20 FROM dual" && at.value(1).firstLine == 1 && at.value(1).lastLine == 1
+              && at.value(1).firstColumn == 21 && at.value(1).endColumn == 40,
+              QString("a statement ended by \"/\" ends on its own line: %1 at %2-%3").arg(shape(at)).arg(at.value(1).firstColumn).arg(at.value(1).endColumn));
+        at = splitUnrun("SELECT 10 FROM dual; BEGIN\n NULL;\nEND;\n/\n", Oracle, 0);
+        check(at.size() == 2 && at.value(1).sql == "BEGIN\n NULL;\nEND;" && at.value(1).lastLine == 3 && at.value(1).endColumn == 4,
+              QString("a block ended by \"/\": %1, ends at %2").arg(shape(at)).arg(at.value(1).endColumn));
+        // a comment behind a statement on its line does not begin the next
+        at = splitUnrun("SELECT 10; -- ten\nSELECT 20;\n", Postgres, 0);
+        check(shape(at) == "1-1 2-2" && at.value(1).sql == "SELECT 20", "a line comment behind a statement: " + shape(at) + " " + at.value(1).sql);
+        at = splitUnrun("SELECT 10; /* ten */\nSELECT 20;\n", Oracle, 0);
+        check(shape(at) == "1-1 2-2" && at.value(1).sql == "SELECT 20", "a block comment behind a statement: " + shape(at));
+        at = splitUnrun("SELECT 10; /* ten */ SELECT 20;\n", Oracle, 0);
+        check(shape(at) == "1-1 1-1" && at.value(1).sql == "SELECT 20" && at.value(1).firstColumn == 21, "and one between two on a line: " + shape(at));
+        at = splitUnrun("SELECT 10; /*!50000 SELECT 20 */;\n", MySql, 0);
+        check(at.size() == 2, "a comment MySQL runs is a statement: " + shape(at));
+        at = splitUnrun("-- above\nSELECT 20;\n", Oracle, 0);
+        check(shape(at) == "1-2", "a comment on its own line above a statement is part of it: " + shape(at));
+        at = splitUnrun("SELECT 10; -- ten\n-- above\nSELECT 20;\n", Oracle, 0);
+        check(shape(at) == "1-1 2-3", "also under a line with a comment behind its statement: " + shape(at));
+        // a blank line ends a statement between statements only
+        at = splitUnrun("select 1\n\nselect 2\n", Oracle, 0, true);
+        check(shape(at) == "1-1 3-3", "a blank line ends a statement: " + shape(at));
+        at = splitUnrun("select 1\n\nselect 2\n", Oracle, 0);
+        check(shape(at) == "1-3", "and does not unless asked: " + shape(at));
+        at = splitUnrun("-- alone\n\nselect 2;\n", Oracle, 0, true);
+        check(shape(at) == "3-3", "a comment above a blank line belongs to nothing: " + shape(at));
+        at = splitUnrun("SELECT $$\n\nSELECT 30;\n\n$$ AS script;\nSELECT 2;\n", Postgres, 0, true);
+        check(shape(at) == "1-5 6-6" && at.value(0).sql == "SELECT $$\n\nSELECT 30;\n\n$$ AS script", "not inside dollar quotes: " + shape(at));
+        at = splitUnrun("SELECT $$\nSELECT 30;\n$$;\n", Postgres, 0, true);
+        check(at.size() == 1 && at.value(0).sql == "SELECT $$\nSELECT 30;\n$$", "dollar quotes keep their semicolon and their end: " + at.value(0).sql);
+        at = splitUnrun("select 1 /*\n\nselect 3;\n\n*/ from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-5", "not inside a comment: " + shape(at));
+        at = splitUnrun("select 'a\n\nb' from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-3", "not inside a text: " + shape(at));
+        at = splitUnrun("begin\n  null;\n\n  null;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-5b 7-7", "not inside a block, but behind its END: " + shape(at));
+        at = splitUnrun("begin\n  if true then\n    null;\n  end if;\n\n  null;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-7b 9-9", "END IF is no end of the block: " + shape(at));
+        at = splitUnrun("create type t as object (a number);\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-1b 3-3", "a type without a body ends at its semicolon and a blank line: " + shape(at));
+        at = splitUnrun("create procedure p() begin\n select 1;\n\n select 2;\nend\n\nselect 3;\n", MySql, 0, true);
+        check(shape(at) == "1-5 7-7", "a MySQL routine with a blank line in its body: " + shape(at));
+        at = splitUnrun("DELIMITER //\nSELECT 10// SELECT 20//\nDELIMITER ;\n", MySql, 0, true);
+        check(at.size() == 2 && at.value(1).sql == "SELECT 20" && at.value(1).firstColumn == 12 && at.value(1).endColumn == 23,
+              QString("under DELIMITER the delimiter is no part of the statement: %1 [%2]").arg(shape(at), at.value(1).sql) + QString(" %1-%2").arg(at.value(1).firstColumn).arg(at.value(1).endColumn));
+        at = splitUnrun("SELECT 10;\n\nSELECT 'C:\\' AS path;\n\nSELECT 20;\n", MySql, ModesUnknown, true);
+        check(at.size() == 2 && at.value(1).undecided && at.value(1).firstLine == 3,
+              "the mode unknown: undecided from the text that depends on it, blank lines or not: " + shape(at));
+    }
+    // a user variable of the name is no change of the mode
         cut = split("SET @sql_mode='NO_BACKSLASH_ESCAPES';\nselect 'C:\\'; select 2;\nselect 3;\n", MySql);
-        check(shape(cut) == "1-1 2-4", "SET @sql_mode leaves the reading as it was: " + shape(cut));
+        check(shape(cut) == "1-1 2-3", "SET @sql_mode leaves the reading as it was: " + shape(cut));
     }
 
     if (failures)

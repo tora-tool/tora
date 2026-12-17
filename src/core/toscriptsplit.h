@@ -49,6 +49,10 @@ namespace toScriptSplit
         QString sql;
         /** The lines of the script it stands on, from 1 */
         int firstLine = 0, lastLine = 0;
+        /** Where on those lines, in UTF-16 units from 0: its first character
+         *  that is no blank, and behind its last (its semicolon included; not
+         *  the "/" on a line of its own that ends a block) */
+        int firstColumn = 0, endColumn = 0;
         /** PL/SQL: a block or a unit */
         bool block = false;
         /** A command of SQL*Plus, which the database does not know: SET, PROMPT, SPOOL and their like;
@@ -84,9 +88,13 @@ namespace toScriptSplit
     QList<Statement> splitRest(const Statement &rest, Dialect dialect, int textModes);
 
     /** For what does not run the script (the statement at the cursor, the
-     *  numbers in the margin): as split(), an undecided rest read with the
-     *  modes that were given for the start. */
-    QList<Statement> splitUnrun(const QString &script, Dialect dialect, int textModes);
+     *  numbers in the margin): cut by textModes from its first line to its
+     *  last, whatever a SET in it would do if it were run. With
+     *  ModesUnknown the part that reads differently by the mode is one
+     *  undecided statement. blankEnds: a blank line ends a statement too,
+     *  where it stands between statements: not inside a text, a comment or
+     *  a block that is not yet at its END. */
+    QList<Statement> splitUnrun(const QString &script, Dialect dialect, int textModes, bool blankEnds = false);
 
     /** The TextMode flags after a statement that sets sql_mode to a text
      *  (SET sql_mode = 'ANSI_QUOTES,NO_BACKSLASH_ESCAPES'); before, for any

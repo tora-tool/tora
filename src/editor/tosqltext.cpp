@@ -317,10 +317,14 @@ void toSqlText::indentCurrentSql() // slot
 {
     Utils::toBusy busy;
     using namespace SQLParser;
-    int cline, cpos;
-    getCursorPosition(&cline, &cpos);
-    toSyntaxAnalyzer::statement stat = analyzer()->getStatementAt(cline, cpos);
-    analyzer()->sanitizeStatement(stat);
+    const toSyntaxAnalyzer::statement stat = currentStatement();
+    if (stat.none)
+    {
+        // nothing of another statement is laid out in its place
+        if (stat.refused)
+            Utils::toStatusMessage(toSyntaxAnalyzer::modeUnread(), false, false);
+        return;
+    }
     try
     {
         using namespace ToConfiguration;
@@ -748,7 +752,9 @@ toSyntaxAnalyzer::statement toSqlText::currentStatement() const
     int cpos, cline;
     getCursorPosition(&cline, &cpos);
     toSyntaxAnalyzer::statement stat = m_currentAnalyzer->getStatementAt(cline, cpos);
-    m_currentAnalyzer->sanitizeStatement(stat);
+    // no statement there: nothing to read from the text
+    if (!stat.none)
+        m_currentAnalyzer->sanitizeStatement(stat);
 
     return stat;
 }
@@ -919,13 +925,16 @@ void toSqlText::process()
     {
         // an editor outside a connection's window: the analyzer's
     }
-    // Blank lines part of a statement (the option off): the statements as
-    // Execute takes them, cut where a script's are (the blank-line analyzer
-    // numbered only up to the first blank line)
-    if (dialect < 0 && m_currentAnalyzer && m_currentAnalyzer == m_analyzerNL
-            && !toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool).toBool())
-        dialect = toScriptSplit::Oracle;
-    emit parsingRequested(sql, m_currentAnalyzer, ++m_parseSerial, dialect, dialect == toScriptSplit::MySql ? tabTextModes() : 0);
+    // The statements as Execute takes them: cut where a script's are, and
+    // with this analyzer at blank lines too when the option says so
+    bool blankEnds = false;
+    if (m_currentAnalyzer && m_currentAnalyzer == m_analyzerNL)
+    {
+        if (dialect < 0)
+            dialect = toScriptSplit::Oracle;
+        blankEnds = toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool).toBool();
+    }
+    emit parsingRequested(sql, m_currentAnalyzer, ++m_parseSerial, dialect, dialect == toScriptSplit::MySql ? tabTextModes() : 0, blankEnds);
 }
 
 int toSqlText::tabTextModes() const
@@ -1008,13 +1017,13 @@ toSqlTextWorker::~toSqlTextWorker()
 }
 
 // getStatements works on the text it is given alone, so it may run here
-void toSqlTextWorker::process(QString text, toSyntaxAnalyzer *analyzer, int serial, int dialect, int textModes)
+void toSqlTextWorker::process(QString text, toSyntaxAnalyzer *analyzer, int serial, int dialect, int textModes, bool blankEnds)
 {
     QList<int> ranges;
     if (dialect >= 0)
     {
         // the client's own commands are not sent: no numbers
-        for (const toScriptSplit::Statement &each : toScriptSplit::splitUnrun(text, toScriptSplit::Dialect(dialect), textModes))
+        for (const toScriptSplit::Statement &each : toScriptSplit::splitUnrun(text, toScriptSplit::Dialect(dialect), textModes, blankEnds))
             if (!each.sqlplus)
                 ranges << each.firstLine - 1 << each.lastLine - 1;
     }

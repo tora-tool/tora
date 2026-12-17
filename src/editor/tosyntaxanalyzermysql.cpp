@@ -95,6 +95,8 @@ toSyntaxAnalyzer::statementList toSyntaxAnalyzerMysql::getStatements(const QStri
 toSyntaxAnalyzer::statement toSyntaxAnalyzerMysql::getStatementAt(unsigned line, unsigned linePos)
 {
     toSyntaxAnalyzer::statement retval;
+    // until one is found at the cursor
+    retval.none = true;
 
     toScintilla *editor = qobject_cast<toScintilla *>(parent());
     std::string str(editor->text().toStdString());

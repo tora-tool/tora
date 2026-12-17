@@ -114,7 +114,6 @@ int main()
         out << "FAILED: a WITH read in every mode\n";
     }
 
-    out << (failed ? QString("%1 checks failed\n").arg(failed) : QString("all checks passed\n"));
     // PostgreSQL: the value of an option, through the grammar's lexer
     {
         struct { bool outside; const char *sql; } options[] = {
@@ -144,5 +143,6 @@ int main()
                 ++failed;
             }
     }
+    out << (failed ? QString("%1 checks failed\n").arg(failed) : QString("all checks passed\n"));
     return failed ? 1 : 0;
 }

@@ -37,6 +37,7 @@
 #include "core/tologger.h"
 
 #include <QtCore/QString>
+#include <QtCore/QCoreApplication>
 #include <QtCore/QRegularExpression>
 
 #include <Qsci/qscilexer.h>
@@ -67,6 +68,11 @@ toSyntaxAnalyzer::statement& toSyntaxAnalyzer::statement::operator=(toSyntaxAnal
     firstWord = other.firstWord;
     sql = other.sql;
     statementType = other.statementType;
+    none = other.none;
+    refused = other.refused;
+    columnFrom = other.columnFrom;
+    columnTo = other.columnTo;
+    sqlGiven = other.sqlGiven;
     return *this;
 }
 
@@ -85,4 +91,10 @@ QColor toSyntaxAnalyzer::getColor(toSyntaxAnalyzer::WordClassEnum type) const
 
 toSyntaxAnalyzer::~toSyntaxAnalyzer()
 {
+}
+
+QString toSyntaxAnalyzer::modeUnread()
+{
+    return QCoreApplication::translate("toWorksheet", "Not run: the session's sql_mode could not be read, and where a statement of this text "
+                                       "ends depends on the mode. Set it (SET SESSION sql_mode = '...'), then run this again.");
 }

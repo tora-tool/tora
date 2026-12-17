@@ -67,63 +67,89 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
     toSqlText *editor = qobject_cast<toSqlText *>(parent());
     QString text(editor->text());
 
-    // Blank lines are part of a statement when the option says so: then it
-    // ends where a script's statement does, at its semicolon or at "/"
-    if (!toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool).toBool())
+    toScriptSplit::Dialect dialect = toScriptSplit::Oracle;
+    try
     {
-        toScriptSplit::Dialect dialect = toScriptSplit::Oracle;
-        try
-        {
-            const toConnection &connection = toConnection::currentConnection(editor);
-            if (connection.providerIs("QMYSQL"))
-                dialect = toScriptSplit::MySql;
-            else if (connection.providerIs("QPSQL"))
-                dialect = toScriptSplit::Postgres;
-        }
-        catch (...)
-        {
-            // an editor without a connection
-        }
-        // as the tab's session reads text now
-        const int textModes = dialect == toScriptSplit::MySql ? editor->tabTextModes() : 0;
-        // the mode not known: a statement whose end depends on it is not chosen
-        const QList<toScriptSplit::Statement> statements = (textModes & toScriptSplit::ModesUnknown)
-                ? toScriptSplit::split(text, dialect, textModes) : toScriptSplit::splitUnrun(text, dialect, textModes);
-        for (const toScriptSplit::Statement &each : statements)
-            if (each.firstLine - 1 <= int(line) && int(line) <= each.lastLine - 1)
-            {
-                if (!each.undecided)
-                    return statement(each.firstLine - 1, each.lastLine - 1);
-                Utils::toStatusMessage(QCoreApplication::translate("toWorksheet", "Not run: the session's sql_mode could not be read, and where a "
-                                       "statement of this text ends depends on the mode. Set it (SET SESSION sql_mode = '...'), then run this again."),
-                                       false, false);
-                break;
-            }
-        return toSyntaxAnalyzer::statement();
+        const toConnection &connection = toConnection::currentConnection(editor);
+        if (connection.providerIs("QMYSQL"))
+            dialect = toScriptSplit::MySql;
+        else if (connection.providerIs("QPSQL"))
+            dialect = toScriptSplit::Postgres;
     }
+    catch (...)
+    {
+        // an editor without a connection
+    }
+    // as the tab's session reads text now
+    const int textModes = dialect == toScriptSplit::MySql ? editor->tabTextModes() : 0;
+    toSyntaxAnalyzer::statement nothing;
+    nothing.none = true;
 
-    toSyntaxAnalyzer::statementList statements = getStatements(text, line);
+    static const QRegularExpression lineEnd("\\r?\\n");
+    const QStringList lines = text.split(lineEnd);
+    if (int(line) >= lines.size())
+        return nothing;
 
-    if (!statements.isEmpty() && statements.last().lineFrom <= line && statements.last().lineTo >= line)
-        return statements.last();
+    // The editor counts a line in characters, the text in UTF-16 units
+    const auto toUnits = [&](int inLine, int characters)
+    {
+        const QString &of = lines.at(inLine);
+        int unit = 0;
+        for (; characters > 0 && unit < of.size(); --characters)
+            unit += of.at(unit).isHighSurrogate() && unit + 1 < of.size() ? 2 : 1;
+        return unit;
+    };
+    const auto toCharacters = [&](int inLine, int units)
+    {
+        const QString &of = lines.at(inLine);
+        int characters = 0;
+        for (int unit = 0; unit < units && unit < of.size(); ++characters)
+            unit += of.at(unit).isHighSurrogate() && unit + 1 < of.size() ? 2 : 1;
+        return characters;
+    };
 
-    // A cursor in a leading comment selects the next statement unless a blank
-    // line intervenes.
-    static const QRegularExpression blank(QRegularExpression::anchoredPattern("\\s*"));
-    const QStringList lines = text.split(QRegularExpression("\\r?\\n"));
-    if (int(line) < lines.size() && !blank.match(lines.at(line)).hasMatch())
-        for (const statement &each : getStatements(text, 0))
-            if (each.lineFrom > line)
-            {
-                bool joined = true;
-                for (unsigned between = line; between < each.lineFrom && joined; ++between)
-                    joined = !blank.match(lines.at(between)).hasMatch();
-                if (joined)
-                    return each;
-                break;
-            }
+    // Statements end where a script's do, at a semicolon or at "/", and at a
+    // blank line between statements when the option says so. The whole text
+    // is cut, so that what a text, a comment or an unknown mode makes of the
+    // lines above is seen before one is chosen.
+    const int fromLine = 0;
+    const QList<toScriptSplit::Statement> cut = toScriptSplit::splitUnrun(text, dialect, textModes,
+            toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool).toBool());
 
-    return toSyntaxAnalyzer::statement();
+    // Two on one line are two statements: the cursor is in the last of them
+    // that begins at or before it, so the space between two belongs to the
+    // first; before the first of a line it is in that one.
+    const int column = toUnits(int(line), int(linePos));
+    const toScriptSplit::Statement *chosen = nullptr;
+    for (const toScriptSplit::Statement &each : cut)
+    {
+        const int first = fromLine + each.firstLine - 1, last = fromLine + each.lastLine - 1;
+        if (first > int(line) || last < int(line))
+            continue;
+        if (chosen && first == int(line) && each.firstColumn > column)
+            break;
+        chosen = &each;
+    }
+    if (!chosen)
+        return nothing;
+    // The mode not known: a statement whose end depends on it is not chosen
+    if (chosen->undecided)
+    {
+        nothing.refused = true;
+        return nothing;
+    }
+    toSyntaxAnalyzer::statement found(fromLine + chosen->firstLine - 1, fromLine + chosen->lastLine - 1);
+    found.columnFrom = toCharacters(found.lineFrom, chosen->firstColumn);
+    found.columnTo = toCharacters(found.lineTo, chosen->endColumn);
+    // What is sent is the statement as it was cut, without what ends it. A
+    // command of the client, and EXEC, which is cut as the block it stands
+    // for, are read from the editor as they are written.
+    if (!chosen->sqlplus && lines.at(found.lineFrom).mid(chosen->firstColumn).startsWith(chosen->sql.section('\n', 0, 0)))
+    {
+        found.sql = chosen->sql;
+        found.sqlGiven = true;
+    }
+    return found;
 }
 
 toSyntaxAnalyzer::statementList toSyntaxAnalyzerNL::getStatements(QString const& text, int lineLimit)
@@ -224,11 +250,36 @@ QsciLexer * toSyntaxAnalyzerNL::createLexer(QObject *parent)
 void toSyntaxAnalyzerNL::sanitizeStatement(statement &stat)
 {
     toSqlText *editor = qobject_cast<toSqlText *>(parent());
-    stat.posFrom = editor->SendScintilla(QsciScintilla::SCI_POSITIONFROMLINE, stat.lineFrom);
-    stat.posTo = editor->SendScintilla(QsciScintilla::SCI_GETLINEENDPOSITION, stat.lineTo);
+    stat.posFrom = stat.columnFrom >= 0 ? editor->positionFromLineIndex(stat.lineFrom, stat.columnFrom)
+                   : editor->SendScintilla(QsciScintilla::SCI_POSITIONFROMLINE, stat.lineFrom);
+    stat.posTo = stat.columnTo >= 0 ? editor->positionFromLineIndex(stat.lineTo, stat.columnTo)
+                 : editor->SendScintilla(QsciScintilla::SCI_GETLINEENDPOSITION, stat.lineTo);
+    // no text to read between positions that do not follow each other
+    if (stat.posFrom < 0 || stat.posTo < stat.posFrom)
+    {
+        stat.none = true;
+        stat.sql.clear();
+        return;
+    }
     // Refresh styles before reading tokens. Newly inserted text can retain stale
     // styles until the next paint.
     editor->SendScintilla(QsciScintilla::SCI_COLOURISE, 0, stat.posTo);
+    if (stat.sqlGiven)
+    {
+        stat.firstWord = firstEditorWord(stat.posFrom, stat.posTo);
+        stat.statementType = statementClass(stat.firstWord);
+        if (stat.firstWord.isEmpty() || stat.statementType == UNKNOWN)
+        {
+            static const QRegularExpression word("^\\s*(\\w+)");
+            const QString first = word.match(stat.sql).captured(1);
+            if (statementClass(first) != UNKNOWN || stat.firstWord.isEmpty())
+            {
+                stat.firstWord = first;
+                stat.statementType = statementClass(first);
+            }
+        }
+        return;
+    }
 
     char *buf = new char[stat.posTo - stat.posFrom + 1];
 

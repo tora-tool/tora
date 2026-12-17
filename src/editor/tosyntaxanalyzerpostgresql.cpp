@@ -95,6 +95,8 @@ toSyntaxAnalyzer::statementList toSyntaxAnalyzerPostgreSQL::getStatements(const 
 toSyntaxAnalyzer::statement toSyntaxAnalyzerPostgreSQL::getStatementAt(unsigned line, unsigned linePos)
 {
     toSyntaxAnalyzer::statement retval;
+    // until one is found at the cursor
+    retval.none = true;
 
     toScintilla *editor = qobject_cast<toScintilla *>(parent());
     std::string str(editor->text().toStdString());

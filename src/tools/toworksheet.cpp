@@ -37,6 +37,7 @@
 #include "tools/toworksheet.h"
 #include "core/topasswordmask.h"
 #include "core/toscriptoutput.h"
+#include <climits>
 #include <QFontDatabase>
 #include <QPlainTextEdit>
 #include "core/toscriptsplit.h"
@@ -1436,6 +1437,11 @@ void toWorksheet::query(QString const& text, execTypeEnum execType)
 
 void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum execType, selectionModeEnum selectMode)
 {
+    if (given.none)
+    {
+        Utils::toStatusMessage(given.refused ? modeUnread() : tr("Nothing to run at the cursor: only comments or blank lines"), false, false);
+        return;
+    }
     // its kind may be corrected below
     toSyntaxAnalyzer::statement statement = given;
     // nothing else runs in this worksheet while its script does: the session
@@ -2267,13 +2273,40 @@ void toWorksheet::slotExecuteStep()
 {
     toSyntaxAnalyzer::statement stat = Editor->currentStatement();
     query(stat, Normal);
-    for (int line = stat.lineTo + 1; line < Editor->lines(); ++line)
-        if (!Editor->text(line).trimmed().isEmpty())
+    if (stat.none)
+        return;
+    // On to the next statement: behind this one on its last line, or on a
+    // line below. A line that holds none, a "/" or a comment, is passed over;
+    // one whose statement is refused is stopped at, to be said at the next step.
+    const auto firstAt = [this](int line, int from)
+    {
+        const QString text = Editor->text(line);
+        // the editor counts characters, the text UTF-16 units
+        int units = 0;
+        for (int character = 0; character < from && units < text.size(); ++character)
+            units += text.at(units).isHighSurrogate() && units + 1 < text.size() ? 2 : 1;
+        for (int column = from; units < text.size(); ++column)
         {
-            Editor->setCursorPosition(line, 0);
-            Editor->ensureLineVisible(line);
-            break;
+            if (!text.at(units).isSpace())
+                return column;
+            units += text.at(units).isHighSurrogate() && units + 1 < text.size() ? 2 : 1;
         }
+        return -1;
+    };
+    for (int line = stat.lineTo; line < Editor->lines(); ++line)
+    {
+        const int column = firstAt(line, line == stat.lineTo ? (stat.columnTo >= 0 ? stat.columnTo : INT_MAX) : 0);
+        if (column < 0)
+            continue;
+        const toSyntaxAnalyzer::statement next = Editor->analyzer()->getStatementAt(line, column);
+        if (next.none && !next.refused)
+            continue;
+        if (!next.none && next.lineFrom == stat.lineFrom && next.columnFrom == stat.columnFrom)
+            continue;
+        Editor->setCursorPosition(line, column);
+        Editor->ensureLineVisible(line);
+        break;
+    }
 }
 
 void toWorksheet::slotToggleStatistic(void)
@@ -2286,14 +2319,15 @@ void toWorksheet::slotToggleStatistic(void)
 // displayed rows and leave active statements alone.
 QString toWorksheet::modeUnread()
 {
-    return tr("Not run: the session's sql_mode could not be read, and where a statement of this text ends depends on the mode. "
-              "Set it (SET SESSION sql_mode = '...'), then run this again.");
+    return toSyntaxAnalyzer::modeUnread();
 }
 
 int toWorksheet::textModes() const
 {
     try
     {
+        if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_TEXT_MODES_UNKNOWN"))
+            return toScriptSplit::ModesUnknown;
         if (LockedConnection)
             return (*LockedConnection)->textModes();
         return connection().textModes();
@@ -2485,6 +2519,11 @@ void toWorksheet::slotParse()
 {
     Utils::toBusy busy;
     toSyntaxAnalyzer::statement stat = Editor->currentStatement();
+    if (stat.none)
+    {
+        Utils::toStatusMessage(stat.refused ? modeUnread() : tr("Nothing to check at the cursor: only comments or blank lines"), false, false);
+        return;
+    }
     toSyntaxAnalyzer *analyzer = Editor->analyzer();
     analyzer->sanitizeStatement(stat);
 
