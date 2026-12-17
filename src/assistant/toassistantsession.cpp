@@ -325,13 +325,18 @@ void toAssistantSession::next()
         auto full = std::make_shared<bool>(false);
         auto kept = std::make_shared<qint64>(0);
         const int maxRows = job.maxRows;
-        const auto read = [values, full, kept, maxRows](toEventQuery *q)
+        // Qt's MySQL driver has the whole result in memory when the statement
+        // returns: stopping saves nothing there, and the stop can hold the
+        // window while it waits for the worker
+        const bool stopAtLimit = !m_connection->providerIs("QMYSQL");
+        const auto read = [values, full, kept, maxRows, stopAtLimit](toEventQuery *q)
         {
             const qint64 width = qint64(q->columnCount());
-            const auto stop = [q, full]()
+            const auto stop = [q, full, stopAtLimit]()
             {
                 *full = true;
-                QTimer::singleShot(0, q, &toEventQuery::stop);
+                if (stopAtLimit)
+                    QTimer::singleShot(0, q, &toEventQuery::stop);
             };
             while (q->hasMore())
             {
