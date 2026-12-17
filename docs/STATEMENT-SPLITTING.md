@@ -205,8 +205,8 @@ it is never part of the statement before or after it.
   does not switch cutting at blank lines on for someone who chose **Only ;
   and / end a statement**.
 
-The meaning is the same for Execute, Step, Explain, Format, the margin and
-Run Script. It is read from the text each time, so an edit above the cursor
+It acts on Execute, Step, Explain, Format and the margin; Run Script never
+cuts at a blank line in the first place. It is read from the text each time, so an edit above the cursor
 counts at once, two tabs never share it, and the saved preference is never
 changed. A selection that is run is read by itself: a line outside the
 selection does not act on it.
@@ -215,23 +215,29 @@ Required case: a script with `SET SQLBLANKLINES ON` above a `MERGE` that
 holds blank lines; the cursor in the `MERGE`; Execute sends the whole
 `MERGE` and nothing else (compared as the whole text sent).
 
-### One answer for every caller
+### Two callers, one cutter
 
-Execute, Step, Explain, Format, the margin and Run Script (F5) of a
-worksheet read the same list of ranges: F5 runs what the margin numbers,
-the blank-line rule and `SET SQLBLANKLINES` included. A statement that was
-joined in doubt is sent as one and fails loudly, where SQL\*Plus with
-`SQLBLANKLINES OFF` would drop it without a word; the help says so.
+Execute, Step, Explain, Format and the margin read the same list of
+ranges, made with the blank-line rule when the preference asks for it.
 
-The reviewer's objection is recorded: with this, a script that holds
-`UPDATE ...`, a blank line and `COMMIT` with no semicolon anywhere runs as
-two statements under F5, where today it is sent as one and refused. That
-is what the margin shows for the same text and what Execute does with it,
-and it is the reason the two must not differ.
+**Run Script (F5)**, the assistant's `run_script` and every script run
+from a file cut by the same code at explicit ends only: `;`, a line
+holding only `/`, the delimiter. A blank line never ends a statement
+there, whatever the preference says, and `SET SQLBLANKLINES` changes
+nothing for them (it is passed over as a command of the client).
 
-- The assistant's `run_script` and scripts run from a file by other tools
-  cut at explicit ends only (`;`, `/`, the delimiter): nobody sees a
-  margin for them.
+The reasons. A script runs unattended, many statements in a row, where a
+cut at a wrong place would run half a statement with nobody looking;
+Execute sends one statement whose range is on screen first. A script with
+its terminators gains nothing from the blank-line rule and would carry
+its small risk. And the same file then means the same in TOra as in the
+database's own client. Statements that only blank lines keep apart are
+sent as one by Run Script and refused by the database, loudly, with the
+text in Script Output; a semicolon is the remedy.
+
+The cost: for text without terminators the margin shows what Execute
+takes, not what Run Script sends. The help says so.
+
 - The cursor on a blank line between two statements, or in a comment that
   belongs to none: nothing is sent ("Nothing to run"), as now.
 - A selection is the user's own range: one selected statement is sent as
@@ -248,8 +254,9 @@ and it is the reason the two must not differ.
 ## What the user sees
 
 - **The range.** The statement margin numbers the lines of each statement.
-  The margin and what runs come from the same published list for the same
-  text, so the margin always shows the decision that runs. When Execute,
+  The margin and what Execute, Step, Explain and Format take come from the
+  same published list for the same text, so the margin always shows the
+  decision they run. When Execute,
   Step or Explain takes a statement, exactly its characters are marked in
   the editor *before* it is sent (two statements on one line are told
   apart), and stay marked until the next edit or the next run. Nothing
@@ -309,13 +316,19 @@ and it is the reason the two must not differ.
   > error; nothing is skipped silently (SQL\*Plus would drop the text
   > before the blank line without a word). A text with a blank line after
   > almost every word is beyond what TOra can sort out. End the first statement with a
-  > semicolon to say where it ends. Run Script (F5) reads blank lines the
-  > same way as Execute.
+  > semicolon to say where it ends.
+  >
+  > **Run Script (F5)** does not use blank lines at all: in a script only
+  > `;`, a `/` line or the delimiter ends a statement, as in the
+  > database's own client. Statements kept apart by blank lines alone are
+  > sent together and the database refuses them; Script Output shows what
+  > was sent. The numbers in the margin show what Execute takes.
   >
   > With **Only ; and / end a statement**, blank lines never end anything.
   >
-  > In an Oracle script, `SET SQLBLANKLINES ON` does the same from that
-  > line down, and `SET SQLBLANKLINES OFF` returns to your preference.
+  > On Oracle a line `SET SQLBLANKLINES ON` in the text does the same for
+  > Execute from that line down, and `SET SQLBLANKLINES OFF` returns to
+  > your preference.
 
 ## Measurements
 
@@ -412,7 +425,7 @@ No lexing or parsing for this runs on the window's thread.
   revision. A worker makes the list of ranges for a revision together with
   what it depends on: the dialect, the provider and server version, the
   session's modes, the preference. It publishes the list whole or not at
-  all. The margin, Execute, Step, Explain, Format and Run Script read the
+  all. The margin, Execute, Step, Explain and Format read the
   published list of the current revision and nothing else, so they cannot
   disagree. A reply for an older revision is dropped.
 - The worker runs whether or not the margin is shown, and for texts above
@@ -491,8 +504,7 @@ a forced timeout.
 
 ## Decisions
 
-- Run Script of a worksheet follows the editor's ranges (maintainer's
-  decision; the reviewer's objection is under "One answer for every
-  caller").
+- Run Script cuts at explicit ends only (the reviewer's position, taken
+  after the measurements; the first draft had it follow the editor).
 - 250 ms as the first value of the deadline, logged when it fires.
 - No parsing on the window's thread, a cold press waits for the worker.
