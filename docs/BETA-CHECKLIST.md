@@ -31,7 +31,7 @@ further), the second stage of the assisted import, and everything under
 
 - Branch `tora4`, and one release that is the baseline: everything built
   up to the freeze, tested on Linux, Windows and macOS and published as
-  the last alpha (proposed: alpha.12).
+  an alpha (alpha.12).
 - After it, only lists A to D change the code. The beta is tagged when
   list A is empty, list D is done, and each line of list B is either
   fixed or written into the release notes as a known limit.

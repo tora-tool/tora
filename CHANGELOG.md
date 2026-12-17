@@ -111,9 +111,9 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ## 4.0.0-alpha.12 (2026-12-17)
 
-A release of fixes, the last alpha before the beta. No new tools or
-screens. The list names what someone coming from alpha.11 would notice;
-each line stands for several corrections of the same behavior.
+A release of fixes. No new tools or screens. The list names what someone
+coming from alpha.11 would notice; each line stands for several
+corrections of the same behavior.
 
 ### Changed
 
@@ -179,7 +179,7 @@ each line stands for several corrections of the same behavior.
 - PostgreSQL: every statement runs in a transaction, as in psql with
   AUTOCOMMIT off, so a change can be rolled back whatever made it (a
   function called from a query, too); a query that changed nothing leaves
-  no transaction open; a query stopped or ended by
+  no transaction open once its rows are read; a query stopped or ended by
   an error no longer costs the transaction's earlier changes; a session
   stays on the schema chosen for it across rollbacks. *(partly
   long-standing)*
@@ -266,6 +266,13 @@ each line stands for several corrections of the same behavior.
   Execute, or switch the option off under **Edit > Preferences > Editor
   Settings**, **Syntax** tab. With it off, only `;` or `/` ends a
   statement. *(as in alpha.11)*
+- PostgreSQL: the transaction of a query that only reads stays open until
+  its last row has been read. A large result left partly read (a grid on
+  its first rows) keeps the tables it read locked against `ALTER TABLE`,
+  `DROP`, `TRUNCATE` and `VACUUM FULL` from other sessions, and a server
+  with `idle_in_transaction_session_timeout` may close the session.
+  Reading the result to its end, running the next statement in that tab
+  or closing the tab ends it.
 - `SET SQLBLANKLINES ON` in a script is passed over; it does not change
   how blank lines are read.
 
