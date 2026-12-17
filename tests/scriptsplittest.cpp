@@ -463,6 +463,15 @@ int main(int argc, char **argv)
         check(shape(at) == "1-5b", "a query behind its function, a blank line between, and without a slash the unit goes on: " + shape(at));
         at = splitUnrun("create procedure p() begin\n if false then\n  begin select 1; end;\n\n  select 36;\n end if;\nend\n\nselect 3;\n", MySql, 0, true);
         check(shape(at) == "1-7 9-9", "a MySQL routine, a blank line behind an inner END: " + shape(at));
+        // PostgreSQL, as psql: no end inside brackets or a body written BEGIN ATOMIC
+        at = splitUnrun("CREATE RULE r AS ON INSERT TO t DO ALSO (INSERT INTO a VALUES (1); INSERT INTO b VALUES (2));\nSELECT 2;\n", Postgres, 0);
+        check(shape(at) == "1-1 2-2" && at.value(0).sql.endsWith("VALUES (2))"), "a semicolon inside brackets ends nothing: " + shape(at));
+        at = splitUnrun("CREATE FUNCTION f(a int) RETURNS int LANGUAGE sql\nBEGIN ATOMIC\n  SELECT 1;\n  SELECT CASE WHEN a > 0 THEN 1 ELSE 2 END;\nEND;\nSELECT 2;\n", Postgres, 0);
+        check(shape(at) == "1-5 6-6" && at.value(0).sql.endsWith("END"), "a body written BEGIN ATOMIC keeps its semicolons: " + shape(at));
+        at = splitUnrun("BEGIN;\nSELECT 1;\nEND;\n", Postgres, 0);
+        check(shape(at) == "1-1 2-2 3-3", "a transaction's BEGIN opens no body: " + shape(at));
+        at = splitUnrun("SELECT 1);\nSELECT 2;\n", Postgres, 0);
+        check(shape(at) == "1-1 2-2", "a bracket closed that was never opened: " + shape(at));
         // a comment behind a statement, to its real end
         at = splitUnrun("SELECT 10; /* ten\n still ten */\nSELECT 20;\n", Postgres, 0);
         check(shape(at) == "1-1 3-3" && at.value(1).sql == "SELECT 20", "a comment behind a statement that goes on to the next line: " + shape(at));

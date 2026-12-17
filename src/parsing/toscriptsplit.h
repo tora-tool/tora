@@ -32,7 +32,8 @@
  *    in double quotes or backticks is read as such, a backslash in a
  *    string escapes the character after it unless the session's sql_mode
  *    has NO_BACKSLASH_ESCAPES, and "#" starts a comment.
- *  - PostgreSQL (psql): every statement ends at its semicolon; one in a
+ *  - PostgreSQL (psql): every statement ends at its semicolon outside
+ *    brackets and outside a routine's body written BEGIN ATOMIC; one in a
  *    string in dollar quotes ($$ ... $$, $tag$ ... $tag$), in an escape
  *    string (E'...', where a backslash escapes) or in a comment, which
  *    nests, ends nothing. A line that begins with a backslash is a command

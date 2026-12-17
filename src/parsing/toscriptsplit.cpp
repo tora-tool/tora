@@ -332,6 +332,10 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     int headTokens = 0;
     bool unit = false;
     qsizetype headBehind = 0;
+    // PostgreSQL, as psql counts: brackets that are open, and in CREATE
+    // FUNCTION or PROCEDURE the BEGIN and CASE of a body written
+    // BEGIN ATOMIC that no END has closed. A semicolon inside either ends nothing.
+    int brackets = 0, bodies = 0;
     // the line on which a statement last ended at its semicolon or delimiter
     qsizetype closedLine = -1;
     // behind what has been read
@@ -455,6 +459,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         hasCode = hasContent = unit = false;
         head.clear();
         headTokens = 0;
+        brackets = bodies = 0;
     };
     // A line that is a command of the client and no statement: nothing of
     // it is read as SQL, and what stood before it, comments, is dropped
@@ -465,6 +470,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         hasContent = unit = false;
         head.clear();
         headTokens = 0;
+        brackets = bodies = 0;
         reader.seek(read);
     };
     // At the beginning of a statement, after comments if any: whether the
@@ -663,6 +669,28 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                 break;
             case toSqlTokens::Code:
                 hasCode = true;
+                if (dialect == Postgres)
+                {
+                    static const QRegularExpression routine("^CREATE (?:OR REPLACE )?(?:FUNCTION|PROCEDURE)\\b");
+                    if (text == QLatin1String("("))
+                        ++brackets;
+                    else if (text == QLatin1String(")"))
+                        brackets = std::max(0, brackets - 1);
+                    else if (text.compare(QLatin1String("BEGIN"), Qt::CaseInsensitive) == 0)
+                    {
+                        if (bodies > 0 || routine.match(begins()).hasMatch())
+                            ++bodies;
+                    }
+                    else if (bodies > 0 && text.compare(QLatin1String("CASE"), Qt::CaseInsensitive) == 0)
+                        ++bodies;
+                    else if (bodies > 0 && text.compare(QLatin1String("END"), Qt::CaseInsensitive) == 0)
+                        --bodies;
+                    else if (text == QLatin1String(";") && (brackets > 0 || bodies > 0))
+                    {
+                        hasContent = true;
+                        break;
+                    }
+                }
                 if (text == QLatin1String(";") && (delimiter == ";" ? !isUnit() : !staysWhole()))
                 {
                     nowColumn = token.end - lineStart.at(tokenLine);

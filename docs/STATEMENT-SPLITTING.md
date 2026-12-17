@@ -82,8 +82,10 @@ Three things no lexer gives, and they stay rules of ours:
 
 ### Oracle
 
-- A SQL statement ends at a `;` outside brackets, or at a line holding only
-  `/`.
+- A SQL statement ends at a `;`, or at a line holding only `/`. Brackets
+  are not counted: SQL\*Plus does not, no Oracle statement that is not a
+  unit holds a semicolon inside brackets, and a bracket left open by a
+  slip would otherwise take every statement below it along.
 - A **unit** begins with `BEGIN`, `DECLARE`, a `<<label>>`, `WITH FUNCTION`
   or `WITH PROCEDURE` (with the query that follows it), or `CREATE [OR
   REPLACE] [EDITIONABLE | NONEDITIONABLE] [[NO] FORCE]` followed by
@@ -584,12 +586,15 @@ schema, each read in the four modes.
 | | files | statements | Run Script | at the cursor | at the cursor, blank lines end |
 | --- | --- | --- | --- | --- | --- |
 | Oracle | 2,023 | 231,450 | 0 differ | 0 | 17 |
-| PostgreSQL | 245 | 57,710 | 3 | 3 | 3 |
+| PostgreSQL | 245 | 57,710 | 14 | 14 | 14 |
 | MySQL, four modes | 209 | 5,452 | 0 | 0 | 0 |
 
 - **Slash rule** (Oracle, 17 files): a package or block with blank lines
   whose `END;` the counter took for the end of the unit, or missed
   (`$END`, a nested `END;`); the unit now runs to its slash.
+- **Brackets and `BEGIN ATOMIC`** (PostgreSQL, 11 files): a rule's
+  `DO ALSO (a; b)` and a routine's body written `BEGIN ATOMIC ... END`
+  are whole; the scanner cut them at their first semicolon.
 - **Backslash commands of psql in the middle of a line** (3 files, all
   tests of psql itself): `\;`, `\bind`, `\g`. The lexer reads such a
   command to the end of its line; the scanner cut at the semicolon of
@@ -611,9 +616,13 @@ longer emptied.
 
 Both cutters over the Oracle corpus take 13 s together.
 
-Not in step 1 yet: `BEGIN ATOMIC`, the semicolon inside brackets, the
-server's version for comments it may run (their content is read as the
-statement's in every case, as before).
+A bracket never closed takes what follows along, as in psql: its own
+test script has one behind a `\if`, and everything below it is one
+statement there.
+
+Not in step 1 yet: the server's version for comments it may run (their
+content is read as the statement's in every case, as before), and reading
+the MySQL modes again after `CALL`, `EXECUTE` and `SOURCE`.
 
 ## Order of work
 

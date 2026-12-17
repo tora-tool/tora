@@ -117,6 +117,9 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   it holds. Without such a line it runs to the end of the text. Before,
   TOra counted the block's `BEGIN` and `END` to find its end, and could
   miss it (`$END`, a nested block).
+- PostgreSQL: a rule written `DO ALSO (statement; statement)` and a
+  function or procedure whose body is `BEGIN ATOMIC ... END` are one
+  statement, as in psql. They were cut at their first semicolon.
 
 ## 4.0.0-alpha.12 (2026-12-17)
 
