@@ -69,12 +69,13 @@ of statements in a script are found from the lexer's tokens
   semicolons.
 - A text, a name in backticks or a `/*` comment that is never closed is one
   token to the end (`TORA_OPEN_TAIL`, `INVALID_BLOCK_COMMENT`).
-- With the lexer's member `toraScript` set: a comment the server may run
+- A character no rule begins with is a token (`TORA_UNKNOWN`), which the
+  parser refuses. The lexer otherwise passes over it and the character
+  behind it.
+- With the lexer's member `toraScript` set, a comment the server may run
   (`/*! ... */`, `/*!50000 ... */`, MariaDB's `/*M! ... */`) is one token,
-  closed or not, and a character no rule begins with is a token
-  (`TORA_UNKNOWN`) where the lexer otherwise passes over it and the
-  character behind it. The parser leaves the member unset.
+  closed or not. The parser leaves the member unset.
 
 `tests/sqltokenstest.cpp` has each case. A predicate must not stand at the
-very beginning of a lexer rule: the lexer then cannot keep its first state
-and every token becomes slow.
+beginning of a lexer rule or behind its first character: the lexer then
+cannot remember how a token begins, and every token becomes slow.

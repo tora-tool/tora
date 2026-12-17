@@ -46,9 +46,7 @@ tora_change([==[options {
 // Reading a script for where its statements end. REM and PROMPT lines
 // are no tokens of their own then: whether such a line is a command of
 // SQL*Plus depends on where a statement begins, which the reader of the
-// script decides. And a character no rule begins with is a token: the
-// lexer otherwise passes over it and the character after it, and a
-// quote lost that way moves every text behind it.
+// script decides.
 bool toraScript = false;
 
 // nq'[...]': IsQQuoteDelimiter() of the base class, one character on
@@ -92,8 +90,13 @@ size_t ToraQuoteCloser(size_t opening)
 tora_change([==['REM' {this->IsNewlineAtPos(-4)}?]==] [==['REM' {!this->toraScript && this->IsNewlineAtPos(-4)}?]==])
 tora_change([==['PRO' {this->IsNewlineAtPos(-4)}?]==] [==['PRO' {!this->toraScript && this->IsNewlineAtPos(-4)}?]==])
 
+# A character no rule begins with is a token, which the parser refuses.
+# The lexer otherwise passes over it and the character after it, and a
+# quote lost that way moves every text behind it.
 tora_change([==[SPACES: [ \t\r\n\u3000]+ -> channel(HIDDEN);
 ]==] [==[SPACES: [ \t\r\n\u3000]+ -> channel(HIDDEN);
 
-TORA_UNKNOWN: . {this->toraScript}?;
+// The last rule, and without a condition: one behind its first character
+// would keep the lexer from remembering how any token begins.
+TORA_UNKNOWN: .;
 ]==])

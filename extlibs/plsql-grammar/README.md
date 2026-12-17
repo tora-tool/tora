@@ -123,12 +123,13 @@ applied by `prepare.cmake` in the same way:
 - A text, a quoted name, a text in alternative quotes or a `/*` comment
   that is never closed is one token to the end, `TORA_OPEN_TAIL`. The
   grammar gave single characters and read what follows as code.
-- With the lexer's member `toraScript` set: `REM` and `PROMPT` lines are
-  no tokens of their own (whether such a line is a command of SQL\*Plus
-  depends on where a statement begins), and a character no rule begins
-  with is a token, `TORA_UNKNOWN`, where the lexer otherwise passes over
-  it and the character behind it. The parsers leave the member unset and
-  see no difference.
+- A character no rule begins with is a token, `TORA_UNKNOWN`, which the
+  parser refuses. The lexer otherwise passes over it and the character
+  behind it.
+- With the lexer's member `toraScript` set, `REM` and `PROMPT` lines are
+  no tokens of their own: whether such a line is a command of SQL\*Plus
+  depends on where a statement begins. The parsers leave the member
+  unset.
 
 **Why.** The ends of statements in a script are found from these tokens
 (`src/parsing/tosqltokens`, `toscriptsplit`): a semicolon or a slash
@@ -140,8 +141,9 @@ tokens gives the same statements as the scanner it replaced for every
 see docs/STATEMENT-SPLITTING.md.
 
 **On an update of the grammar.** As for change 2. A predicate must not
-stand at the very beginning of a lexer rule: the lexer then cannot keep
-its first state and every token becomes slow.
+stand at the beginning of a lexer rule or behind its first character: the
+lexer then cannot remember how a token begins, and every token becomes
+slow (the blank-line rule took 4.7 s instead of 0.1 s for 500 queries).
 
 The generated parser is large (about 11 MB of C++). It is compiled once into
 the static library `plsqlgrammar`, without debug information.

@@ -83,13 +83,15 @@ TORA_OPEN_EXECUTABLE_COMMENT
 VERSION_COMMENT_START
     : ('/*!' DIGITS) (]==])
 
-# For reading a script: a character no rule begins with is a token. The
-# lexer otherwise reports it and passes over it and the character after
-# it, and a quote lost that way moves every text behind it.
+# A character no rule begins with is a token, which the parser refuses.
+# The lexer otherwise reports it and passes over it and the character
+# after it, and a quote lost that way moves every text behind it. The last
+# rule, and without a condition: one behind its first character would keep
+# the lexer from remembering how any token begins.
 tora_change([==[fragment DOUBLE_DASH
     : '--'
     ;]==] [==[TORA_UNKNOWN
-    : . {this->toraScript}?
+    : .
     ;
 
 fragment DOUBLE_DASH

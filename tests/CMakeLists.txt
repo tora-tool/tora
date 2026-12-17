@@ -292,6 +292,13 @@ target_link_libraries(sqltokenstest PRIVATE Qt6::Core plsqlgrammar mysqlgrammar 
 set_target_properties(sqltokenstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME sqltokens COMMAND sqltokenstest)
 
+add_executable(statementendstest statementendstest.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tostatementends.cpp
+    ${PROJECT_SOURCE_DIR}/src/parsing/tomysqlparse.cpp)
+target_include_directories(statementendstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(statementendstest PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)
+set_target_properties(statementendstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME statementends COMMAND statementendstest)
+
 # Statements that change their session's state: after one a SQL Editor tab
 # keeps its session.
 add_executable(sessionstatetest sessionstatetest.cpp ${PROJECT_SOURCE_DIR}/src/core/tosessionstate.cpp
