@@ -6,9 +6,9 @@
 # later (Instant Client or a full client): it is not part of the package.
 
 %global tora_version 4.0.0
-%global tora_suffix  alpha.11
-# the pre-release in Release, as 0.alpha11, so that it sorts before 4.0.0-1
-%global tora_prerelease alpha11
+%global tora_suffix  alpha.12
+# the pre-release in Release, as 0.alpha12, so that it sorts before 4.0.0-1
+%global tora_prerelease alpha12
 %{!?oracle_home: %global oracle_home %{getenv:ORACLE_HOME}}
 
 # the Oracle client's libraries are the user's: not something a Fedora
@@ -90,6 +90,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %{_datadir}/icons/hicolor/scalable/apps/tora.svg
 
 %changelog
+* Thu Dec 17 2026 Mark Williams - 4.0.0-0.alpha12
+- A release of fixes: data integrity of the Data tab, import and exports
+- PostgreSQL definitions join the open transaction; MySQL statements read by sql_mode
+- The statement at the cursor is cut as Run Script cuts a script
 * Mon Dec 14 2026 Mark Williams - 4.0.0-0.alpha11
 - Schema Browser, Data tab: a table without ORA_ROWSCN shows its rows
 - Run Script (F5) writes what each statement gave to a Script Output tab

@@ -109,7 +109,7 @@ Behavior TOra had before 4.0, corrected in 4.0:
 
 Fixes marked *(long-standing)* correct behavior older than 4.0.
 
-## Unreleased (4.0.0-alpha.12)
+## 4.0.0-alpha.12 (2026-12-17)
 
 A release of fixes, the last alpha before the beta. No new tools or
 screens. The list names what someone coming from alpha.11 would notice;

@@ -1,3 +1,12 @@
+tora (4.0.0~alpha.12-1) unstable; urgency=medium
+
+  * TOra 4.0.0-alpha.12, a release of fixes: the Data tab, import and
+    exports keep data as they should; PostgreSQL definitions join the open
+    transaction; MySQL statements are read as the session's sql_mode has
+    them; the statement at the cursor is cut as Run Script cuts a script.
+
+ -- Mark <166924096+mark97753@users.noreply.github.com>  Thu, 17 Dec 2026 09:00:00 -0800
+
 tora (4.0.0~alpha.11-1) unstable; urgency=medium
 
   * TOra 4.0.0-alpha.11. Schema Browser, Data tab: a table the database
