@@ -108,16 +108,22 @@ Three parts, each with one job:
   of that connection, and in the log.
   If the mode is refused after the send, the result is not read: reading
   it would put all of it into the client's memory, which no limit of the
-  store bounds. The statement may already be changing rows and cannot be
-  taken back, and a cancel does not bound what the server has sent
-  meanwhile. So the session is given up at once, without a read: its
-  connection is closed, the server rolls its transaction back, and the
-  outcome is `Failed` with what that means said in full: the statement
-  did not complete, nothing it changed stands, and the uncommitted work
-  that waited on that session before it is lost with it, named as the
-  session-loss outcome names it. The refusal can only come from a defect
-  in the order of calls; the test injects it and measures the memory of
-  the whole process from before the send to the outcome.
+  store bounds, and a cancel does not bound what the server has sent
+  meanwhile. As the last resort, and only here, the session is given up at
+  once without a read and its connection closed. This is neither a Stop
+  nor the missing path that is known before a statement runs, and it is
+  reported as what it is: "The session was lost: its rows could not be
+  read within the memory limit. The uncommitted work of its transaction
+  is rolled back by the server. Whether the statement ran to its end is
+  not known, and what a rollback does not undo (a sequence's values, a
+  notification already delivered, changes outside the database) may have
+  happened." Nothing is promised beyond the transaction's own changes.
+  The session is never used again and never returned to the pool, and the
+  statement is not sent again. The refusal can only come from a defect in
+  the order of calls; the test injects it with earlier work waiting and a
+  second session looking, and checks: no second send, no reuse of the
+  session, the earlier work gone as said, and the memory of the whole
+  process from before the send to the outcome.
   Results that are not kept (`toQuery`, the assistant, the index) stay on
   Qt's path.
 - The worker's deliveries to the user interface are bounded: progress is
@@ -364,22 +370,31 @@ result is marked incomplete.
    with the rows before it kept.
 2. The driver's statement is released. The session is no longer busy.
 3. The store is sealed (flush, sizes, count). A failure here is `Failed`.
-4. The transaction is settled:
-   - a statement alone in a transaction TOra opened for it, that wrote
-     nothing: ended;
-   - one that wrote, or one inside a transaction the user opened or that
-     has earlier work: left open;
-   - after a failure or a Stop: the statement is undone alone (TOra's
-     savepoint) when earlier work or the user's transaction is there, else
-     the transaction is rolled back. Earlier work is never lost to a Stop.
-5. What was decided for the transaction is carried out, still on the
-   reserved session, so that nothing else can come between the statement
-   and its commit or rollback: a Rollback that waits; else a Commit that
-   waits; else, for a statement that changed rows and ended `Complete` or
-   `Partial`, the worksheet's auto commit. At most one of them, and never
-   before the last row is safely stored. One that fails is the outcome: a
-   refused commit is reported as the result of the statement, not after
-   it.
+4. The transaction is **classified, not ended**: alone in a transaction
+   TOra opened for it and without a transaction id; or with changes, the
+   user's own transaction or earlier work. After a failure or a Stop there
+   is nothing to choose: the statement is undone alone (TOra's savepoint)
+   when earlier work or the user's transaction is there, else the
+   transaction is rolled back. Earlier work is never lost to a Stop.
+5. For a statement that worked (`Complete`, `Partial`) **one action is
+   chosen, once, and then carried out**, still on the reserved session, so
+   that nothing can come between the statement and its end:
+   1. a Rollback that waits: the transaction is rolled back. This goes
+      before everything below, the plain ending of a read-only transaction
+      included: that ending is a commit, and a commit delivers what a
+      query may have queued without a transaction id (`pg_notify`);
+   2. a Commit that waits: committed;
+   3. a statement that changed rows, with auto commit on: committed;
+   4. a transaction TOra opened for the statement alone, without an id:
+      ended (a commit);
+   5. else: left open.
+   The choice is fixed in one step under the session's lock. From that
+   moment the line shows "Finishing", Cancel beside a waiting request is
+   gone, and a Commit or Rollback pressed later is refused ("The statement
+   is being finished") and not remembered: it cannot change, or follow
+   unseen, an action already on its way. Never before the last row is
+   safely stored. An action that fails is the outcome: a refused commit is
+   the result of the statement, not a message after it.
 6. The session's reservation ends.
 7. The outcome is published, once, with what step 5 did.
 
@@ -388,14 +403,14 @@ state is `Reading`; from then on the result cannot become `Complete` and no
 auto commit follows. When the state is already `Finishing`, Stop is too
 late: the line shows "Finishing" and then the real outcome.
 
-Failures of step 4 are outcomes of their own, each with its own text and
+Failures of steps 4 and 5 are outcomes of their own, each with its own text and
 none reported as success (this closes the review's pass 25 finding):
 
 | What failed | Outcome |
 | --- | --- |
 | the question whether the statement wrote | rows complete and shown; the transaction is left open and shown as open; the error is said |
 | the commit of a read-only transaction is refused | rows complete; the server has rolled it back; said |
-| the reply to that commit is lost | rows complete; the session is given up; said: nothing was written by the statement, so nothing is uncertain |
+| the reply to that commit is lost | rows complete; the session is given up; said: the statement changed no rows, and whether the commit reached the server is not known (what it would have delivered, a notification, may or may not have gone out) |
 | the rollback or savepoint after Stop or a failure fails | the session is given up; said, with what earlier work was on it |
 
 The limit of the transaction-id question stays as the review described it:
@@ -417,10 +432,13 @@ one exception, below.
 wait is shown; the user interface is never blocked and no second command is
 sent to the session.
 
-- Pressed while the state is `Reading` or `Finishing`, Commit or Rollback
-  is remembered as the one request of that session, and the line under the
-  result says so: "Commit waits for the rows still being read", with
-  **Cancel** beside it. A second request while one waits is refused.
+- Pressed while the state is `Reading`, or in `Finishing` before step 5 of
+  the end of a fetch has chosen its action, Commit or Rollback is remembered
+  as the one request of that session, and the line under the result says
+  so: "Commit waits for the rows still being read", with **Cancel** beside
+  it. A second request while one waits is refused. Once step 5 has chosen,
+  under the session's lock, a request is refused and says that the
+  transaction is being ended; Cancel is disabled from that moment.
 - When the fetch ends `Complete` or `Partial`, the request runs once, in
   step 5 of the end of a fetch, before the reservation ends, and its real
   result is part of the one outcome. When nothing is left to commit or
@@ -685,6 +703,11 @@ of the end, at Stop, export and close:
   shown before it), Stop, a late error, a small limit, and an ALTER TABLE
   from a second session while the grid stands on its first page. Memory is
   measured from before the statement is sent.
+- **A Rollback that waits and a query without a transaction id**: `select
+  pg_notify(...)` with a second session listening; Rollback pressed while
+  its rows are read: no notification arrives. The same without the
+  Rollback: it arrives. A Rollback pressed while the chosen commit is on
+  its way: refused, said, and not run afterwards.
 - **The decision point**: a statement from another tool held at a barrier
   between the last row and step 5, for `Complete` and for `Partial`: it is
   refused, and runs after the outcome. A commit made to fail in step 5,
@@ -742,5 +765,10 @@ Taken on 2026-12-16 after two rounds of review.
    cannot be read one at a time after the send, the session is given up.
 9. No read-only first run. Worksheet statements keep the normal
    transaction.
-10. The commit or rollback that belongs to a statement runs before the
-    session's reservation ends, for `Complete` and `Partial` alike.
+10. The commit or rollback that belongs to a statement is chosen once,
+    before any commit, and runs before the session's reservation ends, for
+    `Complete` and `Partial` alike. A waiting Rollback goes before every
+    commit, the ending of a read-only transaction included.
+11. Giving up a session is the last resort for a result that cannot be
+    read within the memory limit, and is reported as a lost session with
+    the statement's effects unconfirmed.
