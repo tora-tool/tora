@@ -495,7 +495,7 @@ bool toScintilla::findText(const QString &searchText, const QString &replaceText
         SendScintilla(QsciScintilla::SCI_SETTARGETSTART, from);
         SendScintilla(QsciScintilla::SCI_SETTARGETEND, to);
         SendScintilla(QsciScintilla::SCI_SETSEARCHFLAGS, searchFlags);
-        start = SendScintilla(QsciScintilla::SCI_SEARCHINTARGET, (unsigned long)needle.size(), needle.constData());
+        start = SendScintilla(QsciScintilla::SCI_SEARCHINTARGET, static_cast<uintptr_t>(needle.size()), needle.constData());
         if (start < 0)
             return false;
         end = SendScintilla(QsciScintilla::SCI_GETTARGETEND);
@@ -527,7 +527,7 @@ bool toScintilla::findText(const QString &searchText, const QString &replaceText
     const auto replaceTarget = [&]()
     {
         SendScintilla(regexp ? QsciScintilla::SCI_REPLACETARGETRE : QsciScintilla::SCI_REPLACETARGET,
-                      (unsigned long)with.size(), with.constData());
+                      static_cast<uintptr_t>(with.size()), with.constData());
         return SendScintilla(QsciScintilla::SCI_GETTARGETEND);
     };
 
