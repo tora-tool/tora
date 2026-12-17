@@ -251,6 +251,9 @@ each line stands for several corrections of the same behavior.
 - Assistant: a query of its own stops reading at its row limit, is not
   sent when its read-only transaction could not be started, and
   `running_statement` answers for the moment it is asked.
+- Windows: the local index of a connection with long database, service or
+  schema names opens where its path would have passed the 260 characters
+  Windows allows.
 - Various smaller corrections in the import window, the local index, the
   Data tab and the export dialogs.
 

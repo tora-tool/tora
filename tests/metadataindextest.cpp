@@ -446,10 +446,25 @@ int main(int argc, char **argv)
             const QString two = QFileInfo(toMetadataIndex::fileName(base + "1", base + "1", base + "1", base + "2")).fileName();
             check(one != two && one.toUtf8().size() <= 240 && two.toUtf8().size() <= 240,
                   QString("long names keep apart and fit a file system: %1 bytes").arg(one.toUtf8().size()));
+            // in a folder deep enough that the usual name would pass the
+            // longest path Windows opens
+            const QString deep = dir.path() + "/long/" + QString(100, 'd');
+            const QStringList paths = {
+                toMetadataIndex::fileNameIn(deep, base + "1", base + "1", base + "1", base + "1"),
+                toMetadataIndex::fileNameIn(deep, base + "1", base + "1", base + "1", base + "2"),
+                toMetadataIndex::fileNameIn(deep, base + "1", base + "1", base + "1"),
+                toMetadataIndex::fileNameIn(deep, base + "1", base + "1", base + "2"),
+            };
+            bool fits = paths.at(0) != paths.at(1) && paths.at(2) != paths.at(3);
+            for (const QString &path : paths)
+                fits = fits && path.length() <= 250 && QFileInfo(path).absolutePath() == QDir(deep).absolutePath();
+            check(fits, QString("in a deep folder the paths fit and keep apart: %1 characters").arg(paths.at(0).length()));
+            check(toMetadataIndex::fileNameIn(dir.path(), "1", "s", "u") == dir.path() + "/1-s-U.sqlite",
+                  "a path that fits keeps the name it always had: " + toMetadataIndex::fileNameIn(dir.path(), "1", "s", "u"));
             bool kept = true;
-            for (const QString &name : { one, two })
+            for (const QString &path : paths)
             {
-                const QString path = dir.path() + "/long/" + name;
+                const QString name = QFileInfo(path).fileName();
                 {
                     toMetadataIndex longNamed(path);
                     kept = kept && longNamed.isOpen() && longNamed.belongsTo(name);

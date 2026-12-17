@@ -106,6 +106,11 @@ class TORA_EXPORT toMetadataIndex
          * Two identities that differ at all have different files. */
         static QString fileName(const QString &databaseId, const QString &service, const QString &schema, const QString &login);
 
+        /** As fileName(), in the directory given. A path too long for every
+         * system to open gets shorter readable parts and a digest. */
+        static QString fileNameIn(const QString &directory, const QString &databaseId, const QString &service, const QString &user);
+        static QString fileNameIn(const QString &directory, const QString &databaseId, const QString &service, const QString &schema, const QString &login);
+
         /** Whether the file is the index of this identity. A file that names
          * none yet takes it. */
         bool belongsTo(const QString &identity);

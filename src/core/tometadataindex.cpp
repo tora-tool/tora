@@ -9,6 +9,7 @@
 #include "core/tometadataindex.h"
 
 #include <QCryptographicHash>
+#include <algorithm>
 
 #include <QtCore/QDir>
 #include <QtCore/QFile>
@@ -76,32 +77,74 @@ namespace
     }
 }
 
+namespace
+{
+    // Windows opens no path past 259 characters unless long paths are switched
+    // on, and SQLite adds "-journal" to the name for its own file
+    const int LongestPath = 250;
+
+    QString indexDirectory()
+    {
+        return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/index";
+    }
+
+    QString digestOf(const QStringList &identity)
+    {
+        const QByteArray exact = identity.join(QChar(0x1f)).toUtf8();
+        return QString::fromLatin1(QCryptographicHash::hash(exact, QCryptographicHash::Sha256).toHex().left(12));
+    }
+
+    /* The parts, made safe for a file system and cut to "longest" each, then
+     * the digest when one is given. A path that would not fit is made of
+     * shorter parts and always carries the digest, which keeps such names
+     * apart; a path that fits keeps the name it always had. */
+    QString placed(const QString &directory, QStringList parts, int longest, const QString &digest, const QString &fallbackDigest)
+    {
+        // what is not a letter, a digit, "." or "-" could mean something to a file system
+        static const QRegularExpression other("[^A-Za-z0-9.-]");
+        for (QString &part : parts)
+            part.replace(other, "_");
+        const QDir dir(directory);
+        const auto name = [&parts](int each, const QString &tail)
+        {
+            QStringList cut;
+            for (const QString &part : parts)
+                cut << part.left(each);
+            if (!tail.isEmpty())
+                cut << tail;
+            return cut.join('-') + ".sqlite";
+        };
+        const QString usual = dir.filePath(name(longest, digest));
+        if (usual.length() <= LongestPath)
+            return usual;
+        const int room = LongestPath - dir.filePath(name(0, fallbackDigest)).length();
+        return dir.filePath(name(std::max(1, room / int(parts.size())), fallbackDigest));
+    }
+}
+
 QString toMetadataIndex::fileName(const QString &databaseId, const QString &service, const QString &user)
 {
-    // what is not a letter, a digit, "." or "-" could mean something to a file system
-    static const QRegularExpression other("[^A-Za-z0-9.-]");
-    const auto part = [](QString text)
-    {
-        return text.replace(other, "_").left(60);
-    };
-    const QDir dir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/index");
-    return dir.filePath(part(databaseId) + "-" + part(service.toLower()) + "-" + part(user.toUpper()) + ".sqlite");
+    return fileNameIn(indexDirectory(), databaseId, service, user);
+}
+
+QString toMetadataIndex::fileNameIn(const QString &directory, const QString &databaseId, const QString &service, const QString &user)
+{
+    return placed(directory, { databaseId, service.toLower(), user.toUpper() }, 60, QString(),
+                  digestOf({ databaseId, service, user }));
 }
 
 QString toMetadataIndex::fileName(const QString &databaseId, const QString &service, const QString &schema, const QString &login)
 {
-    // the readable parts are cut and folded; the digest keeps apart what they do not
-    const QByteArray exact = (QStringList() << databaseId << service << schema << login).join(QChar(0x1f)).toUtf8();
-    const QString digest = QString::fromLatin1(QCryptographicHash::hash(exact, QCryptographicHash::Sha256).toHex().left(12));
-    static const QRegularExpression other("[^A-Za-z0-9.-]");
-    // four parts, the digest and what SQLite adds for its own files stay
-    // inside the 255 bytes a file's name may have
-    const auto part = [](QString text)
-    {
-        return text.replace(other, "_").left(40);
-    };
-    const QDir dir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/index");
-    return dir.filePath(part(databaseId) + "-" + part(service.toLower()) + "-" + part(schema.toUpper()) + "-" + part(login) + "-" + digest + ".sqlite");
+    return fileNameIn(indexDirectory(), databaseId, service, schema, login);
+}
+
+QString toMetadataIndex::fileNameIn(const QString &directory, const QString &databaseId, const QString &service, const QString &schema, const QString &login)
+{
+    // the readable parts are cut and folded; the digest keeps apart what they
+    // do not. Four parts, the digest and what SQLite adds for its own files
+    // stay inside the 255 bytes a file's name may have.
+    const QString digest = digestOf({ databaseId, service, schema, login });
+    return placed(directory, { databaseId, service.toLower(), schema.toUpper(), login }, 40, digest, digest);
 }
 
 bool toMetadataIndex::belongsTo(const QString &identity)
