@@ -156,7 +156,9 @@ statement only when all of these hold:
 - **A.** `left` is one complete statement: the grammar's parser accepts it
   whole, with no error and no recovery, and its last token is one a
   statement can end with (not a period, a comma, an operator or an open
-  bracket: the Oracle grammar accepts `delete from sys .`).
+  bracket: the Oracle grammar accepts `delete from sys .`; and never an
+  unquoted `EXPLAIN`, so no blank line directly behind that word is taken
+  as an end, comments between them or not).
 - **B.** `next` begins with a word that starts a statement in this dialect
   (a fixed list per dialect: `SELECT`, `WITH`, `INSERT`, `UPDATE`,
   `DELETE`, `MERGE`, `CREATE`, `ALTER`, `DROP`, `GRANT`, `COMMIT`, ...; a
@@ -176,8 +178,16 @@ statement only when all of these hold:
   as a *name* in it (an alias, a table, a function:
   `select * from employees` | `commit`), the blank line is taken as the
   end, provided the right side by itself is a complete statement within
-  the next eight candidates. Otherwise the text is joined. Which grammar
-  rules count as "a name" is a fixed list per grammar.
+  the next eight candidates. Otherwise the text is joined; and when the
+  eight candidates ran out before the hard end, everything from there to
+  the hard end stays one range: the rule does not start guessing again
+  in the middle of text it could not read. Ends found before it stand.
+  Which grammar rules count as "a name" is a fixed list per grammar.
+
+Words and lines are counted in tokens: the word behind a blank line is
+the first token that is no comment, wherever the range shown begins, and
+the "last four lines" of C are lines that hold such a token, so comment
+lines between `EXPLAIN` and its statement do not push it out of view.
 
 "Complete statement" is the one answer of the parser that is relied on.
 "An error before the end" is only a hint: after
@@ -202,9 +212,14 @@ The review asked for a join whenever the bound keeps the rule from
 looking further; that would join every blank line with more than eight
 candidates below it, which is every line of the long worksheets of
 unterminated statements the rule is there for. So the bound is a stated
-limit, not a doubt: a statement holding nine or more blank lines behind
-the one in question, whose parts each read as statements, can be cut.
-The help says it as "a blank line after almost every word".
+limit, not a doubt, with the one exception in D: where a statement word
+was read as a name and the window ran out, the rest is joined. Lists of
+complete statements never meet that exception (the reviewer's check:
+9, 99 and 499 ends found in worksheets of 10, 100 and 500 queries). A
+statement holding nine or more blank lines behind the one in question,
+whose parts each read as statements with no word taken as a name, can
+still be cut. The help says it as "a blank line after almost every
+word".
 
 Examples, the option on (`|` marks a blank line):
 
@@ -440,6 +455,17 @@ are not measured again. (With "an error before the end" taken as proof, as in th
 draft, 64 and 14 of the statements standing alone were cut, among them
 `grant read on t to public` | `with` | `grant option`.)
 
+**The reviewer's run of the three additions** (D's join to the hard end,
+the word taken at its token, no end behind `EXPLAIN`), PostgreSQL, the
+every-token layout behind `select 1`, 5,102 statements: wrong places 126
+before and 0 after, exact ends 3,849 and 4,430, all 52,272 pairs decided
+as before. Two cases it found in the rule before them, both now controls:
+`EXPLAIN` on the line under a query, four comment lines, a blank line, a
+`DELETE`; and `EXPLAIN` between blank lines before an `UPDATE` whose
+eight or more assignments each stand between blank lines. A scratch
+program's numbers; the built rule is measured again over all three
+corpora before it is called done.
+
 These counts are of made-up layouts, every place tried once. They say
 where the rule can fail, not how often a user would meet it.
 
@@ -527,7 +553,11 @@ a forced timeout.
    blank lines before a `DELETE`, an `INSERT` and an `UPDATE`, behind a
    `SELECT` with and without its semicolon, under both preference values,
    with the exact ranges Execute and Step take at each line and the check
-   that no range is the bare write; `SET SQLBLANKLINES` (in a string,
+   that no range is the bare write; the same with four comment lines (and
+   one block comment of four lines) between `EXPLAIN` and the write, and
+   with an `UPDATE` of eight, nine and twelve assignments between blank
+   lines; a quoted alias in the place of the word; 500 queries with blank
+   lines between them (499 ends); a forced timeout; `SET SQLBLANKLINES` (in a string,
    in a comment, `ON` then `OFF`, an edit above the cursor, a selection);
    slashes (in a string, a quoted name, a comment, with spaces, with CR
    LF); `BEGIN ATOMIC`; `DELIMITER`; half-typed text.
