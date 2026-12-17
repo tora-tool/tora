@@ -51,7 +51,9 @@ are. Found by the reviewer's probes and checked against the grammar files:
   character, and the open tail above then applies.
 - **Executable comments.** `/*!40101 ... */` is code for a server of that
   version or later and a comment otherwise; `/*M!100100 ... */` is code on
-  MariaDB only and is read as a plain comment today. The provider and the
+  MariaDB only and is read as a plain comment today; MariaDB also takes
+  MySQL's form, except for the versions 50700 to 99999, whose content it
+  leaves a comment. The provider and the
   server's version are given to the lexer; where the content is code its
   tokens count, and the comment's whole span stays with its statement.
 
@@ -152,28 +154,57 @@ line to the following candidate or hard end. The blank line ends the
 statement only when all of these hold:
 
 - **A.** `left` is one complete statement: the grammar's parser accepts it
-  whole, with no error and no recovery.
+  whole, with no error and no recovery, and its last token is one a
+  statement can end with (not a period, a comma, an operator or an open
+  bracket: the Oracle grammar accepts `delete from sys .`).
 - **B.** `next` begins with a word that starts a statement in this dialect
   (a fixed list per dialect: `SELECT`, `WITH`, `INSERT`, `UPDATE`,
   `DELETE`, `MERGE`, `CREATE`, `ALTER`, `DROP`, `GRANT`, `COMMIT`, ...; a
-  name is never enough), and the parser finds no error in `next` before its
-  end.
-- **C.** `left` and `next` together are not the beginning of one
-  statement: the parser finds an error in the joined text before its end,
-  *and* no longer run of the text (`left` with what follows through the
-  next blank lines, up to the hard end or eight of them) is one complete
-  statement. So a statement the parser accepts whole is never cut,
-  however many blank lines it holds.
+  name is never enough; the word is taken by its token, so `audit$` is a
+  name and not `AUDIT`), and the parser finds no error in `next` before
+  its end.
+- **C. Nothing else can be read over the blank line.** No run of the text
+  that crosses it is one complete statement in which the word behind the
+  blank line is a word of that statement. The runs tried begin at the
+  start of `left`, at each blank line since that start that was not taken
+  as an end, and at each of the last four lines of `left` that begins
+  with a statement word; they end at each of the next eight candidates or
+  the hard end. Besides, `left` and `next` joined must not be the
+  beginning of one statement as far as the parser can tell.
+- **D. Two readings.** Where a run of C from the start of `left` is a
+  complete statement only because the word behind the blank line is read
+  as a *name* in it (an alias, a table, a function:
+  `select * from employees` | `commit`), the blank line is taken as the
+  end, provided the right side by itself is a complete statement within
+  the next eight candidates. Otherwise the text is joined. Which grammar
+  rules count as "a name" is a fixed list per grammar.
+
+"Complete statement" is the one answer of the parser that is relied on.
+"An error before the end" is only a hint: after
+`grant ... to public with` and the end of the text the parser reports the
+error at `with`. The hint is used only where C says "as far as the parser
+can tell", and a hint that is wrong there joins.
 
 In every other case, and whenever the parser could not finish within its
 limit, the blank line is part of the statement. **In doubt the text is
 joined.** A join that was wrong sends two statements as one, which the
 database refuses in nearly every case (not provably in all: the grammars
 have gaps); a cut that was wrong would run half a statement (an `UPDATE`
-without its `WHERE`), so every doubt goes to the join. "Could not finish"
-covers a lexer error, the deadline and a text too long to parse; only an
-error the parser reports before the end of the text counts as "this is
-not one statement".
+without its `WHERE`) or a statement without the word before it (a
+`DELETE` without its `EXPLAIN`), so every doubt goes to the join. "Could
+not finish" covers a lexer error, the deadline and a text too long to
+parse.
+
+**What is promised, and the bound.** A statement the parser accepts is
+not cut at a blank line inside it when the place where it is complete
+lies within eight further candidates. Past eight the rule does not look.
+The review asked for a join whenever the bound keeps the rule from
+looking further; that would join every blank line with more than eight
+candidates below it, which is every line of the long worksheets of
+unterminated statements the rule is there for. So the bound is a stated
+limit, not a doubt: a statement holding nine or more blank lines behind
+the one in question, whose parts each read as statements, can be cut.
+The help says it as "a blank line after almost every word".
 
 Examples, the option on (`|` marks a blank line):
 
@@ -187,6 +218,10 @@ Examples, the option on (`|` marks a blank line):
 | `grant select on t to u` \| `with grant option` | one | B and C |
 | `merge into t using s on (...)` \| `when matched then update set ...` \| `where ...` | one | B twice |
 | `select 1 from dual` \| `select 2 from dual` | two | A, B, C |
+| `select * from employees` \| `commit` | two | D: `commit` could be an alias; it is a statement by itself |
+| `select 1` \| `explain` \| `delete from t where id = 7` | two: `select 1`, and `explain delete ...` whole | D at the first; A at the second (`explain` alone is no statement) |
+| `select 1` (line end) `explain` \| `delete from t where id = 7` | one | C: from the line `explain` on, a statement runs over the blank line |
+| `select` \| `set` \| `('t')` | one | D: `set` alone is no statement |
 | `select 1 from dual` \| `-- note` \| `select 2 from dual` | two; the comment belongs to neither | |
 
 A comment is never `left` or `next` by itself; a comment standing apart
@@ -230,10 +265,12 @@ The reasons. A script runs unattended, many statements in a row, where a
 cut at a wrong place would run half a statement with nobody looking;
 Execute sends one statement whose range is on screen first. A script with
 its terminators gains nothing from the blank-line rule and would carry
-its small risk. And the same file then means the same in TOra as in the
-database's own client. Statements that only blank lines keep apart are
-sent as one by Run Script and refused by the database, loudly, with the
-text in Script Output; a semicolon is the remedy.
+its small risk. Statements that only blank lines keep apart are sent
+together by Run Script; what the database answers is shown with the text
+in Script Output. Nothing promises that it refuses them, and the
+databases' own clients each treat such text in their own way (SQL\*Plus
+may keep it in its buffer and run nothing): explicit ends are what
+guarantees separate calls.
 
 The cost: for text without terminators the margin shows what Execute
 takes, not what Run Script sends. The help says so.
@@ -319,10 +356,11 @@ takes, not what Run Script sends. The help says so.
   > semicolon to say where it ends.
   >
   > **Run Script (F5)** does not use blank lines at all: in a script only
-  > `;`, a `/` line or the delimiter ends a statement, as in the
-  > database's own client. Statements kept apart by blank lines alone are
-  > sent together and the database refuses them; Script Output shows what
-  > was sent. The numbers in the margin show what Execute takes.
+  > `;`, a `/` line or the delimiter ends a statement. Statements kept
+  > apart by blank lines alone are sent together; Script Output shows what
+  > was sent and what the database answered. End each with a semicolon to
+  > have them run one by one. The numbers in the margin show what Execute
+  > takes.
   >
   > With **Only ; and / end a statement**, blank lines never end anything.
   >
@@ -338,7 +376,7 @@ the repository, with its outputs). Texts: the SQL scripts of an Oracle
 tests (245 files, 5 MB), the MySQL grammar's examples and the `sys` schema
 (213 files, 0.9 MB). Statements are those the alpha.12 scanner cuts that
 end in `;` and are no unit. The numbers are for the rule as written above
-(word list in B, the longer runs in C), and with blank lines counted only
+(word list in B, the runs of C, the two readings of D), and with blank lines counted only
 in white space outside every token: a first version of the program took a
 blank line inside a block comment for one, which the review found.
 
@@ -360,8 +398,8 @@ semicolon replaced by a blank line:
 
 | | Pairs | Cut at the blank line | Joined |
 |---|---|---|---|
-| Oracle | 62,605 | 60,661 (96.9 %) | 1,944 |
-| PostgreSQL | 52,272 | 49,096 (93.9 %) | 3,176 |
+| Oracle | 62,605 | 60,680 (96.9 %) | 1,925 |
+| PostgreSQL | 52,272 | 49,336 (94.4 %) | 2,936 |
 | MySQL | 954 | 901 (94.4 %) | 53 |
 
 No pair was cut anywhere else. (The MySQL figure is low by about three
@@ -377,26 +415,33 @@ followed by another `COMMENT ON`); the one on PostgreSQL is
 the word list in B there were 42 on Oracle, 21 of them wrong
 (`alter pluggable database open` | `restricted`): the list is needed.
 
-**Wrong cuts in statements the grammar accepts.** A blank line before
-*every* token at once, for a tenth of the accepted statements of up to 60
-tokens: 0 cuts in 6,474 (Oracle), 5,102 (PostgreSQL) and 113 (MySQL).
-Before C looked at longer runs there were 64 and 14
-(`grant read on t to public` | `with` | `grant option`; `timestamp` |
-`with` | `time zone`): a parser that meets the end of the text after
-`with` reports its error at `with`, not at the end, so "an error before
-the end" alone does not prove that two texts are not one statement.
+**A statement behind another, one blank line inside it.** `select 1`, a
+blank line, then an accepted statement with a blank line before one of
+its tokens, for every token of a tenth of the accepted statements of up
+to 60 tokens: 67,924 places on Oracle, 55,522 on PostgreSQL, 1,739 on
+MySQL. No cut inside the second statement in any of them. The blank line
+between the two was taken as the end in 87 %, 91 % and 85 %; the rest
+were joined. This is the test the first two drafts' rule fails: the
+review's case, `SELECT 1` | `EXPLAIN` | `DELETE ...`, was cut before
+`DELETE`, which left a bare `DELETE` as a range of its own. C's other
+starts and D are the correction.
 
-**Known limit.** The same text behind another statement and a blank line
-(`select 1`, then every token of the next statement on a line of its own
-between blank lines): the one right cut was found in 4,237 of 6,474
-(Oracle) and 960 of 5,102 (PostgreSQL); the text was joined whole in
-2,192 and 2,965; and a cut fell at a wrong place in 37 (0.6 %) and 806
-(16 %; none of 113 on MySQL). With one word to a segment B has nothing to
-parse, and a first word read as an alias of the statement before
-(`select 1 from dual` | `comment`) moves the start. One blank line inside
-the second statement does not do this: B then has the rest of the line to
-refuse. The limit is stated in the help as "a blank line after almost
-every word".
+**A blank line before every token at once**, the same statements.
+Standing alone: no cut in 5,102 (PostgreSQL) and 113 (MySQL), 13 in 6,474
+on Oracle. Behind `select 1`: a cut at a wrong place in 125 of 5,102
+(PostgreSQL), 13 of 6,474 (Oracle), 0 of 113 (MySQL); the others were cut
+rightly or joined whole. This layout is past the bound stated with the
+rule. The 13 on Oracle are one case: `delete from sys` | `.` | `audit$`
+| `where ...`, where the grammar accepts the text up to the period as a
+statement and the program's word check took `audit$` for `AUDIT`. The
+two conditions that close it (last token of `left` in A, the word by its
+token in B) are in the rule above and were not in the program: these 13
+are not measured again. (With "an error before the end" taken as proof, as in the first
+draft, 64 and 14 of the statements standing alone were cut, among them
+`grant read on t to public` | `with` | `grant option`.)
+
+These counts are of made-up layouts, every place tried once. They say
+where the rule can fail, not how often a user would meet it.
 
 **Blank lines inside real statements** are rare in these texts (117
 statements); none was cut.
@@ -478,7 +523,11 @@ a forced timeout.
    "not inside a block, but behind its END" and below get a variant with a
    slash and a variant without); the table of examples above for each
    dialect and both preference values, with the range at the start,
-   inside, behind and on the blank line; `SET SQLBLANKLINES` (in a string,
+   inside, behind and on the blank line; `EXPLAIN` on a line between
+   blank lines before a `DELETE`, an `INSERT` and an `UPDATE`, behind a
+   `SELECT` with and without its semicolon, under both preference values,
+   with the exact ranges Execute and Step take at each line and the check
+   that no range is the bare write; `SET SQLBLANKLINES` (in a string,
    in a comment, `ON` then `OFF`, an edit above the cursor, a selection);
    slashes (in a string, a quoted name, a comment, with spaces, with CR
    LF); `BEGIN ATOMIC`; `DELIMITER`; half-typed text.
