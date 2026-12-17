@@ -1,13 +1,14 @@
 # PostgreSQL results fetched in the background
 
-Design note, second draft, after the review of the first. Nothing of it is
-built. It is to be reviewed again before code is written.
+Design note, third draft, after two rounds of review; the decisions are
+listed at its end. Nothing of it is built. It is to be reviewed once more
+before code is written.
 
 What changed from the first draft: the store keeps the whole result until
 the result closes (it was a queue that forgot what was read); at the limit
 for one result a statement that only read is canceled and its rows kept,
-and only a statement that wrote waits for the user; the stored result lives on without the statement and
-its session; the end of a fetch is one ordered sequence with one outcome;
+and only a statement that may have written waits for the user; the stored
+result lives on without the statement and its session; the end of a fetch is one ordered sequence with one outcome;
 "all rows" exports read the store directly; Commit and Rollback pressed
 during a fetch wait for it, visibly; the work is cut into stages.
 
@@ -144,51 +145,71 @@ lock for all stores of the process, so that many grids cannot each pass the
 check and together overrun it. Other programs can fill the disk at any
 time: a short write or `ENOSPC` is handled as a write failure.
 
-**At the limit for one result** TOra first finds out whether the statement
-wrote. The session itself is busy sending rows and cannot be asked, so the
-question goes over the connection TOra already uses for cancel requests:
-`pg_stat_activity.backend_xid` for the session's backend id is not null
-once its transaction has a transaction id, that is, once it has inserted,
-updated, deleted or locked a row.
+#### Reaching a limit: did the statement write?
 
-- **It only read** (no transaction id): the statement is canceled on the
-  server, the transaction ended, and the result published as incomplete:
-  "Stopped at 1 GiB of stored rows: 4,812,000 rows received; the result is
-  not complete. To read more, raise Results/LimitMB and run the statement
-  again." The rows received stay and can be scrolled. Nothing is left
-  locked and nothing waits.
-- **It wrote, or that cannot be told** (a transaction id; the question
-  failed; the answer did not come): nothing is canceled silently. The fetch
-  pauses (state `Paused`), the line says "Rows still being read; this
-  keeps a transaction open on the server", and TOra asks: "Read the
-  remaining rows, or cancel and undo this statement?" with **Read
-  Remaining Rows** (the fetch goes on past the limit for this result, up
-  to the total limit and the reserve), **Cancel and Undo** (the statement
-  is canceled and undone alone, earlier work kept; the rows received stay,
-  marked "undone, not complete") and a way to leave the question open: the
-  line keeps both actions. This transaction is open because the statement
-  wrote, not because of the rows.
+Canceling a statement undoes what it changed. So before TOra cancels
+anything at a limit it decides whether the statement **may have written**.
+It is taken to have written when any of these holds:
 
-A transaction id also exists when the statement only read but earlier work
-waits in the same transaction. That case is asked about too: TOra cannot
-tell the two apart from outside, and asking is the safe side.
+- its text is not a plain query: `INSERT`, `UPDATE`, `DELETE`, `MERGE`
+  (with `RETURNING`), `CALL`, `DO`, or a `WITH` that contains one of them,
+  read by the grammar's lexer as for auto commit;
+- its transaction has a transaction id. The session is busy sending rows
+  and cannot be asked, so the question goes over the connection TOra
+  already uses for cancel requests: `pg_stat_activity.backend_xid` for the
+  session's backend id. It is asked twice, when the limit is reached and
+  again immediately before the cancel request is sent;
+- that question fails or is not answered;
+- earlier work waits in the same transaction (it has an id for that reason,
+  and from outside the two cannot be told apart).
 
-The same test is used, for the same reason, when the total limit or the
-reserve is what was reached: see next.
+**What this cannot see, said plainly.** A query that has written nothing
+so far can still write after the second look and before the cancel takes
+effect (a function that inserts, called for a later row), and an effect
+that takes no transaction id until the commit (`pg_notify`) is never seen.
+The window is one round trip, not zero, and nothing outside the session
+can close it. Therefore every outcome of a cancel at a limit says what a
+cancel does: "... The statement was canceled; anything it had changed is
+undone." It is never reported as a plain end of reading. Tested with a
+function that writes at a chosen row, held at a barrier between the look
+and the cancel.
 
-**The total limit, the reserve, and a write, flush or close that fails are
-ends**: no choice of the user's can make room, so nothing is asked. For a
-statement that wrote, the outcome says in so many words that the statement
-was undone ("... The statement's changes were undone; earlier work in the
-transaction is kept.").
+#### A statement that only read
 
-1. the fetch stops and the statement is canceled on the server;
-2. the transaction is settled as for a statement given up (below);
-3. what was stored and verified before stays readable;
-4. the result is published once as **incomplete**, with the reason and the
-   count: "The result could not be kept: no space left in <folder>.
-   12,400,000 rows were received; the result is not complete.";
+Canceled, at any limit and at a write failure, without a question:
+
+1. the cancel request is sent, and TOra waits until the session reports
+   the statement over and checks the session's state; a cancel or rollback
+   that is not confirmed is the fourth row of the table under "The end of
+   a fetch", not a success;
+2. the transaction is ended;
+3. the rows stored and verified stay and can be scrolled;
+4. the result is published once as **incomplete**: "Stopped at 1 GiB of
+   stored rows: 4,812,000 rows received; the result is not complete. The
+   statement was canceled; anything it had changed is undone. To read more,
+   raise Results/LimitMB and run the statement again." or "The result
+   could not be kept: no space left in <folder>. ...";
 5. "all rows" exports refuse.
+
+Nothing is left locked and nothing waits.
+
+#### A statement that may have written
+
+Never canceled without the user. TOra stops storing, leaves the remaining
+rows on the server, and the fetch pauses (state `Paused`). The line says
+"Rows still being read; this keeps a transaction open on the server" with
+the reason, and the choices stay on the line until one is taken:
+
+| Choice | What it does | Offered |
+| --- | --- | --- |
+| **Read Remaining Rows** | the fetch goes on and stores, past the limit for this result, up to the total limit and the reserve | at the limit for one result only |
+| **Keep Changes, Skip Remaining Rows** | the remaining rows are read from the server and dropped, so the statement finishes and its changes stand, uncommitted as before; the result is incomplete | always |
+| **Cancel and Undo** | the statement is canceled and undone alone; earlier work in the transaction is kept; the rows received stay, marked "undone, not complete" | always |
+
+At the total limit, the reserve, a full disk or a write failure, reading on
+into the store is not possible and is not offered. The transaction that
+waits here is open because the statement wrote, not because of its rows:
+it would be open with every row read as well.
 
 The price, to be said plainly: `select * from` a very large table, run to
 look at its first rows, now reads up to 1 GiB from the server and writes it
@@ -299,11 +320,14 @@ sent to the session.
   and the user decides again. A request is never carried over to another
   statement.
 - A statement typed and run meanwhile is refused as above, not remembered.
-- Pressed while the state is `Paused` (a statement that wrote, at the
-  limit), the question of the limit is asked again, naming what was
-  pressed: "Read the remaining rows and then commit, or cancel and undo
-  this statement and then commit?" (or "... roll back"), with **Cancel**
-  to do neither. Read Remaining Rows remembers the request as above.
+- Pressed while the state is `Paused` (a statement that may have written,
+  at a limit), TOra asks for the choice that is still open, naming what was
+  pressed: the choices of the table under "Limits", each followed by the
+  commit or rollback, and **Cancel** to do neither. A choice that reads on
+  remembers the request as above.
+- **A Rollback that waits goes before auto commit.** When the fetch of a
+  statement that changes rows ends `Complete` with a Rollback waiting, the
+  rollback runs and auto commit does not.
 
 ## The grid
 
@@ -335,7 +359,12 @@ databases and by the Data tab's editing:
 - **Stage 3, the model.** For a kept result the model holds a bounded
   window of rows read from the store by number, not the rows themselves.
 
-Both are described below; which stages are in 4.0 is question 2.
+Both are described below. **Decided: stages 1 and 2 are in 4.0, stage 3
+after it.** Until stage 3 these limits remain and are stated in the help
+and the release notes: a grid holds in memory every row scrolled to or read
+with Read All; sorting and filtering work on those rows in memory; a
+sorted, filtered or edited grid exports from memory. What is bounded from
+stage 1 on is the fetch, and from stage 2 the export of a plain result.
 
 ### Export of all rows (stage 2)
 
@@ -353,9 +382,14 @@ Both are described below; which stages are in 4.0 is question 2.
   than the limit cannot be exported whole from the grid. TOra has no
   export that writes from the server straight to a file; that is proposed
   in `docs/IDEAS-4.1.md`.
-- A reader of its own on the store, the columns and the order of the grid
-  as shown. (A sorted grid: stage 3 gives the order; in stage 2 a kept
-  result that is sorted exports through the model as today, and says so.)
+- A reader of its own on the store, with the columns of the grid as shown.
+  The store is used only when it is exactly what the grid shows: rows in
+  the order received, none filtered, none edited. A grid that is sorted or
+  filtered, and every editable grid (the Data tab, with its pending
+  changes), exports through the model as today, with the same rule: only a
+  complete result, every row and the count checked, a staged file. That
+  path holds all rows in memory, and the export says so when the result is
+  large.
 - Written to a staged file and moved into place only when every row was
   read, checked and written and the count is the store's final count.
 - Text formats: written as they are produced, not built as one text first.
@@ -474,25 +508,35 @@ of the end, at Stop, export and close:
   sends nothing for seconds): no transaction, no files, no reservation; the
   same with earlier edits on the session (kept) and with a writing query
   (undone alone).
-- **The limit, a statement that only read** (the limit set to a few
-  megabytes by a test switch): canceled; the outcome text; the session
-  idle and outside a transaction; another session's `ALTER TABLE` on the
-  table does not wait; the rows received scroll; exports refuse with the
-  text below; the next statement runs.
-- **The limit, a statement that wrote** (a query calling a function that
-  inserts, and `INSERT ... RETURNING`): nothing canceled; the question;
-  the change not undone while it stands; Read Remaining Rows completes the
-  result with the change still there to commit; Cancel and Undo removes
-  that statement's change and keeps an earlier edit, as another session
-  sees after Commit; the question about the transaction id made to fail
-  (test switch): asked, not canceled.
-- **The limit, a read after earlier work in the transaction**: asked.
-- **Commit and Rollback when paused**: each choice, and Cancel.
-- **The total limit and disk full** (a small injected total; a write
-  failing at a chosen byte and at the seal), also reached after Read All
-  went past the limit for one result: the outcome text, exactly one
-  outcome, rows received stay readable, exports refuse and leave the
-  destination, no transaction left, the next statement runs.
+- **Each stop with a statement that only read** (the limit for one result
+  and the total limit set small by test switches, the reserve, a write
+  failing at a chosen byte and at the seal): canceled and confirmed; the
+  outcome text; the session idle and outside a transaction; another
+  session's `ALTER TABLE` on the table does not wait; the rows received
+  scroll; exports refuse with their text; exactly one outcome; the next
+  statement runs.
+- **Each of those stops with a statement that writes** (a query calling a
+  function that inserts, `INSERT ... RETURNING`, a `WITH` that updates):
+  nothing canceled; `Paused` and the choices, Read Remaining Rows offered
+  at the limit for one result only; the change still there while the
+  question stands; each choice: Read Remaining Rows completes the result
+  with the change to commit; Keep Changes, Skip Remaining Rows ends the
+  statement with the change there and the result incomplete; Cancel and
+  Undo removes that statement's change and keeps an earlier edit, as
+  another session sees after Commit.
+- **Not knowing**: the question about the transaction id made to fail and
+  made not to answer (test switches): asked, not canceled. A read after
+  earlier work in the transaction: asked.
+- **The window**: a function that writes at a chosen row, the fetch held
+  at a barrier between the second look and the cancel: the write is
+  undone, and the outcome text says that changes were undone.
+- **Commit and Rollback when paused**: each choice, and Cancel. A Rollback
+  waiting at the end of a fetch of a changing statement with auto commit
+  on: rolled back, not committed.
+- **Memory of the fetch**: a result many times the 16 MiB, with and
+  without the grid reading: the process's memory, the store's cache and
+  the depth of the queue to the user interface stay within stated bounds
+  while it is fetched; measured and compared with a bound in the test.
 - **Settle failures**: the question failing, the commit refused, its reply
   lost, the rollback after Stop failing: the four outcomes of the table.
 - **A writing query** with rows: not committed before `Complete`; a store
@@ -515,21 +559,26 @@ Before each stage is handed over: the five database suites, the unit
 tests, the PostgreSQL suite under both sanitizers, and the store tests and
 PostgreSQL suite on Windows and macOS. What could not be tested is listed.
 
-## Questions for Mark
+## Decisions
 
-1. **Limits**: 1 GiB for a result, 4 GiB for all results of a running TOra,
-   and a free-space reserve of 2 GiB, each a setting. Agreed?
-2. **Stages**: all three in 4.0, or stages 1 and 2 in 4.0 and the model
-   (stage 3) after it? Stage 1 alone removes the defect.
-3. **Rows on disk in the clear** in 4.0 with user-only access, said in the
-   help; encryption in 4.1?
-4. **PostgreSQL DDL** (separate from this note): today it commits what
-   waits before it runs. The review recommends that DDL typed in the SQL
-   Editor join the open transaction when auto commit is off, as in psql,
-   and that TOra's own tools commit their DDL themselves. That reverses the
-   rule built on 2026-12-04 and its test. One thing has to come with it: a
-   session returned to the pool is rolled back, so every tool of TOra's
-   that runs DDL (Security Manager, Statistics Manager, Server Tuning, the
-   Schema Browser's actions) must commit its own work before it reports
-   success, each checked by a test that looks from another session after
-   the tool's session went back to the pool.
+Taken on 2026-12-16 after two rounds of review.
+
+1. At a limit a statement that only read is canceled and its rows kept; one
+   that may have written is never canceled without the user.
+2. Limits: 1 GiB for a result, 4 GiB for all results of a running TOra, a
+   free-space reserve of 2 GiB, each a setting.
+3. Stages 1 and 2 in 4.0; stage 3 after it.
+4. Rows on disk in the clear in 4.0, access for the user only, said in the
+   help. Encryption in 4.1, failing closed.
+5. Commit and Rollback during a fetch: one visible request that can be
+   canceled; a Rollback that waits goes before auto commit.
+6. PostgreSQL DDL typed in the SQL Editor joins the open transaction when
+   auto commit is off. TOra's own tools commit their DDL themselves, since
+   a session returned to the pool is rolled back: each tool that runs DDL
+   (Security Manager, Statistics Manager, Server Tuning, the Schema
+   Browser's actions) is checked by a test that looks from another session
+   after the tool's session went back. Its own piece of work, before
+   stage 1.
+7. What a look from outside cannot see (a write after the look, effects
+   without a transaction id) is a stated limit, and every cancel at a limit
+   says that changes were undone.
