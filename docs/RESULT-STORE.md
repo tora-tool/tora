@@ -5,8 +5,8 @@ built. It is to be reviewed again before code is written.
 
 What changed from the first draft: the store keeps the whole result until
 the result closes (it was a queue that forgot what was read); at the limit
-for one result the fetch pauses, visibly, and that is the only place a
-transaction waits for the user; the stored result lives on without the statement and
+for one result a statement that only read is canceled and its rows kept,
+and only a statement that wrote waits for the user; the stored result lives on without the statement and
 its session; the end of a fetch is one ordered sequence with one outcome;
 "all rows" exports read the store directly; Commit and Rollback pressed
 during a fetch wait for it, visibly; the work is cut into stages.
@@ -28,11 +28,10 @@ open on the server:
 for the user to scroll.** It ends when the server has sent the last row, or
 when the fetch is stopped or fails, whichever comes first.
 
-**The one exception, and why it cannot be avoided:** rows have to be
-somewhere until they are read. A result larger than TOra is allowed to keep
-on this computer has its remaining rows on the server, and for that the
-transaction must stay open. TOra pauses there, says so in words, and the
-user decides (see "Limits").
+A read-only transaction is never left open for the user's sake, at a limit
+either. The only statement that waits at a limit is one that wrote: its
+transaction is open in any case, and canceling it would undo the user's
+change (see "Limits").
 
 ## Overview
 
@@ -145,26 +144,43 @@ lock for all stores of the process, so that many grids cannot each pass the
 check and together overrun it. Other programs can fill the disk at any
 time: a short write or `ENOSPC` is handled as a write failure.
 
-**At the limit for one result the fetch pauses** (state `Paused`). Nothing
-is lost and nothing has failed: the rows received are in the store, the
-rest is on the server, the transaction is open. The line under the result
-says: "Rows still being read; this keeps a transaction open on the server",
-with the count received, and offers:
+**At the limit for one result** TOra first finds out whether the statement
+wrote. The session itself is busy sending rows and cannot be asked, so the
+question goes over the connection TOra already uses for cancel requests:
+`pg_stat_activity.backend_xid` for the session's backend id is not null
+once its transaction has a transaction id, that is, once it has inserted,
+updated, deleted or locked a row.
 
-- **Read All**: the user accepts the size. The fetch goes on past the
-  limit for this result, up to the total limit and the reserve.
-- **Close Result**: the statement is canceled, the transaction settled, the
-  store deleted, the grid emptied.
-- **Stop** (the existing button): the statement is canceled and the
-  transaction settled; the rows received stay on screen and the result is
-  marked incomplete.
+- **It only read** (no transaction id): the statement is canceled on the
+  server, the transaction ended, and the result published as incomplete:
+  "Stopped at 1 GiB of stored rows: 4,812,000 rows received; the result is
+  not complete. To read more, raise Results/LimitMB and run the statement
+  again." The rows received stay and can be scrolled. Nothing is left
+  locked and nothing waits.
+- **It wrote, or that cannot be told** (a transaction id; the question
+  failed; the answer did not come): nothing is canceled silently. The fetch
+  pauses (state `Paused`), the line says "Rows still being read; this
+  keeps a transaction open on the server", and TOra asks: "Read the
+  remaining rows, or cancel and undo this statement?" with **Read
+  Remaining Rows** (the fetch goes on past the limit for this result, up
+  to the total limit and the reserve), **Cancel and Undo** (the statement
+  is canceled and undone alone, earlier work kept; the rows received stay,
+  marked "undone, not complete") and a way to leave the question open: the
+  line keeps both actions. This transaction is open because the statement
+  wrote, not because of the rows.
 
-Scrolling does not resume a paused fetch: the store keeps what it has, so
-reading frees nothing. A paused result is the session's reservation like a
-reading one.
+A transaction id also exists when the statement only read but earlier work
+waits in the same transaction. That case is asked about too: TOra cannot
+tell the two apart from outside, and asking is the safe side.
+
+The same test is used, for the same reason, when the total limit or the
+reserve is what was reached: see next.
 
 **The total limit, the reserve, and a write, flush or close that fails are
-ends, not pauses**: no choice of the user's can make room.
+ends**: no choice of the user's can make room, so nothing is asked. For a
+statement that wrote, the outcome says in so many words that the statement
+was undone ("... The statement's changes were undone; earlier work in the
+transaction is kept.").
 
 1. the fetch stops and the statement is canceled on the server;
 2. the transaction is settled as for a statement given up (below);
@@ -176,7 +192,8 @@ ends, not pauses**: no choice of the user's can make room.
 
 The price, to be said plainly: `select * from` a very large table, run to
 look at its first rows, now reads up to 1 GiB from the server and writes it
-to disk in the background, where today it reads one page, and then pauses.
+to disk in the background, where today it reads one page, and is then
+canceled with its rows kept.
 Stop, Close Result or the next statement in that grid ends it at once.
 
 ### Temporary files
@@ -282,14 +299,11 @@ sent to the session.
   and the user decides again. A request is never carried over to another
   statement.
 - A statement typed and run meanwhile is refused as above, not remembered.
-- Pressed while the state is `Paused`, there is nothing to wait for, so
-  TOra asks: "Rows of this result are still on the server. Read the
-  remaining rows, or discard them and commit?" (or "... and roll back?"),
-  with **Read Remaining Rows**, **Discard and Commit** (or **Discard and
-  Roll Back**) and **Cancel**. Read Remaining Rows is Read All with the
-  request remembered as above. Discard is Stop (the rows received stay,
-  the result is incomplete) followed by the commit or rollback. Cancel
-  changes nothing.
+- Pressed while the state is `Paused` (a statement that wrote, at the
+  limit), the question of the limit is asked again, naming what was
+  pressed: "Read the remaining rows and then commit, or cancel and undo
+  this statement and then commit?" (or "... roll back"), with **Cancel**
+  to do neither. Read Remaining Rows remembers the request as above.
 
 ## The grid
 
@@ -300,8 +314,8 @@ The state and the count belong to the result and stay with it: `Reading`,
 
 - SQL Editor: one line under the result. "2,000 rows shown; 418,000
   received, still reading" - "1,250,000 rows" - "Stopped: 418,000 rows
-  received; not complete" - the pause text with Read All and Close Result -
-  the failure text. While reading inside a
+  received; not complete" - the pause text with Read Remaining Rows and
+  Cancel and Undo - the failure text. While reading inside a
   transaction that will stay open it says so. Stop is the existing button;
   **Close Result** on the line ends the fetch and empties the grid. Read
   All is the existing action.
@@ -329,6 +343,16 @@ Both are described below; which stages are in 4.0 is question 2.
   with its progress window and Cancel, as it waits for Read All today.
   `Stopped` or `Failed`, or a row that does not check: refused; no file is
   written and a file of that name stays as it was.
+- The refusal says why and what to do: "This result is not complete: it
+  was stopped at 1 GiB of stored rows (4,812,000 rows). Nothing was
+  written. To export all rows, raise Results/LimitMB and run the statement
+  again, or let the server write the file: COPY (your query) TO STDOUT
+  with psql's \copy." The rows received can still be exported as "rows
+  shown", which says that it is a part.
+- **Known limit, for the help and the release notes:** a result larger
+  than the limit cannot be exported whole from the grid. TOra has no
+  export that writes from the server straight to a file; that is proposed
+  in `docs/IDEAS-4.1.md`.
 - A reader of its own on the store, the columns and the order of the grid
   as shown. (A sorted grid: stage 3 gives the order; in stage 2 a kept
   result that is sorted exports through the model as today, and says so.)
@@ -381,13 +405,9 @@ The 16 MiB read-ahead draft in the working tree is removed in stage 1.
 
 - **Reading up to 16 MiB when the statement runs** (the draft). The first
   row waits, and a larger result still holds the transaction.
-- **Ending the fetch at the limit for one result** in place of pausing
-  (the review's position). It keeps the rule without exception, but a user
-  who wants the whole of a large result cannot have it without finding a
-  setting and running the statement again, and the incomplete result looks
-  like a failure of TOra's. The pause holds a transaction, which is the
-  defect; it does so only for results above the limit, in words on screen,
-  with the way out one click away. Decided for the pause.
+- **Pausing at the limit for every statement.** Holds a read-only
+  transaction for the user, which is the defect. Kept only for a statement
+  that wrote, whose transaction is open anyway.
 - **A cursor declared WITH HOLD.** Every query would have to be one; at the
   commit the server writes the whole result to its own storage before the
   first row; a query that writes cannot be one.
@@ -454,17 +474,20 @@ of the end, at Stop, export and close:
   sends nothing for seconds): no transaction, no files, no reservation; the
   same with earlier edits on the session (kept) and with a writing query
   (undone alone).
-- **Paused at the limit** (the limit set to a few megabytes by a test
-  switch): the pause text, the session in a transaction, another statement
-  on it refused, scrolling does not resume it; Read All reads the complete
-  result and the transaction ends; in further runs Close Result leaves no
-  transaction and no file, and Stop leaves the rows on screen, incomplete,
-  with exports refusing.
-- **Commit and Rollback when paused**: the question; Read Remaining Rows
-  completes the result and then commits once; Discard and Commit leaves the
-  earlier edits committed as another session sees them and the result
-  incomplete; Discard and Roll Back the same with the edits gone; Cancel
-  changes nothing.
+- **The limit, a statement that only read** (the limit set to a few
+  megabytes by a test switch): canceled; the outcome text; the session
+  idle and outside a transaction; another session's `ALTER TABLE` on the
+  table does not wait; the rows received scroll; exports refuse with the
+  text below; the next statement runs.
+- **The limit, a statement that wrote** (a query calling a function that
+  inserts, and `INSERT ... RETURNING`): nothing canceled; the question;
+  the change not undone while it stands; Read Remaining Rows completes the
+  result with the change still there to commit; Cancel and Undo removes
+  that statement's change and keeps an earlier edit, as another session
+  sees after Commit; the question about the transaction id made to fail
+  (test switch): asked, not canceled.
+- **The limit, a read after earlier work in the transaction**: asked.
+- **Commit and Rollback when paused**: each choice, and Cancel.
 - **The total limit and disk full** (a small injected total; a write
   failing at a chosen byte and at the seal), also reached after Read All
   went past the limit for one result: the outcome text, exactly one

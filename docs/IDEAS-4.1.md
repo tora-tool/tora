@@ -32,3 +32,23 @@ What it takes:
 - Tests for each of these on Oracle, MySQL, MariaDB and PostgreSQL.
 
 Estimated at two to three days.
+
+## Export from the server straight to a file
+
+"All rows" exports write what a grid has received, and a PostgreSQL grid
+keeps at most `Results/LimitMB` (1 GiB) of a result
+(`docs/RESULT-STORE.md`). Writing a large table or query to a file is an
+ordinary thing to want, and today it means raising the limit or leaving
+TOra for the database's own tools.
+
+The proposal: an export that runs the statement for the file alone. Rows go
+from the driver to the writer and are never stored or shown; the file is
+staged and moved into place only when the last row was written; Stop and
+every failure leave no file. For PostgreSQL text formats the server can
+write the rows itself (`COPY (query) TO STDOUT`), which is the fastest
+path; the other databases and the workbook format read rows as usual.
+
+What makes it more than a small fix: a new entry point and window (the
+statement, the format, the file, progress, Stop), a writer that streams
+for each format including the workbook's row limit, the transaction the
+statement runs in while it is written, and tests on four databases.
