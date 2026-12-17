@@ -362,6 +362,23 @@ The 16 MiB read-ahead draft in the working tree is removed in stage 1.
 - **A fetch thread inside the provider.** Hands the driver's statement
   between threads.
 
+## Rules and notes from PostgreSQL's own tools
+
+- **Rows are never limited at the protocol level.** TOra does not ask the
+  server for fewer rows (a row limit on the statement, a portal fetched in
+  parts) to keep a grid small: a statement run that way gets no parallel
+  workers. The statement runs as typed and whole; TOra limits what it
+  keeps and shows.
+- psql came to the same conclusion about cursors: its `FETCH_COUNT` was
+  `DECLARE CURSOR` and `FETCH` and worked only for statements beginning
+  with `SELECT`; since PostgreSQL 17 it reads the plain statement through
+  libpq's chunked rows mode.
+- **Later, a possible speedup:** that chunked mode (`PQsetChunkedRowsMode`,
+  libpq 17) hands over many rows in one call where the single-row mode Qt's
+  driver uses hands over one. It is reachable only by reading through libpq
+  directly in place of Qt's driver for these statements. Not proposed here;
+  to be measured when stage 1 shows where the time of a large fetch goes.
+
 ## Tests
 
 Unit tests of the store (no database), also under the address and the
