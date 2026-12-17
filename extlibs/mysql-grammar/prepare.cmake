@@ -65,6 +65,14 @@ foreach(_file MySQLLexerBase.h MySQLLexerBase.cpp MySQLParserBase.h MySQLParserB
       message(FATAL_ERROR "MySQLLexerBase.cpp: the constructor is not as prepare.cmake expects; see README.md of extlibs/mysql-grammar")
     endif()
     string(REPLACE "${_upstream}" "    this->inVersionComment = false;\n    this->justEmittedDot = false;\n}" _tail "${_tail}")
+    # emitDot() queued a copy of the token it made with new and dropped the
+    # original: the queue now owns that token
+    set(_upstream "pendingTokens.push(std::make_unique<antlr4::CommonToken>(t));")
+    string(FIND "${_tail}" "${_upstream}" _found)
+    if(_found EQUAL -1)
+      message(FATAL_ERROR "MySQLLexerBase.cpp: emitDot() is not as prepare.cmake expects; see README.md of extlibs/mysql-grammar")
+    endif()
+    string(REPLACE "${_upstream}" "pendingTokens.push(std::unique_ptr<antlr4::CommonToken>(t));" _tail "${_tail}")
   endif()
   file(WRITE ${OUT}/${_file} "${_head}\nnamespace toMySqlGrammar {\n${_tail}\n} // namespace toMySqlGrammar\n")
 endforeach()

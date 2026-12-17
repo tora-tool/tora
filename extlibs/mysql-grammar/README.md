@@ -12,11 +12,13 @@ TOra's MySQL formatter (`src/parsing/tosqlformatmysql.cpp`).
 - License: BSD 3-clause, "Copyright © 2025, Oracle and/or its affiliates"
   (upstream's `sql/mysql/Oracle/README.md`)
 
-The files are unmodified copies. `prepare.cmake` makes two changes when it
+The files are unmodified copies. `prepare.cmake` makes three changes when it
 copies the lexer's base class at build time: with `ANSI_QUOTES` a backslash
 inside a double-quoted name is an ordinary character, as the servers have
-it (upstream lets it take the closing quote); and the constructor sets
-`justEmittedDot`, which upstream leaves unset until the first dot.
+it (upstream lets it take the closing quote); the constructor sets
+`justEmittedDot`, which upstream leaves unset until the first dot; and
+`emitDot()` queues the token it made rather than a copy of it, which
+leaked the token.
 
 | File | Upstream path |
 |---|---|
