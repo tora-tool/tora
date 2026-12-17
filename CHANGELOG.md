@@ -133,6 +133,12 @@ each line stands for several corrections of the same behavior.
   index built by an earlier version is removed and offered again.
 - Oracle: a JSON column shows its text through a client older than 21.
 - Rollback Segments is off the menus until it works again.
+- SQL Editor: the statement at the cursor (Execute, Step, Explain, Format,
+  the statement numbers in the margin) is cut as Run Script cuts a script,
+  for every database and by the tab's MySQL `sql_mode`. A PL/SQL block
+  with blank lines inside runs whole; where no statement is, Execute sends
+  nothing and says so; Step goes to the next statement on the same line
+  too; Format keeps the statement's `;` or delimiter.
 
 ### Fixed: your data
 
@@ -246,6 +252,16 @@ each line stands for several corrections of the same behavior.
   `running_statement` answers for the moment it is asked.
 - Various smaller corrections in the import window, the local index, the
   Data tab and the export dialogs.
+
+### Known issues
+
+- SQL Editor, with "A blank line ends the statement at the cursor" on
+  (the default): a statement with a blank line inside it is cut at that
+  line. An `UPDATE` or `DELETE` with a blank line before its `WHERE` is
+  sent without the `WHERE`. End such statements with `;` and select them
+  before Execute, or switch the option off. *(as in alpha.11)*
+- `SET SQLBLANKLINES ON` in a script is passed over; it does not change
+  how blank lines are read.
 
 ## 4.0.0-alpha.11 (2026-12-14)
 
