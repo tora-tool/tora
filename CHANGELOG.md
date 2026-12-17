@@ -245,7 +245,8 @@ each line stands for several corrections of the same behavior.
   was chosen for. *(long-standing)*
 - An error of a query is told once; on PostgreSQL an error that ends the
   rows part way is told at all. *(long-standing)*
-- ER Schema draws again; a PostgreSQL sequence shows its Info tab; MySQL's
+- ER Schema draws again, and on macOS finds Graphviz installed with
+  Homebrew or MacPorts; a PostgreSQL sequence shows its Info tab; MySQL's
   Access tab gives no error. *(long-standing)*
 - Assistant: a query of its own stops reading at its row limit, is not
   sent when its read-only transaction could not be started, and
@@ -258,8 +259,8 @@ each line stands for several corrections of the same behavior.
 - SQL Editor, with "A blank line ends the statement at the cursor" on
   (the default): a statement with a blank line inside it is cut at that
   line. An `UPDATE` or `DELETE` with a blank line before its `WHERE` is
-  sent without the `WHERE`. End such statements with `;` and select them
-  before Execute, or switch the option off. *(as in alpha.11)*
+  sent without the `WHERE`. Select such a statement before Execute, or
+  switch the option off. *(as in alpha.11)*
 - `SET SQLBLANKLINES ON` in a script is passed over; it does not change
   how blank lines are read.
 
