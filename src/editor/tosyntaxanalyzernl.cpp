@@ -72,13 +72,9 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
     if (!toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool).toBool())
     {
         toScriptSplit::Dialect dialect = toScriptSplit::Oracle;
-        int textModes = 0;
         try
         {
             const toConnection &connection = toConnection::currentConnection(editor);
-            // as a session of the connection is opened: the editor does not
-            // know the tab's own session
-            textModes = connection.textModes();
             if (connection.providerIs("QMYSQL"))
                 dialect = toScriptSplit::MySql;
             else if (connection.providerIs("QPSQL"))
@@ -88,9 +84,21 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
         {
             // an editor without a connection
         }
-        for (const toScriptSplit::Statement &each : toScriptSplit::splitUnrun(text, dialect, textModes))
+        // as the tab's session reads text now
+        const int textModes = dialect == toScriptSplit::MySql ? editor->tabTextModes() : 0;
+        // the mode not known: a statement whose end depends on it is not chosen
+        const QList<toScriptSplit::Statement> statements = (textModes & toScriptSplit::ModesUnknown)
+                ? toScriptSplit::split(text, dialect, textModes) : toScriptSplit::splitUnrun(text, dialect, textModes);
+        for (const toScriptSplit::Statement &each : statements)
             if (each.firstLine - 1 <= int(line) && int(line) <= each.lastLine - 1)
-                return statement(each.firstLine - 1, each.lastLine - 1);
+            {
+                if (!each.undecided)
+                    return statement(each.firstLine - 1, each.lastLine - 1);
+                Utils::toStatusMessage(QCoreApplication::translate("toWorksheet", "Not run: the session's sql_mode could not be read, and where a "
+                                       "statement of this text ends depends on the mode. Set it (SET SESSION sql_mode = '...'), then run this again."),
+                                       false, false);
+                break;
+            }
         return toSyntaxAnalyzer::statement();
     }
 

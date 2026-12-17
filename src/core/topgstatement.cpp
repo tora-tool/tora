@@ -69,6 +69,7 @@ QStringList toPgStatement::tokens(const QString &sql)
             else if (!found.isEmpty() && i > 0 && wordChar(sql.at(i - 1))
                      && (found.last() == "B" || found.last() == "X" || found.last() == "N" || found.last() == "U&"))
                 found.removeLast();
+            const int opened = i;
             ++i;
             while (i < size)
             {
@@ -80,6 +81,14 @@ QStringList toPgStatement::tokens(const QString &sql)
                     break;
                 else
                     ++i;
+            }
+            {
+                // the value of an option, as the server reads one; any other text is left out
+                const QString text = sql.mid(opened + 1, i - opened - 1).toUpper();
+                if (text == "TRUE" || text == "ON")
+                    found << "?TRUE";
+                else if (text == "FALSE" || text == "OFF")
+                    found << "?FALSE";
             }
             ++i;
             continue;
@@ -184,9 +193,12 @@ bool toPgStatement::outsideOnly(const QStringList &w)
             return false;
         if (w.at(object) == "SCHEMA" || w.at(object) == "DATABASE" || w.at(object) == "SYSTEM" || w.value(object + 1) == "CONCURRENTLY")
             return true;
-        // the option, unless it is switched off in so many words
+        // the option, unless it is switched off; a value that is not read
+        // is not taken for "on": the statement then runs in a transaction,
+        // where the server refuses what cannot run there
+        static const QStringList off = {"FALSE", "OFF", "0", "?FALSE", "?"};
         const qsizetype option = w.indexOf("CONCURRENTLY", 1);
-        return option > 0 && option < object && w.value(option + 1) != "FALSE" && w.value(option + 1) != "OFF";
+        return option > 0 && option < object && !off.contains(w.value(option + 1));
     }
     // CLUSTER of every table, without a name
     if (first == "CLUSTER")

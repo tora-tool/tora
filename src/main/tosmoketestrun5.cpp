@@ -1086,6 +1086,41 @@ void toSmokeTest::runPart5()
             expect("the index dropped concurrently", otherSession(index), "0");
             ran("reset statement_timeout");
 
+            // REINDEX with the option switched off, however the value is written, is a statement of the transaction
+            {
+                const QString file = "select relfilenode from pg_class where oid = 'public." + t + "_x'::regclass";
+                ran("create index " + t + "_x on public." + t + " (x)");
+                commit();
+                ended();
+                for (const QString &value : { QString("0"), QString("'off'"), QString("false") })
+                {
+                    const QString before = otherSession(file);
+                    const bool started = ran("reindex (concurrently " + value + ") index public." + t + "_x");
+                    const bool held = sheet->hasTransaction();
+                    const QString during = otherSession(file);
+                    rollBack(sheet);
+                    ended();
+                    const QString after = otherSession(file);
+                    bool number = false;
+                    if (!started || !held || before.toLongLong(&number) <= 0 || !number || during != before || after != before)
+                        wrong << QString("part 6: REINDEX (CONCURRENTLY %1): ran %2, transaction open %3, the index's file %4 before, %5 for another "
+                                         "session meanwhile, %6 after the rollback").arg(value).arg(started).arg(held).arg(before, during, after);
+                }
+                // and switched on by a number: outside a transaction, done at once
+                const QString before = otherSession(file);
+                readGridsToEnd();
+                ran("set statement_timeout = '20s'");
+                const bool started = ran("reindex (concurrently 1) index public." + t + "_x");
+                open(false);
+                const QString after = otherSession(file);
+                if (!started || after == before || after.toLongLong() <= 0)
+                    wrong << QString("part 6: REINDEX (CONCURRENTLY 1): ran %1, the index's file %2 before, %3 after").arg(started).arg(before, after);
+                ran("reset statement_timeout");
+                ran("drop index public." + t + "_x");
+                commit();
+                ended();
+            }
+
             part = 7;   // with auto commit: committed at once
             toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
             ran("create index " + t + "_x on public." + t + " (x)");
@@ -1693,6 +1728,38 @@ void toSmokeTest::runPart5()
                     if (sheet->hasTransaction())
                         rollBack(sheet);
                     waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                    // the mode set in a comment the server runs by its version
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                    script("/*!40101 SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES' */;\nselect 'C:\\' as path79;\nupdate " + t + " set u = 79 where id = 2;\n");
+                    const QStringList path79 = logged("as path79"), update79 = logged("set u = 79");
+                    if (!clean(path79) || path79.join(' ').contains("update") || !clean(update79) || !update79.join(' ').contains("1 row")
+                        || sheet->textModes() != toScriptSplit::NoBackslashEscapes)
+                        wrong << QString("a script that sets the mode in an executable comment: Messages [%1] and [%2], modes %3")
+                                 .arg(path79.join(" / "), update79.join(" / ")).arg(sheet->textModes());
+                    if (sheet->hasTransaction())
+                        rollBack(sheet);
+                    waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                    // the statement at the cursor, blank lines being no end: by the tab's mode, not the login's
+                    {
+                        const QVariant blankWas = toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool);
+                        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, false);
+                        const auto at = [&](int line)
+                        {
+                            sheet->editor()->setText("select 'C:\\' as path80;\nselect 80 as second80;\n");
+                            sheet->editor()->setCursorPosition(line, 0);
+                            QCoreApplication::processEvents();
+                            const toSyntaxAnalyzer::statement found = sheet->editor()->currentStatement();
+                            sheet->editor()->setModified(false);
+                            return QString("%1-%2").arg(found.lineFrom).arg(found.lineTo);
+                        };
+                        const QString first = at(0), second = at(1);
+                        ran("set session sql_mode = ''");
+                        const QString merged = at(1);
+                        if (first != "0-0" || second != "1-1" || !merged.startsWith("0-") || merged == "0-0")
+                            wrong << QString("the statement at the cursor: with NO_BACKSLASH_ESCAPES on the tab %1 and %2 (wanted 0-0 and 1-1), "
+                                             "without it %3 (wanted both lines)").arg(first, second, merged);
+                        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, blankWas);
+                    }
                     ran("deallocate prepare tora_mode_on");
                     ran("deallocate prepare tora_mode_off");
                     ran("set session sql_mode = @tora_mode_2");
@@ -1703,7 +1770,7 @@ void toSmokeTest::runPart5()
                         rollBack(sheet);
                     waitUntil([&] { return !sheet->hasTransaction(); }, 15);
                     step("SQL Editor, MySQL: with ANSI_QUOTES alone a backslash in a quoted name is a character; a mode set by EXECUTE is the tab's mode; "
-                         "a script that changes the mode by an expression is cut as the session reads it from there on",
+                         "a script that changes the mode by an expression or in an executable comment is cut as the session reads it from there on, and so is the statement at the cursor",
                          wrong.isEmpty() && otherSession(u) == "12", wrong.join(" | "));
                 }
                 // with the option off nothing is committed for the user

@@ -343,6 +343,33 @@ int main(int argc, char **argv)
             check(shape(rest) == "3-3 3-3 4-4" && rest.value(0).sql == "select 'C:\\' as a" && rest.value(2).sql == "select 3",
                   "the rest under DELIMITER, lines of the whole script: " + shape(rest) + " [" + rest.value(0).sql + "]");
         }
+        // a mode set in a comment the server runs by its version: the server decides
+        check(textModesAfter("/*!40101 SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES' */", 0) == ModesUnknown
+              && textModesAfter("/*M!100100 SET sql_mode = '' */", AnsiQuotes) == (AnsiQuotes | ModesUnknown)
+              && textModesAfter("/*!50000 EXECUTE m */", 0) == ModesUnknown
+              && textModesAfter("select /*!80000 1 + */ 1", NoBackslashEscapes) == NoBackslashEscapes,
+              "a mode set in an executable comment: unknown");
+        cut = split("/*!40101 SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES' */;\nSELECT 'C:\\' AS path;\nSELECT 2;\n", MySql);
+        check(cut.size() == 2 && shape(cut) == "1-1 2-4" && cut[1].undecided, "the rest after an executable comment that sets the mode: " + shape(cut));
+        if (cut.size() == 2)
+        {
+            const QList<Statement> rest = splitRest(cut[1], MySql, NoBackslashEscapes);
+            check(shape(rest) == "2-2 3-3" && rest.value(0).sql == "SELECT 'C:\\' AS path" && rest.value(1).sql == "SELECT 2",
+                  "that rest, the comment having run: " + shape(rest));
+            check(shape(splitRest(cut[1], MySql, 0)) == "2-4", "that rest, the comment passed over");
+        }
+        // the mode not known as the script starts
+        cut = split("SELECT 0;\nSELECT 'C:\\' AS path;\nSELECT 2;\n", MySql, ModesUnknown);
+        check(cut.size() == 2 && shape(cut) == "1-1 2-4" && !cut[0].undecided && cut[1].undecided, "unknown from the start: cut where the readings agree: " + shape(cut));
+        cut = split("SELECT 'C:\\' AS path;\nSELECT 2;\n", MySql, ModesUnknown | AnsiQuotes);
+        check(cut.size() == 1 && shape(cut) == "1-3" && cut[0].undecided && cut[0].sql.startsWith("SELECT 'C:"),
+              "unknown from the start, the first statement read two ways: all undecided: " + shape(cut));
+        cut = split("SELECT 1;\nSELECT 2;\n", MySql, ModesUnknown);
+        check(shape(cut) == "1-1 2-2" && !cut.value(1).undecided, "unknown from the start, one reading: cut as ever");
+        cut = splitUnrun("SELECT 'C:\\' AS path;\nSELECT 2;\n", MySql, NoBackslashEscapes);
+        check(shape(cut) == "1-1 2-2", "the tab's mode decides for the statement at the cursor: " + shape(cut));
+        cut = splitUnrun("SELECT 'C:\\' AS path;\nSELECT 2;\n", MySql, 0);
+        check(shape(cut) == "1-3", "and the other way: " + shape(cut));
         // a user variable of the name is no change of the mode
         cut = split("SET @sql_mode='NO_BACKSLASH_ESCAPES';\nselect 'C:\\'; select 2;\nselect 3;\n", MySql);
         check(shape(cut) == "1-1 2-4", "SET @sql_mode leaves the reading as it was: " + shape(cut));

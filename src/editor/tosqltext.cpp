@@ -925,7 +925,27 @@ void toSqlText::process()
     if (dialect < 0 && m_currentAnalyzer && m_currentAnalyzer == m_analyzerNL
             && !toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool).toBool())
         dialect = toScriptSplit::Oracle;
-    emit parsingRequested(sql, m_currentAnalyzer, ++m_parseSerial, dialect);
+    emit parsingRequested(sql, m_currentAnalyzer, ++m_parseSerial, dialect, dialect == toScriptSplit::MySql ? tabTextModes() : 0);
+}
+
+int toSqlText::tabTextModes() const
+{
+    for (const QObject *above = parent(); above; above = above->parent())
+        if (above->metaObject()->indexOfMethod("textModes()") >= 0)
+        {
+            int modes = 0;
+            if (QMetaObject::invokeMethod(const_cast<QObject *>(above), "textModes", Qt::DirectConnection, Q_RETURN_ARG(int, modes)))
+                return modes;
+        }
+    try
+    {
+        return toConnection::currentConnection(const_cast<toSqlText *>(this)).textModes();
+    }
+    catch (...)
+    {
+        // an editor without a connection
+    }
+    return 0;
 }
 
 /** Number the lines of each statement from 1, the statements in alternating colors.
@@ -988,13 +1008,13 @@ toSqlTextWorker::~toSqlTextWorker()
 }
 
 // getStatements works on the text it is given alone, so it may run here
-void toSqlTextWorker::process(QString text, toSyntaxAnalyzer *analyzer, int serial, int dialect)
+void toSqlTextWorker::process(QString text, toSyntaxAnalyzer *analyzer, int serial, int dialect, int textModes)
 {
     QList<int> ranges;
     if (dialect >= 0)
     {
         // the client's own commands are not sent: no numbers
-        for (const toScriptSplit::Statement &each : toScriptSplit::splitUnrun(text, toScriptSplit::Dialect(dialect), 0))
+        for (const toScriptSplit::Statement &each : toScriptSplit::splitUnrun(text, toScriptSplit::Dialect(dialect), textModes))
             if (!each.sqlplus)
                 ranges << each.firstLine - 1 << each.lastLine - 1;
     }

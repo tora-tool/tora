@@ -170,6 +170,11 @@ class toSqlText : public toScintilla
         void setHighlighter(int);
         void highlightBindVariables();
         void process();
+    public:
+        /** How the session of the tab this editor stands in reads text
+         * (toScriptSplit::TextMode): asked of the first parent that knows
+         * (the SQL Editor), else as the connection opens a session. */
+        int tabTextModes() const;
         void processed(int serial, QList<int> ranges);
 
 #ifdef QT_DEBUG
@@ -179,7 +184,7 @@ class toSqlText : public toScintilla
 
     signals:
         /** dialect: -1 for the analyzer's statements, else a toScriptSplit::Dialect */
-        void parsingRequested(QString text, toSyntaxAnalyzer *analyzer, int serial, int dialect);
+        void parsingRequested(QString text, toSyntaxAnalyzer *analyzer, int serial, int dialect, int textModes);
 
     protected:
         /*! \brief Override QScintilla event handler to display code completion popup */
@@ -251,7 +256,7 @@ class toSqlTextWorker: public QObject
         ~toSqlTextWorker();
 
     public slots:
-        void process(QString text, toSyntaxAnalyzer *analyzer, int serial, int dialect);
+        void process(QString text, toSyntaxAnalyzer *analyzer, int serial, int dialect, int textModes);
 };
 
 /**

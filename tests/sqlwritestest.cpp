@@ -9,6 +9,7 @@
 // Whether a WITH writes, read from the tokens of each database's own grammar.
 
 #include "parsing/tosqlwrites.h"
+#include "core/topgstatement.h"
 
 #include <QtCore/QTextStream>
 
@@ -114,5 +115,34 @@ int main()
     }
 
     out << (failed ? QString("%1 checks failed\n").arg(failed) : QString("all checks passed\n"));
+    // PostgreSQL: the value of an option, through the grammar's lexer
+    {
+        struct { bool outside; const char *sql; } options[] = {
+            {true, "reindex (concurrently) index i"},
+            {true, "reindex (concurrently true) index i"},
+            {true, "reindex (concurrently on) index i"},
+            {true, "reindex (concurrently 1) index i"},
+            {true, "reindex (concurrently 'on') index i"},
+            {true, "reindex (verbose, concurrently 'TRUE') table t"},
+            {true, "reindex index concurrently i"},
+            {false, "reindex (concurrently false) index i"},
+            {false, "reindex (concurrently off) index i"},
+            {false, "reindex (concurrently 0) index i"},
+            {false, "reindex (concurrently 'off') index i"},
+            {false, "reindex (concurrently 'false', verbose) table t"},
+            // a value that is not read is not taken for "on"
+            {false, "reindex (concurrently 2) index i"},
+            {false, "reindex (concurrently E'on') index i"},
+            {false, "reindex (verbose 1) index i"},
+            {false, "create view v as select 1 as concurrently"},
+            {true, "create index concurrently i on t (n)"},
+        };
+        for (const auto &c : options)
+            if (toPgStatement::outsideOnly(toSqlWrites::postgresWords(c.sql)) != c.outside)
+            {
+                out << "FAILED: outside a transaction only, by the grammar: " << c.sql << " [" << toSqlWrites::postgresWords(c.sql).join(' ') << "]\n";
+                ++failed;
+            }
+    }
     return failed ? 1 : 0;
 }

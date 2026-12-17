@@ -125,7 +125,7 @@ namespace
                     ++i;
                 code += ' ';
             }
-            else if (c == '/' && next == '*' && (i + 2 >= sql.size() || sql[i + 2] != '!'))
+            else if (c == '/' && next == '*' && sql.mid(i + 2, 1) != "!" && sql.mid(i + 2, 2) != "M!")
             {
                 const qsizetype end = sql.indexOf("*/", i + 2);
                 i = end < 0 ? sql.size() : end + 1;
@@ -146,6 +146,10 @@ int toScriptSplit::textModesAfter(const QString &sql, int before)
     static const QRegularExpression set("^\\s*SET\\b", any);
     const QString code = withoutComments(sql, before);
     if (execute.match(code).hasMatch())
+        return before | ModesUnknown;
+    // in a comment the server runs or passes over by its version: it decides
+    static const QRegularExpression conditional("/\\*M?!.*\\b(?:sql_mode|EXECUTE)\\b", any);
+    if (conditional.match(code).hasMatch())
         return before | ModesUnknown;
     if (!set.match(code).hasMatch())
         return before;
@@ -289,17 +293,22 @@ namespace
 
 QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dialect dialect, int textModes)
 {
+    // the mode is not known as the script starts: every reading from its first statement
+    const bool fromStart = dialect == MySql && (textModes & ModesUnknown);
     Cut first;
-    cut(script, dialect, textModes, -1, first);
-    if (!first.unsure)
-        return first.statements;
+    if (!fromStart)
+    {
+        cut(script, dialect, textModes, -1, first);
+        if (!first.unsure)
+            return first.statements;
+    }
     // A statement leaves sql_mode at something that cannot be read ahead:
     // the rest is cut in each of the four ways the session may read it then.
     // Where they agree the cut is right whichever it is; where they stop
     // agreeing, the rest is handed on whole, to be cut when the mode is known.
     Cut each[4];
     for (int modes = 0; modes < 4; ++modes)
-        cut(script, dialect, textModes, modes, each[modes]);
+        cut(script, dialect, fromStart ? modes : textModes, modes, each[modes]);
     qsizetype agreed = 0;
     for (;; ++agreed)
     {
@@ -313,9 +322,9 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dial
     for (int modes = 0; modes < 4; ++modes)
         whole = whole && each[modes].statements.size() == agreed;
     QList<Statement> statements = each[0].statements.mid(0, agreed);
-    if (whole || agreed == 0)
-        return whole ? statements : first.statements;
-    const Mark &mark = each[0].marks.at(agreed - 1);
+    if (whole)
+        return statements;
+    const Mark mark = agreed > 0 ? each[0].marks.at(agreed - 1) : Mark();
     QStringList lines = script.split('\n').mid(mark.line);
     if (!lines.isEmpty())
         lines[0] = QString(mark.column, QLatin1Char(' ')) + lines[0].mid(mark.column);

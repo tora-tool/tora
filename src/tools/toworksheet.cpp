@@ -1424,6 +1424,11 @@ void toWorksheet::query(QString const& text, execTypeEnum execType)
     const QList<toScriptSplit::Statement> statements = toScriptSplit::split(text, dialect, textModes());
     if (statements.isEmpty())
         return;
+    if (statements.first().undecided)
+    {
+        Utils::toStatusMessage(modeUnread(), false, false);
+        return;
+    }
     toSyntaxAnalyzer::statement stat;
     classifyStatement(stat, statements.first(), dialect);
     query(stat, execType, DontSelectQueryEnum);
@@ -1503,7 +1508,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
     // Their own clients' commands are what the splitter knows
     if (statement.statementType == toSyntaxAnalyzer::SQLPLUS && !connection().providerIs("Oracle"))
     {
-        const QList<toScriptSplit::Statement> split = toScriptSplit::split(statement.sql, scriptDialect(connection()), textModes());
+        const QList<toScriptSplit::Statement> split = toScriptSplit::splitUnrun(statement.sql, scriptDialect(connection()), textModes());
         if (!split.isEmpty() && !split.first().sqlplus)
             statement.statementType = toSyntaxAnalyzer::OTHER;
     }
@@ -1956,6 +1961,11 @@ void toWorksheet::querySelection(execTypeEnum execType)
         Utils::toStatusMessage(tr("Nothing to run in the selection: it holds only comments or blank lines"), false, false);
         return;
     }
+    if (statements.first().undecided)
+    {
+        Utils::toStatusMessage(modeUnread(), false, false);
+        return;
+    }
     // several statements: each in its order, as a script, up to the first that fails
     if (statements.size() > 1 && execType == Normal)
     {
@@ -2242,7 +2252,7 @@ void toWorksheet::slotExplainPlan()
 {
     // Explain a single selected statement directly. For multiple statements,
     // explain only the one at the cursor.
-    if (Editor->hasSelectedText() && toScriptSplit::split(Editor->selectedText(), scriptDialect(connection()), textModes()).size() == 1)
+    if (Editor->hasSelectedText() && toScriptSplit::splitUnrun(Editor->selectedText(), scriptDialect(connection()), textModes()).size() == 1)
     {
         querySelection(OnlyPlan);
         return ;
@@ -2274,6 +2284,12 @@ void toWorksheet::slotToggleStatistic(void)
 
 // Release the worksheet session for the script by ending an idle fetch. Keep
 // displayed rows and leave active statements alone.
+QString toWorksheet::modeUnread()
+{
+    return tr("Not run: the session's sql_mode could not be read, and where a statement of this text ends depends on the mode. "
+              "Set it (SET SESSION sql_mode = '...'), then run this again.");
+}
+
 int toWorksheet::textModes() const
 {
     try
@@ -2368,8 +2384,8 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
             if (modes & toScriptSplit::ModesUnknown)
             {
                 unread = true;
-                scriptSay(tr("Stopped before line %1: a statement before it changed sql_mode, the session's mode could not be read "
-                             "after it, and where the next statements end depends on the mode. Nothing from line %1 on was run.")
+                scriptSay(tr("Stopped before line %1: the session's sql_mode could not be read, and where the statements from "
+                             "there on end depends on the mode. Nothing from line %1 on was run.")
                           .arg(firstLine + rest.firstLine));
                 break;
             }

@@ -99,9 +99,12 @@ namespace
     // `keyword`: whether a token of that type is a keyword or a sign of the
     // grammar; texts, names and numbers are not, whatever they hold
     template <class Lexer, class Keyword>
-    QStringList wordsOf(Lexer &lexer, antlr4::CommonTokenStream &stream, Keyword keyword)
+    QStringList wordsOf(Lexer &lexer, antlr4::CommonTokenStream &stream, Keyword keyword, bool booleans = false)
     {
         static const QRegularExpression word("^[A-Za-z_][A-Za-z0-9_$]*$");
+        // PostgreSQL: the value of an option, as the server reads one
+        static const QRegularExpression yes("^(?:1|'(?:true|on)')$", QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression no("^(?:0|'(?:false|off)')$", QRegularExpression::CaseInsensitiveOption);
         QStringList found;
         for (const antlr4::Token *token : stream.getTokens())
         {
@@ -109,7 +112,7 @@ namespace
                 continue;
             const QString text = QString::fromStdString(token->getText());
             if (!keyword(QString::fromUtf8(lexer.getVocabulary().getSymbolicName(token->getType()))))
-                found << "?";
+                found << (booleans && yes.match(text).hasMatch() ? "?TRUE" : booleans && no.match(text).hasMatch() ? "?FALSE" : "?");
             else if (text == "(" || text == ")" || text == ",")
                 found << text;
             else
@@ -152,7 +155,7 @@ QStringList toSqlWrites::tokens(const QString &sql, Dialect dialect, int mysqlVe
     // the grammar names keywords and signs in capitals, and Identifier,
     // StringConstant, DollarText and their like in mixed case
     static const QRegularExpression capitals("^[A-Z0-9_]+$");
-    return wordsOf(lexer, stream, [](const QString &name) { return capitals.match(name).hasMatch(); });
+    return wordsOf(lexer, stream, [](const QString &name) { return capitals.match(name).hasMatch(); }, true);
 }
 
 bool toSqlWrites::with(const QString &sql, Dialect dialect, int mysqlVersion, bool ansiQuotes, bool noBackslashEscapes)

@@ -426,18 +426,22 @@ void toSmokeTest::runPart7()
         {
             toWorkSpaceSingle::Instance().setCurrentTool(analyze);
             // PostgreSQL: a table of the step's own, which nothing else analyzes
-            const QString anTable = QString("tora_smoke_an_%1").arg(QCoreApplication::applicationPid());
+            const QString anTable = QString("tora_smoke_an_%1_%2").arg(QCoreApplication::applicationPid()).arg(QRandomGenerator::global()->generate());
+            // only a table this step has made is filled, and dropped at the end
             QString anMade;
+            bool anCreated = false;
             if (m_pg)
-                for (const QString &sql : { "create table public." + anTable + " (g integer primary key) with (autovacuum_enabled = false)",
-                                            "insert into public." + anTable + " select g from generate_series(1, 200) g" })
-                {
-                    const QString said = otherSession(sql);
-                    if (said.startsWith("error") && anMade.isEmpty())
-                        anMade = said;
-                }
+            {
+                QString said = qEnvironmentVariable("TORA_TEST_ANALYZE_TABLE_FAILS") == "create" ? QString("error: made to fail")
+                               : otherSession("create table public." + anTable + " (g integer primary key) with (autovacuum_enabled = false)");
+                anCreated = !said.startsWith("error");
+                if (anCreated)
+                    said = otherSession("insert into public." + anTable + " select g from generate_series(1, 200) g");
+                if (said.startsWith("error"))
+                    anMade = said;
+            }
             QMetaObject::invokeMethod(analyze, "slotRefresh");
-            const bool listed = waitForRows(analyze, 20, nullptr);
+            const bool listed = waitForRows(analyze, 20, nullptr) && qEnvironmentVariable("TORA_TEST_ANALYZE_TABLE_FAILS") != "list";
             const toAssistantContext::Grid grid = toAssistantGui::readGrid(analyze, 500);
             const qsizetype schema = grid.columns.indexOf("Schema"), table = grid.columns.indexOf("Table");
             QString found;
@@ -539,12 +543,6 @@ void toSmokeTest::runPart7()
                          : QString("file of %1_pkey: %2 before, %3 after, %4 with the tool's session given back").arg(anTable).arg(fileBefore).arg(fileAfter).arg(fileKept));
                 }
                 waitQuiet();
-                {
-                    const QString dropped = otherSession("drop table if exists public." + anTable);
-                    const qlonglong left = number("select count(*) from pg_class where relname = '" + anTable + "'");
-                    if (left != 0)
-                        step("Statistics Manager: the table of the step is dropped", false, QString("%1 left; the drop said: %2").arg(left).arg(dropped.simplified()));
-                }
                 // a name in capitals is quoted as the server needs it
                 if (!editTable.isEmpty())
                 {
@@ -574,6 +572,15 @@ void toSmokeTest::runPart7()
                         step(name, !run, run ? QString("the table %1 is not the login's to maintain, and the tool offered it").arg(editTable)
                              : QString("the table %1 is not the login's to maintain: left out").arg(editTable));
                 }
+            }
+            if (anCreated)
+            {
+                waitQuiet();
+                const QString dropped = otherSession("drop table public." + anTable);
+                const QString left = otherSession("select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+                                                  "where n.nspname = 'public' and c.relname = '" + anTable + "'");
+                if (left != "0")
+                    step("Statistics Manager: the table of the step is dropped", false, QString("%1 left; the drop said: %2").arg(left, dropped.simplified()));
             }
         }
     }
