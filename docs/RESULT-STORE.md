@@ -140,14 +140,18 @@ written as something else.
   amount and not a share of the volume. A small volume can be given a
   smaller reserve by the setting.
 
-The first two are the user's to choose: Preferences, Database, "Disk space
-for one result" and "Disk space for all results", in megabytes, with these
-defaults. A change holds for results started after it. The lowest value
-taken is the size of the memory part (16 MiB); the total is never less than
-the limit for one result. The reserve stays a setting in the file. The
-16 MiB held in memory per result is not a preference: it bounds memory, and
-raising it buys nothing the disk part does not give. Messages name the
-preference as the user finds it, not the key.
+All of these are the user's to choose, in Preferences, Database, in
+megabytes, with these defaults:
+
+- "Memory for one result" (16; from 4 to 256; `Results/MemoryMB`): what a
+  result holds in memory before its rows go to disk;
+- "Disk space for one result" (1024);
+- "Disk space for all results" (4096; never less than the one above);
+- "Free disk space to leave" (2048; may be 0).
+
+A change holds for results started after it. A value out of range is put
+back into it when the page is saved, and said. Messages name the preference
+as the user finds it, not the key.
 
 Space is reserved from the total before it is written, in steps, under one
 lock for all stores of the process, so that many grids cannot each pass the
