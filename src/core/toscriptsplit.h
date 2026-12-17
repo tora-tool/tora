@@ -58,6 +58,8 @@ namespace toScriptSplit
         /** A command of SQL*Plus, which the database does not know: SET, PROMPT, SPOOL and their like;
          * for PostgreSQL a command of psql, \d and its like */
         bool sqlplus = false;
+        /** sql is not the text as it stands in the script: EXEC, made the block it stands for */
+        bool rewritten = false;
         /** MySQL: no statement but the rest of the script, from behind the
          *  last statement before it to the end, with the lines it stands on.
          *  A statement before it leaves sql_mode at something that cannot be

@@ -183,6 +183,16 @@ class toSyntaxAnalyzer : public QObject
 
         virtual statement getStatementAt(unsigned line, unsigned linePos) = 0;
 
+        /** Where the statement behind "of" begins, one that would be refused
+         *  too; false when there is none, or when this analyzer cannot tell. */
+        virtual bool statementAfter(const statement &of, int &line, int &column)
+        {
+            Q_UNUSED(of); Q_UNUSED(line); Q_UNUSED(column);
+            return false;
+        }
+        /** Whether statementAfter() answers at all */
+        virtual bool knowsNext() const { return false; }
+
         virtual QsciLexer* createLexer(QObject *parent = 0) = 0;
 
         virtual void sanitizeStatement(statement&) = 0;

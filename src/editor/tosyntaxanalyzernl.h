@@ -46,6 +46,8 @@ class toSyntaxAnalyzerNL : public toSyntaxAnalyzer
 
         virtual statementList getStatements(QString const& text) override;
         virtual statement getStatementAt(unsigned line, unsigned linePos) override;
+        bool statementAfter(const statement &of, int &line, int &column) override;
+        bool knowsNext() const override { return true; }
         virtual QsciLexer* createLexer(QObject *parent) override;
         virtual void sanitizeStatement(statement&) override;
 

@@ -428,6 +428,39 @@ int main(int argc, char **argv)
         at = splitUnrun("DELIMITER //\nSELECT 10// SELECT 20//\nDELIMITER ;\n", MySql, 0, true);
         check(at.size() == 2 && at.value(1).sql == "SELECT 20" && at.value(1).firstColumn == 12 && at.value(1).endColumn == 23,
               QString("under DELIMITER the delimiter is no part of the statement: %1 [%2]").arg(shape(at), at.value(1).sql) + QString(" %1-%2").arg(at.value(1).firstColumn).arg(at.value(1).endColumn));
+        // nothing inside a block that is still open is a statement of its own
+        at = splitUnrun("BEGIN\n IF FALSE THEN\n   BEGIN NULL; END;\n\n   COMMIT;\n END IF;\nEND;\n/\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-7b 9-9", "a blank line behind an inner END: " + shape(at));
+        at = splitUnrun("declare\n function f return number is\n begin\n  return 1;\n end;\n\nbegin\n null;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-9b 11-11", "a blank line behind a local function: " + shape(at));
+        at = splitUnrun("begin\n x := case when a then 1 else 2 end;\n\n commit;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-5b 7-7", "a blank line behind a CASE expression: " + shape(at));
+        at = splitUnrun("begin\n case\n when a then null;\n end case;\n\n commit;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-7b 9-9", "a blank line behind END CASE: " + shape(at));
+        at = splitUnrun("create package p is\n procedure a;\n\n procedure b;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-5b 7-7", "a package with blank lines: " + shape(at));
+        at = splitUnrun("create package body p is\n procedure a is begin null; end;\n\n procedure b is begin null; end;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-5b 7-7", "a package body with blank lines: " + shape(at));
+        at = splitUnrun("with function f return number is begin return 1; end;\n\nselect f from dual;\n\nselect 2 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-3b 5-5", "a query behind its function, a blank line between: " + shape(at));
+        at = splitUnrun("create procedure p() begin\n if false then\n  begin select 1; end;\n\n  select 36;\n end if;\nend\n\nselect 3;\n", MySql, 0, true);
+        check(shape(at) == "1-7 9-9", "a MySQL routine, a blank line behind an inner END: " + shape(at));
+        // a comment behind a statement, to its real end
+        at = splitUnrun("SELECT 10; /* ten\n still ten */\nSELECT 20;\n", Postgres, 0);
+        check(shape(at) == "1-1 3-3" && at.value(1).sql == "SELECT 20", "a comment behind a statement that goes on to the next line: " + shape(at));
+        at = splitUnrun("SELECT 10; /* a /* b */ c */\nSELECT 20;\n", Postgres, 0);
+        check(shape(at) == "1-1 2-2" && at.value(1).sql == "SELECT 20", "a nested one: " + shape(at) + " " + at.value(1).sql);
+        at = splitUnrun("SELECT 10; /* ten\n still ten */ SELECT 20;\n", Oracle, 0);
+        check(shape(at) == "1-1 2-2" && at.value(1).sql == "SELECT 20" && at.value(1).firstColumn == 14, "and a statement behind its end: " + shape(at));
+        at = splitUnrun("SELECT 10; /* ten */ SELECT 20;\nSELECT 30;", Oracle, 0);
+        check(shape(at) == "1-1 1-1 2-2", "three with a comment between the first two: " + shape(at));
+        // line ends of Windows
+        at = splitUnrun("SELECT $$\r\nSELECT 30;\r\n$$;\r\n", Postgres, 0, true);
+        check(at.size() == 1 && at.value(0).sql == "SELECT $$\r\nSELECT 30;\r\n$$" && !at.value(0).rewritten, "dollar quotes with CR LF: " + at.value(0).sql);
+        at = splitUnrun("select 1\r\n\r\nselect 2\r\n", Oracle, 0, true);
+        check(shape(at) == "1-1 3-3" && at.value(0).endColumn == 8, "a blank line with CR LF: " + shape(at));
+        at = splitUnrun("exec p(1)\r\n", Oracle, 0, true);
+        check(at.size() == 1 && at.value(0).rewritten, "EXEC is marked as rewritten");
         at = splitUnrun("SELECT 10;\n\nSELECT 'C:\\' AS path;\n\nSELECT 20;\n", MySql, ModesUnknown, true);
         check(at.size() == 2 && at.value(1).undecided && at.value(1).firstLine == 3,
               "the mode unknown: undecided from the text that depends on it, blank lines or not: " + shape(at));

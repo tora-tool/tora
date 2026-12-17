@@ -58,15 +58,32 @@ toSyntaxAnalyzer::statementList toSyntaxAnalyzerNL::getStatements(QString const&
     return getStatements(text, 0); // 0 => no line limit, return all statements
 }
 
-toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, unsigned linePos)
+namespace
 {
-    // This code assumes that text starts with 1st line
-    // Also QScintilla markers start from 1st line
-    // But internally QScintilla enumerates from zero
+// The editor counts a line in characters, the text in UTF-16 units
+int toUnits(const QString &of, int characters)
+{
+    int unit = 0;
+    for (; characters > 0 && unit < of.size(); --characters)
+        unit += of.at(unit).isHighSurrogate() && unit + 1 < of.size() ? 2 : 1;
+    return unit;
+}
 
-    toSqlText *editor = qobject_cast<toSqlText *>(parent());
-    QString text(editor->text());
+int toCharacters(const QString &of, int units)
+{
+    int characters = 0;
+    for (int unit = 0; unit < units && unit < of.size(); ++characters)
+        unit += of.at(unit).isHighSurrogate() && unit + 1 < of.size() ? 2 : 1;
+    return characters;
+}
 
+// Statements end where a script's do, at a semicolon or at "/", and at a
+// blank line between statements when the option says so. The whole text is
+// cut, so that what a text, a comment, a block or an unknown mode makes of
+// the lines above is seen before one is chosen.
+QList<toScriptSplit::Statement> cutNow(toSqlText *editor, QStringList &lines)
+{
+    const QString text(editor->text());
     toScriptSplit::Dialect dialect = toScriptSplit::Oracle;
     try
     {
@@ -82,48 +99,32 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
     }
     // as the tab's session reads text now
     const int textModes = dialect == toScriptSplit::MySql ? editor->tabTextModes() : 0;
+    // the lines as the splitter counts them; a CR at the end of one is a blank
+    lines = text.split('\n');
+    return toScriptSplit::splitUnrun(text, dialect, textModes,
+                                     toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool).toBool());
+}
+}
+
+toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, unsigned linePos)
+{
+    toSqlText *editor = qobject_cast<toSqlText *>(parent());
     toSyntaxAnalyzer::statement nothing;
     nothing.none = true;
 
-    static const QRegularExpression lineEnd("\\r?\\n");
-    const QStringList lines = text.split(lineEnd);
+    QStringList lines;
+    const QList<toScriptSplit::Statement> cut = cutNow(editor, lines);
     if (int(line) >= lines.size())
         return nothing;
-
-    // The editor counts a line in characters, the text in UTF-16 units
-    const auto toUnits = [&](int inLine, int characters)
-    {
-        const QString &of = lines.at(inLine);
-        int unit = 0;
-        for (; characters > 0 && unit < of.size(); --characters)
-            unit += of.at(unit).isHighSurrogate() && unit + 1 < of.size() ? 2 : 1;
-        return unit;
-    };
-    const auto toCharacters = [&](int inLine, int units)
-    {
-        const QString &of = lines.at(inLine);
-        int characters = 0;
-        for (int unit = 0; unit < units && unit < of.size(); ++characters)
-            unit += of.at(unit).isHighSurrogate() && unit + 1 < of.size() ? 2 : 1;
-        return characters;
-    };
-
-    // Statements end where a script's do, at a semicolon or at "/", and at a
-    // blank line between statements when the option says so. The whole text
-    // is cut, so that what a text, a comment or an unknown mode makes of the
-    // lines above is seen before one is chosen.
-    const int fromLine = 0;
-    const QList<toScriptSplit::Statement> cut = toScriptSplit::splitUnrun(text, dialect, textModes,
-            toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool).toBool());
 
     // Two on one line are two statements: the cursor is in the last of them
     // that begins at or before it, so the space between two belongs to the
     // first; before the first of a line it is in that one.
-    const int column = toUnits(int(line), int(linePos));
+    const int column = toUnits(lines.at(line), int(linePos));
     const toScriptSplit::Statement *chosen = nullptr;
     for (const toScriptSplit::Statement &each : cut)
     {
-        const int first = fromLine + each.firstLine - 1, last = fromLine + each.lastLine - 1;
+        const int first = each.firstLine - 1, last = each.lastLine - 1;
         if (first > int(line) || last < int(line))
             continue;
         if (chosen && first == int(line) && each.firstColumn > column)
@@ -138,18 +139,37 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
         nothing.refused = true;
         return nothing;
     }
-    toSyntaxAnalyzer::statement found(fromLine + chosen->firstLine - 1, fromLine + chosen->lastLine - 1);
-    found.columnFrom = toCharacters(found.lineFrom, chosen->firstColumn);
-    found.columnTo = toCharacters(found.lineTo, chosen->endColumn);
+    toSyntaxAnalyzer::statement found(chosen->firstLine - 1, chosen->lastLine - 1);
+    found.columnFrom = toCharacters(lines.at(found.lineFrom), chosen->firstColumn);
+    found.columnTo = toCharacters(lines.at(found.lineTo), chosen->endColumn);
     // What is sent is the statement as it was cut, without what ends it. A
     // command of the client, and EXEC, which is cut as the block it stands
     // for, are read from the editor as they are written.
-    if (!chosen->sqlplus && lines.at(found.lineFrom).mid(chosen->firstColumn).startsWith(chosen->sql.section('\n', 0, 0)))
+    if (!chosen->sqlplus && !chosen->rewritten)
     {
         found.sql = chosen->sql;
         found.sqlGiven = true;
     }
     return found;
+}
+
+bool toSyntaxAnalyzerNL::statementAfter(const statement &of, int &line, int &column)
+{
+    toSqlText *editor = qobject_cast<toSqlText *>(parent());
+    QStringList lines;
+    for (const toScriptSplit::Statement &each : cutNow(editor, lines))
+    {
+        const int first = each.firstLine - 1;
+        if (first >= lines.size())
+            break;
+        const int begins = toCharacters(lines.at(first), each.firstColumn);
+        if (first < of.lineFrom || (first == of.lineFrom && begins <= of.columnFrom))
+            continue;
+        line = first;
+        column = begins;
+        return true;
+    }
+    return false;
 }
 
 toSyntaxAnalyzer::statementList toSyntaxAnalyzerNL::getStatements(QString const& text, int lineLimit)

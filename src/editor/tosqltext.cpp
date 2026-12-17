@@ -361,8 +361,20 @@ void toSqlText::indentCurrentSql() // slot
         if (result.text == stat.sql)
             return;
 
+        // What ends the statement stays where it is: the text laid out is the
+        // statement without it, which stands at the beginning of its range
+        int until = stat.posTo;
+        if (stat.sqlGiven)
+        {
+            const QByteArray sent = stat.sql.toUtf8();
+            until = stat.posFrom + int(sent.size());
+            QByteArray stands(sent.size() + 1, '\0');
+            if (until > stat.posTo || SendScintilla(QsciScintilla::SCI_GETTEXTRANGE, stat.posFrom, until, stands.data()) != sent.size()
+                    || QByteArray(stands.constData(), sent.size()) != sent)
+                return;
+        }
         beginUndoAction();
-        setSelection(stat.posFrom, stat.posTo);
+        setSelection(stat.posFrom, until);
         removeSelectedText();
         insert(result.text);
         endUndoAction();

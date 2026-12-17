@@ -413,19 +413,97 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     {
         return mysqlWhole.match(bare(sql, dialect)).hasMatch();
     };
-    // A block read as far as its END (or, a type or a library, as far as a
-    // semicolon): a blank line after it is one between statements
+    // A block read to the END that closes it (or, a type or a library, to a
+    // semicolon): a blank line after it is one between statements. While
+    // anything of it is open, or a body it has announced has not begun, the
+    // block goes on, so that nothing inside it is ever a statement of its
+    // own. Each BEGIN and CASE opens what an END closes; a package or a
+    // type body is open from its first word, and the BEGIN of the part of a
+    // package body that runs opens nothing of its own; DECLARE, and a
+    // FUNCTION or PROCEDURE with IS or AS, announce a body. What cannot be
+    // followed this way (a compound trigger, a call specification) goes on
+    // to its "/".
     static const QRegularExpression ended("\\bEND(?: (?!IF\\b|LOOP\\b|CASE\\b|WHILE\\b|REPEAT\\b)[\\w$#\"`]+)? ?;? ?$");
     static const QRegularExpression bodiless("^CREATE [^(]*?\\b(?:TYPE|LIBRARY)\\b(?! BODY\\b)");
-    static const QRegularExpression begun("\\bBEGIN\\b");
+    static const QRegularExpression holder("^CREATE [^(]*?\\b(?:PACKAGE|TYPE BODY)\\b");
+    static const QRegularExpression withUnit("^WITH (?:FUNCTION|PROCEDURE)\\b");
+    static const QRegularExpression quotedName("\"[^\"]*\"|`[^`]*`");
+    static const QRegularExpression token("[A-Z_][\\w$#]*|[;()]");
     const auto unitOver = [&](const QString &sql)
     {
-        const QString text = bare(sql, dialect).trimmed();
-        if (ended.match(text).hasMatch())
-            return true;
-        if (!text.endsWith(';'))
+        QString text = bare(sql, dialect).trimmed();
+        text.replace(quotedName, "Q");
+        if (text.contains("COMPOUND TRIGGER"))
             return false;
-        return dialect == MySql ? !begun.match(text).hasMatch() : bodiless.match(text).hasMatch();
+        QStringList words;
+        for (QRegularExpressionMatchIterator each = token.globalMatch(text); each.hasNext();)
+            words << each.next().captured(0);
+        // for each thing open, the bodies announced in it that have not begun
+        QList<int> awaited { 0 };
+        const bool holds = dialect == Oracle && holder.match(text).hasMatch();
+        if (holds)
+            awaited << 0;
+        int closed = 0, opened = 0;
+        for (qsizetype i = 0; i < words.size(); ++i)
+        {
+            const QString &word = words.at(i);
+            const QString after = words.value(i + 1);
+            if (word == "END")
+            {
+                if (after == "IF" || after == "LOOP" || after == "WHILE" || after == "REPEAT")
+                    continue;
+                if (after == "CASE")
+                    ++i;
+                if (awaited.size() < 2 || awaited.last() != 0)
+                    return false;
+                awaited.removeLast();
+                ++closed;
+            }
+            else if (word == "CASE")
+            {
+                awaited << 0;
+                ++opened;
+            }
+            else if (word == "BEGIN")
+            {
+                ++opened;
+                if (awaited.last() > 0)
+                    --awaited.last();
+                else if (holds && awaited.size() == 2)
+                    continue; // the part of a package body that runs: closed by the package's END
+                awaited << 0;
+            }
+            else if (dialect == Oracle && word == "DECLARE")
+                ++awaited.last();
+            else if (dialect == Oracle && (word == "FUNCTION" || word == "PROCEDURE"))
+            {
+                // with a body when IS or AS follows its heading
+                int inside = 0;
+                for (qsizetype j = i + 1; j < words.size(); ++j)
+                {
+                    const QString &next = words.at(j);
+                    if (next == "(")
+                        ++inside;
+                    else if (next == ")")
+                        --inside;
+                    else if (inside == 0 && next == ";")
+                        break;
+                    else if (inside == 0 && (next == "IS" || next == "AS"))
+                    {
+                        ++awaited.last();
+                        break;
+                    }
+                }
+            }
+        }
+        if (awaited.size() != 1 || awaited.first() != 0)
+            return false;
+        // a query behind its functions ends at its own semicolon, not at a function's END
+        if (dialect == Oracle && withUnit.match(text).hasMatch())
+            return text.endsWith(';') && !ended.match(text).hasMatch();
+        if (closed > 0)
+            return ended.match(text).hasMatch();
+        return opened == 0 && text.endsWith(';') && (dialect == MySql || bodiless.match(text).hasMatch());
     };
     // MySQL: what ends a statement, as DELIMITER sets it
     static const QRegularExpression delimiterLine("^\\s*DELIMITER\\s+(\\S+)\\s*$", QRegularExpression::CaseInsensitiveOption);
@@ -442,6 +520,9 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     qsizetype contentEnd = 0;
     // the line on which a statement last ended at its semicolon or delimiter
     int closedLine = 0;
+    // reading a comment that began behind a statement on its line: it is that
+    // statement's, to its end, and no part of the next
+    bool detached = false;
     // lastLine 0: the statement ends with what it holds, not where the reading is
     const auto close = [&](bool keepSemicolons, int lastLine)
     {
@@ -583,6 +664,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                     }
                     statement.sql = "BEGIN " + call + "; END;";
                     statement.block = true;
+                    statement.rewritten = true;
                 }
                 else
                 {
@@ -614,6 +696,24 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         {
             const QChar c = line[i];
             const QChar next = i + 1 < line.size() ? line[i + 1] : QChar();
+            if (detached)
+            {
+                if (c == '*' && next == '/')
+                {
+                    ++i;
+                    if (--commentDepth == 0)
+                    {
+                        detached = false;
+                        state = Code;
+                    }
+                }
+                else if (c == '/' && next == '*' && dialect == Postgres)
+                {
+                    ++i;
+                    ++commentDepth;
+                }
+                continue;
+            }
             // A comment behind a statement on the line it ended on is that
             // line's, not the beginning of the next statement
             if (state == Code && firstLine == 0 && closedLine == lineNumber && !c.isSpace())
@@ -622,10 +722,12 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                     break;
                 // not one MySQL runs: /*!50000 ... */
                 const bool runs = dialect == MySql && (line.mid(i, 3) == "/*!" || line.mid(i, 4) == "/*M!");
-                const qsizetype end = c == '/' && next == '*' && !runs ? line.indexOf("*/", i + 2) : -1;
-                if (end >= 0 && !line.mid(i + 2, end - i - 2).contains("/*"))
+                if (c == '/' && next == '*' && !runs)
                 {
-                    i = end + 1;
+                    detached = true;
+                    state = BlockComment;
+                    commentDepth = 1;
+                    ++i;
                     continue;
                 }
             }

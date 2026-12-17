@@ -926,6 +926,177 @@ void toSmokeTest::runPart2()
                         || sent("x46").last().contains("rror", Qt::CaseInsensitive))
                         wrong << QString("%1, under DELIMITER //: [%2] and [%3], sent [%4]").arg(option, first, second, sent("x46").join(" / "));
                 }
+                // Step visits each of a line, a comment between them or not, and the last pair of a text with no line under it
+                {
+                    const QString s1 = "s1_" + tag, s2 = "s2_" + tag, s3 = "s3_" + tag;
+                    for (const QString &text : { QString("select 1 as %1%4; /* c */ select 2 as %2%4;\nselect 3 as %3%4;\n").arg(s1, s2, s3, dual),
+                                                 QString("select 1 as %1%4;\nselect 2 as %2%4; /* c */ select 3 as %3%4;").arg(s1, s2, s3, dual) })
+                    {
+                        const int had = (sent(s1) + sent(s2) + sent(s3)).size();
+                        sheet->editor()->setText(text);
+                        sheet->editor()->setCursorPosition(0, 3);
+                        sheet->editor()->setFocus();
+                        QCoreApplication::processEvents();
+                        QStringList order;
+                        for (int press = 0; press < 3; ++press)
+                        {
+                            const int before1 = sent(s1).size(), before2 = sent(s2).size(), before3 = sent(s3).size();
+                            trigger(sheet, "Step through statements");
+                            wait(300);
+                            waitRan(sheet, 30);
+                            order << QString("%1%2%3").arg(sent(s1).size() - before1).arg(sent(s2).size() - before2).arg(sent(s3).size() - before3);
+                        }
+                        sheet->editor()->setModified(false);
+                        if (order != QStringList({ "100", "010", "001" }) || (sent(s1) + sent(s2) + sent(s3)).size() != had + 3)
+                            wrong << QString("%1, Step through three with a comment between two on a line: [%2]").arg(option, order.join(", "));
+                    }
+                }
+                // a comment behind a statement that goes on to the next line is that statement's to its end
+                {
+                    const QString t1 = "t47_" + tag, t2 = "t48_" + tag;
+                    const QString text = QString("select 47 as %1%3; /* ten\n still ten */\nselect 48 as %2%3;\n").arg(t1, t2, dual);
+                    execute(text, 0, text.indexOf('\n'));
+                    if (sent(t1).size() != 1 || !sent(t2).isEmpty())
+                        wrong << QString("%1, Execute at the end of a line whose comment goes on: sent [%2]").arg(option, (sent(t1) + sent(t2)).join(" / "));
+                    const QString inside = execute(text, 1, 3);
+                    if (sent(t1).size() != 1 || !sent(t2).isEmpty() || !inside.contains("Nothing to run"))
+                        wrong << QString("%1, Execute on the second line of that comment: status [%2], sent [%3]").arg(option, inside.left(60), (sent(t1) + sent(t2)).join(" / "));
+                    execute(text, 2, 3);
+                    if (sent(t1).size() != 1 || sent(t2).size() != 1)
+                        wrong << QString("%1, Execute on the statement under that comment: sent [%2]").arg(option, (sent(t1) + sent(t2)).join(" / "));
+                    if (m_pg)
+                    {
+                        const QString n1 = "n49_" + tag, n2 = "n50_" + tag;
+                        const QString nested = QString("select 49 as %1; /* a /* b */ c */\nselect 50 as %2;\n").arg(n1, n2);
+                        execute(nested, 0, nested.indexOf('\n'));
+                        if (sent(n1).size() != 1 || !sent(n2).isEmpty())
+                            wrong << QString("%1, Execute at the end of a line with a nested comment: sent [%2]").arg(option, (sent(n1) + sent(n2)).join(" / "));
+                    }
+                }
+                // Format lays out one statement and leaves what ends it, and the next one, as they are; one Undo takes it back
+                {
+                    const QString f1 = "f51_" + tag, f2 = "f52_" + tag;
+                    QStringList texts { QString("select    51   as   %1%3; select 52 as %2%3;\n").arg(f1, f2, dual),
+                                        QString("select    51   as   %1%3;\nselect 52 as %2%3;\n").arg(f1, f2, dual) };
+                    if (m_mysql)
+                        texts << QString("DELIMITER //\nselect    51   as   %1// select 52 as %2//\nDELIMITER ;\n").arg(f1, f2);
+                    for (const QString &text : texts)
+                    {
+                        const int line = text.startsWith("DELIMITER") ? 1 : 0;
+                        sheet->editor()->setText(text);
+                        sheet->editor()->setCursorPosition(line, 3);
+                        QCoreApplication::processEvents();
+                        QMetaObject::invokeMethod(sheet->editor(), "indentCurrentSql");
+                        QCoreApplication::processEvents();
+                        const QString laid = sheet->editor()->text();
+                        const QString rest = text.mid(text.indexOf(text.contains("//") ? QString("// select 52") : QString(";")));
+                        // the second statement is still its own
+                        const QString from = laid.section(f2, 0, 0);
+                        sheet->editor()->setCursorPosition(from.count('\n'), from.size() - from.lastIndexOf('\n') - 2);
+                        const QString second = sheet->editor()->currentStatement().sql;
+                        const int before = sent(f2).size(), first = sent(f1).size();
+                        trigger(sheet, "Execute current statement");
+                        wait(300);
+                        waitRan(sheet, 30);
+                        const bool ranAlone = sent(f2).size() == before + 1 && sent(f1).size() == first;
+                        sheet->editor()->undo();
+                        QCoreApplication::processEvents();
+                        const QString back = sheet->editor()->text();
+                        sheet->editor()->setModified(false);
+                        if (laid == text || !laid.endsWith(rest) || second != QString("select 52 as %1%2").arg(f2, dual) || !ranAlone || back != text)
+                            wrong << QString("%1, Format of the first of two: text [%2], the second then [%3], ran alone %4, one Undo gives the text back %5")
+                                     .arg(option, QString(laid).replace('\n', "\\n").left(120), second).arg(ranAlone).arg(back == text);
+                    }
+                }
+                // line ends of Windows: the same statements
+                {
+                    const QString w1 = "w53_" + tag, w2 = "w54_" + tag;
+                    const QString text = QString("select 53 as %1%3; select 54 as %2%3\r\n\r\nselect 55 as other%3;\r\n").arg(w1, w2, dual);
+                    sheet->editor()->setText(text);
+                    sheet->editor()->setCursorPosition(0, text.indexOf("54"));
+                    QCoreApplication::processEvents();
+                    const QString second = sheet->editor()->currentStatement().sql;
+                    sheet->editor()->setModified(false);
+                    // no semicolon behind it: with blank lines part of statements it goes on to the next one's
+                    if (second != (ends ? QString("select 54 as %1%2").arg(w2, dual) : QString("select 54 as %1%2\r\n\r\nselect 55 as other%2").arg(w2, dual)))
+                        wrong << QString("%1, with CR LF line ends, the second of a line: [%2]").arg(option, second);
+                    if (m_pg)
+                    {
+                        const QString quoted = "select 56 as outer56, $$\r\nselect 57 as inner57;\r\n$$ as script;\r\n";
+                        sheet->editor()->setText(quoted);
+                        sheet->editor()->setCursorPosition(1, 3);
+                        QCoreApplication::processEvents();
+                        const QString outer = sheet->editor()->currentStatement().sql;
+                        const int before = sent("outer56").size();
+                        execute(quoted, 1, 3);
+                        if (outer != quoted.trimmed().chopped(1) || sent("outer56").size() != before + 1 || sent("outer56").last().contains("rror"))
+                            wrong << QString("%1, dollar quotes with CR LF: [%2], sent %3 more").arg(option, QString(outer).replace("\r\n", "\\r\\n")).arg(sent("outer56").size() - before);
+                    }
+                    if (m_mysql)
+                    {
+                        const QString own = "DELIMITER //\r\nselect 58 as y58// select 59 as z59//\r\nDELIMITER ;\r\n";
+                        sheet->editor()->setText(own);
+                        sheet->editor()->setCursorPosition(1, own.section('\n', 1, 1).indexOf("59"));
+                        QCoreApplication::processEvents();
+                        const QString second59 = sheet->editor()->currentStatement().sql;
+                        sheet->editor()->setModified(false);
+                        if (second59 != "select 59 as z59")
+                            wrong << QString("%1, DELIMITER with CR LF: [%2]").arg(option, second59);
+                    }
+                    if (m_oracle)
+                    {
+                        sheet->editor()->setText("exec dbms_output.put_line('x60')\r\nselect 60 as c60 from dual;\r\n");
+                        sheet->editor()->setCursorPosition(0, 3);
+                        QCoreApplication::processEvents();
+                        const QString written = sheet->editor()->currentStatement().sql.trimmed();
+                        sheet->editor()->setModified(false);
+                        if (written != "exec dbms_output.put_line('x60')")
+                            wrong << QString("%1, EXEC with CR LF is read as written: [%2]").arg(option, written);
+                    }
+                }
+                // Nothing inside a block that is still open is a statement of its own:
+                // not what stands behind an inner END and a blank line
+                if (m_oracle)
+                {
+                    const QString inner = "inner61_" + tag;
+                    const QString block = QString("begin\n if 1 = 2 then\n   begin null; end;\n\n   dbms_output.put_line('%1');\n end if;\nend;\n/\nselect 61 as c61 from dual;\n").arg(inner);
+                    for (const int line : { 4, 1 })
+                    {
+                        sheet->editor()->setText(block);
+                        sheet->editor()->setCursorPosition(line, 4);
+                        QCoreApplication::processEvents();
+                        const QString whole = sheet->editor()->currentStatement().sql;
+                        execute(block, line, 4);
+                        if (whole != block.left(block.indexOf("\n/")) || !sent(inner).isEmpty())
+                            wrong << QString("%1, the cursor on line %2 of a block with an inner END and a blank line: [%3], its inner line sent [%4]")
+                                     .arg(option).arg(line + 1).arg(QString(whole).replace('\n', "\\n").left(80), sent(inner).join(" / "));
+                    }
+                    // Step runs the block once and goes on behind its "/"
+                    sheet->editor()->setText(block);
+                    sheet->editor()->setCursorPosition(0, 0);
+                    sheet->editor()->setFocus();
+                    QCoreApplication::processEvents();
+                    trigger(sheet, "Step through statements");
+                    wait(300);
+                    waitRan(sheet, 30);
+                    int line = 0, column = 0;
+                    sheet->editor()->getCursorPosition(&line, &column);
+                    sheet->editor()->setModified(false);
+                    if (line != 8 || !sent(inner).isEmpty())
+                        wrong << QString("%1, Step from such a block: the cursor on line %2, its inner line sent [%3]").arg(option).arg(line + 1).arg(sent(inner).join(" / "));
+                }
+                if (m_mysql)
+                {
+                    // read only: the routine is not made
+                    const QString routine = "create procedure tora_none() begin\n if false then\n  begin select 1; end;\n\n  select 62 as inner62;\n end if;\nend\n\nselect 63 as c63;\n";
+                    sheet->editor()->setText(routine);
+                    sheet->editor()->setCursorPosition(4, 4);
+                    QCoreApplication::processEvents();
+                    const QString whole = sheet->editor()->currentStatement().sql;
+                    sheet->editor()->setModified(false);
+                    if (whole != (ends ? routine.left(routine.indexOf("\n\nselect 63")) : routine.trimmed()))
+                        wrong << QString("%1, the cursor in a routine behind an inner END and a blank line: [%2]").arg(option, QString(whole).replace('\n', "\\n").left(80));
+                }
                 // Format where no statement is changes nothing: not the first one in its place
                 const QString loose = QString("select    4   as   fmt4%1;\n\nselect 5 as fmt5%1;\n").arg(dual);
                 sheet->editor()->setText(loose);

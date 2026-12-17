@@ -37,7 +37,6 @@
 #include "tools/toworksheet.h"
 #include "core/topasswordmask.h"
 #include "core/toscriptoutput.h"
-#include <climits>
 #include <QFontDatabase>
 #include <QPlainTextEdit>
 #include "core/toscriptsplit.h"
@@ -2275,38 +2274,24 @@ void toWorksheet::slotExecuteStep()
     query(stat, Normal);
     if (stat.none)
         return;
-    // On to the next statement: behind this one on its last line, or on a
-    // line below. A line that holds none, a "/" or a comment, is passed over;
-    // one whose statement is refused is stopped at, to be said at the next step.
-    const auto firstAt = [this](int line, int from)
+    // On to the next statement, on the same line or below; one that will be
+    // refused is stopped at, to be said at the next step
+    int line = 0, column = 0;
+    if (Editor->analyzer()->knowsNext())
     {
-        const QString text = Editor->text(line);
-        // the editor counts characters, the text UTF-16 units
-        int units = 0;
-        for (int character = 0; character < from && units < text.size(); ++character)
-            units += text.at(units).isHighSurrogate() && units + 1 < text.size() ? 2 : 1;
-        for (int column = from; units < text.size(); ++column)
-        {
-            if (!text.at(units).isSpace())
-                return column;
-            units += text.at(units).isHighSurrogate() && units + 1 < text.size() ? 2 : 1;
-        }
-        return -1;
-    };
-    for (int line = stat.lineTo; line < Editor->lines(); ++line)
-    {
-        const int column = firstAt(line, line == stat.lineTo ? (stat.columnTo >= 0 ? stat.columnTo : INT_MAX) : 0);
-        if (column < 0)
-            continue;
-        const toSyntaxAnalyzer::statement next = Editor->analyzer()->getStatementAt(line, column);
-        if (next.none && !next.refused)
-            continue;
-        if (!next.none && next.lineFrom == stat.lineFrom && next.columnFrom == stat.columnFrom)
-            continue;
+        if (!Editor->analyzer()->statementAfter(stat, line, column))
+            return;
         Editor->setCursorPosition(line, column);
         Editor->ensureLineVisible(line);
-        break;
+        return;
     }
+    for (line = stat.lineTo + 1; line < Editor->lines(); ++line)
+        if (!Editor->text(line).trimmed().isEmpty())
+        {
+            Editor->setCursorPosition(line, 0);
+            Editor->ensureLineVisible(line);
+            break;
+        }
 }
 
 void toWorksheet::slotToggleStatistic(void)
@@ -2697,6 +2682,11 @@ void toWorksheet::slotDescribe(void)
 void toWorksheet::slotDescribeNew(void)
 {
     toSyntaxAnalyzer::statement stat = Editor->currentStatement();
+    if (stat.none)
+    {
+        Utils::toStatusMessage(stat.refused ? modeUnread() : tr("No statement at the cursor: only comments or blank lines"), false, false);
+        return;
+    }
     TOMessageBox::information(this, Utils::toSQLToSql_Id(stat.sql), stat.sql);
 
     TLOG(1, toDecorator, __HERE__) << "sql_id lf: " << Utils::toSQLToSql_Id(stat.sql) << std::endl;
