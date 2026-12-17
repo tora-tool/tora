@@ -103,6 +103,16 @@ QVariant ToConfiguration::Global::defaultValue(int option) const
 				QFileInfo GvDir("C:/Program Files/Graphviz 2.38/bin");
 #elif defined(Q_OS_WIN64)
 				QFileInfo GvDir("C:/Program Files(x86)/Graphviz 2.38/bin");
+#elif defined(Q_OS_MACOS)
+				// Homebrew (Apple silicon, Intel) and MacPorts; an application
+				// started from the Finder has none of them on its PATH
+				QFileInfo GvDir("/usr/bin");
+				for (const char *folder : { "/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin" })
+					if (QFileInfo(QString::fromLatin1(folder) + "/dot").isExecutable())
+					{
+						GvDir.setFile(QString::fromLatin1(folder));
+						break;
+					}
 #else
 				QFileInfo GvDir("/usr/bin");
 #endif
