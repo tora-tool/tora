@@ -259,11 +259,13 @@ each line stands for several corrections of the same behavior.
 
 ### Known issues
 
-- SQL Editor, with "A blank line ends the statement at the cursor" on
-  (the default): a statement with a blank line inside it is cut at that
-  line. An `UPDATE` or `DELETE` with a blank line before its `WHERE` is
-  sent without the `WHERE`. Select such a statement before Execute, or
-  switch the option off. *(as in alpha.11)*
+- SQL Editor: with **A blank line ends the statement at the cursor** on (the
+  default), a statement with a blank line inside it is cut at that line, so
+  an `UPDATE` or `DELETE` with a blank line before its `WHERE` is sent
+  without the `WHERE`. To avoid it, select the whole statement before
+  Execute, or switch the option off under **Edit > Preferences > Editor
+  Settings**, **Syntax** tab. With it off, only `;` or `/` ends a
+  statement. *(as in alpha.11)*
 - `SET SQLBLANKLINES ON` in a script is passed over; it does not change
   how blank lines are read.
 

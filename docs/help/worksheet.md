@@ -46,8 +46,8 @@ runs, and a cursor in the space between them belongs to the first. **Step
 through statements** runs the statement at the cursor and moves to the next
 one, on the same line or further down.
 
-With **A blank line ends the statement at the cursor** switched off under **Preferences >
-Editor Settings**, blank lines are part of a statement, and only the
+With **A blank line ends the statement at the cursor** switched off under **Edit >
+Preferences > Editor Settings**, Syntax tab, blank lines are part of a statement, and only the
 semicolon or the `/` ends it.
 
 On MySQL and MariaDB, where a statement ends can depend on the session's
