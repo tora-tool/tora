@@ -1099,13 +1099,13 @@ void toSmokeTest::importTest()
 
         // a table emptied by TRUNCATE is not "as it was" after a load that fails or is rolled back
         {
-            const QString small = m_pg ? "tora_import_small" : "TORA_IMPORT_SMALL";
-            otherSession("drop table " + small);
-            const QString made = runAll({ "create table " + small + " (" + idCol + " integer primary key, " + nameCol + " varchar(20), constraint "
-                                          + small + "_c check (" + idCol + " < 100))",
-                                          "insert into " + small + " values (1, 'old one')", "insert into " + small + " values (2, 'old two')" });
+            const QString smallTable = m_pg ? "tora_import_small" : "TORA_IMPORT_SMALL";
+            otherSession("drop table " + smallTable);
+            const QString made = runAll({ "create table " + smallTable + " (" + idCol + " integer primary key, " + nameCol + " varchar(20), constraint "
+                                          + smallTable + "_c check (" + idCol + " < 100))",
+                                          "insert into " + smallTable + " values (1, 'old one')", "insert into " + smallTable + " values (2, 'old two')" });
             // the second row is refused by the database, not by the check of the file
-            window->setTable(small);
+            window->setTable(smallTable);
             window->setFile(write("big.csv", "ID,NAME\n5,five\n500,big\n"));
             pick("importBefore", 2);
             pick("importCommit", 1);
@@ -1113,7 +1113,7 @@ void toSmokeTest::importTest()
             confirmEmpty();
             loadButton->click();
             ok = settle() && ok;
-            const QString afterFailure = holds(small);
+            const QString afterFailure = holds(smallTable);
             const QString saidFailure = status->text();
             // TRUNCATE is for good on Oracle, MySQL and MariaDB, and part of the transaction on PostgreSQL
             const bool honest = afterFailure == "0/0/0" ? saidFailure.contains("the table is empty") && !saidFailure.contains("as it was")
@@ -1122,7 +1122,7 @@ void toSmokeTest::importTest()
                  made.isEmpty() && ok && honest && afterFailure == (m_pg ? "2/1/2" : "0/0/0"), made + afterFailure + ": " + saidFailure.left(200));
             // don't commit, then Rollback: the question and the answer say what the table will hold;
             // and the question names the table of the load though the field names another by then
-            runAll({ "delete from " + small, "insert into " + small + " values (1, 'old one')", "insert into " + small + " values (2, 'old two')" });
+            runAll({ "delete from " + smallTable, "insert into " + smallTable + " values (1, 'old one')", "insert into " + smallTable + " values (2, 'old two')" });
             window->setFile(write("five.csv", "ID,NAME\n5,five\n"));
             pick("importCommit", 2);
             ok = settle() && loadButton->isEnabled();
@@ -1137,11 +1137,11 @@ void toSmokeTest::importTest()
             wait(600);
             const QString question = asked;
             step("Import window: the question before Rollback names the table the rows went into, whatever the table field names by then",
-                 ok && question.contains(small) && !question.contains(table) && window->hasTransaction(), question.left(200));
+                 ok && question.contains(smallTable) && !question.contains(table) && window->hasTransaction(), question.left(200));
             answer(true);
             rollbackButton->click();
             const bool ended = settle();
-            const QString afterRollback = holds(small);
+            const QString afterRollback = holds(smallTable);
             const QString saidRollback = status->text();
             const bool honestRollback = afterRollback == "0/0/0" ? question.contains("stays empty") && saidRollback.contains("The table is empty")
                                         : afterRollback == "2/1/2" && !question.contains("stays empty") && saidRollback.contains("as it was");
@@ -1149,7 +1149,7 @@ void toSmokeTest::importTest()
                  ok && ended && honestRollback && afterRollback == (m_pg ? "2/1/2" : "0/0/0"), afterRollback + ": [" + question.left(160) + "] " + saidRollback.left(120));
             pick("importBefore", 0);
             pick("importCommit", 0);
-            otherSession("drop table " + small);
+            otherSession("drop table " + smallTable);
         }
         runAll({ "delete from " + table });
         window->setTable(table);
