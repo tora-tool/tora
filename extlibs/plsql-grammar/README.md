@@ -112,5 +112,36 @@ PlSqlParser.g4 exactly once" and shows the text when upstream has changed a
 rule that a change edits. Look at the rule upstream: if it now has the
 syntax, delete the change; otherwise adjust the text. Then run `ctest`.
 
+## Change 3: the lexer, for reading scripts
+
+**What.** `tora-lexer-changes.cmake` lists changes to `PlSqlLexer.g4`,
+applied by `prepare.cmake` in the same way:
+
+- `nq'[...]'`, a national text in alternative quotes, is one token of the
+  type `NATIONAL_CHAR_STRING_LIT`. The grammar read `nq` as a name and the
+  text as code.
+- A text, a quoted name, a text in alternative quotes or a `/*` comment
+  that is never closed is one token to the end, `TORA_OPEN_TAIL`. The
+  grammar gave single characters and read what follows as code.
+- With the lexer's member `toraScript` set: `REM` and `PROMPT` lines are
+  no tokens of their own (whether such a line is a command of SQL\*Plus
+  depends on where a statement begins), and a character no rule begins
+  with is a token, `TORA_UNKNOWN`, where the lexer otherwise passes over
+  it and the character behind it. The parsers leave the member unset and
+  see no difference.
+
+**Why.** The ends of statements in a script are found from these tokens
+(`src/parsing/tosqltokens`, `toscriptsplit`): a semicolon or a slash
+inside a text must not be seen, and a quote must not be lost.
+
+**Checked.** `tests/sqltokenstest.cpp` has each case. The cutter on these
+tokens gives the same statements as the scanner it replaced for every
+`.sql` file of a 26ai `rdbms/admin` (2,023 files, 231,450 statements);
+see docs/STATEMENT-SPLITTING.md.
+
+**On an update of the grammar.** As for change 2. A predicate must not
+stand at the very beginning of a lexer rule: the lexer then cannot keep
+its first state and every token becomes slow.
+
 The generated parser is large (about 11 MB of C++). It is compiled once into
 the static library `plsqlgrammar`, without debug information.

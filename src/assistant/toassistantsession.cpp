@@ -6,7 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
-#include "core/toscriptsplit.h"
+#include "parsing/toscriptsplit.h"
 #include "core/toquestion.h"
 #include "assistant/toassistantsession.h"
 

@@ -13,7 +13,7 @@
 
 #include "core/tometadataindex.h"
 #include "core/topgddl.h"
-#include "core/toscriptsplit.h"
+#include "parsing/toscriptsplit.h"
 #include "parsing/topgnames.h"
 
 #include <QtCore/QDateTime>

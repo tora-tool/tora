@@ -109,6 +109,15 @@ Behavior TOra had before 4.0, corrected in 4.0:
 
 Fixes marked *(long-standing)* correct behavior older than 4.0.
 
+## Not released yet
+
+- Oracle: the statement at the cursor, when it is a PL/SQL block or a
+  `CREATE` of a package, procedure, function, trigger or type, runs to the
+  line holding only `/`, as in SQL*Plus, whatever blank lines and `END;`
+  it holds. Without such a line it runs to the end of the text. Before,
+  TOra counted the block's `BEGIN` and `END` to find its end, and could
+  miss it (`$END`, a nested block).
+
 ## 4.0.0-alpha.12 (2026-12-17)
 
 A release of fixes. No new tools or screens. The list names what someone

@@ -7,7 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "core/tomysqlstatement.h"
-#include "core/toscriptsplit.h"
+#include "parsing/toscriptsplit.h"
 
 #include <QtCore/QStringList>
 #include <QtCore/QTextStream>

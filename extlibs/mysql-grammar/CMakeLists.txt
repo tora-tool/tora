@@ -21,10 +21,10 @@ list(TRANSFORM _base PREPEND ${_gen}/ OUTPUT_VARIABLE _baseCopies)
 add_custom_command(
   OUTPUT ${_generated} ${_baseCopies}
   COMMAND ${CMAKE_COMMAND} -E make_directory ${_gen}
-  COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_CURRENT_SOURCE_DIR} -DOUT=${_gen} -P ${CMAKE_CURRENT_SOURCE_DIR}/prepare.cmake
+  COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_CURRENT_SOURCE_DIR} -DOUT=${_gen} -P ${CMAKE_CURRENT_SOURCE_DIR}/prepare.cmake ${CMAKE_CURRENT_SOURCE_DIR}/tora-lexer-changes.cmake
   COMMAND ${ANTLR4_COMMAND} -Dlanguage=Cpp -package toMySqlGrammar -no-listener -no-visitor -Xexact-output-dir -o ${_gen} -lib ${_gen}
           ${_gen}/MySQLLexer.g4 ${_gen}/MySQLParser.g4
-  DEPENDS ${_grammars} ${_baseSources} ${CMAKE_CURRENT_SOURCE_DIR}/prepare.cmake
+  DEPENDS ${_grammars} ${_baseSources} ${CMAKE_CURRENT_SOURCE_DIR}/prepare.cmake ${CMAKE_CURRENT_SOURCE_DIR}/tora-lexer-changes.cmake
   COMMENT "Generating the MySQL parser with ANTLR 4"
   VERBATIM)
 

@@ -50,7 +50,7 @@
 #include "core/toeditorconfiguration.h"
 #include "editor/toworksheettext.h"
 #include "core/tosyntaxanalyzer.h"
-#include "core/toscriptsplit.h"
+#include "parsing/toscriptsplit.h"
 
 #include "parsing/tsqlparse.h"
 #include "parsing/tosqlformat.h"

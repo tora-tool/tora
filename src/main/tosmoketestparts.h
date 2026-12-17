@@ -126,7 +126,7 @@
 #include "core/tolistviewformatter.h"
 #include "core/tolistviewformatteridentifier.h"
 #include "core/tolistviewformatterfactory.h"
-#include "core/toscriptsplit.h"
+#include "parsing/toscriptsplit.h"
 #include "core/tometadataindex.h"
 #include "core/tometadataindexer.h"
 #include "editor/tocomplpopup.h"

@@ -35,7 +35,7 @@
 #include "editor/tosyntaxanalyzernl.h"
 #include "core/toconfiguration.h"
 #include "core/toconnection.h"
-#include "core/toscriptsplit.h"
+#include "parsing/toscriptsplit.h"
 #include "core/toeditorconfiguration.h"
 #include "core/tostyle.h"
 #include "editor/tosqltext.h"

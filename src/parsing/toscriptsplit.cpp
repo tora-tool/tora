@@ -1,0 +1,686 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+
+#include "parsing/tosqltokens.h"
+#include "parsing/toscriptsplit.h"
+
+#include <QtCore/QRegularExpression>
+
+#include <algorithm>
+
+namespace
+{
+using toSqlTokens::Reader;
+using toSqlTokens::Token;
+
+// An argument of EXEC without the comment that ends its line: a block is made
+// of it on one line, and "END" must not come to stand in the comment.
+QString withoutLineComment(const QString &call)
+{
+    Reader reader(call, toScriptSplit::Oracle);
+    for (Token token = reader.next(); token.kind != toSqlTokens::End; token = reader.next())
+        if (token.kind == toSqlTokens::Comment && call.at(token.start) == '-')
+            return call.left(token.start);
+    return call;
+}
+
+// A MySQL statement without its comments, texts and names as they are;
+// a comment the server may run stays
+QString withoutComments(const QString &sql, int textModes)
+{
+    QString code;
+    Reader reader(sql, toScriptSplit::MySql, textModes);
+    qsizetype behind = 0;
+    for (Token token = reader.next(); token.kind != toSqlTokens::End; token = reader.next())
+    {
+        code += QStringView(sql).mid(behind, token.start - behind);
+        if (token.kind == toSqlTokens::Comment || token.kind == toSqlTokens::OpenComment)
+            code += ' ';
+        else
+            code += QStringView(sql).mid(token.start, token.end - token.start);
+        behind = token.end;
+    }
+    return code;
+}
+
+// What a comment the server may run holds: between its mark, with the
+// version if it names one, and its end
+QString executableText(const QString &sql, const Token &token)
+{
+    qsizetype from = token.start + (sql.at(token.start + 2) == '!' ? 3 : 4);
+    while (from < token.end && sql.at(from).isDigit())
+        ++from;
+    const qsizetype to = token.kind == toSqlTokens::Executable ? token.end - 2 : token.end;
+    return sql.mid(from, std::max<qsizetype>(0, to - from));
+}
+
+void bareInto(QString &bare, const QString &sql, toScriptSplit::Dialect dialect, bool executableComments, int textModes)
+{
+    Reader reader(sql, dialect, textModes);
+    qsizetype behind = 0;
+    for (Token token = reader.next(); token.kind != toSqlTokens::End; token = reader.next())
+    {
+        if (token.start > behind)
+            bare += ' ';
+        behind = token.end;
+        switch (token.kind)
+        {
+            case toSqlTokens::Executable:
+            case toSqlTokens::OpenExecutable:
+                bare += ' ';
+                if (executableComments)
+                {
+                    bareInto(bare, executableText(sql, token), dialect, true, textModes);
+                    bare += ' ';
+                }
+                break;
+            case toSqlTokens::Text:
+            case toSqlTokens::Name:
+            case toSqlTokens::OpenText:
+                bare += QLatin1String("''");
+                break;
+            case toSqlTokens::Code:
+                bare += QStringView(sql).mid(token.start, token.end - token.start);
+                break;
+            default:
+                bare += ' ';
+                break;
+        }
+    }
+}
+}
+
+int toScriptSplit::textModesAfter(const QString &sql, int before)
+{
+    const QRegularExpression::PatternOptions any = QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption;
+    // text the session holds is run: what it sets is not seen here
+    static const QRegularExpression execute("^\\s*EXECUTE\\b", any);
+    static const QRegularExpression set("^\\s*SET\\b", any);
+    const QString code = withoutComments(sql, before);
+    if (execute.match(code).hasMatch())
+        return before | ModesUnknown;
+    // in a comment the server runs or passes over by its version: it decides
+    static const QRegularExpression conditional("/\\*M?!.*\\b(?:sql_mode|EXECUTE)\\b", any);
+    if (conditional.match(code).hasMatch())
+        return before | ModesUnknown;
+    if (!set.match(code).hasMatch())
+        return before;
+    // the system variable; @sql_mode is a variable of the user's
+    static const QRegularExpression variable("(?<![@\\w$])(?:@@(?:\\w+\\s*\\.\\s*)?)?`?sql_mode`?(?![\\w$])|@@`?sql_mode`?(?![\\w$])", any);
+    // QString::count() counts matches that overlap
+    qsizetype named = 0;
+    for (QRegularExpressionMatchIterator each = variable.globalMatch(code); each.hasNext(); each.next())
+        ++named;
+    if (named == 0)
+        return before;
+    // the one form that is read: this session's mode set to a text without quotes or backslashes in it
+    static const QRegularExpression session("^\\s*SET\\s+(?:(?:SESSION|LOCAL)\\s+|@@(?:(?:SESSION|LOCAL)\\s*\\.\\s*)?)?`?sql_mode`?\\s*:?=\\s*"
+                                            "(?:'([^'\"\\\\]*)'|\"([^'\"\\\\]*)\")\\s*;?\\s*$", any);
+    // and the one that leaves this session alone
+    static const QRegularExpression later("^\\s*SET\\s+(?:(?:GLOBAL|PERSIST|PERSIST_ONLY)\\s+|@@(?:GLOBAL|PERSIST|PERSIST_ONLY)\\s*\\.\\s*)`?sql_mode`?\\s*:?=", any);
+    if (named == 1 && later.match(code).hasMatch())
+        return before;
+    const QRegularExpressionMatch match = session.match(code);
+    // in double quotes it is a text only without ANSI_QUOTES
+    if (named != 1 || !match.hasMatch() || (match.hasCaptured(2) && (before & (AnsiQuotes | ModesUnknown))))
+        return before | ModesUnknown;
+    QStringList modes;
+    for (const QString &each : (match.captured(1) + match.captured(2)).toUpper().split(',', Qt::SkipEmptyParts))
+        modes << each.trimmed();
+    int after = 0;
+    // sets of modes that hold ANSI_QUOTES
+    for (const char *each : { "ANSI_QUOTES", "ANSI", "DB2", "MAXDB", "MSSQL", "ORACLE", "POSTGRESQL" })
+        if (modes.contains(QLatin1String(each)))
+            after |= AnsiQuotes;
+    if (modes.contains("NO_BACKSLASH_ESCAPES"))
+        after |= NoBackslashEscapes;
+    return after;
+}
+
+QString toScriptSplit::bare(const QString &sql, Dialect dialect, bool executableComments, int textModes)
+{
+    QString bare;
+    bareInto(bare, sql, dialect, executableComments, textModes);
+    return bare.simplified().toUpper();
+}
+
+namespace
+{
+    // Where a statement ended, and what ended statements there
+    struct Mark
+    {
+        qsizetype line = 0, column = 0;
+        QString delimiter;
+    };
+    struct Cut
+    {
+        QList<toScriptSplit::Statement> statements;
+        QList<Mark> marks;      // one for each statement
+        bool unsure = false;    // a statement left the modes unknown
+    };
+    void cut(const QString &script, toScriptSplit::Dialect dialect, int textModes, int whenUnsure, Cut &result, bool fixed = false, bool blankEnds = false);
+
+    bool same(const toScriptSplit::Statement &a, const toScriptSplit::Statement &b)
+    {
+        return a.sql == b.sql && a.firstLine == b.firstLine && a.lastLine == b.lastLine && a.block == b.block && a.sqlplus == b.sqlplus;
+    }
+}
+
+namespace
+{
+    QList<toScriptSplit::Statement> splitBy(const QString &script, toScriptSplit::Dialect dialect, int textModes, bool fixed, bool blankEnds = false);
+}
+
+QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dialect dialect, int textModes)
+{
+    return splitBy(script, dialect, textModes, false);
+}
+
+namespace
+{
+using namespace toScriptSplit;
+QList<Statement> splitBy(const QString &script, Dialect dialect, int textModes, bool fixed, bool blankEnds)
+{
+    // the mode is not known as the script starts: every reading from its first statement
+    const bool fromStart = dialect == MySql && (textModes & ModesUnknown);
+    Cut first;
+    if (!fromStart)
+    {
+        cut(script, dialect, textModes, -1, first, fixed, blankEnds);
+        if (!first.unsure)
+            return first.statements;
+    }
+    // A statement leaves sql_mode at something that cannot be read ahead:
+    // the rest is cut in each of the four ways the session may read it then.
+    // Where they agree the cut is right whichever it is; where they stop
+    // agreeing, the rest is handed on whole, to be cut when the mode is known.
+    Cut each[4];
+    for (int modes = 0; modes < 4; ++modes)
+        cut(script, dialect, fromStart ? modes : textModes, modes, each[modes], fixed, blankEnds);
+    qsizetype agreed = 0;
+    for (;; ++agreed)
+    {
+        bool all = true;
+        for (int modes = 0; modes < 4 && all; ++modes)
+            all = agreed < each[modes].statements.size() && same(each[modes].statements.at(agreed), each[0].statements.at(agreed));
+        if (!all)
+            break;
+    }
+    bool whole = true;
+    for (int modes = 0; modes < 4; ++modes)
+        whole = whole && each[modes].statements.size() == agreed;
+    QList<Statement> statements = each[0].statements.mid(0, agreed);
+    if (whole)
+        return statements;
+    const Mark mark = agreed > 0 ? each[0].marks.at(agreed - 1) : Mark();
+    QStringList lines = script.split('\n').mid(mark.line);
+    if (!lines.isEmpty())
+        lines[0] = QString(mark.column, QLatin1Char(' ')) + lines[0].mid(mark.column);
+    Statement rest;
+    rest.undecided = true;
+    // to its last line that holds something
+    while (lines.size() > 1 && lines.last().trimmed().isEmpty())
+        lines.removeLast();
+    rest.lastLine = int(mark.line + lines.size());
+    // from its first line that holds something
+    while (lines.size() > 1 && lines.first().trimmed().isEmpty())
+        lines.removeFirst();
+    rest.sql = lines.join('\n');
+    rest.firstLine = rest.lastLine - int(lines.size()) + 1;
+    rest.delimiter = mark.delimiter;
+    while (rest.firstColumn < lines.first().size() && lines.first().at(rest.firstColumn).isSpace())
+        ++rest.firstColumn;
+    rest.endColumn = int(lines.last().size());
+    if (!rest.sql.trimmed().isEmpty())
+        statements << rest;
+    return statements;
+}
+
+}
+
+QList<toScriptSplit::Statement> toScriptSplit::splitRest(const Statement &rest, Dialect dialect, int textModes)
+{
+    // DELIMITER as it stood, on a line of its own before the first
+    const bool own = dialect == MySql && !rest.delimiter.isEmpty() && rest.delimiter != ";";
+    const int shift = rest.firstLine - 1 - (own ? 1 : 0);
+    QList<Statement> statements = split((own ? "DELIMITER " + rest.delimiter + "\n" : QString()) + rest.sql, dialect, textModes);
+    for (Statement &each : statements)
+    {
+        each.firstLine += shift;
+        each.lastLine += shift;
+    }
+    return statements;
+}
+
+QList<toScriptSplit::Statement> toScriptSplit::splitUnrun(const QString &script, Dialect dialect, int textModes, bool blankEnds)
+{
+    return splitBy(script, dialect, textModes, true, blankEnds);
+}
+
+namespace
+{
+using namespace toScriptSplit;
+void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, Cut &result, bool fixed, bool blankEnds)
+{
+    QList<Statement> &statements = result.statements;
+    // A statement that begins like this is PL/SQL: its semicolons are its
+    // own, and it runs to a line that holds "/" alone
+    static const QRegularExpression oracleUnit(
+        "^(?:BEGIN\\b|DECLARE\\b|<<|WITH (?:FUNCTION|PROCEDURE)\\b|"
+        "CREATE (?:OR REPLACE )?(?:(?:NON)?EDITIONABLE )?(?:(?:NO )?FORCE )?(?:(?:NON)?EDITIONABLE )?"
+        "(?:PACKAGE|PROCEDURE|FUNCTION|TRIGGER|TYPE|LIBRARY)\\b)");
+    // MySQL: a stored routine, trigger or event, which may have a body of
+    // statements. BEGIN alone starts a transaction there.
+    static const QRegularExpression mysqlUnit(
+        "^CREATE (?:OR REPLACE )?(?:DEFINER ?= ?\\S+ )?(?:SQL SECURITY \\w+ )?(?:AGGREGATE )?(?:PROCEDURE|FUNCTION|TRIGGER|EVENT)\\b");
+    // Honor custom delimiters for compound bodies. Split ordinary statements at
+    // semicolons so each result is read separately.
+    static const QRegularExpression mysqlWhole("^(?:CREATE|BEGIN|ALTER (?:DEFINER ?= ?\\S+ )?EVENT)\\b");
+    // MySQL: what ends a statement, as DELIMITER sets it
+    static const QRegularExpression delimiterLine("^\\s*DELIMITER\\s+(\\S+)\\s*$", QRegularExpression::CaseInsensitiveOption);
+    // Commands of SQL*Plus end with their line, or go on to the next one
+    // when it ends in a hyphen (not one of a row of them, as in "prompt -----"). SET is one unless it is the SQL statement of
+    // that name. REM is a comment to the end of its line: it goes on nowhere.
+    static const QRegularExpression command(
+        "^\\s*(?:@|(?:REM|REMARK|PROMPT|COLUMN|COL|SPOOL|STORE|DEFINE|UNDEFINE|WHENEVER|SHOW|ACCEPT|VARIABLE|VAR|PRINT|EXIT|QUIT|"
+        "TTITLE|BTITLE|REPHEADER|REPFOOTER|COMPUTE|BREAK|CLEAR|PAUSE|HOST|START|CONNECT|DISCONNECT|ASSIGN)\\b|SET\\s+(?!TRANSACTION\\b|ROLE\\b|CONSTRAINTS?\\b))",
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression remark("^\\s*REM(?:ARK)?\\b", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression exec("^\\s*EXEC(?:UTE)?\\s+(?!IMMEDIATE\\b)(.+?);?\\s*$",
+                                         QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+    // DOC[UMENT] opens text for the reader, to a line that holds "#" alone
+    static const QRegularExpression document("^\\s*DOC(?:UMENT)?\\s*$", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression continued("(?<!-)-\\s*$");
+
+    // where each line begins; a line ends before its "\n", or with the text
+    QList<qsizetype> lineStart { 0 };
+    for (qsizetype i = 0; i < script.size(); ++i)
+        if (script.at(i) == '\n')
+            lineStart << i + 1;
+    const qsizetype lineCount = lineStart.size();
+    const auto lineOf = [&](qsizetype at)
+    {
+        return qsizetype(std::upper_bound(lineStart.cbegin(), lineStart.cend(), at) - lineStart.cbegin()) - 1;
+    };
+    const auto lineEnd = [&](qsizetype line)
+    {
+        return line + 1 < lineCount ? lineStart.at(line + 1) - 1 : script.size();
+    };
+    const auto lineText = [&](qsizetype line)
+    {
+        return script.mid(lineStart.at(line), lineEnd(line) - lineStart.at(line));
+    };
+
+    Reader reader(script, dialect, textModes);
+    QString delimiter = ";";
+    // The statement being read: where its text begins, its first character
+    // that is no blank (-1: none yet) and behind its last one
+    qsizetype from = 0, first = -1, content = 0;
+    // it holds code, not only comments: a command of SQL*Plus counts as
+    // one only before that
+    bool hasCode = false;
+    // it holds something the database is to get
+    bool hasContent = false;
+    // how it begins, as bare() gives it, to tell what kind it is
+    QString head;
+    int headTokens = 0;
+    bool unit = false;
+    qsizetype headBehind = 0;
+    // the line on which a statement last ended at its semicolon or delimiter
+    qsizetype closedLine = -1;
+    // behind what has been read
+    qsizetype read = 0;
+    // for the marks: the line being read and the column behind what was read of it
+    qsizetype nowLine = 0, nowColumn = 0;
+
+    const auto begins = [&]() { return head.simplified().toUpper(); };
+    const auto isUnit = [&]()
+    {
+        if (dialect == Postgres)
+            return false;
+        if (!unit)
+            unit = (dialect == MySql ? mysqlUnit : oracleUnit).match(begins()).hasMatch();
+        return unit;
+    };
+    const auto staysWhole = [&]() { return mysqlWhole.match(begins()).hasMatch(); };
+    // the words that tell are its first ones
+    const auto toHead = [&](QStringView text)
+    {
+        if (headTokens < 48)
+        {
+            head += text;
+            ++headTokens;
+        }
+    };
+    // MySQL: a routine read to the END that closes its body: a blank line
+    // after it is one between statements. Each BEGIN and CASE opens what an
+    // END closes.
+    static const QRegularExpression ended("\\bEND(?: (?!IF\\b|LOOP\\b|CASE\\b|WHILE\\b|REPEAT\\b)[\\w$#\"`]+)? ?;? ?$");
+    static const QRegularExpression quotedName("\"[^\"]*\"|`[^`]*`");
+    static const QRegularExpression word("[A-Z_][\\w$#]*|[;()]");
+    const auto bodyOver = [&](const QString &sql)
+    {
+        QString text = bare(sql, dialect).trimmed();
+        text.replace(quotedName, "Q");
+        int open = 0, closed = 0, opened = 0;
+        QString before;
+        QStringList words;
+        for (QRegularExpressionMatchIterator each = word.globalMatch(text); each.hasNext();)
+            words << each.next().captured(0);
+        for (qsizetype i = 0; i < words.size(); ++i)
+        {
+            const QString &now = words.at(i);
+            const QString after = words.value(i + 1);
+            if (now == "END")
+            {
+                if (after == "IF" || after == "LOOP" || after == "WHILE" || after == "REPEAT")
+                    continue;
+                if (after == "CASE")
+                    ++i;
+                if (open == 0)
+                    return false;
+                --open;
+                ++closed;
+            }
+            else if (now == "CASE" || now == "BEGIN")
+            {
+                ++open;
+                ++opened;
+            }
+        }
+        if (open != 0)
+            return false;
+        if (closed > 0)
+            return ended.match(text).hasMatch();
+        return opened == 0 && text.endsWith(';');
+    };
+
+    // the statement that ends at `end`. atLine < 0: it ends with what it
+    // holds, not where the reading is
+    const auto close = [&](bool keepSemicolons, qsizetype end, qsizetype atLine)
+    {
+        Statement statement;
+        statement.sql = script.mid(from, end - from).trimmed();
+        if (first >= 0)
+        {
+            const qsizetype line = lineOf(first);
+            statement.firstLine = int(line + 1);
+            statement.firstColumn = int(first - lineStart.at(line));
+        }
+        if (atLine >= 0)
+        {
+            statement.lastLine = int(atLine + 1);
+            statement.endColumn = int(nowColumn);
+        }
+        else if (content > 0)
+        {
+            const qsizetype line = lineOf(content - 1);
+            statement.lastLine = int(line + 1);
+            statement.endColumn = int(content - lineStart.at(line));
+        }
+        closedLine = atLine;
+        statement.block = keepSemicolons && dialect == Oracle;
+        if (!keepSemicolons)
+            while (statement.sql.endsWith(';'))
+                statement.sql.chop(1);
+        // what is left may be comments alone
+        if (hasContent)
+        {
+            statements << statement;
+            while (result.marks.size() < statements.size())
+                result.marks << Mark { nowLine, nowColumn, delimiter };
+        }
+        // the statements after a SET of sql_mode are read as it leaves the
+        // session; not where nothing of the text is run in its order
+        if (dialect == MySql && !fixed)
+        {
+            const int after = textModesAfter(statement.sql, textModes);
+            if ((after & ModesUnknown) && !(textModes & ModesUnknown))
+            {
+                result.unsure = true;
+                textModes = whenUnsure >= 0 ? whenUnsure : after;
+            }
+            else
+                textModes = after;
+            reader.setModes(textModes);
+        }
+        from = end;
+        first = -1;
+        hasCode = hasContent = unit = false;
+        head.clear();
+        headTokens = 0;
+    };
+    // A line that is a command of the client and no statement: nothing of
+    // it is read as SQL, and what stood before it, comments, is dropped
+    const auto pastCommand = [&](qsizetype lastLine)
+    {
+        from = read = lastLine + 1 < lineCount ? lineStart.at(lastLine + 1) : script.size();
+        first = -1;
+        hasContent = unit = false;
+        head.clear();
+        headTokens = 0;
+        reader.seek(read);
+    };
+    // At the beginning of a statement, after comments if any: whether the
+    // line is a command of the client. It is taken with the lines it goes on to.
+    const auto commandLine = [&](qsizetype at)
+    {
+        const QString line = lineText(at);
+        if (dialect == Postgres)
+        {
+            if (!line.trimmed().startsWith('\\'))
+                return false;
+            Statement statement;
+            statement.firstLine = statement.lastLine = int(at + 1);
+            statement.sql = line.trimmed();
+            statement.sqlplus = true;
+            statement.firstColumn = int(line.indexOf(statement.sql));
+            statement.endColumn = int(line.size());
+            statements << statement;
+            pastCommand(at);
+            return true;
+        }
+        if (dialect == MySql)
+        {
+            const QRegularExpressionMatch match = delimiterLine.match(line);
+            if (!match.hasMatch())
+                return false;
+            delimiter = match.captured(1);
+            pastCommand(at);
+            return true;
+        }
+        if (document.match(line).hasMatch())
+        {
+            Statement statement;
+            statement.firstLine = int(at + 1);
+            QStringList text { line.trimmed() };
+            while (at + 1 < lineCount)
+            {
+                text << lineText(++at);
+                if (text.last().trimmed() == "#")
+                    break;
+            }
+            statement.lastLine = int(at + 1);
+            statement.endColumn = int(lineEnd(at) - lineStart.at(at));
+            statement.sql = text.join('\n');
+            statement.sqlplus = true;
+            statements << statement;
+            pastCommand(at);
+            return true;
+        }
+        if (!exec.match(line).hasMatch() && !command.match(line).hasMatch())
+            return false;
+        Statement statement;
+        statement.firstLine = int(at + 1);
+        // the lines of the command: " -" at the end goes on to the next
+        QString whole = line;
+        if (!remark.match(line).hasMatch())
+            while (continued.match(whole).hasMatch() && at + 1 < lineCount)
+            {
+                QString kept = whole.left(continued.match(whole).capturedStart());
+                while (!kept.isEmpty() && kept.back().isSpace())
+                    kept.chop(1);
+                whole = kept + ' ' + lineText(++at).trimmed();
+            }
+        statement.lastLine = int(at + 1);
+        while (statement.firstColumn < line.size() && line[statement.firstColumn].isSpace())
+            ++statement.firstColumn;
+        statement.endColumn = int(lineEnd(at) - lineStart.at(at));
+        const QRegularExpressionMatch called = exec.match(whole);
+        if (called.hasMatch())
+        {
+            QString call = withoutLineComment(called.captured(1)).trimmed();
+            while (call.endsWith(';'))
+            {
+                call.chop(1);
+                call = call.trimmed();
+            }
+            statement.sql = "BEGIN " + call + "; END;";
+            statement.block = true;
+            statement.rewritten = true;
+        }
+        else
+        {
+            statement.sql = whole.trimmed();
+            statement.sqlplus = true;
+        }
+        statements << statement;
+        pastCommand(at);
+        return true;
+    };
+
+    for (;;)
+    {
+        Token token = reader.next();
+        while (token.kind == toSqlTokens::Blank)
+            token = reader.next();
+        // The lines that begin in the blanks before the token: blank
+        // ones, and the one the token is the first thing of
+        bool taken = false;
+        qsizetype line = lineOf(read);
+        if (lineStart.at(line) < read)
+            ++line;
+        for (; line < lineCount && lineStart.at(line) <= token.start; ++line)
+        {
+            nowLine = line;
+            nowColumn = lineEnd(line) - lineStart.at(line);
+            if (lineEnd(line) <= token.start)
+            {
+                // a blank line between statements
+                if (blankEnds && first >= 0 && delimiter == ";" && token.kind != toSqlTokens::End)
+                {
+                    const bool isOne = isUnit();
+                    if (!isOne || (dialect == MySql && bodyOver(script.mid(from, lineStart.at(line) - from))))
+                        close(isOne, lineStart.at(line), -1);
+                }
+                continue;
+            }
+            if (!hasCode && commandLine(line))
+                taken = true;
+            break;
+        }
+        if (taken)
+            continue;
+        if (token.kind == toSqlTokens::End)
+            break;
+        const qsizetype tokenLine = lineOf(token.start);
+        nowLine = tokenLine;
+        nowColumn = lineEnd(tokenLine) - lineStart.at(tokenLine);
+        const QStringView text = QStringView(script).mid(token.start, token.end - token.start);
+        read = token.end;
+        // a line that holds "/" alone
+        if (token.kind == toSqlTokens::Code && text == QLatin1String("/") && dialect != Postgres && lineText(tokenLine).trimmed() == "/")
+        {
+            close(isUnit(), lineStart.at(tokenLine), -1);
+            from = read;
+            continue;
+        }
+        const bool comment = token.kind == toSqlTokens::Comment || token.kind == toSqlTokens::OpenComment;
+        // A comment behind a statement on the line it ended on is that
+        // line's, not the beginning of the next statement
+        if (first < 0 && closedLine == tokenLine && comment)
+        {
+            from = read;
+            continue;
+        }
+        if (first < 0)
+            first = token.start;
+        // MySQL's DELIMITER: it ends the statement and is not a part of
+        // it. It is looked for in the text, not among the tokens: "end$$"
+        if (delimiter != ";")
+        {
+            const qsizetype stop = token.kind == toSqlTokens::Code ? token.end : token.start + 1;
+            qsizetype found = -1;
+            for (qsizetype at = token.start; at < stop && found < 0; ++at)
+                if (QStringView(script).mid(at, delimiter.size()) == delimiter)
+                    found = at;
+            if (found >= 0)
+            {
+                if (found > token.start)
+                {
+                    hasContent = true;
+                    content = found;
+                }
+                const qsizetype behind = found + delimiter.size();
+                nowLine = lineOf(found);
+                nowColumn = behind - lineStart.at(nowLine);
+                close(false, found, nowLine);
+                from = read = behind;
+                reader.seek(read);
+                continue;
+            }
+        }
+        // behind its last character that is no blank: Oracle's line comment holds its line end
+        content = token.end;
+        while (content > token.start && script.at(content - 1).isSpace())
+            --content;
+        if (token.start > headBehind || comment)
+            head += ' ';
+        headBehind = token.end;
+        switch (token.kind)
+        {
+            case toSqlTokens::Executable:
+            case toSqlTokens::OpenExecutable:
+            {
+                // the server may run it: what it holds counts as the statement's
+                const QString holds = bare(script.mid(token.start, token.end - token.start), dialect);
+                if (!holds.isEmpty())
+                    hasContent = true;
+                toHead(holds);
+                break;
+            }
+            case toSqlTokens::Text:
+            case toSqlTokens::Name:
+            case toSqlTokens::OpenText:
+                hasCode = hasContent = true;
+                toHead(u"''");
+                break;
+            case toSqlTokens::Code:
+                hasCode = true;
+                if (text == QLatin1String(";") && (delimiter == ";" ? !isUnit() : !staysWhole()))
+                {
+                    nowColumn = token.end - lineStart.at(tokenLine);
+                    close(false, token.end, tokenLine);
+                    continue;
+                }
+                hasContent = true;
+                toHead(text);
+                break;
+            default:
+                break;
+        }
+    }
+    nowLine = lineCount - 1;
+    nowColumn = lineEnd(nowLine) - lineStart.at(nowLine);
+    close(isUnit(), script.size(), -1);
+    // every statement has its mark, the commands that are no statements of the database too
+    while (result.marks.size() < statements.size())
+        result.marks << Mark { nowLine, nowColumn, delimiter };
+}
+}

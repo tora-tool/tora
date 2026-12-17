@@ -36,7 +36,8 @@ Running a statement runs the selection if there is one, exactly as
 selected; otherwise the statement the cursor is in. A statement ends at its
 semicolon, a PL/SQL block at a line holding only `/`, and both at a **blank
 line** between statements. A blank line inside a quoted text, a comment or
-a block that has not reached its `END` ends nothing. Comments directly
+an Oracle PL/SQL block ends nothing: such a block runs to its `/` line, and to
+the end of the text when it has none. Comments directly
 above a statement belong to it; a comment behind a statement on the same
 line belongs to that line. A trailing `;` or
 `/` is removed before the statement is sent.

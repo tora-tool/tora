@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "core/toscriptsplit.h"
+#include "parsing/toscriptsplit.h"
 
 #include <QtCore/QString>
 

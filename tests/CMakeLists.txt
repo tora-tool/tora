@@ -278,18 +278,26 @@ endforeach()
 # A script cut into statements by the rules of SQL*Plus, as Run Script does
 # it: a package body with blank lines, a script that mixes SQL, a block and
 # a CREATE ended by "/".
-add_executable(scriptsplittest scriptsplittest.cpp ${PROJECT_SOURCE_DIR}/src/core/toscriptsplit.cpp)
+# The cutter of scripts reads the tokens of the three grammars
+set(TORA_SCRIPTSPLIT_SOURCES ${PROJECT_SOURCE_DIR}/src/parsing/toscriptsplit.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tosqltokens.cpp)
+add_executable(scriptsplittest scriptsplittest.cpp ${TORA_SCRIPTSPLIT_SOURCES})
 target_include_directories(scriptsplittest PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(scriptsplittest PRIVATE Qt6::Core)
+target_link_libraries(scriptsplittest PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)
 set_target_properties(scriptsplittest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME scriptsplit COMMAND scriptsplittest)
+
+add_executable(sqltokenstest sqltokenstest.cpp ${TORA_SCRIPTSPLIT_SOURCES})
+target_include_directories(sqltokenstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(sqltokenstest PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)
+set_target_properties(sqltokenstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME sqltokens COMMAND sqltokenstest)
 
 # Statements that change their session's state: after one a SQL Editor tab
 # keeps its session.
 add_executable(sessionstatetest sessionstatetest.cpp ${PROJECT_SOURCE_DIR}/src/core/tosessionstate.cpp
-               ${PROJECT_SOURCE_DIR}/src/core/toscriptsplit.cpp)
+               ${TORA_SCRIPTSPLIT_SOURCES})
 target_include_directories(sessionstatetest PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(sessionstatetest PRIVATE Qt6::Core)
+target_link_libraries(sessionstatetest PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)
 set_target_properties(sessionstatetest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME sessionstate COMMAND sessionstatetest)
 
@@ -312,9 +320,9 @@ add_test(NAME sqlwrites COMMAND sqlwritestest)
 # MySQL, MariaDB: what a run of statements leaves of the session's
 # transaction, read past comments and strings.
 add_executable(mysqlstatementtest mysqlstatementtest.cpp ${PROJECT_SOURCE_DIR}/src/core/tomysqlstatement.cpp
-               ${PROJECT_SOURCE_DIR}/src/core/toscriptsplit.cpp)
+               ${TORA_SCRIPTSPLIT_SOURCES})
 target_include_directories(mysqlstatementtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(mysqlstatementtest PRIVATE Qt6::Core)
+target_link_libraries(mysqlstatementtest PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)
 set_target_properties(mysqlstatementtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME mysqlstatement COMMAND mysqlstatementtest)
 
@@ -426,12 +434,12 @@ add_test(NAME metadataindex COMMAND metadataindextest)
 # The tools of the AI assistant: which there are, what their statements may
 # touch, and what each makes of the answers of a stand-in for the database.
 add_executable(assistanttoolstest assistanttoolstest.cpp
-  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${PROJECT_SOURCE_DIR}/src/core/toscriptsplit.cpp ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${TORA_SCRIPTSPLIT_SOURCES} ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp
   ${PROJECT_SOURCE_DIR}/src/parsing/topgnames.cpp ${PROJECT_SOURCE_DIR}/src/core/tosubstitution.cpp
   ${PROJECT_SOURCE_DIR}/src/core/topgstatement.cpp
   ${PROJECT_SOURCE_DIR}/src/parsing/tosqlwrites.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tomysqlparse.cpp)
 target_include_directories(assistanttoolstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(assistanttoolstest PRIVATE Qt6::Core Qt6::Sql mysqlgrammar pggrammar)
+target_link_libraries(assistanttoolstest PRIVATE Qt6::Core Qt6::Sql mysqlgrammar pggrammar plsqlgrammar)
 set_target_properties(assistanttoolstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME assistanttools COMMAND assistanttoolstest)
 
@@ -440,12 +448,12 @@ add_test(NAME assistanttools COMMAND assistanttoolstest)
 qt_wrap_cpp(_mcp_moc ${PROJECT_SOURCE_DIR}/src/assistant/toassistantmcp.h)
 add_executable(assistantmcptest assistantmcptest.cpp ${_mcp_moc}
   ${PROJECT_SOURCE_DIR}/src/assistant/toassistantmcp.cpp
-  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${PROJECT_SOURCE_DIR}/src/core/toscriptsplit.cpp ${PROJECT_SOURCE_DIR}/src/core/tosubstitution.cpp
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${TORA_SCRIPTSPLIT_SOURCES} ${PROJECT_SOURCE_DIR}/src/core/tosubstitution.cpp
   ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp ${PROJECT_SOURCE_DIR}/src/parsing/topgnames.cpp
   ${PROJECT_SOURCE_DIR}/src/core/topgstatement.cpp
   ${PROJECT_SOURCE_DIR}/src/parsing/tosqlwrites.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tomysqlparse.cpp)
 target_include_directories(assistantmcptest PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(assistantmcptest PRIVATE Qt6::Core Qt6::Network Qt6::Sql mysqlgrammar pggrammar)
+target_link_libraries(assistantmcptest PRIVATE Qt6::Core Qt6::Network Qt6::Sql mysqlgrammar pggrammar plsqlgrammar)
 set_target_properties(assistantmcptest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME assistantmcp COMMAND assistantmcptest)
 
@@ -791,3 +799,10 @@ target_include_directories(scriptoutputtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(scriptoutputtest PRIVATE Qt6::Core)
 set_target_properties(scriptoutputtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME scriptoutput COMMAND scriptoutputtest)
+
+# The cutter beside the scanner released in 4.0.0-alpha.12, over files
+# given on the command line (the corpora are no part of the repository)
+add_executable(scriptsplitcompare scriptsplitcompare.cpp reference/toscriptsplitreference.cpp ${TORA_SCRIPTSPLIT_SOURCES})
+target_include_directories(scriptsplitcompare PRIVATE ${PROJECT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/reference)
+target_link_libraries(scriptsplitcompare PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)
+set_target_properties(scriptsplitcompare PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

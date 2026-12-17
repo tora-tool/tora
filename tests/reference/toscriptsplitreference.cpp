@@ -6,7 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
-#include "core/toscriptsplit.h"
+#include "toscriptsplitreference.h"
 
 #include <QtCore/QRegularExpression>
 
@@ -30,11 +30,11 @@ QString dollarTag(const QString &text, qsizetype at)
 
 // Whether "--" here starts a comment. MySQL wants a blank or the line's end
 // after the two hyphens: "5--2" is five minus minus two.
-bool dashComment(const QString &text, qsizetype at, toScriptSplit::Dialect dialect)
+bool dashComment(const QString &text, qsizetype at, toScriptSplitReference::Dialect dialect)
 {
     if (at + 1 >= text.size() || text[at] != '-' || text[at + 1] != '-')
         return false;
-    if (dialect != toScriptSplit::MySql || at + 2 >= text.size())
+    if (dialect != toScriptSplitReference::MySql || at + 2 >= text.size())
         return true;
     const QChar after = text[at + 2];
     return after.isSpace() || after.unicode() < 0x20;
@@ -115,8 +115,8 @@ namespace
             if (c == '\'' || c == '"' || c == '`')
             {
                 quote = c;
-                const bool name = c == '`' || (c == '"' && (textModes & toScriptSplit::AnsiQuotes));
-                escapes = !name && !(textModes & toScriptSplit::NoBackslashEscapes);
+                const bool name = c == '`' || (c == '"' && (textModes & toScriptSplitReference::AnsiQuotes));
+                escapes = !name && !(textModes & toScriptSplitReference::NoBackslashEscapes);
                 code += c;
             }
             else if (c == '#' || (c == '-' && next == '-' && (i + 2 >= sql.size() || sql[i + 2].isSpace())))
@@ -138,7 +138,7 @@ namespace
     }
 }
 
-int toScriptSplit::textModesAfter(const QString &sql, int before)
+int toScriptSplitReference::textModesAfter(const QString &sql, int before)
 {
     const QRegularExpression::PatternOptions any = QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption;
     // text the session holds is run: what it sets is not seen here
@@ -185,7 +185,7 @@ int toScriptSplit::textModesAfter(const QString &sql, int before)
     return after;
 }
 
-QString toScriptSplit::bare(const QString &sql, Dialect dialect, bool executableComments, int textModes)
+QString toScriptSplitReference::bare(const QString &sql, Dialect dialect, bool executableComments, int textModes)
 {
     QString bare;
     // Treat MySQL and MariaDB executable comments as potential SQL regardless of
@@ -279,13 +279,13 @@ namespace
     };
     struct Cut
     {
-        QList<toScriptSplit::Statement> statements;
+        QList<toScriptSplitReference::Statement> statements;
         QList<Mark> marks;      // one for each statement
         bool unsure = false;    // a statement left the modes unknown
     };
-    void cut(const QString &script, toScriptSplit::Dialect dialect, int textModes, int whenUnsure, Cut &result, bool fixed = false, bool blankEnds = false);
+    void cut(const QString &script, toScriptSplitReference::Dialect dialect, int textModes, int whenUnsure, Cut &result, bool fixed = false, bool blankEnds = false);
 
-    bool same(const toScriptSplit::Statement &a, const toScriptSplit::Statement &b)
+    bool same(const toScriptSplitReference::Statement &a, const toScriptSplitReference::Statement &b)
     {
         return a.sql == b.sql && a.firstLine == b.firstLine && a.lastLine == b.lastLine && a.block == b.block && a.sqlplus == b.sqlplus;
     }
@@ -293,17 +293,17 @@ namespace
 
 namespace
 {
-    QList<toScriptSplit::Statement> splitBy(const QString &script, toScriptSplit::Dialect dialect, int textModes, bool fixed, bool blankEnds = false);
+    QList<toScriptSplitReference::Statement> splitBy(const QString &script, toScriptSplitReference::Dialect dialect, int textModes, bool fixed, bool blankEnds = false);
 }
 
-QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dialect dialect, int textModes)
+QList<toScriptSplitReference::Statement> toScriptSplitReference::split(const QString &script, Dialect dialect, int textModes)
 {
     return splitBy(script, dialect, textModes, false);
 }
 
 namespace
 {
-using namespace toScriptSplit;
+using namespace toScriptSplitReference;
 QList<Statement> splitBy(const QString &script, Dialect dialect, int textModes, bool fixed, bool blankEnds)
 {
     // the mode is not known as the script starts: every reading from its first statement
@@ -363,7 +363,7 @@ QList<Statement> splitBy(const QString &script, Dialect dialect, int textModes, 
 
 }
 
-QList<toScriptSplit::Statement> toScriptSplit::splitRest(const Statement &rest, Dialect dialect, int textModes)
+QList<toScriptSplitReference::Statement> toScriptSplitReference::splitRest(const Statement &rest, Dialect dialect, int textModes)
 {
     // DELIMITER as it stood, on a line of its own before the first
     const bool own = dialect == MySql && !rest.delimiter.isEmpty() && rest.delimiter != ";";
@@ -377,14 +377,14 @@ QList<toScriptSplit::Statement> toScriptSplit::splitRest(const Statement &rest, 
     return statements;
 }
 
-QList<toScriptSplit::Statement> toScriptSplit::splitUnrun(const QString &script, Dialect dialect, int textModes, bool blankEnds)
+QList<toScriptSplitReference::Statement> toScriptSplitReference::splitUnrun(const QString &script, Dialect dialect, int textModes, bool blankEnds)
 {
     return splitBy(script, dialect, textModes, true, blankEnds);
 }
 
 namespace
 {
-using namespace toScriptSplit;
+using namespace toScriptSplitReference;
 void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, Cut &result, bool fixed, bool blankEnds)
 {
     QList<Statement> &statements = result.statements;

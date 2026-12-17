@@ -6,7 +6,7 @@ any code.
 Execute (F9), Step, Explain, Format, the statement margin, Run Script (F5)
 and the assistant's `run_script` all need the same answer to one question:
 where does the statement at this place begin and end. Today the answer
-comes from `src/core/toscriptsplit.cpp`, a scanner written by hand that
+comes from `src/parsing/toscriptsplit.cpp`, a scanner written by hand that
 reads the text character by character and knows, for three databases, what
 a string, a quoted name and a comment look like. Each review round found
 another form it read wrongly (a `q'[...]'` text, `#` comments, nested
@@ -571,6 +571,49 @@ a forced timeout.
    a text of 1 MB with the time Execute took.
 5. Windows and macOS builds and unit tests (more test programs link the
    grammars).
+
+## Step 1 as built: the reference comparison
+
+`tests/scriptsplitcompare` runs the scanner of alpha.12
+(`tests/reference`) and the cutter on tokens over the same files and names
+the first statement of each file that differs in text, lines, columns or
+kind. Corpora: every `.sql` file of a 26ai `rdbms/admin`, the regression
+scripts of PostgreSQL, and for MySQL the grammar's examples and the sys
+schema, each read in the four modes.
+
+| | files | statements | Run Script | at the cursor | at the cursor, blank lines end |
+| --- | --- | --- | --- | --- | --- |
+| Oracle | 2,023 | 231,450 | 0 differ | 0 | 17 |
+| PostgreSQL | 245 | 57,710 | 3 | 3 | 3 |
+| MySQL, four modes | 209 | 5,452 | 0 | 0 | 0 |
+
+- **Slash rule** (Oracle, 17 files): a package or block with blank lines
+  whose `END;` the counter took for the end of the unit, or missed
+  (`$END`, a nested `END;`); the unit now runs to its slash.
+- **Backslash commands of psql in the middle of a line** (3 files, all
+  tests of psql itself): `\;`, `\bind`, `\g`. The lexer reads such a
+  command to the end of its line; the scanner cut at the semicolon of
+  `\;`. The server never sees either form.
+- No difference is left that is a fault of the lexer. Three were found by
+  the comparison and corrected: a character no rule begins with took the
+  character behind it along (a quote after a backslash in MySQL code, 23
+  files of the sys schema with `NO_BACKSLASH_ESCAPES`); the token of a
+  psql command held the line ends and blank lines behind it; a predicate
+  at the beginning of a lexer rule made every token slow.
+
+The mode `bare` compares the text with its comments removed and its texts
+emptied, which the classifiers read. MySQL: no file differs. Oracle: 61
+files, 43 of them a text in alternative quotes that holds a quote, which
+the scanner's `bare` read as several texts; the rest are the same reading
+written differently (a text with doubled quotes is one text now).
+PostgreSQL: 44 files, all lines of psql commands, whose texts are no
+longer emptied.
+
+Both cutters over the Oracle corpus take 13 s together.
+
+Not in step 1 yet: `BEGIN ATOMIC`, the semicolon inside brackets, the
+server's version for comments it may run (their content is read as the
+statement's in every case, as before).
 
 ## Order of work
 

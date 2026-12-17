@@ -15,6 +15,17 @@
 # lexer of its own called MySQLLexer. Usage:
 #   cmake -DIN=<dir with the .g4 files> -DOUT=<dir to write to> -P prepare.cmake
 
+# For tora-lexer-changes.cmake: replace a text that must occur exactly once
+function(tora_change _old _new)
+  string(FIND "${_grammar}" "${_old}" _first)
+  string(FIND "${_grammar}" "${_old}" _last REVERSE)
+  if(_first EQUAL -1 OR NOT _first EQUAL _last)
+    message(FATAL_ERROR "tora-lexer-changes.cmake: this text is not in MySQLLexer.g4 exactly once; see README.md of extlibs/mysql-grammar:\n${_old}")
+  endif()
+  string(REPLACE "${_old}" "${_new}" _grammar "${_grammar}")
+  set(_grammar "${_grammar}" PARENT_SCOPE)
+endfunction()
+
 foreach(_kind Lexer Parser)
   string(TOLOWER ${_kind} _lower)
   file(READ ${IN}/MySQL${_kind}.g4 _grammar)
@@ -24,6 +35,10 @@ foreach(_kind Lexer Parser)
   endif()
   string(REPLACE "// Insert here @header for ${_lower}." "@header {#include \"MySQL${_kind}Base.h\"}" _grammar "${_grammar}")
   string(REPLACE "this." "this->" _grammar "${_grammar}")
+  if(_kind STREQUAL "Lexer")
+    # TOra's changes to the tokens, see README.md
+    include(${IN}/tora-lexer-changes.cmake)
+  endif()
   file(WRITE ${OUT}/MySQL${_kind}.g4 "${_grammar}")
 endforeach()
 

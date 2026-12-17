@@ -73,7 +73,8 @@ set(TORA_HEADERS
   core/tometadataindex.h
   core/toquestion.h
   core/toscriptoutput.h
-  core/toscriptsplit.h
+  parsing/toscriptsplit.h
+  parsing/tosqltokens.h
   core/tosessionstate.h
   core/topgstatement.h
   core/tomysqlstatement.h
@@ -367,7 +368,8 @@ set(TORA_SOURCES
   core/tometadataindex.cpp
   core/toquestion.cpp
   core/toscriptoutput.cpp
-  core/toscriptsplit.cpp
+  parsing/toscriptsplit.cpp
+  parsing/tosqltokens.cpp
   core/tosessionstate.cpp
   core/topgstatement.cpp
   core/tomysqlstatement.cpp

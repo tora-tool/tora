@@ -34,7 +34,7 @@
 
 #include "connection/toqmysqlconnection.h"
 #include "core/tomysqlstatement.h"
-#include "core/toscriptsplit.h"
+#include "parsing/toscriptsplit.h"
 #include <QtCore/QSet>
 #include <QtCore/QRegularExpression>
 #include "connection/toqsqlconnection.h"

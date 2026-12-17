@@ -8,7 +8,7 @@
 
 // Checks the cutting of a script into its statements, as the worksheet's Run
 // Script and the assistant's run_script do it: by the rules of SQL*Plus.
-#include "core/toscriptsplit.h"
+#include "parsing/toscriptsplit.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QStringList>
@@ -417,12 +417,18 @@ int main(int argc, char **argv)
         check(shape(at) == "1-5", "not inside a comment: " + shape(at));
         at = splitUnrun("select 'a\n\nb' from dual;\n", Oracle, 0, true);
         check(shape(at) == "1-3", "not inside a text: " + shape(at));
+        at = splitUnrun("begin\n  null;\n\n  null;\nend;\n/\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-5b 7-7", "not inside a block, but behind its slash: " + shape(at));
         at = splitUnrun("begin\n  null;\n\n  null;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
-        check(shape(at) == "1-5b 7-7", "not inside a block, but behind its END: " + shape(at));
-        at = splitUnrun("begin\n  if true then\n    null;\n  end if;\n\n  null;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-7b", "not inside a block, but behind its slash, and without a slash the unit goes on: " + shape(at));
+        at = splitUnrun("begin\n  if true then\n    null;\n  end if;\n\n  null;\nend;\n/\nselect 1 from dual;\n", Oracle, 0, true);
         check(shape(at) == "1-7b 9-9", "END IF is no end of the block: " + shape(at));
+        at = splitUnrun("begin\n  if true then\n    null;\n  end if;\n\n  null;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-9b", "END IF is no end of the block, and without a slash the unit goes on: " + shape(at));
+        at = splitUnrun("create type t as object (a number);\n/\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-1b 3-3", "a type without a body ends at its slash: " + shape(at));
         at = splitUnrun("create type t as object (a number);\n\nselect 1 from dual;\n", Oracle, 0, true);
-        check(shape(at) == "1-1b 3-3", "a type without a body ends at its semicolon and a blank line: " + shape(at));
+        check(shape(at) == "1-3b", "a type without a body ends at its slash, and without a slash the unit goes on: " + shape(at));
         at = splitUnrun("create procedure p() begin\n select 1;\n\n select 2;\nend\n\nselect 3;\n", MySql, 0, true);
         check(shape(at) == "1-5 7-7", "a MySQL routine with a blank line in its body: " + shape(at));
         at = splitUnrun("DELIMITER //\nSELECT 10// SELECT 20//\nDELIMITER ;\n", MySql, 0, true);
@@ -431,18 +437,30 @@ int main(int argc, char **argv)
         // nothing inside a block that is still open is a statement of its own
         at = splitUnrun("BEGIN\n IF FALSE THEN\n   BEGIN NULL; END;\n\n   COMMIT;\n END IF;\nEND;\n/\nselect 1 from dual;\n", Oracle, 0, true);
         check(shape(at) == "1-7b 9-9", "a blank line behind an inner END: " + shape(at));
-        at = splitUnrun("declare\n function f return number is\n begin\n  return 1;\n end;\n\nbegin\n null;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        at = splitUnrun("declare\n function f return number is\n begin\n  return 1;\n end;\n\nbegin\n null;\nend;\n/\nselect 1 from dual;\n", Oracle, 0, true);
         check(shape(at) == "1-9b 11-11", "a blank line behind a local function: " + shape(at));
-        at = splitUnrun("begin\n x := case when a then 1 else 2 end;\n\n commit;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        at = splitUnrun("declare\n function f return number is\n begin\n  return 1;\n end;\n\nbegin\n null;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-11b", "a blank line behind a local function, and without a slash the unit goes on: " + shape(at));
+        at = splitUnrun("begin\n x := case when a then 1 else 2 end;\n\n commit;\nend;\n/\nselect 1 from dual;\n", Oracle, 0, true);
         check(shape(at) == "1-5b 7-7", "a blank line behind a CASE expression: " + shape(at));
-        at = splitUnrun("begin\n case\n when a then null;\n end case;\n\n commit;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        at = splitUnrun("begin\n x := case when a then 1 else 2 end;\n\n commit;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-7b", "a blank line behind a CASE expression, and without a slash the unit goes on: " + shape(at));
+        at = splitUnrun("begin\n case\n when a then null;\n end case;\n\n commit;\nend;\n/\nselect 1 from dual;\n", Oracle, 0, true);
         check(shape(at) == "1-7b 9-9", "a blank line behind END CASE: " + shape(at));
-        at = splitUnrun("create package p is\n procedure a;\n\n procedure b;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        at = splitUnrun("begin\n case\n when a then null;\n end case;\n\n commit;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-9b", "a blank line behind END CASE, and without a slash the unit goes on: " + shape(at));
+        at = splitUnrun("create package p is\n procedure a;\n\n procedure b;\nend;\n/\nselect 1 from dual;\n", Oracle, 0, true);
         check(shape(at) == "1-5b 7-7", "a package with blank lines: " + shape(at));
-        at = splitUnrun("create package body p is\n procedure a is begin null; end;\n\n procedure b is begin null; end;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        at = splitUnrun("create package p is\n procedure a;\n\n procedure b;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-7b", "a package with blank lines, and without a slash the unit goes on: " + shape(at));
+        at = splitUnrun("create package body p is\n procedure a is begin null; end;\n\n procedure b is begin null; end;\nend;\n/\nselect 1 from dual;\n", Oracle, 0, true);
         check(shape(at) == "1-5b 7-7", "a package body with blank lines: " + shape(at));
-        at = splitUnrun("with function f return number is begin return 1; end;\n\nselect f from dual;\n\nselect 2 from dual;\n", Oracle, 0, true);
+        at = splitUnrun("create package body p is\n procedure a is begin null; end;\n\n procedure b is begin null; end;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-7b", "a package body with blank lines, and without a slash the unit goes on: " + shape(at));
+        at = splitUnrun("with function f return number is begin return 1; end;\n\nselect f from dual;\n/\nselect 2 from dual;\n", Oracle, 0, true);
         check(shape(at) == "1-3b 5-5", "a query behind its function, a blank line between: " + shape(at));
+        at = splitUnrun("with function f return number is begin return 1; end;\n\nselect f from dual;\n\nselect 2 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-5b", "a query behind its function, a blank line between, and without a slash the unit goes on: " + shape(at));
         at = splitUnrun("create procedure p() begin\n if false then\n  begin select 1; end;\n\n  select 36;\n end if;\nend\n\nselect 3;\n", MySql, 0, true);
         check(shape(at) == "1-7 9-9", "a MySQL routine, a blank line behind an inner END: " + shape(at));
         // a comment behind a statement, to its real end

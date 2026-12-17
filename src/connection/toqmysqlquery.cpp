@@ -40,7 +40,7 @@
 #include "core/tosql.h"
 #include "core/tocache.h"
 #include "core/utils.h"
-#include "core/toscriptsplit.h"
+#include "parsing/toscriptsplit.h"
 #include "parsing/tsqllexer.h"
 
 #include <QtSql/QSqlQuery>

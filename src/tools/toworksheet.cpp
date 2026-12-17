@@ -39,7 +39,7 @@
 #include "core/toscriptoutput.h"
 #include <QFontDatabase>
 #include <QPlainTextEdit>
-#include "core/toscriptsplit.h"
+#include "parsing/toscriptsplit.h"
 #include "parsing/tosqlwrites.h"
 #include "core/tosessionstate.h"
 #include "tools/tosubstitutionask.h"

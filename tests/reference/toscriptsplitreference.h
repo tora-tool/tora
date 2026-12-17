@@ -41,7 +41,7 @@
  * assistant's run_script. Executing the one statement at the cursor goes
  * by blank lines instead, on purpose, and does not come through here.
  */
-namespace toScriptSplit
+namespace toScriptSplitReference
 {
     struct Statement
     {

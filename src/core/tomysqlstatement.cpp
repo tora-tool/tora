@@ -10,7 +10,7 @@
 
 #include <QtCore/QList>
 
-#include "core/toscriptsplit.h"
+#include "parsing/toscriptsplit.h"
 
 #include <QtCore/QRegularExpression>
 #include <QtCore/QSet>

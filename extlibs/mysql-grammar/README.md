@@ -55,3 +55,26 @@ prediction does not apply that predicate and takes the name, so `SELECT "a"`
 is refused. TOra gives such tokens the type of a string in single quotes
 before parsing (`toMySqlParse::prepare`): MySQL's own lexer makes the two
 the same token, so this is MySQL's reading. Their text stays as it is.
+
+## Lexer changes for reading scripts
+
+`tora-lexer-changes.cmake` lists changes to `MySQLLexer.g4`, applied to the
+build's copy by `prepare.cmake`; the vendored file stays as it is. The ends
+of statements in a script are found from the lexer's tokens
+(`src/parsing/tosqltokens`, `toscriptsplit`), and for that:
+
+- With backslash escapes on, a backslash in a text always takes the
+  character behind it. The grammar let a text end at an escaped quote when
+  it would otherwise stay open, so `select 'C:\'; select 2;` showed its
+  semicolons.
+- A text, a name in backticks or a `/*` comment that is never closed is one
+  token to the end (`TORA_OPEN_TAIL`, `INVALID_BLOCK_COMMENT`).
+- With the lexer's member `toraScript` set: a comment the server may run
+  (`/*! ... */`, `/*!50000 ... */`, MariaDB's `/*M! ... */`) is one token,
+  closed or not, and a character no rule begins with is a token
+  (`TORA_UNKNOWN`) where the lexer otherwise passes over it and the
+  character behind it. The parser leaves the member unset.
+
+`tests/sqltokenstest.cpp` has each case. A predicate must not stand at the
+very beginning of a lexer rule: the lexer then cannot keep its first state
+and every token becomes slow.

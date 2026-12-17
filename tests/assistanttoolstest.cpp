@@ -8,7 +8,7 @@
 
 // Test assistant tool registration, read-only SQL, Oracle pack restrictions and
 // result mapping without a database or model.
-#include "core/toscriptsplit.h"
+#include "parsing/toscriptsplit.h"
 #include "assistant/toassistanttools.h"
 #include "core/tometadataindex.h"
 
