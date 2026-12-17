@@ -86,6 +86,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
                  int maxRows, std::function<void(const Rows &)> done) override;
         QString currentSchema() const override;
         Dialect dialect() const override;
+        int textModes() const override;
         /** "Oracle", "MySQL" or "PostgreSQL", for what the user is told */
         QString databaseKind() const;
         bool mariaDb() const override;

@@ -8,6 +8,7 @@
 
 // Test assistant tool registration, read-only SQL, Oracle pack restrictions and
 // result mapping without a database or model.
+#include "core/toscriptsplit.h"
 #include "assistant/toassistanttools.h"
 #include "core/tometadataindex.h"
 
@@ -784,6 +785,52 @@ int main(int argc, char **argv)
         QStringList cut;
         check(toAssistantTools::executionRefused("begin rollback; end;", cut).contains("committing and rolling back"),
               "trigger_action does not execute an editor whose block rolls back");
+        // MySQL: a statement is judged as the session's sql_mode reads it
+        {
+            const toAssistantContext::Dialect mysql = toAssistantContext::MySql;
+            const int nbe = toScriptSplit::NoBackslashEscapes, unknown = toScriptSplit::ModesUnknown;
+            const QString hidden = "select 'C:\\'; commit; select '\\';";
+            check(toAssistantTools::executionRefused(hidden, cut, mysql, 0).isEmpty() && cut.size() == 1,
+                  "MySQL: by default the backslash keeps the text open, one statement");
+            check(toAssistantTools::executionRefused(hidden, cut, mysql, nbe).contains("committing and rolling back") && cut.size() == 3,
+                  "MySQL, NO_BACKSLASH_ESCAPES: the COMMIT after the text is seen");
+            check(toAssistantTools::executionRefused(hidden, cut, mysql, unknown).contains("committing and rolling back"),
+                  "MySQL, sql_mode not known: refused when one reading refuses");
+            check(toAssistantTools::executionRefused("select 'C:\\\\'; commit;", cut, mysql, unknown).contains("committing and rolling back")
+                  && toAssistantTools::executionRefused("select 1 as \"a\\\"; commit; select \"\\\";", cut, mysql, unknown).contains("committing and rolling back"),
+                  "MySQL, sql_mode not known: the default reading and ANSI_QUOTES refuse too");
+            check(toAssistantTools::executionRefused("set sql_mode = 'NO_BACKSLASH_ESCAPES';\n" + hidden, cut, mysql, 0).contains("committing and rolling back"),
+                  "MySQL: a SET of sql_mode in the editor changes the reading of what follows");
+            check(toAssistantTools::executionRefused("set sql_mode = '';\n" + hidden, cut, mysql, nbe).isEmpty(),
+                  "MySQL: a SET that takes the mode away does too");
+            check(toAssistantTools::executionRefused("set sql_mode = @m;\nselect 1;", cut, mysql, 0).contains("run it on its own")
+                  && toAssistantTools::executionRefused("set sql_mode = @m;", cut, mysql, 0).isEmpty(),
+                  "MySQL: a SET of sql_mode to no plain text is run alone");
+            toSubstitution::State tab;
+            check(toAssistantTools::executionRefused(hidden, cut, mysql, tab, nbe).contains("committing and rolling back")
+                  && toAssistantTools::executionRefused(hidden, cut, mysql, tab, unknown).contains("committing and rolling back")
+                  && toAssistantTools::executionRefused(hidden, cut, mysql, tab, 0).isEmpty(),
+                  "MySQL: the same with the tab's substitutions");
+            {
+                const toAssistantTools::TextModes reading(nbe);
+                check(toAssistantTools::classify("select 'C:\\' /* ' */ for update", mysql) == toAssistantTools::Query
+                      && toAssistantTools::locksRows("select 'C:\\' for update", mysql), "MySQL, NO_BACKSLASH_ESCAPES: FOR UPDATE after such a text is seen");
+            }
+            const int every = toScriptSplit::ModesUnknown;
+            bool locks = false;
+            check(toAssistantTools::classifyEveryWay("select 'C:\\'; delete from t; select '\\'", mysql, every) == toAssistantTools::Unsure
+                  && toAssistantTools::classifyEveryWay("select 1 as \"a\\\"; delete from t; select \"\\\"", mysql, every) == toAssistantTools::Unsure,
+                  "MySQL: a statement that is one or several by the mode is told apart");
+            check(toAssistantTools::classifyEveryWay("select 'it''s', \"a\", 'C:\\\\'", mysql, every, &locks) == toAssistantTools::Query && !locks,
+                  "MySQL: a query that reads the same in every mode is a query");
+            check(toAssistantTools::classifyEveryWay("select 'C:\\' for update", mysql, every, &locks) == toAssistantTools::Query && locks,
+                  "MySQL: FOR UPDATE in one reading counts");
+            check(toAssistantTools::classifyEveryWay("select 'C:\\'; delete from t; select '\\'", mysql, nbe) == toAssistantTools::Several
+                  && toAssistantTools::classifyEveryWay("select 'C:\\'; delete from t; select '\\'", mysql, 0) == toAssistantTools::Query,
+                  "MySQL: with the mode known, the one reading decides");
+            check(!toAssistantTools::locksRows("select 'C:\\' for update", mysql) && toAssistantTools::locksRows("select 'a\\'' for update", mysql),
+                  "MySQL: the reading goes back when the tool is done");
+        }
         // substitution variables: a statement is judged as it would be sent
         {
             const toAssistantContext::Dialect oracle = toAssistantContext::Oracle;

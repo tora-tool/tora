@@ -23,13 +23,21 @@ namespace toSqlWrites
      *  "(", ")" and ",", and "?" for everything else (a name that is no
      *  keyword, a text, a number, an operator).
      *  @param mysqlVersion as MySQL counts, 80400 for 8.4.0; 0 for the newest the grammar knows
-     *  @param ansiQuotes MySQL: a text in double quotes is a name */
-    QStringList tokens(const QString &sql, Dialect dialect, int mysqlVersion = 0, bool ansiQuotes = false);
+     *  @param ansiQuotes MySQL: a text in double quotes is a name
+     *  @param noBackslashEscapes MySQL: a backslash in a string escapes nothing */
+    QStringList tokens(const QString &sql, Dialect dialect, int mysqlVersion = 0, bool ansiQuotes = false,
+                       bool noBackslashEscapes = false);
 
     /** True when the statement after the WITH's queries writes (INSERT,
      *  UPDATE, DELETE, MERGE INTO) or one of the queries is itself a
      *  statement that writes, at any depth. Read by place, so a column or
      *  query called MERGE is a name. A WITH that cannot be read is a read.
      *  On Oracle no WITH writes. */
-    bool with(const QString &sql, Dialect dialect, int mysqlVersion = 0, bool ansiQuotes = false);
+    bool with(const QString &sql, Dialect dialect, int mysqlVersion = 0, bool ansiQuotes = false,
+              bool noBackslashEscapes = false);
+
+    /** MySQL, when the session's sql_mode is not known: true only when the
+     *  WITH writes however the session reads quotes and backslashes. Where
+     *  the readings differ it is taken for a read, which commits nothing. */
+    bool withInEveryMode(const QString &sql, int mysqlVersion = 0);
 }

@@ -1209,6 +1209,117 @@ void toSmokeTest::runPart5()
                     step("SQL Editor, auto commit: a WITH that reads, whatever its names, comments and texts say and with FOR UPDATE, commits nothing that waited, by Execute and among selected statements; one that writes is committed",
                          wrong.isEmpty(), wrong.join(" | "));
                 }
+                // MySQL: with NO_BACKSLASH_ESCAPES in the tab's session a backslash
+                // ends no text. Statements are read as that session reads them,
+                // while the mode is on and after it is taken away again.
+                if (m_mysql)
+                {
+                    QStringList wrong;
+                    const auto waiting = [&](int id)
+                    {
+                        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                        const bool put = run(QString("insert into %1 values (%2, %3)").arg(t).arg(id).arg(id * 10)) && waitRan(sheet, 30);
+                        calm();
+                        const bool waited = put && sheet->hasTransaction() && held(QString::number(id)) == "0";
+                        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+                        return waited;
+                    };
+                    const auto ran = [&](const QString &sql) { const bool started = run(sql); const bool ended = waitRan(sheet, 30); calm(); return started && ended; };
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                    const bool kept = ran("set @tora_mode = @@session.sql_mode");
+                    // not a plain text: the provider asks the session what it has now
+                    const bool set = ran("set session sql_mode = concat(@@session.sql_mode, ',NO_BACKSLASH_ESCAPES')");
+                    const int modesOn = sheet->textModes();
+                    if (!kept || !set || !(modesOn & toScriptSplit::NoBackslashEscapes) || (modesOn & toScriptSplit::ModesUnknown))
+                        wrong << QString("the mode set: saved %1, set %2, the tab's modes %3").arg(kept).arg(set).arg(modesOn);
+                    // a WITH that reads, whose text ends in a backslash
+                    const bool waited = waiting(71);
+                    const bool read = ran("with x as (select 'C:\\' as a, ') update' as b) select a, b from x");
+                    const QString readSeen = held("71");
+                    const bool readOpen = sheet->hasTransaction();
+                    if (!waited || !read || readSeen != "0" || !readOpen)
+                        wrong << QString("mode on, a WITH that reads: the row waited %1, ran %2, seen by another session %3, still open %4 [%5]")
+                                 .arg(waited).arg(read).arg(readSeen).arg(readOpen).arg(status().left(80));
+                    // the assistant: the COMMIT behind such a text is seen
+                    {
+                        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+                        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+                        const int assistantModes = session->textModes();
+                        QJsonObject result;
+                        bool answered = false;
+                        if (const toAssistantTool *tool = toAssistantTools::find("run_script"))
+                        {
+                            const toAssistantTools::TextModes reading(assistantModes);
+                            tool->run(QJsonObject { { "script", "select 'C:\\'; commit; select '\\';\n" }, { "reason", "smoke test" } },
+                                      *session, [&](const QJsonObject &given) { result = given; answered = true; });
+                        }
+                        waitUntil([&] { return answered; }, 30);
+                        calm();
+                        QJsonObject query;
+                        bool queryAnswered = false;
+                        if (const toAssistantTool *tool = toAssistantTools::find("run_query"))
+                            tool->run(QJsonObject { { "sql", "select 'C:\\'; delete from " + t + " where id = 2; select '\\'" } },
+                                      *session, [&](const QJsonObject &given) { query = given; queryAnswered = true; });
+                        waitUntil([&] { return queryAnswered; }, 30);
+                        delete session.data();
+                        const QString said = result.value("error").toString(), querySaid = query.value("error").toString();
+                        if (!answered || !said.contains("committing and rolling back") || held("71") != "0" || !sheet->hasTransaction()
+                            || !(assistantModes & toScriptSplit::NoBackslashEscapes))
+                            wrong << QString("mode on, run_script with a COMMIT behind a text: answered %1 [%2], the row seen by another session %3, open %4, modes %5")
+                                     .arg(answered).arg(said.isEmpty() ? QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(120) : said.left(120),
+                                          held("71")).arg(sheet->hasTransaction()).arg(assistantModes);
+                        if (!queryAnswered || !querySaid.contains("sql_mode") || otherSession("select count(*) from " + t + " where id = 2") != "1")
+                            wrong << QString("run_query with a DELETE behind a text: answered %1 [%2], row 2 there: %3")
+                                     .arg(queryAnswered).arg(querySaid.isEmpty() ? QString::fromUtf8(QJsonDocument(query).toJson(QJsonDocument::Compact)).left(120) : querySaid.left(120),
+                                          otherSession("select count(*) from " + t + " where id = 2"));
+                    }
+                    // Run Script: two statements, the first with such a text
+                    {
+                        sheet->editor()->setText("select 'C:\\' as a;\nupdate " + t + " set u = 81 where id = 2;\n");
+                        sheet->editor()->setFocus();
+                        QCoreApplication::processEvents();
+                        QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+                        wait(100);
+                        waitUntil([&]() { return !toQuestion::open() && !sheet->working(); }, 30);
+                        calm();
+                        sheet->editor()->setModified(false);
+                        const QStringList first = logged("select 'C:\\' as a"), second = logged("set u = 81");
+                        if (first.isEmpty() || second.size() != 1 || first.join(' ').contains("rror", Qt::CaseInsensitive)
+                            || !second.first().contains("1 row"))
+                            wrong << QString("mode on, Run Script of two statements: Messages [%1] and [%2]").arg(first.join(" / "), second.join(" / "));
+                    }
+                    // a WITH that writes, with such a text, is committed
+                    const bool wrote = ran("with x as (select 'C:\\' as a) update " + t + " set u = 79 where id = 1");
+                    const QString wroteSeen = otherSession("select count(*) from " + t + " where id = 1 and u = 79");
+                    const bool wroteOpen = sheet->hasTransaction();
+                    if (!wrote || wroteSeen != "1" || wroteOpen)
+                        wrong << QString("mode on, a WITH that updates: ran %1, seen by another session %2, open %3 [%4]").arg(wrote).arg(wroteSeen).arg(wroteOpen).arg(status().left(80));
+                    // the mode taken away: a backslash escapes again
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                    const bool back = ran("set session sql_mode = @tora_mode");
+                    const int modesOff = sheet->textModes();
+                    if (!back || (modesOff & (toScriptSplit::NoBackslashEscapes | toScriptSplit::ModesUnknown)))
+                        wrong << QString("the mode taken away: ran %1, the tab's modes %2").arg(back).arg(modesOff);
+                    const bool waitedOff = waiting(72);
+                    const bool readOff = ran("with x as (select 'it\\'s 1) update' as b) select b from x");
+                    const QString readOffSeen = held("72");
+                    const bool readOffOpen = sheet->hasTransaction();
+                    if (!waitedOff || !readOff || readOffSeen != "0" || !readOffOpen)
+                        wrong << QString("mode off, a WITH that reads: the row waited %1, ran %2, seen by another session %3, still open %4")
+                                 .arg(waitedOff).arg(readOff).arg(readOffSeen).arg(readOffOpen);
+                    const bool wroteOff = ran("with x as (select 'a\\') ' as a) update " + t + " set u = 80 where id = 1");
+                    const QString wroteOffSeen = otherSession("select count(*) from " + t + " where id = 1 and u = 80");
+                    const bool wroteOffOpen = sheet->hasTransaction();
+                    if (!wroteOff || wroteOffSeen != "1" || wroteOffOpen)
+                        wrong << QString("mode off, a WITH that updates: ran %1, seen by another session %2, open %3").arg(wroteOff).arg(wroteOffSeen).arg(wroteOffOpen);
+                    ran("delete from " + t + " where id in (71, 72)");
+                    if (sheet->hasTransaction())
+                        rollBack(sheet);
+                    waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                    step("SQL Editor, MySQL with NO_BACKSLASH_ESCAPES in the tab's session: a text that ends in a backslash ends there, for auto commit, "
+                         "Run Script and the assistant; with the mode taken away a backslash escapes again",
+                         wrong.isEmpty(), wrong.join(" | "));
+                }
                 // with the option off nothing is committed for the user
                 toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
                 const QString plain = selected("insert into " + t + " values (9, 90);\ninsert into " + t + " values (10, 100);\n");

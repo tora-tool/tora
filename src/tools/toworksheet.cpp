@@ -1369,11 +1369,19 @@ namespace
     // or when one of its queries is itself a statement that writes
     // (PostgreSQL). Read by place, not by word: MERGE and its like are also
     // names of columns.
-    bool changesRows(const toSyntaxAnalyzer::statement &stat, const toConnection &connection)
+    // MySQL reads quotes and backslashes by the session's sql_mode; with
+    // that unknown, a WITH counts as writing only if it does in every
+    // reading, so that a doubt commits nothing.
+    bool changesRows(const toSyntaxAnalyzer::statement &stat, const toConnection &connection, int textModes)
     {
-        return stat.statementType == toSyntaxAnalyzer::DML
-               || toSqlWrites::with(stat.sql, connection.providerIs("QMYSQL") ? toSqlWrites::MySql
-                                    : connection.providerIs("Oracle") ? toSqlWrites::Oracle : toSqlWrites::Postgres);
+        if (stat.statementType == toSyntaxAnalyzer::DML)
+            return true;
+        if (!connection.providerIs("QMYSQL"))
+            return toSqlWrites::with(stat.sql, connection.providerIs("Oracle") ? toSqlWrites::Oracle : toSqlWrites::Postgres);
+        if (textModes & toScriptSplit::ModesUnknown)
+            return toSqlWrites::withInEveryMode(stat.sql);
+        return toSqlWrites::with(stat.sql, toSqlWrites::MySql, 0, textModes & toScriptSplit::AnsiQuotes,
+                                 textModes & toScriptSplit::NoBackslashEscapes);
     }
 
     void classifyStatement(toSyntaxAnalyzer::statement &stat, const toScriptSplit::Statement &each, toScriptSplit::Dialect dialect)
@@ -1403,7 +1411,7 @@ namespace
 void toWorksheet::query(QString const& text, execTypeEnum execType)
 {
     const toScriptSplit::Dialect dialect = scriptDialect(connection());
-    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(text, dialect);
+    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(text, dialect, textModes());
     if (statements.isEmpty())
         return;
     toSyntaxAnalyzer::statement stat;
@@ -1485,7 +1493,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
     // Their own clients' commands are what the splitter knows
     if (statement.statementType == toSyntaxAnalyzer::SQLPLUS && !connection().providerIs("Oracle"))
     {
-        const QList<toScriptSplit::Statement> split = toScriptSplit::split(statement.sql, scriptDialect(connection()));
+        const QList<toScriptSplit::Statement> split = toScriptSplit::split(statement.sql, scriptDialect(connection()), textModes());
         if (!split.isEmpty() && !split.first().sqlplus)
             statement.statementType = toSyntaxAnalyzer::OTHER;
     }
@@ -1667,7 +1675,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                     // this statement's own kind decides its commit, and a
                     // commit that fails is this statement's failure: the
                     // script does not go on as if it had worked
-                    if (changesRows(statement, connection()))
+                    if (changesRows(statement, connection(), textModes()))
                     {
                         const QString refused = autoCommit();
                         if (!refused.isEmpty())
@@ -1932,7 +1940,7 @@ void toWorksheet::querySelection(execTypeEnum execType)
     int lineFrom, indexFrom, lineTo, indexTo;
     Editor->getSelection(&lineFrom, &indexFrom, &lineTo, &indexTo);
     const toScriptSplit::Dialect dialect = scriptDialect(connection());
-    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(Editor->selectedText(), dialect);
+    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(Editor->selectedText(), dialect, textModes());
     if (statements.isEmpty())
     {
         Utils::toStatusMessage(tr("Nothing to run in the selection: it holds only comments or blank lines"), false, false);
@@ -2057,7 +2065,7 @@ void toWorksheet::slotFirstResult(const QString &sql,
     // commit that fails is the statement's result.
     // (m_lastQuery is the statement run by Execute; a statement of a script
     // or a local command reports here too, and has seen to its own commit)
-    if (!error && !m_resultOfScript && changesRows(m_lastQuery, connection()))
+    if (!error && !m_resultOfScript && changesRows(m_lastQuery, connection(), textModes()))
     {
         const QString refused = autoCommit();
         if (!refused.isEmpty())
@@ -2223,7 +2231,7 @@ void toWorksheet::slotExplainPlan()
 {
     // Explain a single selected statement directly. For multiple statements,
     // explain only the one at the cursor.
-    if (Editor->hasSelectedText() && toScriptSplit::split(Editor->selectedText(), scriptDialect(connection())).size() == 1)
+    if (Editor->hasSelectedText() && toScriptSplit::split(Editor->selectedText(), scriptDialect(connection()), textModes()).size() == 1)
     {
         querySelection(OnlyPlan);
         return ;
@@ -2255,6 +2263,20 @@ void toWorksheet::slotToggleStatistic(void)
 
 // Release the worksheet session for the script by ending an idle fetch. Keep
 // displayed rows and leave active statements alone.
+int toWorksheet::textModes() const
+{
+    try
+    {
+        if (LockedConnection)
+            return (*LockedConnection)->textModes();
+        return connection().textModes();
+    }
+    catch (...)
+    {
+        return 0;
+    }
+}
+
 bool toWorksheet::resultGivesWay()
 {
     if (!Result->running())
@@ -2293,7 +2315,7 @@ void toWorksheet::slotExecuteAll()
 int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
 {
     const toScriptSplit::Dialect dialect = scriptDialect(connection());
-    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(text, dialect);
+    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(text, dialect, textModes());
 
     // all of them, from the top, as the action says and Toad's F5 does
     int cline = 0, lastLinePos = 0, ran = 0;

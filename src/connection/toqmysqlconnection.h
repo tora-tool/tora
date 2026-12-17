@@ -41,6 +41,8 @@
 #include <QtCore/QString>
 #include <QtSql/QSqlDatabase>
 
+#include <atomic>
+
 // MySQL datatypes (From mysql_com.h)
 enum enum_field_types { FIELD_TYPE_DECIMAL, FIELD_TYPE_TINY,
                         FIELD_TYPE_SHORT, FIELD_TYPE_LONG,
@@ -71,7 +73,14 @@ class toQMySqlConnectionImpl: public toQSqlConnectionImpl
 
         /** Close a connection to the database. */
         virtual void closeConnection(toConnectionSub *);
+
+        int textModes() const override
+        {
+            return OpenedWith;
+        }
     private:
+        // the text modes the last session was opened with (the server's default for the login)
+        std::atomic<int> OpenedWith { 0 };
 };
 
 class toQMySqlConnectionSub : public toQSqlConnectionSub
@@ -134,6 +143,16 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
             return true;
         }
 
+        /** From the session's sql_mode: ANSI_QUOTES and NO_BACKSLASH_ESCAPES
+         *  change what a quote and a backslash mean in a statement's text */
+        int textModes() const override
+        {
+            return TextModes;
+        }
+        /** Asks the session for its sql_mode: when it is opened, and after
+         *  a statement that names sql_mode. Under the session lock. */
+        void readTextModes();
+
         /** Notes what a statement about to run does to the transaction */
         void noteStatement(const QString &sql);
 
@@ -153,6 +172,7 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         bool gone(const QSqlError &error);
 
     private:
+        std::atomic<int> TextModes { 0 };
         bool Changed = false;  // changes wait to be committed
         bool Open = false;     // a statement has run since the transaction last ended
         bool Unsure = false;   // a routine or block ran: it may have committed

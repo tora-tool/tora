@@ -8,6 +8,8 @@
 
 #include "core/tomysqlstatement.h"
 
+#include <QtCore/QList>
+
 #include "core/toscriptsplit.h"
 
 #include <QtCore/QRegularExpression>
@@ -18,20 +20,28 @@ namespace
     toMySqlStatement::State noteAs(const QString &rest, toMySqlStatement::State state);
 }
 
-toMySqlStatement::State toMySqlStatement::note(const QString &sql, State state)
+toMySqlStatement::State toMySqlStatement::note(const QString &sql, State state, int textModes)
 {
+    // The session's sql_mode not known: read every way
+    QList<int> readings { textModes };
+    if (textModes & toScriptSplit::ModesUnknown)
+        readings = { 0, toScriptSplit::NoBackslashEscapes, toScriptSplit::AnsiQuotes, toScriptSplit::AnsiQuotes | toScriptSplit::NoBackslashEscapes };
     // MySQL and MariaDB may execute versioned comments differently. Parse both
     // interpretations and retain any possible open transaction. For example,
     // ROLLBACK /*! TO SAVEPOINT s */ may leave changes pending.
-    const State with = noteAs(toScriptSplit::bare(sql, toScriptSplit::MySql, true), state);
-    if (!sql.contains(QLatin1String("/*!")) && !sql.contains(QLatin1String("/*M!")))
-        return with;
-    const State without = noteAs(toScriptSplit::bare(sql, toScriptSplit::MySql, false), state);
+    QList<bool> comments { true };
+    if (sql.contains(QLatin1String("/*!")) || sql.contains(QLatin1String("/*M!")))
+        comments << false;
     State either;
-    either.Changed = with.Changed || without.Changed;
-    either.Open = with.Open || without.Open;
-    either.Locked = with.Locked || without.Locked;
-    either.Unsure = with.Unsure || without.Unsure;
+    for (const int reading : std::as_const(readings))
+        for (const bool executable : std::as_const(comments))
+        {
+            const State each = noteAs(toScriptSplit::bare(sql, toScriptSplit::MySql, executable, reading), state);
+            either.Changed = either.Changed || each.Changed;
+            either.Open = either.Open || each.Open;
+            either.Locked = either.Locked || each.Locked;
+            either.Unsure = either.Unsure || each.Unsure;
+        }
     return either;
 }
 

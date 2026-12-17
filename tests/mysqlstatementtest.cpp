@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "core/tomysqlstatement.h"
+#include "core/toscriptsplit.h"
 
 #include <QtCore/QStringList>
 #include <QtCore/QTextStream>
@@ -101,6 +102,21 @@ int main()
     after(true, true, {"begin /* c */ not atomic insert into t values (1, 1); end"});
     after(false, true, {insert, "begin"});
     after(false, true, {insert, "start /* c */ transaction"});
+
+    // the session's sql_mode decides where a text ends
+    {
+        const toMySqlStatement::State clean;
+        const QString sql = "with x as (select 'C:\\' as a, ') update' as b) select a, b from x";
+        const toMySqlStatement::State byDefault = toMySqlStatement::note(sql, clean),
+                                      plain = toMySqlStatement::note(sql, clean, toScriptSplit::NoBackslashEscapes),
+                                      unknown = toMySqlStatement::note(sql, clean, toScriptSplit::ModesUnknown);
+        if (!byDefault.Changed || plain.Changed || !unknown.Changed)
+        {
+            ++failed;
+            out << "FAILED: a text that ends in a backslash: by default changed " << byDefault.Changed << ", with NO_BACKSLASH_ESCAPES changed "
+                << plain.Changed << ", mode not known changed " << unknown.Changed << "\n";
+        }
+    }
 
     out << (failed ? QString("%1 checks failed\n").arg(failed) : QString("all checks passed\n"));
     return failed ? 1 : 0;

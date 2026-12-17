@@ -151,6 +151,7 @@ void toAssistantMcp::handle(const QJsonObject &message, std::function<void(const
             m_watcher->toolCalled(name, input);
         }
         toAssistantToolWatcher *watcher = m_watcher;
+        const toAssistantTools::TextModes reading(m_context.textModes());
         tool->run(input, m_context, [id, name, reply, watcher](const QJsonObject &answered)
         {
             const QJsonObject result = watcher ? watcher->amend(name, answered) : answered;

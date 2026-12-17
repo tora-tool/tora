@@ -22,6 +22,8 @@ namespace toMySqlStatement
         bool Unsure = false;    // a routine, block or prepared statement ran: it may have committed
     };
 
-    /** The state after the statement, given the state before it. */
-    State note(const QString &sql, State state);
+    /** The state after the statement, given the state before it.
+     *  @param textModes toScriptSplit::TextMode flags of the session as the
+     *  statement is sent */
+    State note(const QString &sql, State state, int textModes = 0);
 }

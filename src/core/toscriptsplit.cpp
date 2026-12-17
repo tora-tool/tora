@@ -91,7 +91,37 @@ QString withoutLineComment(const QString &call)
 }
 }
 
-QString toScriptSplit::bare(const QString &sql, Dialect dialect, bool executableComments)
+int toScriptSplit::textModesAfter(const QString &sql, int before)
+{
+    static const QRegularExpression sets("\\bsql_mode\\s*:?=\\s*(?:'([^']*)'|\"([^\"]*)\"|(\\S))",
+                                         QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression set("^\\s*SET\\b", QRegularExpression::CaseInsensitiveOption);
+    if (!set.match(sql).hasMatch())
+        return before;
+    // SET GLOBAL is for the sessions that come later
+    static const QRegularExpression global("\\b(?:GLOBAL|PERSIST|PERSIST_ONLY)\\s+sql_mode\\b|@@(?:GLOBAL|PERSIST|PERSIST_ONLY)\\s*\\.\\s*sql_mode\\b",
+                                           QRegularExpression::CaseInsensitiveOption);
+    if (global.match(sql).hasMatch())
+        return sql.count(QRegularExpression("\\bsql_mode\\b", QRegularExpression::CaseInsensitiveOption)) > 1 ? before | ModesUnknown : before;
+    const QRegularExpressionMatch match = sets.match(sql);
+    if (!match.hasMatch())
+        return before;
+    if (!match.captured(3).isEmpty())
+        return before | ModesUnknown;
+    QStringList modes;
+    for (const QString &each : (match.captured(1) + match.captured(2)).toUpper().split(',', Qt::SkipEmptyParts))
+        modes << each.trimmed();
+    int after = 0;
+    // sets of modes that hold ANSI_QUOTES
+    for (const char *each : { "ANSI_QUOTES", "ANSI", "DB2", "MAXDB", "MSSQL", "ORACLE", "POSTGRESQL" })
+        if (modes.contains(QLatin1String(each)))
+            after |= AnsiQuotes;
+    if (modes.contains("NO_BACKSLASH_ESCAPES"))
+        after |= NoBackslashEscapes;
+    return after;
+}
+
+QString toScriptSplit::bare(const QString &sql, Dialect dialect, bool executableComments, int textModes)
 {
     QString bare;
     // Treat MySQL and MariaDB executable comments as potential SQL regardless of
@@ -160,7 +190,8 @@ QString toScriptSplit::bare(const QString &sql, Dialect dialect, bool executable
         else if (c == '\'' || c == '"' || (c == '`' && dialect == MySql))
         {
             // MySQL, and PostgreSQL's E'...': a backslash escapes
-            const bool escapes = c != '`' && (dialect == MySql || (dialect == Postgres && i > 0 && (sql[i - 1] == 'E' || sql[i - 1] == 'e')
+            const bool name = c == '`' || (c == '"' && dialect == MySql && (textModes & AnsiQuotes));
+            const bool escapes = !name && ((dialect == MySql && !(textModes & NoBackslashEscapes)) || (dialect == Postgres && i > 0 && (sql[i - 1] == 'E' || sql[i - 1] == 'e')
                                                                     && !nameCharacter(sql, i - 2)));
             qsizetype end = i + 1;
             while (end < sql.size() && sql[end] != c)
@@ -174,7 +205,7 @@ QString toScriptSplit::bare(const QString &sql, Dialect dialect, bool executable
     return bare.simplified().toUpper();
 }
 
-QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dialect dialect)
+QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dialect dialect, int textModes)
 {
     // A statement that begins like this is PL/SQL: its semicolons are its own
     static const QRegularExpression oracleUnit(
@@ -223,8 +254,11 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dial
             while (statement.sql.endsWith(';'))
                 statement.sql.chop(1);
         // what is left may be comments alone
-        if (!bare(statement.sql, dialect).isEmpty())
+        if (!bare(statement.sql, dialect, true, textModes).isEmpty())
             statements << statement;
+        // the statements after a SET of sql_mode are read as it leaves the session
+        if (dialect == MySql)
+            textModes = textModesAfter(statement.sql, textModes);
     };
     // Commands of SQL*Plus end with their line, or go on to the next one
     // when it ends in a hyphen (not one of a row of them, as in "prompt -----"). SET is one unless it is the SQL statement of
@@ -395,10 +429,10 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dial
                         escapes = true;
                         state = Text;
                     }
-                    else if (c == '\'' || (c == '"' && dialect == MySql))
+                    else if (c == '\'' || (c == '"' && dialect == MySql && !(textModes & AnsiQuotes)))
                     {
                         quoteEnd = c;
-                        escapes = dialect == MySql;
+                        escapes = dialect == MySql && !(textModes & NoBackslashEscapes);
                         state = Text;
                     }
                     else if (c == '"' || (c == '`' && dialect == MySql))

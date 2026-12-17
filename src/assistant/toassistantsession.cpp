@@ -475,6 +475,13 @@ QString toAssistantSession::databaseKind() const
     return dialect() == MySql ? QString("MySQL") : dialect() == Postgres ? QString("PostgreSQL") : QString("Oracle");
 }
 
+int toAssistantSession::textModes() const
+{
+    if (toWorksheet *sheet = worksheet())
+        return sheet->textModes();
+    return m_connection ? m_connection->textModes() : 0;
+}
+
 toAssistantContext::Dialect toAssistantSession::dialect() const
 {
     return m_connection->providerIs("QMYSQL") ? MySql : m_connection->providerIs("QPSQL") ? Postgres : Oracle;

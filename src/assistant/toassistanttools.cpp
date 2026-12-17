@@ -1872,7 +1872,7 @@ QList<toAssistantTool> makeTools()
             {
                 const QString selected = context.editorSelection();
                 const QString refusedToRun = toAssistantTools::executionRefused(selected.trimmed().isEmpty() ? context.editorText() : selected, runs,
-                                                                                  context.dialect(), context.editorSubstitution());
+                                                                                  context.dialect(), context.editorSubstitution(), context.textModes());
                 if (!refusedToRun.isEmpty())
                 {
                     done(error(QString("\"%1\" executes what is in the editor, and that is not run this way: %2").arg(action.text, refusedToRun)));
@@ -2699,14 +2699,20 @@ QList<toAssistantTool> makeTools()
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         const QString sql = text(input, "sql");
-        const toAssistantTools::Kind kind = toAssistantTools::classify(sql, context.dialect());
+        // the query runs on a session of the assistant's own, whose sql_mode
+        // need not be the tab's: it has to be a plain query however read
+        bool locks = false;
+        const toAssistantTools::Kind kind = toAssistantTools::classifyEveryWay(sql, context.dialect(), toScriptSplit::ModesUnknown, &locks);
         if (kind == toAssistantTools::Empty)
             done(error("no SQL given"));
+        else if (kind == toAssistantTools::Unsure)
+            done(error("not run: where a text in this statement ends depends on the session's sql_mode (a backslash before a quote, or double "
+                       "quotes). Write the text without a backslash at its end and without a quote in it"));
         else if (kind == toAssistantTools::Several)
             done(error("one statement at a time"));
         else if (kind != toAssistantTools::Query)
             done(error("not a query; a statement that changes something goes through execute_statement, where the user decides"));
-        else if (toAssistantTools::locksRows(sql))
+        else if (locks)
             done(error("SELECT ... FOR UPDATE locks rows and is not run here; leave FOR UPDATE out"));
         // a file written on the database server: no transaction keeps that back
         else if (context.dialect() == toAssistantContext::MySql
@@ -2759,9 +2765,12 @@ QList<toAssistantTool> makeTools()
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         const QString sql = text(input, "sql");
-        const toAssistantTools::Kind kind = toAssistantTools::classify(sql, context.dialect());
+        const toAssistantTools::Kind kind = toAssistantTools::classifyEveryWay(sql, context.dialect(), context.textModes());
         if (kind == toAssistantTools::Empty)
             done(error("no SQL given"));
+        else if (kind == toAssistantTools::Unsure)
+            done(error("not run: the session's sql_mode could not be read, and where a text in this statement ends depends on it. Write the "
+                       "text without a backslash at its end and without a quote in it"));
         else if (kind == toAssistantTools::Several)
             done(error("one statement at a time, so that the user can decide about each"));
         else if (kind == toAssistantTools::Query)
@@ -3066,16 +3075,34 @@ QList<toAssistantTool> makeTools()
                        "to run what is in the editor, read it with read_editor and pass it."));
             return;
         }
-        const QStringList statements = toAssistantTools::splitScript(script, context.dialect());
+        if (context.dialect() == toAssistantContext::MySql && (context.textModes() & toScriptSplit::ModesUnknown))
+        {
+            done(error("not run: the session's sql_mode could not be read, so it is not known where the statements of the script end"));
+            return;
+        }
+        const QStringList statements = toAssistantTools::splitScript(script, context.dialect(), context.textModes());
         if (statements.isEmpty())
         {
             done(error("there is no statement in this script"));
             return;
         }
+        int modes = context.textModes();
         for (const QString &statement : statements)
         {
-            const toAssistantTools::Kind kind = toAssistantTools::classify(statement, context.dialect());
+            // each statement as the session reads it when its turn comes
+            const toAssistantTools::TextModes reading(modes);
             const QString start = statement.simplified().left(60);
+            if (context.dialect() == toAssistantContext::MySql)
+            {
+                modes = toScriptSplit::textModesAfter(statement, modes);
+                if ((modes & toScriptSplit::ModesUnknown) && &statement != &statements.last())
+                {
+                    done(error(QString("not run: \"%1 ...\" sets sql_mode to something that is not a plain text, so the statements after it "
+                                       "cannot be read as the session will read them; run it on its own").arg(start)));
+                    return;
+                }
+            }
+            const toAssistantTools::Kind kind = toAssistantTools::classify(statement, context.dialect());
             toAssistantContext::Unit unit;
             if (kind == toAssistantTools::Transaction)
             {
@@ -3098,7 +3125,8 @@ QList<toAssistantTool> makeTools()
         }
         const toAssistantContext::Dialect dialect = context.dialect();
         const bool mariaDb = context.mariaDb();
-        context.runScript(statements, text(input, "reason"), [done, dialect, mariaDb, script](const toAssistantContext::Script &ran)
+        const int textModes = context.textModes();
+        context.runScript(statements, text(input, "reason"), [done, dialect, mariaDb, script, textModes](const toAssistantContext::Script &ran)
         {
             if (ran.declined)
             {
@@ -3143,7 +3171,7 @@ QList<toAssistantTool> makeTools()
             // the client's own commands (SET SERVEROUTPUT, psql's \echo,
             // DELIMITER) were not sent to the database: said, as F5 says it
             QJsonArray skipped;
-            for (const QString &each : toAssistantTools::clientCommands(script, dialect))
+            for (const QString &each : toAssistantTools::clientCommands(script, dialect, textModes))
                 skipped << QJsonObject { { "statement", each.simplified().left(120) },
                                          { "database_said", dialect == toAssistantContext::Postgres ? "Ignoring psql command"
                                                             : dialect == toAssistantContext::MySql ? "Ignoring mysql client command"
@@ -3428,10 +3456,24 @@ namespace
                : dialect == toAssistantContext::Postgres ? toScriptSplit::Postgres : toScriptSplit::Oracle;
     }
 
+    // toAssistantTools::TextModes; the tools run on the main thread
+    int activeTextModes = 0;
+
     QString bareSql(const QString &sql, toAssistantContext::Dialect dialect = toAssistantContext::Oracle)
     {
-        return toScriptSplit::bare(sql, scriptDialect(dialect));
+        return toScriptSplit::bare(sql, scriptDialect(dialect), true, activeTextModes);
     }
+}
+
+toAssistantTools::TextModes::TextModes(int modes)
+    : m_before(activeTextModes)
+{
+    activeTextModes = modes;
+}
+
+toAssistantTools::TextModes::~TextModes()
+{
+    activeTextModes = m_before;
 }
 
 bool toAssistantTools::compileTarget(const QString &sql, toAssistantContext::Unit &unit, int *keywordLine)
@@ -3497,19 +3539,19 @@ QStringList toAssistantTools::splitUnits(const QString &text, QList<int> &firstL
     return units;
 }
 
-QStringList toAssistantTools::splitScript(const QString &script, toAssistantContext::Dialect dialect)
+QStringList toAssistantTools::splitScript(const QString &script, toAssistantContext::Dialect dialect, int textModes)
 {
     QStringList statements;
-    for (const toScriptSplit::Statement &statement : toScriptSplit::split(script, scriptDialect(dialect)))
+    for (const toScriptSplit::Statement &statement : toScriptSplit::split(script, scriptDialect(dialect), textModes))
         if (!statement.sqlplus) // SET SERVEROUTPUT ON and its like mean nothing to the database
             statements << statement.sql;
     return statements;
 }
 
-QStringList toAssistantTools::clientCommands(const QString &script, toAssistantContext::Dialect dialect)
+QStringList toAssistantTools::clientCommands(const QString &script, toAssistantContext::Dialect dialect, int textModes)
 {
     QStringList commands;
-    for (const toScriptSplit::Statement &statement : toScriptSplit::split(script, scriptDialect(dialect)))
+    for (const toScriptSplit::Statement &statement : toScriptSplit::split(script, scriptDialect(dialect), textModes))
         if (statement.sqlplus)
             commands << statement.sql;
     return commands;
@@ -3655,13 +3697,24 @@ bool toAssistantTools::actionExecutes(const toAssistantContext::GuiAction &actio
 namespace
 {
     // why one of the statements may not be executed through an action; empty if all may
-    QString statementsRefused(const QStringList &statements, toAssistantContext::Dialect dialect)
+    QString statementsRefused(const QStringList &statements, toAssistantContext::Dialect dialect, int textModes)
     {
         using namespace toAssistantTools;
-        for (const QString &statement : std::as_const(statements))
+        for (qsizetype i = 0; i < statements.size(); ++i)
         {
-            const Kind kind = classify(statement, dialect);
+            const QString &statement = statements[i];
+            // each statement as the session reads it when its turn comes
+            const TextModes reading(textModes);
             const QString start = statement.simplified().left(60);
+            if (dialect == toAssistantContext::MySql)
+            {
+                const int after = toScriptSplit::textModesAfter(statement, textModes);
+                if ((after & toScriptSplit::ModesUnknown) && !(textModes & toScriptSplit::ModesUnknown) && i + 1 < statements.size())
+                    return QString("\"%1 ...\" sets sql_mode to something that is not a plain text, so the statements after it cannot be read "
+                                   "as the session will read them: run it on its own").arg(start);
+                textModes = after;
+            }
+            const Kind kind = classify(statement, dialect);
             toAssistantContext::Unit unit;
             if (kind == Transaction)
                 return QString("\"%1\" - committing and rolling back are the user's to do").arg(start);
@@ -3673,24 +3726,80 @@ namespace
                        : QString("\"%1 ...\" creates code: use execute_statement for it, one statement at a time").arg(start);
             if (commitsAtOnce(statement, dialect))
                 return QString("\"%1 ...\" is committed by the database at once: use execute_statement for it, one statement at a time").arg(start);
-            if (kind == Query && locksRows(statement))
+            if (kind == Query && locksRows(statement, dialect))
                 return QString("\"%1 ...\" locks rows with FOR UPDATE").arg(start);
         }
         return QString();
     }
 }
 
-QString toAssistantTools::executionRefused(const QString &editorText, QStringList &statements, toAssistantContext::Dialect dialect)
+namespace
 {
-    statements = splitScript(editorText, dialect);
-    if (statements.isEmpty())
-        return "the editor has nothing to execute";
-    return statementsRefused(statements, dialect);
+    // The readings a text is judged in. With the session's sql_mode not
+    // known, quotes and backslashes are taken every way, and what is
+    // refused in either reading is refused.
+    QList<int> readings(toAssistantContext::Dialect dialect, int textModes)
+    {
+        if (dialect != toAssistantContext::MySql || !(textModes & toScriptSplit::ModesUnknown))
+            return { textModes };
+        return { 0, toScriptSplit::NoBackslashEscapes, toScriptSplit::AnsiQuotes, toScriptSplit::AnsiQuotes | toScriptSplit::NoBackslashEscapes };
+    }
+}
+
+toAssistantTools::Kind toAssistantTools::classifyEveryWay(const QString &sql, toAssistantContext::Dialect dialect, int textModes, bool *locksRows)
+{
+    Kind kind = Empty;
+    bool first = true;
+    if (locksRows)
+        *locksRows = false;
+    for (const int reading : readings(dialect, textModes))
+    {
+        const TextModes as(reading);
+        const Kind each = classify(sql, dialect);
+        if (locksRows && toAssistantTools::locksRows(sql, dialect))
+            *locksRows = true;
+        if (!first && each != kind)
+            return Unsure;
+        kind = each;
+        first = false;
+    }
+    return kind;
+}
+
+QString toAssistantTools::executionRefused(const QString &editorText, QStringList &statements, toAssistantContext::Dialect dialect, int textModes)
+{
+    QString refused;
+    bool first = true;
+    for (const int reading : readings(dialect, textModes))
+    {
+        const QStringList cut = splitScript(editorText, dialect, reading);
+        if (first)
+            statements = cut;
+        first = false;
+        if (cut.isEmpty())
+            return "the editor has nothing to execute";
+        if (refused.isEmpty())
+            refused = statementsRefused(cut, dialect, reading);
+    }
+    return refused;
 }
 
 QString toAssistantTools::executionRefused(const QString &editorText, QStringList &statements, toAssistantContext::Dialect dialect,
-                                           const toSubstitution::State &tab)
+                                           const toSubstitution::State &tab, int textModes)
 {
+    const QList<int> all = readings(dialect, textModes);
+    if (all.size() > 1)
+    {
+        QString refused;
+        QStringList other;
+        for (qsizetype i = 0; i < all.size(); ++i)
+        {
+            const QString each = executionRefused(editorText, i == 0 ? statements : other, dialect, tab, all[i]);
+            if (refused.isEmpty())
+                refused = each;
+        }
+        return refused;
+    }
     // Check each statement twice. Execute uses the tab's current substitutions.
     // Run Script applies DEFINE, UNDEFINE and SET DEFINE in order, even if
     // substitution starts disabled. Both readings must pass.
@@ -3698,7 +3807,7 @@ QString toAssistantTools::executionRefused(const QString &editorText, QStringLis
     QStringList asNow, inOrder;
     toSubstitution::State now = tab, running = tab;
     bool commands = false;
-    for (const toScriptSplit::Statement &statement : toScriptSplit::split(editorText, scriptDialect(dialect)))
+    for (const toScriptSplit::Statement &statement : toScriptSplit::split(editorText, scriptDialect(dialect), textModes))
     {
         if (toSubstitution::command(statement.sql, running).What != toSubstitution::Command::None)
         {
@@ -3713,14 +3822,14 @@ QString toAssistantTools::executionRefused(const QString &editorText, QStringLis
     }
     if (statements.isEmpty())
         return commands ? QString() : QString("the editor has nothing to execute");
-    const QString refused = statementsRefused(asNow, dialect);
-    return refused.isEmpty() ? statementsRefused(inOrder, dialect) : refused;
+    const QString refused = statementsRefused(asNow, dialect, textModes);
+    return refused.isEmpty() ? statementsRefused(inOrder, dialect, textModes) : refused;
 }
 
-bool toAssistantTools::locksRows(const QString &sql)
+bool toAssistantTools::locksRows(const QString &sql, toAssistantContext::Dialect dialect)
 {
     static const QRegularExpression forUpdate("\\bFOR UPDATE\\b");
-    return forUpdate.match(bareSql(sql)).hasMatch();
+    return forUpdate.match(bareSql(sql, dialect)).hasMatch();
 }
 
 QStringList toAssistantTools::mayCommit(const QString &sql)

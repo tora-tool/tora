@@ -84,6 +84,13 @@ class TORA_EXPORT toConnectionSub
          * broken. Changes nothing: opens no transaction. */
         virtual void keepAlive() {}
 
+        /** How this session reads text now: toScriptSplit::TextMode flags.
+         *  MySQL's sql_mode decides it; nothing elsewhere. */
+        virtual int textModes() const
+        {
+            return 0;
+        }
+
         /** Whether a transaction is open, changes or not: a session given
          * back to the pool with one is rolled back. Where a query holds
          * locks or a snapshot until the transaction ends (MySQL with

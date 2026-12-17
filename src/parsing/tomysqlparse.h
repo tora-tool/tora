@@ -30,8 +30,10 @@ namespace toMySqlParse
      * @param version 0 for NewestVersion
      * @param ansiQuotes whether the session has ANSI_QUOTES, which makes a
      * text in double quotes a name. MySQL's default does not have it; the
-     * grammar's base classes start with it on. */
-    void setUp(MySQLLexer &lexer, MySQLParser *parser, int version = 0, bool ansiQuotes = false);
+     * grammar's base classes start with it on.
+     * @param noBackslashEscapes whether the session has NO_BACKSLASH_ESCAPES,
+     * with which a backslash in a string is a character like any other */
+    void setUp(MySQLLexer &lexer, MySQLParser *parser, int version = 0, bool ansiQuotes = false, bool noBackslashEscapes = false);
 
     /** Readies the tokens for the parser, after they are read (tokens.fill()).
      * Without ANSI_QUOTES a text in double quotes is a string, exactly as

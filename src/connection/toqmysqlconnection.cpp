@@ -34,6 +34,7 @@
 
 #include "connection/toqmysqlconnection.h"
 #include "core/tomysqlstatement.h"
+#include "core/toscriptsplit.h"
 #include <QtCore/QSet>
 #include <QtCore/QRegularExpression>
 #include "connection/toqsqlconnection.h"
@@ -160,7 +161,26 @@ toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
 
     toQMySqlConnectionSub *ret = new toQMySqlConnectionSub(parentConnection(), db, dbName);
     ret->ConnectionID = idText;
+    ret->readTextModes();
+    OpenedWith = ret->textModes();
     return ret;
+}
+
+void toQMySqlConnectionSub::readTextModes()
+{
+    QSqlQuery query(Connection);
+    if (!query.exec(QString::fromLatin1("SELECT @@session.sql_mode")) || !query.next())
+    {
+        TextModes = toScriptSplit::ModesUnknown;
+        return;
+    }
+    const QStringList modes = query.value(0).toString().toUpper().split(',', Qt::SkipEmptyParts);
+    int now = 0;
+    if (modes.contains(QString::fromLatin1("ANSI_QUOTES")))
+        now |= toScriptSplit::AnsiQuotes;
+    if (modes.contains(QString::fromLatin1("NO_BACKSLASH_ESCAPES")))
+        now |= toScriptSplit::NoBackslashEscapes;
+    TextModes = now;
 }
 
 void toQMySqlConnectionSub::cancel()
@@ -266,7 +286,7 @@ void toQMySqlConnectionSub::noteStatement(const QString &sql)
     state.Open = Open;
     state.Locked = Locked;
     state.Unsure = Unsure;
-    state = toMySqlStatement::note(sql, state);
+    state = toMySqlStatement::note(sql, state, TextModes);
     Changed = state.Changed;
     Open = state.Open;
     Locked = state.Locked;

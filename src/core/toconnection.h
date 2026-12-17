@@ -225,6 +225,13 @@ class toConnection : public QObject
             return *pCache;
         }
 
+        /** How a session of this connection reads text when nothing has
+         *  changed its settings: toScriptSplit::TextMode flags */
+        int textModes() const
+        {
+            return pConnectionImpl ? pConnectionImpl->textModes() : 0;
+        }
+
         inline toConnectionTraits const& getTraits() const
         {
             return *pTrait;
@@ -378,6 +385,12 @@ class toConnection : public QObject
 
                 /** Close a connection to the database. */
                 virtual void closeConnection(toConnectionSub *) = 0;
+
+                /** toConnectionSub::textModes() of a session as it is opened */
+                virtual int textModes() const
+                {
+                    return 0;
+                }
         };
 
     protected:

@@ -76,6 +76,36 @@ int main()
             out << "FAILED: a WITH that " << (each.writes ? "writes" : "reads") << ": " << each.sql << "\n";
         }
 
+    // MySQL: the session's sql_mode decides where a text ends
+    struct Mode { const char *sql; bool ansiQuotes, noBackslashEscapes, writes; };
+    const char *backslash = "WITH x AS (SELECT 'C:\\' AS a, ') update' AS b) SELECT a,b FROM x";
+    const char *real = "WITH x AS (SELECT 'C:\\' AS a) UPDATE t SET a = 1";
+    const char *named = "WITH x AS (SELECT 1 AS \"a\\\") UPDATE t SET a = 1";
+    const Mode modes[] =
+    {
+        {backslash, false, true, false},
+        {backslash, true, true, false},
+        {real, false, true, true},
+        {real, true, true, true},
+        {named, true, false, true},
+        {named, true, true, true},
+        {named, false, true, true},
+    };
+    for (const Mode &each : modes)
+        if (with(QString::fromUtf8(each.sql), MySql, 0, each.ansiQuotes, each.noBackslashEscapes) != each.writes)
+        {
+            ++failed;
+            out << "FAILED: a WITH that " << (each.writes ? "writes" : "reads") << " with ANSI_QUOTES " << each.ansiQuotes
+                << ", NO_BACKSLASH_ESCAPES " << each.noBackslashEscapes << ": " << each.sql << "\n";
+        }
+    // the mode not known: a WITH writes only when it does in every reading
+    if (withInEveryMode(QString::fromUtf8(backslash)) || !withInEveryMode("with x as (select 1) update t set a = 1")
+        || !withInEveryMode("with x as (select 'a' as \"b\") update t set a = 1"))
+    {
+        ++failed;
+        out << "FAILED: a WITH read in every mode\n";
+    }
+
     out << (failed ? QString("%1 checks failed\n").arg(failed) : QString("all checks passed\n"));
     return failed ? 1 : 0;
 }

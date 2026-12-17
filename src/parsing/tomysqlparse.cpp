@@ -11,7 +11,7 @@
 #include <QtCore/QRegularExpression>
 #include <QtCore/QString>
 
-void toMySqlParse::setUp(MySQLLexer &lexer, MySQLParser *parser, int version, bool ansiQuotes)
+void toMySqlParse::setUp(MySQLLexer &lexer, MySQLParser *parser, int version, bool ansiQuotes, bool noBackslashEscapes)
 {
     // The character sets of MySQL 8.4 (SHOW CHARACTER SET), for the
     // introducer of a string: _utf8mb4'text'. utf8 is the old name of utf8mb3.
@@ -28,6 +28,8 @@ void toMySqlParse::setUp(MySQLLexer &lexer, MySQLParser *parser, int version, bo
     std::set<toMySqlGrammar::SqlMode> modes;
     if (ansiQuotes)
         modes.insert(toMySqlGrammar::SqlMode::AnsiQuotes);
+    if (noBackslashEscapes)
+        modes.insert(toMySqlGrammar::SqlMode::NoBackslashEscapes);
     lexer.serverVersion = server;
     lexer.sqlModes = modes;
     if (parser)

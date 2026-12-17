@@ -161,6 +161,10 @@ each line stands for several corrections of the same behavior.
   long-standing)*
 - MySQL, MariaDB: `ROLLBACK TO SAVEPOINT`, temporary tables and comments
   inside a statement no longer mislead TOra about an open transaction.
+- MySQL, MariaDB: where a text ends is read as the session's `sql_mode`
+  has it (`NO_BACKSLASH_ESCAPES`, `ANSI_QUOTES`), in Run Script, for auto
+  commit and by the assistant, which before could take two statements for
+  one. *(long-standing)*
 - When the session is lost while a commit is sent, TOra says that the
   outcome is not known. It said that nothing was committed.
 - Sessions are not lent on after a failed rollback, and do not carry a

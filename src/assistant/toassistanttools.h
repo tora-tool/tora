@@ -91,6 +91,12 @@ class toAssistantContext
         {
             return Oracle;
         }
+        /** How the session that runs the editor's statements reads text:
+         *  toScriptSplit::TextMode flags (MySQL's sql_mode) */
+        virtual int textModes() const
+        {
+            return 0;
+        }
         /** MySql: the server is MariaDB, where some statements differ */
         virtual bool mariaDb() const
         {
@@ -594,11 +600,17 @@ namespace toAssistantTools
         Definition,  // DDL and everything else: Oracle commits it at once
         Block,       // PL/SQL: may do anything
         Transaction, // COMMIT, ROLLBACK, SAVEPOINT, SET TRANSACTION: the user's alone, never run
-        Several      // more than one statement: not run
+        Several,     // more than one statement: not run
+        Unsure       // classifyEveryWay: the readings do not agree
     };
     /** Looks at how the statement begins; comments in front are skipped.
      * On MySQL SHOW, DESCRIBE, EXPLAIN, TABLE and VALUES are queries too. */
     Kind classify(const QString &sql, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
+    /** classify() for a session with these toScriptSplit::TextMode flags.
+     *  MySQL with ModesUnknown among them: the statement is read with every
+     *  setting of quotes and backslashes, and Unsure is the answer when the
+     *  readings differ. @param locksRows set when a reading has FOR UPDATE */
+    Kind classifyEveryWay(const QString &sql, toAssistantContext::Dialect dialect, int textModes, bool *locksRows = nullptr);
     /** What a statement compiles, if it is a CREATE of a PL/SQL unit, a
      * view, a trigger or a type. @return false if it is none
      * @param keywordLine how many lines below the start of the statement
@@ -614,10 +626,24 @@ namespace toAssistantTools
      * at its semicolon, which is left off, or at such a line. What is in
      * quotes or comments ends nothing. MySQL and PostgreSQL go by their own
      * clients' rules instead (toScriptSplit). */
-    QStringList splitScript(const QString &script, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
+    QStringList splitScript(const QString &script, toAssistantContext::Dialect dialect = toAssistantContext::Oracle, int textModes = 0);
+    /** While one lives, the tools read statements as a session with these
+     *  toScriptSplit::TextMode flags does: set around a tool's run from
+     *  toAssistantContext::textModes(). */
+    class TextModes
+    {
+        public:
+            explicit TextModes(int modes);
+            ~TextModes();
+            TextModes(const TextModes &) = delete;
+            TextModes &operator=(const TextModes &) = delete;
+        private:
+            int m_before;
+    };
+
     /** The commands of the database's own client in the script (SQL*Plus,
      *  psql, mysql): splitScript leaves them out, as Run Script does */
-    QStringList clientCommands(const QString &script, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
+    QStringList clientCommands(const QString &script, toAssistantContext::Dialect dialect = toAssistantContext::Oracle, int textModes = 0);
 
     /** Everything an agent is told about working in TOra: the hand-written
      * part on how to work, and the list of tools made from the registry.
@@ -652,17 +678,17 @@ namespace toAssistantTools
      * query that locks rows. @param statements what would run, cut up
      * @return why not, for the agent; empty if it may */
     QString executionRefused(const QString &editorText, QStringList &statements,
-                             toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
+                             toAssistantContext::Dialect dialect = toAssistantContext::Oracle, int textModes = 0);
     /** The same where the editor replaces substitution variables ("&name")
      * before a statement is sent: every statement is judged as it would be
      * sent. A value given by DEFINE, in the text or earlier in the tab,
      * could otherwise carry a COMMIT or DDL past the rules. @param tab what
      * the editor's tab holds: its values, whether it is on, its prefix */
     QString executionRefused(const QString &editorText, QStringList &statements,
-                             toAssistantContext::Dialect dialect, const toSubstitution::State &tab);
+                             toAssistantContext::Dialect dialect, const toSubstitution::State &tab, int textModes = 0);
 
     /** A query that locks the rows it reads: SELECT ... FOR UPDATE */
-    bool locksRows(const QString &sql);
+    bool locksRows(const QString &sql, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
     /** What in a statement can end the user's transaction behind their
      * back, each as a few words for the user: COMMIT, ROLLBACK, EXECUTE
      * IMMEDIATE, a database link, a call of a procedure. Empty if nothing

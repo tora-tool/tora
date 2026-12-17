@@ -84,6 +84,9 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql)
     }
     if (!executed)
         Connection->statementFailed(before);
+    // a statement that names sql_mode may have changed how the next one is read
+    else if (!ret->isSelect() && sql.contains(QLatin1String("sql_mode"), Qt::CaseInsensitive))
+        Connection->readTextModes();
     return ret;
 }
 

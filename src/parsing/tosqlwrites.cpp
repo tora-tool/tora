@@ -118,7 +118,7 @@ namespace
     }
 }
 
-QStringList toSqlWrites::tokens(const QString &sql, Dialect dialect, int mysqlVersion, bool ansiQuotes)
+QStringList toSqlWrites::tokens(const QString &sql, Dialect dialect, int mysqlVersion, bool ansiQuotes, bool noBackslashEscapes)
 {
     const QByteArray utf8 = sql.toUtf8();
     antlr4::ANTLRInputStream input(std::string_view(utf8.constData(), size_t(utf8.size())));
@@ -126,7 +126,7 @@ QStringList toSqlWrites::tokens(const QString &sql, Dialect dialect, int mysqlVe
     {
         toMySqlParse::MySQLLexer lexer(&input);
         lexer.removeErrorListeners();
-        toMySqlParse::setUp(lexer, nullptr, mysqlVersion, ansiQuotes);
+        toMySqlParse::setUp(lexer, nullptr, mysqlVersion, ansiQuotes, noBackslashEscapes);
         antlr4::CommonTokenStream stream(&lexer);
         stream.fill();
         toMySqlParse::prepare(stream, ansiQuotes);
@@ -142,18 +142,27 @@ QStringList toSqlWrites::tokens(const QString &sql, Dialect dialect, int mysqlVe
     return wordsOf(lexer, stream, [](const QString &name) { return capitals.match(name).hasMatch(); });
 }
 
-bool toSqlWrites::with(const QString &sql, Dialect dialect, int mysqlVersion, bool ansiQuotes)
+bool toSqlWrites::with(const QString &sql, Dialect dialect, int mysqlVersion, bool ansiQuotes, bool noBackslashEscapes)
 {
     // Oracle has no WITH that writes: INSERT, UPDATE, DELETE and MERGE come first there
     if (dialect == Oracle)
         return false;
     try
     {
-        const QStringList found = tokens(sql, dialect, mysqlVersion, ansiQuotes);
+        const QStringList found = tokens(sql, dialect, mysqlVersion, ansiQuotes, noBackslashEscapes);
         return !found.isEmpty() && found.first() == "WITH" && statementWrites(found, 0);
     }
     catch (...)
     {
         return false;
     }
+}
+
+bool toSqlWrites::withInEveryMode(const QString &sql, int mysqlVersion)
+{
+    for (const bool ansiQuotes : { false, true })
+        for (const bool noBackslashEscapes : { false, true })
+            if (!with(sql, MySql, mysqlVersion, ansiQuotes, noBackslashEscapes))
+                return false;
+    return true;
 }

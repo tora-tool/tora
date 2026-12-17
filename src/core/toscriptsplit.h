@@ -29,7 +29,8 @@
  *    written; the DELIMITER lines are commands of the client, not run. A
  *    routine also runs to a line that holds "/" alone, as in Oracle. A text
  *    in double quotes or backticks is read as such, a backslash in a
- *    string escapes the character after it, and "#" starts a comment.
+ *    string escapes the character after it unless the session's sql_mode
+ *    has NO_BACKSLASH_ESCAPES, and "#" starts a comment.
  *  - PostgreSQL (psql): every statement ends at its semicolon; one in a
  *    string in dollar quotes ($$ ... $$, $tag$ ... $tag$), in an escape
  *    string (E'...', where a backslash escapes) or in a comment, which
@@ -57,7 +58,24 @@ namespace toScriptSplit
 
     enum Dialect { Oracle, MySql, Postgres };
 
-    QList<Statement> split(const QString &script, Dialect dialect = Oracle);
+    /** How a MySQL session reads text, from its sql_mode. */
+    enum TextMode
+    {
+        AnsiQuotes = 1,          // a text in double quotes is a name
+        NoBackslashEscapes = 2,  // a backslash in a string is a backslash
+        ModesUnknown = 4         // the session's mode could not be read
+    };
+
+    /** @param textModes MySQL: TextMode flags of the session the script is
+     *  for, as it starts. A SET of sql_mode to a text, met in the script,
+     *  changes them for the statements after it. */
+    QList<Statement> split(const QString &script, Dialect dialect = Oracle, int textModes = 0);
+
+    /** The TextMode flags after a statement that sets sql_mode to a text
+     *  (SET sql_mode = 'ANSI_QUOTES,NO_BACKSLASH_ESCAPES'); before, for any
+     *  other statement. A SET to something that is no text gives
+     *  ModesUnknown. */
+    int textModesAfter(const QString &sql, int before);
 
     /** A statement without its comments, with what is in quotes blanked,
      * in upper case and with one blank between words: to see what it
@@ -66,5 +84,5 @@ namespace toScriptSplit
      *  server may carry out is taken as text of the statement (it is on a
      *  server of the version named in it or later) or passed over as a
      *  comment (as an earlier server does). */
-    QString bare(const QString &sql, Dialect dialect = Oracle, bool executableComments = true);
+    QString bare(const QString &sql, Dialect dialect = Oracle, bool executableComments = true, int textModes = 0);
 }

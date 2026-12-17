@@ -259,6 +259,10 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         /** Whether the tab keeps its session between statements: by "Lock
          * connection", or since a statement that changed the session's state. */
         bool keepsSession() const { return lockConnectionActClicked; }
+        /** How the session that runs this tab's statements reads text
+         * (toScriptSplit::TextMode; MySQL's sql_mode): the tab's own session
+         * when it keeps one, else a session as the connection opens it. */
+        int textModes() const;
     protected slots:
         void slotStoppedByUser(bool waiting);
         void stoppedWaiting(void);

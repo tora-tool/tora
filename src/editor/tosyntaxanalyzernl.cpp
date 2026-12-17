@@ -72,9 +72,13 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
     if (!toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool).toBool())
     {
         toScriptSplit::Dialect dialect = toScriptSplit::Oracle;
+        int textModes = 0;
         try
         {
             const toConnection &connection = toConnection::currentConnection(editor);
+            // as a session of the connection is opened: the editor does not
+            // know the tab's own session
+            textModes = connection.textModes();
             if (connection.providerIs("QMYSQL"))
                 dialect = toScriptSplit::MySql;
             else if (connection.providerIs("QPSQL"))
@@ -84,7 +88,7 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
         {
             // an editor without a connection
         }
-        for (const toScriptSplit::Statement &each : toScriptSplit::split(text, dialect))
+        for (const toScriptSplit::Statement &each : toScriptSplit::split(text, dialect, textModes))
             if (each.firstLine - 1 <= int(line) && int(line) <= each.lastLine - 1)
                 return statement(each.firstLine - 1, each.lastLine - 1);
         return toSyntaxAnalyzer::statement();

@@ -255,6 +255,41 @@ int main(int argc, char **argv)
     cut = split("select 5--2; select 8;\nselect 9;\n", Postgres);
     check(shape(cut) == "1-2", "minus minus is a comment for PostgreSQL: " + shape(cut));
 
+    // MySQL: with NO_BACKSLASH_ESCAPES a backslash ends no text
+    {
+        const QString script = "select 'C:\\'; select 2;\nselect 3;\n";
+        cut = split(script, MySql);
+        check(shape(cut) == "1-3", "a backslash escapes the quote by default: " + shape(cut));
+        cut = split(script, MySql, NoBackslashEscapes);
+        check(shape(cut) == "1-1 1-1 2-2" && cut[0].sql == "select 'C:\\'", "NO_BACKSLASH_ESCAPES: the text ends at its quote: " + shape(cut));
+        check(bare("select 'C:\\' as a, ') update' as b", MySql) != bare("select 'C:\\' as a, ') update' as b", MySql, true, NoBackslashEscapes),
+              "bare reads a backslash by the mode");
+        check(bare("select 'C:\\' as a, ') update' as b", MySql, true, NoBackslashEscapes) == "SELECT '' AS A, '' AS B",
+              "bare, NO_BACKSLASH_ESCAPES: " + bare("select 'C:\\' as a, ') update' as b", MySql, true, NoBackslashEscapes));
+        // a SET in the script changes the reading for what comes after it
+        cut = split("set sql_mode = 'NO_BACKSLASH_ESCAPES';\n" + script + "set session sql_mode = '';\n" + script, MySql);
+        check(shape(cut) == "1-1 2-2 2-2 3-3 4-4 5-7", "SET sql_mode in the script, on and off again: " + shape(cut));
+        cut = split("set sql_mode = '';\n" + script, MySql, NoBackslashEscapes);
+        check(shape(cut) == "1-1 2-4", "SET sql_mode = '' in the script: " + shape(cut));
+        // ANSI_QUOTES: double quotes hold a name, where no backslash escapes
+        cut = split("select 1 as \"a\\\"; select 2;\n", MySql, AnsiQuotes);
+        check(shape(cut) == "1-1 1-1", "ANSI_QUOTES: a name in double quotes: " + shape(cut));
+        cut = split("select 1 as \"a\\\"; select 2;\n", MySql);
+        check(shape(cut) == "1-2", "double quotes hold a text by default: " + shape(cut));
+
+        check(textModesAfter("select 1", NoBackslashEscapes) == NoBackslashEscapes, "no SET keeps the modes");
+        check(textModesAfter("SET sql_mode = 'ANSI_QUOTES,NO_BACKSLASH_ESCAPES'", 0) == (AnsiQuotes | NoBackslashEscapes), "SET to two modes");
+        check(textModesAfter("set @@session.sql_mode := \"no_backslash_escapes, strict_trans_tables\"", AnsiQuotes) == NoBackslashEscapes, "SET in double quotes, lower case");
+        check(textModesAfter("SET SESSION sql_mode = 'ANSI'", 0) == AnsiQuotes, "ANSI holds ANSI_QUOTES");
+        check(textModesAfter("SET sql_mode = ''", AnsiQuotes | NoBackslashEscapes) == 0, "SET to nothing");
+        check(textModesAfter("SET sql_mode = concat(@@sql_mode, ',NO_BACKSLASH_ESCAPES')", AnsiQuotes) == (AnsiQuotes | ModesUnknown), "SET to an expression: unknown");
+        check(textModesAfter("SET sql_mode = DEFAULT", 0) == ModesUnknown, "SET to DEFAULT: unknown");
+        check(textModesAfter("SET GLOBAL sql_mode = 'NO_BACKSLASH_ESCAPES'", 0) == 0, "SET GLOBAL leaves this session alone");
+        check(textModesAfter("SET @@global.sql_mode = 'NO_BACKSLASH_ESCAPES'", AnsiQuotes) == AnsiQuotes, "SET @@global leaves this session alone");
+        check(textModesAfter("SET GLOBAL sql_mode = '', SESSION sql_mode = 'NO_BACKSLASH_ESCAPES'", 0) == ModesUnknown, "global and session in one SET: unknown");
+        check(textModesAfter("update t set sql_mode = 'NO_BACKSLASH_ESCAPES'", 0) == 0, "a column of that name");
+    }
+
     if (failures)
         std::cout << failures << " check(s) failed\n";
     else
