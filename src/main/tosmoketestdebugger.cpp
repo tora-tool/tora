@@ -939,7 +939,7 @@ void toSmokeTest::debuggerTest()
                         tabs->setCurrentWidget(proc);
                         proc->editor()->setFilename(QString());
                         answers = QStringList({ "Save" });
-                        qputenv("TORA_TEST_SAVE_FILE_AS", QByteArray());
+                        qputenv("TORA_TEST_SAVE_FILE_AS", "<cancel>");
                         QMetaObject::invokeMethod(editor, "closeEditor");
                         wait(400);
                         if (!has(proc) || !proc->editor()->isModified())

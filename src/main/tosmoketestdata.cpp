@@ -544,7 +544,7 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             const auto save = [&](int row, const QString &heading, const QString &name)
             {
                 QString box;
-                qputenv("TORA_TEST_SAVE_FILE_AS", name.isEmpty() ? QByteArray() : folder.filePath(name).toUtf8());
+                qputenv("TORA_TEST_SAVE_FILE_AS", name.isEmpty() ? QByteArray("<cancel>") : folder.filePath(name).toUtf8());
                 toModelEditor memo(grid, grid->editModel(), grid->editModel()->index(row, column(heading)), false, false);
                 QTimer closer;
                 connect(&closer, &QTimer::timeout, this, [&]()

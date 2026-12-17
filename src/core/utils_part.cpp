@@ -265,10 +265,13 @@ namespace Utils
         // chosen in the dialog (it took the first of the whole list: a name
         // saved as "Spec & Body (*.pls)" became a .sql file)
         QString chosen;
-        // only with --smoke-test: the name as if typed into the dialog (empty: Cancel)
+        // only with --smoke-test: the name as if typed into the dialog
+        // ("<cancel>": Cancel; Windows removes a variable set to nothing)
         const bool asTest = QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_SAVE_FILE_AS");
-        const QString typed = asTest ? qEnvironmentVariable("TORA_TEST_SAVE_FILE_AS")
-                              : TOFileDialog::getSaveFileName(parent, QObject::tr("Save File", "utils/toSaveFilename"), dir, t, &chosen);
+        QString typed = asTest ? qEnvironmentVariable("TORA_TEST_SAVE_FILE_AS")
+                        : TOFileDialog::getSaveFileName(parent, QObject::tr("Save File", "utils/toSaveFilename"), dir, t, &chosen);
+        if (asTest && typed == QLatin1String("<cancel>"))
+            typed.clear();
         if (typed.isEmpty())
             return QString();
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::LastDir, QVariant(typed));

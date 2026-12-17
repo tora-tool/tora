@@ -893,7 +893,7 @@ void toSmokeTest::runPart8()
         if (asked([&] { put("one.sql", "select 12 from dual"); }) != 1)
             wrong << "after No, the next change was not asked about";
         // Save As, canceled in the dialog
-        qputenv("TORA_TEST_SAVE_FILE_AS", QByteArray());
+        qputenv("TORA_TEST_SAVE_FILE_AS", "<cancel>");
         const bool canceled = !editor->editSave(true);
         qunsetenv("TORA_TEST_SAVE_FILE_AS");
         if (!canceled || asked([&] { put("one.sql", "select 13 from dual"); }) != 1)
@@ -952,7 +952,7 @@ void toSmokeTest::runPart8()
             openWrong << QString("Save did not save and open: the editor holds [%1], its file had [%2]").arg(editor->text().left(30), Utils::toReadFile(two).left(30));
         // Save that is canceled at the name: the draft stays
         editor->setFilename(QString());
-        qputenv("TORA_TEST_SAVE_FILE_AS", QByteArray());
+        qputenv("TORA_TEST_SAVE_FILE_AS", "<cancel>");
         const bool openedAnyway = openOver("Save");
         qunsetenv("TORA_TEST_SAVE_FILE_AS");
         if (openedAnyway || editor->text() != "a draft" || !editor->isModified())
