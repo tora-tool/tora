@@ -486,6 +486,57 @@ int main(int argc, char **argv)
         check(at.size() == 1 && at.value(0).sql == "SELECT $$\r\nSELECT 30;\r\n$$" && !at.value(0).rewritten, "dollar quotes with CR LF: " + at.value(0).sql);
         at = splitUnrun("select 1\r\n\r\nselect 2\r\n", Oracle, 0, true);
         check(shape(at) == "1-1 3-3" && at.value(0).endColumn == 8, "a blank line with CR LF: " + shape(at));
+
+        // A blank line ends a statement only where the grammar says so
+        at = splitUnrun("select a\n\nfrom t\n\nwhere a = 1;\nselect 2 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-5 6-6" && at.value(0).joined && at.value(0).sql == "select a\n\nfrom t\n\nwhere a = 1",
+              "blank lines inside a query are no ends: " + shape(at));
+        at = splitUnrun("select 1 from dual\n\nselect 2 from dual\n\n\nselect 3\n\nfrom dual\n", Oracle, 0, true);
+        check(shape(at) == "1-1 3-3 6-8" && !at.value(0).joined && at.value(2).sql == "select 3\n\nfrom dual",
+              "ends between queries, none inside the last: " + shape(at));
+        at = splitUnrun("update t\n\nset a = 1\n\nwhere b = 2;\n", Oracle, 0, true);
+        check(shape(at) == "1-5" && at.value(0).sql == "update t\n\nset a = 1\n\nwhere b = 2", "SET behind a blank line in an UPDATE is no command: " + shape(at));
+        at = splitUnrun("select 1 from dual\n\nset serveroutput on\n\nselect 2 from dual\n", Oracle, 0, true);
+        check(shape(at) == "1-1 3-3p 5-5", "SET behind a complete statement and a blank line is a command: " + shape(at));
+        at = splitUnrun("select * from t\n\nstart with a = 1\nconnect by prior a = b;\n", Oracle, 0, true);
+        check(shape(at) == "1-4", "START WITH behind a blank line is no command: " + shape(at));
+        at = splitUnrun("select 1 from\n\nprompt it's here\nselect 2 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-1 3-3p 4-4", "PROMPT has no reading as SQL: " + shape(at));
+        at = splitUnrun("select a\n\nfrom t\n\nwhere a = 1;\nselect 2;\n", Postgres, 0, true);
+        check(shape(at) == "1-5 6-6", "PostgreSQL, blank lines inside a query: " + shape(at));
+        at = splitUnrun("select 1\n\nselect 2\n\nfrom t;\n", MySql, 0, true);
+        check(shape(at) == "1-1 3-5", "MySQL, an end and a blank line inside: " + shape(at));
+        at = splitUnrun("select 1\n\nselect 2\n\nfrom t;\n", MySql, ModesUnknown, true);
+        check(shape(at) == "1-1 3-5", "MySQL, the mode unknown and nothing that depends on it: " + shape(at));
+
+        at = splitUnrun("create table t (a number)\n\n/\ncreate index i\non t (a);\n", Oracle, 0, true);
+        check(shape(at) == "1-1 4-5" && !at.value(0).blankEnd, "a slash behind a blank line is the end written out: " + shape(at));
+        at = splitUnrun("select a\n\n;\nfrom t\n", Postgres, 0, true);
+        check(shape(at) == "1-1 4-4", "and a semicolon on a line of its own: " + shape(at));
+
+        // SET SQLBLANKLINES: the blank lines below belong to their statements
+        const QString merge = "SET SQLBLANKLINES ON\nMERGE INTO t\n\nUSING s ON (t.a = s.a)\n\nWHEN MATCHED THEN UPDATE SET t.b = s.b;\n";
+        at = splitUnrun(merge, Oracle, 0, true);
+        check(shape(at) == "1-1p 2-6" && at.value(1).sql.startsWith("MERGE INTO t") && at.value(1).sql.endsWith("s.b"),
+              "SET SQLBLANKLINES ON above a MERGE: the MERGE alone is the statement: " + shape(at));
+        at = splitUnrun(merge, Oracle, 0, false);
+        check(shape(at) == "1-1p 2-6", "the same when only ; and / end a statement: " + shape(at));
+        at = splitUnrun("set sqlbl on;\nselect 1 from dual\n\nselect 2 from dual;\nSET SQLBLANKLINES OFF\nselect 3 from dual\n\nselect 4 from dual;\n", Oracle, 0, true);
+        check(shape(at) == "1-1p 2-4 5-5p 6-6 8-8", "ON to the next OFF, which gives the blank lines back: " + shape(at));
+        at = splitUnrun("set sqlblanklines off\nselect 1 from dual\n\nselect 2 from dual;\n", Oracle, 0, false);
+        check(shape(at) == "1-1p 2-4", "OFF gives no more than the preference: " + shape(at));
+
+        // no time: every blank line is looked at and none is an end, each named
+        Judging judging;
+        judging.milliseconds = -1;
+        at = splitUnrun("select 1 from dual\n\nselect 2 from dual\n", Oracle, 0, true, &judging);
+        check(shape(at) == "1-3" && judging.late.size() == 1 && judging.late.value(0).line == 2 && judging.late.value(0).before == 18,
+              "the time ran out: joined, and the line named: " + shape(at));
+        std::atomic<bool> canceled(true);
+        Judging given;
+        given.canceled = &canceled;
+        at = splitUnrun("select 1 from dual\n\nselect 2 from dual\n", Oracle, 0, true, &given);
+        check(shape(at) == "1-3", "given up: joined: " + shape(at));
         at = splitUnrun("exec p(1)\r\n", Oracle, 0, true);
         check(at.size() == 1 && at.value(0).rewritten, "EXEC is marked as rewritten");
         at = splitUnrun("SELECT 10;\n\nSELECT 'C:\\' AS path;\n\nSELECT 20;\n", MySql, ModesUnknown, true);

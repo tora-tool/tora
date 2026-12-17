@@ -279,7 +279,8 @@ endforeach()
 # it: a package body with blank lines, a script that mixes SQL, a block and
 # a CREATE ended by "/".
 # The cutter of scripts reads the tokens of the three grammars
-set(TORA_SCRIPTSPLIT_SOURCES ${PROJECT_SOURCE_DIR}/src/parsing/toscriptsplit.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tosqltokens.cpp)
+set(TORA_SCRIPTSPLIT_SOURCES ${PROJECT_SOURCE_DIR}/src/parsing/toscriptsplit.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tosqltokens.cpp
+    ${PROJECT_SOURCE_DIR}/src/parsing/tostatementends.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tomysqlparse.cpp)
 add_executable(scriptsplittest scriptsplittest.cpp ${TORA_SCRIPTSPLIT_SOURCES})
 target_include_directories(scriptsplittest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(scriptsplittest PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)
@@ -444,7 +445,7 @@ add_executable(assistanttoolstest assistanttoolstest.cpp
   ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${TORA_SCRIPTSPLIT_SOURCES} ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp
   ${PROJECT_SOURCE_DIR}/src/parsing/topgnames.cpp ${PROJECT_SOURCE_DIR}/src/core/tosubstitution.cpp
   ${PROJECT_SOURCE_DIR}/src/core/topgstatement.cpp
-  ${PROJECT_SOURCE_DIR}/src/parsing/tosqlwrites.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tomysqlparse.cpp)
+  ${PROJECT_SOURCE_DIR}/src/parsing/tosqlwrites.cpp)
 target_include_directories(assistanttoolstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(assistanttoolstest PRIVATE Qt6::Core Qt6::Sql mysqlgrammar pggrammar plsqlgrammar)
 set_target_properties(assistanttoolstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
@@ -458,7 +459,7 @@ add_executable(assistantmcptest assistantmcptest.cpp ${_mcp_moc}
   ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${TORA_SCRIPTSPLIT_SOURCES} ${PROJECT_SOURCE_DIR}/src/core/tosubstitution.cpp
   ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp ${PROJECT_SOURCE_DIR}/src/parsing/topgnames.cpp
   ${PROJECT_SOURCE_DIR}/src/core/topgstatement.cpp
-  ${PROJECT_SOURCE_DIR}/src/parsing/tosqlwrites.cpp ${PROJECT_SOURCE_DIR}/src/parsing/tomysqlparse.cpp)
+  ${PROJECT_SOURCE_DIR}/src/parsing/tosqlwrites.cpp)
 target_include_directories(assistantmcptest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(assistantmcptest PRIVATE Qt6::Core Qt6::Network Qt6::Sql mysqlgrammar pggrammar plsqlgrammar)
 set_target_properties(assistantmcptest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
@@ -810,8 +811,7 @@ add_test(NAME scriptoutput COMMAND scriptoutputtest)
 # The cutter beside the scanner released in 4.0.0-alpha.12, over files
 # given on the command line (the corpora are no part of the repository)
 # Measures the rule for blank lines over files; no test, see docs/STATEMENT-SPLITTING.md
-add_executable(statementendsmeasure statementendsmeasure.cpp ${TORA_SCRIPTSPLIT_SOURCES} ${PROJECT_SOURCE_DIR}/src/parsing/tostatementends.cpp
-    ${PROJECT_SOURCE_DIR}/src/parsing/tomysqlparse.cpp)
+add_executable(statementendsmeasure statementendsmeasure.cpp ${TORA_SCRIPTSPLIT_SOURCES})
 target_include_directories(statementendsmeasure PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(statementendsmeasure PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)
 set_target_properties(statementendsmeasure PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

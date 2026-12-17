@@ -309,6 +309,13 @@ namespace
             return parse(Start.front(), End.back(), true).one();
         }
 
+        bool readsOn()
+        {
+            Until = Clock::now() + std::chrono::milliseconds(Limits.milliseconds);
+            const Parsed all = parse(Start.front(), End.back(), false);
+            return !all.late && (all.clean ? all.one() : all.prefix);
+        }
+
     private:
         // The tokens of the whole text and where the first of each piece is
         void readWords()
@@ -585,5 +592,20 @@ bool toStatementEnds::complete(const QString &sql, toScriptSplit::Dialect dialec
             return Reading<PostgresGrammar>(sql, all, dialect, textModes, limits).whole();
         default:
             return Reading<OracleGrammar>(sql, all, dialect, textModes, limits).whole();
+    }
+}
+
+bool toStatementEnds::readsOn(const QString &script, const QList<Piece> &pieces, toScriptSplit::Dialect dialect, int textModes, const Limits &limits)
+{
+    if (pieces.isEmpty())
+        return false;
+    switch (dialect)
+    {
+        case toScriptSplit::MySql:
+            return Reading<MySqlGrammar>(script, pieces, dialect, textModes, limits).readsOn();
+        case toScriptSplit::Postgres:
+            return Reading<PostgresGrammar>(script, pieces, dialect, textModes, limits).readsOn();
+        default:
+            return Reading<OracleGrammar>(script, pieces, dialect, textModes, limits).readsOn();
     }
 }

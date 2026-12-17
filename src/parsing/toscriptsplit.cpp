@@ -8,6 +8,7 @@
 
 
 #include "parsing/tosqltokens.h"
+#include "parsing/tostatementends.h"
 #include "parsing/toscriptsplit.h"
 
 #include <QtCore/QRegularExpression>
@@ -164,7 +165,8 @@ namespace
         QList<Mark> marks;      // one for each statement
         bool unsure = false;    // a statement left the modes unknown
     };
-    void cut(const QString &script, toScriptSplit::Dialect dialect, int textModes, int whenUnsure, Cut &result, bool fixed = false, bool blankEnds = false);
+    void cut(const QString &script, toScriptSplit::Dialect dialect, int textModes, int whenUnsure, Cut &result, bool fixed = false, bool blankEnds = false,
+             toScriptSplit::Judging *judging = nullptr);
 
     bool same(const toScriptSplit::Statement &a, const toScriptSplit::Statement &b)
     {
@@ -174,7 +176,8 @@ namespace
 
 namespace
 {
-    QList<toScriptSplit::Statement> splitBy(const QString &script, toScriptSplit::Dialect dialect, int textModes, bool fixed, bool blankEnds = false);
+    QList<toScriptSplit::Statement> splitBy(const QString &script, toScriptSplit::Dialect dialect, int textModes, bool fixed, bool blankEnds = false,
+                                            toScriptSplit::Judging *judging = nullptr);
 }
 
 QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dialect dialect, int textModes)
@@ -185,14 +188,14 @@ QList<toScriptSplit::Statement> toScriptSplit::split(const QString &script, Dial
 namespace
 {
 using namespace toScriptSplit;
-QList<Statement> splitBy(const QString &script, Dialect dialect, int textModes, bool fixed, bool blankEnds)
+QList<Statement> splitBy(const QString &script, Dialect dialect, int textModes, bool fixed, bool blankEnds, Judging *judging)
 {
     // the mode is not known as the script starts: every reading from its first statement
     const bool fromStart = dialect == MySql && (textModes & ModesUnknown);
     Cut first;
     if (!fromStart)
     {
-        cut(script, dialect, textModes, -1, first, fixed, blankEnds);
+        cut(script, dialect, textModes, -1, first, fixed, blankEnds, judging);
         if (!first.unsure)
             return first.statements;
     }
@@ -202,7 +205,7 @@ QList<Statement> splitBy(const QString &script, Dialect dialect, int textModes, 
     // agreeing, the rest is handed on whole, to be cut when the mode is known.
     Cut each[4];
     for (int modes = 0; modes < 4; ++modes)
-        cut(script, dialect, fromStart ? modes : textModes, modes, each[modes], fixed, blankEnds);
+        cut(script, dialect, fromStart ? modes : textModes, modes, each[modes], fixed, blankEnds, judging);
     qsizetype agreed = 0;
     for (;; ++agreed)
     {
@@ -258,15 +261,80 @@ QList<toScriptSplit::Statement> toScriptSplit::splitRest(const Statement &rest, 
     return statements;
 }
 
-QList<toScriptSplit::Statement> toScriptSplit::splitUnrun(const QString &script, Dialect dialect, int textModes, bool blankEnds)
+QList<toScriptSplit::Statement> toScriptSplit::splitUnrun(const QString &script, Dialect dialect, int textModes, bool blankEnds, Judging *judging)
 {
-    return splitBy(script, dialect, textModes, true, blankEnds);
+    return splitBy(script, dialect, textModes, true, blankEnds, judging);
 }
 
 namespace
 {
 using namespace toScriptSplit;
-void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, Cut &result, bool fixed, bool blankEnds)
+// The blank lines the cutting took for ends, judged by the grammar: the
+// pieces between two ends that are written out go to toStatementEnds, and
+// those it does not part become one statement again.
+void join(const QString &script, Dialect dialect, int textModes, Cut &result, Judging *judging)
+{
+    QList<Statement> &all = result.statements;
+    QList<Statement> statements;
+    QList<Mark> marks;
+    for (qsizetype i = 0; i < all.size();)
+    {
+        qsizetype last = i;
+        while (all.at(last).blankEnd && last + 1 < all.size() && !all.at(last + 1).sqlplus && !all.at(last + 1).rewritten
+               && !all.at(last + 1).undecided)
+            ++last;
+        if (last == i)
+        {
+            statements << all.at(i);
+            marks << result.marks.at(i);
+            ++i;
+            continue;
+        }
+        QList<toStatementEnds::Piece> pieces;
+        for (qsizetype k = i; k <= last; ++k)
+            pieces << toStatementEnds::Piece { all.at(k).from, all.at(k).to };
+        // the semicolons a block keeps are no part of what is parsed
+        while (pieces.last().end > pieces.last().start && script.at(pieces.last().end - 1) == ';')
+            --pieces.last().end;
+        toStatementEnds::Limits limits;
+        if (judging)
+        {
+            limits.milliseconds = judging->milliseconds;
+            limits.canceled = judging->canceled;
+        }
+        const toStatementEnds::Decision decision = toStatementEnds::decide(script, pieces, dialect, textModes, limits);
+        if (judging)
+            for (int late : decision.late)
+                judging->late << Judging::Late { all.at(i + late).lastLine + 1, all.at(i + late).to - all.at(i + late).from,
+                                                 all.at(i + late + 1).to - all.at(i + late + 1).from };
+        for (qsizetype k = i; k <= last;)
+        {
+            qsizetype to = k;
+            while (to < last && !decision.ends.value(to - i))
+                ++to;
+            Statement one = all.at(k);
+            if (to > k)
+            {
+                const Statement &end = all.at(to);
+                one.sql = script.mid(one.from, end.to - one.from);
+                one.to = end.to;
+                one.lastLine = end.lastLine;
+                one.endColumn = end.endColumn;
+                one.block = end.block;
+                one.blankEnd = end.blankEnd;
+                one.joined = true;
+            }
+            statements << one;
+            marks << result.marks.at(to);
+            k = to + 1;
+        }
+        i = last + 1;
+    }
+    all = statements;
+    result.marks = marks;
+}
+
+void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, Cut &result, bool fixed, bool blankEnds, Judging *judging)
 {
     QList<Statement> &statements = result.statements;
     // A statement that begins like this is PL/SQL: its semicolons are its
@@ -292,6 +360,12 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         "TTITLE|BTITLE|REPHEADER|REPFOOTER|COMPUTE|BREAK|CLEAR|PAUSE|HOST|START|CONNECT|DISCONNECT|ASSIGN)\\b|SET\\s+(?!TRANSACTION\\b|ROLE\\b|CONSTRAINTS?\\b))",
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression remark("^\\s*REM(?:ARK)?\\b", QRegularExpression::CaseInsensitiveOption);
+    // These have no reading as SQL; any other may be the next line of a
+    // statement with a blank line in it ("update t", a blank line, "set a = 1")
+    static const QRegularExpression freeText("^\\s*(?:@|(?:REM|REMARK|PROMPT)\\b)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression blankLines("^\\s*SET\\s+SQLBL(?:ANKLINES)?\\s+(ON|OFF)\\s*;?\\s*$", QRegularExpression::CaseInsensitiveOption);
+    // whether a blank line may end a statement here: SET SQLBLANKLINES ON says no
+    bool blankNow = blankEnds;
     static const QRegularExpression exec("^\\s*EXEC(?:UTE)?\\s+(?!IMMEDIATE\\b)(.+?);?\\s*$",
                                          QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
     // DOC[UMENT] opens text for the reader, to a line that holds "#" alone
@@ -407,9 +481,15 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
 
     // the statement that ends at `end`. atLine < 0: it ends with what it
     // holds, not where the reading is
+    bool atBlank = false;
     const auto close = [&](bool keepSemicolons, qsizetype end, qsizetype atLine)
     {
         Statement statement;
+        statement.blankEnd = atBlank;
+        // a slash or a semicolon behind a blank line: what stands above ends there
+        if (!atBlank && !hasContent && !statements.isEmpty())
+            statements.last().blankEnd = false;
+        atBlank = false;
         statement.sql = script.mid(from, end - from).trimmed();
         if (first >= 0)
         {
@@ -433,6 +513,10 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         if (!keepSemicolons)
             while (statement.sql.endsWith(';'))
                 statement.sql.chop(1);
+        statement.from = from;
+        while (statement.from < end && script.at(statement.from).isSpace())
+            ++statement.from;
+        statement.to = statement.from + statement.sql.size();
         // what is left may be comments alone
         if (hasContent)
         {
@@ -522,6 +606,31 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         }
         if (!exec.match(line).hasMatch() && !command.match(line).hasMatch())
             return false;
+        // Behind a blank line that may be no end: a command only when the
+        // grammar does not read the line on from what stands above
+        if (blankEnds && !statements.isEmpty() && statements.last().blankEnd && !freeText.match(line).hasMatch())
+        {
+            qsizetype run = statements.size() - 1;
+            while (run > 0 && statements.at(run - 1).blankEnd)
+                --run;
+            QList<toStatementEnds::Piece> pieces;
+            for (qsizetype k = run; k < statements.size(); ++k)
+                pieces << toStatementEnds::Piece { statements.at(k).from, statements.at(k).to };
+            toStatementEnds::Piece here { lineStart.at(at), lineEnd(at) };
+            while (here.start < here.end && script.at(here.start).isSpace())
+                ++here.start;
+            while (here.end > here.start && (script.at(here.end - 1).isSpace() || script.at(here.end - 1) == ';'))
+                --here.end;
+            pieces << here;
+            toStatementEnds::Limits limits;
+            if (judging)
+            {
+                limits.milliseconds = judging->milliseconds;
+                limits.canceled = judging->canceled;
+            }
+            if (toStatementEnds::readsOn(script, pieces, dialect, textModes, limits))
+                return false;
+        }
         Statement statement;
         statement.firstLine = int(at + 1);
         // the lines of the command: " -" at the end goes on to the next
@@ -555,6 +664,9 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         {
             statement.sql = whole.trimmed();
             statement.sqlplus = true;
+            const QRegularExpressionMatch switched = blankLines.match(whole);
+            if (switched.hasMatch())
+                blankNow = blankEnds && switched.captured(1).compare(QLatin1String("OFF"), Qt::CaseInsensitive) == 0;
         }
         statements << statement;
         pastCommand(at);
@@ -579,11 +691,14 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             if (lineEnd(line) <= token.start)
             {
                 // a blank line between statements
-                if (blankEnds && first >= 0 && delimiter == ";" && token.kind != toSqlTokens::End)
+                if (blankNow && first >= 0 && delimiter == ";" && token.kind != toSqlTokens::End)
                 {
                     const bool isOne = isUnit();
+                    // a unit's end is its own: the grammar is asked of the others
+                    atBlank = !isOne;
                     if (!isOne || (dialect == MySql && bodyOver(script.mid(from, lineStart.at(line) - from))))
                         close(isOne, lineStart.at(line), -1);
+                    atBlank = false;
                 }
                 continue;
             }
@@ -710,5 +825,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     // every statement has its mark, the commands that are no statements of the database too
     while (result.marks.size() < statements.size())
         result.marks << Mark { nowLine, nowColumn, delimiter };
+    if (blankEnds)
+        join(script, dialect, textModes, result, judging);
 }
 }

@@ -11,6 +11,8 @@
 #include <QtCore/QList>
 #include <QtCore/QString>
 
+#include <atomic>
+
 /** A script cut into its statements by the rules of SQL*Plus.
  *
  * A PL/SQL block or unit - it begins with BEGIN, DECLARE, or CREATE of a
@@ -75,6 +77,13 @@ namespace toScriptSplit
         bool undecided = false;
         /** undecided: what DELIMITER had made the end of a statement there */
         QString delimiter;
+        /** Where sql stands in the script, in UTF-16 units: from its first
+         *  character to behind its last. Not for a command of the client. */
+        qsizetype from = 0, to = 0;
+        /** It ends at a blank line, with nothing written that ends it */
+        bool blankEnd = false;
+        /** splitUnrun: blank lines stand in it that were looked at and are no ends */
+        bool joined = false;
     };
 
     enum Dialect { Oracle, MySql, Postgres };
@@ -101,9 +110,27 @@ namespace toScriptSplit
      *  last, whatever a SET in it would do if it were run. With
      *  ModesUnknown the part that reads differently by the mode is one
      *  undecided statement. blankEnds: a blank line ends a statement too,
-     *  where it stands between statements: not inside a text, a comment or
-     *  a block that is not yet at its END. */
-    QList<Statement> splitUnrun(const QString &script, Dialect dialect, int textModes, bool blankEnds = false);
+     *  where the grammar's parser says that a statement ends before it
+     *  and one begins behind it (toStatementEnds); never inside a text, a
+     *  comment or a block. Oracle: SET SQLBLANKLINES ON in the text makes
+     *  the blank lines below it part of their statements, OFF gives them
+     *  back to blankEnds. With blankEnds this parses: not for the thread
+     *  of the window. */
+    struct Judging
+    {
+        /** For deciding one blank line; when it runs out the line is no end */
+        int milliseconds = 250;
+        /** Set from another thread to give up: the lines left are no ends */
+        const std::atomic<bool> *canceled = nullptr;
+        /** The blank lines the time ran out on */
+        struct Late
+        {
+            int line = 0;                    // of the script, from 1
+            qsizetype before = 0, behind = 0; // the sizes of the texts on its two sides
+        };
+        QList<Late> late;
+    };
+    QList<Statement> splitUnrun(const QString &script, Dialect dialect, int textModes, bool blankEnds = false, Judging *judging = nullptr);
 
     /** The TextMode flags after a statement that sets sql_mode to a text
      *  (SET sql_mode = 'ANSI_QUOTES,NO_BACKSLASH_ESCAPES'); before, for any
