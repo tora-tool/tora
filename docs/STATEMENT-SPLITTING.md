@@ -661,6 +661,134 @@ in PostgreSQL 12, so that the second line reads as the start of a `WITH`
 statement. A clause the grammar does not know that begins with a statement
 word, behind a blank line, is cut off: a stated limit.
 
+## Step 2 as built: the cutter and the editor
+
+**In the cutter** (`toScriptSplit::splitUnrun` with `blankEnds`). The text
+is cut once at the ends that are written out and at every blank line that
+stands outside a text, a comment and a block; each piece knows where it
+stands and whether a blank line ended it. The pieces between two written
+ends then go to `toStatementEnds::decide`, and those it does not part are
+one statement again (`Statement::joined`). A slash or a semicolon on a
+line of its own behind a blank line is the written end of what stands
+above. For MySQL with the mode unknown this is done in each of the four
+readings, as the cutting itself.
+
+*A line that looks like a command of SQL\*Plus* (`SET`, `START`,
+`CONNECT`, `COLUMN`, ...) behind a blank line that may be no end is a
+command only when the grammar does not read it on from what stands above:
+the pieces before it and the line, as one text, must be neither a
+statement nor the beginning of one (`toStatementEnds::readsOn`). So
+`update t`, a blank line, `set a = 1` is one statement, and `select 1 from
+dual`, a blank line, `set serveroutput on` is a query and a command.
+`REM`, `PROMPT` and `@` have no reading as SQL and are always commands.
+When the time runs out the line is a command, as before.
+
+*`SET SQLBLANKLINES ON|OFF`* (`SQLBL` too, with or without a semicolon) is
+read as the text is cut, each time: `ON` makes no blank line below it a
+candidate, `OFF` gives them back to the preference. Run Script does not
+look at it: it never cuts at blank lines.
+
+*Compared with the cuts of 4.0.0-alpha.12* (every blank line an end) over
+the collections, the files that differ: Oracle 21 of 2,023 (17 the slash
+rule; the others text the grammar refuses, which stays together: an
+`oradebug` script, Java source, statements with no terminator at all),
+PostgreSQL 57 of 245 and MySQL 3 of 209 (statements with blank lines in
+them, now whole; `COPY` data and commands of the clients, which stay
+together). All of Oracle's 2,023 files are cut in 3.3 s on 30 threads
+(35 s of processor time).
+
+**In the editor.** `toSqlText` keeps one list of statements for the text
+as it stands (`statements()`, valid while `statementsKnown()`): the
+worker thread cuts the text 250 ms after its last change, or at once when
+something waits, for the dialect of the connection, the session's text
+mode and the preference; a change of any of these makes the list unknown.
+A newer request makes the worker give up the one it works on. The margin
+numbers, Execute, Step, Explain, Check Syntax, Show SQL ID and Format all
+read this list; nothing is lexed or parsed on the thread of the window.
+An action that finds the list unknown says "Finding the statement at the
+cursor..." and runs when the worker has answered, unless the text, the
+cursor or the selection has changed by then (compared at the answer: the
+editor reports such changes only at its next drawing) or Stop was
+pressed. The worksheet counts as working meanwhile. The outline and the
+query model skip a turn while the list is unknown; the assistant's read
+of the statement at the cursor waits for it. A text over 2 MiB is cut at
+written ends only.
+
+Each time the 250 ms run out on a blank line the application log gets a
+line with the line's number, the dialect and the sizes of the two texts.
+
+**The range.** Execute, Step and Explain select exactly the statement they
+take before it is sent, as they did; with the list this is the range the
+margin shows. No separate mark was added.
+
+**A block without its slash.** A unit of Oracle that runs to the end of
+the text with no `/` line is parsed on the worker thread, within the
+limits of one blank line: unless the grammar takes it for one unit it is
+marked (`Statement::noSlash`), and when the database answers such a
+statement with an error (a unit stored with compilation errors answers
+ORA-24344) the line in Messages ends with "No line holding only / follows
+this block; the text to line N was sent with it."
+
+## Step 2 after its review
+
+What the review of step 2 changed, each with tests that fail without it.
+
+**The cutter reads on through a blank line that may be an end.** The first
+build closed the statement at such a line and began anew, so what was
+known of it was lost: a routine's body, an open bracket, the beginning of
+a unit, and the semicolons behind the line became ends. Now the line is
+only noted. The statement is read on with all that is known of it, and
+when a written end comes the pieces between the noted lines go to the
+grammar's rule as before. From this follows:
+
+- A unit (Oracle, MySQL) is whole whatever blank lines stand in its first
+  words (`create or replace`, blank line, `procedure ...`).
+- A unit or a routine that begins behind a blank line of a statement
+  without an end (`select ...`, blank line, `begin ... end;`) is found by
+  the first words behind each noted line; what stands above is closed
+  there and the reading begins again at the unit. For the rule such a
+  piece begins a statement whatever the grammar makes of its text (the
+  PostgreSQL grammar does not read `BEGIN ATOMIC`).
+- PostgreSQL: a blank line inside brackets or a `BEGIN ATOMIC` body is no
+  end when what was open is closed again. When the text ends with it still
+  open (a bracket never closed), the first blank line inside is looked at
+  again as a possible end and the reading goes on from there with nothing
+  open, so an unclosed bracket takes the statement below it with it at
+  most, not the rest of the text. As a script (F5) it runs on, as in psql.
+- A command of the client is no part of a statement: what stands above it
+  ends there (`select 1`, blank line, `DELIMITER //`).
+- A line that may be a command or the next line of a statement (`SET ...`)
+  is tried as the next line of the text above from its beginning and from
+  each of its last four pieces, so a statement without an end further up
+  does not make a command of it. No answer in time: no command, and the
+  line is logged as any other.
+- Comments alone between two blank lines belong to no statement.
+- MariaDB's `BEGIN NOT ATOMIC` without a `DELIMITER` is kept whole like a
+  routine.
+
+**The editor.**
+
+- An action that waits for the statements runs only where it was asked:
+  the worksheet counts every change of its connection or schema and its
+  closing, drops what waits at each, and the action checks the count when
+  the statements arrive. The editor checks the text's revision, the
+  reading (dialect, modes, preference) the action was asked under, the
+  cursor and the selection.
+- While one waits, Stop is enabled and stops that action alone; what ran
+  before is left as it is. A second key, a selection run or Run Script
+  while one waits does nothing.
+- An answer of the worker for a text or a reading that is no more is not
+  drawn in the margin.
+- The statement at the cursor comes from the published list under every
+  highlighter. The Native Oracle highlighter's own analyzer cut statements
+  for itself and chose the first of two on a line; it now only colors.
+- An editor that goes tells its worker to give up before it waits for it.
+
+Not covered by a test: a second connection of the same provider (the
+connection is set to the same one, which runs the same code); the
+worksheet's close while its Save or transaction question is open; the
+time a close takes on a very long text.
+
 ## Order of work
 
 1. The token reader and the hard ends for the three dialects behind the

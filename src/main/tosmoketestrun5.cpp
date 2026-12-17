@@ -1748,7 +1748,7 @@ void toSmokeTest::runPart5()
                             sheet->editor()->setText("select 'C:\\' as path80;\nselect 80 as second80;\n");
                             sheet->editor()->setCursorPosition(line, 0);
                             QCoreApplication::processEvents();
-                            const toSyntaxAnalyzer::statement found = sheet->editor()->currentStatement();
+                            const toSyntaxAnalyzer::statement found = sheet->editor()->currentStatementWaited();
                             sheet->editor()->setModified(false);
                             return QString("%1-%2").arg(found.lineFrom).arg(found.lineTo);
                         };
@@ -1770,7 +1770,7 @@ void toSmokeTest::runPart5()
                         sheet->editor()->setText("set session sql_mode='';\nselect 'C:\\' as path85;\nselect 85 as third85;\n");
                         sheet->editor()->setCursorPosition(2, 0);
                         QCoreApplication::processEvents();
-                        const QString below = sheet->editor()->currentStatement().sql.simplified();
+                        const QString below = sheet->editor()->currentStatementWaited().sql.simplified();
                         if (below != "select 85 as third85")
                             wrong << "the statement at the cursor under a SET that has not run: [" + below.left(80) + "]";
                         // the mode not known: nothing is sent, the first line least of all, and the reason stays in the status line
@@ -1808,7 +1808,7 @@ void toSmokeTest::runPart5()
                         sheet->editor()->setText("select 88 as first88;\nselect 'C:\\' as path88;\nselect 89 as third89;\n");
                         sheet->editor()->setCursorPosition(2, 0);
                         QCoreApplication::processEvents();
-                        const QString runOn = sheet->editor()->currentStatement().sql;
+                        const QString runOn = sheet->editor()->currentStatementWaited().sql;
                         sheet->editor()->setModified(false);
                         // sent once, as one statement of both lines (Messages lists it by its first line)
                         if (!runOn.contains("path88") || !runOn.contains("third89") || runOn.contains("first88")
@@ -1843,6 +1843,7 @@ void toSmokeTest::runPart5()
                         sheet->editor()->setCursorPosition(2, 0);
                         QCoreApplication::processEvents();
                         QMetaObject::invokeMethod(sheet->editor(), "indentCurrentSql");
+                        waitUntil([&]() { return !sheet->editor()->waitsForStatements(); }, 10);
                         QCoreApplication::processEvents();
                         if (sheet->editor()->text() != unformatted || sheet->editor()->isUndoAvailable() || sheet->editor()->hasSelectedText()
                             || !status().contains("could not be read"))

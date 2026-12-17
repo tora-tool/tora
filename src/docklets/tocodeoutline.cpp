@@ -119,6 +119,9 @@ void toCodeOutline::timerEvent(QTimerEvent *e)
     if (toWorksheetText *worksheet = qobject_cast<toWorksheetText*>(editor))
     {
         const toSyntaxAnalyzer::statement statement = worksheet->currentStatement();
+        // its statements are being found: the outline stays until they are
+        if (statement.pending)
+            return;
         text = statement.sql;
         firstLine = statement.lineFrom;
     }

@@ -931,7 +931,14 @@ void toWorksheetText::unScheduleParsing()
 
 void toWorksheetText::statementProcess()
 {
-    QString sql = currentStatement().sql;
+    const toSyntaxAnalyzer::statement stat = currentStatement();
+    // its statements are being found: at the next turn
+    if (stat.pending)
+    {
+        scheduleParsing();
+        return;
+    }
+    QString sql = stat.sql;
     if (sql != m_lastSQL)
     {
         emit statementParsingRequested(sql);

@@ -301,6 +301,11 @@ bool toSmokeTest::trigger(toToolWidget *tool, const QString &text)
             if (!found.action->isEnabled())
                 return false;
             found.action->trigger();
+            // Execute and its like, right behind a change of the text, wait
+            // for the editor's statements: begun when that is over
+            QPointer<toWorksheet> sheet = qobject_cast<toWorksheet*>(tool);
+            if (sheet && sheet->editor()->waitsForStatements())
+                waitUntil([&]() { return !sheet || !sheet->editor()->waitsForStatements(); }, 10);
             return true;
         }
     return false;

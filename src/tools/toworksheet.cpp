@@ -710,6 +710,13 @@ void toWorksheet::setup(bool autoLoad)
 
     connect(&Poll, &QTimer::timeout, this, &toWorksheet::slotPoll);
     connect(this, qOverload<>(&toWorksheet::connectionChange), this, &toWorksheet::slotChangeConnection);
+    // an action that waits for the statements of the text can be stopped
+    connect(Editor, &toSqlText::waitingForStatements, this, [this](bool waiting)
+    {
+        if (waiting)
+            m_stopBeforeWait = stopAct->isEnabled();
+        stopAct->setEnabled(waiting || m_stopBeforeWait);
+    });
 
     ///setFocusProxy(Editor);
 
@@ -951,6 +958,8 @@ bool toWorksheet::slotClose()
         Statistics = NULL;
     }
 
+    // before a question here lets the answer of the editor's thread in
+    dropPending();
     // closing the window comes back here through its close event
     const bool outer = !Closing;
     if (outer)
@@ -975,6 +984,7 @@ bool toWorksheet::slotClose()
 
 void toWorksheet::slotSchemaChanged(const QString &)
 {
+    dropPending();
     if (LockedConnection)
     {
         (*LockedConnection).SchemaInitialized = false;
@@ -1054,7 +1064,8 @@ void toWorksheet::setNeedCommit(bool needCommit)
 
 bool toWorksheet::working() const
 {
-    return m_scriptProgress || (stopAct->isEnabled() && !m_FirstDataReceived);
+    // an Execute that waits for the statements of the text has begun too
+    return m_scriptProgress || Editor->waitsForStatements() || (stopAct->isEnabled() && !m_FirstDataReceived);
 }
 
 // Pin the session before changing its state so subsequent statements see the
@@ -1441,6 +1452,10 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
         Utils::toStatusMessage(given.refused ? modeUnread() : tr("Nothing to run at the cursor: only comments or blank lines"), false, false);
         return;
     }
+    // an action waits for the statements of the text: one at a time (a
+    // script under way goes on)
+    if (execType != Direct && Editor->waitsForStatements())
+        return;
     // its kind may be corrected below
     toSyntaxAnalyzer::statement statement = given;
     // nothing else runs in this worksheet while its script does: the session
@@ -2190,7 +2205,13 @@ void toWorksheet::slotFirstResult(const QString &sql,
         Utils::toStatusMessage(str, false, false);
     }
 
-    addLog(result, sql);
+    // A block that no "/" line ended went with all the text below it: said
+    // beside the error, as what was sent, not as its cause
+    if (error && !m_resultOfScript && m_lastQuery.unclosedTo > 0)
+        addLog(QString(result).trimmed() + "\n"
+               + tr("No line holding only / follows this block; the text to line %1 was sent with it.").arg(m_lastQuery.unclosedTo), sql);
+    else
+        addLog(result, sql);
 
     saveDefaults();
 }
@@ -2242,19 +2263,59 @@ QList<QAction*> toWorksheet::viewActions()
     return { resultsPaneAct };
 }
 
+// An action on the statement at the cursor, run when the statements of the
+// text are known and only where it was asked: the same connection and
+// schema, neither changed meanwhile. A second one while one waits does nothing.
+namespace
+{
+    QAtomicInt AtCursorRun;
+}
+
+int toWorksheet::atCursorRun()
+{
+    return AtCursorRun.loadAcquire();
+}
+
+void toWorksheet::atCursor(std::function<void()> then)
+{
+    const int target = m_target;
+    Editor->whenStatementsKnown([this, target, then]()
+    {
+        if (target != m_target)
+            return;
+        AtCursorRun.ref();
+        then();
+    });
+}
+
+void toWorksheet::dropPending()
+{
+    ++m_target;
+    // (the schema is set while the worksheet is being made)
+    if (Editor && Editor->dropWaiting())
+        Utils::toStatusMessage(tr("The connection, the schema or the window has changed: nothing was run"), false, false);
+}
+
 void toWorksheet::slotExecute()
 {
+    if (Editor->waitsForStatements())
+        return;
     if (Editor->hasSelectedText())
     {
         querySelection(Normal);
         return;
     }
-    toSyntaxAnalyzer::statement stat = Editor->currentStatement();
-    query(stat, Normal);
+    atCursor([this]()
+    {
+        toSyntaxAnalyzer::statement stat = Editor->currentStatement();
+        query(stat, Normal);
+    });
 }
 
 void toWorksheet::slotExplainPlan()
 {
+    if (Editor->waitsForStatements())
+        return;
     // Explain a single selected statement directly. For multiple statements,
     // explain only the one at the cursor.
     if (Editor->hasSelectedText() && toScriptSplit::splitUnrun(Editor->selectedText(), scriptDialect(connection()), textModes()).size() == 1)
@@ -2262,13 +2323,21 @@ void toWorksheet::slotExplainPlan()
         querySelection(OnlyPlan);
         return ;
     }
-    toSyntaxAnalyzer::statement stat = Editor->currentStatement();
-    query(stat, OnlyPlan);
+    atCursor([this]()
+    {
+        toSyntaxAnalyzer::statement stat = Editor->currentStatement();
+        query(stat, OnlyPlan);
+    });
 }
 
 // Step through statements: the one at the cursor, and then the cursor goes
 // to the next, so that the step after runs that one (it ran the same again)
 void toWorksheet::slotExecuteStep()
+{
+    atCursor([this]() { executeStep(); });
+}
+
+void toWorksheet::executeStep()
 {
     toSyntaxAnalyzer::statement stat = Editor->currentStatement();
     query(stat, Normal);
@@ -2338,6 +2407,8 @@ bool toWorksheet::resultGivesWay()
 // blank lines instead.
 void toWorksheet::slotExecuteAll()
 {
+    if (Editor->waitsForStatements())
+        return;
     // the script runs in the worksheet's session, which a query still
     // fetching its rows is using
     if (!resultGivesWay())
@@ -2502,6 +2573,11 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
 // and one that was not checked at all looked the same.
 void toWorksheet::slotParse()
 {
+    atCursor([this]() { parseAtCursor(); });
+}
+
+void toWorksheet::parseAtCursor()
+{
     Utils::toBusy busy;
     toSyntaxAnalyzer::statement stat = Editor->currentStatement();
     if (stat.none)
@@ -2569,7 +2645,9 @@ void toWorksheet::slotEraseLogButton()
 
 void toWorksheet::slotQueryDone(void)
 {
-    stopAct->setDisabled(true);
+    // (an action that waits for the statements keeps Stop for itself)
+    m_stopBeforeWait = false;
+    stopAct->setEnabled(Editor->waitsForStatements());
 
     // Possibly the toConnectionSub.Schema got changed after ~toQuery
     // could be possible if something like:
@@ -2680,6 +2758,11 @@ void toWorksheet::slotDescribe(void)
 }
 
 void toWorksheet::slotDescribeNew(void)
+{
+    atCursor([this]() { describeNew(); });
+}
+
+void toWorksheet::describeNew()
 {
     toSyntaxAnalyzer::statement stat = Editor->currentStatement();
     if (stat.none)
@@ -3139,6 +3222,14 @@ void toWorksheet::slotRefreshSetup(void)
 
 void toWorksheet::slotStop(void)
 {
+    // nothing was sent yet: that action alone is stopped, and what ran
+    // before it is left as it is
+    if (Editor->dropWaiting())
+    {
+        ++m_target;
+        Utils::toStatusMessage(tr("Stopped before the statement was sent: nothing was run"), false, false);
+        return;
+    }
     RefreshTimer.stop();
     // asked before the stop: it ends the statement, and with no transaction
     // open that is over (and Stop greyed) by the time it returns
@@ -3177,6 +3268,7 @@ void toWorksheet::stoppedWaiting(void)
 
 void toWorksheet::slotChangeConnection(void)
 {
+    dropPending();
     if (!lockConnectionActClicked)
         unlockConnection();
     lockConnectionAct->setEnabled(true);

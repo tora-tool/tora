@@ -48,6 +48,12 @@
 #include <QtGui/QKeyEvent>
 #include <QWidget>
 
+#include <QtCore/QMutex>
+
+#include "parsing/toscriptsplit.h"
+
+#include <atomic>
+#include <functional>
 #include <tuple>
 
 class QListWidgetItem;
@@ -159,14 +165,45 @@ class toSqlText : public toScintilla
 
         void tableAtCursor(Word &schema, Word &table);
 
+        /** What finds the statement at the cursor and reads it: the same
+         * whichever highlighter colors the text */
         toSyntaxAnalyzer* analyzer();
+        /** The toScriptSplit::Dialect the statements are cut as */
+        int statementDialect() const;
 
+        /** The statement at the cursor, from the statements that were
+         * found for the text as it stands. They are found on a thread of
+         * their own a moment after the text changes: until then the answer
+         * is none and pending, and nothing is cut here. */
         toSyntaxAnalyzer::statement currentStatement() const;
+
+        /** Whether the statements of the text as it stands, read as the
+         * tab's session reads it now, are known */
+        bool statementsKnown() const;
+        /** The statements, when known: as the cutter of scripts gives them */
+        const QList<toScriptSplit::Statement> &statements() const { return m_cut; }
+
+        /** Calls then when the statements are known: at once, or when the
+         * thread has found them. Dropped when the text, the cursor, the
+         * selection or how the session reads text has changed by then, and
+         * by dropWaiting(). One waits at a time: while one does, another is
+         * not taken (false). */
+        bool whenStatementsKnown(std::function<void()> then);
+        /** Whether one waited */
+        bool dropWaiting();
+        bool waitsForStatements() const { return bool(m_waiting); }
+        /** How many answers of the thread that finds the statements were taken: for the tests */
+        int statementAnswers() const { return m_answers; }
+
+        /** currentStatement(), waited for up to that long with the user's
+         * keys and clicks held back: for the assistant and the tests */
+        toSyntaxAnalyzer::statement currentStatementWaited(int milliseconds = 5000);
 #if 0
         void indentPriv(SQLParser::Token const*, QList<SQLParser::Token const*>&);
 #endif
     private slots:
         void indentCurrentSql();
+        void indentAtCursor();
         void setHighlighter(int);
         void highlightBindVariables();
         void process();
@@ -176,6 +213,21 @@ class toSqlText : public toScintilla
          * (the SQL Editor), else as the connection opens a session. */
         int tabTextModes() const;
         void processed(int serial, QList<int> ranges);
+    signals:
+        /** An action has begun to wait for the statements, or waits no more */
+        void waitingForStatements(bool waiting);
+    private:
+        /** What the cut of the text depends on besides the text */
+        struct CutKey
+        {
+            int dialect = -1, textModes = 0;
+            bool blankEnds = false;
+            bool operator==(const CutKey &other) const = default;
+        };
+        CutKey cutKey() const;
+        void requestCut();
+        void drawStatementNumbers(const QList<int> &ranges);
+    public:
 
 #ifdef QT_DEBUG
         // This function should diagnose focus "stealing"
@@ -225,6 +277,18 @@ class toSqlText : public toScintilla
         toSqlTextWorker *m_worker;
         bool m_statementNumbers = false;
         int m_parseSerial = 0; // of the last request; older answers are dropped
+        // the text's revision: counted up at every change
+        int m_revision = 0;
+        // the request under way, and what the last answer taken was for
+        int m_askedRevision = -1, m_cutRevision = -1;
+        CutKey m_askedKey, m_cutKey;
+        QList<toScriptSplit::Statement> m_cut;
+        // an action that waits for the statements
+        std::function<void()> m_waiting;
+        int m_waitingRevision = -1;
+        CutKey m_waitingKey;
+        int m_answers = 0;
+        long m_waitingCursor = 0, m_waitingAnchor = 0;
         int m_statementMarginDigits = 0;
     protected:
         bool m_haveFocus; // this flag handles situation when bg thread response is received after focus was lost
@@ -255,8 +319,20 @@ class toSqlTextWorker: public QObject
         toSqlTextWorker(QObject *parent = 0);
         ~toSqlTextWorker();
 
+        /** The statements of request serial; empty for another */
+        QList<toScriptSplit::Statement> statements(int serial);
+        /** From the window's thread: no request before this one is wanted any more */
+        void want(int serial);
+
     public slots:
         void process(QString text, toSyntaxAnalyzer *analyzer, int serial, int dialect, int textModes, bool blankEnds);
+
+    private:
+        QMutex m_lock;
+        QList<toScriptSplit::Statement> m_statements;
+        int m_serial = -1;
+        std::atomic<int> m_wanted { 0 };
+        std::atomic<bool> m_giveUp { false };
 };
 
 /**

@@ -45,6 +45,11 @@
 #include "core/toconnection.h"
 #include "core/toconnectiontraits.h"
 #include "core/tologger.h"
+#include "core/tolog.h"
+#include "core/toconnectionlife.h"
+#include <QtCore/QCoreApplication>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QPointer>
 #include "core/utils.h"
 #include "core/toconfiguration.h"
 #include "core/toeditorconfiguration.h"
@@ -120,8 +125,9 @@ toSqlText::toSqlText(QWidget *parent, const char *name)
     connect(m_parserTimer, &QTimer::timeout, this, &toSqlText::process);
     connect(this, &QsciScintilla::textChanged, this, [this]()
     {
-        if (m_statementNumbers)
-            m_parserTimer->start();
+        ++m_revision;
+        dropWaiting();
+        m_parserTimer->start();
     });
     connect(this, &toSqlText::parsingRequested,  m_worker, &toSqlTextWorker::process);
     connect(m_worker, &toSqlTextWorker::processed, this, &toSqlText::processed);
@@ -223,6 +229,8 @@ void toSqlText::keyPressEvent(QKeyEvent * e)
 
 toSqlText::~toSqlText()
 {
+    // a cut under way is given up, not waited for
+    m_worker->want(++m_parseSerial);
     m_parserThread->quit();
     m_parserThread->wait();
     delete m_parserThread;
@@ -308,12 +316,16 @@ void toSqlText::setHighlighter(HighlighterTypeEnum h)
 
     applyTheme();
     // Another analyzer may cut the text differently
-    if (m_statementNumbers)
-        m_parserTimer->start();
+    m_parserTimer->start();
     //update(); gets called by setFont
 }
 
 void toSqlText::indentCurrentSql() // slot
+{
+    whenStatementsKnown([this]() { indentAtCursor(); });
+}
+
+void toSqlText::indentAtCursor()
 {
     Utils::toBusy busy;
     using namespace SQLParser;
@@ -754,19 +766,131 @@ void toSqlText::tableAtCursor(toCache::ObjectRef &objectRef)
 	objectRef.second = table.text();
 }
 
+// The statements are those of the published list whatever colors the text:
+// the highlighter's own analyzer is not asked for them
 toSyntaxAnalyzer* toSqlText::analyzer()
 {
-    return m_currentAnalyzer;
+    if (m_analyzerNL == NULL)
+        m_analyzerNL = new toSyntaxAnalyzerNL(this);
+    return m_analyzerNL;
+}
+
+int toSqlText::statementDialect() const
+{
+    return cutKey().dialect;
+}
+
+toSqlText::CutKey toSqlText::cutKey() const
+{
+    CutKey key;
+    // MySQL and PostgreSQL: the statements as Run Script cuts them (the
+    // analyzer is Oracle's, and cut a DO block's body into statements)
+    try
+    {
+        const toConnection &connection = toConnection::currentConnection(const_cast<toSqlText *>(this));
+        if (connection.providerIs("QPSQL"))
+            key.dialect = toScriptSplit::Postgres;
+        else if (connection.providerIs("QMYSQL"))
+            key.dialect = toScriptSplit::MySql;
+    }
+    catch (...)
+    {
+        // an editor outside a connection's window: the analyzer's
+    }
+    // The statements as Execute takes them: cut where a script's are, and
+    // at blank lines too when the option says so. Like the bind variables:
+    // a text this big is not parsed as you type, and only what is written
+    // out ends a statement in it.
+    if (key.dialect < 0)
+        key.dialect = toScriptSplit::Oracle;
+    key.blankEnds = length() <= 2 * 1024 * 1024
+                    && toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool).toBool();
+    // as the tab's session reads text now
+    if (key.dialect == toScriptSplit::MySql)
+        key.textModes = tabTextModes();
+    return key;
+}
+
+bool toSqlText::statementsKnown() const
+{
+    return m_cutRevision == m_revision && m_cutKey.dialect >= 0 && m_cutKey == cutKey();
+}
+
+void toSqlText::requestCut()
+{
+    m_parserTimer->stop();
+    m_askedRevision = m_revision;
+    m_askedKey = cutKey();
+    m_worker->want(++m_parseSerial);
+    emit parsingRequested(text(), m_currentAnalyzer, m_parseSerial, m_askedKey.dialect, m_askedKey.textModes, m_askedKey.blankEnds);
+}
+
+bool toSqlText::whenStatementsKnown(std::function<void()> then)
+{
+    // one waits: a second key does nothing
+    if (m_waiting)
+        return false;
+    const CutKey key = cutKey();
+    // another analyzer finds its statements by itself
+    if (key.dialect < 0 || statementsKnown())
+    {
+        then();
+        return true;
+    }
+    Utils::toStatusMessage(tr("Finding the statement at the cursor..."), false, false);
+    if (m_askedRevision != m_revision || !(m_askedKey == key))
+        requestCut();
+    m_waiting = std::move(then);
+    m_waitingRevision = m_revision;
+    m_waitingKey = key;
+    // where the cursor and the selection stand: the editor tells of a
+    // change of them only at its next drawing, so they are compared
+    m_waitingCursor = SendScintilla(SCI_GETCURRENTPOS);
+    m_waitingAnchor = SendScintilla(SCI_GETANCHOR);
+    emit waitingForStatements(true);
+    return true;
+}
+
+bool toSqlText::dropWaiting()
+{
+    if (!m_waiting)
+        return false;
+    m_waiting = nullptr;
+    emit waitingForStatements(false);
+    return true;
+}
+
+toSyntaxAnalyzer::statement toSqlText::currentStatementWaited(int milliseconds)
+{
+    const CutKey key = cutKey();
+    if (key.dialect >= 0 && !statementsKnown())
+    {
+        if (m_askedRevision != m_revision || !(m_askedKey == key))
+            requestCut();
+        QPointer<toSqlText> here(this);
+        QElapsedTimer time;
+        time.start();
+        while (here && !statementsKnown() && time.elapsed() < milliseconds)
+            QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents | QEventLoop::WaitForMoreEvents, 20);
+        if (!here)
+        {
+            toSyntaxAnalyzer::statement nothing;
+            nothing.none = true;
+            return nothing;
+        }
+    }
+    return currentStatement();
 }
 
 toSyntaxAnalyzer::statement toSqlText::currentStatement() const
 {
     int cpos, cline;
     getCursorPosition(&cline, &cpos);
-    toSyntaxAnalyzer::statement stat = m_currentAnalyzer->getStatementAt(cline, cpos);
+    toSyntaxAnalyzer *statements = const_cast<toSqlText *>(this)->analyzer();
+    toSyntaxAnalyzer::statement stat = statements->getStatementAt(cline, cpos);
     // no statement there: nothing to read from the text
     if (!stat.none)
-        m_currentAnalyzer->sanitizeStatement(stat);
+        statements->sanitizeStatement(stat);
 
     return stat;
 }
@@ -782,6 +906,9 @@ void toSqlText::focusInEvent(QFocusEvent *e)
     toHighlighterTypeButtonSingle::Instance().setValue(highlighterType);
     TLOG(9, toDecorator, __HERE__) << this << " " << highlighterType << std::endl;
     scheduleParsing();
+    // how the session reads text may have changed while the focus was elsewhere
+    if (!statementsKnown())
+        m_parserTimer->start();
     super::focusInEvent(e);
 }
 
@@ -824,13 +951,13 @@ void toSqlText::unScheduleParsing()
 void toSqlText::setStatementLineNumbers(bool show)
 {
     m_statementNumbers = show;
-    ++m_parseSerial; // an answer on its way is no longer wanted
     if (show)
     {
+        // asked again, for the numbers
+        m_askedRevision = -1;
         m_parserTimer->start();
         return;
     }
-    m_parserTimer->stop();
     clearMarginText();
     setMarginWidth(STATEMENT_MARGIN, 0);
     m_statementMarginDigits = 0;
@@ -913,40 +1040,10 @@ bool toSqlText::showToolTip(toSqlText::ToolTipData const& t)
 
 void toSqlText::process()
 {
-    if (!m_statementNumbers)
+    // nothing has changed since the statements were asked for
+    if (m_askedRevision == m_revision && m_askedKey == cutKey())
         return;
-    const QString sql = text();
-    // Like the bind variables: a text this big is not taken apart as you type
-    if (sql.size() > 2 * 1024 * 1024)
-    {
-        processed(++m_parseSerial, QList<int>());
-        return;
-    }
-    // MySQL and PostgreSQL: the statements as Run Script cuts them (the
-    // analyzer is Oracle's, and cut a DO block's body into statements)
-    int dialect = -1;
-    try
-    {
-        const toConnection &connection = toConnection::currentConnection(this);
-        if (connection.providerIs("QPSQL"))
-            dialect = toScriptSplit::Postgres;
-        else if (connection.providerIs("QMYSQL"))
-            dialect = toScriptSplit::MySql;
-    }
-    catch (const QString &)
-    {
-        // an editor outside a connection's window: the analyzer's
-    }
-    // The statements as Execute takes them: cut where a script's are, and
-    // with this analyzer at blank lines too when the option says so
-    bool blankEnds = false;
-    if (m_currentAnalyzer && m_currentAnalyzer == m_analyzerNL)
-    {
-        if (dialect < 0)
-            dialect = toScriptSplit::Oracle;
-        blankEnds = toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool).toBool();
-    }
-    emit parsingRequested(sql, m_currentAnalyzer, ++m_parseSerial, dialect, dialect == toScriptSplit::MySql ? tabTextModes() : 0, blankEnds);
+    requestCut();
 }
 
 int toSqlText::tabTextModes() const
@@ -974,9 +1071,41 @@ int toSqlText::tabTextModes() const
  *  margin text with its line when lines are added or removed above. */
 void toSqlText::processed(int serial, QList<int> ranges)
 {
-    if (serial != m_parseSerial || !m_statementNumbers)
-        return; // the text has changed since, or the margin was switched off
+    if (serial != m_parseSerial)
+        return; // asked again since
+    m_cut = m_worker->statements(serial);
+    m_cutRevision = m_askedRevision;
+    m_cutKey = m_askedKey;
+    // an answer for a text or a reading that is no more is not drawn
+    // beside this text; the next request is on its way
+    const bool current = statementsKnown();
+    // Like the bind variables: no numbers beside a text this big
+    if (m_statementNumbers && current)
+        drawStatementNumbers(length() > 2 * 1024 * 1024 ? QList<int>() : ranges);
+    ++m_answers;
+    if (!m_waiting)
+        return;
+    // the statements of another reading: asked for again, the action waits
+    // only if nothing it was asked under has changed
+    if (!current && m_waitingRevision == m_revision && m_waitingKey == cutKey())
+    {
+        if (m_askedRevision != m_revision || !(m_askedKey == m_waitingKey))
+            requestCut();
+        return;
+    }
+    const std::function<void()> then = std::move(m_waiting);
+    m_waiting = nullptr;
+    emit waitingForStatements(false);
+    // as it was asked: the same text, reading, cursor and selection
+    if (current && m_waitingRevision == m_revision && m_waitingKey == m_cutKey && m_waitingCursor == SendScintilla(SCI_GETCURRENTPOS)
+            && m_waitingAnchor == SendScintilla(SCI_GETANCHOR))
+        then();
+    else
+        Utils::toStatusMessage(tr("The text or the cursor has changed: nothing was run"), false, false);
+}
 
+void toSqlText::drawStatementNumbers(const QList<int> &ranges)
+{
     const int count = lines();
     QList<int> number(count, 0), style(count, 0);
     int longest = 0;
@@ -1029,13 +1158,41 @@ toSqlTextWorker::~toSqlTextWorker()
 }
 
 // getStatements works on the text it is given alone, so it may run here
+void toSqlTextWorker::want(int serial)
+{
+    m_wanted = serial;
+    m_giveUp = true;
+}
+
+QList<toScriptSplit::Statement> toSqlTextWorker::statements(int serial)
+{
+    QMutexLocker lock(&m_lock);
+    return serial == m_serial ? m_statements : QList<toScriptSplit::Statement>();
+}
+
 void toSqlTextWorker::process(QString text, toSyntaxAnalyzer *analyzer, int serial, int dialect, int textModes, bool blankEnds)
 {
+    // asked again since: that request follows
+    if (serial != m_wanted)
+        return;
+    m_giveUp = false;
+    if (serial != m_wanted)
+        return;
     QList<int> ranges;
+    QList<toScriptSplit::Statement> statements;
     if (dialect >= 0)
     {
+        toScriptSplit::Judging judging;
+        judging.canceled = &m_giveUp;
+        statements = toScriptSplit::splitUnrun(text, toScriptSplit::Dialect(dialect), textModes, blankEnds, &judging);
+        static const char *const names[] = { "Oracle", "MySQL", "PostgreSQL" };
+        if (!m_giveUp)
+            for (const toScriptSplit::Judging::Late &each : std::as_const(judging.late))
+                toLog::instance().append(QString::fromLatin1("Statement ends: no time left to judge the blank line %1 (%2, %3 and %4 characters "
+                                                             "on its sides); taken for no end")
+                                         .arg(each.line).arg(QLatin1String(names[qBound(0, dialect, 2)])).arg(each.before).arg(each.behind));
         // the client's own commands are not sent: no numbers
-        for (const toScriptSplit::Statement &each : toScriptSplit::splitUnrun(text, toScriptSplit::Dialect(dialect), textModes, blankEnds))
+        for (const toScriptSplit::Statement &each : std::as_const(statements))
             if (!each.sqlplus)
                 ranges << each.firstLine - 1 << each.lastLine - 1;
     }
@@ -1063,6 +1220,12 @@ void toSqlTextWorker::process(QString text, toSyntaxAnalyzer *analyzer, int seri
                 ranges << from << to;
         }
     }
+    {
+        QMutexLocker lock(&m_lock);
+        m_statements = statements;
+        m_serial = serial;
+    }
+    toTestBarrier::at("editor.statements");
     emit processed(serial, ranges);
 }
 

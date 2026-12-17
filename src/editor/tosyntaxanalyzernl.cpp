@@ -77,52 +77,31 @@ int toCharacters(const QString &of, int units)
     return characters;
 }
 
-// Statements end where a script's do, at a semicolon or at "/", and at a
-// blank line between statements when the option says so. The whole text is
-// cut, so that what a text, a comment, a block or an unknown mode makes of
-// the lines above is seen before one is chosen.
-QList<toScriptSplit::Statement> cutNow(toSqlText *editor, QStringList &lines)
-{
-    const QString text(editor->text());
-    toScriptSplit::Dialect dialect = toScriptSplit::Oracle;
-    try
-    {
-        const toConnection &connection = toConnection::currentConnection(editor);
-        if (connection.providerIs("QMYSQL"))
-            dialect = toScriptSplit::MySql;
-        else if (connection.providerIs("QPSQL"))
-            dialect = toScriptSplit::Postgres;
-    }
-    catch (...)
-    {
-        // an editor without a connection
-    }
-    // as the tab's session reads text now
-    const int textModes = dialect == toScriptSplit::MySql ? editor->tabTextModes() : 0;
-    // the lines as the splitter counts them; a CR at the end of one is a blank
-    lines = text.split('\n');
-    return toScriptSplit::splitUnrun(text, dialect, textModes,
-                                     toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool).toBool());
-}
 }
 
+// The statements are those the editor's thread found for the text as it
+// stands: cut where a script's are, at a semicolon or at "/", and at the
+// blank lines the grammar takes for ends when the option says so. Nothing
+// is cut here: until they are known the answer is none, and pending.
 toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, unsigned linePos)
 {
     toSqlText *editor = qobject_cast<toSqlText *>(parent());
     toSyntaxAnalyzer::statement nothing;
     nothing.none = true;
-
-    QStringList lines;
-    const QList<toScriptSplit::Statement> cut = cutNow(editor, lines);
-    if (int(line) >= lines.size())
+    if (!editor->statementsKnown())
+    {
+        nothing.pending = true;
+        return nothing;
+    }
+    if (int(line) >= editor->lines())
         return nothing;
 
     // Two on one line are two statements: the cursor is in the last of them
     // that begins at or before it, so the space between two belongs to the
     // first; before the first of a line it is in that one.
-    const int column = toUnits(lines.at(line), int(linePos));
+    const int column = toUnits(editor->text(int(line)), int(linePos));
     const toScriptSplit::Statement *chosen = nullptr;
-    for (const toScriptSplit::Statement &each : cut)
+    for (const toScriptSplit::Statement &each : editor->statements())
     {
         const int first = each.firstLine - 1, last = each.lastLine - 1;
         if (first > int(line) || last < int(line))
@@ -140,8 +119,8 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
         return nothing;
     }
     toSyntaxAnalyzer::statement found(chosen->firstLine - 1, chosen->lastLine - 1);
-    found.columnFrom = toCharacters(lines.at(found.lineFrom), chosen->firstColumn);
-    found.columnTo = toCharacters(lines.at(found.lineTo), chosen->endColumn);
+    found.columnFrom = toCharacters(editor->text(found.lineFrom), chosen->firstColumn);
+    found.columnTo = toCharacters(editor->text(found.lineTo), chosen->endColumn);
     // What is sent is the statement as it was cut, without what ends it. A
     // command of the client, and EXEC, which is cut as the block it stands
     // for, are read from the editor as they are written.
@@ -150,19 +129,22 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
         found.sql = chosen->sql;
         found.sqlGiven = true;
     }
+    if (chosen->noSlash)
+        found.unclosedTo = chosen->lastLine;
     return found;
 }
 
 bool toSyntaxAnalyzerNL::statementAfter(const statement &of, int &line, int &column)
 {
     toSqlText *editor = qobject_cast<toSqlText *>(parent());
-    QStringList lines;
-    for (const toScriptSplit::Statement &each : cutNow(editor, lines))
+    if (!editor->statementsKnown())
+        return false;
+    for (const toScriptSplit::Statement &each : editor->statements())
     {
         const int first = each.firstLine - 1;
-        if (first >= lines.size())
+        if (first >= editor->lines())
             break;
-        const int begins = toCharacters(lines.at(first), each.firstColumn);
+        const int begins = toCharacters(editor->text(first), each.firstColumn);
         if (first < of.lineFrom || (first == of.lineFrom && begins <= of.columnFrom))
             continue;
         line = first;
@@ -290,8 +272,8 @@ void toSyntaxAnalyzerNL::sanitizeStatement(statement &stat)
         stat.statementType = statementClass(stat.firstWord);
         if (stat.firstWord.isEmpty() || stat.statementType == UNKNOWN)
         {
-            static const QRegularExpression word("^\\s*(\\w+)");
-            const QString first = word.match(stat.sql).captured(1);
+            // (behind comments, when no style told them from the words)
+            const QString first = toScriptSplit::bare(stat.sql, toScriptSplit::Dialect(qBound(0, editor->statementDialect(), 2))).section(' ', 0, 0);
             if (statementClass(first) != UNKNOWN || stat.firstWord.isEmpty())
             {
                 stat.firstWord = first;
@@ -355,6 +337,9 @@ void toSyntaxAnalyzerNL::sanitizeStatement(statement &stat)
 QString toSyntaxAnalyzerNL::firstEditorWord(int posFrom, int posTo)
 {
     toSqlText *editor = qobject_cast<toSqlText *>(parent());
+    // the styles read below are this analyzer's lexer's: another colors the text
+    if (!qobject_cast<QsciLexerSQL *>(editor->lexer()))
+        return QString();
     char *buf = new char[posTo - posFrom + 1];
     QString retval;
 
@@ -394,6 +379,9 @@ QString toSyntaxAnalyzerNL::firstEditorWord(int posFrom, int posTo)
 QString toSyntaxAnalyzerNL::lastEditorWord(int posFrom, int posTo, int &lastPos)
 {
     toSqlText *editor = qobject_cast<toSqlText *>(parent());
+    // the styles read below are this analyzer's lexer's: another colors the text
+    if (!qobject_cast<QsciLexerSQL *>(editor->lexer()))
+        return QString();
     char *buf = new char[posTo - posFrom + 1];
     QString retval;
 

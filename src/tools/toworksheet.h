@@ -210,6 +210,18 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
     protected slots:
         void slotExecuteAll();
         void slotExecuteStep();
+    private:
+        // what the slots of these names do once the statements of the text are known
+        void executeStep();
+        void atCursor(std::function<void()> then);
+        /** Whatever waits for the statements of the text is not to run:
+         * where it would run has changed */
+        void dropPending();
+        int m_target = 0; // counted up whenever the connection, the schema or the window changes
+        bool m_stopBeforeWait = false; // Stop as it stood before an action began to wait
+        void parseAtCursor();
+        void describeNew();
+    protected slots:
         /** Re-execute Last Statement: once */
         void slotReexecute();
         void slotDescribe();
@@ -244,6 +256,8 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
          * not answered yet, or Run Script runs: the session is taken. A
          * query that has given rows and holds more is not at work. */
         bool working() const;
+        /** How many actions on the statement at the cursor were run, in all worksheets: for the tests */
+        static int atCursorRun();
         /** The statement last run for the assistant was committed by "auto commit" */
         bool autoCommitted() const
         {
@@ -338,7 +352,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void unlockConnection();
         bool checkUnlockConnection();
 
-        toWorksheetText   *Editor;
+        toWorksheetText   *Editor = nullptr;
         toTabWidget       *ResultTab;
         toResultTableView *Result;
         toResultPlanExplain *Plan;

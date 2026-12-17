@@ -564,7 +564,7 @@ QString toAssistantSession::editorStatement() const
     }
     if (sheet->editor()->hasSelectedText())
         return sheet->editor()->selectedText();
-    return sheet->editor()->currentStatement().sql;
+    return sheet->editor()->currentStatementWaited().sql;
 }
 
 QString toAssistantSession::editorText() const

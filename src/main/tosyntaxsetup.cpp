@@ -46,6 +46,7 @@
 #include "editor/tosyntaxanalyzeroracle.h"
 #include "parsing/tosqlformat.h"
 #include "core/toeditorconfiguration.h"
+#include "widgets/tohelp.h"
 
 #include <QCoreApplication>
 #include <QFontDialog>
@@ -131,6 +132,12 @@ toSyntaxSetup::toSyntaxSetup(QWidget *parent, const char *name, toWFlags fl)
 
     // load values from toConfigurationNewSingle into Widgets (if widget name == Config Option Name)
     toSettingTab::loadSettings(this);
+
+    // The two choices are one saved option, which keeps its meaning: the
+    // check box that holds it is not shown
+    (BlankLineEndsStatementBool->isChecked() ? BlankLinesCanEnd : OnlyWrittenEnds)->setChecked(true);
+    connect(BlankLinesCanEnd, &QRadioButton::toggled, BlankLineEndsStatementBool, &QCheckBox::setChecked);
+    connect(StatementEndsHelp, &QLabel::linkActivated, this, [this](const QString &page) { toHelp::displayHelp(page, this); });
 
     if (SyntaxHighlightingInt->currentText() == "QsciSQL")
         Example->setHighlighter(toSqlText::QsciSql);

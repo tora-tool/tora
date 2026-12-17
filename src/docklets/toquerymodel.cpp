@@ -188,7 +188,13 @@ void toQueryModel::timerEvent(QTimerEvent *e)
         QWidget *widget = t->parentWidget()->parentWidget();
         toWorksheet *w = dynamic_cast<toWorksheet*>(widget);
         if (w)
-            newText = w->editor()->currentStatement().sql;
+        {
+            const toSyntaxAnalyzer::statement statement = w->editor()->currentStatement();
+            // its statements are being found: the picture stays until they are
+            if (statement.pending)
+                return;
+            newText = statement.sql;
+        }
     }
     else
     {

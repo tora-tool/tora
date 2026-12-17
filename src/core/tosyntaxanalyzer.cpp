@@ -70,9 +70,11 @@ toSyntaxAnalyzer::statement& toSyntaxAnalyzer::statement::operator=(toSyntaxAnal
     statementType = other.statementType;
     none = other.none;
     refused = other.refused;
+    pending = other.pending;
     columnFrom = other.columnFrom;
     columnTo = other.columnTo;
     sqlGiven = other.sqlGiven;
+    unclosedTo = other.unclosedTo;
     return *this;
 }
 

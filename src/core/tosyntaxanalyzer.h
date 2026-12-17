@@ -155,6 +155,9 @@ class toSyntaxAnalyzer : public QObject
                  * and the rest say nothing then. refused: and the user was
                  * told why. */
                 bool none = false, refused = false;
+                /** none, because the statements of the text as it stands
+                 * now are still being found: to be asked again */
+                bool pending = false;
                 /** Part of its lines only (two statements on a line): the
                  * characters from columnFrom on lineFrom to columnTo on
                  * lineTo; -1 for the whole lines. */
@@ -163,6 +166,9 @@ class toSyntaxAnalyzer : public QObject
                  * not to be read again from the positions, which are those
                  * of the text in the editor, its terminator included. */
                 bool sqlGiven = false;
+                /** Oracle: a block with no line holding "/" behind it, sent
+                 * with all the text to this line (from 1); 0 for any other */
+                int unclosedTo = 0;
                 statement();
                 statement(unsigned lf, unsigned lt);
                 statement& operator=(statement const& other);

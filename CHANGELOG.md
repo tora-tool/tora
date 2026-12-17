@@ -117,6 +117,30 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   it holds. Without such a line it runs to the end of the text. Before,
   TOra counted the block's `BEGIN` and `END` to find its end, and could
   miss it (`$END`, a nested block).
+- The statement at the cursor ends at a blank line only when a complete
+  statement stands above the line and another begins below it. A query
+  written with blank lines inside it is run whole (before, every blank
+  line ended the statement). When TOra cannot tell, the text stays
+  together. The preference is now two choices, **Blank lines can end a
+  statement** (the default) and **Only ; and / end a statement**, under
+  Editor Settings, Syntax; a saved choice keeps its meaning.
+- Oracle: `SET SQLBLANKLINES ON` in the text keeps blank lines inside the
+  statements below it for Execute, Step, Explain and Format;
+  `SET SQLBLANKLINES OFF` returns to the preference.
+- The statements of the text are found on a thread of their own, and the
+  margin's numbers and Execute use the same result. Execute pressed
+  before they are found waits for them (the status line says so); Stop
+  ends the wait, and nothing is run when the connection, the schema or
+  the text has changed meanwhile.
+- A blank line among the first words of a routine or unit (`create or
+  replace`, a blank line, `procedure ...`), before `BEGIN ATOMIC` or
+  inside the brackets of a PostgreSQL rule no longer leaves a statement
+  of its body to be run alone by Execute.
+- With Native (Oracle) highlighting the statement at the cursor is the
+  same as with the other highlighters. Of two statements on one line it
+  took the first wherever the cursor stood.
+- MariaDB: `BEGIN NOT ATOMIC ... END` without a `DELIMITER` is one
+  statement.
 - PostgreSQL: a rule written `DO ALSO (statement; statement)` and a
   function or procedure whose body is `BEGIN ATOMIC ... END` are one
   statement, as in psql. They were cut at their first semicolon.

@@ -29,27 +29,83 @@ after the change. The same actions are on the toolbar, in the **Editor**
 menu and in the editor's right-click menu. **Stop execution** stops a
 running statement.
 
-### Which text is a statement {#statement}
-<!-- index: statement, delimiting; blank lines -->
+### Where a statement ends {#statement}
+<!-- index: statement, where it ends; blank lines; slash; SQLBLANKLINES -->
 
 Running a statement runs the selection if there is one, exactly as
-selected; otherwise the statement the cursor is in. A statement ends at its
-semicolon, a PL/SQL block at a line holding only `/`, and both at a **blank
-line** between statements. A blank line inside a quoted text, a comment or
-an Oracle PL/SQL block ends nothing: such a block runs to its `/` line, and to
-the end of the text when it has none. Comments directly
+selected; otherwise the statement the cursor is in. Comments directly
 above a statement belong to it; a comment behind a statement on the same
-line belongs to that line. A trailing `;` or
-`/` is removed before the statement is sent.
+line belongs to that line. A trailing `;` or `/` is removed before the
+statement is sent. The numbers in the margin show how far each statement
+reaches before you run it.
+
+A statement ends at a semicolon. On Oracle, PL/SQL (a block, or the
+`CREATE` of a procedure, function, package, trigger or type) holds
+semicolons of its own, so it ends at a line holding only `/`:
+
+```
+begin
+  null;
+end;
+/
+select 1 from dual;
+```
+
+Without the `/` line, the block and everything below it are sent
+together. For a block the database reports an error and runs nothing; a
+procedure, function, package, trigger or type is stored with compilation
+errors.
+
+**Blank lines.** With **Blank lines can end a statement** (the default)
+you can write statements one after another with blank lines between them
+and no semicolons:
+
+```
+select * from departments
+
+select * from employees
+```
+
+TOra ends a statement at a blank line only when the text before it is a
+complete statement and the text after it begins a new one. A blank line
+in the middle of a statement does not cut it:
+
+```
+update employees set salary = salary * 1.1
+
+where department_id = 30
+```
+
+is one statement. When TOra cannot tell, it keeps the text together and
+sends it as one statement, which the database then refuses with an error;
+nothing is skipped silently. A text with a blank line after almost every
+word is beyond what TOra can sort out. End the first statement with a
+semicolon to say where it ends.
+
+With **Only ; and / end a statement**, blank lines never end anything.
+The choice is under **Edit > Preferences > Editor Settings**, Syntax tab,
+**Where the statement at the cursor ends**.
+
+On Oracle a line `SET SQLBLANKLINES ON` in the text does the same for the
+statements from that line down, and `SET SQLBLANKLINES OFF` returns to
+your preference.
+
+**Execute all statements (Run Script)** does not use blank lines at all:
+in a script only `;`, a `/` line or the delimiter ends a statement.
+Statements kept apart by blank lines alone are sent together; Script
+Output shows what was sent and what the database answered. End each with
+a semicolon to have them run one by one. The numbers in the margin show
+what running the statement at the cursor takes.
+
+Right after a change to a long text TOra may still be finding its
+statements; the status line says so, and the statement runs as soon as
+they are found. Changing the text or moving the cursor meanwhile calls
+the run off.
 
 Two statements on one line are two statements: the one the cursor is in
 runs, and a cursor in the space between them belongs to the first. **Step
 through statements** runs the statement at the cursor and moves to the next
 one, on the same line or further down.
-
-With **A blank line ends the statement at the cursor** switched off under **Edit >
-Preferences > Editor Settings**, Syntax tab, blank lines are part of a statement, and only the
-semicolon or the `/` ends it.
 
 On MySQL and MariaDB, where a statement ends can depend on the session's
 `sql_mode` (a backslash before a closing quote). When TOra could not read

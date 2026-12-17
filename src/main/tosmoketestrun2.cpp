@@ -10,6 +10,9 @@
 
 #include "main/tosmoketestparts.h"
 
+#include <chrono>
+#include <thread>
+
 void toSmokeTest::runPart2()
 {
     bool &alive = m_alive;
@@ -686,23 +689,29 @@ void toSmokeTest::runPart2()
         }
         if (alive)
         {
-            // blank lines inside a statement: its end by default, part of it with the option off
+            // A blank line inside a statement is part of it; one between two
+            // statements ends the first by default, and nothing with the option off
             toConfiguration &configuration = toConfigurationNewSingle::Instance();
             const QVariant before = configuration.option(ToConfiguration::Editor::BlankLineEndsStatementBool);
-            const QString dual = m_oracle ? "\n\nfrom dual" : "";
-            const QString text = "select 'blank' b\n" + dual + "\n\nwhere 1 = 1;\n\nselect 'next' n" + (m_oracle ? " from dual" : "") + ";\n";
-            const auto at = [&](bool ends) {
+            const QString dual = m_oracle ? " from dual" : "";
+            const QString inside = "select 'blank' b\n" + (m_oracle ? QString("\n\nfrom dual") : QString()) + "\n\nwhere 1 = 1;\n\nselect 'next' n" + dual + ";\n";
+            const QString between = "select 'one' a" + dual + "\n\nselect 'two' b" + dual + "\n";
+            const auto at = [&](const QString &text, bool ends, int line = 0) {
                 configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, QVariant(ends));
                 sheet->editor()->setText(text);
-                sheet->editor()->setCursorPosition(0, 3);
-                // the kind of a statement is read from the colors of its words
-                wait(500);
-                return sheet->editor()->currentStatement().sql.simplified();
+                sheet->editor()->setCursorPosition(line, 3);
+                return sheet->editor()->currentStatementWaited().sql.simplified();
             };
-            const QString cut = at(true);
-            const QString whole = at(false);
-            // and the statement margin numbers the statement's lines as the option cuts it
-            const int whereLine = text.left(text.indexOf("where")).count('\n');
+            const QString whole = QString("select 'blank' b%1 where 1 = 1").arg(dual);
+            const QString both = QString("select 'one' a%1 select 'two' b%1").arg(dual);
+            const QString insideOff = at(inside, false), betweenOff = at(between, false);
+            const QString betweenOn = at(between, true);
+            // Oracle: SET SQLBLANKLINES ON keeps the blank lines below it in their statements
+            const QString under = m_oracle ? at("set sqlblanklines on\n" + between, true, 1) : both;
+            const QString back = m_oracle ? at("set sqlblanklines on\nset sqlblanklines off\n" + between, true, 2) : QString("select 'one' a") + dual;
+            const QString insideOn = at(inside, true);
+            // and the statement margin numbers the statement's lines as it is cut
+            const int whereLine = inside.left(inside.indexOf("where")).count('\n');
             QString numbered;
             waitUntil([&]() {
                 char buffer[32] = {};
@@ -712,16 +721,260 @@ void toSmokeTest::runPart2()
                 numbered = QString::fromLatin1(buffer);
                 return numbered == QString::number(whereLine + 1);
             }, 5);
+            // Execute right behind a change of the text: it waits for the statements and runs the whole one
             QStringList row;
             sheet->editor()->setFocus();
-            QCoreApplication::processEvents();
+            sheet->editor()->setText(inside + "\n");
+            sheet->editor()->setCursorPosition(whereLine, 2);
+            const bool known = sheet->editor()->statementsKnown();
             const bool ran = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &row);
+            const QString sent = sheet->editor()->selectedText().simplified();
             configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, before);
-            step("SQL Editor: a blank line ends the statement at the cursor, and with the option off it is part of it",
-                 before.toBool() && cut == "select 'blank' b" && whole == QString("select 'blank' b %1where 1 = 1").arg(m_oracle ? "from dual " : "")
-                 && ran && row.join(" ").contains("blank") && numbered == QString::number(whereLine + 1),
-                 QString("on: [%1]; off: [%2]; run: %3; statement margin at \"where\": %4").arg(cut, whole, row.join(" | "), numbered));
+            step("SQL Editor: a blank line inside a statement is part of it; between two statements it ends the first unless the option says only ; and /",
+                 before.toBool() && insideOn == whole && insideOff == whole && betweenOn == QString("select 'one' a") + dual && betweenOff == both
+                 && under == both && back == QString("select 'one' a") + dual
+                 && !known && ran && row.join(" ").contains("blank") && sent.startsWith(whole) && numbered == QString::number(whereLine + 1),
+                 QString("inside, on: [%1]; off: [%2]; between, on: [%3]; off: [%4]; under SET SQLBLANKLINES ON: [%5]; behind OFF: [%6]; "
+                         "Execute before the statements were known (known: %7) ran: %8, marked [%9]; statement margin at \"where\": %10")
+                 .arg(insideOn, insideOff, betweenOn, betweenOff, under, back, known ? "yes" : "no", row.join(" | "), sent, numbered));
             sheet->editor()->setModified(false);
+        }
+        if (alive)
+        {
+            // An action on the statement at the cursor that waits for the
+            // statements of the text: held at the editor's thread, then what
+            // it was asked under changes, or Stop is pressed, or a second
+            // key comes. Judged by the count of such actions that ran.
+            const QString dual = m_oracle ? " from dual" : "";
+            const auto action = [&](toToolWidget *tool, const QString &text) -> QAction *
+            {
+                for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, tool))
+                    if (found.described.text.compare(text, Qt::CaseInsensitive) == 0 || found.described.tooltip.compare(text, Qt::CaseInsensitive) == 0)
+                        return found.action;
+                return nullptr;
+            };
+            const auto listed = [&](toToolWidget *tool)
+            {
+                int lines = 0;
+                for (QTabWidget *tabs : tool->findChildren<QTabWidget*>())
+                    for (int i = 0; i < tabs->count(); ++i)
+                        if (tabs->tabText(i).remove('&') == "Messages")
+                            if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                                lines += list->topLevelItemCount();
+                return lines;
+            };
+            // the text is set and the thread held with its answer; then the key
+            const auto held = [&](toWorksheet *on, const QString &text, const QString &key)
+            {
+                toTestBarrier::arm("editor.statements");
+                on->editor()->setText(text);
+                on->editor()->setCursorPosition(0, 3);
+                on->editor()->setFocus();
+                QCoreApplication::processEvents();
+                QAction *pressed = action(on, key);
+                if (!pressed || !pressed->isEnabled())
+                    return false;
+                pressed->trigger();
+                return waitUntil([&]() { return toTestBarrier::reached("editor.statements"); }, 10) && on->editor()->waitsForStatements();
+            };
+            const auto released = [&](toWorksheet *on)
+            {
+                toTestBarrier::open("editor.statements");
+                QPointer<toWorksheet> there(on);
+                waitUntil([&]() { return !there || (there->editor()->statementsKnown() && !there->editor()->waitsForStatements()); }, 10);
+                wait(300);
+                if (there)
+                {
+                    waitRan(there, 30);
+                    there->editor()->setModified(false);
+                }
+            };
+            QStringList wrong;
+            const QString execute = "Execute current statement", explain = "Explain plan of current statement", stop = "Stop execution";
+            // Stop, with a result of an earlier statement in the worksheet
+            {
+                QAction *button = action(sheet, stop);
+                const bool before = button && button->isEnabled();
+                const int ran = toWorksheet::atCursorRun(), lines = listed(sheet);
+                const bool waits = held(sheet, "select 'held_stop' h" + dual + ";\n", execute);
+                const bool lit = button && button->isEnabled();
+                if (button)
+                    button->trigger();
+                const bool dropped = !sheet->editor()->waitsForStatements();
+                released(sheet);
+                if (!waits || !lit || !dropped || toWorksheet::atCursorRun() != ran || listed(sheet) != lines || !button || button->isEnabled() != before)
+                    wrong << QString("Stop: waited %1, Stop lit %2, dropped %3, ran %4, lines in Messages %5 (before %6), Stop after as before: %7")
+                          .arg(waits).arg(lit).arg(dropped).arg(toWorksheet::atCursorRun() - ran).arg(listed(sheet)).arg(lines).arg(button && button->isEnabled() == before);
+            }
+            // Stop in a worksheet that has run nothing yet; and such a worksheet closed while it waits
+            for (const bool closes : { false, true })
+            {
+                QPointer<toWorksheet> fresh;
+                for (toTool *tool : ToolsRegistrySing::Instance())
+                    if (!fresh && tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                        fresh = qobject_cast<toWorksheet*>(tool->createWindow());
+                waitQuiet(15);
+                if (!fresh)
+                {
+                    wrong << "no second worksheet";
+                    break;
+                }
+                QAction *button = action(fresh, stop);
+                const int ran = toWorksheet::atCursorRun(), lines = listed(fresh);
+                const bool waits = held(fresh, "select 'held_fresh' h" + dual + ";\n", execute);
+                const bool lit = button && button->isEnabled();
+                if (closes)
+                {
+                    fresh->editor()->setModified(false);
+                    // (the editor waits for its thread when it goes: that is let on from another one)
+                    std::thread([]()
+                    {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+                        toTestBarrier::open("editor.statements");
+                    }).detach();
+                    toWorkSpaceSingle::Instance().closeToolWidget(fresh);
+                    released(fresh);
+                    if (!waits || toWorksheet::atCursorRun() != ran)
+                        wrong << QString("closed while it waited: waited %1, ran %2").arg(waits).arg(toWorksheet::atCursorRun() - ran);
+                }
+                else
+                {
+                    if (button)
+                        button->trigger();
+                    released(fresh);
+                    if (!waits || !lit || toWorksheet::atCursorRun() != ran || listed(fresh) != lines || !button || button->isEnabled())
+                        wrong << QString("Stop with nothing run before: waited %1, Stop lit %2, ran %3, lines in Messages %4, Stop lit after: %5")
+                              .arg(waits).arg(lit).arg(toWorksheet::atCursorRun() - ran).arg(listed(fresh) - lines).arg(button && button->isEnabled());
+                    fresh->editor()->setModified(false);
+                    toWorkSpaceSingle::Instance().closeToolWidget(fresh);
+                }
+                wait(300);
+                toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+                QCoreApplication::processEvents();
+            }
+            // a second key while one waits does nothing: the first is what runs
+            for (const bool explainFirst : { true, false })
+            {
+                const int ran = toWorksheet::atCursorRun(), lines = listed(sheet);
+                const bool waits = held(sheet, QString("select 'held_%1' h%2;\n").arg(explainFirst ? "explain" : "execute", dual), explainFirst ? explain : execute);
+                if (QAction *second = action(sheet, explainFirst ? execute : explain))
+                    second->trigger();
+                released(sheet);
+                // Execute lists its statement in Messages, Explain does not
+                const int added = listed(sheet) - lines;
+                if (!waits || toWorksheet::atCursorRun() != ran + 1 || added != (explainFirst ? 0 : 1))
+                    wrong << QString("%1: waited %2, ran %3, lines added to Messages %4").arg(explainFirst ? "Explain, then Execute" : "Execute, then Explain")
+                          .arg(waits).arg(toWorksheet::atCursorRun() - ran).arg(added);
+            }
+            // Run Script while one waits: not begun
+            {
+                const int ran = toWorksheet::atCursorRun(), lines = listed(sheet);
+                const bool waits = held(sheet, "select 'held_script' h" + dual + ";\n", explain);
+                if (QAction *script = action(sheet, "Execute all statements"))
+                    script->trigger();
+                const bool none = listed(sheet) == lines;
+                if (QAction *button = action(sheet, stop))
+                    button->trigger();
+                released(sheet);
+                if (!waits || !none || toWorksheet::atCursorRun() != ran || listed(sheet) != lines)
+                    wrong << QString("Run Script while one waits: waited %1, ran %2, lines added to Messages %3").arg(waits).arg(toWorksheet::atCursorRun() - ran).arg(listed(sheet) - lines);
+            }
+            // the connection is set while it waits (to the same one: away and back is a change as well)
+            {
+                const int ran = toWorksheet::atCursorRun(), lines = listed(sheet);
+                const bool waits = held(sheet, "select 'held_connection' h" + dual + ";\n", execute);
+                sheet->setConnection(*m_connection);
+                const bool dropped = !sheet->editor()->waitsForStatements();
+                released(sheet);
+                if (!waits || !dropped || toWorksheet::atCursorRun() != ran || listed(sheet) != lines)
+                    wrong << QString("the connection set meanwhile: waited %1, dropped %2, ran %3").arg(waits).arg(dropped).arg(toWorksheet::atCursorRun() - ran);
+            }
+            // the schema is changed while it waits
+            QString schemas = "one schema only: not tried";
+            if (toResultSchema *box = sheet->findChild<toResultSchema*>())
+            {
+                waitUntil([&]() { return box->count() > 0; }, 10);
+                if (box->count() > 1)
+                {
+                    const int now = box->currentIndex(), ran = toWorksheet::atCursorRun(), lines = listed(sheet);
+                    const bool waits = held(sheet, "select 'held_schema' h" + dual + ";\n", execute);
+                    box->setCurrentIndex(now == 0 ? 1 : 0);
+                    const bool dropped = !sheet->editor()->waitsForStatements();
+                    box->setCurrentIndex(now);
+                    released(sheet);
+                    schemas = "tried";
+                    if (!waits || !dropped || toWorksheet::atCursorRun() != ran || listed(sheet) != lines)
+                        wrong << QString("the schema changed meanwhile: waited %1, dropped %2, ran %3").arg(waits).arg(dropped).arg(toWorksheet::atCursorRun() - ran);
+                }
+            }
+            // the text is changed while the answer for the old one is held: it is not drawn beside the new text
+            {
+                toTestBarrier::arm("editor.statements");
+                sheet->editor()->setText("select 'old'\n  h\n  " + (m_oracle ? QString("from dual") : QString("where 1 = 1")) + ";\n");
+                const bool reached = waitUntil([&]() { return toTestBarrier::reached("editor.statements"); }, 10);
+                sheet->editor()->setText("\n\n\n\n");
+                const int taken = sheet->editor()->statementAnswers();
+                toTestBarrier::open("editor.statements");
+                waitUntil([&]() { return sheet->editor()->statementAnswers() > taken; }, 10);
+                const int answers = sheet->editor()->statementAnswers() - taken;
+                QString drawn;
+                for (int line = 0; line < 3; ++line)
+                {
+                    char buffer[32] = {};
+                    const long length = sheet->editor()->SendScintilla(QsciScintilla::SCI_MARGINGETTEXT, line, (long) 0);
+                    if (length > 0 && length < 30)
+                        sheet->editor()->SendScintilla(QsciScintilla::SCI_MARGINGETTEXT, line, buffer);
+                    drawn += QString::fromLatin1(buffer).trimmed();
+                }
+                if (!reached || answers == 0 || !drawn.isEmpty())
+                    wrong << QString("an answer for a text that is no more: held %1, answers %2, numbers drawn beside the new text [%3]").arg(reached).arg(answers).arg(drawn);
+                waitUntil([&]() { return sheet->editor()->statementsKnown(); }, 10);
+                sheet->editor()->setModified(false);
+            }
+            step("SQL Editor: an action that waits for the statements of the text is stopped by Stop, takes no second key, and does not run when the connection, "
+                 "the schema, the text or the window has changed meanwhile",
+                 wrong.isEmpty(), wrong.isEmpty() ? QString("Stop with and without an earlier result, a worksheet closed, Explain then Execute and the reverse, "
+                                                            "Run Script, the connection set; the schema: %1; an old answer not drawn").arg(schemas)
+                 : wrong.join("; "));
+        }
+        if (alive)
+        {
+            // The statement at the cursor is the same whichever highlighter colors the text
+            toConfiguration &configuration = toConfigurationNewSingle::Instance();
+            const QVariant before = configuration.option(ToConfiguration::Editor::BlankLineEndsStatementBool);
+            const QString dual = m_oracle ? " from dual" : "";
+            const toSqlText::HighlighterTypeEnum colored = sheet->editor()->highlighter();
+            QStringList wrong;
+            for (const toSqlText::HighlighterTypeEnum colors : { toSqlText::Oracle, toSqlText::QsciSql, toSqlText::None })
+                for (const bool ends : { true, false })
+                {
+                    const QString name = QString("%1, %2").arg(colors == toSqlText::Oracle ? "Native" : colors == toSqlText::QsciSql ? "the SQL lexer" : "no colors",
+                                                                ends ? "blank lines can end" : "only written ends");
+                    configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, QVariant(ends));
+                    sheet->editor()->setHighlighter(colors);
+                    const QString line = QString("delete from tora_no_such_table where id = 7; select 'second' s%1;\n").arg(dual);
+                    sheet->editor()->setText(line);
+                    sheet->editor()->setCursorPosition(0, int(line.indexOf("second")));
+                    const toSyntaxAnalyzer::statement second = sheet->editor()->currentStatementWaited();
+                    if (second.none || second.sql.simplified() != QString("select 'second' s%1").arg(dual))
+                        wrong << QString("%1, the second of two on a line: [%2]").arg(name, second.sql.simplified());
+                    sheet->editor()->setText(QString("-- above\nselect 'first' f%1;\n\nselect 'next' n%1;\n").arg(dual));
+                    sheet->editor()->setCursorPosition(2, 0);
+                    const toSyntaxAnalyzer::statement between = sheet->editor()->currentStatementWaited();
+                    if (!between.none)
+                        wrong << QString("%1, an empty line between two statements: [%2]").arg(name, between.sql.simplified());
+                    sheet->editor()->setCursorPosition(1, 3);
+                    const toSyntaxAnalyzer::statement first = sheet->editor()->currentStatementWaited();
+                    if (first.none || !first.sql.simplified().endsWith(QString("select 'first' f%1").arg(dual))
+                            || first.statementType != toSyntaxAnalyzer::SELECT)
+                        wrong << QString("%1, a query under a comment: [%2] of kind %3").arg(name, first.sql.simplified()).arg(int(first.statementType));
+                }
+            sheet->editor()->setHighlighter(colored);
+            configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, before);
+            sheet->editor()->setModified(false);
+            step("SQL Editor: the statement at the cursor is the same with Native highlighting, the SQL lexer and none",
+                 wrong.isEmpty(), wrong.isEmpty() ? QString("the second of two on a line, an empty line between two, a query under a comment; both choices for blank lines")
+                 : wrong.join("; "));
         }
         if (alive)
         {
@@ -796,9 +1049,9 @@ void toSmokeTest::runPart2()
                 // the editor counts the flower as one character
                 sheet->editor()->setCursorPosition(0, flower.indexOf("71") - 1);
                 QCoreApplication::processEvents();
-                const QString secondText = sheet->editor()->currentStatement().sql;
+                const QString secondText = sheet->editor()->currentStatementWaited().sql;
                 sheet->editor()->setCursorPosition(0, 3);
-                const QString firstText = sheet->editor()->currentStatement().sql;
+                const QString firstText = sheet->editor()->currentStatementWaited().sql;
                 if (secondText != QString("select 71 as %1%2").arg(f, dual) || firstText != flower.left(flower.indexOf(';')))
                     wrong << QString("%1, behind a character outside the basic plane: the second [%2], the first [%3]").arg(option, secondText, firstText);
                 execute(flower, 0, flower.indexOf("71") - 1);
@@ -855,7 +1108,7 @@ void toSmokeTest::runPart2()
                 sheet->editor()->setText(commented);
                 sheet->editor()->setCursorPosition(2, 3);
                 QCoreApplication::processEvents();
-                const QString around = sheet->editor()->currentStatement().sql;
+                const QString around = sheet->editor()->currentStatementWaited().sql;
                 execute(commented, 2, 3);
                 if (around != commented.trimmed().chopped(1) || sent(o).size() != 1)
                     wrong << QString("%1, the cursor in a comment with blank lines: the statement [%2], sent [%3]").arg(option, around, sent(o).join(" / "));
@@ -872,7 +1125,7 @@ void toSmokeTest::runPart2()
                         sheet->editor()->setText(two);
                         sheet->editor()->setCursorPosition(0, two.indexOf("41"));
                         QCoreApplication::processEvents();
-                        const QString second = sheet->editor()->currentStatement().sql;
+                        const QString second = sheet->editor()->currentStatementWaited().sql;
                         execute(two, 0, two.indexOf("41"));
                         if (second != QString("select 41 as %1 from dual").arg(q) || sent(q).size() != 1 || !sent(p).isEmpty())
                             wrong << QString("%1, the second of a line with \"%2\" under it: [%3], sent [%4]").arg(option, slash, second, (sent(p) + sent(q)).join(" / "));
@@ -883,7 +1136,7 @@ void toSmokeTest::runPart2()
                         sheet->editor()->setText(block);
                         sheet->editor()->setCursorPosition(1, 2);
                         QCoreApplication::processEvents();
-                        const QString whole = sheet->editor()->currentStatement().sql;
+                        const QString whole = sheet->editor()->currentStatementWaited().sql;
                         sheet->editor()->setModified(false);
                         if (whole != "begin\n  null;\nend;")
                             wrong << QString("%1, a block behind a statement with \"%2\" under it: [%3]").arg(option, slash, whole);
@@ -900,7 +1153,7 @@ void toSmokeTest::runPart2()
                         sheet->editor()->setText(quoted);
                         sheet->editor()->setCursorPosition(innerLine, 3);
                         QCoreApplication::processEvents();
-                        const QString outer = sheet->editor()->currentStatement().sql;
+                        const QString outer = sheet->editor()->currentStatementWaited().sql;
                         const int before = sent(u).size();
                         execute(quoted, innerLine, 3);
                         if (outer != quoted.trimmed().chopped(1) || sent(u).size() != before + 1)
@@ -917,9 +1170,9 @@ void toSmokeTest::runPart2()
                     sheet->editor()->setText(own);
                     sheet->editor()->setCursorPosition(1, own.section('\n', 1, 1).indexOf("46"));
                     QCoreApplication::processEvents();
-                    const QString second = sheet->editor()->currentStatement().sql;
+                    const QString second = sheet->editor()->currentStatementWaited().sql;
                     sheet->editor()->setCursorPosition(1, 3);
-                    const QString first = sheet->editor()->currentStatement().sql;
+                    const QString first = sheet->editor()->currentStatementWaited().sql;
                     const int before = sent("x46").size();
                     execute(own, 1, own.section('\n', 1, 1).indexOf("46"));
                     if (second != "select 46 as x46" || first != "select 45 as w45" || sent("x46").size() != before + 1
@@ -987,13 +1240,14 @@ void toSmokeTest::runPart2()
                         sheet->editor()->setCursorPosition(line, 3);
                         QCoreApplication::processEvents();
                         QMetaObject::invokeMethod(sheet->editor(), "indentCurrentSql");
-                        QCoreApplication::processEvents();
+                        // right behind a change of the text it waits for the statements
+                        waitUntil([&]() { return !sheet->editor()->waitsForStatements(); }, 10);
                         const QString laid = sheet->editor()->text();
                         const QString rest = text.mid(text.indexOf(text.contains("//") ? QString("// select 52") : QString(";")));
                         // the second statement is still its own
                         const QString from = laid.section(f2, 0, 0);
                         sheet->editor()->setCursorPosition(from.count('\n'), from.size() - from.lastIndexOf('\n') - 2);
-                        const QString second = sheet->editor()->currentStatement().sql;
+                        const QString second = sheet->editor()->currentStatementWaited().sql;
                         const int before = sent(f2).size(), first = sent(f1).size();
                         trigger(sheet, "Execute current statement");
                         wait(300);
@@ -1015,7 +1269,7 @@ void toSmokeTest::runPart2()
                     sheet->editor()->setText(text);
                     sheet->editor()->setCursorPosition(0, text.indexOf("54"));
                     QCoreApplication::processEvents();
-                    const QString second = sheet->editor()->currentStatement().sql;
+                    const QString second = sheet->editor()->currentStatementWaited().sql;
                     sheet->editor()->setModified(false);
                     // no semicolon behind it: with blank lines part of statements it goes on to the next one's
                     if (second != (ends ? QString("select 54 as %1%2").arg(w2, dual) : QString("select 54 as %1%2\r\n\r\nselect 55 as other%2").arg(w2, dual)))
@@ -1026,7 +1280,7 @@ void toSmokeTest::runPart2()
                         sheet->editor()->setText(quoted);
                         sheet->editor()->setCursorPosition(1, 3);
                         QCoreApplication::processEvents();
-                        const QString outer = sheet->editor()->currentStatement().sql;
+                        const QString outer = sheet->editor()->currentStatementWaited().sql;
                         const int before = sent("outer56").size();
                         execute(quoted, 1, 3);
                         if (outer != quoted.trimmed().chopped(1) || sent("outer56").size() != before + 1 || sent("outer56").last().contains("rror"))
@@ -1038,7 +1292,7 @@ void toSmokeTest::runPart2()
                         sheet->editor()->setText(own);
                         sheet->editor()->setCursorPosition(1, own.section('\n', 1, 1).indexOf("59"));
                         QCoreApplication::processEvents();
-                        const QString second59 = sheet->editor()->currentStatement().sql;
+                        const QString second59 = sheet->editor()->currentStatementWaited().sql;
                         sheet->editor()->setModified(false);
                         if (second59 != "select 59 as z59")
                             wrong << QString("%1, DELIMITER with CR LF: [%2]").arg(option, second59);
@@ -1048,7 +1302,7 @@ void toSmokeTest::runPart2()
                         sheet->editor()->setText("exec dbms_output.put_line('x60')\r\nselect 60 as c60 from dual;\r\n");
                         sheet->editor()->setCursorPosition(0, 3);
                         QCoreApplication::processEvents();
-                        const QString written = sheet->editor()->currentStatement().sql.trimmed();
+                        const QString written = sheet->editor()->currentStatementWaited().sql.trimmed();
                         sheet->editor()->setModified(false);
                         if (written != "exec dbms_output.put_line('x60')")
                             wrong << QString("%1, EXEC with CR LF is read as written: [%2]").arg(option, written);
@@ -1065,7 +1319,7 @@ void toSmokeTest::runPart2()
                         sheet->editor()->setText(block);
                         sheet->editor()->setCursorPosition(line, 4);
                         QCoreApplication::processEvents();
-                        const QString whole = sheet->editor()->currentStatement().sql;
+                        const QString whole = sheet->editor()->currentStatementWaited().sql;
                         execute(block, line, 4);
                         if (whole != block.left(block.indexOf("\n/")) || !sent(inner).isEmpty())
                             wrong << QString("%1, the cursor on line %2 of a block with an inner END and a blank line: [%3], its inner line sent [%4]")
@@ -1092,7 +1346,7 @@ void toSmokeTest::runPart2()
                     sheet->editor()->setText(routine);
                     sheet->editor()->setCursorPosition(4, 4);
                     QCoreApplication::processEvents();
-                    const QString whole = sheet->editor()->currentStatement().sql;
+                    const QString whole = sheet->editor()->currentStatementWaited().sql;
                     sheet->editor()->setModified(false);
                     if (whole != (ends ? routine.left(routine.indexOf("\n\nselect 63")) : routine.trimmed()))
                         wrong << QString("%1, the cursor in a routine behind an inner END and a blank line: [%2]").arg(option, QString(whole).replace('\n', "\\n").left(80));
@@ -1103,6 +1357,7 @@ void toSmokeTest::runPart2()
                 sheet->editor()->setCursorPosition(1, 0);
                 QCoreApplication::processEvents();
                 QMetaObject::invokeMethod(sheet->editor(), "indentCurrentSql");
+                waitUntil([&]() { return !sheet->editor()->waitsForStatements(); }, 10);
                 QCoreApplication::processEvents();
                 if (sheet->editor()->text() != loose || sheet->editor()->isUndoAvailable() || sheet->editor()->hasSelectedText())
                     wrong << QString("%1, Format on a blank line: text changed %2, undo %3, selection %4").arg(option)
