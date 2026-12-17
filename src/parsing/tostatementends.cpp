@@ -303,6 +303,12 @@ namespace
             return decision;
         }
 
+        bool whole()
+        {
+            Until = Clock::now() + std::chrono::milliseconds(Limits.milliseconds);
+            return parse(Start.front(), End.back(), true).one();
+        }
+
     private:
         // The tokens of the whole text and where the first of each piece is
         void readWords()
@@ -562,5 +568,22 @@ toStatementEnds::Decision toStatementEnds::decide(const QString &script, const Q
             return Reading<PostgresGrammar>(script, pieces, dialect, textModes, limits).decide();
         default:
             return Reading<OracleGrammar>(script, pieces, dialect, textModes, limits).decide();
+    }
+}
+
+bool toStatementEnds::complete(const QString &sql, toScriptSplit::Dialect dialect, int textModes)
+{
+    const QList<Piece> all { Piece { 0, sql.size() } };
+    Limits limits;
+    limits.milliseconds = 5000;
+    limits.longest = sql.size();
+    switch (dialect)
+    {
+        case toScriptSplit::MySql:
+            return Reading<MySqlGrammar>(sql, all, dialect, textModes, limits).whole();
+        case toScriptSplit::Postgres:
+            return Reading<PostgresGrammar>(sql, all, dialect, textModes, limits).whole();
+        default:
+            return Reading<OracleGrammar>(sql, all, dialect, textModes, limits).whole();
     }
 }

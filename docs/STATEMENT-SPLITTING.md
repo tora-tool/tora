@@ -624,6 +624,43 @@ Not in step 1 yet: the server's version for comments it may run (their
 content is read as the statement's in every case, as before), and reading
 the MySQL modes again after `CALL`, `EXECUTE` and `SOURCE`.
 
+## Step 2 as built: the rule measured
+
+The rule as built (`src/parsing/tostatementends.cpp`), not the prototype, run
+by `tests/statementendsmeasure` over the three collections. Each statement
+that holds no `;` and is no block or client command is taken; the cases are
+made from them:
+
+- pairs: two neighbors the grammar accepts, a blank line between them;
+- inner: a blank line that was in a statement in the file;
+- one: a query, a blank line, then an accepted statement with a blank line
+  before one of its tokens, each token in turn (every tenth statement, up to
+  60 tokens);
+- dense: the same with a blank line before every token at once;
+- refused: a statement the grammar refuses, a blank line before one of its
+  tokens, each in turn.
+
+| | Oracle | PostgreSQL | MySQL |
+|---|---|---|---|
+| statements taken / accepted by the grammar | 80,009 / 78,177 | 54,165 / 52,214 | 1,136 / 1,110 |
+| pairs: cut / joined / cut inside | 67,862 / 1,679 / 0 | 46,552 / 2,598 / 0 | 911 / 24 / 0 |
+| inner: cases / cut | 367 / 0 | 1,407 / 0 | 84 / 0 |
+| one: cases / end behind the query found / end inside | 73,437 / 63,732 / 0 | 54,380 / 50,359 / 0 | 1,539 / 1,514 / 0 |
+| dense: cases / exact / end inside | 7,191 / 7,191 / 0 | 4,982 / 4,332 / 0 | 91 / 91 / 0 |
+| refused: cases / an end taken | 139,589 / 12 | 40,558 / 1 | 420 / 0 |
+| blank lines the 250 ms ran out on (joined) | 152 | 0 | 0 |
+
+No end was taken inside a statement the grammar accepts. The twelve Oracle
+ends inside "refused" statements are right: each is two statements in a file
+of the collection whose first has no terminator (`comment on table ... is
+'...'`, a blank line, `create or replace public synonym ...`; `DROP TABLE a`
+with `DROP TABLE b;` on the next line), which is why the grammar refused the
+whole. The one in PostgreSQL is a wrong cut in text the server refuses as
+well: `CREATE TABLE withoid()`, a blank line, `WITH OIDS`, a clause removed
+in PostgreSQL 12, so that the second line reads as the start of a `WITH`
+statement. A clause the grammar does not know that begins with a statement
+word, behind a blank line, is cut off: a stated limit.
+
 ## Order of work
 
 1. The token reader and the hard ends for the three dialects behind the

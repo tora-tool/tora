@@ -809,6 +809,13 @@ add_test(NAME scriptoutput COMMAND scriptoutputtest)
 
 # The cutter beside the scanner released in 4.0.0-alpha.12, over files
 # given on the command line (the corpora are no part of the repository)
+# Measures the rule for blank lines over files; no test, see docs/STATEMENT-SPLITTING.md
+add_executable(statementendsmeasure statementendsmeasure.cpp ${TORA_SCRIPTSPLIT_SOURCES} ${PROJECT_SOURCE_DIR}/src/parsing/tostatementends.cpp
+    ${PROJECT_SOURCE_DIR}/src/parsing/tomysqlparse.cpp)
+target_include_directories(statementendsmeasure PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(statementendsmeasure PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)
+set_target_properties(statementendsmeasure PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+
 add_executable(scriptsplitcompare scriptsplitcompare.cpp reference/toscriptsplitreference.cpp ${TORA_SCRIPTSPLIT_SOURCES})
 target_include_directories(scriptsplitcompare PRIVATE ${PROJECT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/reference)
 target_link_libraries(scriptsplitcompare PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)
