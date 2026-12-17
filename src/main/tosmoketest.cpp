@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "main/tosmoketestparts.h"
+#include <QtCore/QDateTime>
 
 toSmokeTest::toSmokeTest(QMainWindow *window)
     : QObject(window)
@@ -202,9 +203,15 @@ void toSmokeTest::watch()
     if (m_doing == "Test in the connection dialog")
         if (const QMessageBox *box = qobject_cast<const QMessageBox*>(dialog); box && box->text().startsWith("Connection"))
             return;
-    // a step that presses the buttons of its questions itself
+    // a step that presses the buttons of its questions itself; one it has
+    // left open for 15 seconds is not its own, and would hold the run
     if (m_answersOwn)
-        return;
+    {
+        if (!dialog->property("smokeSince").isValid())
+            dialog->setProperty("smokeSince", QDateTime::currentMSecsSinceEpoch());
+        if (QDateTime::currentMSecsSinceEpoch() - dialog->property("smokeSince").toLongLong() < 15000)
+            return;
+    }
     dialog->setProperty("smokeSeen", true);
     // the step that wants this question open looks at it and answers it itself
     if ((m_doing == "Run Script: the progress window during the error question" || m_doing == "Run Script: the Assistant stays usable")

@@ -1437,7 +1437,8 @@ void toSmokeTest::ownershipTest()
                 if (pressed || !modal)
                     return;
                 QMessageBox *box = qobject_cast<QMessageBox*>(modal);
-                QAbstractButton *wanted = box && box->windowTitle() == "Save File" ? box->button(button) : nullptr;
+                // by its text: a message box on macOS has no window title
+                QAbstractButton *wanted = box && box->text().startsWith("Save changes") ? box->button(button) : nullptr;
                 if (wanted && wanted->isEnabled() && wanted->isVisible())
                 {
                     pressed = true;

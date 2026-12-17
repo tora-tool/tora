@@ -1539,7 +1539,8 @@ void toSmokeTest::importTest()
                  "rows that wait for a commit have none",
                  copyEarly.contains("error") && text(copyEarly).contains("not committed")
                  && copyTool && copyTool->effect == toAssistantTool::Writes
-                 && QDir::fromNativeSeparators(copied.value("file").toString()) == cleaned && copied.value("link").toString() == QUrl::fromLocalFile(cleaned).toString()
+                 && QFileInfo(copied.value("file").toString()).canonicalFilePath() == QFileInfo(cleaned).canonicalFilePath()
+                 && copied.value("link").toString() == QUrl::fromLocalFile(copied.value("file").toString()).toString()
                  && copied.value("rows").toInt() == 4 && copyLines.size() == 5 && copyLines.value(0) == "Hired,Name,Amount,Id"
                  && copyText.contains("9003") && copyText.contains("-50") && !copyText.contains("Subtotal") && !copyText.contains("Monthly orders")
                  && originalFile.open(QIODevice::ReadOnly) && originalFile.readAll() == bytes,
