@@ -103,9 +103,21 @@ Three parts, each with one job:
     fails the test.
   A statement is never sent a second time. Where the path is not there, it
   is known before anything is sent: a connection whose handle is no
-  `PGconn*` keeps no results (today's behavior, said once in the log). If
-  the mode is refused after the send, the same reader reads what libpq
-  then holds in memory whole, and the log says so.
+  `PGconn*` keeps no results (today's behavior), and the user is told so
+  before a statement runs there: once in the line under the first result
+  of that connection, and in the log.
+  If the mode is refused after the send, the result is not read: reading
+  it would put all of it into the client's memory, which no limit of the
+  store bounds. The statement may already be changing rows and cannot be
+  taken back, and a cancel does not bound what the server has sent
+  meanwhile. So the session is given up at once, without a read: its
+  connection is closed, the server rolls its transaction back, and the
+  outcome is `Failed` with what that means said in full: the statement
+  did not complete, nothing it changed stands, and the uncommitted work
+  that waited on that session before it is lost with it, named as the
+  session-loss outcome names it. The refusal can only come from a defect
+  in the order of calls; the test injects it and measures the memory of
+  the whole process from before the send to the outcome.
   Results that are not kept (`toQuery`, the assistant, the index) stay on
   Qt's path.
 - The worker's deliveries to the user interface are bounded: progress is
@@ -360,10 +372,16 @@ result is marked incomplete.
    - after a failure or a Stop: the statement is undone alone (TOra's
      savepoint) when earlier work or the user's transaction is there, else
      the transaction is rolled back. Earlier work is never lost to a Stop.
-5. The session's reservation for this statement ends.
-6. The outcome is published, once. Only now does the worksheet's auto
-   commit run for a statement that changes rows: a write is never committed
-   before the last row is safely stored.
+5. What was decided for the transaction is carried out, still on the
+   reserved session, so that nothing else can come between the statement
+   and its commit or rollback: a Rollback that waits; else a Commit that
+   waits; else, for a statement that changed rows and ended `Complete` or
+   `Partial`, the worksheet's auto commit. At most one of them, and never
+   before the last row is safely stored. One that fails is the outcome: a
+   refused commit is reported as the result of the statement, not after
+   it.
+6. The session's reservation ends.
+7. The outcome is published, once, with what step 5 did.
 
 **Stop and the end compete for one transition.** Stop is accepted while the
 state is `Reading`; from then on the result cannot become `Complete` and no
@@ -387,7 +405,7 @@ is sent by the commit. Documented, with a test that shows it.
 
 ## One statement on a session at a time
 
-From the moment a statement starts until step 5, the session is reserved.
+From the moment a statement starts until step 6, the session is reserved.
 Under the session lock, before anything is counted or changed, the provider
 refuses whatever else comes: a typed statement, a script's statement, the
 assistant's calls ("The rows of the statement before are still being read
@@ -403,9 +421,10 @@ sent to the session.
   is remembered as the one request of that session, and the line under the
   result says so: "Commit waits for the rows still being read", with
   **Cancel** beside it. A second request while one waits is refused.
-- When the fetch ends `Complete`, the request runs once, before anything
-  else may use the session, and its real result is reported. When nothing
-  is left to commit or roll back, that is said.
+- When the fetch ends `Complete` or `Partial`, the request runs once, in
+  step 5 of the end of a fetch, before the reservation ends, and its real
+  result is part of the one outcome. When nothing is left to commit or
+  roll back, that is said.
 - When the fetch ends `Stopped` or `Failed`, or the session is lost, or the
   result is replaced or closed: the request is dropped, visibly ("Commit
   was not run: ..."), earlier work is kept as the end of a fetch keeps it,
@@ -417,9 +436,13 @@ sent to the session.
   pressed: the choices of the table under "Limits", each followed by the
   commit or rollback, and **Cancel** to do neither. A choice that reads on
   remembers the request as above.
-- **A Rollback that waits goes before auto commit.** When the fetch of a
-  statement that changes rows ends `Complete` with a Rollback waiting, the
-  rollback runs and auto commit does not.
+- **A Rollback that waits goes before auto commit**, however the statement
+  ends. When the fetch of a statement that changes rows ends `Complete` or
+  `Partial` with a Rollback waiting, the rollback runs and auto commit does
+  not. A Rollback asked for while rows are being skipped is remembered like
+  any other: skipping goes on to the statement's end (or is paused and
+  decided as the table above says), and then the rollback runs in place of
+  auto commit. It does not turn the skipping into a cancel.
 
 ## The grid
 
@@ -662,6 +685,12 @@ of the end, at Stop, export and close:
   shown before it), Stop, a late error, a small limit, and an ALTER TABLE
   from a second session while the grid stands on its first page. Memory is
   measured from before the statement is sent.
+- **The decision point**: a statement from another tool held at a barrier
+  between the last row and step 5, for `Complete` and for `Partial`: it is
+  refused, and runs after the outcome. A commit made to fail in step 5,
+  for auto commit and for a waiting Commit: one outcome, which is the
+  failure. A Rollback asked for while skipping: the statement finishes,
+  nothing of it is committed.
 - **Settle failures**: the question failing, the commit refused, its reply
   lost, the rollback after Stop failing: the four outcomes of the table.
 - **A writing query** with rows: not committed before `Complete`; a store
@@ -708,6 +737,10 @@ Taken on 2026-12-16 after two rounds of review.
    without a transaction id) is a stated limit, and every cancel at a limit
    says that changes were undone.
 8. A kept result is read through libpq directly, with binds and without;
-   Qt's path stays for what is not kept. No statement is sent twice.
+   Qt's path stays for what is not kept. No statement is sent twice, and
+   no result is ever read whole into memory as a way out: where rows
+   cannot be read one at a time after the send, the session is given up.
 9. No read-only first run. Worksheet statements keep the normal
    transaction.
+10. The commit or rollback that belongs to a statement runs before the
+    session's reservation ends, for `Complete` and `Partial` alike.
