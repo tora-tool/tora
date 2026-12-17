@@ -206,6 +206,25 @@ the reason, and the choices stay on the line until one is taken:
 | **Keep Changes, Skip Remaining Rows** | the remaining rows are read from the server and dropped, so the statement finishes and its changes stand, uncommitted as before; the result is incomplete | always |
 | **Cancel and Undo** | the statement is canceled and undone alone; earlier work in the transaction is kept; the rows received stay, marked "undone, not complete" | always |
 
+**Skipping can be paused, and is never a cancel.** While the remaining rows
+are read and dropped the line shows the progress ("Skipping: 1,480,000 rows
+read and not kept"), and the Stop control pauses TOra's reading; it sends
+nothing to the server. The choices are then offered again: **Continue
+Skipping**, **Cancel and Undo**, and, only where there is room, **Read
+Remaining Rows**, labeled as giving an incomplete result.
+
+From the first row dropped the result is incomplete for good: no choice
+can bring a dropped row back, the statement is never run again for it, and
+"all rows" exports stay refused. The store records each gap (after which
+row, how many rows), and the grid shows it where it is: rows 1 to 200, a
+line "500 rows were not kept", rows 701 to 1,000 with their true numbers.
+That line is no row: it cannot be selected into a copy, edited or
+exported.
+
+The session stays reserved for as long as a choice is open and while a
+choice is carried out. It is released by the end of the fetch, like any
+other.
+
 At the total limit, the reserve, a full disk or a write failure, reading on
 into the store is not possible and is not offered. The transaction that
 waits here is open because the statement wrote, not because of its rows:
@@ -253,7 +272,21 @@ Stop, Close Result or the next statement in that grid ends it at once.
 
 One sequence, on the worker thread, and one state that only moves forward:
 
-`Reading` (<-> `Paused`) -> `Finishing` -> `Complete` | `Stopped` | `Failed`
+`Reading` (<-> `Paused`, `Skipping`) -> `Finishing` -> `Complete` | `Partial` | `Stopped` | `Failed`
+
+The four ends say two different things, and the line, the Messages list and
+the assistant's answers keep them apart:
+
+| End | The statement | The rows |
+| --- | --- | --- |
+| `Complete` | ran to its end | all kept |
+| `Partial` | ran to its end; its changes stand | not all kept (rows were skipped) |
+| `Stopped` | was canceled (by the user, or at a limit); its changes are undone | those received before, not complete |
+| `Failed` | ended with an error, or TOra could not keep or settle it | those verified before, not complete |
+
+A `Partial` end is a statement that worked: it is listed as executed, auto
+commit applies to it as to any statement that changed rows, and only its
+result is marked incomplete.
 
 1. The driver gives its last row, or an error. A late error from the server
    (a row that could not be computed, a session closed) ends in `Failed`
@@ -334,7 +367,8 @@ sent to the session.
 ### What it shows
 
 The state and the count belong to the result and stay with it: `Reading`,
-`Paused`, `Finishing`, `Complete`, `Stopped`, `Failed`, and rows received.
+`Paused`, `Skipping`, `Finishing`, `Complete`, `Partial`, `Stopped`,
+`Failed`, and rows received.
 
 - SQL Editor: one line under the result. "2,000 rows shown; 418,000
   received, still reading" - "1,250,000 rows" - "Stopped: 418,000 rows
@@ -524,6 +558,21 @@ of the end, at Stop, export and close:
   statement with the change there and the result incomplete; Cancel and
   Undo removes that statement's change and keeps an earlier edit, as
   another session sees after Commit.
+- **Skipping**: on a large result it shows its progress; Stop pauses it
+  and sends no cancel (the statement still runs on the server, checked
+  from another session); then each choice: Continue Skipping ends
+  `Partial` with every change there, uncommitted and unseen by another
+  session until Commit; Cancel and Undo removes them; Read Remaining Rows,
+  where there is room, keeps the later rows, and the grid shows the gap
+  with its count and the true row numbers after it; the result stays
+  incomplete and "all rows" exports stay refused in each case. The session
+  refuses other statements through all of it.
+- **Earlier work, then a writing statement canceled at the limit**: the
+  earlier work is intact and can be committed; the statement's changes are
+  gone.
+- **Outcomes kept apart**: a `Partial` end is listed as an executed
+  statement with an incomplete result, a `Stopped` and a `Failed` one as
+  such; auto commit runs after `Partial` and after neither of the others.
 - **Not knowing**: the question about the transaction id made to fail and
   made not to answer (test switches): asked, not canceled. A read after
   earlier work in the transaction: asked.
