@@ -994,7 +994,7 @@ void toSqlTextWorker::process(QString text, toSyntaxAnalyzer *analyzer, int seri
     if (dialect >= 0)
     {
         // the client's own commands are not sent: no numbers
-        for (const toScriptSplit::Statement &each : toScriptSplit::split(text, toScriptSplit::Dialect(dialect)))
+        for (const toScriptSplit::Statement &each : toScriptSplit::splitUnrun(text, toScriptSplit::Dialect(dialect), 0))
             if (!each.sqlplus)
                 ranges << each.firstLine - 1 << each.lastLine - 1;
     }

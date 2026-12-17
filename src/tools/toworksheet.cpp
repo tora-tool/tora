@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/topgstatement.h"
 #include "core/toquestion.h"
 #include "tools/toworksheet.h"
 #include "core/topasswordmask.h"
@@ -1334,6 +1335,7 @@ void toWorksheet::runForAssistant(const QString &sql, toSyntaxAnalyzer::statemen
         return;
     }
     m_assistantDone = std::move(done);
+    m_autoCommitted = false;
     try
     {
         // DontSelectQueryEnum: the selection in the editor stays as it is
@@ -1376,8 +1378,16 @@ namespace
     {
         if (stat.statementType == toSyntaxAnalyzer::DML)
             return true;
+        if (connection.providerIs("QPSQL"))
+        {
+            // DDL joins the transaction on PostgreSQL: committed as a change is
+            const QStringList words = toSqlWrites::postgresWords(stat.sql);
+            if (toPgStatement::definition(words) && !toPgStatement::outsideOnly(words))
+                return true;
+            return toSqlWrites::with(stat.sql, toSqlWrites::Postgres);
+        }
         if (!connection.providerIs("QMYSQL"))
-            return toSqlWrites::with(stat.sql, connection.providerIs("Oracle") ? toSqlWrites::Oracle : toSqlWrites::Postgres);
+            return toSqlWrites::with(stat.sql, toSqlWrites::Oracle);
         if (textModes & toScriptSplit::ModesUnknown)
             return toSqlWrites::withInEveryMode(stat.sql);
         return toSqlWrites::with(stat.sql, toSqlWrites::MySql, 0, textModes & toScriptSplit::AnsiQuotes,
@@ -2039,6 +2049,7 @@ QString toWorksheet::autoCommit()
             throw QString("the commit was made to fail by the test");
         }
         (*LockedConnection)->commit();
+        m_autoCommitted = true;
     }
     catch (const QString &said)
     {
@@ -2315,11 +2326,11 @@ void toWorksheet::slotExecuteAll()
 int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
 {
     const toScriptSplit::Dialect dialect = scriptDialect(connection());
-    const QList<toScriptSplit::Statement> statements = toScriptSplit::split(text, dialect, textModes());
+    QList<toScriptSplit::Statement> statements = toScriptSplit::split(text, dialect, textModes());
 
     // all of them, from the top, as the action says and Toad's F5 does
     int cline = 0, lastLinePos = 0, ran = 0;
-    bool failed = false;
+    bool failed = false, unread = false;
     m_scriptStopsAtError = selection;
 
     QProgressDialog dialog(tr("Executing all statements"),
@@ -2345,8 +2356,28 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
     // the question after a failed statement is asked with this out of the way
     m_scriptProgress = &dialog;
     const auto forget = qScopeGuard([this] { m_scriptProgress = nullptr; m_scriptStopsAtError = false; });
-    for (const toScriptSplit::Statement &each : statements)
+    for (qsizetype at = 0; at < statements.size(); ++at)
     {
+        if (statements.at(at).undecided)
+        {
+            // MySQL: a statement that has run now left sql_mode at something
+            // that could not be read ahead. The rest is cut as the session
+            // reads it from here on.
+            const toScriptSplit::Statement rest = statements.at(at);
+            const int modes = textModes();
+            if (modes & toScriptSplit::ModesUnknown)
+            {
+                unread = true;
+                scriptSay(tr("Stopped before line %1: a statement before it changed sql_mode, the session's mode could not be read "
+                             "after it, and where the next statements end depends on the mode. Nothing from line %1 on was run.")
+                          .arg(firstLine + rest.firstLine));
+                break;
+            }
+            statements = statements.mid(0, at) + toScriptSplit::splitRest(rest, dialect, modes);
+            --at;
+            continue;
+        }
+        const toScriptSplit::Statement each = statements.at(at);
         // the editor counts its lines from 0
         const int lineFrom = firstLine + each.firstLine - 1, lineTo = firstLine + each.lastLine - 1;
         // which statement runs, by its number and its start
@@ -2413,10 +2444,14 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
         return ran + 1;
     }
 
-    if (ran > 0 || failed)
+    if (ran > 0 || failed || unread)
         ResultTab->setCurrentWidget(ScriptOutput);
+    if (unread)
+        Utils::toStatusMessage(tr("The script stopped after %1 statements: sql_mode was changed and could not be read. See Script Output.").arg(ran), false, false);
     if (!selection)
         Editor->setSelection(cline, 0, lastLinePos+1, 0);
+    else if (unread)
+        ;
     else if (failed)
         Utils::toStatusMessage(tr("%1 of the %2 selected statements ran; statement %3 failed and the rest did not run. Its error is in Messages.")
                                .arg(ran).arg(statements.size()).arg(ran + 1), false, false);

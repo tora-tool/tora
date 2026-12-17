@@ -276,6 +276,7 @@ void toSmokeTest::pgTransactionTest()
     {
         toConnectionSubLoan make(*m_connection);
         ask(make, "create table public." + scratch + " (id integer, constraint " + unique + " unique (id) deferrable initially deferred)");
+        make->commit();
     }
     catch (const QString &error)
     {
@@ -338,14 +339,124 @@ void toSmokeTest::pgTransactionTest()
         return (error.contains("23505") || error.contains(unique) ? QString() : "the commit said: " + error + ". ")
                + expect("schema", ask(lent, where), other) + expect("rows", seen(), "0");
     });
-    scenario("the commit before a definition refused", [&](toConnectionSubLoan &lent)
+    // what another session sees of the names of this run
+    const auto others = [&](const QString &catalog, const QString &column, const QString &name)
     {
-        ask(lent, twice);
+        toConnectionSubLoan observer(*m_connection);
+        return ask(observer, QString("select count(*) from %1 where %2 = '%3'").arg(catalog, column, name));
+    };
+    const auto caught = [](toConnectionSubLoan &lent)
+    {
+        try
+        {
+            lent->commit();
+        }
+        catch (const QString &e)
+        {
+            return e.simplified();
+        }
+        return QString();
+    };
+    const auto emptied = [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, "delete from public." + scratch);
+        lent->commit();
+    };
+    const QString held = "cannot run while a transaction is open", undone = "Nothing was committed";
+    scenario("a definition after a change that waits", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, once);
         onto(lent);
         const QString error = refused(lent, "create table public." + never + " (x integer)");
-        return (error.contains("23505") || error.contains(unique) ? QString() : "the statement said: " + error + ". ")
-               + expect("schema", ask(lent, where), other)
-               + expect("tables made", ask(lent, "select count(*) from pg_tables where tablename = '" + never + "'"), "0");
+        QString problem = error.isEmpty() ? QString() : "the statement said: " + error + ". ";
+        problem += expect("tables its session sees", ask(lent, "select count(*) from pg_tables where tablename = '" + never + "'"), "1");
+        problem += expect("tables another session sees", others("pg_tables", "tablename", never), "0");
+        problem += expect("rows another session sees", seen(), "0");
+        problem += lent->hasTransaction() ? QString() : "no transaction is open. ";
+        lent->rollback();
+        problem += expect("tables after the rollback", ask(lent, "select count(*) from pg_tables where tablename = '" + never + "'"), "0");
+        return problem + expect("rows after the rollback", seen(), "0");
+    });
+    scenario("a view with a column named concurrently", [&](toConnectionSubLoan &lent)
+    {
+        const QString view = scratch + "_v";
+        const QString error = refused(lent, "create view public." + view + " as select 1 as concurrently");
+        QString problem = error.isEmpty() ? QString() : "the statement said: " + error + ". ";
+        problem += expect("views its session sees", ask(lent, "select count(*) from pg_views where viewname = '" + view + "'"), "1");
+        problem += expect("views another session sees", others("pg_views", "viewname", view), "0");
+        lent->rollback();
+        return problem + expect("views after the rollback", others("pg_views", "viewname", view), "0");
+    });
+    for (const QString &outside : { "vacuum public." + scratch, "create index concurrently " + scratch + "_c on public." + scratch + " (id)" })
+    {
+        const QString word = outside.section(' ', 0, 0);
+        scenario(word + " with a change waiting, then Commit", [&](toConnectionSubLoan &lent)
+        {
+            ask(lent, once);
+            const QString error = refused(lent, outside);
+            QString problem = error.contains(held) ? QString() : "the statement said: " + error + ". ";
+            problem += lent->hasTransaction() ? QString() : "no transaction is open. ";
+            problem += expect("rows before the commit", seen(), "0");
+            problem += expect("commit", caught(lent), QString());
+            problem += expect("rows", seen(), "1");
+            emptied(lent);
+            return problem + expect("indexes", others("pg_indexes", "indexname", scratch + "_c"), "0");
+        });
+        scenario(word + " with a change waiting, then COMMIT typed", [&](toConnectionSubLoan &lent)
+        {
+            ask(lent, once);
+            const QString error = refused(lent, outside);
+            QString problem = error.contains(held) ? QString() : "the statement said: " + error + ". ";
+            problem += expect("commit", refused(lent, "commit"), QString());
+            problem += expect("rows", seen(), "1");
+            emptied(lent);
+            return problem;
+        });
+        scenario(word + " with a definition waiting, then Commit", [&](toConnectionSubLoan &lent)
+        {
+            ask(lent, "create table public." + never + " (x integer)");
+            const QString error = refused(lent, outside);
+            QString problem = error.contains(held) ? QString() : "the statement said: " + error + ". ";
+            problem += expect("commit", caught(lent), QString());
+            problem += expect("tables", others("pg_tables", "tablename", never), "1");
+            ask(lent, "drop table public." + never);
+            lent->commit();
+            return problem + expect("tables left", others("pg_tables", "tablename", never), "0");
+        });
+        scenario(word + " in a transaction that had failed", [&](toConnectionSubLoan &lent)
+        {
+            ask(lent, "begin");
+            ask(lent, once);
+            refused(lent, "release savepoint tora_smoke_never_set");
+            const QString error = refused(lent, outside);
+            QString problem = error.contains(held) ? QString() : "the statement said: " + error + ". ";
+            problem += caught(lent).contains(undone) ? QString() : "the commit did not say that nothing was committed. ";
+            return problem + expect("rows", seen(), "0");
+        });
+    }
+    scenario("commands for outside a transaction, none open", [&](toConnectionSubLoan &lent)
+    {
+        const QString index = scratch + "_c";
+        // a concurrent build waits for every older snapshot in the database: bounded, and what it waited for is named
+        readGridsToEnd();
+        ask(lent, "set statement_timeout = '20s'");
+        QString problem = expect("vacuum", refused(lent, "vacuum public." + scratch), QString());
+        problem += expect("create", refused(lent, "create unique index concurrently " + index + " on public." + scratch + " (id)"), QString());
+        problem += expect("indexes made", others("pg_indexes", "indexname", index), "1");
+        problem += expect("reindex", refused(lent, "reindex index concurrently public." + index), QString());
+        problem += expect("reindex of the table", refused(lent, "reindex (concurrently) table public." + scratch), QString());
+        problem += lent->hasTransaction() ? "a transaction is open. " : "";
+        problem += expect("drop", refused(lent, "drop index concurrently public." + index), QString());
+        if (!problem.isEmpty())
+        {
+            refused(lent, "drop index if exists public." + index);
+            refused(lent, "commit");
+            toConnectionSubLoan observer(*m_connection);
+            problem += "Sessions with a snapshot: " + ask(observer, "select coalesce(string_agg(pid || ' ' || state || ' ' || left(query, 70), ' ; '), 'none') "
+                       "from pg_stat_activity where backend_xmin is not null and pid <> pg_backend_pid()") + ". ";
+        }
+        ask(lent, "reset statement_timeout");
+        return problem + expect("indexes left", others("pg_indexes", "indexname", index), "0");
     });
     scenario("Commit of a transaction that failed", [&](toConnectionSubLoan &lent)
     {
@@ -355,8 +466,21 @@ void toSmokeTest::pgTransactionTest()
         const QString error = refused(lent, "release savepoint tora_smoke_never_set");
         const QString next = refused(lent, where);
         QString problem = (error.isEmpty() ? "the release ran. " : "") + (next.contains("25P02") || next.contains("aborted") ? QString() : "the transaction had not failed: " + next + ". ");
-        lent->commit();
-        return problem + expect("schema", ask(lent, where), other) + expect("rows", seen(), "0");
+        const QString said = caught(lent);
+        problem += said.contains(undone) ? QString() : "the commit said: " + said + ". ";
+        problem += lent->hasTransaction() ? "a transaction is still open. " : "";
+        problem += expect("schema", ask(lent, where), other);
+        return problem + expect("rows", seen(), "0");
+    });
+    scenario("COMMIT typed in a transaction that failed", [&](toConnectionSubLoan &lent)
+    {
+        ask(lent, "begin");
+        ask(lent, once);
+        refused(lent, "release savepoint tora_smoke_never_set");
+        const QString said = refused(lent, "commit");
+        QString problem = said.contains(undone) ? QString() : "the commit said: " + said + ". ";
+        problem += lent->hasTransaction() ? "a transaction is still open. " : "";
+        return problem + expect("rows", seen(), "0");
     });
     scenario("rows that end in an error, a change waiting", [&](toConnectionSubLoan &lent)
     {
@@ -489,6 +613,7 @@ void toSmokeTest::pgTransactionTest()
         {
             toConnectionSubLoan make(*m_connection);
             ask(make, "create function " + f + " returns integer language sql as $$ insert into public." + scratch + " values (9) returning 1 $$");
+            make->commit();
         }
         catch (const QString &error)
         {
@@ -581,6 +706,7 @@ void toSmokeTest::pgTransactionTest()
         {
             toConnectionSubLoan drop(*m_connection);
             ask(drop, "drop function if exists " + f);
+            drop->commit();
         }
         catch (const QString &error)
         {
@@ -595,6 +721,7 @@ void toSmokeTest::pgTransactionTest()
         toConnectionSubLoan drop(*m_connection);
         ask(drop, "drop table if exists public." + never);
         ask(drop, "drop table public." + scratch);
+        drop->commit();
     }
     catch (const QString &error)
     {

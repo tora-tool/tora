@@ -53,6 +53,9 @@ class toSmokeTest : public QObject
         bool trigger(toToolWidget *tool, const QString &text);
         bool waitRan(toToolWidget *tool, int seconds = 30);
         bool waitQuiet(int seconds = 30);
+        /** Every grid's rows read to their end, so that none of TOra's sessions
+         *  holds a snapshot: a concurrent index build in PostgreSQL waits for those */
+        void readGridsToEnd();
         bool waitForRows(toToolWidget *tool, int seconds, QStringList *firstRow = nullptr);
         /** Editing rows on the Data tab, on the table TORA_TEST_EDIT_TABLE
          * names (columns ID number primary key, NAME varchar2 not null, with

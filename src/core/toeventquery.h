@@ -170,6 +170,18 @@ class toEventQuery : public QObject
          */
         static void setErrorFilter(std::function<bool(toEventQuery &, const QString &)> filter);
 
+        /**
+         * Before start(): the session is committed on the query's thread
+         * when its last row is read, and a commit that fails is the
+         * query's error. For a tool's own statement on a session of the
+         * pool, which rolls back when it is given back. A query that is
+         * stopped or fails commits nothing.
+         */
+        void setCommitWhenDone()
+        {
+            CommitWhenDone = true;
+        }
+
         /** The connection the statement runs on */
         const toConnection &connection() const;
 
@@ -313,6 +325,7 @@ class toEventQuery : public QObject
         toEventQueryWorker *Worker;
 
         bool Started;
+        bool CommitWhenDone = false;
         bool WorkDone;
         bool DoneSaid = false;   // done() was emitted for an error that was taken care of
         // the statement failed (slotError): stop() has nothing to cancel

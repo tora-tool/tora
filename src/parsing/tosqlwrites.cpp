@@ -11,6 +11,7 @@
 #include "pggrammar/PostgreSQLLexer.h"
 
 #include "parsing/tosqlwrites.h"
+#include "core/topgstatement.h"
 
 #include <QtCore/QRegularExpression>
 
@@ -116,6 +117,18 @@ namespace
         }
         return found;
     }
+}
+
+QStringList toSqlWrites::postgresWords(const QString &sql)
+{
+    try
+    {
+        return toPgStatement::words(tokens(sql, Postgres));
+    }
+    catch (...)
+    {
+    }
+    return toPgStatement::words(toPgStatement::tokens(sql));
 }
 
 QStringList toSqlWrites::tokens(const QString &sql, Dialect dialect, int mysqlVersion, bool ansiQuotes, bool noBackslashEscapes)

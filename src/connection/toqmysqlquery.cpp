@@ -40,11 +40,13 @@
 #include "core/tosql.h"
 #include "core/tocache.h"
 #include "core/utils.h"
+#include "core/toscriptsplit.h"
 #include "parsing/tsqllexer.h"
 
 #include <QtSql/QSqlQuery>
 #include <QtCore/QStringDecoder>
 #include <QtCore/QDateTime>
+#include <QtCore/QRegularExpression>
 #include <QtSql/QSqlField>
 #include <QtSql/QSqlError>
 
@@ -84,9 +86,18 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql)
     }
     if (!executed)
         Connection->statementFailed(before);
-    // a statement that names sql_mode may have changed how the next one is read
-    else if (!ret->isSelect() && sql.contains(QLatin1String("sql_mode"), Qt::CaseInsensitive))
-        Connection->readTextModes();
+    // What may have changed how the next statement is read: one that names
+    // sql_mode, and one that runs text the session holds (EXECUTE of a
+    // prepared SET). Asked after everything but the plain changes of rows,
+    // whose number is what makes asking cost.
+    else if (!ret->isSelect())
+    {
+        static const QStringList rows = { "INSERT", "UPDATE", "DELETE", "REPLACE" };
+        const QString first = toScriptSplit::bare(sql, toScriptSplit::MySql, true, Connection->textModes())
+                              .section(QRegularExpression("[\\s(;]"), 0, 0, QString::SectionSkipEmpty);
+        if (!rows.contains(first) || sql.contains(QLatin1String("sql_mode"), Qt::CaseInsensitive))
+            Connection->readTextModes();
+    }
     return ret;
 }
 

@@ -156,7 +156,42 @@ bool toPgStatement::outsideOnly(const QStringList &w)
         return true;
     if ((first == "CREATE" || first == "ALTER" || first == "DROP") && second == "SUBSCRIPTION")
         return true;
-    return (first == "CREATE" || first == "DROP" || first == "REINDEX") && w.contains("CONCURRENTLY");
+    // CONCURRENTLY where the statement has it, never as a name further on
+    if (first == "CREATE")
+        return (second == "INDEX" && w.value(2) == "CONCURRENTLY") || (second == "UNIQUE" && w.value(2) == "INDEX" && w.value(3) == "CONCURRENTLY");
+    if (first == "DROP")
+        return second == "INDEX" && w.value(2) == "CONCURRENTLY";
+    if (first == "ALTER" && second == "DATABASE")
+    {
+        // ALTER DATABASE name SET TABLESPACE
+        const qsizetype set = w.indexOf("SET");
+        return set > 0 && w.value(set + 1) == "TABLESPACE";
+    }
+    if (first == "ALTER" && second == "TABLE")
+    {
+        // ALTER TABLE ... DETACH PARTITION name CONCURRENTLY
+        const qsizetype detach = w.indexOf("DETACH");
+        return detach > 0 && w.value(detach + 1) == "PARTITION" && w.indexOf("CONCURRENTLY", detach) > 0;
+    }
+    if (first == "REINDEX")
+    {
+        // REINDEX [(options)] INDEX | TABLE | SCHEMA | DATABASE | SYSTEM [CONCURRENTLY] name
+        static const QStringList objects = {"INDEX", "TABLE", "SCHEMA", "DATABASE", "SYSTEM"};
+        qsizetype object = 1;
+        while (object < w.size() && !objects.contains(w.at(object)))
+            ++object;
+        if (object >= w.size())
+            return false;
+        if (w.at(object) == "SCHEMA" || w.at(object) == "DATABASE" || w.at(object) == "SYSTEM" || w.value(object + 1) == "CONCURRENTLY")
+            return true;
+        // the option, unless it is switched off in so many words
+        const qsizetype option = w.indexOf("CONCURRENTLY", 1);
+        return option > 0 && option < object && w.value(option + 1) != "FALSE" && w.value(option + 1) != "OFF";
+    }
+    // CLUSTER of every table, without a name
+    if (first == "CLUSTER")
+        return w.size() == 1 || (w.size() == 2 && second == "VERBOSE");
+    return false;
 }
 
 bool toPgStatement::definition(const QStringList &w)

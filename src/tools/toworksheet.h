@@ -244,6 +244,11 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
          * not answered yet, or Run Script runs: the session is taken. A
          * query that has given rows and holds more is not at work. */
         bool working() const;
+        /** The statement last run for the assistant was committed by "auto commit" */
+        bool autoCommitted() const
+        {
+            return m_autoCommitted;
+        }
         /** What is at work, for a look at it from another session: the ids
          * the server knows the worksheet's session by (as
          * toConnectionSub::sessionId gives them, read while it was idle),
@@ -414,6 +419,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         bool DiscardedAtClose = false;
         bool m_resultOfScript = false;  // slotFirstResult() is told of a script's statement or a local command
         QString autoCommit();
+        bool m_autoCommitted = false;   // the statement run for the assistant was committed by "auto commit"
         bool Closing = false;
         // waits for the outcome of a statement run for the assistant
         std::function<void(bool, const QString &)> m_assistantDone;

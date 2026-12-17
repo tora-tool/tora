@@ -1115,11 +1115,11 @@ void toSmokeTest::importTest()
             ok = settle() && ok;
             const QString afterFailure = holds(small);
             const QString saidFailure = status->text();
-            // TRUNCATE is for good on Oracle, MySQL and MariaDB; what the table holds decides what may be said
+            // TRUNCATE is for good on Oracle, MySQL and MariaDB, and part of the transaction on PostgreSQL
             const bool honest = afterFailure == "0/0/0" ? saidFailure.contains("the table is empty") && !saidFailure.contains("as it was")
                                 : afterFailure == "2/1/2" && !saidFailure.contains("the table is empty");
             step("Import window: after TRUNCATE and a load that fails, the table is not said to be as it was",
-                 made.isEmpty() && ok && honest && (m_pg || afterFailure == "0/0/0"), made + afterFailure + ": " + saidFailure.left(200));
+                 made.isEmpty() && ok && honest && afterFailure == (m_pg ? "2/1/2" : "0/0/0"), made + afterFailure + ": " + saidFailure.left(200));
             // don't commit, then Rollback: the question and the answer say what the table will hold;
             // and the question names the table of the load though the field names another by then
             runAll({ "delete from " + small, "insert into " + small + " values (1, 'old one')", "insert into " + small + " values (2, 'old two')" });
@@ -1146,7 +1146,7 @@ void toSmokeTest::importTest()
             const bool honestRollback = afterRollback == "0/0/0" ? question.contains("stays empty") && saidRollback.contains("The table is empty")
                                         : afterRollback == "2/1/2" && !question.contains("stays empty") && saidRollback.contains("as it was");
             step("Import window: after TRUNCATE, a load not committed and Rollback, the table is not said to be as it was",
-                 ok && ended && honestRollback && (m_pg || afterRollback == "0/0/0"), afterRollback + ": [" + question.left(160) + "] " + saidRollback.left(120));
+                 ok && ended && honestRollback && afterRollback == (m_pg ? "2/1/2" : "0/0/0"), afterRollback + ": [" + question.left(160) + "] " + saidRollback.left(120));
             pick("importBefore", 0);
             pick("importCommit", 0);
             otherSession("drop table " + small);

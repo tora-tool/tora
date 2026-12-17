@@ -54,6 +54,14 @@ namespace toScriptSplit
         /** A command of SQL*Plus, which the database does not know: SET, PROMPT, SPOOL and their like;
          * for PostgreSQL a command of psql, \d and its like */
         bool sqlplus = false;
+        /** MySQL: no statement but the rest of the script, from behind the
+         *  last statement before it to the end, with the lines it stands on.
+         *  A statement before it leaves sql_mode at something that cannot be
+         *  read ahead, and where the next statements end depends on it. To
+         *  be cut by splitRest() when that statement has run. */
+        bool undecided = false;
+        /** undecided: what DELIMITER had made the end of a statement there */
+        QString delimiter;
     };
 
     enum Dialect { Oracle, MySql, Postgres };
@@ -70,6 +78,15 @@ namespace toScriptSplit
      *  for, as it starts. A SET of sql_mode to a text, met in the script,
      *  changes them for the statements after it. */
     QList<Statement> split(const QString &script, Dialect dialect = Oracle, int textModes = 0);
+
+    /** The statements of an undecided rest, read as a session with
+     *  textModes reads them; their lines are those of the whole script. */
+    QList<Statement> splitRest(const Statement &rest, Dialect dialect, int textModes);
+
+    /** For what does not run the script (the statement at the cursor, the
+     *  numbers in the margin): as split(), an undecided rest read with the
+     *  modes that were given for the start. */
+    QList<Statement> splitUnrun(const QString &script, Dialect dialect, int textModes);
 
     /** The TextMode flags after a statement that sets sql_mode to a text
      *  (SET sql_mode = 'ANSI_QUOTES,NO_BACKSLASH_ESCAPES'); before, for any

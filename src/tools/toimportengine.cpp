@@ -818,7 +818,8 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     toTestBarrier::at("import.counted");
                     notCanceled();
                     run(statements.emptyTable(options.before == toImportOptions::Truncate, options.reuseStorage));
-                    result.emptiedForGood = options.before == toImportOptions::Truncate;
+                    // PostgreSQL's TRUNCATE is part of the transaction
+                    result.emptiedForGood = options.before == toImportOptions::Truncate && table.dialect != PostgreSql;
                 }
             }
             // PostgreSQL gives up the whole transaction at a statement that

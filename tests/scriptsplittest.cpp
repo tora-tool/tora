@@ -279,7 +279,18 @@ int main(int argc, char **argv)
 
         check(textModesAfter("select 1", NoBackslashEscapes) == NoBackslashEscapes, "no SET keeps the modes");
         check(textModesAfter("SET sql_mode = 'ANSI_QUOTES,NO_BACKSLASH_ESCAPES'", 0) == (AnsiQuotes | NoBackslashEscapes), "SET to two modes");
-        check(textModesAfter("set @@session.sql_mode := \"no_backslash_escapes, strict_trans_tables\"", AnsiQuotes) == NoBackslashEscapes, "SET in double quotes, lower case");
+        check(textModesAfter("set @@session.sql_mode := \"no_backslash_escapes, strict_trans_tables\"", NoBackslashEscapes | AnsiQuotes) == (NoBackslashEscapes | AnsiQuotes | ModesUnknown),
+              "with ANSI_QUOTES what stands in double quotes is no text: unknown");
+        check(textModesAfter("set @@session.sql_mode := \"no_backslash_escapes, strict_trans_tables\"", 0) == NoBackslashEscapes, "SET in double quotes, lower case");
+        check(textModesAfter("/* c */ -- d\nSET sql_mode /* path */ = 'NO_BACKSLASH_ESCAPES'", 0) == NoBackslashEscapes, "comments before and inside the SET");
+        check(textModesAfter("SET SESSION `sql_mode` = 'ANSI_QUOTES'", 0) == AnsiQuotes, "the variable in backticks");
+        check(textModesAfter("SET @sql_mode = 'NO_BACKSLASH_ESCAPES'", 0) == 0, "a variable of the user's with that name changes nothing");
+        check(textModesAfter("SET @saved = @@sql_mode", AnsiQuotes) == (AnsiQuotes | ModesUnknown), "the mode read in a SET: not followed");
+        check(textModesAfter("SET sql_mode = @saved_mode", NoBackslashEscapes) == (NoBackslashEscapes | ModesUnknown), "SET to a variable: unknown");
+        check(textModesAfter("SET a = 1, sql_mode = 'ANSI_QUOTES'", 0) == ModesUnknown, "a SET of several: unknown");
+        check(textModesAfter("EXECUTE apply_mode", 0) == ModesUnknown && textModesAfter("execute s using @a", AnsiQuotes) == (AnsiQuotes | ModesUnknown),
+              "EXECUTE runs text that is not seen: unknown");
+        check(textModesAfter("PREPARE apply_mode FROM 'SET SESSION sql_mode = ''NO_BACKSLASH_ESCAPES'''", 0) == 0, "PREPARE changes nothing");
         check(textModesAfter("SET SESSION sql_mode = 'ANSI'", 0) == AnsiQuotes, "ANSI holds ANSI_QUOTES");
         check(textModesAfter("SET sql_mode = ''", AnsiQuotes | NoBackslashEscapes) == 0, "SET to nothing");
         check(textModesAfter("SET sql_mode = concat(@@sql_mode, ',NO_BACKSLASH_ESCAPES')", AnsiQuotes) == (AnsiQuotes | ModesUnknown), "SET to an expression: unknown");
@@ -288,6 +299,53 @@ int main(int argc, char **argv)
         check(textModesAfter("SET @@global.sql_mode = 'NO_BACKSLASH_ESCAPES'", AnsiQuotes) == AnsiQuotes, "SET @@global leaves this session alone");
         check(textModesAfter("SET GLOBAL sql_mode = '', SESSION sql_mode = 'NO_BACKSLASH_ESCAPES'", 0) == ModesUnknown, "global and session in one SET: unknown");
         check(textModesAfter("update t set sql_mode = 'NO_BACKSLASH_ESCAPES'", 0) == 0, "a column of that name");
+    }
+
+    // MySQL: sql_mode left at something that cannot be read ahead. Where
+    // the rest reads the same in every mode it is cut; where not, it is
+    // handed on whole and cut when the mode is known.
+    {
+        const QString uncertain = "SET SESSION sql_mode=concat(@@session.sql_mode, ',NO_BACKSLASH_ESCAPES');\n";
+        cut = split(uncertain + "SELECT 1 AS a;\nSELECT 2;\n", MySql);
+        check(shape(cut) == "1-1 2-2 3-3" && !cut[1].undecided && !cut[2].undecided, "the rest reads one way: cut as ever: " + shape(cut));
+        cut = split(uncertain + "SELECT 'C:\\' AS path;\nSELECT 2;\n", MySql);
+        check(cut.size() == 2 && shape(cut) == "1-1 2-4" && cut[1].undecided && cut[1].sql.startsWith("SELECT 'C:\\' AS path;\nSELECT 2;"),
+              "a text that ends by the mode: the rest is undecided: " + shape(cut));
+        if (cut.size() == 2)
+        {
+            QList<Statement> rest = splitRest(cut[1], MySql, NoBackslashEscapes);
+            check(shape(rest) == "2-2 3-3" && rest.value(0).sql == "SELECT 'C:\\' AS path" && rest.value(1).sql == "SELECT 2",
+                  "the rest, the mode known to have no escapes: " + shape(rest));
+            rest = splitRest(cut[1], MySql, 0);
+            check(shape(rest) == "2-4", "the rest, the mode known to escape: " + shape(rest));
+        }
+        // statements that agree stay cut, up to the first that does not
+        cut = split("select 0;\n" + uncertain + "select 1; select 'it\\'s; done' as value1; select 3;\nselect 4;\n", MySql, NoBackslashEscapes);
+        check(cut.size() == 4 && shape(cut) == "1-1 2-2 3-3 3-5" && cut[3].undecided && cut[3].sql.trimmed().startsWith("select 'it"),
+              "undecided from the middle of a line: " + shape(cut) + " [" + cut.value(3).sql + "]");
+        if (cut.size() == 4)
+        {
+            QList<Statement> rest = splitRest(cut[3], MySql, 0);
+            check(shape(rest) == "3-3 3-3 4-4" && rest.value(0).sql == "select 'it\\'s; done' as value1" && rest.value(2).sql == "select 4",
+                  "the rest of the line and the lines after it, escapes on: " + shape(rest) + " [" + rest.value(0).sql + "]");
+        }
+        // EXECUTE of what was prepared
+        cut = split("PREPARE m FROM 'SET SESSION sql_mode = ''NO_BACKSLASH_ESCAPES''';\nEXECUTE m;\nSELECT 'C:\\' AS a, ') update' AS b;\nSELECT 2;\n", MySql);
+        check(cut.size() == 3 && shape(cut) == "1-1 2-2 3-5" && cut[2].undecided, "EXECUTE, then a text that ends by the mode: " + shape(cut));
+        cut = split("PREPARE m FROM 'select 1';\nEXECUTE m;\nDEALLOCATE PREPARE m;\n", MySql);
+        check(shape(cut) == "1-1 2-2 3-3" && !cut.value(2).undecided, "EXECUTE, and nothing after it depends on the mode: " + shape(cut));
+        // DELIMITER in force where the undecided rest begins
+        cut = split("DELIMITER //\n" + QString(uncertain).replace(";\n", "//\n") + "select 'C:\\' as a; select 2//\nselect 3//\n", MySql);
+        check(cut.size() == 2 && cut[1].undecided && cut[1].delimiter == "//", "undecided under DELIMITER: " + shape(cut) + " " + cut.value(1).delimiter);
+        if (cut.size() == 2)
+        {
+            const QList<Statement> rest = splitRest(cut[1], MySql, NoBackslashEscapes);
+            check(shape(rest) == "3-3 3-3 4-4" && rest.value(0).sql == "select 'C:\\' as a" && rest.value(2).sql == "select 3",
+                  "the rest under DELIMITER, lines of the whole script: " + shape(rest) + " [" + rest.value(0).sql + "]");
+        }
+        // a user variable of the name is no change of the mode
+        cut = split("SET @sql_mode='NO_BACKSLASH_ESCAPES';\nselect 'C:\\'; select 2;\nselect 3;\n", MySql);
+        check(shape(cut) == "1-1 2-4", "SET @sql_mode leaves the reading as it was: " + shape(cut));
     }
 
     if (failures)

@@ -120,6 +120,27 @@ bool toSmokeTest::waitRan(toToolWidget *tool, int seconds)
 // Until the connection under test runs no query: what a tool reads when it
 // opens, when an object is chosen in it or when it is refreshed. Asked
 // twice, since one reading often starts the next.
+void toSmokeTest::readGridsToEnd()
+{
+    QElapsedTimer timer;
+    timer.start();
+    bool more = true;
+    while (more && timer.elapsed() < 30000)
+    {
+        more = false;
+        for (QWidget *top : QApplication::topLevelWidgets())
+            for (QAbstractItemView *view : top->findChildren<QAbstractItemView*>())
+                if (view->model() && view->model()->canFetchMore(QModelIndex()))
+                {
+                    view->model()->fetchMore(QModelIndex());
+                    more = true;
+                }
+        if (more)
+            wait(100);
+    }
+    waitQuiet();
+}
+
 bool toSmokeTest::waitQuiet(int seconds)
 {
     int calm = 0;

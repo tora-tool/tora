@@ -65,9 +65,20 @@ you to commit them.
 
 > **DDL commits.** The agent's statements run in the session of your SQL
 > Editor. A DDL statement it runs (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`)
-> commits in Oracle by its nature, and with it **your own uncommitted
-> changes** in that session. TOra tells the agent when that happens.
-> Commit or roll back your work before asking the agent for DDL.
+> commits in Oracle, MySQL and MariaDB by its nature, and with it **your
+> own uncommitted changes** in that session. TOra tells the agent when
+> that happens. Commit or roll back your work before asking the agent for
+> DDL.
+>
+> On PostgreSQL DDL is part of the transaction: it waits for your Commit
+> and your Rollback undoes it, and until then it may hold locks that make
+> others wait. The few commands PostgreSQL runs only outside a transaction
+> (`VACUUM`, `CREATE INDEX CONCURRENTLY`, `CREATE DATABASE` and their
+> like) take effect at once; TOra does not send one while changes wait in
+> the session, and says so.
+>
+> With **Autocommit changes** on, TOra commits after the agent's
+> statement as after yours, and tells the agent that it did.
 
 **While a statement of yours runs.** The agent's reading tools use a
 session of their own, so you can go on asking it things while your

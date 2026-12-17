@@ -160,6 +160,8 @@ class toEventQueryWorker : public QObject
         /** Ends the driver's statement; the worker itself goes on to close() */
         void release();
         void close(void);
+        /** toEventQuery::setCommitWhenDone: after the last row */
+        void commitAtEnd();
 
         toEventQuery *Consumer;
 
@@ -173,6 +175,7 @@ class toEventQueryWorker : public QObject
         unsigned ColumnCount;
 
         bool Stopped, Closed;
+        bool Commit;
 
         // the real query object
         toQueryPriv Query;

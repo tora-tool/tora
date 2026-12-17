@@ -30,7 +30,7 @@ namespace toPgStatement
     /** Statements PostgreSQL refuses inside a transaction block. */
     bool outsideOnly(const QStringList &words);
 
-    /** DDL: committed at once, as on Oracle. */
+    /** DDL. It joins the transaction; with auto commit it is committed as a change is. */
     bool definition(const QStringList &words);
 
     /** Statements that begin as one that reads does (SELECT, VALUES, TABLE,

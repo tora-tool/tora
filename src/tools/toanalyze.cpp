@@ -469,6 +469,10 @@ void toAnalyze::startQuery(toEventQuery * q)
 {
     connect(q, &toEventQuery::dataAvailable, this, &toAnalyze::receiveData);
     connect(q, &toEventQuery::done, this, &toAnalyze::queryDone);
+    // PostgreSQL: ANALYZE and REINDEX run in a transaction, and the session
+    // goes back to the pool when the statement is done
+    if (connection().providerIs("QPSQL"))
+        q->setCommitWhenDone();
     q->start();
 } // connectSlots
 

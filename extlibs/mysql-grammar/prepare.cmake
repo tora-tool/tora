@@ -8,7 +8,8 @@
 
 # Adapt the target neutral grammars for the C++ target, as upstream's
 # Cpp/transformGrammar.py does: the header of each base class goes in, and
-# "this." of the predicates becomes "this->". Nothing else changes.
+# "this." of the predicates becomes "this->". One thing else changes, and is
+# marked below.
 # The base classes are copied beside them into the namespace toMySqlGrammar,
 # which ANTLR is told to use for the generated classes: TOra has an editor
 # lexer of its own called MySQLLexer. Usage:
@@ -44,5 +45,18 @@ foreach(_file MySQLLexerBase.h MySQLLexerBase.cpp MySQLParserBase.h MySQLParserB
   math(EXPR _at "${_at} + ${_length}")
   string(SUBSTRING "${_text}" 0 ${_at} _head)
   string(SUBSTRING "${_text}" ${_at} -1 _tail)
+  if(_file STREQUAL "MySQLLexerBase.cpp")
+    # TOra's one change: with ANSI_QUOTES a double quote delimits a name,
+    # and in a name a backslash is a character like any other (as the
+    # server has it); upstream lets it take the closing quote
+    set(_upstream "bool MySQLLexerBase::isDoubleQuotedText() { return !this->isSqlModeActive(SqlMode::NoBackslashEscapes); }")
+    string(FIND "${_tail}" "${_upstream}" _found)
+    if(_found EQUAL -1)
+      message(FATAL_ERROR "MySQLLexerBase.cpp: isDoubleQuotedText() is not as prepare.cmake expects; see README.md of extlibs/mysql-grammar")
+    endif()
+    string(REPLACE "${_upstream}"
+           "bool MySQLLexerBase::isDoubleQuotedText() { return !this->isSqlModeActive(SqlMode::NoBackslashEscapes) && !this->isSqlModeActive(SqlMode::AnsiQuotes); }"
+           _tail "${_tail}")
+  endif()
   file(WRITE ${OUT}/${_file} "${_head}\nnamespace toMySqlGrammar {\n${_tail}\n} // namespace toMySqlGrammar\n")
 endforeach()

@@ -28,6 +28,12 @@ namespace toSqlWrites
     QStringList tokens(const QString &sql, Dialect dialect, int mysqlVersion = 0, bool ansiQuotes = false,
                        bool noBackslashEscapes = false);
 
+    /** A PostgreSQL statement's words, for toPgStatement: its keywords as
+     *  the grammar cuts them, and as toPgStatement::tokens() does for a text
+     *  the grammar cannot cut. One reading for the session, the worksheet
+     *  and the assistant. */
+    QStringList postgresWords(const QString &sql);
+
     /** True when the statement after the WITH's queries writes (INSERT,
      *  UPDATE, DELETE, MERGE INTO) or one of the queries is itself a
      *  statement that writes, at any depth. Read by place, so a column or

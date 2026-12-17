@@ -81,8 +81,15 @@ int main()
     const char *backslash = "WITH x AS (SELECT 'C:\\' AS a, ') update' AS b) SELECT a,b FROM x";
     const char *real = "WITH x AS (SELECT 'C:\\' AS a) UPDATE t SET a = 1";
     const char *named = "WITH x AS (SELECT 1 AS \"a\\\") UPDATE t SET a = 1";
+    // ANSI_QUOTES alone: a backslash in a quoted name is a character, the quote after it ends the name
+    const char *nameRead = "WITH x AS (SELECT 1 AS \"C:\\\", 2 AS \") update\") SELECT * FROM x";
+    const char *nameWrite = "WITH x AS (SELECT 1 AS \"C:\\\") UPDATE t SET label = \"other\"";
     const Mode modes[] =
     {
+        {nameRead, true, false, false},
+        {nameRead, true, true, false},
+        {nameWrite, true, false, true},
+        {nameWrite, true, true, true},
         {backslash, false, true, false},
         {backslash, true, true, false},
         {real, false, true, true},

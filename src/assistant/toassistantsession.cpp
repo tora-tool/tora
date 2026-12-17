@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include "core/toscriptsplit.h"
 #include "core/toquestion.h"
 #include "assistant/toassistantsession.h"
 
@@ -730,16 +731,27 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
                        : tr("This is PL/SQL. It can change anything it has the rights for, and may commit by itself.");
                 break;
             default:
+                if (toAssistantTools::definitionWaits(sql, dialect()))
+                {
+                    what = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool).toBool()
+                           ? tr("This changes what is defined in the database. Your setting \"auto commit\" is on: it will be committed at once.")
+                           : tr("This changes what is defined in the database. It runs in the session of your worksheet and is not committed: "
+                                "afterwards it is yours to Commit or Roll back. Until then it may hold a lock that makes others wait.");
+                    break;
+                }
                 if (!toAssistantTools::commitsAtOnce(sql, dialect()))
                 {
                     what = tr("This changes a setting of the session of your worksheet. It commits nothing.");
                     break;
                 }
-                what = tr("%1 commits this at once, together with anything uncommitted in the session of your worksheet. "
-                          "It cannot be rolled back.").arg(databaseKind());
+                what = dialect() == Postgres
+                       ? tr("PostgreSQL runs this outside a transaction: it takes effect at once and cannot be rolled back. "
+                            "It is not run while the session of your worksheet has uncommitted work.")
+                       : tr("%1 commits this at once, together with anything uncommitted in the session of your worksheet. "
+                            "It cannot be rolled back.").arg(databaseKind());
         }
         // What may end the transaction behind the user's back
-        const QStringList risks = toAssistantTools::mayCommit(sql);
+        const QStringList risks = toAssistantTools::mayCommit(sql, dialect());
         if (!risks.isEmpty() && kind != toAssistantTools::Definition)
             what += " " + tr("It may commit on its own: it has %1.").arg(risks.join(", "));
         const bool production = true;
@@ -825,8 +837,11 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
         catch (...)
         {
         }
+        ran.autoCommitted = !error && shownSheet && shownSheet->autoCommitted();
         if (self)
-            emit self->activity(error ? tr("The statement failed.") : tr("The statement ran; nothing was committed for you."));
+            emit self->activity(error ? tr("The statement failed.")
+                                : ran.autoCommitted ? tr("The statement ran, and your setting \"auto commit\" committed it.")
+                                : tr("The statement ran; nothing was committed for you."));
         done(ran);
     });
 }
@@ -1376,8 +1391,13 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
     }
     bool ddl = false;
     QStringList risks;
+    // each statement as the session reads it when its turn comes
+    int modes = toAssistantTools::TextModes::active();
     for (const QString &statement : statements)
     {
+        const toAssistantTools::TextModes reading(modes);
+        if (dialect() == MySql)
+            modes = toScriptSplit::textModesAfter(statement, modes);
         const toAssistantTools::Kind kind = toAssistantTools::classify(statement, dialect());
         if (kind == toAssistantTools::Transaction)
         {
@@ -1386,15 +1406,15 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
             done(outcome);
             return;
         }
-        if (!toAssistantTools::transactionInBlock(statement).isEmpty())
+        if (!toAssistantTools::transactionInBlock(statement, dialect()).isEmpty())
         {
             outcome.refused = QString("not run: a block of the script has %1 in it. Committing and rolling back are the user's to do; "
-                                      "take it out.").arg(toAssistantTools::transactionInBlock(statement));
+                                      "take it out.").arg(toAssistantTools::transactionInBlock(statement, dialect()));
             done(outcome);
             return;
         }
         ddl = ddl || toAssistantTools::commitsAtOnce(statement, dialect());
-        for (const QString &risk : toAssistantTools::mayCommit(statement))
+        for (const QString &risk : toAssistantTools::mayCommit(statement, dialect()))
             if (!risks.contains(risk))
                 risks << risk;
     }

@@ -420,28 +420,16 @@ void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
         Aborted = Savepoint = false;
         return;
     }
-    if (w.isEmpty() || controls(w) || outsideOnly(w))
+    if (w.isEmpty() || controls(w))
         return;
-    // DDL by itself, after a commit of TOra's transaction; in the user's own
-    // it joins, below
-    if (definition(w) && !UserBegan)
+    if (outsideOnly(w))
     {
+        // The server refuses these in a transaction, and its refusal would
+        // cost the transaction: not sent, so that what waits is as it was
         const Status now = status();
         if (now == InTransaction || now == Failed)
-        {
-            if (!query.exec(QString::fromLatin1("COMMIT")))
-            {
-                const QSqlError error = query.lastError();
-                if (!gone(error))
-                    endedByServer(db);
-                throw ErrorString(error, QString::fromLatin1("COMMIT"));
-            }
-            pathAtEnd(db, now == Failed);
-            // not on the schema the definition is meant for
-            if (Broken)
-                throw sessionGone();
-        }
-        Open = Aborted = Savepoint = false;
+            throw QObject::tr("%1 cannot run while a transaction is open. Commit or roll back first, then run it again.\n\n"
+                              "It was not sent to the database: what waits in the transaction is as it was.").arg(outsideName(w));
         return;
     }
     switch (status())
@@ -476,6 +464,19 @@ void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
             // server says what to do
             break;
     }
+}
+
+QString toQPSqlConnectionSub::outsideName(const QStringList &w)
+{
+    if (w.contains("CONCURRENTLY"))
+        return w.value(0) + QString::fromLatin1(" ... CONCURRENTLY");
+    return w.value(0) == "VACUUM" || w.value(0) == "CLUSTER" || w.value(0) == "REINDEX" ? w.value(0) : w.mid(0, 2).join(' ');
+}
+
+QString toQPSqlConnectionSub::rolledBackAtCommit()
+{
+    return QObject::tr("Nothing was committed: a statement of this transaction had failed, so the server rolled the transaction back "
+                       "when it was asked to commit.");
 }
 
 QString toQPSqlConnectionSub::savepointName(const QStringList &tokens)
@@ -557,8 +558,17 @@ void toQPSqlConnectionSub::endedByServer(QSqlDatabase &db)
     pathAtEnd(db, true);
 }
 
-void toQPSqlConnectionSub::afterStatement(QSqlDatabase &db, bool failed, const QString &sql)
+QString toQPSqlConnectionSub::afterStatement(QSqlDatabase &db, bool failed, const QString &sql)
 {
+    afterStatementNoted(db, failed, sql);
+    QString said;
+    said.swap(SaidAfter);
+    return said;
+}
+
+void toQPSqlConnectionSub::afterStatementNoted(QSqlDatabase &db, bool failed, const QString &sql)
+{
+    SaidAfter.clear();
     using namespace toPgStatement;
     const QStringList all = tokens(sql);
     const QStringList w = words(all);
@@ -574,6 +584,9 @@ void toQPSqlConnectionSub::afterStatement(QSqlDatabase &db, bool failed, const Q
         {
             // a COMMIT of a failed transaction is a rollback too
             const bool undone = WasFailed || Aborted || first == "ABORT" || first == "ROLLBACK";
+            // the user's COMMIT of a transaction that had failed
+            if ((first == "COMMIT" || first == "END") && (WasFailed || Aborted))
+                SaidAfter = rolledBackAtCommit();
             Open = Aborted = UserBegan = false;
             pathAtEnd(db, undone);
         }
@@ -688,6 +701,12 @@ void toQPSqlConnectionSub::commit()
     {
         ptr.unlock();
         throw QObject::tr("The transaction is ended, but the session could not be put back on its schema: it is closed.");
+    }
+    // the server answers COMMIT in a failed transaction with a rollback, and no error
+    if (undone)
+    {
+        ptr.unlock();
+        throw rolledBackAtCommit();
     }
 }
 

@@ -86,8 +86,13 @@ QSqlQuery* psqlQuery::createQuery(const QString &sql)
         executed = ret->exec(sql);
     }
     // the error is kept by the query: what afterStatement runs does not touch it
-    Connection->afterStatement(*ptr, !executed, sql);
+    const QString said = Connection->afterStatement(*ptr, !executed, sql);
     Statement = Connection->statement();
+    if (!said.isEmpty())
+    {
+        delete ret;
+        throw said;
+    }
     return ret;
 }
 

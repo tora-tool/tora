@@ -896,32 +896,212 @@ void toSmokeTest::runPart5()
                     }
         }
 
-        // PostgreSQL: DDL is committed at once, as on Oracle; after the
-        // user's own BEGIN it joins that transaction and waits
+        // PostgreSQL: DDL joins the transaction, as in psql with AUTOCOMMIT
+        // off. It waits for the commit, a rollback undoes it, it commits
+        // nothing that waited before it, and with "auto commit" it is
+        // committed as a change is.
         if (m_pg)
         {
-            const QString exists = "select count(*) from information_schema.tables where table_name = 'tora_ddl_test'";
-            otherSession("drop table if exists tora_ddl_test");
-            run("create table tora_ddl_test (x int)");
-            waitRan(sheet, 30);
-            const QString made = otherSession(exists);
-            const bool none = !sheet->hasTransaction();
-            run("begin");
-            waitRan(sheet, 30);
-            run("drop table tora_ddl_test");
-            waitRan(sheet, 30);
-            const QString waiting = otherSession(exists);
-            const bool open = sheet->hasTransaction();
+            // names of this run alone, in a schema that is named
+            const QString t = QString("tora_ddl_%1_%2").arg(QCoreApplication::applicationPid()).arg(QRandomGenerator::global()->generate(), 8, 16, QLatin1Char('0'));
+            const QString exists = "select count(*) from pg_tables where schemaname = 'public' and tablename = '" + t + "'";
+            const QString rows = "select count(*) from public." + t;
+            const QString index = "select count(*) from pg_indexes where schemaname = 'public' and indexname = '" + t + "_x'";
+            const QVariant autoBefore = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool);
+            toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+            QStringList wrong;
+            int part = 0;
+            // a statement that is to work: one that did not start, did not end or said an error is named
+            const auto said = [&]()
+            {
+                QString text;
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                        if (message->isVisible())
+                        {
+                            text += message->Message->text();
+                            message->Message->clear();
+                            message->hide();
+                        }
+                return text.simplified();
+            };
+            // what Messages says of the statements whose text has the part, the last one last
+            const auto messages = [&](const QString &text)
+            {
+                QStringList found;
+                for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+                    for (int i = 0; i < tabs->count(); ++i)
+                        if (tabs->tabText(i).remove('&') == "Messages")
+                            if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                                for (int j = 0; j < list->topLevelItemCount(); ++j)
+                                    if (list->topLevelItem(j)->text(0).contains(text))
+                                        found << list->topLevelItem(j)->text(1).simplified();
+                return found;
+            };
+            const auto refusal = [](const QString &message)
+            {
+                return message.contains("ERROR") || message.contains("cannot run while") || message.contains("Nothing was committed");
+            };
+            const auto ran = [&](const QString &sql)
+            {
+                const int before = messages(sql).size();
+                const bool started = run(sql);
+                const bool over = waitRan(sheet, 30);
+                const QStringList now = messages(sql);
+                QString error = said();
+                if (now.size() != before + 1)
+                    error += QString(" Messages has %1 more lines of it, not 1").arg(now.size() - before);
+                else if (refusal(now.last()))
+                    error += " " + now.last();
+                if (!started || !over || !error.isEmpty())
+                    wrong << QString("part %1, \"%2\": started %3, over %4 %5").arg(part).arg(sql.left(50)).arg(started).arg(over).arg(error.left(150));
+                return started && over && error.isEmpty();
+            };
+            const auto ended = [&]()
+            {
+                const bool over = waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                if (!over)
+                    wrong << QString("part %1: the transaction did not end").arg(part);
+                return over;
+            };
+            // what the worksheet's own session reads, marked so that rows of a query before are not taken for it
+            const auto mine = [&](const QString &count)
+            {
+                const QString mark = QString("m%1:").arg(QRandomGenerator::global()->generate());
+                if (!run(QString("select '%1' || (%2)").arg(mark, count)))
+                    return QString("not started");
+                QStringList row;
+                const bool read = waitUntil([&] { return waitForRows(sheet, 1, &row) && row.join(' ').contains(mark); }, 15);
+                waitRan(sheet, 15);
+                return read ? row.join(' ').section(mark, 1).trimmed() : QString("not read: ") + said().left(100);
+            };
+            const auto commit = [&]()
+            {
+                try
+                {
+                    sheet->commitChanges();
+                }
+                catch (const QString &error)
+                {
+                    wrong << QString("part %1: the commit said %2").arg(part).arg(error.simplified().left(150));
+                }
+            };
+            const auto expect = [&](const QString &what, const QString &got, const QString &wanted)
+            {
+                if (got != wanted)
+                    wrong << QString("part %1: %2 is %3, not %4").arg(part).arg(what, got.simplified().left(120), wanted);
+            };
+            const auto open = [&](bool wanted)
+            {
+                if (sheet->hasTransaction() != wanted)
+                    wrong << QString("part %1: a transaction is %2").arg(part).arg(wanted ? "not open" : "open");
+            };
+            expect("tables of the name before", otherSession(exists), "0");
+
+            part = 1;   // CREATE waits, and a rollback takes it away
+            ran("create table public." + t + " (x int)");
+            expect("the table for its own session", mine(exists), "1");
+            expect("the table for another session", otherSession(exists), "0");
+            open(true);
             rollBack(sheet);
-            waitUntil([&] { return !sheet->hasTransaction(); }, 15);
-            const QString back = otherSession(exists);
-            run("drop table tora_ddl_test");
-            waitRan(sheet, 30);
-            const QString gone = otherSession(exists);
-            step("SQL Editor: CREATE TABLE is committed at once; after BEGIN a DROP waits, and Rollback brings the table back",
-                 made == "1" && none && waiting == "1" && open && back == "1" && gone == "0" && !sheet->hasTransaction(),
-                 QString("another session sees the table: after CREATE %1, after BEGIN; DROP %2, after Rollback %3, after DROP %4; "
-                         "transaction after CREATE: %5, after BEGIN; DROP: %6").arg(made, waiting, back, gone).arg(!none).arg(open));
+            ended();
+            expect("the table after the rollback", otherSession(exists), "0");
+
+            part = 2;   // CREATE and Commit
+            ran("create table public." + t + " (x int)");
+            open(true);
+            commit();
+            ended();
+            expect("the table after the commit", otherSession(exists), "1");
+
+            part = 3;   // a row that waits is not committed by DDL after it; Rollback undoes both
+            ran("insert into public." + t + " values (1)");
+            ran("create index " + t + "_x on public." + t + " (x)");
+            expect("the index for its own session", mine(index), "1");
+            expect("the index for another session", otherSession(index), "0");
+            expect("the rows for another session", otherSession(rows), "0");
+            open(true);
+            rollBack(sheet);
+            ended();
+            expect("the rows after the rollback", otherSession(rows), "0");
+            expect("the index after the rollback", otherSession(index), "0");
+
+            part = 4;   // a DDL statement that fails leaves what waited before it
+            ran("insert into public." + t + " values (2)");
+            {
+                const bool started = run("create index " + t + "_x on public." + t + " (no_such_column)");
+                const bool over = waitRan(sheet, 30);
+                const QString error = messages("(no_such_column)").join(" / ") + said();
+                if (!started || !over || !error.contains("no_such_column") || !error.contains("does not exist"))
+                    wrong << QString("part 4: the index on a column that is not there: started %1, over %2, said \"%3\"").arg(started).arg(over).arg(error.left(150));
+            }
+            open(true);
+            expect("the row for its own session after the failure", mine(rows), "1");
+            commit();
+            ended();
+            expect("the rows after the commit", otherSession(rows), "1");
+            expect("the index after the commit", otherSession(index), "0");
+
+            part = 5;   // the user's own BEGIN, DDL in it, ROLLBACK typed; then COMMIT typed
+            ran("begin");
+            ran("create index " + t + "_x on public." + t + " (x)");
+            expect("the index for another session", otherSession(index), "0");
+            ran("rollback");
+            ended();
+            expect("the index after ROLLBACK", otherSession(index), "0");
+            ran("begin");
+            ran("create index " + t + "_x on public." + t + " (x)");
+            ran("commit");
+            ended();
+            expect("the index after COMMIT", otherSession(index), "1");
+            ran("drop index public." + t + "_x");
+            commit();
+            ended();
+            expect("the index dropped", otherSession(index), "0");
+
+            part = 6;   // a command for outside a transaction: not sent while work waits, which stays; run when none does
+            ran("insert into public." + t + " values (3)");
+            {
+                const bool started = run("vacuum public." + t);
+                const bool over = waitRan(sheet, 30);
+                const QString error = messages("vacuum public." + t).join(" / ") + said();
+                if (!started || !over || !error.contains("cannot run while a transaction is open"))
+                    wrong << QString("part 6: VACUUM with a row waiting: started %1, over %2, said \"%3\"").arg(started).arg(over).arg(error.left(150));
+            }
+            open(true);
+            expect("the rows for another session", otherSession(rows), "1");
+            commit();
+            ended();
+            expect("the rows after the commit", otherSession(rows), "2");
+            ran("vacuum public." + t);
+            open(false);
+            // a concurrent build waits for every older snapshot in the database: bounded
+            readGridsToEnd();
+            ran("set statement_timeout = '20s'");
+            ran("create index concurrently " + t + "_x on public." + t + " (x)");
+            open(false);
+            expect("the index made concurrently", otherSession(index), "1");
+            ran("drop index concurrently public." + t + "_x");
+            open(false);
+            expect("the index dropped concurrently", otherSession(index), "0");
+            ran("reset statement_timeout");
+
+            part = 7;   // with auto commit: committed at once
+            toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+            ran("create index " + t + "_x on public." + t + " (x)");
+            ended();
+            expect("the index, auto commit", otherSession(index), "1");
+            ran("drop table public." + t);
+            ended();
+            expect("the table dropped, auto commit", otherSession(exists), "0");
+            toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, autoBefore);
+            if (sheet->hasTransaction())
+                rollBack(sheet);
+            otherSession("drop table if exists public." + t);
+            expect("tables of the name at the end", otherSession(exists), "0");
+            step("SQL Editor, PostgreSQL: DDL waits for Commit, Rollback undoes it, it commits nothing that waited before it, one that fails leaves "
+                 "the rest, a command for outside a transaction is not sent while work waits, and with auto commit DDL is committed at once",
+                 wrong.isEmpty(), wrong.join(" | "));
         }
 
         // "Auto commit": the commit belongs to the statement's result. One
@@ -1028,6 +1208,103 @@ void toSmokeTest::runPart5()
                      refusedLog.size() == 1 && refusedLog.first().contains("commit after it") && !refusedLog.first().contains("processed")
                      && refusedStatus.contains("commit after it") && otherSession(u) == "12" && !sheet->hasTransaction(),
                      QString("status [%1], Messages [%2], another session reads %3").arg(refusedStatus.left(160), refusedLog.join(" / "), otherSession(u)));
+            }
+            {
+                // The assistant's execute_statement says what became of the
+                // statement: committed by "auto commit" or waiting, as
+                // another session finds it; a commit that fails is its error.
+                const QVariant autoWas = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool);
+                QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+                const toAssistantTool *tool = toAssistantTools::find("execute_statement");
+                QStringList wrong;
+                const auto execute = [&](const QString &sql)
+                {
+                    QJsonObject result;
+                    bool answered = false;
+                    if (tool)
+                        tool->run(QJsonObject { { "sql", sql }, { "reason", "smoke test" } }, *session, [&](const QJsonObject &given) { result = given; answered = true; });
+                    waitUntil([&] { return answered; }, 30);
+                    calm();
+                    if (!answered)
+                        result.insert("error", "no answer");
+                    return result;
+                };
+                const auto brief = [](const QJsonObject &answer)
+                {
+                    return QString::fromUtf8(QJsonDocument(answer).toJson(QJsonDocument::Compact)).left(260);
+                };
+                const auto judge = [&](const QString &what, const QJsonObject &answer, const QJsonValue &committed, const QString &others, const QString &othersWanted, bool open)
+                {
+                    const bool is = sheet->hasTransaction();
+                    if (!answer.value("ran").toBool() || answer.value("committed") != committed || others != othersWanted || is != open)
+                        wrong << QString("%1: another session reads %2 (wanted %3), transaction open %4 (wanted %5), answer %6")
+                                 .arg(what, others, othersWanted).arg(is).arg(open).arg(brief(answer));
+                };
+                if (sheet->hasTransaction())
+                    rollBack(sheet);
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                QJsonObject answer = execute("update " + t + " set u = 31 where id = 1");
+                judge("a change, auto commit off", answer, false, otherSession(u), "12", true);
+                rollBack(sheet);
+                waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+                answer = execute("update " + t + " set u = 32 where id = 1");
+                judge("a change, auto commit on", answer, true, otherSession(u), "32", false);
+                if (!answer.value("note").toString().contains("auto commit"))
+                    wrong << "a change, auto commit on: the note does not name the setting: " + brief(answer);
+                // the commit made to fail: the answer is an error that says so, and nothing is committed
+                qputenv("TORA_TEST_AUTO_COMMIT_FAILS", "once");
+                answer = execute("update " + t + " set u = 33 where id = 1");
+                qunsetenv("TORA_TEST_AUTO_COMMIT_FAILS");
+                if (!answer.value("error").toString().contains("commit after it") || answer.contains("committed") || otherSession(u) != "32")
+                    wrong << QString("a change whose commit fails: another session reads %1, answer %2").arg(otherSession(u), brief(answer));
+                if (sheet->hasTransaction())
+                    rollBack(sheet);
+                waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                if (m_pg)
+                {
+                    const QString made = t + "_made";
+                    const QString there = "select count(*) from pg_tables where tablename = '" + made + "'";
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                    answer = execute("create table " + made + " (x integer)");
+                    judge("DDL, auto commit off", answer, false, otherSession(there), "0", true);
+                    // work waits: a command for outside a transaction is not sent, and the answer says why
+                    answer = execute("vacuum " + t);
+                    if (!answer.value("error").toString().contains("cannot run while a transaction is open") || !sheet->hasTransaction())
+                        wrong << QString("VACUUM with DDL waiting: transaction open %1, answer %2").arg(sheet->hasTransaction()).arg(brief(answer));
+                    rollBack(sheet);
+                    waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                    if (otherSession(there) != "0")
+                        wrong << "DDL, auto commit off, rolled back: the table is there";
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+                    answer = execute("create table " + made + " (x integer)");
+                    judge("DDL, auto commit on", answer, true, otherSession(there), "1", false);
+                    // a row waits, then DDL with auto commit: both are committed, and the answer says so
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                    execute("update " + t + " set u = 34 where id = 1");
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+                    answer = execute("drop table " + made);
+                    judge("DDL with a change waiting, auto commit on", answer, true, otherSession(there) + "/" + otherSession(u), "0/34", false);
+                    answer = execute("vacuum " + t);
+                    judge("VACUUM, nothing waiting", answer, true, "-", "-", false);
+                    otherSession("drop table if exists " + made);
+                }
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, autoWas);
+                delete session.data();
+                if (sheet->hasTransaction())
+                    rollBack(sheet);
+                waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+                run("update " + t + " set u = 12 where id = 1");
+                waitRan(sheet, 30);
+                calm();
+                const QString restored = status();
+                toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, autoWas);
+                if (otherSession(u) != "12")
+                    wrong << QString("the row put back: [%1], another session reads %2").arg(restored.left(120), otherSession(u));
+                step("Assistant, execute_statement: its answer says whether the statement was committed, as another session finds it, with auto commit "
+                     "on and off, and a commit that fails is its error",
+                     tool && wrong.isEmpty(), tool ? wrong.join(" | ") : QString("no such tool"));
             }
             {
                 // Several statements selected: each is committed for what it
@@ -1319,6 +1596,115 @@ void toSmokeTest::runPart5()
                     step("SQL Editor, MySQL with NO_BACKSLASH_ESCAPES in the tab's session: a text that ends in a backslash ends there, for auto commit, "
                          "Run Script and the assistant; with the mode taken away a backslash escapes again",
                          wrong.isEmpty(), wrong.join(" | "));
+                }
+                // MySQL: ANSI_QUOTES alone (a backslash in a quoted name is a
+                // character), a mode that EXECUTE sets, and a script that
+                // changes the mode on its way.
+                if (m_mysql)
+                {
+                    QStringList wrong;
+                    const auto ran = [&](const QString &sql) { const bool started = run(sql); const bool ended = waitRan(sheet, 30); calm(); return started && ended; };
+                    const auto waiting = [&](int id)
+                    {
+                        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                        const bool put = ran(QString("insert into %1 values (%2, %3)").arg(t).arg(id).arg(id * 10));
+                        const bool waited = put && sheet->hasTransaction() && held(QString::number(id)) == "0";
+                        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+                        return waited;
+                    };
+                    const auto script = [&](const QString &text)
+                    {
+                        sheet->editor()->setText(text);
+                        sheet->editor()->setFocus();
+                        QCoreApplication::processEvents();
+                        QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+                        wait(100);
+                        waitUntil([&]() { return !toQuestion::open() && !sheet->working(); }, 30);
+                        calm();
+                        sheet->editor()->setModified(false);
+                    };
+                    const auto clean = [&](const QStringList &lines) { return !lines.isEmpty() && !lines.join(' ').contains("rror", Qt::CaseInsensitive); };
+                    const QString reads = "with x as (select 1 as \"C:\\\", 2 as \") update\") select * from x";
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                    const bool kept = ran("set @tora_mode_2 = @@session.sql_mode");
+                    const bool ansi = ran("set session sql_mode = 'ANSI_QUOTES'");
+                    const int modesAnsi = sheet->textModes();
+                    if (!kept || !ansi || modesAnsi != toScriptSplit::AnsiQuotes)
+                        wrong << QString("ANSI_QUOTES set: saved %1, set %2, the tab's modes %3").arg(kept).arg(ansi).arg(modesAnsi);
+                    bool waited = waiting(73);
+                    const bool read = ran(reads);
+                    if (!waited || !read || held("73") != "0" || !sheet->hasTransaction() || !clean(logged("2 as \") update\")")))
+                        wrong << QString("ANSI_QUOTES, a WITH that reads: the row waited %1, ran %2, seen by another session %3, open %4 [%5]")
+                                 .arg(waited).arg(read).arg(held("73")).arg(sheet->hasTransaction()).arg(logged("2 as \") update\")").join(" / "));
+                    const bool wrote = ran("with x as (select 1 as \"C:\\\") update " + t + " set u = \"id\" + 90 where id = 1");
+                    if (!wrote || otherSession(u) != "91" || sheet->hasTransaction())
+                        wrong << QString("ANSI_QUOTES, a WITH that updates: ran %1, another session reads %2, open %3 [%4]")
+                                 .arg(wrote).arg(otherSession(u)).arg(sheet->hasTransaction()).arg(status().left(80));
+                    // the same two through Run Script
+                    waited = waiting(75);
+                    script(reads + ";\n");
+                    if (!waited || held("75") != "0" || !sheet->hasTransaction())
+                        wrong << QString("ANSI_QUOTES, the reading WITH as a script: the row waited %1, seen by another session %2, open %3").arg(waited).arg(held("75")).arg(sheet->hasTransaction());
+                    script("with x as (select 1 as \"C:\\\") update " + t + " set u = \"id\" + 93 where id = 1;\n");
+                    if (otherSession(u) != "94" || sheet->hasTransaction())
+                        wrong << QString("ANSI_QUOTES, the updating WITH as a script: another session reads %1, open %2").arg(otherSession(u)).arg(sheet->hasTransaction());
+
+                    // a mode that EXECUTE sets, both ways
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                    const bool none = ran("set session sql_mode = ''");
+                    const bool prepared = ran("prepare tora_mode_on from 'set session sql_mode = ''NO_BACKSLASH_ESCAPES'''");
+                    const int afterPrepare = sheet->textModes();
+                    const bool executed = ran("execute tora_mode_on");
+                    const int afterExecute = sheet->textModes();
+                    if (!none || !prepared || !executed || afterPrepare != 0 || afterExecute != toScriptSplit::NoBackslashEscapes)
+                        wrong << QString("EXECUTE of a prepared SET: ran %1 %2 %3, the tab's modes after PREPARE %4, after EXECUTE %5")
+                                 .arg(none).arg(prepared).arg(executed).arg(afterPrepare).arg(afterExecute);
+                    waited = waiting(74);
+                    const bool readOn = ran("with x as (select 'C:\\' as a, ') update' as b74) select a, b74 from x");
+                    if (!waited || !readOn || held("74") != "0" || !sheet->hasTransaction())
+                        wrong << QString("the mode set by EXECUTE, a WITH that reads: the row waited %1, ran %2, seen by another session %3, open %4")
+                                 .arg(waited).arg(readOn).arg(held("74")).arg(sheet->hasTransaction());
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                    const bool preparedOff = ran("prepare tora_mode_off from 'set session sql_mode = '''''");
+                    const bool executedOff = ran("execute tora_mode_off");
+                    const int afterOff = sheet->textModes();
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+                    const bool readOff = ran("with x as (select 'it\\'s 1) update' as b76) select b76 from x");
+                    if (!preparedOff || !executedOff || afterOff != 0 || !readOff || held("74") != "0" || !sheet->hasTransaction())
+                        wrong << QString("the mode taken away by EXECUTE, a WITH that reads: ran %1 %2 %3, modes %4, the row seen by another session %5, open %6")
+                                 .arg(preparedOff).arg(executedOff).arg(readOff).arg(afterOff).arg(held("74")).arg(sheet->hasTransaction());
+                    if (sheet->hasTransaction())
+                        rollBack(sheet);
+                    waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+
+                    // a script that changes the mode on its way, in a form that is not read ahead
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                    script("set session sql_mode = concat(@@session.sql_mode, ',NO_BACKSLASH_ESCAPES');\nselect 'C:\\' as path77;\nupdate " + t + " set u = 77 where id = 2;\n");
+                    const QStringList path = logged("as path77"), update77 = logged("set u = 77");
+                    if (!clean(path) || path.join(' ').contains("update") || !clean(update77) || !update77.join(' ').contains("1 row")
+                        || sheet->textModes() != toScriptSplit::NoBackslashEscapes)
+                        wrong << QString("a script that sets NO_BACKSLASH_ESCAPES by an expression: Messages [%1] and [%2], modes %3")
+                                 .arg(path.join(" / "), update77.join(" / ")).arg(sheet->textModes());
+                    script("set session sql_mode = replace(@@session.sql_mode, 'NO_BACKSLASH_ESCAPES', '');\nselect 'it\\'s; done' as value78;\nupdate " + t + " set u = 78 where id = 2;\n");
+                    const QStringList value = logged("as value78"), update78 = logged("set u = 78");
+                    if (!clean(value) || !clean(update78) || !update78.join(' ').contains("1 row") || sheet->textModes() != 0)
+                        wrong << QString("a script that takes NO_BACKSLASH_ESCAPES away by an expression: Messages [%1] and [%2], modes %3")
+                                 .arg(value.join(" / "), update78.join(" / ")).arg(sheet->textModes());
+                    if (sheet->hasTransaction())
+                        rollBack(sheet);
+                    waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                    ran("deallocate prepare tora_mode_on");
+                    ran("deallocate prepare tora_mode_off");
+                    ran("set session sql_mode = @tora_mode_2");
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+                    ran("delete from " + t + " where id in (73, 74, 75)");
+                    ran("update " + t + " set u = 12 where id = 1");
+                    if (sheet->hasTransaction())
+                        rollBack(sheet);
+                    waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                    step("SQL Editor, MySQL: with ANSI_QUOTES alone a backslash in a quoted name is a character; a mode set by EXECUTE is the tab's mode; "
+                         "a script that changes the mode by an expression is cut as the session reads it from there on",
+                         wrong.isEmpty() && otherSession(u) == "12", wrong.join(" | "));
                 }
                 // with the option off nothing is committed for the user
                 toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);

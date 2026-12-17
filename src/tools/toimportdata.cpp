@@ -372,7 +372,8 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     if (connection.providerIs("Oracle"))
         BeforeCombo->addItem(tr("truncate, reuse storage"));
     choice(tr("Before"), BeforeCombo, tr("What is done to the table before the rows are loaded. DELETE is taken back with the rest when the load fails; "
-                                         "TRUNCATE commits at once, cannot be taken back and needs the privilege."));
+                                         "TRUNCATE needs the privilege; it commits at once and cannot be taken back, except on PostgreSQL, "
+                                         "where it is taken back as DELETE is."));
     OutputCombo = new QComboBox(bottom);
     OutputCombo->setObjectName("importOutput");
     OutputCombo->addItem(tr("the table"));
@@ -527,7 +528,7 @@ QStringList toImportData::problems() const
     const toImportOptions o = options();
     if (o.before != toImportOptions::Keep && o.mode != Insert)
         p << tr("The table is emptied first for an Insert only.");
-    if (o.before == toImportOptions::Truncate && o.commit == toImportOptions::AtEnd && !o.toFile)
+    if (o.before == toImportOptions::Truncate && o.commit == toImportOptions::AtEnd && !o.toFile && !connection().providerIs("QPSQL"))
         p << tr("TRUNCATE commits at once and cannot be taken back: with a commit once at the end choose \"delete all rows\", which is taken back with the rest.");
     return p;
 }
@@ -1349,11 +1350,12 @@ void toImportData::load()
     }
     else if (o.before != toImportOptions::Keep)
     {
-        const bool truncate = o.before == toImportOptions::Truncate;
+        // PostgreSQL's TRUNCATE is part of the transaction, as a DELETE is
+        const bool truncate = o.before == toImportOptions::Truncate, forGood = truncate && !connection().providerIs("QPSQL");
         QMessageBox box(QMessageBox::Warning, tr("Import Table Data"),
                         tr("Every row of %1 is removed before the load:").arg(statements.tableName()) + QStringLiteral("\n\n")
                         + statements.emptyTable(truncate, o.reuseStorage) + QStringLiteral("\n\n")
-                        + (truncate ? tr("TRUNCATE commits at once: it cannot be taken back, whatever happens to the load after it.")
+                        + (forGood ? tr("TRUNCATE commits at once: it cannot be taken back, whatever happens to the load after it.")
                                     : o.commit == toImportOptions::AtEnd ? tr("If the load fails or is canceled, the rows come back with the rollback.")
                                     : tr("With this commit choice the rows removed are gone once the first commit has run.")),
                         QMessageBox::Ok | QMessageBox::Cancel, this);

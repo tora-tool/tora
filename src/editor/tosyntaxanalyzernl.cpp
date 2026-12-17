@@ -88,7 +88,7 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
         {
             // an editor without a connection
         }
-        for (const toScriptSplit::Statement &each : toScriptSplit::split(text, dialect, textModes))
+        for (const toScriptSplit::Statement &each : toScriptSplit::splitUnrun(text, dialect, textModes))
             if (each.firstLine - 1 <= int(line) && int(line) <= each.lastLine - 1)
                 return statement(each.firstLine - 1, each.lastLine - 1);
         return toSyntaxAnalyzer::statement();

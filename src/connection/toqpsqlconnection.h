@@ -75,11 +75,9 @@ struct pg_cancel;
  *  that only reads runs by itself when no transaction is open: it holds no
  *  snapshot and leaves nothing to commit.
  *
- *  DDL commits at once, as on Oracle: what TOra's transaction holds is
- *  committed first, and the DDL runs by itself (TOra's tools run DDL on
- *  sessions of the pool, which roll back when given back). In a
- *  transaction the user opened with BEGIN it joins it instead, as
- *  PostgreSQL allows: it waits for the user's COMMIT.
+ *  DDL is a statement like any other, as PostgreSQL has it: it joins the
+ *  transaction and waits for the commit. A session of the pool rolls back
+ *  when it is given back, so a tool that runs DDL commits it.
  *
  *  What the user types to control the transaction (BEGIN, COMMIT,
  *  SAVEPOINT ...) is passed on untouched, and statements PostgreSQL
@@ -132,7 +130,9 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
         void beforeStatement(QSqlDatabase &db, const QString &sql);
         /** After it ran, under the session lock: a failed statement is
          *  undone alone */
-        void afterStatement(QSqlDatabase &db, bool failed, const QString &sql);
+        /** @return not empty: the statement ran, and this is to be said as
+         *  its failure (a COMMIT the server answered with a rollback) */
+        QString afterStatement(QSqlDatabase &db, bool failed, const QString &sql);
 
         /** The rows of a statement ended in an error, or were given up
          *  with a cancel: the statement is undone alone, as one that failed
@@ -199,6 +199,10 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
                                   // whether it wrote is asked of the server when its rows are read
         /** Asks, and ends the transaction that wrote nothing */
         void settle(QSqlDatabase &db);
+        void afterStatementNoted(QSqlDatabase &db, bool failed, const QString &sql);
+        static QString outsideName(const QStringList &words);
+        static QString rolledBackAtCommit();
+        QString SaidAfter;
         bool UserBegan = false;   // the user opened the transaction (BEGIN, START TRANSACTION)
 #ifdef TORA_HAVE_LIBPQ
         pg_conn *handle();

@@ -422,6 +422,8 @@ class toAssistantContext
             QString message;
             /** The session had a transaction before and none after: something committed or rolled back */
             bool transactionEnded = false;
+            /** TOra committed after it, as the user's "auto commit" has it */
+            bool autoCommitted = false;
             /** What the gate saw: the connection's type then, and whether the user was asked */
             int connectionType = Development;
             bool askedUser = false;
@@ -597,7 +599,7 @@ namespace toAssistantTools
         Empty,
         Query,       // SELECT, or WITH without PL/SQL in it: run_query
         Change,      // INSERT, UPDATE, DELETE, MERGE: can be rolled back
-        Definition,  // DDL and everything else: Oracle commits it at once
+        Definition,  // DDL and everything else: Oracle and MySQL commit it at once
         Block,       // PL/SQL: may do anything
         Transaction, // COMMIT, ROLLBACK, SAVEPOINT, SET TRANSACTION: the user's alone, never run
         Several,     // more than one statement: not run
@@ -627,6 +629,15 @@ namespace toAssistantTools
      * quotes or comments ends nothing. MySQL and PostgreSQL go by their own
      * clients' rules instead (toScriptSplit). */
     QStringList splitScript(const QString &script, toAssistantContext::Dialect dialect = toAssistantContext::Oracle, int textModes = 0);
+    /** MySQL: the line of the script from which its statements cannot be
+     *  told apart before an earlier one has run (it leaves sql_mode at
+     *  something that cannot be read ahead, and the rest reads differently
+     *  by the mode); 0 when the whole script is cut. splitScript gives the
+     *  statements before that line. */
+    int undecidedFrom(const QString &script, toAssistantContext::Dialect dialect, int textModes);
+    /** MySQL: the statement's code is the same whatever the session's
+     *  sql_mode: no text in it ends differently by the mode. */
+    bool readsOneWay(const QString &sql, toAssistantContext::Dialect dialect);
     /** While one lives, the tools read statements as a session with these
      *  toScriptSplit::TextMode flags does: set around a tool's run from
      *  toAssistantContext::textModes(). */
@@ -635,6 +646,8 @@ namespace toAssistantTools
         public:
             explicit TextModes(int modes);
             ~TextModes();
+            /** The flags in force */
+            static int active();
             TextModes(const TextModes &) = delete;
             TextModes &operator=(const TextModes &) = delete;
         private:
@@ -693,7 +706,12 @@ namespace toAssistantTools
      * back, each as a few words for the user: COMMIT, ROLLBACK, EXECUTE
      * IMMEDIATE, a database link, a call of a procedure. Empty if nothing
      * of the kind is seen; which is no proof that there is none. */
-    QStringList mayCommit(const QString &sql);
+    /** @param dialect whose quoting the statement is read by: a word in a
+     *  text is no code */
+    QStringList mayCommit(const QString &sql, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
+    /** DDL that joins the transaction and waits for the user's commit:
+     *  PostgreSQL's, other than what runs only outside a transaction. */
+    bool definitionWaits(const QString &sql, toAssistantContext::Dialect dialect);
     /** A statement the database commits at once, together with whatever
      * the session had not committed: DDL, and on MySQL the other statements
      * that commit implicitly (GRANT, ANALYZE TABLE, FLUSH ...). Not a
@@ -705,7 +723,7 @@ namespace toAssistantTools
      * string or comment): such a block is not run for the agent. Empty if
      * there is none. Dynamic SQL is not seen here; the transaction is
      * compared before and after instead. */
-    QString transactionInBlock(const QString &sql);
+    QString transactionInBlock(const QString &sql, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
 
     /** A statement of a tool has its values as :1, :2 and so on, each maybe
      * more than once. Oracle's interface here wants every place named apart

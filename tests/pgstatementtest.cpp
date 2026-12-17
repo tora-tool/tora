@@ -71,6 +71,52 @@ int main()
             ++failed;
             out << "FAILED: CREATE INDEX CONCURRENTLY behind a comment\n";
         }
+        // what the server refuses in a transaction, by the word's place in the statement
+        const struct { bool outside; const char *sql; } cases[] = {
+            {true, "vacuum t"},
+            {true, "create unique index concurrently i on t (n)"},
+            {true, "create index concurrently if not exists i on t (n)"},
+            {true, "drop index concurrently i"},
+            {true, "drop index concurrently if exists i"},
+            {true, "reindex table concurrently t"},
+            {true, "reindex (concurrently) index i"},
+            {true, "reindex (verbose, concurrently true) table t"},
+            {true, "reindex schema public"},
+            {true, "reindex database tora_test"},
+            {true, "alter table t detach partition p concurrently"},
+            {true, "alter database d set tablespace s"},
+            {true, "alter system set work_mem = '8MB'"},
+            {true, "create database d"},
+            {true, "drop tablespace s"},
+            {true, "cluster"},
+            {true, "cluster (verbose)"},
+            {false, "create view v as select 1 as concurrently"},
+            {false, "create table concurrently (n int)"},
+            {false, "create index i on t (concurrently)"},
+            {false, "create index i on concurrently (n)"},
+            {false, "drop index i"},
+            {false, "drop table concurrently"},
+            {false, "comment on table t is 'concurrently'"},
+            {false, "reindex table t"},
+            {false, "reindex index concurrently_i"},
+            {false, "reindex (concurrently false) table t"},
+            {false, "reindex (concurrently off, verbose) index i"},
+            {false, "alter table t detach partition p"},
+            {false, "alter table t rename column c to concurrently"},
+            {false, "alter database d set work_mem = '8MB'"},
+            {false, "alter database d rename to e"},
+            {false, "cluster t using i"},
+            {false, "cluster t"},
+            {false, "refresh materialized view concurrently m"},
+            {false, "select 'vacuum'"},
+            {false, "insert into t values ('create index concurrently')"},
+        };
+        for (const auto &c : cases)
+            if (outsideOnly(words(tokens(c.sql))) != c.outside)
+            {
+                ++failed;
+                out << "FAILED: outside a transaction only, expected " << (c.outside ? "yes" : "no") << ": " << c.sql << "\n";
+            }
         if (!definition(words(tokens("/* c */ create table t (n int)"))) || definition(words(tokens("select 'create'"))))
         {
             ++failed;

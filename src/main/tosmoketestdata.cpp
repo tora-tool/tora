@@ -23,9 +23,14 @@ QString toSmokeTest::otherSession(const QString &sql)
         {
             toConnectionSubLoan other(*m_connection);
             toQuery query(other, sql, toQueryParams());
-            if (query.eof())
-                return "(none)";
-            return (QString) query.readValue();
+            const QString value = query.eof() ? QString("(none)") : (QString) query.readValue();
+            // what the statement changed stays: a session of the pool rolls
+            // back when it is given back
+            while (!query.eof())
+                query.readValue();
+            if (other->hasTransaction())
+                other->commit();
+            return value;
         }
         catch (const QString &said)
         {

@@ -7,6 +7,8 @@
 // executable aside from Oracle client libraries.
 
 #include "assistant/toassistanttools.h"
+#include "core/topgstatement.h"
+#include "parsing/tosqlwrites.h"
 #include "core/tosqlid.h"
 
 #include "core/tometadataindex.h"
@@ -20,6 +22,13 @@
 #include <QtCore/QSet>
 
 #include <memory>
+
+namespace
+{
+    const char *const modeNotReadAhead = "a statement before it changes sql_mode in a way that cannot be read before it has run (a SET to "
+                                         "something that is no plain text, or EXECUTE of a prepared statement), and what follows reads "
+                                         "differently by the mode. Run the script up to there first, then the rest";
+}
 
 namespace
 {
@@ -2777,9 +2786,9 @@ QList<toAssistantTool> makeTools()
             done(error("this is a query; use run_query"));
         else if (kind == toAssistantTools::Transaction)
             done(error("not run: committing and rolling back are the user's to do, with the Commit and Rollback buttons of TOra"));
-        else if (!toAssistantTools::transactionInBlock(sql).isEmpty())
+        else if (!toAssistantTools::transactionInBlock(sql, context.dialect()).isEmpty())
             done(error(QString("not run: the block has %1 in it. Committing and rolling back are the user's to do, with the Commit and "
-                               "Rollback buttons of TOra; take it out.").arg(toAssistantTools::transactionInBlock(sql))));
+                               "Rollback buttons of TOra; take it out.").arg(toAssistantTools::transactionInBlock(sql, context.dialect()))));
         else
         {
             const bool commits = toAssistantTools::commitsAtOnce(sql, context.dialect());
@@ -2787,7 +2796,8 @@ QList<toAssistantTool> makeTools()
             // what a routine commits is not seen
             // (MariaDB shows it in @@in_transaction, which the session reads)
             const bool unseen = context.dialect() == toAssistantContext::MySql && !context.mariaDb() && kind == toAssistantTools::Block;
-            context.runWithConsent(sql, kind, text(input, "reason"), [done, kind, commits, unseen](const toAssistantContext::Outcome &given)
+            const bool pg = context.dialect() == toAssistantContext::Postgres;
+            context.runWithConsent(sql, kind, text(input, "reason"), [done, kind, commits, unseen, pg](const toAssistantContext::Outcome &given)
         {
             // what the gate saw, in every answer that ran or was declined
             static const char *const types[] = { "Development", "Test", "Production" };
@@ -2805,6 +2815,12 @@ QList<toAssistantTool> makeTools()
                                    { "note", "The user chose not to run it. Do not ask again unless they bring it up." } });
             else if (!outcome.ran)
                 done(error(outcome.message.isEmpty() ? QString("the statement failed") : outcome.message));
+            // the user's setting: what happened, before what the statement's kind says
+            else if (outcome.autoCommitted)
+                done(QJsonObject { { "ran", true }, { "database_said", outcome.message },
+                                   { "committed", true },
+                                   { "note", "The user's setting \"auto commit\" is on: TOra committed after the statement, together with "
+                                             "anything uncommitted in the user's session. It cannot be rolled back. Tell the user exactly this." } });
             // a statement that commits at once ends the transaction as it should
             else if (outcome.transactionEnded && !commits)
                 // what the statement did, not what was meant: dynamic SQL is not seen before
@@ -2821,8 +2837,10 @@ QList<toAssistantTool> makeTools()
                 done(QJsonObject { { "ran", true }, { "database_said", outcome.message },
                                    { "committed", commits },
                                    { "note", commits
-                                     ? "The database committed it at once (DDL, or a statement that commits implicitly), together with "
-                                       "anything uncommitted in the user's session. Tell the user exactly this."
+                                     ? (pg ? "PostgreSQL ran it outside a transaction: it took effect at once and cannot be rolled back. "
+                                             "Tell the user exactly this."
+                                        : "The database committed it at once (DDL, or a statement that commits implicitly), together with "
+                                          "anything uncommitted in the user's session. Tell the user exactly this.")
                                      : "Not committed. Tell the user it is theirs to commit or roll back." } });
         });
         }
@@ -3080,6 +3098,11 @@ QList<toAssistantTool> makeTools()
             done(error("not run: the session's sql_mode could not be read, so it is not known where the statements of the script end"));
             return;
         }
+        if (const int line = toAssistantTools::undecidedFrom(script, context.dialect(), context.textModes()))
+        {
+            done(error(QString("not run: from line %1 on the statements of the script cannot be told apart: %2").arg(line).arg(modeNotReadAhead)));
+            return;
+        }
         const QStringList statements = toAssistantTools::splitScript(script, context.dialect(), context.textModes());
         if (statements.isEmpty())
         {
@@ -3094,13 +3117,12 @@ QList<toAssistantTool> makeTools()
             const QString start = statement.simplified().left(60);
             if (context.dialect() == toAssistantContext::MySql)
             {
-                modes = toScriptSplit::textModesAfter(statement, modes);
-                if ((modes & toScriptSplit::ModesUnknown) && &statement != &statements.last())
+                if ((modes & toScriptSplit::ModesUnknown) && !toAssistantTools::readsOneWay(statement, context.dialect()))
                 {
-                    done(error(QString("not run: \"%1 ...\" sets sql_mode to something that is not a plain text, so the statements after it "
-                                       "cannot be read as the session will read them; run it on its own").arg(start)));
+                    done(error(QString("not run: \"%1 ...\" cannot be read as the session will read it: %2").arg(start, modeNotReadAhead)));
                     return;
                 }
+                modes = toScriptSplit::textModesAfter(statement, modes);
             }
             const toAssistantTools::Kind kind = toAssistantTools::classify(statement, context.dialect());
             toAssistantContext::Unit unit;
@@ -3378,7 +3400,7 @@ QString toAssistantTools::instructions()
         "the dictionary is information_schema and performance_schema. "
         "On PostgreSQL: names outside double quotes are folded to lower case; there are no packages; DO blocks and CALL run code; "
         "functions, procedures, triggers and views are made with execute_statement (CREATE OR REPLACE), not compile_object; "
-        "TOra commits DDL at once, as on Oracle; EXPLAIN (ANALYZE, BUFFERS) through run_query shows how a query really ran; "
+        "DDL joins the transaction there: it is not committed until the user commits, and a rollback undoes it (VACUUM, ALTER SYSTEM and CREATE DATABASE run outside one and cannot be undone); EXPLAIN (ANALYZE, BUFFERS) through run_query shows how a query really ran; "
         "the dictionary is pg_catalog, information_schema and the pg_stat_ views.\n"
         "7. TOra does much more than these tools: a schema browser, a PL/SQL editor, session and storage and security managers, exports, "
         "preferences. When the user asks for something you have no tool for, or where something is, call list_actions: it lists everything "
@@ -3399,7 +3421,7 @@ QString toAssistantTools::instructions()
         "A no from the user is final unless they bring it up again.\n"
         "- The source an object had is saved before each compile, and the user can undo the last one.\n"
         "- You never commit and never roll back. Those are the user's, with TOra's Commit and Rollback buttons. "
-        "DDL commits by itself; say so before you ask for it. After a change, tell the user it is uncommitted.\n"
+        "On Oracle and MySQL DDL commits by itself; say so before you ask for it. On PostgreSQL it waits for the user's commit as any change does. After a change, tell the user it is uncommitted.\n"
         "- Your reading tools (run_query, sample_rows, the plans, the lookups) run in a session of your own. They work while "
         "a statement of the user's runs, and they do not see what the user has changed and not committed. Asked about rows the "
         "user changed but has not committed, say that you cannot see uncommitted work from your session; never report on such a "
@@ -3476,6 +3498,11 @@ toAssistantTools::TextModes::~TextModes()
     activeTextModes = m_before;
 }
 
+int toAssistantTools::TextModes::active()
+{
+    return activeTextModes;
+}
+
 bool toAssistantTools::compileTarget(const QString &sql, toAssistantContext::Unit &unit, int *keywordLine)
 {
     // on the text as it is: names may be quoted, and the line of the keyword is wanted
@@ -3543,9 +3570,28 @@ QStringList toAssistantTools::splitScript(const QString &script, toAssistantCont
 {
     QStringList statements;
     for (const toScriptSplit::Statement &statement : toScriptSplit::split(script, scriptDialect(dialect), textModes))
-        if (!statement.sqlplus) // SET SERVEROUTPUT ON and its like mean nothing to the database
+        if (!statement.sqlplus && !statement.undecided) // SET SERVEROUTPUT ON and its like mean nothing to the database
             statements << statement.sql;
     return statements;
+}
+
+int toAssistantTools::undecidedFrom(const QString &script, toAssistantContext::Dialect dialect, int textModes)
+{
+    for (const toScriptSplit::Statement &statement : toScriptSplit::split(script, scriptDialect(dialect), textModes))
+        if (statement.undecided)
+            return statement.firstLine;
+    return 0;
+}
+
+bool toAssistantTools::readsOneWay(const QString &sql, toAssistantContext::Dialect dialect)
+{
+    if (dialect != toAssistantContext::MySql)
+        return true;
+    const QString first = toScriptSplit::bare(sql, toScriptSplit::MySql, true, 0);
+    for (int modes = 1; modes < 4; ++modes)
+        if (toScriptSplit::bare(sql, toScriptSplit::MySql, true, modes) != first)
+            return false;
+    return true;
 }
 
 QStringList toAssistantTools::clientCommands(const QString &script, toAssistantContext::Dialect dialect, int textModes)
@@ -3700,6 +3746,8 @@ namespace
     QString statementsRefused(const QStringList &statements, toAssistantContext::Dialect dialect, int textModes)
     {
         using namespace toAssistantTools;
+        // the script itself left sql_mode at something that is not read ahead
+        bool arose = false;
         for (qsizetype i = 0; i < statements.size(); ++i)
         {
             const QString &statement = statements[i];
@@ -3708,18 +3756,18 @@ namespace
             const QString start = statement.simplified().left(60);
             if (dialect == toAssistantContext::MySql)
             {
+                if (arose && !readsOneWay(statement, dialect))
+                    return QString("\"%1 ...\" cannot be read as the session will read it: %2").arg(start, modeNotReadAhead);
                 const int after = toScriptSplit::textModesAfter(statement, textModes);
-                if ((after & toScriptSplit::ModesUnknown) && !(textModes & toScriptSplit::ModesUnknown) && i + 1 < statements.size())
-                    return QString("\"%1 ...\" sets sql_mode to something that is not a plain text, so the statements after it cannot be read "
-                                   "as the session will read them: run it on its own").arg(start);
+                arose = arose || ((after & toScriptSplit::ModesUnknown) && !(textModes & toScriptSplit::ModesUnknown));
                 textModes = after;
             }
             const Kind kind = classify(statement, dialect);
             toAssistantContext::Unit unit;
             if (kind == Transaction)
                 return QString("\"%1\" - committing and rolling back are the user's to do").arg(start);
-            if (!transactionInBlock(statement).isEmpty())
-                return QString("\"%1 ...\" has %2 in it - committing and rolling back are the user's to do").arg(start, transactionInBlock(statement));
+            if (!transactionInBlock(statement, dialect).isEmpty())
+                return QString("\"%1 ...\" has %2 in it - committing and rolling back are the user's to do").arg(start, transactionInBlock(statement, dialect));
             if (compileTarget(statement, unit))
                 return dialect == toAssistantContext::Oracle
                        ? QString("\"%1 ...\" creates code, which goes through compile_object").arg(start)
@@ -3778,6 +3826,8 @@ QString toAssistantTools::executionRefused(const QString &editorText, QStringLis
         first = false;
         if (cut.isEmpty())
             return "the editor has nothing to execute";
+        if (const int line = undecidedFrom(editorText, dialect, reading); line && refused.isEmpty())
+            refused = QString("from line %1 on the statements in the editor cannot be told apart: %2").arg(line).arg(modeNotReadAhead);
         if (refused.isEmpty())
             refused = statementsRefused(cut, dialect, reading);
     }
@@ -3809,6 +3859,9 @@ QString toAssistantTools::executionRefused(const QString &editorText, QStringLis
     bool commands = false;
     for (const toScriptSplit::Statement &statement : toScriptSplit::split(editorText, scriptDialect(dialect), textModes))
     {
+        // the worksheet cuts the rest when it gets there, by a mode nobody can know now
+        if (statement.undecided)
+            return QString("from line %1 on the statements in the editor cannot be told apart: %2").arg(statement.firstLine).arg(modeNotReadAhead);
         if (toSubstitution::command(statement.sql, running).What != toSubstitution::Command::None)
         {
             commands = true;
@@ -3832,9 +3885,9 @@ bool toAssistantTools::locksRows(const QString &sql, toAssistantContext::Dialect
     return forUpdate.match(bareSql(sql, dialect)).hasMatch();
 }
 
-QStringList toAssistantTools::mayCommit(const QString &sql)
+QStringList toAssistantTools::mayCommit(const QString &sql, toAssistantContext::Dialect dialect)
 {
-    const QString bare = bareSql(sql);
+    const QString bare = bareSql(sql, dialect);
     QStringList found;
     static const QRegularExpression commit("\\bCOMMIT\\b"), rollback("\\bROLLBACK\\b"), immediate("\\bEXECUTE IMMEDIATE\\b"),
            link("[A-Z0-9_$#]@[A-Z_]"), autonomous("\\bAUTONOMOUS_TRANSACTION\\b"),
@@ -3851,13 +3904,21 @@ QStringList toAssistantTools::mayCommit(const QString &sql)
         found << "an autonomous transaction";
     if (link.match(bare).hasMatch())
         found << "a database link";
-    const Kind kind = classify(sql);
+    const Kind kind = classify(sql, dialect);
     QRegularExpressionMatch called = callWord.match(bare);
     if (!called.hasMatch() && kind == Block)
         called = call.match(bare);
     if (called.hasMatch())
         found << QString("a call of %1").arg(called.captured(1));
     return found;
+}
+
+bool toAssistantTools::definitionWaits(const QString &sql, toAssistantContext::Dialect dialect)
+{
+    if (dialect != toAssistantContext::Postgres || classify(sql, dialect) != Definition)
+        return false;
+    const QStringList words = toSqlWrites::postgresWords(sql);
+    return toPgStatement::definition(words) && !toPgStatement::outsideOnly(words);
 }
 
 bool toAssistantTools::commitsAtOnce(const QString &sql, toAssistantContext::Dialect dialect)
@@ -3867,16 +3928,11 @@ bool toAssistantTools::commitsAtOnce(const QString &sql, toAssistantContext::Dia
     static const QRegularExpression notWord("[^A-Z_]+");
     const QStringList words = bareSql(sql, dialect).split(notWord, Qt::SkipEmptyParts);
     const QString first = words.value(0), second = words.value(1);
-    // The PostgreSQL provider auto-commits these statements outside explicit
-    // transactions (definition and outsideOnly). VACUUM requires that context.
-    // ANALYZE and settings remain transactional.
+    // PostgreSQL: DDL joins the transaction. What the server takes only
+    // outside one (VACUUM, ALTER SYSTEM, CREATE DATABASE ...) cannot be
+    // rolled back.
     if (dialect == toAssistantContext::Postgres)
-    {
-        static const QSet<QString> committed = {
-            "CREATE", "ALTER", "DROP", "TRUNCATE", "COMMENT", "GRANT", "REVOKE", "REINDEX", "CLUSTER", "SECURITY", "IMPORT", "VACUUM"
-        };
-        return committed.contains(first);
-    }
+        return toPgStatement::outsideOnly(toSqlWrites::postgresWords(sql));
     if (dialect != toAssistantContext::MySql)
         return !((first == "ALTER" && second == "SESSION") || (first == "SET" && second == "ROLE"));
     // MySQL's statements that commit nothing (see "Statements That Cause an
@@ -3890,12 +3946,12 @@ bool toAssistantTools::commitsAtOnce(const QString &sql, toAssistantContext::Dia
     return !settings.contains(first);
 }
 
-QString toAssistantTools::transactionInBlock(const QString &sql)
+QString toAssistantTools::transactionInBlock(const QString &sql, toAssistantContext::Dialect dialect)
 {
-    if (classify(sql) != Block)
+    if (classify(sql, dialect) != Block)
         return QString();
     static const QRegularExpression control("\\b(COMMIT|ROLLBACK)\\b");
-    const QRegularExpressionMatch found = control.match(bareSql(sql));
+    const QRegularExpressionMatch found = control.match(bareSql(sql, dialect));
     return found.hasMatch() ? found.captured(1) : QString();
 }
 

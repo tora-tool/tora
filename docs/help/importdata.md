@@ -84,7 +84,7 @@ database during the load.
 | **Mode** | **Insert** adds the rows. **Update** changes the rows whose key matches. **Merge** updates where the key is there and inserts where it is not. **Delete** removes the rows whose key matches. |
 | **Load** | **all or nothing**: while a row fails the check nothing is loaded, and a row the database refuses ends the load. **good rows only**: failing rows are left out and written, with the reason, to a reject file beside the source (`name.csv.rejects.csv`), which you can correct and load again. |
 | **Commit** | **once at the end**: a failure or Cancel leaves the table as it was. **every N rows**: a failure leaves the rows committed so far, and the message says up to which row of the file. **don't commit**: the rows wait for **Commit** or **Rollback** in this window. |
-| **Before** | For Insert: **delete all rows** or **truncate the table** first. DELETE is taken back with the rest when the load fails. TRUNCATE commits at once and cannot be taken back; TOra asks before either. |
+| **Before** | For Insert: **delete all rows** or **truncate the table** first. DELETE is taken back with the rest when the load fails. TRUNCATE commits at once and cannot be taken back, except on PostgreSQL, where it is part of the transaction and is taken back like DELETE; TOra asks before either. |
 | **Output** | **the table**, or **a file of SQL statements**: the statements are written to a file and nothing is sent to the database. |
 
 **Load** is available when the check has run on the settings as they are

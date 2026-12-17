@@ -10,6 +10,7 @@
 #include "tools/topgsecurity.h"
 
 #include "core/toconnectionsubloan.h"
+#include "core/toconnectionsub.h"
 #include "core/toglobalevent.h"
 #include "core/toicons.h"
 #include "core/topgpassword.h"
@@ -382,9 +383,12 @@ bool toPgSecurity::run(const QString &title, const QStringList &statements, cons
         return false;
     try
     {
+        // all of them or none: a session of the pool rolls back when it is
+        // given back, so what ran before a failure goes with it
         toConnectionSubLoan conn(connection());
         for (const QString &statement : statements)
             conn.execute(statement);
+        conn->commit();
     }
     catch (const QString &error)
     {

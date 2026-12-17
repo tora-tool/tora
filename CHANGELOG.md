@@ -152,6 +152,24 @@ each line stands for several corrections of the same behavior.
   fails ends a run of selected statements; Run Script asks whether to
   stop, as it does after any statement that fails.
   *(long-standing)*
+- PostgreSQL: DDL is part of the transaction, as the server has it. A
+  `CREATE`, `ALTER`, `DROP` or `TRUNCATE` waits for Commit, Rollback
+  undoes it, and it no longer commits the changes that waited before it.
+  (Earlier 4.0 alphas committed before and after each DDL statement.)
+  With "Autocommit changes" on it is committed at once. Commands the
+  server runs only outside a transaction (`VACUUM`,
+  `CREATE INDEX CONCURRENTLY`, `CREATE DATABASE` ...) are not sent while
+  changes wait: TOra says to commit or roll back first, and the changes
+  stay. In the import window TRUNCATE is taken back with a load that
+  fails.
+- PostgreSQL: Commit in a transaction that had failed said nothing though
+  the server had rolled everything back; TOra now says that nothing was
+  committed, for the Commit button and for a typed `COMMIT`.
+- PostgreSQL: the statistics that Statistics Manager gathered with
+  ANALYZE could be lost again when the tool's session went back to the
+  pool; the tool commits what it ran.
+- Assistant: `execute_statement` tells the agent when "Autocommit
+  changes" committed its statement (it said "not committed").
 - PostgreSQL: every statement runs in a transaction, as in psql with
   AUTOCOMMIT off, so a change can be rolled back whatever made it (a
   function called from a query, too); a query that changed nothing leaves

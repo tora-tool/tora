@@ -414,11 +414,18 @@ int main(int argc, char **argv)
               && classify("abort", pg) == Transaction && classify("do $$ begin perform 1; end $$", pg) == Block
               && classify("call p(1)", pg) == Block && classify("copy t from stdin", pg) == Change
               && classify("table t", pg) == Query, "PostgreSQL: its statements are classified");
-        check(commitsAtOnce("create table t (a int)", pg) && !commitsAtOnce("set search_path to x", pg) && !commitsAtOnce("lock table t", pg),
-              "PostgreSQL: DDL commits at once, a setting or a lock does not");
+        check(!commitsAtOnce("create table t (a int)", pg) && !commitsAtOnce("set search_path to x", pg) && !commitsAtOnce("lock table t", pg)
+              && !commitsAtOnce("comment on table t is 'x'", pg) && !commitsAtOnce("reindex table t", pg) && !commitsAtOnce("truncate t", pg),
+              "PostgreSQL: DDL joins the transaction, as a setting or a lock does");
         check(!commitsAtOnce("analyze employees", pg) && !commitsAtOnce("insert into t values (1)", pg)
-              && commitsAtOnce("vacuum t", pg) && commitsAtOnce("comment on table t is 'x'", pg) && commitsAtOnce("reindex table t", pg),
-              "PostgreSQL: ANALYZE stays in the transaction, as the provider leaves it; VACUUM runs outside one");
+              && commitsAtOnce("vacuum t", pg) && commitsAtOnce("alter system set work_mem = '8MB'", pg) && commitsAtOnce("create database d", pg)
+              && commitsAtOnce("create index concurrently i on t (a)", pg) && commitsAtOnce("reindex table concurrently t", pg),
+              "PostgreSQL: what runs only outside a transaction cannot be rolled back");
+        check(definitionWaits("create table t (a int)", pg) && definitionWaits("drop table t", pg) && definitionWaits("grant select on t to r", pg)
+              && !definitionWaits("vacuum t", pg) && !definitionWaits("create database d", pg) && !definitionWaits("set search_path to x", pg)
+              && !definitionWaits("insert into t values (1)", pg) && !definitionWaits("create table t (a int)", toAssistantContext::Oracle)
+              && !definitionWaits("create table t (a int)", toAssistantContext::MySql),
+              "PostgreSQL alone: DDL waits for the user's commit");
         QStringList statements;
         check(executionRefused("create or replace function f() returns int language sql as 'select 1';", statements, pg).contains("execute_statement"),
               "PostgreSQL: code in the editor points at execute_statement, not compile_object");
@@ -778,6 +785,12 @@ int main(int argc, char **argv)
             check(call("execute_statement", { { "sql", refused }, { "reason", "x" } }, fake).value("error").toString().contains("committing and rolling back", Qt::CaseInsensitive),
                   QString("execute_statement refuses the block: '%1'").arg(refused));
         check(fake.asked.size() == before, "and those blocks never reach the user or the database");
+        // MySQL: a quote behind a backslash does not end the text
+        check(toAssistantTools::transactionInBlock("CALL report_status('it\\'s COMMIT time')", toAssistantContext::MySql).isEmpty()
+              && !toAssistantTools::mayCommit("CALL report_status('it\\'s COMMIT time')", toAssistantContext::MySql).contains("COMMIT")
+              && toAssistantTools::mayCommit("CALL report_status('it\\'s COMMIT time')", toAssistantContext::MySql).contains("a call of REPORT_STATUS")
+              && toAssistantTools::mayCommit("begin not atomic update t set a = 'it\\'s'; commit; end", toAssistantContext::MySql).contains("COMMIT"),
+              "MySQL: COMMIT in a text with an escaped quote is no code, and the call is still named");
         check(toAssistantTools::transactionInBlock("begin dbms_output.put_line('commit'); end;").isEmpty()
               && toAssistantTools::transactionInBlock("begin null; -- no rollback here\nend;").isEmpty()
               && toAssistantTools::transactionInBlock("update emp set ename = 'commit'").isEmpty(),
@@ -803,9 +816,10 @@ int main(int argc, char **argv)
                   "MySQL: a SET of sql_mode in the editor changes the reading of what follows");
             check(toAssistantTools::executionRefused("set sql_mode = '';\n" + hidden, cut, mysql, nbe).isEmpty(),
                   "MySQL: a SET that takes the mode away does too");
-            check(toAssistantTools::executionRefused("set sql_mode = @m;\nselect 1;", cut, mysql, 0).contains("run it on its own")
+            check(toAssistantTools::executionRefused("set sql_mode = @m;\nselect 'C:\\'; select 2;", cut, mysql, 0).contains("cannot be read before it has run")
+                  && toAssistantTools::executionRefused("set sql_mode = @m;\nselect 1;", cut, mysql, 0).isEmpty()
                   && toAssistantTools::executionRefused("set sql_mode = @m;", cut, mysql, 0).isEmpty(),
-                  "MySQL: a SET of sql_mode to no plain text is run alone");
+                  "MySQL: after a SET of sql_mode to no plain text only what reads one way is run");
             toSubstitution::State tab;
             check(toAssistantTools::executionRefused(hidden, cut, mysql, tab, nbe).contains("committing and rolling back")
                   && toAssistantTools::executionRefused(hidden, cut, mysql, tab, unknown).contains("committing and rolling back")

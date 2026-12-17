@@ -189,6 +189,7 @@ toEventQueryWorker::toEventQueryWorker(toEventQuery *c
     , ColumnCount(0)
     , Stopped(false)
     , Closed(false)
+    , Commit(c->CommitWhenDone)
     , Query(*Connection, SQL, Params)
 {
     TLOG(7, toDecorator, __HERE__) << "toEventQueryWorker created" << std::endl;
@@ -219,6 +220,7 @@ void toEventQueryWorker::init()
             // ValuesList values;
             // emit data(values);
             Stopped = true;
+            commitAtEnd();
             close();
         }
     }
@@ -249,6 +251,17 @@ void toEventQueryWorker::release()
     catch (...)
     {
     }
+}
+
+void toEventQueryWorker::commitAtEnd()
+{
+    if (!Commit)
+        return;
+    Commit = false;
+    // the driver's statement first: the session takes one at a time
+    Query.release();
+    if ((*Connection)->hasTransaction())
+        (*Connection)->commit();
 }
 
 void toEventQueryWorker::close()
@@ -285,6 +298,8 @@ void toEventQueryWorker::slotRead()
         //TLOG(7, toDecorator, __HERE__) << "toEventQueryWorker slot read" << std::endl;
         if (Query.eof() || ColumnCount == 0 || Stopped)
         {
+            if (!Stopped)
+                commitAtEnd();
             Stopped = true;
             close();
             return;
@@ -307,6 +322,7 @@ void toEventQueryWorker::slotRead()
         if (Query.eof())
         {
             Stopped = true;
+            commitAtEnd();
             close();
         }
     }

@@ -14,7 +14,7 @@ first), only when it must, or never (some features then don't work).
 
 | Setting | At first | Does |
 |---|---|---|
-| **Autocommit changes** | off | Commits after every statement in the SQL Editor. |
+| **Autocommit changes** | off | Commits after every statement in the SQL Editor that changes rows; on PostgreSQL, where DDL waits for a commit like any change, after DDL too. |
 | **Keep idle sessions open (Firewall Mode)** | off | Sends a small request on every idle session, so that neither the server nor a firewall closes it; see below. |
 | **Keep-alive interval** | 900 s | How often; 60 seconds at least. |
 | **Cached Connections** | 4 | How many database sessions TOra keeps open per connection for its tools. |

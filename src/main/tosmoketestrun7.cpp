@@ -425,6 +425,17 @@ void toSmokeTest::runPart7()
         else
         {
             toWorkSpaceSingle::Instance().setCurrentTool(analyze);
+            // PostgreSQL: a table of the step's own, which nothing else analyzes
+            const QString anTable = QString("tora_smoke_an_%1").arg(QCoreApplication::applicationPid());
+            QString anMade;
+            if (m_pg)
+                for (const QString &sql : { "create table public." + anTable + " (g integer primary key) with (autovacuum_enabled = false)",
+                                            "insert into public." + anTable + " select g from generate_series(1, 200) g" })
+                {
+                    const QString said = otherSession(sql);
+                    if (said.startsWith("error") && anMade.isEmpty())
+                        anMade = said;
+                }
             QMetaObject::invokeMethod(analyze, "slotRefresh");
             const bool listed = waitForRows(analyze, 20, nullptr);
             const toAssistantContext::Grid grid = toAssistantGui::readGrid(analyze, 500);
@@ -440,50 +451,129 @@ void toSmokeTest::runPart7()
                  !listed ? QString("no tables listed") : found.isEmpty() ? QString("columns: ") + grid.columns.join(", ")
                  : QString("%1 tables, the first %2").arg(grid.rows.size()).arg(found));
 
-            // PostgreSQL: ANALYZE of the test table, its name quoted as the
-            // server needs it, run by the tool (it ran VACUUM FULL, unquoted)
-            if (m_pg && listed && !editTable.isEmpty())
+            // PostgreSQL: ANALYZE and REINDEX of a table, run by the tool on a
+            // session of the pool: what they did is there afterwards. Read
+            // where a rollback would take it away: the statistics' rows, and
+            // the file of the index (the counters of pg_stat_all_tables move
+            // whether the transaction is kept or not).
+            if (m_pg && listed)
             {
                 m_doing = "Statistics Manager: analyze a table";
-                const QString before = otherSession("select coalesce(max(analyze_count), 0) from pg_stat_all_tables where relname = '" + editTable + "'");
-                bool chosen = false, operation = false, mayMaintain = true;
-                for (QComboBox *combo : analyze->findChildren<QComboBox*>())
-                    if (combo->findText("Analyze") >= 0 && combo->findText("Vacuum") >= 0)
+                const QString stats = "select count(*) from pg_stats where schemaname = 'public' and tablename = '" + anTable + "'";
+                const QString file = "select relfilenode from pg_class where oid = 'public." + anTable + "_pkey'::regclass";
+                // a number another session reads; -1 for anything else, an error's text among it
+                const auto number = [this](const QString &sql)
+                {
+                    bool ok = false;
+                    const qlonglong value = otherSession(sql).toLongLong(&ok);
+                    return ok ? value : -1;
+                };
+                const auto operate = [&](const QString &name, const QString &onTable)
+                {
+                    bool chosen = false, operation = false;
+                    for (QComboBox *combo : analyze->findChildren<QComboBox*>())
+                        if (combo->findText("Analyze") >= 0 && combo->findText("Vacuum") >= 0)
+                            for (int i = 0; i < combo->count(); ++i)
+                                if (combo->itemText(i).startsWith(name))
+                                {
+                                    combo->setCurrentIndex(i);
+                                    operation = true;
+                                    break;
+                                }
+                    for (QAbstractItemView *view : analyze->findChildren<QAbstractItemView*>())
                     {
-                        combo->setCurrentIndex(combo->findText("Analyze"));
-                        operation = true;
+                        QAbstractItemModel *model = view->model();
+                        if (!model || !view->selectionModel())
+                            continue;
+                        for (int r = 0; r < model->rowCount() && !chosen; ++r)
+                            for (int c = 0; c < model->columnCount(); ++c)
+                                if (model->headerData(c, Qt::Horizontal).toString() == "Table" && model->index(r, c).data().toString() == onTable)
+                                {
+                                    view->selectionModel()->select(model->index(r, c), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                                    chosen = true;
+                                    break;
+                                }
                     }
-                for (QAbstractItemView *view : analyze->findChildren<QAbstractItemView*>())
+                    if (chosen && operation)
+                        QMetaObject::invokeMethod(analyze, "slotExecute");
+                    return chosen && operation;
+                };
+                const QString analyzeStep = "Statistics Manager: the statistics of ANALYZE are there after the tool has run it";
+                const QString reindexStep = "Statistics Manager: the index REINDEX has built is the table's index after the tool has run it";
+                const qlonglong statsBefore = number(stats), fileFirst = number(file);
+                if (!anMade.isEmpty() || statsBefore != 0 || fileFirst <= 0)
                 {
-                    QAbstractItemModel *model = view->model();
-                    if (!model || !view->selectionModel())
-                        continue;
-                    for (int r = 0; r < model->rowCount() && !chosen; ++r)
-                        for (int c = 0; c < model->columnCount(); ++c)
-                            if (model->headerData(c, Qt::Horizontal).toString() == "Table" && model->index(r, c).data().toString() == editTable)
-                            {
-                                view->selectionModel()->select(model->index(r, c), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
-                                chosen = true;
-                                // a login that does not own it: the tool leaves it out and says so
-                                for (int m = 0; m < model->columnCount(); ++m)
-                                    if (model->headerData(m, Qt::Horizontal).toString().compare("May maintain", Qt::CaseInsensitive) == 0)
-                                        mayMaintain = model->index(r, m).data().toString() != "no";
-                                break;
-                            }
+                    const QString why = !anMade.isEmpty() ? "the table of the step was not made: " + anMade.simplified()
+                                        : QString("the table of the step is not as it was made: %1 rows of statistics, index file %2").arg(statsBefore).arg(fileFirst);
+                    step(analyzeStep, false, "not tried: " + why);
+                    step(reindexStep, false, "not tried: " + why);
                 }
-                if (chosen && operation)
-                    QMetaObject::invokeMethod(analyze, "slotExecute");
-                QString after = before;
-                for (int waited = 0; waited < (mayMaintain ? 10000 : 3000) && after == before; waited += 500)
+                else
                 {
-                    wait(500);
-                    after = otherSession("select coalesce(max(analyze_count), 0) from pg_stat_all_tables where relname = '" + editTable + "'");
+                    const bool analyzeRun = operate("Analyze", anTable);
+                    qlonglong statsAfter = 0;
+                    for (int waited = 0; analyzeRun && waited < 10000 && statsAfter <= 0; waited += 250)
+                    {
+                        wait(250);
+                        statsAfter = number(stats);
+                    }
+                    // the tool's session is back in the pool, with what a pool does to it
+                    waitQuiet();
+                    const qlonglong statsKept = number(stats);
+                    step(analyzeStep, analyzeRun && statsAfter > 0 && statsKept == statsAfter,
+                         !analyzeRun ? QString("no Analyze in the operations, or the table %1 is not in the list").arg(anTable)
+                         : QString("rows of pg_stats for %1: 0 before, %2 after, %3 with the tool's session given back").arg(anTable).arg(statsAfter).arg(statsKept));
+                    const qlonglong fileBefore = number(file);
+                    const bool reindexRun = fileBefore > 0 && operate("Reindex", anTable);
+                    qlonglong fileAfter = fileBefore;
+                    for (int waited = 0; reindexRun && waited < 10000 && (fileAfter == fileBefore || fileAfter <= 0); waited += 250)
+                    {
+                        wait(250);
+                        fileAfter = number(file);
+                    }
+                    waitQuiet();
+                    const qlonglong fileKept = number(file);
+                    step(reindexStep, reindexRun && fileAfter > 0 && fileAfter != fileBefore && fileKept == fileAfter,
+                         fileBefore <= 0 ? QString("the index's file could not be read")
+                         : !reindexRun ? QString("no Reindex in the operations, or the table %1 is not in the list").arg(anTable)
+                         : QString("file of %1_pkey: %2 before, %3 after, %4 with the tool's session given back").arg(anTable).arg(fileBefore).arg(fileAfter).arg(fileKept));
                 }
-                step("Statistics Manager: Analyze runs ANALYZE on the chosen table",
-                     chosen && operation && (mayMaintain ? after != before : after == before),
-                     !operation ? QString("no Analyze in the operations") : !chosen ? QString("the table %1 is not in the list").arg(editTable)
-                     : QString("analyze_count of %1: %2 before, %3 after%4").arg(editTable, before, after,
-                               mayMaintain ? QString() : QString(" (the login may not maintain it: left out)")));
+                waitQuiet();
+                {
+                    const QString dropped = otherSession("drop table if exists public." + anTable);
+                    const qlonglong left = number("select count(*) from pg_class where relname = '" + anTable + "'");
+                    if (left != 0)
+                        step("Statistics Manager: the table of the step is dropped", false, QString("%1 left; the drop said: %2").arg(left).arg(dropped.simplified()));
+                }
+                // a name in capitals is quoted as the server needs it
+                if (!editTable.isEmpty())
+                {
+                    const QString name = "Statistics Manager: Analyze runs ANALYZE on a table named in capitals";
+                    const QString count = "select coalesce(max(analyze_count), 0) from pg_stat_all_tables where relname = '" + editTable + "'";
+                    // whether the login may: asked of the server, not of the tool's list
+                    const QString may = otherSession("select bool_or(pg_has_role(c.relowner, 'USAGE') or (select rolsuper from pg_roles where rolname = current_user))"
+                                                     " from pg_class c where c.relkind = 'r' and c.relname = '" + editTable + "'");
+                    const bool eligible = may == "true" || may == "t" || may == "1";
+                    const qlonglong before = number(count);
+                    const bool run = operate("Analyze", editTable);
+                    qlonglong after = before;
+                    for (int waited = 0; run && waited < 10000 && after <= before; waited += 500)
+                    {
+                        wait(500);
+                        after = number(count);
+                    }
+                    waitQuiet();
+                    if (may.startsWith("error") || before < 0)
+                        step(name, false, "not tried: " + (before < 0 ? QString("the count could not be read") : may.simplified()));
+                    else if (eligible)
+                        step(name, run && after > before,
+                             !run ? QString("the table %1 is the login's to maintain, and is not in the tool's list").arg(editTable)
+                             : QString("analyze_count of %1: %2 before, %3 after").arg(editTable).arg(before).arg(after));
+                    else
+                        // a login that does not own the table has it left out by the tool: not in the list to choose
+                        step(name, !run, run ? QString("the table %1 is not the login's to maintain, and the tool offered it").arg(editTable)
+                             : QString("the table %1 is not the login's to maintain: left out").arg(editTable));
+                }
             }
         }
     }
@@ -612,6 +702,111 @@ void toSmokeTest::runPart7()
             step("Security Manager: the roles, a definition and its privileges",
                  roles > 0 && chosen == m_connection->user() && definition.startsWith("CREATE ROLE ") && privileges > 0,
                  QString("%1 roles, %2 chosen; %3; %4 privileges").arg(roles).arg(chosen, definition.section('\n', 0, 0)).arg(privileges));
+            // What the tool changes is there afterwards: it runs on a session
+            // of the pool, which rolls back when it is given back. A role of
+            // the step's own is locked, an Unlock is declined, and it is dropped.
+            {
+                m_doing = "Security Manager: lock and drop a role";
+                const QString role = QString("tora_smoke_role_%1_%2").arg(QCoreApplication::applicationPid())
+                                     .arg(QRandomGenerator::global()->generate(), 8, 16, QLatin1Char('0'));
+                const QString roleStep = "Security Manager: a role locked and dropped by the tool stays so, seen from another session; a declined Unlock changes nothing";
+                const QString there = "select count(*) from pg_roles where rolname = '" + role + "'";
+                const QString locked = there + " and not rolcanlogin";
+                // skipped for a login that may not create roles, and for that alone
+                const QString may = otherSession("select rolcreaterole or rolsuper from pg_roles where rolname = current_user");
+                const QString taken = otherSession(there);
+                const QString made = may == "true" && taken == "0" ? otherSession("create role " + role + " login") : QString();
+                if (may == "false")
+                    step(roleStep, true, "skipped: the login may not create roles");
+                else if (may != "true" || taken != "0" || made.startsWith("error") || otherSession(there) != "1")
+                    step(roleStep, false, QString("not tried: may create roles: %1; roles of the name before: %2; the creation said: %3")
+                         .arg(may.simplified().left(80), taken.simplified().left(80), made.simplified().left(120)));
+                else
+                {
+                    QMetaObject::invokeMethod(security, "refresh");
+                    const auto choose = [&]()
+                    {
+                        for (int waited = 0; waited < 5000; waited += 250)
+                        {
+                            for (QTreeWidget *tree : security->findChildren<QTreeWidget*>())
+                                if (tree->headerItem()->text(0) == "Role")
+                                    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+                                        if (tree->topLevelItem(i)->text(0) == role)
+                                        {
+                                            tree->setCurrentItem(tree->topLevelItem(i));
+                                            return true;
+                                        }
+                            wait(250);
+                        }
+                        return false;
+                    };
+                    QStringList asked, unexpected;
+                    QString answer = "Yes";
+                    QTimer presser;
+                    int strange = 0;
+                    QObject::connect(&presser, &QTimer::timeout, [&]
+                    {
+                        QWidget *open = QApplication::activeModalWidget();
+                        if (!open)
+                        {
+                            strange = 0;
+                            return;
+                        }
+                        if (QMessageBox *box = qobject_cast<QMessageBox*>(open))
+                            for (QAbstractButton *button : box->buttons())
+                                if (button->text().remove('&') == answer)
+                                {
+                                    asked << box->text().simplified().left(60);
+                                    strange = 0;
+                                    button->click();
+                                    return;
+                                }
+                        // a window the step does not know: named and closed after two seconds, the step fails
+                        if (++strange < 20)
+                            return;
+                        strange = 0;
+                        const QMessageBox *box = qobject_cast<QMessageBox*>(open);
+                        unexpected << (box ? box->text() : open->windowTitle()).simplified().left(120);
+                        if (QDialog *dialog = qobject_cast<QDialog*>(open))
+                            dialog->reject();
+                        else
+                            open->close();
+                    });
+                    const auto press = [&](const QString &start)
+                    {
+                        if (!choose())
+                            return false;
+                        for (QAction *action : security->findChildren<QAction*>())
+                            if (action->text().startsWith(start) && action->isEnabled())
+                            {
+                                action->trigger();
+                                wait(200);
+                                return true;
+                            }
+                        return false;
+                    };
+                    m_answersOwn = true;
+                    presser.start(100);
+                    const bool lockPressed = press("Lock:");
+                    const QString afterLock = otherSession(locked);
+                    answer = "No";
+                    const bool unlockPressed = press("Unlock:");
+                    const QString afterNo = otherSession(locked);
+                    answer = "Yes";
+                    const bool dropPressed = press("Drop the role");
+                    const QString afterDrop = otherSession(there);
+                    presser.stop();
+                    m_answersOwn = false;
+                    otherSession("drop role if exists " + role);
+                    const QString left = otherSession(there);
+                    step(roleStep,
+                         lockPressed && afterLock == "1" && unlockPressed && afterNo == "1" && dropPressed && afterDrop == "0" && asked.size() == 3
+                         && unexpected.isEmpty() && left == "0",
+                         QString("Lock pressed %1: locked %2; Unlock declined (pressed %3): locked %4; Drop pressed %5: roles of the name %6; questions: %7%8; left at the end: %9")
+                         .arg(lockPressed).arg(afterLock).arg(unlockPressed).arg(afterNo).arg(dropPressed).arg(afterDrop).arg(asked.join(" / "),
+                                 unexpected.isEmpty() ? QString() : "; not expected: " + unexpected.join(" / "), left));
+                }
+            }
         }
     }
 
