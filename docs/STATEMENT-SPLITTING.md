@@ -25,10 +25,47 @@ gives the measurements the rules rest on.
 
 The grammar's lexer says what is a string, a quoted name, a comment, a
 dollar-quoted text, a `q'..'` text or an executable comment. No code of
-TOra's own looks inside those tokens for an end of statement. For MySQL the
-lexer is set to the session's `ANSI_QUOTES` and `NO_BACKSLASH_ESCAPES` as
-now; a session whose modes are not known is still read every way, and a
-text the readings disagree on is refused as now.
+TOra's own looks inside those tokens for an end of statement.
+
+The lexers as vendored are not good enough for this, and are corrected at
+build time by the files that already carry TOra's changes to the grammars
+(`tora-changes.cmake`, `prepare.cmake`); the vendored files stay as they
+are. Found by the reviewer's probes and checked against the grammar files:
+
+- **Oracle: `nq'[...]'`** is not known; the lexer reads `nq` as a name and
+  shows the semicolons and slashes inside the text. A rule is added beside
+  the one for `q'[...]'`.
+- **Unfinished forms.** A quote, a quoted name or a `/*` that is never
+  closed gives single-character tokens and no error in the Oracle lexer,
+  and everything behind it is read as code. Each lexer gets rules that
+  take an unclosed string, quoted name, block comment or dollar quote to
+  the end of the text as one token of a kind of its own. The cutter treats
+  that token as the *open tail*: it belongs to the statement it begins in,
+  nothing inside it is an end, and no client command is seen in it. (The
+  scanner does the same today.)
+- **MySQL strings and the backslash.** The string rules let the match end
+  at a quote that the backslash before it escapes, when the text would
+  otherwise stay open: `select 'C:\'; select 2;` shows three semicolons
+  in every mode, though with escapes on the string never closes. The rules
+  are rewritten so that with escapes on a backslash always takes the next
+  character, and the open tail above then applies.
+- **Executable comments.** `/*!40101 ... */` is code for a server of that
+  version or later and a comment otherwise; `/*M!100100 ... */` is code on
+  MariaDB only and is read as a plain comment today. The provider and the
+  server's version are given to the lexer; where the content is code its
+  tokens count, and the comment's whole span stays with its statement.
+
+The session's `ANSI_QUOTES` and `NO_BACKSLASH_ESCAPES` are given to the
+MySQL lexer as now. A session whose modes are not known is read all four
+ways; the readings are compared by their ranges *and* by where a text is
+left open, and a text they disagree on is refused, as now.
+
+**The check on all of this** is a differential, kept as a test: for every
+position of the fixtures and the corpora, whether the alpha.12 scanner
+says "inside a text, a quoted name or a comment" and whether the corrected
+lexer says so, for Oracle, PostgreSQL, and MySQL and MariaDB in each of
+the four modes. Every position where they differ is listed and is either a
+named fault of the scanner or a fault to fix in the lexer.
 
 Three things no lexer gives, and they stay rules of ours:
 
@@ -60,7 +97,12 @@ Three things no lexer gives, and they stay rules of ours:
   what SQL\*Plus does with the same text, and it is the one place where
   this design gives up something the scanner does today (it ends a block at
   the `END;` it counted, when a blank line or the end of the text follows).
-  What the user gets instead is in "What the user sees".
+  An anonymous block sent with later statements is refused by the database
+  and nothing runs. A `CREATE` of a procedure, function, package, trigger
+  or type is different: the database stores it **with compilation errors**,
+  so an object that was valid is replaced by an invalid one. Nothing is
+  ever retried with a shorter text. What the user is shown is in "What the
+  user sees".
 
 ### PostgreSQL
 
@@ -80,7 +122,9 @@ are one token. A backslash command ends at the end of its line.
   statement's words on tokens. (The server takes the whole text; the
   client program would cut it at the first `;`, which helps nobody.) This
   is the only counting left, and it is the scanner's present behavior
-  carried over.
+  carried over. A transaction's `BEGIN` is no compound statement;
+  MariaDB's `BEGIN NOT ATOMIC` is one. A compound statement whose end is
+  not found runs to the end of the text; no part of it is sent alone.
 - The session's SQL modes: read at login and again after every statement
   that names `sql_mode`, as now, and in addition after every `CALL`,
   `EXECUTE` and `SOURCE`, which can change the mode without naming it.
@@ -115,13 +159,21 @@ statement only when all of these hold:
   name is never enough), and the parser finds no error in `next` before its
   end.
 - **C.** `left` and `next` together are not the beginning of one
-  statement: the parser finds an error in the joined text before its end.
+  statement: the parser finds an error in the joined text before its end,
+  *and* no longer run of the text (`left` with what follows through the
+  next blank lines, up to the hard end or eight of them) is one complete
+  statement. So a statement the parser accepts whole is never cut,
+  however many blank lines it holds.
 
 In every other case, and whenever the parser could not finish within its
 limit, the blank line is part of the statement. **In doubt the text is
-joined.** A join that was wrong sends two statements as one and the
-database refuses them; a cut that was wrong would run half a statement (an
-`UPDATE` without its `WHERE`), so every doubt goes to the join.
+joined.** A join that was wrong sends two statements as one, which the
+database refuses in nearly every case (not provably in all: the grammars
+have gaps); a cut that was wrong would run half a statement (an `UPDATE`
+without its `WHERE`), so every doubt goes to the join. "Could not finish"
+covers a lexer error, the deadline and a text too long to parse; only an
+error the parser reports before the end of the text counts as "this is
+not one statement".
 
 Examples, the option on (`|` marks a blank line):
 
@@ -165,27 +217,50 @@ holds blank lines; the cursor in the `MERGE`; Execute sends the whole
 
 ### One answer for every caller
 
-Execute, Step, Explain, Format and the margin read the same list of ranges.
-Run Script and the assistant's `run_script` cut by the same code with the
-blank-line rule off unless the text is being run *as the editor shows it*
-(Run Script of a worksheet uses the editor's ranges, so F5 runs what the
-margin numbers).
+Execute, Step, Explain, Format, the margin and Run Script (F5) of a
+worksheet read the same list of ranges: F5 runs what the margin numbers,
+the blank-line rule and `SET SQLBLANKLINES` included. A statement that was
+joined in doubt is sent as one and fails loudly, where SQL\*Plus with
+`SQLBLANKLINES OFF` would drop it without a word; the help says so.
 
+The reviewer's objection is recorded: with this, a script that holds
+`UPDATE ...`, a blank line and `COMMIT` with no semicolon anywhere runs as
+two statements under F5, where today it is sent as one and refused. That
+is what the margin shows for the same text and what Execute does with it,
+and it is the reason the two must not differ.
+
+- The assistant's `run_script` and scripts run from a file by other tools
+  cut at explicit ends only (`;`, `/`, the delimiter): nobody sees a
+  margin for them.
 - The cursor on a blank line between two statements, or in a comment that
   belongs to none: nothing is sent ("Nothing to run"), as now.
-- A selection is the user's own range and is sent as selected, as now.
+- A selection is the user's own range: one selected statement is sent as
+  selected, several are run in order and stop at an error, with their
+  delimiters treated as now.
 - A MySQL text whose readings disagree is refused, as now.
+- **A script changes the session as it runs.** After a MySQL statement
+  that may change `sql_mode` (`SET`, `CALL`, `EXECUTE`, an executable
+  comment), Run Script reads the mode again and cuts the part not yet run
+  afresh, from the same place in the text, as now; a mode that cannot be
+  read stops the script. The ranges shown in the margin are those of the
+  mode the tab had when they were made and are made again when it changes.
 
 ## What the user sees
 
-- **The range.** The statement margin already numbers the lines of each
-  statement, so the range is on screen before anything runs. In addition
-  the lines a press of Execute sent are tinted until the next edit or the
-  next Execute. Nothing asks a question.
-- **A block without its slash.** When the database refuses a unit that ran
-  to the end of the text or over later statements because no `/` line
-  followed it, the error is followed by one line: *"This block has no line
-  holding only / after it; everything to line N was sent as one block."*
+- **The range.** The statement margin numbers the lines of each statement.
+  The margin and what runs come from the same published list for the same
+  text, so the margin always shows the decision that runs. When Execute,
+  Step or Explain takes a statement, exactly its characters are marked in
+  the editor *before* it is sent (two statements on one line are told
+  apart), and stay marked until the next edit or the next run. Nothing
+  asks a question.
+- **A block without its slash.** When a unit had no `/` line behind it and
+  more text followed, and the database answers with an error *or* stores
+  the unit with compilation errors, one line is added to the answer:
+  *"No line holding only / follows this block; the text to line N was sent
+  with it."* It states what was sent and does not claim to be the cause.
+  The object's state (created with compilation errors) is reported as for
+  any compile.
 - **Help.** A section of its own in the SQL Editor page, linked from the
   preference:
 
@@ -204,8 +279,9 @@ margin numbers).
   > ```
   >
   > Without the `/` line, the block and everything below it are sent
-  > together, and the database reports an error at the first word that is
-  > not PL/SQL. The numbers in the margin show how far a statement reaches
+  > together. For a block the database reports an error and runs nothing;
+  > a procedure, function, package, trigger or type is stored with
+  > compilation errors. The numbers in the margin show how far a statement reaches
   > before you run it.
   >
   > **Blank lines.** With **Blank lines can end a statement** (the default)
@@ -228,8 +304,13 @@ margin numbers).
   > where department_id = 30
   > ```
   >
-  > is one statement. When TOra cannot tell, it keeps the text together;
-  > end the first statement with a semicolon to say where it ends.
+  > is one statement. When TOra cannot tell, it keeps the text together and
+  > sends it as one statement, which the database then refuses with an
+  > error; nothing is skipped silently (SQL\*Plus would drop the text
+  > before the blank line without a word). A text with a blank line after
+  > almost every word is beyond what TOra can sort out. End the first statement with a
+  > semicolon to say where it ends. Run Script (F5) reads blank lines the
+  > same way as Execute.
   >
   > With **Only ; and / end a statement**, blank lines never end anything.
   >
@@ -238,63 +319,127 @@ margin numbers).
 
 ## Measurements
 
-Taken with a scratch program on the three grammars as built
-(`probe.cpp`, kept outside the repository). Texts: the SQL scripts of an
-Oracle 26ai home's `rdbms/admin` (1,336 files, 36 MB), the PostgreSQL
-regression tests (245 files, 5 MB), the MySQL grammar's examples and the
-`sys` schema (213 files, 0.9 MB).
+Taken with a scratch program on the three grammars as built (kept outside
+the repository, with its outputs). Texts: the SQL scripts of an Oracle
+26ai home's `rdbms/admin` (1,336 files, 36 MB), the PostgreSQL regression
+tests (245 files, 5 MB), the MySQL grammar's examples and the `sys` schema
+(213 files, 0.9 MB). Statements are those the alpha.12 scanner cuts that
+end in `;` and are no unit. The numbers are for the rule as written above
+(word list in B, the longer runs in C), and with blank lines counted only
+in white space outside every token: a first version of the program took a
+blank line inside a block comment for one, which the review found.
 
-**Lexers.** Oracle 30 MB/s, PostgreSQL 21, MySQL 20. A text of 1 MB is
-read in under 50 ms; no incremental lexing is needed.
+**Lexers.** Oracle 30 MB/s, PostgreSQL 21, MySQL 20 over the corpus
+files; 63 to 79 ms to make and fill the token stream of a dense text of
+1 MB (the reviewer's figure). No incremental lexing is needed; it does not
+belong on the window's thread either.
 
-**Parsers refuse valid statements.** Of the statements that end in `;`
-and are no unit: Oracle 2.3 % refused (1,590 of 70,551), PostgreSQL 3.7 %
-(2,025 of 54,573; the regression tests hold statements that are wrong on
-purpose), MySQL 2.3 % (26 of 1,136). So "the left side parses" cannot be
-relied on to be true for every complete statement, and the rule must be
-safe when it is false: it is, a refused `left` joins.
+**Parsers refuse valid statements.** Oracle 2.3 % (1,590 of 70,551),
+PostgreSQL 3.7 % (2,025 of 54,573; the regression tests hold statements
+that are wrong on purpose), MySQL 2.3 % (26 of 1,136). The rule must be
+safe when a complete statement is refused: it is, a refused `left` joins.
 
 **Parser time.** Mean per parse: Oracle 1.3 ms, PostgreSQL 0.08 ms, MySQL
 0.45 ms. Worst single parse: Oracle 2.4 s, PostgreSQL 32 ms, MySQL 28 ms.
-A limit is needed for Oracle.
 
-**The rule, at real boundaries.** Each pair of neighboring statements, the
-semicolon replaced by a blank line: cut correctly in 96.9 % (Oracle,
-60,664 of 62,605), 94 % (PostgreSQL), 97.5 % (MySQL); the rest joined (the
-grammar refused the first statement or the start of the second). No pair
-was cut anywhere else.
+**Real boundaries found.** Each pair of neighboring statements, the
+semicolon replaced by a blank line:
 
-**The rule, inside statements.** A statement the parser accepts cannot be
-cut inside, by C. The risk is a statement the grammar refuses. A blank
-line was put before every token of every refused statement: PostgreSQL 1
-cut in 43,093 places (`CREATE TABLE t()` \| `WITH OIDS`, syntax the server
-no longer has); MySQL 0 in 418; Oracle 42 in 132,895, of which 21 were
-real ends the script's author had left without a semicolon, and 21 came
-from an earlier form of B that accepted any name as the start of a
-statement (`alter pluggable database open` \| `restricted`). The word list
-in B is there because of those 21; with it none of them is cut.
+| | Pairs | Cut at the blank line | Joined |
+|---|---|---|---|
+| Oracle | 62,605 | 60,661 (96.9 %) | 1,944 |
+| PostgreSQL | 52,272 | 49,096 (93.9 %) | 3,176 |
+| MySQL | 954 | 901 (94.4 %) | 53 |
+
+No pair was cut anywhere else. (The MySQL figure is low by about three
+points: the program's word check does not pass over `#` comments, which
+the built rule will, reading tokens.)
+
+**Wrong cuts in statements the grammar refuses.** A blank line put before
+each token of each refused statement, one place at a time: Oracle 9 cuts
+in 132,609 places, PostgreSQL 1 in 43,093, MySQL 0 in 418. All 9 on
+Oracle are real ends where the script has no semicolon (`COMMENT ON ...`
+followed by another `COMMENT ON`); the one on PostgreSQL is
+`CREATE TABLE t()` | `WITH OIDS`, syntax the server no longer has. Without
+the word list in B there were 42 on Oracle, 21 of them wrong
+(`alter pluggable database open` | `restricted`): the list is needed.
+
+**Wrong cuts in statements the grammar accepts.** A blank line before
+*every* token at once, for a tenth of the accepted statements of up to 60
+tokens: 0 cuts in 6,474 (Oracle), 5,102 (PostgreSQL) and 113 (MySQL).
+Before C looked at longer runs there were 64 and 14
+(`grant read on t to public` | `with` | `grant option`; `timestamp` |
+`with` | `time zone`): a parser that meets the end of the text after
+`with` reports its error at `with`, not at the end, so "an error before
+the end" alone does not prove that two texts are not one statement.
+
+**Known limit.** The same text behind another statement and a blank line
+(`select 1`, then every token of the next statement on a line of its own
+between blank lines): the one right cut was found in 4,237 of 6,474
+(Oracle) and 960 of 5,102 (PostgreSQL); the text was joined whole in
+2,192 and 2,965; and a cut fell at a wrong place in 37 (0.6 %) and 806
+(16 %; none of 113 on MySQL). With one word to a segment B has nothing to
+parse, and a first word read as an alias of the statement before
+(`select 1 from dual` | `comment`) moves the start. One blank line inside
+the second statement does not do this: B then has the rest of the line to
+refuse. The limit is stated in the help as "a blank line after almost
+every word".
 
 **Blank lines inside real statements** are rare in these texts (117
 statements); none was cut.
 
+**A variant that was measured and not taken.** When the parser cannot
+read `left` at all (an error before its end, not an unfinished
+statement): cut anyway if `left` ends where a statement can end (not
+after a comma, an operator, an open bracket, a period, or one of about
+120 words such as `SET`, `WHERE`, `AND`, `ON`, `AS`, `INTO`) and `next`
+passes B's word check. With the word check alone it finds 1,193 of the
+1,944 lost Oracle boundaries (98.8 % in all), 1,571 of 3,176 on
+PostgreSQL (96.9 %) and 18 of 53 on MySQL, and adds 309, 328 and 4 wrong
+cuts in the 176,000 places of the refused statements. With B whole (the
+word and the parser on `next`): 741, 888 and 3 found (98.1 %, 95.6 %,
+94.7 %), and 17, 105 and 1 wrong cuts added. Examples of the wrong cuts:
+`create user x no authentication account` | `lock`;
+`insert into t (three)` | `values (4)`; `... begin atomic` | `select 1`.
+The condition for taking it was no wrong cut. It is not taken; a longer
+list of words would move the numbers, not the kind of error.
+
 ## Limits and threads
 
-- Lexing and cutting at hard ends is done where it is asked for. It is
-  linear and measured above.
-- A decision at a blank line needs up to three parses. Decisions are kept
-  in one table for the program, by dialect, modes and the two texts, so the
-  margin, Execute, Step, Explain and Format cannot disagree: whoever asks
-  first decides, the others read.
-- The margin's worker thread fills that table as the text changes, as it
-  computes the margin today.
-- A parse reads its tokens through a stream that stops it at a deadline
-  (250 ms for the three parses of one blank line, to be confirmed against
-  the distribution during the build). A decision that ran out of time is
-  "joined", and is kept as that until the text changes.
-- Execute on a blank line the worker has not reached yet decides it on the
-  spot under the same deadline. That is the only parsing on the window's
-  thread, and it is bounded.
-- `left` longer than 20,000 characters is not parsed: joined.
+No lexing or parsing for this runs on the window's thread.
+
+- **One list per text.** Every change of the editor's text gives it a new
+  revision. A worker makes the list of ranges for a revision together with
+  what it depends on: the dialect, the provider and server version, the
+  session's modes, the preference. It publishes the list whole or not at
+  all. The margin, Execute, Step, Explain, Format and Run Script read the
+  published list of the current revision and nothing else, so they cannot
+  disagree. A reply for an older revision is dropped.
+- The worker runs whether or not the margin is shown, and for texts above
+  the margin's present limit of 2 MiB too (above it the blank-line rule is
+  not applied: explicit ends only).
+- **A press before the list is ready** (text just typed, a cold start):
+  the editor shows that the statement is being found, the worker takes
+  the range at the cursor first, and the statement is sent when the list
+  arrives. The request is dropped, and nothing is sent, when the text, the
+  cursor, the selection, the connection or the session's modes changed
+  meanwhile, when the tab closes or on Stop. A second press while one
+  waits does nothing.
+- **Bounds.** For one requested range: 250 ms of parsing, and a count of
+  tokens beside it (a parse stops at the deadline through its token
+  stream; lexing is linear and measured). `left` or `next` over 20,000
+  characters is not parsed. Each of these gives "joined".
+- A join by deadline is kept for that revision, so the list stays what
+  was shown; it is not carried to another revision or text. **Each time
+  the deadline fires it is logged**, with the dialect and the sizes of the
+  two texts.
+- Parses of texts seen before are remembered in a table of bounded size
+  (accepted, refused before the end, incomplete; never a timeout).
+
+To be measured in the build and reported: cold and warm time from the
+press to the send (p50, p95, p99), the longest stall of the window's
+thread, a hidden margin, fast typing, a long right side, repeated presses,
+a forced timeout.
 
 ## Code
 
@@ -344,11 +489,10 @@ statements); none was cut.
 3. The tint, the missing-slash line.
 4. Help, changelog, smoke steps, the other platforms.
 
-## Open points
+## Decisions
 
-- The deadline's value, and whether a count of tokens should stand beside
-  it.
-- Whether Run Script of a worksheet should follow the editor's ranges
-  (proposed above) or keep cutting without the blank-line rule as it does
-  today. Following the editor makes F5 run what the margin shows; keeping
-  today's rule makes F5 the same as a script file run elsewhere.
+- Run Script of a worksheet follows the editor's ranges (maintainer's
+  decision; the reviewer's objection is under "One answer for every
+  caller").
+- 250 ms as the first value of the deadline, logged when it fires.
+- No parsing on the window's thread, a cold press waits for the worker.
