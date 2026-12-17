@@ -81,6 +81,33 @@ Three parts, each with one job:
   once from another connection (it exists), aimed at the statement that
   owns the fetch by its backend id and statement number, so that it cannot
   reach a statement that started later.
+- **One reader, libpq's own.** Qt's driver gives rows one at a time only
+  for a statement without binds. With binds it prepares and executes, and
+  the whole result is in the client's memory before the first row is
+  given (measured: 128 MiB of rows, 131 MiB of memory and 396 ms to the
+  first row, against 0.5 MiB and 1 ms). No preference of the store bounds
+  that. A kept result is therefore read by the provider itself, with and
+  without binds alike, so that there is one path, one conversion of values
+  and one set of tests:
+  - sent with `PQsendQueryParams` on the connection Qt holds
+    (`QSqlDriver::handle()`), binds as text parameters of no stated type
+    (the server infers them as it does today), a NULL as a null pointer,
+    placeholders numbered as the provider numbers them today;
+  - `PQsetSingleRowMode` at once after the send, and its answer checked;
+  - one reader until the terminal result and the null that follows it: an
+    error that arrives late is taken there, and the session is free only
+    after that null;
+  - values converted by the column's type as the Qt path gives them today.
+    A fixture of every type the provider knows, NULLs, empty texts and
+    values at their limits is read both ways and compared; a difference
+    fails the test.
+  A statement is never sent a second time. Where the path is not there, it
+  is known before anything is sent: a connection whose handle is no
+  `PGconn*` keeps no results (today's behavior, said once in the log). If
+  the mode is refused after the send, the same reader reads what libpq
+  then holds in memory whole, and the log says so.
+  Results that are not kept (`toQuery`, the assistant, the index) stay on
+  Qt's path.
 - The worker's deliveries to the user interface are bounded: progress is
   coalesced (at most twice a second), and rows are no longer pushed in
   batches for a kept result; the model asks the store for the rows it
@@ -149,9 +176,27 @@ megabytes, with these defaults:
 - "Disk space for all results" (4096; never less than the one above);
 - "Free disk space to leave" (2048; may be 0).
 
+Sizes are shown and named in MiB everywhere: the page, the messages, the
+help.
+
+"Memory for one result" is one number for both states of a result: what it
+holds before it goes to disk, and the size of its page cache after. It
+bounds the store. Through stages 1 and 2 the grid's model still holds the
+rows it has shown, as today, outside that number; the help says so, and
+stage 3 ends it.
+
 A change holds for results started after it. A value out of range is put
 back into it when the page is saved, and said. Messages name the preference
 as the user finds it, not the key.
+
+What is reserved stays charged to its result until that result closes,
+whatever the preferences become. A total set below what is in use takes
+nothing away: results that exist stay readable to their last row. A result
+still being fetched gets no further step from the total, so it meets the
+total limit at its next reservation and ends as that limit says below.
+Tested: two grids, one complete and one fetching, the total lowered under
+their sum; the first is read to its end and exported, the second ends by
+the rule, and a third started then is refused at its first step to disk.
 
 Space is reserved from the total before it is written, in steps, under one
 lock for all stores of the process, so that many grids cannot each pass the
@@ -473,10 +518,12 @@ stage 1 on is the fetch, and from stage 2 the export of a plain result.
 Each stage is complete in itself, with its tests, and is reviewed before
 the next starts.
 
-1. **The store, the fetch, the end of a fetch, limits, temporary files, the
-   session reservation, the grid line.** Fixes the defect: no read-only
-   transaction waits for the user. The model still loads what is scrolled
-   to or read. About three weeks with the tests on three platforms.
+1. **The store, the fetch with its reader through libpq, the end of a
+   fetch, limits, temporary files, the session reservation, the grid
+   line.** Fixes the defect: no read-only transaction waits for the user.
+   The model still loads what is scrolled to or read. About four weeks
+   with the tests on three platforms, one of them for the reader and its
+   comparison of values.
 2. **Exports from the store.** About one week.
 3. **The model reads from the store**, with sorting on disk. About three to
    four weeks; it touches every grid.
@@ -495,6 +542,17 @@ The 16 MiB read-ahead draft in the working tree is removed in stage 1.
   first row; a query that writes cannot be one.
 - **A fetch thread inside the provider.** Hands the driver's statement
   between threads.
+
+- **Running a query read-only first and again when it is refused.** A
+  `BEGIN READ ONLY` in front of a query-shaped statement, repeated in a
+  normal transaction on error 25006, would let TOra cancel at a limit
+  without asking. Declined. A read-only transaction stops writes to
+  permanent tables only: a function called by the query may advance a
+  sequence or change a temporary table before the refusal comes, and the
+  second run does it again. `SELECT ... FOR UPDATE` is refused without
+  having written. The error says that a restriction was met, not that
+  nothing happened, so sending the statement again is not TOra's to do.
+  Worksheet statements keep the normal transaction.
 
 ## Rules and notes from PostgreSQL's own tools
 
@@ -600,6 +658,10 @@ of the end, at Stop, export and close:
   without the grid reading: the process's memory, the store's cache and
   the depth of the queue to the user interface stay within stated bounds
   while it is fetched; measured and compared with a bound in the test.
+- **With binds and without**, each: a delayed last row (the first row is
+  shown before it), Stop, a late error, a small limit, and an ALTER TABLE
+  from a second session while the grid stands on its first page. Memory is
+  measured from before the statement is sent.
 - **Settle failures**: the question failing, the commit refused, its reply
   lost, the rollback after Stop failing: the four outcomes of the table.
 - **A writing query** with rows: not committed before `Complete`; a store
@@ -645,3 +707,7 @@ Taken on 2026-12-16 after two rounds of review.
 7. What a look from outside cannot see (a write after the look, effects
    without a transaction id) is a stated limit, and every cancel at a limit
    says that changes were undone.
+8. A kept result is read through libpq directly, with binds and without;
+   Qt's path stays for what is not kept. No statement is sent twice.
+9. No read-only first run. Worksheet statements keep the normal
+   transaction.
