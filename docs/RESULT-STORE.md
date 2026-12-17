@@ -140,6 +140,15 @@ written as something else.
   amount and not a share of the volume. A small volume can be given a
   smaller reserve by the setting.
 
+The first two are the user's to choose: Preferences, Database, "Disk space
+for one result" and "Disk space for all results", in megabytes, with these
+defaults. A change holds for results started after it. The lowest value
+taken is the size of the memory part (16 MiB); the total is never less than
+the limit for one result. The reserve stays a setting in the file. The
+16 MiB held in memory per result is not a preference: it bounds memory, and
+raising it buys nothing the disk part does not give. Messages name the
+preference as the user finds it, not the key.
+
 Space is reserved from the total before it is written, in steps, under one
 lock for all stores of the process, so that many grids cannot each pass the
 check and together overrun it. Other programs can fill the disk at any
@@ -187,7 +196,8 @@ Canceled, at any limit and at a write failure, without a question:
 4. the result is published once as **incomplete**: "Stopped at 1 GiB of
    stored rows: 4,812,000 rows received; the result is not complete. The
    statement was canceled; anything it had changed is undone. To read more,
-   raise Results/LimitMB and run the statement again." or "The result
+   raise "Disk space for one result" in Preferences, Database, and run
+   the statement again." or "The result
    could not be kept: no space left in <folder>. ...";
 5. "all rows" exports refuse.
 
@@ -408,8 +418,8 @@ stage 1 on is the fetch, and from stage 2 the export of a plain result.
   written and a file of that name stays as it was.
 - The refusal says why and what to do: "This result is not complete: it
   was stopped at 1 GiB of stored rows (4,812,000 rows). Nothing was
-  written. To export all rows, raise Results/LimitMB and run the statement
-  again, or let the server write the file: COPY (your query) TO STDOUT
+  written. To export all rows, raise "Disk space for one result" in
+  Preferences, Database, and run the statement again, or let the server write the file: COPY (your query) TO STDOUT
   with psql's \copy." The rows received can still be exported as "rows
   shown", which says that it is a part.
 - **Known limit, for the help and the release notes:** a result larger
