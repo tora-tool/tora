@@ -36,6 +36,9 @@ namespace toStatementEnds
     struct Piece
     {
         qsizetype start = 0, end = 0;
+        /** The cutter took it for a unit or a routine by how it begins: a
+         *  statement begins there whatever the grammar makes of its text */
+        bool unit = false;
     };
 
     struct Limits
@@ -69,11 +72,14 @@ namespace toStatementEnds
     /** Whether the pieces, read as one text, are one statement or the
      *  beginning of one: nothing in them that the grammar refuses before
      *  their end. For a line that may be a command of the client or the
-     *  next line of the statement above. False when the time runs out. */
+     *  next line of the statement above. False when the time runs out,
+     *  which late then tells. */
     bool readsOn(const QString &script, const QList<Piece> &pieces, toScriptSplit::Dialect dialect, int textModes = 0,
-                 const Limits &limits = Limits());
+                 const Limits &limits = Limits(), bool *late = nullptr);
 
     /** Whether the parser takes the text for one complete statement: for
      *  tests and measurements of the rule */
     bool complete(const QString &sql, toScriptSplit::Dialect dialect, int textModes = 0);
+    /** The same within limits: false when they do not allow an answer */
+    bool complete(const QString &sql, toScriptSplit::Dialect dialect, int textModes, const Limits &limits);
 }

@@ -263,6 +263,7 @@ namespace
             {
                 Start.push_back(codePoint(piece.start));
                 End.push_back(codePoint(piece.end));
+                Unit.push_back(piece.unit);
             }
             readWords();
         }
@@ -309,10 +310,12 @@ namespace
             return parse(Start.front(), End.back(), true).one();
         }
 
-        bool readsOn()
+        bool readsOn(bool *late)
         {
             Until = Clock::now() + std::chrono::milliseconds(Limits.milliseconds);
             const Parsed all = parse(Start.front(), End.back(), false);
+            if (late)
+                *late = all.late;
             return !all.late && (all.clean ? all.one() : all.prefix);
         }
 
@@ -497,7 +500,8 @@ namespace
             if (!canEnd(*last) || !parse(Start[from], End[gap], true).one())
                 return false;
             // B: a statement begins behind it
-            if (!starts(*word) || !parse(Start[gap + 1], End[gap + 1], false).prefix)
+            const bool unit = Unit[gap + 1];
+            if (!unit && (!starts(*word) || !parse(Start[gap + 1], End[gap + 1], false).prefix))
                 return false;
             // C: nothing reads over it, from where the statement began
             bool asName = false, ranOut = false;
@@ -511,7 +515,7 @@ namespace
             else
             {
                 // D: two readings. The line is the end when what follows is a statement by itself
-                bool whole = false;
+                bool whole = unit;
                 size_t to = gap + 1;
                 for (int looked = 0; to < Start.size() && looked < Limits.window && !whole; ++to, ++looked)
                     whole = parse(Start[gap + 1], End[to], true).one();
@@ -551,6 +555,7 @@ namespace
         const toStatementEnds::Limits &Limits;
         std::u32string Text;
         std::vector<size_t> Start, End;
+        std::vector<bool> Unit;
         std::vector<Word> Words;
         // for each piece the index of its first word, and one behind the last piece
         std::vector<size_t> FirstWord;
@@ -580,10 +585,15 @@ toStatementEnds::Decision toStatementEnds::decide(const QString &script, const Q
 
 bool toStatementEnds::complete(const QString &sql, toScriptSplit::Dialect dialect, int textModes)
 {
-    const QList<Piece> all { Piece { 0, sql.size() } };
     Limits limits;
     limits.milliseconds = 5000;
     limits.longest = sql.size();
+    return complete(sql, dialect, textModes, limits);
+}
+
+bool toStatementEnds::complete(const QString &sql, toScriptSplit::Dialect dialect, int textModes, const Limits &limits)
+{
+    const QList<Piece> all { Piece { 0, sql.size() } };
     switch (dialect)
     {
         case toScriptSplit::MySql:
@@ -595,17 +605,20 @@ bool toStatementEnds::complete(const QString &sql, toScriptSplit::Dialect dialec
     }
 }
 
-bool toStatementEnds::readsOn(const QString &script, const QList<Piece> &pieces, toScriptSplit::Dialect dialect, int textModes, const Limits &limits)
+bool toStatementEnds::readsOn(const QString &script, const QList<Piece> &pieces, toScriptSplit::Dialect dialect, int textModes, const Limits &limits,
+                              bool *late)
 {
+    if (late)
+        *late = false;
     if (pieces.isEmpty())
         return false;
     switch (dialect)
     {
         case toScriptSplit::MySql:
-            return Reading<MySqlGrammar>(script, pieces, dialect, textModes, limits).readsOn();
+            return Reading<MySqlGrammar>(script, pieces, dialect, textModes, limits).readsOn(late);
         case toScriptSplit::Postgres:
-            return Reading<PostgresGrammar>(script, pieces, dialect, textModes, limits).readsOn();
+            return Reading<PostgresGrammar>(script, pieces, dialect, textModes, limits).readsOn(late);
         default:
-            return Reading<OracleGrammar>(script, pieces, dialect, textModes, limits).readsOn();
+            return Reading<OracleGrammar>(script, pieces, dialect, textModes, limits).readsOn(late);
     }
 }

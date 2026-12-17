@@ -526,12 +526,79 @@ int main(int argc, char **argv)
         at = splitUnrun("set sqlblanklines off\nselect 1 from dual\n\nselect 2 from dual;\n", Oracle, 0, false);
         check(shape(at) == "1-1p 2-4", "OFF gives no more than the preference: " + shape(at));
 
+        // A blank line that may be an end does not lose what is open: a
+        // routine, a bracket, the beginning of a unit
+        {
+            const QString routine = "CREATE PROCEDURE p() LANGUAGE SQL\nBEGIN ATOMIC\n\n  SELECT 1;\n  DELETE FROM demo WHERE id = 7;\nEND;\nSELECT 2;\n";
+            at = splitUnrun(routine, Postgres, 0, true);
+            check(shape(at) == "1-6 7-7" && at.value(0).sql.endsWith("END"), "PostgreSQL, a blank line in a body written BEGIN ATOMIC: " + shape(at));
+            at = splitUnrun(routine, Postgres, 0, false);
+            check(shape(at) == "1-6 7-7", "the same with only written ends: " + shape(at));
+            check(shape(split(routine, Postgres)) == "1-6 7-7", "the same as a script: " + shape(split(routine, Postgres)));
+            at = splitUnrun("CREATE PROCEDURE p() LANGUAGE SQL\n\nBEGIN ATOMIC\n  SELECT 1;\n  DELETE FROM demo WHERE id = 7;\nEND;\nSELECT 2;\n", Postgres, 0, true);
+            check(shape(at) == "1-6 7-7", "PostgreSQL, a blank line before BEGIN ATOMIC: " + shape(at));
+            at = splitUnrun("SELECT 1\n\nCREATE PROCEDURE p() LANGUAGE SQL\nBEGIN ATOMIC\n  SELECT 1;\n  DELETE FROM demo WHERE id = 7;\nEND;\nSELECT 2;\n", Postgres, 0, true);
+            check(shape(at) == "1-1 3-7 8-8", "PostgreSQL, a routine behind a query without its end: " + shape(at));
+            at = splitUnrun("CREATE RULE r AS ON INSERT TO t DO ALSO (\n\n  INSERT INTO a VALUES (1);\n\n  DELETE FROM demo WHERE id = 7);\nSELECT 2;\n", Postgres, 0, true);
+            check(shape(at) == "1-5 6-6", "PostgreSQL, blank lines inside the brackets of a rule: " + shape(at));
+            at = splitUnrun("CREATE RULE r AS ON INSERT TO t\n\nDO ALSO (INSERT INTO a VALUES (1); DELETE FROM demo WHERE id = 7);\nSELECT 2;\n", Postgres, 0, true);
+            check(shape(at) == "1-3 4-4", "PostgreSQL, a blank line before the brackets of a rule: " + shape(at));
+            at = splitUnrun("create or replace\n\nprocedure p is\nbegin\n  delete from demo where id = 7;\nend;\n/\nselect 2 from dual;\n", Oracle, 0, true);
+            check(shape(at) == "1-6b 8-8", "Oracle, a blank line between CREATE OR REPLACE and PROCEDURE: " + shape(at));
+            at = splitUnrun("create\n\nor replace\n\nprocedure p is\nbegin\n  delete from demo where id = 7;\nend;\n/\n", Oracle, 0, true);
+            check(shape(at) == "1-8b", "Oracle, two of them: " + shape(at));
+            at = splitUnrun("select 1 from dual\n\ncreate or replace\n\nprocedure p is\nbegin\n  delete from demo where id = 7;\nend;\n/\nselect 2 from dual;\n", Oracle, 0, true);
+            check(shape(at) == "1-1 3-8b 10-10", "Oracle, the same behind a query without its end: " + shape(at));
+            at = splitUnrun("select 1 from dual\n\nselect 2 from dual\n\nbegin\n  delete from demo where id = 7;\n  null;\nend;\n/\n", Oracle, 0, true);
+            check(shape(at) == "1-1 3-3 5-8b", "Oracle, a block behind two queries without ends: " + shape(at));
+            at = splitUnrun("create\n\nprocedure p() begin\n  delete from demo where id = 7;\n  select 1;\nend\n\nselect 3;\n", MySql, 0, true);
+            check(shape(at) == "1-6 8-8", "MySQL, a blank line between CREATE and PROCEDURE: " + shape(at));
+            at = splitUnrun("select 1\n\ncreate procedure p() begin\n  delete from demo where id = 7;\n  select 1;\nend\n\nselect 3;\n", MySql, 0, true);
+            check(shape(at) == "1-1 3-6 8-8", "MySQL, a routine behind a query without its end: " + shape(at));
+            at = splitUnrun("begin not atomic\n  delete from demo where id = 7;\n  select 1;\nend\n\nselect 3;\n", MySql, 0, true);
+            check(shape(at) == "1-4 6-6", "MariaDB, BEGIN NOT ATOMIC without a delimiter is whole: " + shape(at));
+            at = splitUnrun("begin;\nselect 1;\ncommit;\n", MySql, 0, true);
+            check(shape(at) == "1-1 2-2 3-3", "MySQL, a transaction's BEGIN is no body: " + shape(at));
+            at = splitUnrun("select 1 from dual\n\n-- a note\n-- of two lines\n\nselect 2 from dual;\n", Oracle, 0, true);
+            check(shape(at) == "1-1 6-6" && at.value(1).sql == "select 2 from dual", "comments alone between two blank lines belong to nothing: " + shape(at));
+            at = splitUnrun("select 1\n\n-- a note\n\nfrom dual;\n", Oracle, 0, true);
+            check(shape(at) == "1-5", "and a statement goes on behind them: " + shape(at));
+            // a bracket that is never closed: the blank lines below it are looked at again
+            at = splitUnrun("SELECT count(1\n\nSELECT 2;\n\nSELECT 3;\n\nSELECT (4);\n", Postgres, 0, true);
+            check(shape(at) == "1-3 5-5 7-7", "PostgreSQL, a bracket left open takes the next statement at most: " + shape(at));
+            at = splitUnrun("SELECT 0;\n\nSELECT count(1\n", Postgres, 0, true);
+            check(shape(at) == "1-1 3-3", "PostgreSQL, a bracket left open at the end of the text: " + shape(at));
+            check(shape(split("SELECT count(1\n\nSELECT 2;\n\nSELECT 3;\n", Postgres)) == "1-5", "as a script it runs on, as in psql: " + shape(split("SELECT count(1\n\nSELECT 2;\n\nSELECT 3;\n", Postgres)));
+            // a line that may be a command behind a statement that is not the one it goes on
+            at = splitUnrun("SELECT 1 FROM dual\n\nUPDATE demo\n\nSET a=1 WHERE id=7;\n", Oracle, 0, true);
+            check(shape(at) == "1-1 3-5" && at.value(1).sql == "UPDATE demo\n\nSET a=1 WHERE id=7",
+                  "SET behind a blank line in an UPDATE that follows a query without its end: " + shape(at));
+            at = splitUnrun("SELECT 1 FROM dual\n\nSET termout on\n\nSELECT 2 FROM dual;\n", Oracle, 0, true);
+            check(shape(at) == "1-1 3-3p 5-5", "a command between two queries, the first without its end: " + shape(at));
+            at = splitUnrun("SELECT 1 FROM dual\n\n-- a note\nSET termout on\nSELECT 2 FROM dual;\n", Oracle, 0, true);
+            check(shape(at) == "1-1 4-4p 5-5", "a comment above that command: " + shape(at));
+            at = splitUnrun("select 1\n\ndelimiter //\ncreate procedure p() begin select 1; select 2; end//\ndelimiter ;\nselect 3;\n", MySql, 0, true);
+            check(shape(at) == "1-1 4-4 6-6", "MySQL, DELIMITER behind a query without its end: " + shape(at));
+            at = splitUnrun("SELECT 1\n\n\\echo hello\nSELECT 2;\n", Postgres, 0, true);
+            check(shape(at) == "1-1 3-3p 4-4", "PostgreSQL, a command of psql behind a query without its end: " + shape(at));
+        }
         // no time: every blank line is looked at and none is an end, each named
         Judging judging;
         judging.milliseconds = -1;
         at = splitUnrun("select 1 from dual\n\nselect 2 from dual\n", Oracle, 0, true, &judging);
         check(shape(at) == "1-3" && judging.late.size() == 1 && judging.late.value(0).line == 2 && judging.late.value(0).before == 18,
               "the time ran out: joined, and the line named: " + shape(at));
+        // a block without its slash, and whether more than the block stands in the text
+        Judging slash;
+        at = splitUnrun("begin\n  null;\nend;\n", Oracle, 0, true, &slash);
+        check(shape(at) == "1-3b" && !at.value(0).noSlash, "a block alone without a slash is one unit: " + shape(at));
+        at = splitUnrun("begin\n  null;\nend;\n\nselect 1 from dual;\n", Oracle, 0, true, &slash);
+        check(shape(at) == "1-5b" && at.value(0).noSlash, "a block without a slash and a query below it: more was taken with it: " + shape(at));
+        at = splitUnrun("begin\n  null;\nend;\n/\nselect 1 from dual;\n", Oracle, 0, true, &slash);
+        check(shape(at) == "1-3b 5-5" && !at.value(0).noSlash && !at.value(1).noSlash, "with its slash nothing is marked: " + shape(at));
+        at = splitUnrun("create or replace procedure p as\nbegin\n  null;\nend;\n\ngrant execute on p to public;\n", Oracle, 0, false, &slash);
+        check(shape(at) == "1-6b" && at.value(0).noSlash, "a procedure without a slash and a GRANT below it: " + shape(at));
+
         std::atomic<bool> canceled(true);
         Judging given;
         given.canceled = &canceled;

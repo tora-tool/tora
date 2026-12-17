@@ -292,7 +292,7 @@ void join(const QString &script, Dialect dialect, int textModes, Cut &result, Ju
         }
         QList<toStatementEnds::Piece> pieces;
         for (qsizetype k = i; k <= last; ++k)
-            pieces << toStatementEnds::Piece { all.at(k).from, all.at(k).to };
+            pieces << toStatementEnds::Piece { all.at(k).from, all.at(k).to, all.at(k).unit };
         // the semicolons a block keeps are no part of what is parsed
         while (pieces.last().end > pieces.last().start && script.at(pieces.last().end - 1) == ';')
             --pieces.last().end;
@@ -321,6 +321,7 @@ void join(const QString &script, Dialect dialect, int textModes, Cut &result, Ju
                 one.lastLine = end.lastLine;
                 one.endColumn = end.endColumn;
                 one.block = end.block;
+                one.unit = end.unit;
                 one.blankEnd = end.blankEnd;
                 one.joined = true;
             }
@@ -346,7 +347,9 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     // MySQL: a stored routine, trigger or event, which may have a body of
     // statements. BEGIN alone starts a transaction there.
     static const QRegularExpression mysqlUnit(
-        "^CREATE (?:OR REPLACE )?(?:DEFINER ?= ?\\S+ )?(?:SQL SECURITY \\w+ )?(?:AGGREGATE )?(?:PROCEDURE|FUNCTION|TRIGGER|EVENT)\\b");
+        "^CREATE (?:OR REPLACE )?(?:DEFINER ?= ?\\S+ )?(?:SQL SECURITY \\w+ )?(?:AGGREGATE )?(?:PROCEDURE|FUNCTION|TRIGGER|EVENT)\\b|^BEGIN NOT ATOMIC\\b");
+    // PostgreSQL: a routine, whose body may be written BEGIN ATOMIC
+    static const QRegularExpression routine("^CREATE (?:OR REPLACE )?(?:FUNCTION|PROCEDURE)\\b");
     // Honor custom delimiters for compound bodies. Split ordinary statements at
     // semicolons so each result is read separately.
     static const QRegularExpression mysqlWhole("^(?:CREATE|BEGIN|ALTER (?:DEFINER ?= ?\\S+ )?EVENT)\\b");
@@ -410,6 +413,25 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     // FUNCTION or PROCEDURE the BEGIN and CASE of a body written
     // BEGIN ATOMIC that no END has closed. A semicolon inside either ends nothing.
     int brackets = 0, bodies = 0;
+    // Blank lines in the statement being read that may be its end. The
+    // statement is read on through them, so that what it is and what is
+    // open in it are known where a written end comes; the grammar judges
+    // them then. Each has the first words behind it: a unit may begin there.
+    struct Gap
+    {
+        // where the text above it ends, behind the last character of that
+        // which is no blank, where the text below begins, its first token
+        qsizetype end = 0, content = 0, resume = 0, next = -1;
+        QString head;
+        int tokens = 0, checked = -1;
+        // a bracket or a body was open there: no end if that is closed again
+        bool inside = false;
+    };
+    QList<Gap> gaps;
+    int reopened = 0;
+    qsizetype liveGap = 0;
+    // behind the last of them: something the database is to get, and code
+    bool tailContent = false, tailCode = false;
     // the line on which a statement last ended at its semicolon or delimiter
     qsizetype closedLine = -1;
     // behind what has been read
@@ -435,6 +457,34 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             head += text;
             ++headTokens;
         }
+        while (liveGap < gaps.size() && gaps.at(liveGap).tokens >= 48)
+            ++liveGap;
+        for (qsizetype g = liveGap; g < gaps.size(); ++g)
+        {
+            gaps[g].head += text;
+            ++gaps[g].tokens;
+        }
+    };
+    const auto spaceHeads = [&]()
+    {
+        head += ' ';
+        for (qsizetype g = std::min(liveGap, gaps.size()); g < gaps.size(); ++g)
+            gaps[g].head += ' ';
+    };
+    // the first of the blank lines behind which a unit begins
+    const auto unitGap = [&]() -> qsizetype
+    {
+        const QRegularExpression &starts = dialect == Postgres ? routine : dialect == MySql ? mysqlUnit : oracleUnit;
+        for (qsizetype g = 0; g < gaps.size(); ++g)
+        {
+            Gap &gap = gaps[g];
+            if (gap.checked == gap.tokens)
+                continue;
+            gap.checked = gap.tokens;
+            if (starts.match(gap.head.simplified().toUpper()).hasMatch())
+                return g;
+        }
+        return -1;
     };
     // MySQL: a routine read to the END that closes its body: a blank line
     // after it is one between statements. Each BEGIN and CASE opens what an
@@ -484,6 +534,39 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     bool atBlank = false;
     const auto close = [&](bool keepSemicolons, qsizetype end, qsizetype atLine)
     {
+        // What stands between its blank lines, each for itself: the
+        // grammar says which of them are one statement. A unit is whole.
+        bool startsUnit = keepSemicolons || (dialect == Postgres && routine.match(begins()).hasMatch());
+        if (brackets == 0 && bodies == 0)
+            gaps.removeIf([](const Gap &gap) { return gap.inside; });
+        if (!gaps.isEmpty() && !keepSemicolons)
+        {
+            for (const Gap &gap : std::as_const(gaps))
+            {
+                Statement piece;
+                piece.blankEnd = true;
+                piece.unit = startsUnit;
+                startsUnit = false;
+                piece.sql = script.mid(from, gap.end - from).trimmed();
+                const qsizetype firstLine = lineOf(first), lastLine = lineOf(gap.content - 1);
+                piece.firstLine = int(firstLine + 1);
+                piece.firstColumn = int(first - lineStart.at(firstLine));
+                piece.lastLine = int(lastLine + 1);
+                piece.endColumn = int(gap.content - lineStart.at(lastLine));
+                piece.from = from;
+                while (piece.from < gap.end && script.at(piece.from).isSpace())
+                    ++piece.from;
+                piece.to = piece.from + piece.sql.size();
+                statements << piece;
+                result.marks << Mark { lastLine, qsizetype(piece.endColumn), delimiter };
+                from = gap.resume;
+                first = gap.next;
+            }
+            hasContent = tailContent;
+        }
+        gaps.clear();
+        liveGap = 0;
+        tailContent = tailCode = false;
         Statement statement;
         statement.blankEnd = atBlank;
         // a slash or a semicolon behind a blank line: what stands above ends there
@@ -491,7 +574,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             statements.last().blankEnd = false;
         atBlank = false;
         statement.sql = script.mid(from, end - from).trimmed();
-        if (first >= 0)
+        if (first >= 0 && first < end)
         {
             const qsizetype line = lineOf(first);
             statement.firstLine = int(line + 1);
@@ -510,6 +593,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         }
         closedLine = atLine;
         statement.block = keepSemicolons && dialect == Oracle;
+        statement.unit = startsUnit;
         if (!keepSemicolons)
             while (statement.sql.endsWith(';'))
                 statement.sql.chop(1);
@@ -555,17 +639,80 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         head.clear();
         headTokens = 0;
         brackets = bodies = 0;
+        gaps.clear();
+        liveGap = 0;
+        tailContent = tailCode = false;
         reader.seek(read);
     };
     // At the beginning of a statement, after comments if any: whether the
     // line is a command of the client. It is taken with the lines it goes on to.
+    // A unit begins behind one of the blank lines of the statement being
+    // read: what stands above that line is closed there, and the reading
+    // goes on from it anew.
+    const auto restartAtUnit = [&]()
+    {
+        if (gaps.isEmpty() || (dialect == Postgres ? routine.match(begins()).hasMatch() : isUnit()))
+            return false;
+        const qsizetype behind = unitGap();
+        if (behind < 0)
+            return false;
+        gaps.resize(behind + 1);
+        const qsizetype resume = gaps.last().resume;
+        tailContent = false;
+        atBlank = true;
+        close(false, resume, -1);
+        atBlank = false;
+        read = resume;
+        reader.seek(read);
+        return true;
+    };
+    // The text ends with a bracket or a body open: what was opened was not
+    // closed, so the first blank line inside it is looked at again as a
+    // possible end, and the reading goes on from there with nothing open.
+    const auto restartAtOpen = [&]()
+    {
+        if ((brackets == 0 && bodies == 0) || reopened >= 64)
+            return false;
+        qsizetype behind = 0;
+        while (behind < gaps.size() && !gaps.at(behind).inside)
+            ++behind;
+        if (behind == gaps.size())
+            return false;
+        ++reopened;
+        gaps.resize(behind + 1);
+        gaps.last().inside = false;
+        const qsizetype resume = gaps.last().resume;
+        tailContent = false;
+        atBlank = true;
+        close(false, resume, -1);
+        atBlank = false;
+        read = resume;
+        reader.seek(read);
+        return true;
+    };
     const auto commandLine = [&](qsizetype at)
     {
         const QString line = lineText(at);
+        // behind a blank line of a statement: that statement ends above it
+        const bool behindGap = hasCode;
+        const auto closeAbove = [&]()
+        {
+            if (behindGap)
+            {
+                tailContent = false;
+                atBlank = true;
+                close(false, lineStart.at(at), -1);
+                atBlank = false;
+            }
+            // a command is no part of a statement: what stands above it ends there
+            if (!statements.isEmpty())
+                statements.last().blankEnd = false;
+        };
         if (dialect == Postgres)
         {
             if (!line.trimmed().startsWith('\\'))
                 return false;
+            closeAbove();
             Statement statement;
             statement.firstLine = statement.lastLine = int(at + 1);
             statement.sql = line.trimmed();
@@ -581,12 +728,14 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             const QRegularExpressionMatch match = delimiterLine.match(line);
             if (!match.hasMatch())
                 return false;
+            closeAbove();
             delimiter = match.captured(1);
             pastCommand(at);
             return true;
         }
         if (document.match(line).hasMatch())
         {
+            closeAbove();
             Statement statement;
             statement.firstLine = int(at + 1);
             QStringList text { line.trimmed() };
@@ -608,29 +757,48 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             return false;
         // Behind a blank line that may be no end: a command only when the
         // grammar does not read the line on from what stands above
-        if (blankEnds && !statements.isEmpty() && statements.last().blankEnd && !freeText.match(line).hasMatch())
+        if (behindGap && !freeText.match(line).hasMatch())
         {
-            qsizetype run = statements.size() - 1;
-            while (run > 0 && statements.at(run - 1).blankEnd)
-                --run;
             QList<toStatementEnds::Piece> pieces;
-            for (qsizetype k = run; k < statements.size(); ++k)
-                pieces << toStatementEnds::Piece { statements.at(k).from, statements.at(k).to };
+            qsizetype start = first;
+            for (const Gap &gap : std::as_const(gaps))
+            {
+                pieces << toStatementEnds::Piece { start, gap.content };
+                start = gap.next;
+            }
             toStatementEnds::Piece here { lineStart.at(at), lineEnd(at) };
             while (here.start < here.end && script.at(here.start).isSpace())
                 ++here.start;
             while (here.end > here.start && (script.at(here.end - 1).isSpace() || script.at(here.end - 1) == ';'))
                 --here.end;
-            pieces << here;
             toStatementEnds::Limits limits;
             if (judging)
             {
                 limits.milliseconds = judging->milliseconds;
                 limits.canceled = judging->canceled;
             }
-            if (toStatementEnds::readsOn(script, pieces, dialect, textModes, limits))
-                return false;
+            // from the beginning, and from each of the last pieces: the
+            // statement the line goes on may begin behind one that has no end
+            QList<qsizetype> froms { 0 };
+            for (qsizetype k = std::max<qsizetype>(1, pieces.size() - 4); k < pieces.size(); ++k)
+                froms << k;
+            for (qsizetype k : std::as_const(froms))
+            {
+                QList<toStatementEnds::Piece> tried = pieces.mid(k);
+                tried << here;
+                bool late = false;
+                if (toStatementEnds::readsOn(script, tried, dialect, textModes, limits, &late))
+                    return false;
+                // no answer in time: in doubt no end, as at any blank line
+                if (late)
+                {
+                    if (judging)
+                        judging->late << Judging::Late { int(at), pieces.last().end - pieces.at(k).start, here.end - here.start };
+                    return false;
+                }
+            }
         }
+        closeAbove();
         Statement statement;
         statement.firstLine = int(at + 1);
         // the lines of the command: " -" at the end goes on to the next
@@ -693,27 +861,74 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                 // a blank line between statements
                 if (blankNow && first >= 0 && delimiter == ";" && token.kind != toSqlTokens::End)
                 {
-                    const bool isOne = isUnit();
-                    // a unit's end is its own: the grammar is asked of the others
-                    atBlank = !isOne;
-                    if (!isOne || (dialect == MySql && bodyOver(script.mid(from, lineStart.at(line) - from))))
-                        close(isOne, lineStart.at(line), -1);
-                    atBlank = false;
+                    if (restartAtUnit())
+                    {
+                        taken = true;
+                        break;
+                    }
+                    const qsizetype pieceFrom = gaps.isEmpty() ? from : gaps.last().resume;
+                    // a unit's end is its own
+                    if (isUnit())
+                    {
+                        if (dialect == MySql && bodyOver(script.mid(from, lineStart.at(line) - from)))
+                            close(true, lineStart.at(line), -1);
+                    }
+                    // comments alone; or what follows is read as this leaves the session
+                    else if (!hasContent
+                             || (dialect == MySql && !fixed
+                                 && textModesAfter(script.mid(pieceFrom, lineStart.at(line) - pieceFrom).trimmed(), textModes) != textModes))
+                    {
+                        atBlank = true;
+                        close(false, lineStart.at(line), -1);
+                        atBlank = false;
+                    }
+                    // a possible end, unless something is open: the grammar is asked at the written end
+                    else if (gaps.isEmpty() || gaps.last().next >= 0)
+                    {
+                        // comments alone since the last one: they belong to nothing
+                        if (!gaps.isEmpty() && !tailContent)
+                        {
+                            gaps.last().resume = lineStart.at(line);
+                            gaps.last().next = -1;
+                            gaps.last().head.clear();
+                            gaps.last().tokens = 0;
+                            gaps.last().checked = -1;
+                            liveGap = std::min(liveGap, gaps.size() - 1);
+                        }
+                        else
+                        {
+                            Gap gap;
+                            gap.end = gap.resume = lineStart.at(line);
+                            gap.content = content;
+                            gap.inside = brackets > 0 || bodies > 0;
+                            gaps << gap;
+                        }
+                        tailContent = tailCode = false;
+                    }
                 }
                 continue;
             }
-            if (!hasCode && commandLine(line))
+            if ((!hasCode || (!gaps.isEmpty() && !tailCode)) && commandLine(line))
                 taken = true;
             break;
         }
         if (taken)
             continue;
         if (token.kind == toSqlTokens::End)
+        {
+            if (restartAtUnit() || restartAtOpen())
+                continue;
             break;
+        }
         const qsizetype tokenLine = lineOf(token.start);
         nowLine = tokenLine;
         nowColumn = lineEnd(tokenLine) - lineStart.at(tokenLine);
         const QStringView text = QStringView(script).mid(token.start, token.end - token.start);
+        // where what is a unit matters: one that began behind a blank line is read from there
+        if (token.kind == toSqlTokens::Code && !gaps.isEmpty()
+                && (text == QLatin1String(";") || text == QLatin1String("/") || text.compare(QLatin1String("BEGIN"), Qt::CaseInsensitive) == 0)
+                && restartAtUnit())
+            continue;
         read = token.end;
         // a line that holds "/" alone
         if (token.kind == toSqlTokens::Code && text == QLatin1String("/") && dialect != Postgres && lineText(tokenLine).trimmed() == "/")
@@ -732,6 +947,8 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         }
         if (first < 0)
             first = token.start;
+        if (!gaps.isEmpty() && gaps.last().next < 0)
+            gaps.last().next = token.start;
         // MySQL's DELIMITER: it ends the statement and is not a part of
         // it. It is looked for in the text, not among the tokens: "end$$"
         if (delimiter != ";")
@@ -745,7 +962,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             {
                 if (found > token.start)
                 {
-                    hasContent = true;
+                    hasContent = tailContent = true;
                     content = found;
                 }
                 const qsizetype behind = found + delimiter.size();
@@ -762,7 +979,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         while (content > token.start && script.at(content - 1).isSpace())
             --content;
         if (token.start > headBehind || comment)
-            head += ' ';
+            spaceHeads();
         headBehind = token.end;
         switch (token.kind)
         {
@@ -772,21 +989,20 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                 // the server may run it: what it holds counts as the statement's
                 const QString holds = bare(script.mid(token.start, token.end - token.start), dialect);
                 if (!holds.isEmpty())
-                    hasContent = true;
+                    hasContent = tailContent = true;
                 toHead(holds);
                 break;
             }
             case toSqlTokens::Text:
             case toSqlTokens::Name:
             case toSqlTokens::OpenText:
-                hasCode = hasContent = true;
+                hasCode = hasContent = tailContent = tailCode = true;
                 toHead(u"''");
                 break;
             case toSqlTokens::Code:
-                hasCode = true;
+                hasCode = tailCode = true;
                 if (dialect == Postgres)
                 {
-                    static const QRegularExpression routine("^CREATE (?:OR REPLACE )?(?:FUNCTION|PROCEDURE)\\b");
                     if (text == QLatin1String("("))
                         ++brackets;
                     else if (text == QLatin1String(")"))
@@ -794,7 +1010,15 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                     else if (text.compare(QLatin1String("BEGIN"), Qt::CaseInsensitive) == 0)
                     {
                         if (bodies > 0 || routine.match(begins()).hasMatch())
+                        {
+                            // the routine's body: no blank line above it was its end
+                            if (bodies == 0)
+                            {
+                                gaps.clear();
+                                liveGap = 0;
+                            }
                             ++bodies;
+                        }
                     }
                     else if (bodies > 0 && text.compare(QLatin1String("CASE"), Qt::CaseInsensitive) == 0)
                         ++bodies;
@@ -802,7 +1026,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                         --bodies;
                     else if (text == QLatin1String(";") && (brackets > 0 || bodies > 0))
                     {
-                        hasContent = true;
+                        hasContent = tailContent = true;
                         break;
                     }
                 }
@@ -812,7 +1036,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                     close(false, token.end, tokenLine);
                     continue;
                 }
-                hasContent = true;
+                hasContent = tailContent = true;
                 toHead(text);
                 break;
             default:
@@ -821,7 +1045,15 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     }
     nowLine = lineCount - 1;
     nowColumn = lineEnd(nowLine) - lineStart.at(nowLine);
+    const bool open = fixed && judging && dialect == Oracle && hasContent && isUnit();
     close(isUnit(), script.size(), -1);
+    if (open && !statements.isEmpty())
+    {
+        toStatementEnds::Limits limits;
+        limits.milliseconds = judging->milliseconds;
+        limits.canceled = judging->canceled;
+        statements.last().noSlash = !toStatementEnds::complete(statements.last().sql, dialect, textModes, limits);
+    }
     // every statement has its mark, the commands that are no statements of the database too
     while (result.marks.size() < statements.size())
         result.marks << Mark { nowLine, nowColumn, delimiter };

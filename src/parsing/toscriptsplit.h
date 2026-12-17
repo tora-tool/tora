@@ -84,6 +84,13 @@ namespace toScriptSplit
         bool blankEnd = false;
         /** splitUnrun: blank lines stand in it that were looked at and are no ends */
         bool joined = false;
+        /** A unit of PL/SQL, or a routine, by how it begins */
+        bool unit = false;
+        /** Oracle, splitUnrun with a Judging: a block or unit that no line
+         *  holding "/" ends, so that it runs to the end of the text, and
+         *  the grammar does not take that text for one unit: more than the
+         *  unit may stand in it */
+        bool noSlash = false;
     };
 
     enum Dialect { Oracle, MySql, Postgres };
