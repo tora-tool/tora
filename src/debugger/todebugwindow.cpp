@@ -154,9 +154,9 @@ public:
         auto *form = new QFormLayout;
         m_engine = new QComboBox(this);
         m_engine->setObjectName(QStringLiteral("debuggerEngineChoice"));
-        m_engine->addItem(tr("Automatic: JDWP, or DBMS_DEBUG where the database cannot connect back"), int(toDebugSettings::Automatic));
+        m_engine->addItem(tr("DBMS_DEBUG"), int(toDebugSettings::DbmsDebug));
+        m_engine->addItem(tr("JDWP, or DBMS_DEBUG where the database cannot connect back"), int(toDebugSettings::Automatic));
         m_engine->addItem(tr("JDWP only"), int(toDebugSettings::Jdwp));
-        m_engine->addItem(tr("DBMS_DEBUG only"), int(toDebugSettings::DbmsDebug));
         m_engine->setCurrentIndex(m_engine->findData(int(toDebugSettings::engine())));
         form->addRow(tr("Engine:"), m_engine);
         const toDebugEngineJdwp::Callback callback = toDebugSettings::callback();

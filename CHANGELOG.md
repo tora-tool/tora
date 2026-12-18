@@ -111,6 +111,12 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ## Not released yet
 
+- The PL/SQL debugger is on from the start and no longer called
+  experimental. Its engine is DBMS_DEBUG unless you choose JDWP in
+  Preferences, PL/SQL Debugger (it was JDWP first, with DBMS_DEBUG where
+  the database could not connect back): DBMS_DEBUG needs no network path
+  from the database to your computer and no firewall rule. A profile in
+  which the engine was never chosen changes with this.
 - Oracle: the statement at the cursor, when it is a PL/SQL block or a
   `CREATE` of a package, procedure, function, trigger or type, runs to the
   line holding only `/`, as in SQL*Plus, whatever blank lines and `END;`

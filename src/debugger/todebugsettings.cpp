@@ -51,18 +51,19 @@ toDebugSettings::Engine toDebugSettings::engine()
     const QString name = QSettings().value(EngineKey).toString();
     if (name == QLatin1String("jdwp"))
         return Jdwp;
-    if (name == QLatin1String("dbms_debug"))
-        return DbmsDebug;
-    return Automatic;
+    if (name == QLatin1String("auto"))
+        return Automatic;
+    // the engine that needs nothing of the network, unless another is chosen
+    return DbmsDebug;
 }
 
 void toDebugSettings::setEngine(Engine engine)
 {
     QSettings settings;
-    if (engine == Automatic)
+    if (engine == DbmsDebug)
         settings.remove(EngineKey);
     else
-        settings.setValue(EngineKey, engine == Jdwp ? QStringLiteral("jdwp") : QStringLiteral("dbms_debug"));
+        settings.setValue(EngineKey, engine == Jdwp ? QStringLiteral("jdwp") : QStringLiteral("auto"));
 }
 
 toDebugEngineJdwp::Callback toDebugSettings::callback()

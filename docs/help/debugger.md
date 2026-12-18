@@ -4,11 +4,6 @@ The PL/SQL Debugger runs a stored procedure, function or package routine a
 line at a time: it halts at breakpoints, steps, and shows the call stack
 and the values of variables. It works with Oracle only.
 
-> Note: the debugger is complete but new, so it is switched off at first.
-> Check **Preferences > Global Settings**, **Enable PL/SQL debugger
-> (experimental; next start)**, and start TOra again. Until then TOra shows
-> neither the tool nor its **Debug** buttons.
-
 ## What you need {#needs}
 <!-- index: debugger; DEBUG CONNECT SESSION; debugging, privileges -->
 
@@ -164,12 +159,34 @@ Oracle offers two ways to debug PL/SQL, and TOra has both.
 | `DBMS_OUTPUT` in the Output tab | at the end of the run | at each halt |
 | CLOB variables | the first 127 characters; cannot be changed | whole |
 
-**Preferences > PL/SQL Debugger**, **Engine** chooses: **Automatic** (JDWP,
-or DBMS_DEBUG where the database cannot connect back; this is the setting
-at first), **JDWP only** or **DBMS_DEBUG only**. The right end of the
+**Preferences > PL/SQL Debugger**, **Engine** chooses: **DBMS_DEBUG** (the
+setting at first: it needs nothing of the network), **JDWP, or DBMS_DEBUG
+where the database cannot connect back**, or **JDWP only**. The right end of the
 window's status line says which is in use: "Engine: JDWP", "Engine:
 DBMS_DEBUG", or "Engine: DBMS_DEBUG (the database cannot connect back)",
 whose tooltip gives the reason.
+
+**Which to choose.** Start with DBMS_DEBUG: it works wherever you can log
+in. JDWP is the better engine (it can pause code that is running, and it
+is the way Oracle maintains; Oracle lists DBMS_DEBUG as deprecated), but
+it works only when the database server can open a connection to your
+computer. Often it cannot, and nothing tells you in advance:
+
+- a firewall between the database and your desk (most company networks
+  block connections that start on the server side);
+- a VPN or a home router that hides your computer's address;
+- a database in a cloud or a data center that may not reach office
+  computers;
+- the firewall on your own computer (Windows asks the first time; macOS
+  may hold the connection without asking);
+- no network access list entry for your login (the DBA adds one).
+
+Run **[Test Debugging](#test)** before switching: it says whether each
+engine works for the connection and what is missing. If you choose
+**JDWP, or DBMS_DEBUG where the database cannot connect back**, a blocked
+run costs a wait of up to about half a minute once, and TOra then goes on
+with DBMS_DEBUG by itself. With **JDWP only**, every blocked run ends in
+that wait and an error.
 
 Three things are limits of the database's JDWP interface, not settings:
 
@@ -182,11 +199,12 @@ Three things are limits of the database's JDWP interface, not settings:
 - A pause can land in the block that makes the call; TOra then steps on to
   the next line of stored code by itself.
 
-If you need one of these, choose **DBMS_DEBUG only**.
+None of them applies to DBMS_DEBUG.
 
 ### When the database cannot connect back {#fallback}
 
-Under **Automatic**, a run for which the database could not connect back is
+Under **JDWP, or DBMS_DEBUG where the database cannot connect back**, a
+run for which the database could not connect back is
 started again with DBMS_DEBUG by TOra itself, and only if the routine had
 not started: nothing runs twice. The status line and the Output tab say
 so, with the database's error and what to do about it. TOra then uses
@@ -242,7 +260,7 @@ the firewall of your system may be in the way.
 
 ## Preferences {#preferences}
 
-**Preferences > PL/SQL Debugger**, shown when the debugger is switched on:
+**Preferences > PL/SQL Debugger**:
 the **Engine**; **Address the database connects to** and **Ports**;
 **Break on exceptions** and the **Errors that never halt**; and the list of
 the debugger's keys.

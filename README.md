@@ -29,12 +29,11 @@ source.
 - **PL/SQL debugger.** Breakpoints, stepping in, over and out, running to
   a line, the call stack, variables with their record and collection
   parts, watches, changing a value, and halting on exceptions, for stored
-  procedures, functions and packages. It works through JDWP or
-  DBMS_DEBUG, whichever the database allows, and Test Debugging names any
-  grant a DBA has to give. Both engines are built, JDWP first with
-  DBMS_DEBUG when the database cannot connect back, and tested against
-  Oracle 19c and 26ai on Linux, Windows and macOS. It is off by default
-  until it has had wider use: switch it on in Preferences.
+  procedures, functions and packages. It works through DBMS_DEBUG, which
+  needs one privilege and nothing of the network, or through JDWP when
+  you choose it in Preferences; Test Debugging names any grant a DBA has
+  to give. Both engines are tested against Oracle 19c and 26ai on Linux,
+  Windows and macOS.
 - **Import from CSV and Excel.** Import Table Data loads a CSV file, an
   Excel workbook or the clipboard into a table: insert, update, merge or
   delete, columns matched by name, every row checked against the table
@@ -143,7 +142,7 @@ for Oracle, and they have had automated tests and test rounds, not long use.
 | Schema Browser | yes | tables (views are listed among them), indexes, code; fewer tabs for each than for Oracle | as MySQL | tables, views, indexes, sequences, code; fewer tabs for each than for Oracle |
 | Editing rows on the Data tab | yes | tables with a primary key | tables with a primary key | tables with a primary key |
 | Editing and compiling stored code | yes (PL/SQL Editor) | no | no | no |
-| PL/SQL debugger | yes (switched on in Preferences) | does not apply | does not apply | does not apply |
+| PL/SQL debugger | yes | does not apply | does not apply | does not apply |
 | Export of result grids: text, CSV, HTML, SQL, Excel workbook (.xlsx) | yes | yes | yes | yes |
 | Import of table data from CSV and Excel | yes | yes | yes | yes |
 | Assisted import with the AI assistant | first stage | first stage | first stage | first stage |
@@ -153,10 +152,11 @@ for Oracle, and they have had automated tests and test rounds, not long use.
 | Assistant tools | yes | yes | yes | yes |
 | Packages | Linux, Windows, macOS | Linux; Windows and macOS from 4.0.0-alpha.6 | as MySQL | as MySQL |
 
-The PL/SQL debugger is off until you switch it on in Preferences, Global
-Settings, "Enable PL/SQL debugger (experimental)", and restart. It debugs through JDWP where the database may connect back to
-TOra and through DBMS_DEBUG otherwise; Test Debugging in its window says
-which works for a connection and what a DBA has to grant.
+The PL/SQL debugger works through DBMS_DEBUG, which needs only the
+privilege DEBUG CONNECT SESSION. JDWP, where the database connects back to
+TOra, is a choice in Preferences, PL/SQL Debugger; Test Debugging in the
+debugger's window says which works for a connection and what a DBA has to
+grant.
 
 Known limits: MySQL and MariaDB show a DATETIME(6) to the millisecond;
 after a CALL on MySQL TOra cannot tell whether the procedure committed.

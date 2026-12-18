@@ -67,7 +67,8 @@ Without a rule, Windows blocks the first connection and asks afterwards:
 "Do you want to allow public and private networks to access this app?",
 with **Allow** and **Cancel**; the answer needs an administrator. The
 first debug run or test fails meanwhile (ORA-30683, or ORA-30699 after a
-wait), and with the engine on Automatic TOra goes on with DBMS_DEBUG.
+wait), and with the engine on **JDWP, or DBMS_DEBUG where the database cannot
+connect back** TOra goes on with DBMS_DEBUG.
 After **Allow**, a test in **Test Debugging** passes and TOra uses JDWP
 again.
 

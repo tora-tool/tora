@@ -12,10 +12,11 @@
 
 void toSmokeTest::debuggerTest()
 {
-    // Experimental in 4.0: off by default, nothing of it offered; the
-    // steps after this one switch it on (the test's own preferences)
+    // On by default, with the engine that needs nothing of the network;
+    // switched off, nothing of it is offered
     {
         m_doing = "PL/SQL Debugger switched off";
+        const bool plainEngine = toDebugSettings::engine() == toDebugSettings::DbmsDebug;
         toTool *debuggerTool = nullptr, *editorTool = nullptr;
         for (toTool *tool : ToolsRegistrySing::Instance())
             if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "PL/SQL Debugger")
@@ -50,15 +51,16 @@ void toSmokeTest::debuggerTest()
             return found;
         };
         auto &configuration = toConfigurationNewSingle::Instance();
-        const bool byDefault = !configuration.option(ToConfiguration::Global::DebuggerEnabledBool).toBool();
-        const QStringList off = offered();
+        const bool byDefault = configuration.option(ToConfiguration::Global::DebuggerEnabledBool).toBool();
+        configuration.setOption(ToConfiguration::Global::DebuggerEnabledBool, false);
+        // the main menus are made at the start: switched off now, the entry goes at the next one
+        const QStringList off = offered().filter(QRegularExpression("^(?!menu )"));
         configuration.setOption(ToConfiguration::Global::DebuggerEnabledBool, true);
-        // (the main menus are made at the start, so the tool shows there from the next one)
         const QStringList on = offered();
-        const bool onWhole = on.contains("tool") && on.contains("Preferences page") && on.contains("PL/SQL Editor Debug");
-        step("PL/SQL Debugger: off by default and then nothing of it offered; switched on, the tool, its page and Debug are",
-             byDefault && off.isEmpty() && onWhole,
-             QString("default %1; offered when off: [%2]; when on: [%3]").arg(byDefault ? "off" : "ON", off.join(", "), on.join(", ")));
+        const bool onWhole = on.contains("tool") && on.contains("Preferences page") && on.contains("PL/SQL Editor Debug") && on.contains("menu Database");
+        step("PL/SQL Debugger: on by default, with DBMS_DEBUG as its engine; the tool, its page and Debug are offered, and nothing of it when it is switched off",
+             byDefault && plainEngine && off.isEmpty() && onWhole,
+             QString("default %1, engine DBMS_DEBUG: %2; offered when off: [%3]; when on: [%4]").arg(byDefault ? "on" : "OFF").arg(plainEngine).arg(off.join(", "), on.join(", ")));
     }
     const QString name = "Debugger, DBMS_DEBUG";
     m_doing = name;

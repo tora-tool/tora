@@ -204,7 +204,7 @@ void toDebugTestDialog::probed(bool jdwp, const toDebugOutcome &outcome)
     if (jdwp)
     {
         m_jdwpWorks = works;
-        // What the debugger does from now on under Automatic
+        // What the debugger does from now on when it may choose
         toDebugSettings::setFallback(m_connection, works ? QString() : outcome.error.trimmed().isEmpty() ? tr("the database could not connect back to TOra") : outcome.error.trimmed().section(QLatin1Char('\n'), 0, 0).trimmed());
         say(QString());
         probe(false);
@@ -219,7 +219,7 @@ void toDebugTestDialog::probed(bool jdwp, const toDebugOutcome &outcome)
         say(m_jdwpWorks ? tr("The debugger uses DBMS_DEBUG for this connection, as set in Preferences, PL/SQL Debugger.")
                         : tr("The debugger uses DBMS_DEBUG for this connection: stepping, breakpoints and values work; running code cannot be paused."));
     else if (m_jdwpWorks || m_dbmsWorks)
-        say(tr("The engine set in Preferences, PL/SQL Debugger does not work for this connection; the other one does. \"Automatic\" there uses it."));
+        say(tr("The engine set in Preferences, PL/SQL Debugger does not work for this connection; the other one does. \"JDWP, or DBMS_DEBUG where the database cannot connect back\" there uses it."));
     else
         say(tr("Neither engine works for this connection: see above for what is missing."));
     m_test->setEnabled(true);

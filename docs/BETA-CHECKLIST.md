@@ -196,7 +196,7 @@ round of testing.
 | E3 | Release notes with "Known limits" from list B | open |
 | E4 | README status table and PARITY.md brought to the baseline | open |
 | E5 | First start without an Oracle client: today TOra starts and fails on connecting. A one-sentence dialog with a link was planned | **decision for Mark**: it is a small new screen, so under the freeze it moves after the beta unless he keeps it |
-| E6 | The PL/SQL debugger stays behind its switch, off by default | decided |
+| E6 | The PL/SQL debugger is on by default with DBMS_DEBUG as its engine; JDWP is a choice in Preferences | decided |
 | E7 | The jdwp entries on the development test databases removed when the debugger work is over | open |
 | E8 | Release candidate to Ivan, a few days, then publish | RELEASING.md step 7 |
 
@@ -239,7 +239,7 @@ large (several weeks).
 | Formatter (SQL, PL/SQL, DDL) | done | Oracle, MySQL and PostgreSQL formatters checked on large corpora (none changed in meaning, none unstable). Unseen in daily use | small (a look) | beta |
 | Code completion | done | Mark tested columns, aliases, members, parameters, joins (2026-11-28). PL/SQL scope, snippets and lookups off the UI thread are not built | medium for the rest | beta as is; the rest 4.1 |
 | Keys as in Toad | done | F9, F5, F4, Ctrl+E, Ctrl+Enter; selectable. Unseen | small (a look) | beta |
-| PL/SQL debugger | done, hidden | DBMS_DEBUG and JDWP engines, fallback, window, keys, Test Debugging; smoke steps on all three platforms. Off unless Preferences, Global, "Enable PL/SQL debugger (experimental)" (77bfd8bb); support table says "experimental, complete" | none for the beta | beta, switched off |
+| PL/SQL debugger | done | DBMS_DEBUG and JDWP engines, fallback, window, keys, Test Debugging; smoke steps on all three platforms. On by default, engine DBMS_DEBUG unless JDWP is chosen in Preferences | none for the beta | beta |
 | Export | done | Text, CSV, HTML, SQL, Excel XML, real .xlsx on all three platforms (libxlsxwriter: vcpkg, Homebrew, the distribution): headings optional, long numbers as text, control characters left out and texts past 32,767 characters cut (both said), binary data as hexadecimal, LOBs as their text, hidden columns left out | - | - |
 | Import (CSV, .xlsx) | done | Import Table Data and the assisted import (first stage) built; smoke steps on all four databases and three platforms. A cleaned copy of what was loaded can be saved. Fix-it file and recipe replay are stage 2 | none | beta |
 | Visual query builder | missing | QueryModel draws a query, does not edit one | large | 4.1 |

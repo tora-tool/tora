@@ -149,7 +149,7 @@ class toTool : public QObject
         }
 
         /** Whether a preference has switched the tool off (the PL/SQL
-         * Debugger while it is experimental). Read when menus are made.
+         * Debugger when Preferences say so). Read when menus are made.
          */
         virtual bool switchedOff() const
         {
