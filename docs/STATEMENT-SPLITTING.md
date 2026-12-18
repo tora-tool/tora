@@ -1012,6 +1012,16 @@ command not flagged as one 951 and 2; an executable comment not counted
 Not in it yet: the mode of a MySQL session changed in the script (unit
 tests only), psql's `\g` and `\;` in mid-line (sent as they stand).
 
+## Frozen
+
+The cutter was frozen at `0ba7cc99` after two review rounds that found no
+case of a statement sent cut short, text that runs as more than one
+statement the user did not choose, or a statement run other than the one
+at the cursor or in the selection. From here a change to the cutter needs
+a failing case of one of those three kinds; anything else is recorded as a
+known limit or goes to the list after the beta. The generator runs with
+every test build and keeps the frozen behavior.
+
 ## Order of work
 
 1. The token reader and the hard ends for the three dialects behind the
