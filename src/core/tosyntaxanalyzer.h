@@ -169,6 +169,9 @@ class toSyntaxAnalyzer : public QObject
                 /** Oracle: a block with no line holding "/" behind it, sent
                  * with all the text to this line (from 1); 0 for any other */
                 int unclosedTo = 0;
+                /** A blank line (from 1) that stood in its code where no
+                 *  blank line ends a statement; 0 for none */
+                int blankInside = 0;
                 statement();
                 statement(unsigned lf, unsigned lt);
                 statement& operator=(statement const& other);

@@ -75,6 +75,7 @@ toSyntaxAnalyzer::statement& toSyntaxAnalyzer::statement::operator=(toSyntaxAnal
     columnTo = other.columnTo;
     sqlGiven = other.sqlGiven;
     unclosedTo = other.unclosedTo;
+    blankInside = other.blankInside;
     return *this;
 }
 

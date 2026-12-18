@@ -167,7 +167,9 @@ void toResultModel::queryError(toEventQuery*, const toConnection::exception &err
     {
         emit firstResult(err, true);
         First = !First;
-        Utils::toStatusMessage(err, false, ReportErrors);
+        // an owner that takes the errors has been told, and says it itself
+        if (ReportErrors)
+            Utils::toStatusMessage(err, false, true);
         cleanup();
     }
     else if (Failure.isEmpty())
@@ -274,23 +276,29 @@ void toResultModel::slotReadData()
     }
     catch (const toConnection::exception &str)
     {
+        bool told = false;
         if (First)
         {
             First = !First;
             emit firstResult(str, true);
+            told = true;
         }
-        Utils::toStatusMessage(str, false, ReportErrors);
+        if (ReportErrors || !told)
+            Utils::toStatusMessage(str, false, ReportErrors);
         cleanup();
         return;
     }
     catch (const QString &str)
     {
+        bool told = false;
         if (First)
         {
             First = !First;
             emit firstResult(str, true);
+            told = true;
         }
-        Utils::toStatusMessage(str, false, ReportErrors);
+        if (ReportErrors || !told)
+            Utils::toStatusMessage(str, false, ReportErrors);
         cleanup();
         return;
     }

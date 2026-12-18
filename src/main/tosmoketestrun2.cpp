@@ -10,6 +10,7 @@
 
 #include <QElapsedTimer>
 #include "main/tosmoketestparts.h"
+#include "tools/toresultview.h"
 
 #include <chrono>
 #include <thread>
@@ -705,7 +706,7 @@ void toSmokeTest::runPart2()
         if (alive)
         {
             // A blank line inside a statement is part of it; one between two
-            // statements ends the first by default, and nothing with the option off
+            // statements ends the first only where blank lines can end (not by default)
             toConfiguration &configuration = toConfigurationNewSingle::Instance();
             const QVariant before = configuration.option(ToConfiguration::Editor::BlankLineEndsStatementBool);
             const QString dual = m_oracle ? " from dual" : "";
@@ -745,8 +746,8 @@ void toSmokeTest::runPart2()
             const bool ran = trigger(sheet, "Execute current statement") && waitForRows(sheet, 20, &row);
             const QString sent = sheet->editor()->selectedText().simplified();
             configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, before);
-            step("SQL Editor: a blank line inside a statement is part of it; between two statements it ends the first unless the option says only ; and /",
-                 before.toBool() && insideOn == whole && insideOff == whole && betweenOn == QString("select 'one' a") + dual && betweenOff == both
+            step("SQL Editor: a blank line inside a statement is part of it; between two statements it ends the first only where blank lines can end, which is not the default",
+                 !before.toBool() && insideOn == whole && insideOff == whole && betweenOn == QString("select 'one' a") + dual && betweenOff == both
                  && under == both && back == QString("select 'one' a") + dual
                  && !known && ran && row.join(" ").contains("blank") && sent.startsWith(whole) && numbered == QString::number(whereLine + 1),
                  QString("inside, on: [%1]; off: [%2]; between, on: [%3]; off: [%4]; under SET SQLBLANKLINES ON: [%5]; behind OFF: [%6]; "
@@ -956,7 +957,11 @@ void toSmokeTest::runPart2()
         {
             // A long text whose cutting is under way is given up when the text
             // changes or the editor goes: neither waits for it. Timed with the
-            // numbers in the margin and without them.
+            // numbers in the margin and without them. (Only where blank lines
+            // can end does a cut take long.)
+            toConfiguration &configuration = toConfigurationNewSingle::Instance();
+            const QVariant blankBefore = configuration.option(ToConfiguration::Editor::BlankLineEndsStatementBool);
+            configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, QVariant(true));
             const QString dual = m_oracle ? " from dual" : "";
             QStringList wrong, times;
             const QString texts[] = { QString("select 1%1\n\n").arg(dual), QString("select 1 /*%1*/%2\n\n").arg(QString(85, 'x'), dual) };
@@ -1005,6 +1010,7 @@ void toSmokeTest::runPart2()
                 }
             sheet->editor()->setStatementLineNumbers(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::StatementLineNumbersBool).toBool());
             sheet->editor()->setModified(false);
+            configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, blankBefore);
             step("SQL Editor: a text of a million characters whose statements are being found is given up at once when it is replaced by another, or its window closed",
                  wrong.isEmpty(), wrong.isEmpty() ? QString("to the statement of the new text, and to the closed window: %1").arg(times.join("; ")) : wrong.join("; "));
         }
@@ -1508,6 +1514,42 @@ void toSmokeTest::runPart2()
             step("SQL Editor: Execute where no statement is sends nothing; of statements on one line or on lines that follow each other it sends the one at the cursor; "
                  "Step goes through each; Format where no statement is changes nothing",
                  wrong.isEmpty(), wrong.join(" | "));
+
+            // Only written ends, a ; forgotten: the two statements go as one,
+            // the database refuses them, and Messages says why and what to do
+            // (the test's profile is a new one: what it holds is the default)
+            const bool byDefault = !before.toBool();
+            configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, QVariant(false));
+            const auto said = [&](const QString &part)
+            {
+                for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+                    for (int i = 0; i < tabs->count(); ++i)
+                        if (tabs->tabText(i).remove('&') == "Messages")
+                            if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                                for (int j = list->topLevelItemCount() - 1; j >= 0; --j)
+                                    if (list->topLevelItem(j)->text(0).contains(part))
+                                    {
+                                        // the column shows a message's first line; the item holds it whole
+                                        const auto *item = dynamic_cast<toResultViewItem*>(list->topLevelItem(j));
+                                        return "logged: " + (item ? item->allText(1) : list->topLevelItem(j)->text(1)).simplified();
+                                    }
+                return QString();
+            };
+            const QString status = execute(QString("select 70 as forgot70%1\n\nselect 71 as forgot71%1;\n").arg(dual), 0, 3);
+            const QString forgot = said("forgot70");
+            // a statement with a blank line in it that runs says nothing of it
+            execute(m_oracle ? QString("select 72 as fine72\n\nfrom dual;\n") : QString("select 72 as fine72\n\n, 73 as more73;\n"), 0, 3);
+            const QString fine = said("fine72");
+            // where blank lines can end, the hint is never given
+            configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, QVariant(true));
+            execute(QString("select 73 as other73 from tora_no_such_table\n\nwhere 1 = 0;\n"), 0, 3);
+            const QString other = said("other73");
+            configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, before);
+            const QString hint = "Lines 1 to 3 were sent as one statement, across the blank line 2: end each statement with ;";
+            step("SQL Editor: only ; and / end a statement by default; a forgotten ; that joins two statements is named in Messages beside the error",
+                 byDefault && forgot.contains(hint) && status.contains(hint) && !fine.isEmpty() && !fine.contains("blank line") && !other.isEmpty() && !other.contains("blank line"),
+                 QString("status line: [%1]; default only written ends: %2; runs: [%3]; blank lines may end: [%4]; forgotten: [%5]")
+                     .arg(status.left(200)).arg(byDefault).arg(fine.left(60), other.left(80), forgot.left(200)));
         }
         if (alive)
         {

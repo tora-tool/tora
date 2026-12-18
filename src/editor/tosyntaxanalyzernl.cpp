@@ -131,6 +131,7 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
     }
     if (chosen->noSlash)
         found.unclosedTo = chosen->lastLine;
+    found.blankInside = chosen->blankInside;
     return found;
 }
 

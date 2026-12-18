@@ -410,6 +410,19 @@ int main(int argc, char **argv)
         check(shape(at) == "1-1 3-3", "a blank line ends a statement: " + shape(at));
         at = splitUnrun("select 1\n\nselect 2\n", Oracle, 0);
         check(shape(at) == "1-3", "and does not unless asked: " + shape(at));
+        // where a written end may have been forgotten
+        check(at.value(0).blankInside == 2, QString("the blank line inside is named: %1").arg(at.value(0).blankInside));
+        at = splitUnrun("select 1\n\nselect 2\n", Oracle, 0, true);
+        check(at.value(0).blankInside == 0 && at.value(1).blankInside == 0, "not where blank lines may end");
+        at = splitUnrun("select 1;\n\nselect 2;\n-- note\n\nselect 3 from\n\n  dual;\n", Oracle, 0);
+        check(shape(at) == "1-1 3-3 4-8" && at.value(0).blankInside == 0 && at.value(1).blankInside == 0 && at.value(2).blankInside == 7,
+              QString("not between ended statements, nor under a comment alone: %1 %2").arg(shape(at)).arg(at.value(2).blankInside));
+        at = splitUnrun("select (1\n\n) from dual;\nbegin\n  null;\n\nend;\n/\n", Oracle, 0);
+        check(at.value(0).blankInside == 0 && at.value(1).blankInside == 0, "not inside brackets or a block");
+        at = splitUnrun("select 1\n\nselect 2;\n", Postgres, 0);
+        check(at.value(0).blankInside == 2, "PostgreSQL too");
+        at = splitUnrun("select 1\n\nselect 2;\n", MySql, 0);
+        check(at.value(0).blankInside == 2, "MySQL too");
         at = splitUnrun("-- alone\n\nselect 2;\n", Oracle, 0, true);
         check(shape(at) == "3-3", "a comment above a blank line belongs to nothing: " + shape(at));
         at = splitUnrun("SELECT $$\n\nSELECT 30;\n\n$$ AS script;\nSELECT 2;\n", Postgres, 0, true);

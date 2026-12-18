@@ -417,6 +417,8 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     bool hasCode = false;
     // it holds something the database is to get
     bool hasContent = false;
+    // with no blank line as an end: the first one in its code (Statement::blankInside)
+    int blankInside = 0;
     // how it begins, as bare() gives it, to tell what kind it is
     QString head;
     int headTokens = 0;
@@ -426,6 +428,8 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     // FUNCTION or PROCEDURE the BEGIN and CASE of a body written
     // BEGIN ATOMIC that no END has closed. A semicolon inside either ends nothing.
     int brackets = 0, bodies = 0;
+    // brackets open, in every dialect: only for Statement::blankInside
+    int depth = 0;
     // what each open one is, B a body and C a CASE, and the last thing read
     // that is no comment: END, CASE and BEGIN behind "." or AS are names
     QByteArray kinds;
@@ -663,6 +667,8 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         closedLine = atLine;
         statement.block = keepSemicolons && dialect == Oracle;
         statement.unit = startsUnit;
+        statement.blankInside = startsUnit ? 0 : blankInside;
+        blankInside = 0;
         if (!keepSemicolons)
             while (statement.sql.endsWith(';'))
                 statement.sql.chop(1);
@@ -696,7 +702,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         hasCode = hasContent = unit = false;
         head.clear();
         headTokens = 0;
-        brackets = bodies = 0;
+        brackets = bodies = depth = 0;
         kinds.clear();
         above.clear();
         body = Body();
@@ -710,7 +716,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         hasContent = unit = false;
         head.clear();
         headTokens = 0;
-        brackets = bodies = 0;
+        brackets = bodies = depth = 0;
         kinds.clear();
         above.clear();
         body = Body();
@@ -915,6 +921,9 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             nowColumn = lineEnd(line) - lineStart.at(line);
             if (lineEnd(line) <= token.start)
             {
+                if (!blankEnds && !blankInside && first >= 0 && hasContent && delimiter == ";" && token.kind != toSqlTokens::End
+                        && depth == 0 && bodies == 0 && !isUnit())
+                    blankInside = int(line + 1);
                 // a blank line between statements
                 if (blankNow && first >= 0 && delimiter == ";" && token.kind != toSqlTokens::End)
                 {
@@ -1066,6 +1075,10 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                 break;
             case toSqlTokens::Code:
                 hasCode = tailCode = true;
+                if (text == QLatin1String("("))
+                    ++depth;
+                else if (text == QLatin1String(")"))
+                    depth = std::max(0, depth - 1);
                 if (dialect == MySql)
                     toBody(text.toString().toUpper(), true);
                 if (dialect == Postgres)

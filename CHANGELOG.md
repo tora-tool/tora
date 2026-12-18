@@ -123,13 +123,18 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   it holds. Without such a line it runs to the end of the text. Before,
   TOra counted the block's `BEGIN` and `END` to find its end, and could
   miss it (`$END`, a nested block).
-- The statement at the cursor ends at a blank line only when a complete
-  statement stands above the line and another begins below it. A query
-  written with blank lines inside it is run whole (before, every blank
-  line ended the statement). When TOra cannot tell, the text stays
-  together. The preference is now two choices, **Blank lines can end a
-  statement** (the default) and **Only ; and / end a statement**, under
-  Editor Settings, Syntax; a saved choice keeps its meaning.
+- The statement at the cursor now ends only at `;` or at a line holding
+  only `/`, as in psql and the mysql client: a blank line is part of the
+  statement it stands in. Before, every blank line ended the statement,
+  so an `UPDATE` or `DELETE` with a blank line before its `WHERE` could be
+  sent without it. This applies to every profile in which the choice was
+  never changed. A forgotten `;` joins two statements; the database
+  refuses them and Messages names the lines sent together. The
+  preference is now two choices under Editor Settings, Syntax: **Only ;
+  and / end a statement** (the default) and **Blank lines can end a
+  statement**, which ends a statement at a blank line only when a
+  complete statement stands above it and another begins below; when TOra
+  cannot tell, the text stays together.
 - Oracle: `SET SQLBLANKLINES ON` in the text keeps blank lines inside the
   statements below it for Execute, Step, Explain and Format;
   `SET SQLBLANKLINES OFF` returns to the preference.

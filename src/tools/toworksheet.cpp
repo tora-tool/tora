@@ -2168,6 +2168,23 @@ void toWorksheet::slotFirstResult(const QString &sql,
     if (error && LockedConnection && (*LockedConnection)->isBroken())
         unlockConnection();
 
+    // What was sent beside the statement at the cursor, when that may be why
+    // it failed: said on the error's first line, which is what the status
+    // line and Messages show
+    QString hint;
+    if (error && !m_resultOfScript && m_lastQuery.unclosedTo > 0)
+        hint = tr("No line holding only / follows this block; the text to line %1 was sent with it.").arg(m_lastQuery.unclosedTo);
+    else if (error && !m_resultOfScript && m_lastQuery.blankInside > 0)
+        hint = tr("Lines %1 to %2 were sent as one statement, across the blank line %3: end each statement with ; "
+                  "or choose \"Blank lines can end a statement\" in Preferences, Editor Settings.")
+                   .arg(m_lastQuery.lineFrom + 1).arg(m_lastQuery.lineTo + 1).arg(m_lastQuery.blankInside);
+    QString told = QString(result).trimmed();
+    if (!hint.isEmpty())
+    {
+        const qsizetype lineEnd = told.indexOf(QLatin1Char('\n'));
+        told.insert(lineEnd < 0 ? told.size() : lineEnd, QStringLiteral("  ") + hint);
+    }
+
     if (error)
     {
         // the error, where the statements and their results are listed
@@ -2176,7 +2193,7 @@ void toWorksheet::slotFirstResult(const QString &sql,
             slotUnhideResults();
             ResultTab->setCurrentWidget(endedScript && ScriptOutput ? static_cast<QWidget*>(ScriptOutput) : static_cast<QWidget*>(Logging));
         }
-        Utils::toStatusMessage(QString(result).trimmed().section('\n', 0, 0), false, false);
+        Utils::toStatusMessage(told.section('\n', 0, 0), false, false);
     }
 
     if (!error)
@@ -2205,13 +2222,7 @@ void toWorksheet::slotFirstResult(const QString &sql,
         Utils::toStatusMessage(str, false, false);
     }
 
-    // A block that no "/" line ended went with all the text below it: said
-    // beside the error, as what was sent, not as its cause
-    if (error && !m_resultOfScript && m_lastQuery.unclosedTo > 0)
-        addLog(QString(result).trimmed() + "\n"
-               + tr("No line holding only / follows this block; the text to line %1 was sent with it.").arg(m_lastQuery.unclosedTo), sql);
-    else
-        addLog(result, sql);
+    addLog(hint.isEmpty() ? QString(result) : told, sql);
 
     saveDefaults();
 }

@@ -91,6 +91,10 @@ namespace toScriptSplit
          *  the grammar does not take that text for one unit: more than the
          *  unit may stand in it */
         bool noSlash = false;
+        /** Cut with no blank line as an end: the first blank line (from 1)
+         *  that stands between its code, outside brackets and units; 0 for
+         *  none. Where a written end may have been forgotten. */
+        int blankInside = 0;
     };
 
     enum Dialect { Oracle, MySql, Postgres };

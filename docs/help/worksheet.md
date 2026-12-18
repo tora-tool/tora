@@ -56,9 +56,15 @@ together. For a block the database reports an error and runs nothing; a
 procedure, function, package, trigger or type is stored with compilation
 errors.
 
-**Blank lines.** With **Blank lines can end a statement** (the default)
-you can write statements one after another with blank lines between them
-and no semicolons:
+**Blank lines.** By default (**Only ; and / end a statement**) a blank
+line is part of the statement it stands in, as in psql and the mysql
+client: end each statement with `;`, and PL/SQL with a line holding only
+`/`. A forgotten `;` makes the statement run on into the next one; the
+database refuses the joined text, and Messages names the lines that were
+sent together and the blank line between them.
+
+With **Blank lines can end a statement** you can write statements one
+after another with blank lines between them and no semicolons:
 
 ```
 select * from departments
@@ -82,7 +88,6 @@ nothing is skipped silently. A text with a blank line after almost every
 word is beyond what TOra can sort out. End the first statement with a
 semicolon to say where it ends.
 
-With **Only ; and / end a statement**, blank lines never end anything.
 The choice is under **Edit > Preferences > Editor Settings**, Syntax tab,
 **Where the statement at the cursor ends**.
 

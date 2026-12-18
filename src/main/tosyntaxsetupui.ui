@@ -471,22 +471,22 @@
             </property>
             <layout class="QVBoxLayout" name="StatementEndsLayout">
              <item>
+              <widget class="QRadioButton" name="OnlyWrittenEnds">
+               <property name="text">
+                <string>Only ; and / end a statement</string>
+               </property>
+               <property name="toolTip">
+                <string>A statement ends at its semicolon or at a line with "/" alone, never at a blank line (the default)</string>
+               </property>
+              </widget>
+             </item>
+             <item>
               <widget class="QRadioButton" name="BlankLinesCanEnd">
                <property name="text">
                 <string>Blank lines can end a statement</string>
                </property>
                <property name="toolTip">
                 <string>A statement ends at its semicolon, at a line with "/" alone, and at a blank line when a complete statement stands above it and another begins below. A blank line inside a statement is part of it</string>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QRadioButton" name="OnlyWrittenEnds">
-               <property name="text">
-                <string>Only ; and / end a statement</string>
-               </property>
-               <property name="toolTip">
-                <string>A statement ends at its semicolon or at a line with "/" alone, never at a blank line</string>
                </property>
               </widget>
              </item>

@@ -284,14 +284,18 @@ void toResultTableView::query(const QString &sql, toQueryParams const& param)
         emit firstResult(toResult::sql(), str, true);
         emit done();
         slotHandleDone();
-        Utils::toStatusMessage(str, false, !ErrorsToOwner);
+        // an owner that takes the errors says them itself (as for errors that come later)
+        if (!ErrorsToOwner)
+            Utils::toStatusMessage(str, false, true);
     }
     catch (const QString &str)
     {
         emit firstResult(toResult::sql(), str, true);
         emit done();
         slotHandleDone();
-        Utils::toStatusMessage(str, false, !ErrorsToOwner);
+        // an owner that takes the errors says them itself (as for errors that come later)
+        if (!ErrorsToOwner)
+            Utils::toStatusMessage(str, false, true);
     }
 
     verticalHeader()->setVisible(false);
@@ -351,14 +355,18 @@ void toResultTableView::querySub(QSharedPointer<toConnectionSubLoan> &con, const
         emit firstResult(toResult::sql(), str, true);
         emit done();
         slotHandleDone();
-        Utils::toStatusMessage(str, false, !ErrorsToOwner);
+        // an owner that takes the errors says them itself (as for errors that come later)
+        if (!ErrorsToOwner)
+            Utils::toStatusMessage(str, false, true);
     }
     catch (const QString &str)
     {
         emit firstResult(toResult::sql(), str, true);
         emit done();
         slotHandleDone();
-        Utils::toStatusMessage(str, false, !ErrorsToOwner);
+        // an owner that takes the errors says them itself (as for errors that come later)
+        if (!ErrorsToOwner)
+            Utils::toStatusMessage(str, false, true);
     }
 
     verticalHeader()->setVisible(false);

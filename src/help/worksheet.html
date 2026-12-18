@@ -38,7 +38,8 @@ end;
 /
 select 1 from dual;</pre>
 <p>Without the <code>/</code> line, the block and everything below it are sent together. For a block the database reports an error and runs nothing; a procedure, function, package, trigger or type is stored with compilation errors.</p>
-<p><b>Blank lines.</b> With <b>Blank lines can end a statement</b> (the default) you can write statements one after another with blank lines between them and no semicolons:</p>
+<p><b>Blank lines.</b> By default (<b>Only ; and / end a statement</b>) a blank line is part of the statement it stands in, as in psql and the mysql client: end each statement with <code>;</code>, and PL/SQL with a line holding only <code>/</code>. A forgotten <code>;</code> makes the statement run on into the next one; the database refuses the joined text, and Messages names the lines that were sent together and the blank line between them.</p>
+<p>With <b>Blank lines can end a statement</b> you can write statements one after another with blank lines between them and no semicolons:</p>
 <pre>select * from departments
 
 select * from employees</pre>
@@ -47,7 +48,7 @@ select * from employees</pre>
 
 where department_id = 30</pre>
 <p>is one statement. When TOra cannot tell, it keeps the text together and sends it as one statement, which the database then refuses with an error; nothing is skipped silently. A text with a blank line after almost every word is beyond what TOra can sort out. End the first statement with a semicolon to say where it ends.</p>
-<p>With <b>Only ; and / end a statement</b>, blank lines never end anything. The choice is under <b>Edit &gt; Preferences &gt; Editor Settings</b>, Syntax tab, <b>Where the statement at the cursor ends</b>.</p>
+<p>The choice is under <b>Edit &gt; Preferences &gt; Editor Settings</b>, Syntax tab, <b>Where the statement at the cursor ends</b>.</p>
 <p>On PostgreSQL, as in psql, nothing ends a statement inside brackets or inside a routine body written <code>BEGIN ATOMIC ... END</code>: no semicolon and no blank line. A bracket that is opened and not closed therefore takes the text below it into the same statement, to the end of the text; the numbers in the margin show it. Close the bracket and the statements below are their own again.</p>
 <p>On Oracle a line <code>SET SQLBLANKLINES ON</code> in the text does the same for the statements from that line down, and <code>SET SQLBLANKLINES OFF</code> returns to your preference.</p>
 <p><b>Execute all statements (Run Script)</b> does not use blank lines at all: in a script only <code>;</code>, a <code>/</code> line or the delimiter ends a statement. Statements kept apart by blank lines alone are sent together; Script Output shows what was sent and what the database answered. End each with a semicolon to have them run one by one. The numbers in the margin show what running the statement at the cursor takes.</p>
