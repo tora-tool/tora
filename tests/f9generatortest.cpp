@@ -61,19 +61,20 @@ QString between(Dialect dialect, bool blankLine)
     case 3: return "\n  ";
     case 4: return " /* ; end; begin */ ";
     case 5: return dialect == MySql && chance(50) ? " # ; end\n  " : " -- ; begin end;\n  ";
-    case 6: return "\n";
+    case 6: return chance(50) ? "\n" : "\t";
     default: return "\n\n  ";
     }
 }
 
-QString lay(const QStringList &words, Dialect dialect, bool blankLines)
+// blankLines: a blank line may stand before a word that cannot begin a
+// statement; anywhere: before any word (SQL*Plus's SET SQLBLANKLINES ON)
+QString lay(const QStringList &words, Dialect dialect, bool blankLines, bool anywhere = false)
 {
     QString text = words.first();
     for (int i = 1; i < words.size(); ++i)
     {
-        // a blank line only before a word that cannot begin a statement
-        static const QStringList beginsNone = { "FROM", "WHERE", "AND", "SET", "VALUES", ",", ")", "THEN", "ELSE" };
-        text += between(dialect, blankLines && beginsNone.contains(words.at(i))) + words.at(i);
+        static const QStringList beginsNone = { "FROM", "WHERE", "AND", "SET", "VALUES", ",", ")", "THEN", "ELSE", "USING", "ON", "WHEN" };
+        text += between(dialect, anywhere || (blankLines && beginsNone.contains(words.at(i)))) + words.at(i);
     }
     return text;
 }
@@ -109,14 +110,33 @@ QString alias(Dialect dialect)
     return chance(50) ? name(dialect, one(keywords)) : (dialect == Oracle ? name(dialect, one(keywords)) : one(QStringList { "end", "begin", "case", "atomic" }));
 }
 
-Piece plain(Dialect dialect, bool blankLines)
+Piece plain(Dialect dialect, bool blankLines, bool anywhere = false)
 {
     Piece piece;
     piece.end = ";";
     QStringList words;
     const QString table = dialect == Oracle ? one(QStringList { "dual", "t", "\"LOOP\"" }) : one(QStringList { "t", name(dialect, "loop") });
-    switch (pick(7))
+    switch (pick(dialect == Postgres ? 8 : 9))
     {
+    case 7:
+        if (dialect == MySql)
+            // an executable comment: code to MySQL
+            words << one(QStringList { "/*!40101 SET @x = 1 */", "SELECT /*!32312 SQL_NO_CACHE */ 1 AS `end`", "/*!50003 CREATE TABLE IF NOT EXISTS t2 (a INT) */" });
+        else
+            words << "MERGE INTO" << table << "t" << "USING" << (dialect == Oracle ? "(SELECT 1 AS a FROM dual) s" : "(SELECT 1 AS a) s") << "ON"
+                  << "(t.id = s.a)" << "WHEN" << "MATCHED THEN" << "UPDATE" << "SET" << (dialect == Oracle ? "t." : "") + name(dialect, one(keywords)) + " = 1"
+                  << "WHEN" << "NOT MATCHED THEN" << "INSERT" << "(id)" << "VALUES" << "(s.a)";
+        // Oracle: a clause that begins with a word that begins statements, behind a
+        // whole statement (a blank line before it ends the MERGE but with SQLBLANKLINES ON)
+        if (dialect == Oracle && chance(50))
+            words.insert(int(words.indexOf("WHEN", 8)), "DELETE WHERE (1 = 0)");
+        break;
+    case 8:
+        if (dialect == Oracle)
+            words << "CREATE VIEW" << one(QStringList { "v", "\"END\"" }) << "AS" << "SELECT" << "1 AS a" << "FROM" << "dual" << "WITH READ ONLY";
+        else
+            words << "SELECT" << "1" << "AS" << "`begin`" << "FROM" << "t";
+        break;
     case 0: case 1: case 2:
         words << "SELECT" << value(dialect) << "AS" << alias(dialect) << "," << value(dialect) << "FROM" << table;
         if (chance(50))
@@ -135,7 +155,7 @@ Piece plain(Dialect dialect, bool blankLines)
         words << "WITH" << "x AS (SELECT 1 AS a" << (dialect == Oracle ? "FROM dual)" : ")") << "SELECT" << "a" << "FROM" << "x";
         break;
     }
-    piece.text = lay(words, dialect, blankLines);
+    piece.text = lay(words, dialect, blankLines, anywhere);
     // the end written behind a comment on the same line, at times
     if (dialect == Oracle && chance(15))
         piece.end = "\n/";
@@ -183,10 +203,24 @@ Piece oracleUnit()
     piece.unit = true;
     piece.end = "\n/";
     const QString declare = "  x NUMBER;\n  \"END\" NUMBER;";
-    switch (pick(3))
+    const int n = pick(1000);
+    switch (pick(11))
     {
     case 0: piece.text = "BEGIN\n" + oracleBody(0) + "\nEND;"; break;
     case 1: piece.text = "DECLARE\n" + declare + "\nBEGIN\n" + oracleBody(0) + "\nEND;"; break;
+    case 3: piece.text = QString("CREATE OR REPLACE TRIGGER tr_%1 BEFORE INSERT ON t FOR EACH ROW\nBEGIN\n  :new.x := 1;\n").arg(n) + oracleBody(0) + "\nEND;"; break;
+    case 4: piece.text = QString("CREATE OR REPLACE TRIGGER tr_%1\n  BEFORE UPDATE OF x ON t\n  FOR EACH ROW\n  WHEN (new.x > 0)\nDECLARE\n").arg(n) + declare + "\nBEGIN\n" + oracleBody(0) + "\nEND tr;"; break;
+    case 5:
+        piece.text = QString("CREATE OR REPLACE TRIGGER tr_%1 FOR INSERT ON t COMPOUND TRIGGER\n  n NUMBER;\n  BEFORE STATEMENT IS\n  BEGIN\n    n := 0;\n  END BEFORE STATEMENT;\n"
+                             "  AFTER EACH ROW IS\n  BEGIN\n    n := n + 1;\n  END AFTER EACH ROW;\nEND tr_%1;").arg(n);
+        break;
+    case 6: piece.text = QString("CREATE OR REPLACE PACKAGE pk_%1 AS\n  PROCEDURE a;\n  \"END\" NUMBER;\n  FUNCTION f RETURN NUMBER;\nEND pk_%1;").arg(n); break;
+    case 7:
+        piece.text = QString("CREATE OR REPLACE PACKAGE BODY pk_%1 AS\n  PROCEDURE a IS\n  BEGIN\n").arg(n) + oracleBody(1) + "\n  END a;\n  FUNCTION f RETURN NUMBER IS\n  BEGIN\n    RETURN 1;\n  END f;\nBEGIN\n  NULL;\nEND;";
+        break;
+    case 8: piece.text = QString("CREATE OR REPLACE TYPE ty_%1 AS OBJECT (\n  a NUMBER,\n  MEMBER FUNCTION f RETURN NUMBER\n);").arg(n); break;
+    case 9: piece.text = QString("CREATE OR REPLACE TYPE BODY ty_%1 AS\n  MEMBER FUNCTION f RETURN NUMBER IS\n  BEGIN\n    RETURN a;\n  END;\nEND;").arg(n); break;
+    case 10: piece.text = QString("CREATE FUNCTION f_%1 (\"BEGIN\" NUMBER) RETURN NUMBER\nIS\n").arg(n) + declare + "\nBEGIN\n" + oracleBody(0) + "\n  RETURN 1;\nEND;"; break;
     default:
         piece.text = QString("CREATE OR REPLACE PROCEDURE p_%1 AS\n").arg(pick(1000)) + declare + "\nBEGIN\n" + oracleBody(0) + "\nEND;";
         break;
@@ -199,7 +233,17 @@ Piece oracleCommand()
     Piece piece;
     piece.command = true;
     piece.starts = false;
-    piece.text = one(QStringList { "SET SERVEROUTPUT ON", "PROMPT begin; end", "SET DEFINE OFF" });
+    piece.text = one(QStringList { "SET SERVEROUTPUT ON", "PROMPT begin; end", "SET DEFINE OFF", "SET SQLBLANKLINES ON", "SET SQLBLANKLINES OFF", "REM end; begin" });
+    return piece;
+}
+
+// psql: a command of the client, to the end of its line
+Piece psqlCommand()
+{
+    Piece piece;
+    piece.command = true;
+    piece.starts = false;
+    piece.text = one(QStringList { "\\set x 1", "\\echo begin; end", "\\timing on", "\\pset null '(end)'" });
     return piece;
 }
 
@@ -275,13 +319,15 @@ Piece mysqlUnit()
     return piece;
 }
 
-Piece anyPiece(Dialect dialect, bool blankLines)
+Piece anyPiece(Dialect dialect, bool blankLines, bool anywhere = false)
 {
-    const int kind = pick(10);
+    const int kind = pick(11);
     if (kind < 6)
-        return plain(dialect, blankLines);
+        return plain(dialect, blankLines, anywhere);
     if (kind < 9)
         return dialect == Oracle ? oracleUnit() : dialect == Postgres ? postgresUnit() : mysqlUnit();
+    if (kind == 9 && dialect == Postgres)
+        return psqlCommand();
     return dialect == Oracle ? oracleCommand() : transaction(dialect);
 }
 
@@ -369,19 +415,31 @@ void written(Dialect dialect, quint32 seed, int scripts)
     {
         Script script;
         const int count = 2 + pick(5);
+        bool anywhere = false;          // Oracle: SET SQLBLANKLINES ON in force
+        QString delimiter = ";";        // MySQL: as DELIMITER set it
         for (int i = 0; i < count; ++i)
         {
             Placed placed;
-            placed.piece = anyPiece(dialect, true);
+            placed.piece = anyPiece(dialect, true, anywhere);
+            bool sameLine = true;
+            // MySQL: DELIMITER, on a line of its own, changes what ends what follows
+            if (dialect == MySql && chance(15))
+            {
+                delimiter = delimiter == ";" ? one(QStringList { "//", "$$", ";;" }) : QString(";");
+                script.text += (script.text.isEmpty() ? QString() : QString("\n")) + "DELIMITER " + delimiter + (i == 0 ? "\n" : "");
+                sameLine = false;
+            }
             if (i > 0)
-                script.text += gap(dialect, script.placed.last(), placed.piece, true);
+                script.text += gap(dialect, script.placed.last(), placed.piece, sameLine && delimiter == ";");
             else if (chance(30))
                 script.text += "-- first; begin\n";
             const qsizetype from = script.text.size();
             script.text += placed.piece.text;
             const qsizetype to = script.text.size();
             if (!placed.piece.command)
-                script.text += placed.piece.end;
+                script.text += delimiter == ";" ? placed.piece.end : delimiter;
+            if (placed.piece.text.startsWith("SET SQLBLANKLINES"))
+                anywhere = placed.piece.text.endsWith("ON");
             const Where where(script.text);
             placed.firstLine = where.line(from);
             placed.firstColumn = where.column(from);
@@ -389,7 +447,12 @@ void written(Dialect dialect, quint32 seed, int scripts)
             placed.wanted = code(placed.piece.text, dialect);
             script.placed << placed;
         }
+        if (delimiter != ";" && chance(50))
+            script.text += "\nDELIMITER ;";
         script.text += chance(50) ? "\n" : "";
+        // Windows line ends: lines and columns stay as they are
+        if (chance(20))
+            script.text.replace("\n", "\r\n");
 
         const auto same = [&](const QList<Statement> &cut, const QString &how)
         {
@@ -491,26 +554,66 @@ void unended(Dialect dialect, quint32 seed, int scripts)
         Placed second;
         second.piece = chance(50) ? plain(dialect, false) : dialect == Oracle ? oracleUnit() : dialect == Postgres ? postgresUnit() : mysqlUnit();
         second.wanted = code(second.piece.text, dialect);
-        script.text = first.piece.text + "\n\n" + second.piece.text + second.piece.end + "\n";
+        // Oracle: SET SQLBLANKLINES ON above, under which no blank line ends a
+        // statement, also where blank lines may end one
+        const bool sqlBlankLines = dialect == Oracle && chance(30);
+        const int above = sqlBlankLines ? 1 : 0;
+        script.text = (sqlBlankLines ? "SET SQLBLANKLINES ON\n" : "") + first.piece.text + "\n\n" + second.piece.text + second.piece.end + "\n";
+        const bool crlf = chance(20);
+        if (crlf)
+            script.text.replace("\n", "\r\n");
         script.placed << first << second;
-        const int unitLine = int(first.piece.text.count('\n')) + 3;
+        const int firstLast = above + int(first.piece.text.count('\n')) + 1;
+        const int unitLine = firstLast + 2;
+        // the last line of its code (a / on a line of its own is no code)
+        const int lastLine = unitLine + int(second.piece.text.count('\n'));
         const QString joined = code(first.piece.text + "\n\n" + second.piece.text, dialect);
 
         for (const int how : { 0, 1, 2 })
         {
-            const QList<Statement> cut = how == 0 ? split(script.text, dialect) : splitUnrun(script.text, dialect, 0, how == 2);
-            const QString name = how == 0 ? "Run Script" : how == 1 ? "only ; and / end" : "blank lines may end";
+            QList<Statement> cut = how == 0 ? split(script.text, dialect) : splitUnrun(script.text, dialect, 0, how == 2);
+            const QString name = QString(how == 0 ? "Run Script" : how == 1 ? "only ; and / end" : "blank lines may end") + (sqlBlankLines ? ", SQLBLANKLINES ON" : "");
+            // the command is a statement of its own, the first
+            if (sqlBlankLines)
+            {
+                if (cut.isEmpty() || !cut.first().sqlplus || cut.first().lastLine != 1)
+                {
+                    fail(QString("Oracle, SET SQLBLANKLINES ON above: %1 gave %2").arg(name, list(cut, dialect)), script, seed, index);
+                    break;
+                }
+                cut.removeFirst();
+            }
+            // where SQLBLANKLINES ON, a blank line ends nothing in any choice
+            const bool blankMayEnd = how == 2 && !sqlBlankLines;
             bool ok;
             if (second.piece.unit)
                 // the text above is never sent with the block, nor alone, but
                 // where blank lines may end and it is whole
                 ok = cut.size() == 2 && code(cut.at(0).sql, dialect) == first.wanted && code(cut.at(1).sql, dialect) == second.wanted
-                     && (how == 2 || cut.at(0).unitBelow == unitLine);
-            else if (how < 2)
+                     && (blankMayEnd || cut.at(0).unitBelow == unitLine);
+            else if (!blankMayEnd)
                 ok = cut.size() == 1 && code(cut.at(0).sql, dialect) == joined;
             else
                 ok = (cut.size() == 2 && code(cut.at(0).sql, dialect) == first.wanted && code(cut.at(1).sql, dialect) == second.wanted)
                      || (cut.size() == 1 && code(cut.at(0).sql, dialect) == joined);
+            // the cursor: on the first statement's lines the first, on the
+            // second's the second (or the joined one), never anything on the
+            // blank line but one of the two
+            for (int line = 1 + above; ok && how > 0 && line <= lastLine; ++line)
+            {
+                if (line == firstLast + 1)
+                    continue;
+                const Statement *chosen = at(cut, line, 0);
+                const int got = chosen ? int(chosen - cut.constData()) : -1;
+                const int wanted = cut.size() == 1 ? 0 : line <= firstLast ? 0 : 1;
+                if (got != wanted)
+                {
+                    fail(QString("%1, the ; of the first left out, %2 below: %3, the cursor at line %4 chose %5, wanted %6; cut %7")
+                         .arg(dialectName(dialect), second.piece.unit ? "a block" : "a statement", name).arg(line).arg(got).arg(wanted).arg(list(cut, dialect)),
+                         script, seed, index);
+                    ok = false;
+                }
+            }
             if (!ok)
             {
                 fail(QString("%1, the ; of the first left out, %2 below: %3 gave %4").arg(dialectName(dialect), second.piece.unit ? "a block" : "a statement", name,

@@ -941,9 +941,24 @@ What it found, each now also a unit test in `scriptsplittest`:
   blank line is now a command only when the text above is a whole
   statement.
 
-Not in it yet: `DELIMITER` blocks, `SET SQLBLANKLINES`, CR LF line ends,
-psql commands, executable comments, the mode of a MySQL session changed
-in the script.
+Also generated, since the second round: MySQL `DELIMITER` lines (`//`,
+`$$`, `;;`) with what follows them ended by the new delimiter; Oracle
+triggers (row, with `WHEN`, compound), packages and their bodies, object
+types and type bodies, functions; `MERGE`; `CREATE VIEW ... WITH READ
+ONLY`; `SET SQLBLANKLINES ON` and `OFF`, with blank lines before any word
+while it is on; psql commands; MySQL executable comments; tabs; Windows
+line ends; the cursor on every line of the scripts with a `;` left out.
+Under `SET SQLBLANKLINES ON` a blank line ends nothing in either choice:
+two statements with only a blank line between them are one, a block
+below is refused as with "only ; and /". The second round found no wrong
+cut; each new shape was checked by breaking what reads it (`DELIMITER`
+not read: 862 of 9,000 MySQL scripts fail; `SQLBLANKLINES` not read: 475
+Oracle; a `/` line with a Windows line end not read: 434 Oracle). 32
+seeds of 3,000 scripts per dialect pass.
+
+Not in it yet: the mode of a MySQL session changed in the script, a
+`DELIMITER` inside a script with a `;` left out, psql's `\g` and `\;`
+in mid-line.
 
 ## Order of work
 
