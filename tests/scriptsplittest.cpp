@@ -601,12 +601,38 @@ int main(int argc, char **argv)
             }
             at = splitUnrun("DELIMITER //\nCREATE PROCEDURE p()\nBEGIN\n SELECT 1 AS end;\n\n DELETE FROM demo WHERE id=7;\nEND//\nDELIMITER ;\n", MySql, 0, true);
             check(shape(at) == "2-7", "MySQL, the same under a delimiter: " + shape(at));
+            // PostgreSQL: BEGIN alone opens no body; it is a name there
+            {
+                const auto three = [&](const QString &text, const QString &wanted, const QString &what)
+                {
+                    check(shape(splitUnrun(text, Postgres, 0, true)) == wanted, "PostgreSQL, blank lines can end, " + what + ": " + shape(splitUnrun(text, Postgres, 0, true)));
+                    check(shape(splitUnrun(text, Postgres, 0, false)) == wanted, "PostgreSQL, written ends, " + what + ": " + shape(splitUnrun(text, Postgres, 0, false)));
+                    check(shape(split(text, Postgres)) == wanted, "PostgreSQL, as a script, " + what + ": " + shape(split(text, Postgres)));
+                };
+                for (const QString &header : { QString("f(begin integer)"), QString("f(\"begin\" integer)"), QString("f(n integer)"), QString("begin()"),
+                                               QString("public.begin()"), QString("f(OUT begin integer)") })
+                    three("CREATE FUNCTION " + header + " RETURNS integer LANGUAGE SQL AS $$ SELECT 1 $$;\nSELECT 42;\nSELECT 43;\n", "1-1 2-2 3-3",
+                          "a routine headed " + header);
+                three("CREATE FUNCTION f(begin integer) RETURNS integer LANGUAGE SQL BEGIN /* x */ ATOMIC SELECT 1; END;\nSELECT 42;\nSELECT 43;\n", "1-1 2-2 3-3",
+                      "a parameter named begin before a real body");
+                three("CREATE FUNCTION begin() RETURNS integer LANGUAGE SQL\nBEGIN -- the body\n ATOMIC\n SELECT 1;\n DELETE FROM demo WHERE id=7;\nEND;\nSELECT 42;\n",
+                      "1-6 7-7", "a function named begin with a real body");
+                // a body inside a body is counted, though the server refuses it
+                three("CREATE PROCEDURE outer_p() LANGUAGE SQL\nBEGIN ATOMIC\n CREATE PROCEDURE inner_p() LANGUAGE SQL\n BEGIN ATOMIC\n SELECT 1;\n END;\n"
+                      " DELETE FROM demo WHERE id=7;\nEND;\nSELECT 2;", "1-8 9-9", "a procedure inside a body");
+                three("CREATE PROCEDURE outer_p() LANGUAGE SQL\nBEGIN ATOMIC\n CREATE FUNCTION inner_f() RETURNS int LANGUAGE SQL BEGIN ATOMIC SELECT 1; END;\n"
+                      " DELETE FROM demo WHERE id=7;\nEND;\nSELECT 2;", "1-5 6-6", "a function inside a body");
+                three("CREATE PROCEDURE p() LANGUAGE SQL\nBEGIN ATOMIC\n SELECT 1 AS begin;\n SELECT CASE WHEN true THEN 1 ELSE 2 END;\n DELETE FROM demo WHERE id=7;\nEND;\nSELECT 2;",
+                      "1-6 7-7", "AS begin and a CASE in a body");
+            }
             // No statement of a routine's body or of a rule's actions stands
             // alone, wherever the typing has got to
             {
                 const QString routine = "CREATE PROCEDURE p() LANGUAGE SQL\nBEGIN ATOMIC\n\n SELECT 1;\n DELETE FROM demo WHERE id=7;\n";
                 const QString rule = "CREATE RULE r AS ON INSERT TO demo DO ALSO (\n\n SELECT 1;\n DELETE FROM demo WHERE id=7;\n";
-                const QStringList texts { routine, routine + "END", routine + "END\n\n", routine + "END\n\nSELECT 3;", routine + "END\n\nSELECT count(1",
+                const QString nested = "CREATE PROCEDURE outer_p() LANGUAGE SQL\nBEGIN ATOMIC\n CREATE PROCEDURE inner_p() LANGUAGE SQL\n BEGIN ATOMIC\n SELECT 1;\n END;\n\n"
+                                       " DELETE FROM demo WHERE id=7;\nEND;\n\nSELECT 2;";
+                const QStringList texts { nested, routine, routine + "END", routine + "END\n\n", routine + "END\n\nSELECT 3;", routine + "END\n\nSELECT count(1",
                                           routine + "END\n\nSELECT count(1);", routine + "END;\nSELECT count(1", routine + "\n\nSELECT count(1",
                                           rule, rule + ")", rule + ");\n\nSELECT count(1", rule + "\n\nSELECT count(1", rule + ")\n\nSELECT count(1" };
                 for (const QString &text : texts)

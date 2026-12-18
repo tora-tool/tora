@@ -430,6 +430,8 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     // that is no comment: END, CASE and BEGIN behind "." or AS are names
     QByteArray kinds;
     QString above;
+    // the BEGIN last read stands where a body may begin
+    bool beginOpens = false;
     // Blank lines in the statement being read that may be its end. The
     // statement is read on through them, so that what it is and what is
     // open in it are known where a written end comes; the grammar judges
@@ -1076,18 +1078,21 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                     else if ((above == QLatin1String(".") || above == QLatin1String("AS"))
                              && (text.compare(QLatin1String("BEGIN"), Qt::CaseInsensitive) == 0 || text.compare(QLatin1String("CASE"), Qt::CaseInsensitive) == 0
                                  || text.compare(QLatin1String("END"), Qt::CaseInsensitive) == 0))
-                        ;
+                        beginOpens = false;
+                    // BEGIN ATOMIC opens a routine's body. BEGIN alone is a
+                    // name there (a parameter, a function, a column).
                     else if (text.compare(QLatin1String("BEGIN"), Qt::CaseInsensitive) == 0)
+                        beginOpens = bodies > 0 || routine.match(begins()).hasMatch();
+                    else if (beginOpens && above == QLatin1String("BEGIN") && text.compare(QLatin1String("ATOMIC"), Qt::CaseInsensitive) == 0)
                     {
-                        // the routine's body: no blank line above it was its
-                        // end. It holds statements, no bodies of its own.
-                        if (bodies == 0 && routine.match(begins()).hasMatch())
+                        // no blank line above the body was the routine's end
+                        if (bodies == 0)
                         {
                             gaps.clear();
                             liveGap = unitFrom = 0;
-                            ++bodies;
-                            kinds.append('B');
                         }
+                        ++bodies;
+                        kinds.append('B');
                     }
                     else if (bodies > 0 && text.compare(QLatin1String("CASE"), Qt::CaseInsensitive) == 0)
                     {
@@ -1097,7 +1102,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                     // END closes a CASE; the body only where a statement
                     // could begin: anywhere else it is a column's label
                     else if (bodies > 0 && text.compare(QLatin1String("END"), Qt::CaseInsensitive) == 0
-                             && (kinds.endsWith('C') || above == QLatin1String(";") || above == QLatin1String("ATOMIC") || above == QLatin1String("BEGIN")))
+                             && (kinds.endsWith('C') || above == QLatin1String(";") || above == QLatin1String("ATOMIC")))
                     {
                         --bodies;
                         kinds.chop(1);

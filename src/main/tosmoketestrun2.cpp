@@ -1091,9 +1091,24 @@ void toSmokeTest::runPart2()
                     if (first.none || (sheet->editor()->analyzer()->statementAfter(first, nextLine, nextColumn) && nextLine <= 5))
                         alone << QString("[%1]: the step from the first line goes to line %2").arg(line).arg(nextLine + 1);
                 }
+                if (m_pg)
+                    // BEGIN as a parameter's or a function's name opens no body: the statements below are their own
+                    for (const QString &header : { QString("f(begin integer)"), QString("begin()"), QString("f(OUT begin integer)") })
+                    {
+                        sheet->editor()->setText("CREATE FUNCTION " + header + " RETURNS integer LANGUAGE SQL AS $$ SELECT 1 $$;\nSELECT 42;\nSELECT 43;\n");
+                        sheet->editor()->setCursorPosition(1, 3);
+                        const toSyntaxAnalyzer::statement second = sheet->editor()->currentStatementWaited();
+                        sheet->editor()->setCursorPosition(0, 3);
+                        const toSyntaxAnalyzer::statement first = sheet->editor()->currentStatementWaited();
+                        int nextLine = -1, nextColumn = -1;
+                        const bool next = !first.none && sheet->editor()->analyzer()->statementAfter(first, nextLine, nextColumn);
+                        if (second.none || second.sql != "SELECT 42" || !next || nextLine != 1 || nextColumn != 0)
+                            alone << QString("headed %1: the statement on line 2 is [%2], the step from line 1 goes to %3:%4")
+                                  .arg(header, second.sql.simplified()).arg(nextLine + 1).arg(nextColumn);
+                    }
                 sheet->editor()->setText(QString());
                 sheet->editor()->setModified(false);
-                step("SQL Editor: a column or a label spelled END inside a routine's body does not end the body for the statement at the cursor",
+                step("SQL Editor: a column or a label spelled END inside a routine's body does not end the body for the statement at the cursor, and a name spelled BEGIN in a routine's heading opens none",
                      alone.isEmpty(), alone.isEmpty() ? QString("AS end, t.end and a CASE's END with such a label; the cursor on the DELETE below, and the step from the first line")
                      : alone.join("; "));
             }

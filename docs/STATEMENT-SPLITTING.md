@@ -867,8 +867,14 @@ or at the next blank line (MySQL). Now:
   closes a body only where a statement could begin: behind a semicolon, or
   behind BEGIN or ATOMIC for an empty body. Anywhere else it is a label
   without AS (`select 1 end`), which both databases accept.
-- PostgreSQL: a body holds statements and no bodies of its own, so BEGIN
-  inside one opens nothing.
+- PostgreSQL: a body opens at BEGIN directly followed by ATOMIC, comments
+  passed over, and nowhere else. BEGIN alone is a name there: a parameter
+  (`f(begin integer)`), a function (`begin()`), a column. Since the bodies
+  were first counted, any BEGIN in a routine's text opened one, and a
+  routine with such a name and its body in dollar quotes took every
+  statement below it; the last release did not. A BEGIN ATOMIC inside a
+  body is counted as a body of its own, though the server refuses it:
+  what is typed or pasted there must not let the outer body end early.
 
 Stated limit: a column named `end` written bare inside a CASE (`case when
 end = 1 ...`, MySQL, where the word is not reserved) is taken for that
