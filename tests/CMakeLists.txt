@@ -833,3 +833,14 @@ target_include_directories(resultstoretest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(resultstoretest PRIVATE Qt6::Core)
 set_target_properties(resultstoretest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME resultstore COMMAND resultstoretest)
+
+# Rows read through libpq against the values Qt's driver gives; needs a
+# PostgreSQL login in TORA_TEST_PG_*, skipped without one.
+if(PostgreSQL_FOUND)
+  add_executable(pgrowstest pgrowstest.cpp ${PROJECT_SOURCE_DIR}/src/connection/topgrows.cpp)
+  target_include_directories(pgrowstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(pgrowstest PRIVATE Qt6::Core Qt6::Sql PostgreSQL::PostgreSQL)
+  set_target_properties(pgrowstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+  add_test(NAME pgrows COMMAND pgrowstest)
+  set_tests_properties(pgrows PROPERTIES SKIP_RETURN_CODE 77)
+endif()
