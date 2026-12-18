@@ -10,6 +10,7 @@
 
 #include <QtCore/QList>
 #include <QtCore/QJsonArray>
+#include <QtCore/QJsonObject>
 #include <QtCore/QJsonValue>
 #include <QtCore/QObject>
 
@@ -47,6 +48,12 @@ class toAssistantConversation : public QObject
         virtual void cancel() = 0;
         /** The user's answer to permissionAsked(); an empty option for none */
         virtual void answerPermission(const QJsonValue &request, const QString &optionId) = 0;
+        /** The user's answers to questionsAsked(): each question's text to its
+         *  answer; empty when the user did not answer */
+        virtual void answerQuestions(const QJsonValue &request, const QJsonObject &answers)
+        {
+            Q_UNUSED(request); Q_UNUSED(answers);
+        }
 
         /** The agent's own id of this conversation, by which it can take it up again; empty until it has said it */
         virtual QString sessionId() const { return QString(); }
@@ -75,6 +82,9 @@ class toAssistantConversation : public QObject
         void toolChanged(const QString &id, const QString &title, const QString &kind, const QString &status);
         /** It asks whether it may do something. @param options each with optionId, name and kind */
         void permissionAsked(const QJsonValue &request, const QString &title, const QJsonArray &options);
+        /** It asks the user questions with choices (Claude Code's AskUserQuestion).
+         *  @param questions each {question, header, options: [{label, description}], multiSelect} */
+        void questionsAsked(const QJsonValue &request, const QJsonArray &questions);
         /** The turn is over. @param stopReason end_turn, max_tokens, refusal, cancelled, error, ... */
         void turnEnded(const QString &stopReason);
         /** The modes are known, or the agent is in another one (it changes by itself too) */

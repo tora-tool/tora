@@ -58,6 +58,7 @@
 
 #include "assistant/toassistantlog.h"
 #include "assistant/toassistantlogview.h"
+#include "assistant/toassistantquestion.h"
 #include "assistant/toassistantgui.h"
 #include "assistant/toassistantsession.h"
 #include "tools/toresultplan.h"

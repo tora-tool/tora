@@ -114,6 +114,22 @@ void toAssistantClaudeStream::answerPermission(const QJsonValue &request, const 
         respond(id, QJsonObject { { "behavior", "deny" }, { "message", "The user said no. Do not try again unless they ask." } });
 }
 
+void toAssistantClaudeStream::answerQuestions(const QJsonValue &request, const QJsonObject &answers)
+{
+    const QString id = request.toString();
+    if (!m_asked.contains(id))
+        return;
+    QJsonObject input = m_asked.take(id);
+    if (answers.isEmpty())
+    {
+        respond(id, QJsonObject { { "behavior", "deny" }, { "message", "The user chose not to answer. Go on without it, or ask in the chat." } });
+        return;
+    }
+    // Claude Code reads the answers from the tool's input, by the question's text
+    input.insert("answers", answers);
+    respond(id, QJsonObject { { "behavior", "allow" }, { "updatedInput", input } });
+}
+
 QString toAssistantClaudeStream::describe(const QString &tool, const QJsonObject &input)
 {
     // TOra's own tools by their plain names
@@ -202,7 +218,11 @@ void toAssistantClaudeStream::receive(const QByteArray &line)
         {
             const QJsonObject input = request.value("input").toObject();
             m_asked.insert(id, input);
-            emit permissionAsked(id, describe(request.value("tool_name").toString(), input),
+            // its questions to the user: answered with the user's choices, not a yes
+            if (request.value("tool_name").toString() == "AskUserQuestion" && input.value("questions").isArray())
+                emit questionsAsked(id, input.value("questions").toArray());
+            else
+                emit permissionAsked(id, describe(request.value("tool_name").toString(), input),
                                  QJsonArray { QJsonObject { { "optionId", "allow" }, { "name", tr("Allow") }, { "kind", "allow_once" } },
                                               QJsonObject { { "optionId", "deny" }, { "name", tr("Don't allow") }, { "kind", "reject_once" } } });
         }

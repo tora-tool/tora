@@ -30,6 +30,12 @@ between them in the **⋯** menu. Where TOra has no terminal of its own, it
 opens the agent in a terminal window of your desktop. **+** starts a new chat; the reload button
 restarts the agent and continues the chat.
 
+In the chat window the agent asks before it uses a tool that needs your
+yes: **Allow** or **Don't allow**. When it asks you a question with
+choices, TOra shows the question with its choices and a field for an answer
+in your own words; **Answer** sends what you chose, **Don't Answer** tells
+the agent you did not answer.
+
 ## Connection types {#types}
 <!-- index: DEV; TEST; PROD; connection type -->
 

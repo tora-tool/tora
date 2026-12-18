@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "assistant/toassistantchat.h"
+#include "assistant/toassistantquestion.h"
 
 #include "assistant/toassistantconversation.h"
 #include "assistant/toassistantmarkdown.h"
@@ -529,6 +530,28 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
         m_view->addNote(tr("Asked you: %1").arg(title));
         box->open();
     });
+    // The agent asks the user questions with choices: a dialog of them, and
+    // the user's answers go back. Not answered is said as that.
+    connect(m_acp, &toAssistantConversation::questionsAsked, this, [this](const QJsonValue &request, const QJsonArray &questions)
+    {
+        toAssistantQuestionDialog *dialog = new toAssistantQuestionDialog(m_agentName, questions, window());
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dialog, &QDialog::finished, this, [this, dialog, request]()
+        {
+            const QJsonObject answers = dialog->answers();
+            m_acp->answerQuestions(request, answers);
+            QStringList said;
+            for (auto i = answers.begin(); i != answers.end(); ++i)
+                said << i.value().toString();
+            m_view->addNote(answers.isEmpty() ? tr("You did not answer.") : tr("You answered: %1").arg(said.join("; ")));
+        });
+        m_questions << dialog;
+        QStringList asked;
+        for (const QJsonValue &question : questions)
+            asked << question.toObject().value("question").toString();
+        m_view->addNote(tr("Asked you: %1").arg(asked.join(" ")));
+        dialog->open();
+    });
 }
 
 toAssistantChat::~toAssistantChat()
@@ -735,7 +758,7 @@ void toAssistantChat::fitInput()
 // answered by the conversation itself.
 void toAssistantChat::clearPermission()
 {
-    for (const QPointer<QMessageBox> &box : std::as_const(m_questions))
+    for (const QPointer<QDialog> &box : std::as_const(m_questions))
         if (box)
         {
             disconnect(box, nullptr, this, nullptr);

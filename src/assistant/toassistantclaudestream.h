@@ -41,6 +41,7 @@ class toAssistantClaudeStream : public toAssistantConversation
         void prompt(const QString &text) override;
         void cancel() override;
         void answerPermission(const QJsonValue &request, const QString &optionId) override;
+        void answerQuestions(const QJsonValue &request, const QJsonObject &answers) override;
         QString sessionId() const override { return m_sessionId; }
         QList<Mode> modes() const override;
         QString mode() const override;

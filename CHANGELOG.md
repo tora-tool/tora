@@ -115,6 +115,10 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   another kind no longer closes TOra.
 - Preferences, Global Settings: the Theme list (Modern or System) can be
   changed. It was always greyed out.
+- Assistant chat window: when Claude Code asks you a question with choices,
+  TOra shows the question and its choices, and sends back what you chose.
+  Before, it showed only "AskUserQuestion" with Allow, and the agent was
+  told you had not answered.
 
 - PostgreSQL: a query's result is read to its end in the background as soon
   as it runs, so the statement and its transaction end on the server while

@@ -945,6 +945,62 @@ void toSmokeTest::lookTest()
              .arg(usable).arg(toSystem).arg(toModern).arg(chosen));
     }
 
+    // ---- the agent's questions (Claude Code's AskUserQuestion): the user
+    // chooses, and the choices are the answers, keyed by each question
+    {
+        const QJsonArray questions = QJsonDocument::fromJson(
+            "[{\"question\":\"Which color?\",\"header\":\"Color\",\"options\":[{\"label\":\"Red\",\"description\":\"warm\"},{\"label\":\"Blue\"}],\"multiSelect\":false},"
+            "{\"question\":\"Which days?\",\"header\":\"Days\",\"options\":[{\"label\":\"Monday\"},{\"label\":\"Friday\"}],\"multiSelect\":true}]").array();
+        const auto button = [](QDialog &dialog, const QString &text) -> QAbstractButton *
+        {
+            for (QAbstractButton *each : dialog.findChildren<QAbstractButton*>())
+                if (each->text() == text)
+                    return each;
+            return nullptr;
+        };
+        QString got, none;
+        bool waits = false, gate = false, opens = false;
+        {
+            toAssistantQuestionDialog dialog("Claude Code", questions);
+            gate = dialog.property("assistantGate").toBool();
+            QPushButton *answer = dialog.findChild<QPushButton*>("assistantQuestionAnswer");
+            waits = answer && !answer->isEnabled();
+            if (QAbstractButton *blue = button(dialog, "Blue"))
+                blue->click();
+            if (QAbstractButton *friday = button(dialog, "Friday"))
+                friday->click();
+            if (QAbstractButton *monday = button(dialog, "Monday"))
+                monday->click();
+            waits = waits && answer && answer->isEnabled();
+            // an answer of one's own beside the choices
+            const QList<QLineEdit*> own = dialog.findChildren<QLineEdit*>();
+            if (own.size() == 2)
+            {
+                own.at(1)->setFocus();
+                for (const QChar c : QStringLiteral("Sunday"))
+                {
+                    QKeyEvent press(QEvent::KeyPress, 0, Qt::NoModifier, QString(c));
+                    QApplication::sendEvent(own.at(1), &press);
+                }
+            }
+            dialog.show();
+            opens = dialog.isVisible();
+            if (answer)
+                answer->click();
+            got = QString::fromUtf8(QJsonDocument(dialog.answers()).toJson(QJsonDocument::Compact));
+        }
+        {
+            toAssistantQuestionDialog dialog("Claude Code", questions);
+            dialog.show();
+            if (QPushButton *no = dialog.findChild<QPushButton*>("assistantQuestionNone"))
+                no->click();
+            none = QString::fromUtf8(QJsonDocument(dialog.answers()).toJson(QJsonDocument::Compact));
+        }
+        step("Assistant: the agent's questions show their choices; the user's choices and own words are the answers, none when not answered",
+             gate && waits && opens && got == "{\"Which color?\":\"Blue\",\"Which days?\":\"Monday, Friday, Sunday\"}" && none == "{}",
+             QString("only the user may answer: %1; Answer waits for every question: %2; answers %3; not answered %4").arg(gate).arg(waits).arg(got, none));
+    }
+
     // ---- the assistant's panel: one line and the buttons, the rest behind a link
     {
         QLabel *message = window->findChild<QLabel*>("assistantMessage");

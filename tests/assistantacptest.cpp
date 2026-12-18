@@ -180,6 +180,13 @@ int main(int argc, char **argv)
             wanted = request;
             seen << QString("asked [%1] %2 options").arg(title).arg(options.size());
         });
+        QJsonArray asked;
+        QObject::connect(&claude, &toAssistantConversation::questionsAsked, [&](const QJsonValue &request, const QJsonArray &questions)
+        {
+            wanted = request;
+            asked = questions;
+            seen << QString("questions %1").arg(questions.size());
+        });
         QObject::connect(&claude, &toAssistantConversation::turnEnded, [&](const QString &reason) { seen << "ended " + reason; });
         QObject::connect(&claude, &toAssistantConversation::failed, [&](const QString &why) { seen << "failed " + why; });
         QObject::connect(&claude, &toAssistantConversation::loginNeeded, [&](const QString &) { seen << "login"; });
@@ -230,6 +237,26 @@ int main(int argc, char **argv)
         check(seen == QStringList { "ended cancelled" } && !claude.busy(), "the stopped turn ends as canceled, not as an error: " + seen.join(" / "));
         in("{\"type\":\"control_request\",\"request_id\":\"r4\",\"request\":{\"subtype\":\"mcp_message\"}}");
         check(out.last().value("response").toObject().value("subtype").toString() == "error", "what TOra does not offer is answered, so that Claude Code does not wait");
+
+        // its questions to the user: answered with the user's choices, keyed by the question
+        seen.clear();
+        claude.prompt("ask me");
+        in("{\"type\":\"control_request\",\"request_id\":\"q1\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"AskUserQuestion\","
+           "\"input\":{\"questions\":[{\"question\":\"Which color?\",\"header\":\"Color\",\"options\":[{\"label\":\"Red\"},{\"label\":\"Blue\"}],\"multiSelect\":false}]}}}");
+        check(seen == QStringList { "questions 1" } && wanted.toString() == "q1" && asked.at(0).toObject().value("header").toString() == "Color",
+              "AskUserQuestion is a question to the user, not a yes or no: " + seen.join(" / "));
+        claude.answerQuestions(wanted, QJsonObject { { "Which color?", "Blue" } });
+        const QJsonObject answered = out.last().value("response").toObject().value("response").toObject();
+        check(answered.value("behavior").toString() == "allow"
+              && answered.value("updatedInput").toObject().value("answers").toObject() == QJsonObject { { "Which color?", "Blue" } }
+              && answered.value("updatedInput").toObject().value("questions").toArray().size() == 1,
+              "the answer goes back in the tool's input, under answers");
+        in("{\"type\":\"control_request\",\"request_id\":\"q2\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"AskUserQuestion\","
+           "\"input\":{\"questions\":[{\"question\":\"Go on?\",\"options\":[{\"label\":\"Yes\"}]}]}}}");
+        claude.answerQuestions(wanted, QJsonObject());
+        check(out.last().value("response").toObject().value("response").toObject().value("behavior").toString() == "deny",
+              "not answered is said as a no, so that the agent does not wait");
+        in("{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"ok\"}");
 
         seen.clear();
         claude.prompt("hello");

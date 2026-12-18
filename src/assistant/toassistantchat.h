@@ -14,6 +14,7 @@
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonValue>
 #include <QtCore/QPointer>
+#include <QtWidgets/QDialog>
 #include <QtWidgets/QWidget>
 
 class toAssistantConversation;
@@ -131,7 +132,7 @@ class toAssistantChat : public QWidget
         QToolButton *m_send;
         bool m_busy = false;
         // the questions of permission that are open, each a dialog
-        QList<QPointer<QMessageBox> > m_questions;
+        QList<QPointer<QDialog> > m_questions;
         QProcess *m_process;
         toAssistantConversation *m_acp;
         // the agent's mode (ask, accept edits, plan ...), under the input as in Claude Code's own panel; hidden if it has none
