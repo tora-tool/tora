@@ -423,6 +423,36 @@ int main(int argc, char **argv)
         check(at.value(0).blankInside == 2, "PostgreSQL too");
         at = splitUnrun("select 1\n\nselect 2;\n", MySql, 0);
         check(at.value(0).blankInside == 2, "MySQL too");
+        // A unit behind a blank line ends what stands above it, its ; missing,
+        // in every mode: nothing of the unit stands alone
+        {
+            struct Case { const char *text; Dialect dialect; const char *shape; };
+            const Case cases[] = {
+                { "SELECT 1 FROM dual\n\nBEGIN\n IF 1 = 0 THEN\n  NULL;\n  DELETE FROM demo WHERE id=7;\n END IF;\nEND;\n/\nSELECT 42 FROM dual;\n", Oracle, "1-1 3-8b 10-10" },
+                { "-- c\nSELECT 1 FROM dual\n\nDECLARE\n n NUMBER;\nBEGIN\n IF 1 = 0 THEN\n  COMMIT;\n END IF;\nEND;\n/\nSELECT 42 FROM dual;\n", Oracle, "1-2 4-10b 12-12" },
+                { "SELECT 1 FROM dual\r\n\r\nBEGIN\r\n IF 1 = 0 THEN\r\n  DELETE FROM demo WHERE id=7;\r\n END IF;\r\nEND;\r\n/\r\nSELECT 42 FROM dual;\r\n", Oracle, "1-1 3-7b 9-9" },
+                { "SELECT 1 FROM dual\n\nCREATE OR REPLACE PROCEDURE p IS\nBEGIN\n DELETE FROM demo WHERE id=7;\nEND;\n/\nSELECT 42 FROM dual;\n", Oracle, "1-1 3-6b 8-8" },
+                { "SELECT 1\n\nCREATE PROCEDURE p()\nBEGIN\n IF 1 = 0 THEN\n  DELETE FROM demo WHERE id=7;\n END IF;\nEND;\nSELECT 42;\n", MySql, "1-1 3-9" },
+                { "SELECT 1\n\nCREATE PROCEDURE p() LANGUAGE SQL\nBEGIN ATOMIC\n DELETE FROM demo WHERE id=7;\nEND;\nSELECT 42;\n", Postgres, "1-1 3-6 7-7" },
+                // BEGIN ATOMIC as a parameter and its type: no body opens in brackets
+                { "CREATE FUNCTION f(begin atomic) RETURNS integer LANGUAGE SQL AS $$ SELECT 1 $$;\nSELECT 42;\nSELECT 43;\n", Postgres, "1-1 2-2 3-3" },
+                { "CREATE FUNCTION f(begin atomic) RETURNS integer LANGUAGE SQL\nBEGIN ATOMIC\n SELECT 1;\n DELETE FROM demo WHERE id=7;\nEND;\nSELECT 42;\n", Postgres, "1-5 6-6" },
+            };
+            for (const Case &one : cases)
+                for (const bool ends : { false, true })
+                {
+                    const QList<Statement> cut = splitUnrun(one.text, one.dialect, 0, ends);
+                    check(shape(cut) == one.shape, QString("a unit behind a blank line, its ; missing above (%1): %2, wanted %3 in\n%4")
+                                                       .arg(ends ? "blank lines end" : "only written ends", shape(cut), one.shape, one.text));
+                }
+            for (const Case &one : cases)
+            {
+                const QList<Statement> cut = split(one.text, one.dialect, 0);
+                for (const Statement &each : cut)
+                    check(!each.sql.trimmed().startsWith("DELETE") && !each.sql.trimmed().startsWith("COMMIT"),
+                          QString("Run Script sends nothing of a unit alone: [%1] in\n%2").arg(each.sql, one.text));
+            }
+        }
         at = splitUnrun("-- alone\n\nselect 2;\n", Oracle, 0, true);
         check(shape(at) == "3-3", "a comment above a blank line belongs to nothing: " + shape(at));
         at = splitUnrun("SELECT $$\n\nSELECT 30;\n\n$$ AS script;\nSELECT 2;\n", Postgres, 0, true);

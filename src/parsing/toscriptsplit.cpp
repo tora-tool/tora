@@ -747,6 +747,30 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         reader.seek(read);
         return true;
     };
+    // Whether a unit (a block, a routine) begins at `at`: its first words
+    // are read ahead, and the reading goes on behind `resume` after
+    const auto unitAt = [&](qsizetype at, qsizetype resume)
+    {
+        const QRegularExpression &starts = dialect == Postgres ? routine : dialect == MySql ? mysqlUnit : oracleUnit;
+        QString words;
+        reader.seek(at);
+        for (int counted = 0; counted < 12;)
+        {
+            const Token ahead = reader.next();
+            if (ahead.kind == toSqlTokens::End)
+                break;
+            if (ahead.kind == toSqlTokens::Blank || ahead.kind == toSqlTokens::Comment)
+                words += ' ';
+            else
+            {
+                words += ahead.kind == toSqlTokens::Code || ahead.kind == toSqlTokens::Name
+                         ? QStringView(script).mid(ahead.start, ahead.end - ahead.start).toString() : QStringLiteral("''");
+                ++counted;
+            }
+        }
+        reader.seek(resume);
+        return starts.match(words.simplified().toUpper()).hasMatch();
+    };
     const auto commandLine = [&](qsizetype at)
     {
         const QString line = lineText(at);
@@ -921,6 +945,17 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             nowColumn = lineEnd(line) - lineStart.at(line);
             if (lineEnd(line) <= token.start)
             {
+                // A unit behind a blank line ends what stands above it, whether
+                // blank lines end statements or not: the semicolons below are
+                // its own (SQL*Plus, too, begins a new buffer there)
+                if (!blankNow && first >= 0 && hasContent && delimiter == ";" && token.kind != toSqlTokens::End
+                        && bodies == 0 && depth == 0 && !isUnit() && !(dialect == Postgres && routine.match(begins()).hasMatch())
+                        && unitAt(token.start, token.end))
+                {
+                    atBlank = true;
+                    close(false, lineStart.at(line), -1);
+                    atBlank = false;
+                }
                 if (!blankEnds && !blankInside && first >= 0 && hasContent && delimiter == ";" && token.kind != toSqlTokens::End
                         && depth == 0 && bodies == 0 && !isUnit())
                     blankInside = int(line + 1);
@@ -1095,7 +1130,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                     // BEGIN ATOMIC opens a routine's body. BEGIN alone is a
                     // name there (a parameter, a function, a column).
                     else if (text.compare(QLatin1String("BEGIN"), Qt::CaseInsensitive) == 0)
-                        beginOpens = bodies > 0 || routine.match(begins()).hasMatch();
+                        beginOpens = brackets == 0 && (bodies > 0 || routine.match(begins()).hasMatch());
                     else if (beginOpens && above == QLatin1String("BEGIN") && text.compare(QLatin1String("ATOMIC"), Qt::CaseInsensitive) == 0)
                     {
                         // no blank line above the body was the routine's end

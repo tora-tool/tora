@@ -61,7 +61,10 @@ line is part of the statement it stands in, as in psql and the mysql
 client: end each statement with `;`, and PL/SQL with a line holding only
 `/`. A forgotten `;` makes the statement run on into the next one; the
 database refuses the joined text, and Messages names the lines that were
-sent together and the blank line between them.
+sent together and the blank line between them. One exception keeps a forgotten
+`;` from reaching inside PL/SQL: a block or a routine that begins behind
+a blank line is a statement of its own, as in SQL*Plus, so the text above
+it ends there.
 
 With **Blank lines can end a statement** you can write statements one
 after another with blank lines between them and no semicolons:

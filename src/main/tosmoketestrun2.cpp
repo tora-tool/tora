@@ -1550,6 +1550,48 @@ void toSmokeTest::runPart2()
                  byDefault && forgot.contains(hint) && status.contains(hint) && !fine.isEmpty() && !fine.contains("blank line") && !other.isEmpty() && !other.contains("blank line"),
                  QString("status line: [%1]; default only written ends: %2; runs: [%3]; blank lines may end: [%4]; forgotten: [%5]")
                      .arg(status.left(200)).arg(byDefault).arg(fine.left(60), other.left(80), forgot.left(200)));
+
+            // A block or routine behind a blank line, the ; above it
+            // forgotten: at no line is a statement of its inside alone the
+            // statement at the cursor, nor where Step goes, in either mode
+            QStringList texts;
+            if (m_oracle)
+                texts << "SELECT 1 FROM dual\n\nBEGIN\n IF 1 = 0 THEN\n  NULL;\n  DELETE FROM tora_no_such_table WHERE id=7;\n END IF;\nEND;\n/\nSELECT 42 FROM dual;\n"
+                      << "SELECT 1 FROM dual\r\n\r\nDECLARE\r\n n NUMBER;\r\nBEGIN\r\n IF 1 = 0 THEN\r\n  COMMIT;\r\n END IF;\r\nEND;\r\n/\r\nSELECT 42 FROM dual;\r\n";
+            else if (m_pg)
+                texts << "SELECT 1\n\nCREATE PROCEDURE tora_no_such_p() LANGUAGE SQL\nBEGIN ATOMIC\n DELETE FROM tora_no_such_table WHERE id=7;\nEND;\nSELECT 42;\n"
+                      << "CREATE FUNCTION tora_no_such_f(begin atomic) RETURNS integer LANGUAGE SQL\nBEGIN ATOMIC\n SELECT 1;\n DELETE FROM tora_no_such_table WHERE id=7;\nEND;\nSELECT 42;\n";
+            else
+                texts << "SELECT 1\n\nCREATE PROCEDURE tora_no_such_p()\nBEGIN\n IF 1 = 0 THEN\n  DELETE FROM tora_no_such_table WHERE id=7;\n END IF;\nEND;\n\nSELECT 42;\n";
+            QStringList alone;
+            for (const bool ends : { false, true })
+            {
+                configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, QVariant(ends));
+                for (const QString &text : texts)
+                {
+                    sheet->editor()->setText(text);
+                    for (int line = 0; line < sheet->editor()->lines(); ++line)
+                    {
+                        sheet->editor()->setCursorPosition(line, 1);
+                        const toSyntaxAnalyzer::statement at = sheet->editor()->currentStatementWaited();
+                        const QString sql = at.sql.trimmed().toUpper();
+                        if (sql.startsWith("DELETE") || sql.startsWith("COMMIT") || sql.startsWith("IF") || sql.startsWith("END"))
+                            alone << QString("%1, line %2: [%3]").arg(ends ? "blank lines end" : "only written ends").arg(line + 1).arg(at.sql.simplified().left(60));
+                        int nextLine = 0, nextColumn = 0;
+                        if (!at.none && sheet->editor()->analyzer()->statementAfter(at, nextLine, nextColumn))
+                        {
+                            sheet->editor()->setCursorPosition(nextLine, nextColumn);
+                            const QString next = sheet->editor()->currentStatementWaited().sql.trimmed().toUpper();
+                            if (next.startsWith("DELETE") || next.startsWith("COMMIT") || next.startsWith("IF") || next.startsWith("END"))
+                                alone << QString("%1, Step from line %2: [%3]").arg(ends ? "blank lines end" : "only written ends").arg(line + 1).arg(next.left(60));
+                        }
+                    }
+                }
+            }
+            configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, before);
+            sheet->editor()->setModified(false);
+            step("SQL Editor: a block or routine behind a blank line whose ; above is forgotten has nothing of its inside alone at the cursor or where Step goes",
+                 alone.isEmpty(), alone.isEmpty() ? QString("%1 texts, every line, both choices").arg(texts.size()) : alone.join("; "));
         }
         if (alive)
         {
