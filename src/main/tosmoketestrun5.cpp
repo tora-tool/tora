@@ -1739,6 +1739,81 @@ void toSmokeTest::runPart5()
                     if (sheet->hasTransaction())
                         rollBack(sheet);
                     waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                    // A mode set by an expression leaves the rest of a script to be cut
+                    // once it has run. Read without backslash escapes, a statement in that
+                    // rest has no written end above a routine: nothing of the script runs,
+                    // in any form of running it, and the refusal names both lines.
+                    {
+                        ran("set session sql_mode = ''");
+                        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, true);
+                        const auto output = [&]()
+                        {
+                            QPlainTextEdit *box = sheet->findChild<QPlainTextEdit*>("scriptOutput");
+                            return box ? box->toPlainText().simplified() : QString();
+                        };
+                        const auto routine = [&](const QString &name)
+                        {
+                            return otherSession("select count(*) from information_schema.routines where routine_schema = database() and routine_name = '" + name + "'");
+                        };
+                        const QString unended =
+                            "set session sql_mode = concat('NO_BACKSLASH_', 'ESCAPES');\n" // 1
+                            "select 'C:\\' as path94;\n"                                     // 2
+                            "select 94 as marker94\n"                                        // 3
+                            "\n"                                                             // 4
+                            "create procedure tora_no_such_p94()\n"                          // 5
+                            "begin\n"                                                        // 6
+                            " select 1;\n"                                                   // 7
+                            "end;\n";                                                        // 8
+                        QStringList wrongHere;
+                        const auto sent = [&](const QString &marker) { return (logged("path" + marker) + logged("marker" + marker) + logged("concat('NO_BACKSLASH_")).join(" / "); };
+                        // Run Script
+                        script(unended);
+                        const QString f5 = output();
+                        if (!f5.startsWith("Not run: nothing ends the statement at line 3, and a block or routine begins at line 5")
+                            || !sent("94").isEmpty() || routine("tora_no_such_p94") != "0")
+                            wrongHere << QString("Run Script: output [%1], sent [%2], routine made %3").arg(f5.left(120), sent("94").left(120), routine("tora_no_such_p94"));
+                        // the same lines selected, two lines down in the editor: both lines named as the editor counts them
+                        sheet->editor()->setText("\n\n" + unended);
+                        sheet->editor()->setSelection(2, 0, 10, 0);
+                        sheet->editor()->setFocus();
+                        QCoreApplication::processEvents();
+                        QMetaObject::invokeMethod(sheet, "slotExecute");
+                        wait(100);
+                        waitUntil([&]() { return !toQuestion::open() && !sheet->working(); }, 30);
+                        calm();
+                        const QString selected = status();
+                        sheet->editor()->setModified(false);
+                        if (!selected.startsWith("Not run: nothing ends the statement at line 5, and a block or routine begins at line 7")
+                            || !sent("94").isEmpty() || routine("tora_no_such_p94") != "0")
+                            wrongHere << QString("the lines selected: status [%1], sent [%2], routine made %3").arg(selected.left(120), sent("94").left(120), routine("tora_no_such_p94"));
+                        // two changes of the mode, the second in the rest the first leaves undecided
+                        script("set session sql_mode = concat('ANSI_', 'QUOTES');\n"
+                               "select 'C:\\' as path95;\n"
+                               "set session sql_mode = concat('NO_BACKSLASH_', 'ESCAPES');\n"
+                               "select 'D:\\' as path96;\n"
+                               "select 95 as marker95\n"
+                               "\n"
+                               "create procedure tora_no_such_p95()\n"
+                               "begin\n"
+                               " select 1;\n"
+                               "end;\n");
+                        const QString twice = output();
+                        if (!twice.startsWith("Not run: nothing ends the statement at line") || !twice.contains("begins at line 7")
+                            || !sent("95").isEmpty() || !logged("path96").isEmpty() || routine("tora_no_such_p95") != "0")
+                            wrongHere << QString("two changes of the mode: output [%1], sent [%2], routine made %3").arg(twice.left(120), sent("95").left(120), routine("tora_no_such_p95"));
+                        // its ; written, the same script runs, and the routine is made
+                        ran("set session sql_mode = ''");
+                        QString ended = unended;
+                        ended.replace("marker94\n", "marker94;\n").replace("tora_no_such_p94", "tora_ended_p97").replace("path94", "path97").replace("marker94", "marker97");
+                        script(ended);
+                        if (!clean(logged("marker97")) || routine("tora_ended_p97") != "1")
+                            wrongHere << QString("its ; written: sent [%1], routine made %2").arg(logged("marker97").join(" / ").left(120), routine("tora_ended_p97"));
+                        ran("drop procedure if exists tora_ended_p97");
+                        // the mode the steps below begin with
+                        ran("set session sql_mode = 'NO_BACKSLASH_ESCAPES'");
+                        step("SQL Editor: after a mode set by an expression, a statement with no written end above a routine stops the script before anything runs",
+                             wrongHere.isEmpty(), wrongHere.isEmpty() ? QString("Run Script, the lines selected, two changes of the mode; the ; written, it runs") : wrongHere.join("; "));
+                    }
                     // the statement at the cursor, blank lines being no end: by the tab's mode, not the login's
                     {
                         const QVariant blankWas = toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::BlankLineEndsStatementBool);

@@ -2395,8 +2395,15 @@ void toWorksheet::slotToggleStatistic(void)
 QString toWorksheet::unended(const QList<toScriptSplit::Statement> &statements, int firstLine)
 {
     for (const toScriptSplit::Statement &each : statements)
+    {
         if (each.unitBelow)
             return toSyntaxAnalyzer::unendedAbove(firstLine + each.firstLine, firstLine + each.unitBelow);
+        // MySQL: where the rest ends depends on a mode set while the script
+        // runs; any way it may be read counts, so that nothing of it runs
+        if (each.undecided)
+            if (const toScriptSplit::Unended found = toScriptSplit::unendedInAnyReading(each); found.unit)
+                return toSyntaxAnalyzer::unendedAbove(firstLine + found.line, firstLine + found.unit);
+    }
     return QString();
 }
 
@@ -2474,6 +2481,7 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
     // all of them, from the top, as the action says and Toad's F5 does
     int cline = 0, lastLinePos = 0, ran = 0;
     bool failed = false, unread = false;
+    QString stoppedWhy;
     m_scriptStopsAtError = selection;
 
     QProgressDialog dialog(tr("Executing all statements"),
@@ -2516,7 +2524,18 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
                           .arg(firstLine + rest.firstLine));
                 break;
             }
-            statements = statements.mid(0, at) + toScriptSplit::splitRest(rest, dialect, modes);
+            const QList<toScriptSplit::Statement> resolved = toScriptSplit::splitRest(rest, dialect, modes);
+            // checked before the script began; this holds where the mode
+            // changed too often to read every way ahead
+            if (const QString why = unended(resolved, firstLine); !why.isEmpty())
+            {
+                unread = true;
+                stoppedWhy = why;
+                scriptSay(tr("Stopped before line %1, after %n statement(s) had run. %2", nullptr, ran)
+                          .arg(firstLine + rest.firstLine).arg(why));
+                break;
+            }
+            statements = statements.mid(0, at) + resolved;
             --at;
             continue;
         }
@@ -2589,7 +2608,9 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
 
     if (ran > 0 || failed || unread)
         ResultTab->setCurrentWidget(ScriptOutput);
-    if (unread)
+    if (unread && !stoppedWhy.isEmpty())
+        Utils::toStatusMessage(tr("The script stopped after %1 statements: %2 See Script Output.").arg(ran).arg(stoppedWhy), false, false);
+    else if (unread)
         Utils::toStatusMessage(tr("The script stopped after %1 statements: sql_mode was changed and could not be read. See Script Output.").arg(ran), false, false);
     if (!selection)
         Editor->setSelection(cline, 0, lastLinePos+1, 0);

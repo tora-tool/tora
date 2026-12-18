@@ -127,8 +127,10 @@ are one token. A backslash command ends at the end of its line.
   client program would cut it at the first `;`, which helps nobody.) This
   is the only counting left, and it is the scanner's present behavior
   carried over. A transaction's `BEGIN` is no compound statement;
-  MariaDB's `BEGIN NOT ATOMIC` is one. A compound statement whose end is
-  not found runs to the end of the text; no part of it is sent alone.
+  MariaDB's `BEGIN NOT ATOMIC` is one. The routine ends at the `;` behind
+  the `END` that closes its body, as the server reads it, a blank line
+  below or not. A compound statement whose end is not found runs to the
+  end of the text; no part of it is sent alone.
 - The session's SQL modes: read at login and again after every statement
   that names `sql_mode`, as now, and in addition after every `CALL`,
   `EXECUTE` and `SOURCE`, which can change the mode without naming it.
@@ -889,6 +891,59 @@ that was given up answers with no statements at all, so no caller can
 take a part for the whole. The unit test gives up three long texts under
 way and asks for the answer within 100 ms; the fourth, with semicolons, is
 over before it can be given up and is checked as whole.
+
+## The generator
+
+`tests/f9generatortest.cpp` (ctest `f9generator`) puts scripts together
+from statements chosen at random, so that where each statement begins
+and ends is known: plain statements and blocks or routines, names spelled
+as keywords (`begin`, `end`, `case`, `atomic`, `if`, `loop` ...) quoted
+or behind `AS` and `.`, texts and comments holding `;` and those words,
+nested blocks, comments and blank lines inside and between statements,
+two statements on one line. For Oracle, PostgreSQL and MySQL it checks:
+
+- with every end written: Run Script and the statements at the cursor in
+  both choices give exactly the statements put in; every line, at its
+  start, at each statement that begins on it and at its end, chooses the
+  statement whose code is there (lines of none: no statement or the one
+  next to them); Step goes from each to the next;
+- with the `;` of a statement left out and a blank line below it: under
+  a plain statement, Run Script and "only ; and /" join the two, and
+  "blank lines can end" cuts at the blank line or joins (never anything
+  else); under a block or routine, the text above is refused (marked) by
+  Run Script and "only ; and /" and never sent with the block.
+
+The cursor and Step are checked on the functions the editor uses
+(`toScriptSplit::at`, `toScriptSplit::after`). A failure prints the seed
+and the script. 24 seeds of 3,000 scripts per dialect pass (216,000
+scripts with every end written, 108,000 with a `;` left out); ctest runs
+one seed of 400.
+
+What it found, each now also a unit test in `scriptsplittest`:
+
+- **MySQL**: a routine written without `DELIMITER` was not ended at the
+  `END;` of its body but at the next blank line, and without one ran to
+  the end of the text, taking every statement below it. With "only ; and
+  /" the default, F9 on a statement below such a routine sent the routine
+  and all below it as one text, which the driver runs statement by
+  statement. The routine now ends at the `;` behind the `END` that closes
+  its body. An empty `BEGIN NOT ATOMIC END` closes too.
+- **MySQL, blank lines can end**: a block behind a blank line did not end
+  the text above when the grammar does not know the block (`BEGIN NOT
+  ATOMIC`); the two were sent as one. The rule that a block or routine
+  behind a blank line ends the text above now holds in both choices; in
+  this one the text above is sent as it is, unmarked, and never joined
+  with the block again.
+- **Oracle, blank lines can end**: `UPDATE t`, a blank line and `SET a`
+  on the next line was cut as an SQL*Plus `SET`, the rest of the UPDATE
+  sent alone. The grammar reads `UPDATE t SET a` as `t` with the alias
+  `SET`, so the line alone did not show that it reads on. A line behind a
+  blank line is now a command only when the text above is a whole
+  statement.
+
+Not in it yet: `DELIMITER` blocks, `SET SQLBLANKLINES`, CR LF line ends,
+psql commands, executable comments, the mode of a MySQL session changed
+in the script.
 
 ## Order of work
 

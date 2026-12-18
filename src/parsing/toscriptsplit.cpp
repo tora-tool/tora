@@ -159,6 +159,9 @@ namespace
         qsizetype line = 0, column = 0;
         QString delimiter;
     };
+    // tokens read ahead to see whether a unit begins (tests count them)
+    thread_local qint64 lookaheadTokens = 0;
+
     struct Cut
     {
         QList<toScriptSplit::Statement> statements;
@@ -264,8 +267,83 @@ QList<toScriptSplit::Statement> toScriptSplit::splitRest(const Statement &rest, 
     {
         each.firstLine += shift;
         each.lastLine += shift;
+        if (each.unitBelow)
+            each.unitBelow += shift;
     }
     return statements;
+}
+
+namespace
+{
+    bool unendedReading(const toScriptSplit::Statement &rest, toScriptSplit::Dialect dialect, int depth, int &budget, toScriptSplit::Unended &found)
+    {
+        using namespace toScriptSplit;
+        for (const int modes : { 0, int(AnsiQuotes), int(NoBackslashEscapes), int(AnsiQuotes | NoBackslashEscapes) })
+        {
+            if (--budget < 0)
+                return false;
+            for (const Statement &each : splitRest(rest, dialect, modes))
+            {
+                if (each.unitBelow)
+                {
+                    found.line = each.firstLine;
+                    found.unit = each.unitBelow;
+                    return true;
+                }
+                if (each.undecided)
+                {
+                    if (depth >= 8)
+                    {
+                        budget = -1;
+                        return false;
+                    }
+                    if (unendedReading(each, dialect, depth + 1, budget, found))
+                        return true;
+                    if (budget < 0)
+                        return false;
+                }
+            }
+        }
+        return false;
+    }
+}
+
+toScriptSplit::Unended toScriptSplit::unendedInAnyReading(const Statement &rest)
+{
+    Unended found;
+    // a few changes of the mode read each way; past that, the statements
+    // are checked as they are cut while the script runs
+    int budget = 256;
+    if (!unendedReading(rest, MySql, 0, budget, found))
+        found.checked = budget >= 0;
+    return found;
+}
+
+const toScriptSplit::Statement *toScriptSplit::at(const QList<Statement> &statements, int line, int column)
+{
+    const Statement *chosen = nullptr;
+    for (const Statement &each : statements)
+    {
+        if (each.firstLine > line || each.lastLine < line)
+            continue;
+        if (chosen && each.firstLine == line && each.firstColumn > column)
+            break;
+        chosen = &each;
+    }
+    return chosen;
+}
+
+const toScriptSplit::Statement *toScriptSplit::after(const QList<Statement> &statements, int line, int column)
+{
+    for (const Statement &each : statements)
+        if (each.firstLine > line || (each.firstLine == line && each.firstColumn > column))
+            return &each;
+    return nullptr;
+}
+
+qint64 toScriptSplit::lookaheadRead()
+{
+    return lookaheadTokens;
 }
 
 QList<toScriptSplit::Statement> toScriptSplit::splitUnrun(const QString &script, Dialect dialect, int textModes, bool blankEnds, Judging *judging)
@@ -351,6 +429,8 @@ void join(const QString &script, Dialect dialect, int textModes, Cut &result, Ju
 void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, Cut &result, bool fixed, bool blankEnds, Judging *judging)
 {
     QList<Statement> &statements = result.statements;
+    // what unitAt() last answered for (a change of the modes forgets it)
+    qsizetype unitLookedFrom = -1, unitLookedTo = -1;
     // A statement that begins like this is PL/SQL: its semicolons are its
     // own, and it runs to a line that holds "/" alone
     static const QRegularExpression oracleUnit(
@@ -560,7 +640,10 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             if (now == QLatin1String("END"))
             {
                 pendingEnd = true;
-                pendingFirst = last == QLatin1String(";") || last == QLatin1String("BEGIN");
+                // where a statement could begin: behind a semicolon, or
+                // first in an empty body (BEGIN END, BEGIN NOT ATOMIC END)
+                pendingFirst = last == QLatin1String(";") || last == QLatin1String("BEGIN")
+                               || (last == QLatin1String("ATOMIC") && before == QLatin1String("NOT") && earlier == QLatin1String("BEGIN"));
             }
             else if (now == QLatin1String("CASE") || now == QLatin1String("BEGIN"))
             {
@@ -696,6 +779,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             else
                 textModes = after;
             reader.setModes(textModes);
+            unitLookedFrom = unitLookedTo = -1;
         }
         from = end;
         first = -1;
@@ -749,14 +833,16 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     };
     // Whether a unit (a block, a routine) begins at `at`: its first words
     // are read ahead, and the reading goes on behind `resume` after
-    qsizetype unitLookedAt = -1;
+    // The answer holds from where it was asked to the first code behind it:
+    // only blanks and comments stand between, however many blank lines
+    // and comments the reading meets there one by one
     bool unitThere = false;
     const auto unitAt = [&](qsizetype at, qsizetype resume)
     {
-        // once for each place, however many blank lines stand before it
-        if (at == unitLookedAt)
+        if (at >= unitLookedFrom && at <= unitLookedTo)
             return unitThere;
-        unitLookedAt = at;
+        unitLookedFrom = at;
+        unitLookedTo = at;
         unitThere = false;
         const QRegularExpression &starts = dialect == Postgres ? routine : dialect == MySql ? mysqlUnit : oracleUnit;
         QString words;
@@ -766,6 +852,9 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             if (judging && judging->canceled && judging->canceled->load(std::memory_order_relaxed))
                 break;
             const Token ahead = reader.next();
+            ++lookaheadTokens;
+            if (counted == 0)
+                unitLookedTo = ahead.start;
             if (ahead.kind == toSqlTokens::End)
                 break;
             // the first word tells whether a unit may begin here at all
@@ -875,6 +964,12 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                 limits.milliseconds = judging->milliseconds;
                 limits.canceled = judging->canceled;
             }
+            // Only a whole statement above ends at the blank line: UPDATE t,
+            // a blank line and SET a = 1 on the next is one statement. (The
+            // grammar reads "UPDATE t SET a" as t with the alias SET, so that
+            // the line alone does not show that it reads on.)
+            if (!toStatementEnds::complete(script.mid(pieces.first().start, pieces.last().end - pieces.first().start), dialect, textModes, limits))
+                return false;
             // from the beginning, and from each of the last pieces: the
             // statement the line goes on may begin behind one that has no end
             QList<qsizetype> froms { 0 };
@@ -965,14 +1060,20 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                 // A unit behind a blank line ends what stands above it, whether
                 // blank lines end statements or not: the semicolons below are
                 // its own (SQL*Plus, too, begins a new buffer there)
-                if (!blankNow && first >= 0 && hasContent && delimiter == ";" && token.kind != toSqlTokens::End
+                // (Where blank lines may end statements, the text above is
+                // sent as it is, unmarked: the grammar need not know the
+                // unit, as it does not know MariaDB's BEGIN NOT ATOMIC.)
+                if (first >= 0 && hasContent && delimiter == ";" && token.kind != toSqlTokens::End
                         && bodies == 0 && depth == 0 && !isUnit() && !(dialect == Postgres && routine.match(begins()).hasMatch())
                         && unitAt(token.start, token.end))
                 {
                     atBlank = true;
                     close(false, lineStart.at(line), -1);
                     atBlank = false;
-                    statements.last().unitBelow = int(lineOf(token.start) + 1);
+                    if (!blankNow)
+                        statements.last().unitBelow = int(lineOf(token.start) + 1);
+                    // the unit is no part of it: never joined with it again
+                    statements.last().blankEnd = false;
                 }
                 if (!blankEnds && !blankInside && first >= 0 && hasContent && delimiter == ";" && token.kind != toSqlTokens::End
                         && depth == 0 && bodies == 0 && !isUnit())
@@ -1179,7 +1280,12 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                         break;
                     }
                 }
-                if (text == QLatin1String(";") && (delimiter == ";" ? !isUnit() : !staysWhole()))
+                // MySQL: a routine written without DELIMITER ends at the
+                // semicolon behind the END that closes its body, as the
+                // server reads it: taken on, what stands below would be sent
+                // with it in one text, and the driver runs each statement in it
+                if (text == QLatin1String(";")
+                        && (delimiter == ";" ? !isUnit() || (dialect == MySql && body.over()) : !staysWhole()))
                 {
                     nowColumn = token.end - lineStart.at(tokenLine);
                     close(false, token.end, tokenLine);

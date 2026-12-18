@@ -111,6 +111,16 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ## Not released yet
 
+- MySQL and MariaDB: a routine or `BEGIN NOT ATOMIC` block written without
+  `DELIMITER` ends at the `;` behind its `END`. Before, it took in the
+  statements below it, and Execute or Run Script sent them with it.
+- Oracle, with "blank lines can end a statement": an `UPDATE` whose `SET`
+  stands on its own line behind a blank line is no longer cut there as an
+  SQL*Plus `SET` command.
+- Run Script on MySQL or MariaDB stops before anything runs when a statement
+  with no written end stands above a routine, also when an `sql_mode` set by
+  an expression changes how the rest of the script reads.
+
 - Linux: an Oracle Instant Client loads on Debian 13, sid and Ubuntu 24.04
   without a link made by hand. The client asks for `libaio.so.1`, which
   these systems now call `libaio.so.1t64`; TOra links the old name in its

@@ -433,7 +433,7 @@ int main(int argc, char **argv)
                 { "-- c\nSELECT 1 FROM dual\n\nDECLARE\n n NUMBER;\nBEGIN\n IF 1 = 0 THEN\n  COMMIT;\n END IF;\nEND;\n/\nSELECT 42 FROM dual;\n", Oracle, "1-2 4-10b 12-12" },
                 { "SELECT 1 FROM dual\r\n\r\nBEGIN\r\n IF 1 = 0 THEN\r\n  DELETE FROM demo WHERE id=7;\r\n END IF;\r\nEND;\r\n/\r\nSELECT 42 FROM dual;\r\n", Oracle, "1-1 3-7b 9-9" },
                 { "SELECT 1 FROM dual\n\nCREATE OR REPLACE PROCEDURE p IS\nBEGIN\n DELETE FROM demo WHERE id=7;\nEND;\n/\nSELECT 42 FROM dual;\n", Oracle, "1-1 3-6b 8-8" },
-                { "SELECT 1\n\nCREATE PROCEDURE p()\nBEGIN\n IF 1 = 0 THEN\n  DELETE FROM demo WHERE id=7;\n END IF;\nEND;\nSELECT 42;\n", MySql, "1-1 3-9" },
+                { "SELECT 1\n\nCREATE PROCEDURE p()\nBEGIN\n IF 1 = 0 THEN\n  DELETE FROM demo WHERE id=7;\n END IF;\nEND;\nSELECT 42;\n", MySql, "1-1 3-8 9-9" },
                 { "SELECT 1\n\nCREATE PROCEDURE p() LANGUAGE SQL\nBEGIN ATOMIC\n DELETE FROM demo WHERE id=7;\nEND;\nSELECT 42;\n", Postgres, "1-1 3-6 7-7" },
                 // BEGIN ATOMIC as a parameter and its type: no body opens in brackets
                 { "CREATE FUNCTION f(begin atomic) RETURNS integer LANGUAGE SQL AS $$ SELECT 1 $$;\nSELECT 42;\nSELECT 43;\n", Postgres, "1-1 2-2 3-3" },
@@ -454,7 +454,7 @@ int main(int argc, char **argv)
                 { "SET SQLBLANKLINES ON\nDELETE FROM demo WHERE id=7\n\nBEGIN\n COMMIT;\nEND;\n/\n", Oracle, "1-1p 2-2 4-6b", 4, nullptr, true },
                 { "SELECT 1 FROM dual\n\nBEGIN\n IF 1 = 0 THEN\n  DELETE FROM demo WHERE id=7;\n END IF;\nEND;\n/\nSELECT 42 FROM dual;\n", Oracle, "1-1 3-7b 9-9", 3 },
                 { "UPDATE demo SET a = 1\n\n<<outer>>\nBEGIN\n COMMIT;\nEND;\n/\n", Oracle, "1-1 3-6b", 3 },
-                { "DELETE FROM demo WHERE id=7\n\nCREATE PROCEDURE p()\nBEGIN\n COMMIT;\nEND;\n\nSELECT 42;\n", MySql, "1-1 3-8", 3, "1-1 3-6 8-8" },
+                { "DELETE FROM demo WHERE id=7\n\nCREATE PROCEDURE p()\nBEGIN\n COMMIT;\nEND;\n\nSELECT 42;\n", MySql, "1-1 3-6 8-8", 3 },
                 { "DELETE FROM demo WHERE id=7\n\nCREATE PROCEDURE p() LANGUAGE SQL\nBEGIN ATOMIC\n COMMIT;\nEND;\nSELECT 42;\n", Postgres, "1-1 3-6 7-7", 3 },
             };
             for (const Marked &one : marked)
@@ -824,6 +824,122 @@ int main(int argc, char **argv)
     // a user variable of the name is no change of the mode
         cut = split("SET @sql_mode='NO_BACKSLASH_ESCAPES';\nselect 'C:\\'; select 2;\nselect 3;\n", MySql);
         check(shape(cut) == "1-1 2-3", "SET @sql_mode leaves the reading as it was: " + shape(cut));
+    }
+
+    // Found by the generator (f9generatortest)
+    {
+        // MySQL: a routine without DELIMITER ends at the semicolon behind the
+        // END of its body, a blank line below or not: what follows is no
+        // part of it (the driver would run it with the routine's text)
+        QList<Statement> got = split("CREATE PROCEDURE p()\nBEGIN\n  SELECT 1;\nEND;\nDELETE FROM t WHERE id = 7;\n", MySql);
+        check(shape(got) == "1-4 5-5", "a MySQL routine, then a DELETE on the next line: " + shape(got));
+        for (const bool blankEnds : { false, true })
+        {
+            got = splitUnrun("CREATE PROCEDURE p()\nBEGIN\n  IF 1 THEN SELECT 2; END IF;\nEND;\nDELETE FROM t WHERE id = 7;\n", MySql, 0, blankEnds);
+            check(shape(got) == "1-4 5-5", QString("the same at the cursor (blank lines end: %1): ").arg(blankEnds) + shape(got));
+        }
+        got = split("BEGIN NOT ATOMIC\nEND;\nSELECT 1;\n", MySql);
+        check(shape(got) == "1-2 3-3", "an empty BEGIN NOT ATOMIC body: " + shape(got));
+        // where blank lines may end, a block behind one ends the text above
+        // it, though the grammar does not know BEGIN NOT ATOMIC
+        got = splitUnrun("DELETE FROM t WHERE a = b\n\nBEGIN NOT ATOMIC\n  SELECT 1;\nEND;\n", MySql, 0, true);
+        check(shape(got) == "1-1 3-5" && !got.value(0).unitBelow, "a DELETE, a blank line, BEGIN NOT ATOMIC, blank lines ending: " + shape(got));
+        // and the text above it is not joined with it again afterwards
+        got = splitUnrun("DELETE FROM `loop` WHERE\n`if` =\n`case`\n\nBEGIN NOT ATOMIC\n  SELECT 1;\nEND;\n", MySql, 0, true);
+        check(shape(got) == "1-3 5-7", "a DELETE of three lines, a blank line, BEGIN NOT ATOMIC, blank lines ending: " + shape(got));
+        // Oracle, blank lines ending: SET on the line behind a blank one
+        // goes on with an UPDATE that is no whole statement above it
+        got = splitUnrun("UPDATE t\n\nSET a\n= 1 WHERE id = 2;\n", Oracle, 0, true);
+        check(shape(got) == "1-4", "UPDATE t, a blank line, SET a: one statement: " + shape(got));
+        got = splitUnrun("SELECT 1 FROM dual\n\nSET SERVEROUTPUT ON\nSELECT 2 FROM dual;\n", Oracle, 0, true);
+        check(shape(got) == "1-1 3-3p 4-4", "a whole statement, a blank line, SET SERVEROUTPUT ON: still a command: " + shape(got));
+    }
+
+    // Blank lines each followed by a comment: whether a block begins behind
+    // them is read once for the whole run, not again from each of them
+    // (the work grew with the square of their number)
+    {
+        const auto chain = [](int gaps, const QString &behind)
+        { return "SELECT 1" + QString("\n\n/* note */").repeated(gaps) + "\n" + behind; };
+        for (const Dialect dialect : { Oracle, MySql, Postgres })
+            for (const bool blankEnds : { false, true })
+            {
+                qint64 read[2] = { 0, 0 };
+                qint64 took = 0;
+                for (int i = 0; i < 2; ++i)
+                {
+                    const qint64 before = lookaheadRead();
+                    QElapsedTimer timer;
+                    timer.start();
+                    const QList<Statement> one = blankEnds ? splitUnrun(chain(i ? 1600 : 400, "FROM demo;\n"), dialect, 0, true)
+                                                           : split(chain(i ? 1600 : 400, "FROM demo;\n"), dialect);
+                    took = timer.elapsed();
+                    read[i] = lookaheadRead() - before;
+                    check(one.size() == 1 && one.value(0).firstLine == 1 && !one.value(0).unitBelow,
+                          QString("SELECT 1, %1 blank lines with comments, FROM: one statement (dialect %2, blank ends %3): %4")
+                          .arg(i ? 1600 : 400).arg(int(dialect)).arg(blankEnds).arg(shape(one)));
+                }
+                check(read[1] <= read[0] * 5 && took < 2000,
+                      QString("read ahead for 400 and 1,600 blank lines with comments (dialect %1, blank ends %2): %3 and %4 tokens, %5 ms")
+                      .arg(int(dialect)).arg(blankEnds).arg(read[0]).arg(read[1]).arg(took));
+            }
+        // a real block behind the run is still seen, from the far end
+        const QString block = chain(1600, "BEGIN\n  NULL;\nEND;\n/\n");
+        const QList<Statement> marked = split(block, Oracle);
+        check(marked.size() == 2 && marked.value(0).unitBelow == 3 && shape(marked) == "1-1 3-3204b",
+              "a block behind 1,600 blank lines with comments marks the text above: " + shape(marked)
+              + QString(" unitBelow %1").arg(marked.value(0).unitBelow));
+    }
+
+    // MySQL: a mode set by an expression leaves the rest undecided. Each way
+    // it may be read is checked before anything runs: read without
+    // backslash escapes, the DELETE has no written end above a routine.
+    {
+        const QString script =
+            "SET SESSION sql_mode = CONCAT('NO_BACKSLASH_', 'ESCAPES');\n" // 1
+            "SELECT 'C:\\' AS path;\n"                                       // 2
+            "DELETE FROM demo WHERE id=7\n"                                  // 3
+            "\n"                                                             // 4
+            "CREATE PROCEDURE p()\n"                                         // 5
+            "BEGIN\n"                                                        // 6
+            " SELECT 1;\n"                                                   // 7
+            "END;\n";                                                        // 8
+        const QList<Statement> first = split(script, MySql);
+        check(first.size() == 2 && first.value(1).undecided && first.value(1).firstLine == 2, "the rest after SET sql_mode = CONCAT(..): " + shape(first));
+        const QList<Statement> rest = splitRest(first.value(1), MySql, NoBackslashEscapes);
+        check(shape(rest) == "2-2 3-3 5-8" && rest.value(1).unitBelow == 5,
+              "read without backslash escapes, the DELETE alone, the routine below it at line 5: " + shape(rest)
+              + QString(" unitBelow %1").arg(rest.value(1).unitBelow));
+        const Unended found = unendedInAnyReading(first.value(1));
+        check(found.line == 3 && found.unit == 5 && found.checked,
+              QString("found before running: line %1, routine at %2").arg(found.line).arg(found.unit));
+        // written ends everywhere: nothing to find in any reading
+        QString ended = script;
+        ended.replace("WHERE id=7\n", "WHERE id=7;\n");
+        const Unended none = unendedInAnyReading(split(ended, MySql).value(1));
+        check(!none.unit && none.checked, QString("with its ; the DELETE is found in no reading: line %1").arg(none.line));
+        // two changes of the mode, the second inside the rest the first
+        // leaves undecided: each reading of that rest is read every way again
+        const QString twice =
+            "SET SESSION sql_mode = CONCAT('ANSI_', 'QUOTES');\n"           // 1
+            "SELECT 'C:\\' AS path;\n"                                       // 2
+            "SET SESSION sql_mode = CONCAT('NO_BACKSLASH_', 'ESCAPES');\n" // 3
+            "SELECT 'D:\\' AS path;\n"                                       // 4
+            "DELETE FROM demo WHERE id=7\n"                                  // 5
+            "\n"                                                             // 6
+            "CREATE PROCEDURE p()\n"                                         // 7
+            "BEGIN\n"                                                        // 8
+            " SELECT 1;\n"                                                   // 9
+            "END;\n";                                                        // 10
+        const QList<Statement> outer = split(twice, MySql);
+        const Statement undecided = outer.value(outer.size() - 1);
+        bool nested = false;
+        for (const Statement &each : splitRest(undecided, MySql, NoBackslashEscapes))
+            nested = nested || each.undecided;
+        const Unended deep = unendedInAnyReading(undecided);
+        check(undecided.undecided && undecided.firstLine == 2 && nested && deep.unit == 7 && deep.line >= 2 && deep.line <= 5,
+              QString("behind two changes of the mode (%1, the second undecided again: %2): line %3, routine at %4")
+              .arg(shape(outer)).arg(nested).arg(deep.line).arg(deep.unit));
     }
 
     if (failures)

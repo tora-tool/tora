@@ -1574,10 +1574,13 @@ void toSmokeTest::runPart2()
                                 { { 4, "CREATE FUNCTION", "CREATE FUNCTION" }, { 6, "SELECT 42", "SELECT 42" } },
                                 { { 4, "SELECT 42", "SELECT 42" } } };
             else
-                // with no DELIMITER a routine runs on to what follows it unless blank lines may end it
+                // with no DELIMITER a routine ends at the ; behind the END of its body
                 texts << Text { "SELECT 1\n\nCREATE PROCEDURE tora_no_such_p()\nBEGIN\n IF 1 = 0 THEN\n  DELETE FROM tora_no_such_table WHERE id=7;\n END IF;\nEND;\n\nSELECT 42;\n",
-                                { { 1, "!", "SELECT 1" }, { 6, "CREATE PROCEDURE", "CREATE PROCEDURE" }, { 10, "CREATE PROCEDURE", "SELECT 42" } },
-                                { { 6, "", "SELECT 42" } } };
+                                { { 1, "!", "SELECT 1" }, { 6, "CREATE PROCEDURE", "CREATE PROCEDURE" }, { 10, "SELECT 42", "SELECT 42" } },
+                                { { 6, "SELECT 42", "SELECT 42" }, { 10, "", "" } } }
+                      << Text { "CREATE PROCEDURE tora_no_such_p()\nBEGIN\n DELETE FROM tora_no_such_table WHERE id=7;\nEND;\nSELECT 42;\n",
+                                { { 3, "CREATE PROCEDURE", "CREATE PROCEDURE" }, { 5, "SELECT 42", "SELECT 42" } },
+                                { { 3, "SELECT 42", "SELECT 42" } } };
             QStringList alone;
             const auto read = [&](const toSyntaxAnalyzer::statement &at) {
                 return at.none ? (at.refused ? "!" + at.why : QString()) : at.sql.simplified().toUpper();

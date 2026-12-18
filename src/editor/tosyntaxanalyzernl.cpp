@@ -100,16 +100,7 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
     // that begins at or before it, so the space between two belongs to the
     // first; before the first of a line it is in that one.
     const int column = toUnits(editor->text(int(line)), int(linePos));
-    const toScriptSplit::Statement *chosen = nullptr;
-    for (const toScriptSplit::Statement &each : editor->statements())
-    {
-        const int first = each.firstLine - 1, last = each.lastLine - 1;
-        if (first > int(line) || last < int(line))
-            continue;
-        if (chosen && first == int(line) && each.firstColumn > column)
-            break;
-        chosen = &each;
-    }
+    const toScriptSplit::Statement *chosen = toScriptSplit::at(editor->statements(), int(line) + 1, column);
     if (!chosen)
         return nothing;
     // The mode not known: a statement whose end depends on it is not chosen
@@ -147,19 +138,13 @@ bool toSyntaxAnalyzerNL::statementAfter(const statement &of, int &line, int &col
     toSqlText *editor = qobject_cast<toSqlText *>(parent());
     if (!editor->statementsKnown())
         return false;
-    for (const toScriptSplit::Statement &each : editor->statements())
-    {
-        const int first = each.firstLine - 1;
-        if (first >= editor->lines())
-            break;
-        const int begins = toCharacters(editor->text(first), each.firstColumn);
-        if (first < of.lineFrom || (first == of.lineFrom && begins <= of.columnFrom))
-            continue;
-        line = first;
-        column = begins;
-        return true;
-    }
-    return false;
+    const toScriptSplit::Statement *next = toScriptSplit::after(editor->statements(), of.lineFrom + 1,
+                                                                toUnits(editor->text(of.lineFrom), of.columnFrom));
+    if (!next || next->firstLine - 1 >= editor->lines())
+        return false;
+    line = next->firstLine - 1;
+    column = toCharacters(editor->text(line), next->firstColumn);
+    return true;
 }
 
 toSyntaxAnalyzer::statementList toSyntaxAnalyzerNL::getStatements(QString const& text, int lineLimit)

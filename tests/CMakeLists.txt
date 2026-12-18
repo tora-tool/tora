@@ -287,6 +287,12 @@ target_link_libraries(scriptsplittest PRIVATE Qt6::Core plsqlgrammar mysqlgramma
 set_target_properties(scriptsplittest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME scriptsplit COMMAND scriptsplittest)
 
+add_executable(f9generatortest f9generatortest.cpp ${TORA_SCRIPTSPLIT_SOURCES})
+target_include_directories(f9generatortest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(f9generatortest PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)
+set_target_properties(f9generatortest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME f9generator COMMAND f9generatortest)
+
 add_executable(sqltokenstest sqltokenstest.cpp ${TORA_SCRIPTSPLIT_SOURCES})
 target_include_directories(sqltokenstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(sqltokenstest PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)

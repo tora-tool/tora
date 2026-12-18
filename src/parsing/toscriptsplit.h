@@ -117,6 +117,32 @@ namespace toScriptSplit
      *  changes them for the statements after it. */
     QList<Statement> split(const QString &script, Dialect dialect = Oracle, int textModes = 0);
 
+    /** MySQL, an undecided rest: the first statement in it that has no
+     *  written end above a block or routine (Statement::unitBelow), in any
+     *  of the ways the session's sql_mode may make it read, changes of the
+     *  mode inside it each read every way too; lines of the whole script. */
+    struct Unended
+    {
+        int line = 0, unit = 0;  // 0: none in any reading
+        bool checked = true;     // false: too many changes of the mode to read them all
+    };
+    Unended unendedInAnyReading(const Statement &rest);
+
+    /** The statement a cursor at line (from 1) and column (UTF-16 units,
+     *  from 0) is in: of those on its line, the last that begins at or
+     *  before it, so that the space between two on a line is the first's;
+     *  before the first of a line it is in that one. nullptr for none. */
+    const Statement *at(const QList<Statement> &statements, int line, int column);
+
+    /** The first statement that begins behind line and column (from 1;
+     *  UTF-16 units from 0): where Step goes from a statement that begins
+     *  there. nullptr for none. */
+    const Statement *after(const QList<Statement> &statements, int line, int column);
+
+    /** Tokens this thread has read ahead so far to see whether a block or
+     *  routine begins behind a blank line: for tests of how the work grows */
+    qint64 lookaheadRead();
+
     /** The statements of an undecided rest, read as a session with
      *  textModes reads them; their lines are those of the whole script. */
     QList<Statement> splitRest(const Statement &rest, Dialect dialect, int textModes);
