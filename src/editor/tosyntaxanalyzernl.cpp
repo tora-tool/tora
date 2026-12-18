@@ -324,6 +324,13 @@ void toSyntaxAnalyzerNL::sanitizeStatement(statement &stat)
         first = word.match(stat.sql).captured(1);
     }
     const statementClassEnum kind = stat.statementType == UNKNOWN ? statementClass(first) : stat.statementType;
+    // no styles to read the words by (another lexer colors the text, or
+    // none): the statement is still known by its first word
+    if (stat.firstWord.isEmpty())
+    {
+        stat.firstWord = first.isEmpty() ? stat.sql.trimmed().section(QRegularExpression("\\s"), 0, 0) : first;
+        stat.statementType = kind;
+    }
     if (kind == SELECT || kind == DML || (kind == DDL && first.compare(QLatin1String("CREATE"), Qt::CaseInsensitive) != 0))
     {
         int last = stat.sql.size();

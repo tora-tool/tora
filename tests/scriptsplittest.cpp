@@ -8,6 +8,9 @@
 
 // Checks the cutting of a script into its statements, as the worksheet's Run
 // Script and the assistant's run_script do it: by the rules of SQL*Plus.
+#include <chrono>
+#include <thread>
+#include <QElapsedTimer>
 #include "parsing/toscriptsplit.h"
 
 #include <QtCore/QCoreApplication>
@@ -563,11 +566,36 @@ int main(int argc, char **argv)
             check(shape(at) == "1-1 6-6" && at.value(1).sql == "select 2 from dual", "comments alone between two blank lines belong to nothing: " + shape(at));
             at = splitUnrun("select 1\n\n-- a note\n\nfrom dual;\n", Oracle, 0, true);
             check(shape(at) == "1-5", "and a statement goes on behind them: " + shape(at));
-            // a bracket that is never closed: the blank lines below it are looked at again
+            // A bracket that is never closed: no blank line below it is an
+            // end, as no semicolon is. What is open belongs to the text above.
             at = splitUnrun("SELECT count(1\n\nSELECT 2;\n\nSELECT 3;\n\nSELECT (4);\n", Postgres, 0, true);
-            check(shape(at) == "1-3 5-5 7-7", "PostgreSQL, a bracket left open takes the next statement at most: " + shape(at));
+            check(shape(at) == "1-7", "PostgreSQL, a bracket left open takes the text below it: " + shape(at));
+            at = splitUnrun("SELECT count(1\n\nSELECT 2\n\nSELECT 3\n\nSELECT 4;\n", Postgres, 0, true);
+            check(shape(at) == "1-7", "PostgreSQL, the same without a semicolon in between: " + shape(at));
             at = splitUnrun("SELECT 0;\n\nSELECT count(1\n", Postgres, 0, true);
             check(shape(at) == "1-1 3-3", "PostgreSQL, a bracket left open at the end of the text: " + shape(at));
+            at = splitUnrun("SELECT 0\n\nSELECT count(1\n\nSELECT 2;\n", Postgres, 0, true);
+            check(shape(at) == "1-5", "PostgreSQL, what stands above an open bracket and its semicolons is not parted from it: " + shape(at));
+            // No statement of a routine's body or of a rule's actions stands
+            // alone, wherever the typing has got to
+            {
+                const QString routine = "CREATE PROCEDURE p() LANGUAGE SQL\nBEGIN ATOMIC\n\n SELECT 1;\n DELETE FROM demo WHERE id=7;\n";
+                const QString rule = "CREATE RULE r AS ON INSERT TO demo DO ALSO (\n\n SELECT 1;\n DELETE FROM demo WHERE id=7;\n";
+                const QStringList texts { routine, routine + "END", routine + "END\n\n", routine + "END\n\nSELECT 3;", routine + "END\n\nSELECT count(1",
+                                          routine + "END\n\nSELECT count(1);", routine + "END;\nSELECT count(1", routine + "\n\nSELECT count(1",
+                                          rule, rule + ")", rule + ");\n\nSELECT count(1", rule + "\n\nSELECT count(1", rule + ")\n\nSELECT count(1" };
+                for (const QString &text : texts)
+                    for (qsizetype size = 1; size <= text.size(); ++size)
+                    {
+                        const QString typed = text.left(size);
+                        for (const Statement &each : splitUnrun(typed, Postgres, 0, true))
+                            if (each.sql.startsWith("DELETE", Qt::CaseInsensitive) || each.sql.startsWith("SELECT 1", Qt::CaseInsensitive))
+                            {
+                                check(false, "PostgreSQL, a statement of a body stands alone after [" + typed + "]: " + each.sql);
+                                break;
+                            }
+                    }
+            }
             check(shape(split("SELECT count(1\n\nSELECT 2;\n\nSELECT 3;\n", Postgres)) == "1-5", "as a script it runs on, as in psql: " + shape(split("SELECT count(1\n\nSELECT 2;\n\nSELECT 3;\n", Postgres)));
             // a line that may be a command behind a statement that is not the one it goes on
             at = splitUnrun("SELECT 1 FROM dual\n\nUPDATE demo\n\nSET a=1 WHERE id=7;\n", Oracle, 0, true);
@@ -603,7 +631,42 @@ int main(int argc, char **argv)
         Judging given;
         given.canceled = &canceled;
         at = splitUnrun("select 1 from dual\n\nselect 2 from dual\n", Oracle, 0, true, &given);
-        check(shape(at) == "1-3", "given up: joined: " + shape(at));
+        check(at.isEmpty(), "given up before it began: nothing is answered: " + shape(at));
+        // Given up on the way, the cutting of a long text returns at once:
+        // with many blank lines to judge, with comments between, and with
+        // semicolons, which need no judging
+        for (const QString &line : { QString("select 1\n\n"), QString("select 1 /*" + QString(85, 'x') + "*/\n\n"), QString("select 1;\n") })
+        {
+            const QString big = line.repeated(1000000 / line.size());
+            std::atomic<bool> stop(false);
+            Judging under;
+            under.canceled = &stop;
+            QElapsedTimer timer;
+            timer.start();
+            qint64 raised = 0;
+            std::thread signal([&]()
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(300));
+                raised = timer.elapsed();
+                stop = true;
+            });
+            splitUnrun(big, Postgres, 0, true, &under);
+            const qint64 done = timer.elapsed();
+            signal.join();
+            check(done < raised + 250, QString("given up after %1 ms, a text of %2 blank lines returned after %3 ms").arg(raised).arg(big.count("\n\n")).arg(done));
+        }
+        // and a long routine with blank lines is read once, not again at each of them
+        for (const Dialect dialect : { MySql, Oracle, Postgres })
+        {
+            QString routine = dialect == Postgres ? "create procedure p() language sql\nbegin atomic\n" : dialect == MySql ? "create procedure p()\nbegin\n"
+                              : "create procedure p as\nbegin\n";
+            routine += QString("  update demo set a = 1 where id = 7;\n\n").repeated(25000) + (dialect == Oracle ? "end;\n/\n" : "end;\n");
+            QElapsedTimer timer;
+            timer.start();
+            at = splitUnrun(routine, dialect, 0, true);
+            check(at.size() == 1 && timer.elapsed() < 5000,
+                  QString("a routine of 25,000 statements and blank lines, dialect %1: %2 statement(s) after %3 ms").arg(int(dialect)).arg(at.size()).arg(timer.elapsed()));
+        }
         at = splitUnrun("exec p(1)\r\n", Oracle, 0, true);
         check(at.size() == 1 && at.value(0).rewritten, "EXEC is marked as rewritten");
         at = splitUnrun("SELECT 10;\n\nSELECT 'C:\\' AS path;\n\nSELECT 20;\n", MySql, ModesUnknown, true);

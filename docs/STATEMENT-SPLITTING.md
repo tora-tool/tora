@@ -750,11 +750,8 @@ grammar's rule as before. From this follows:
   piece begins a statement whatever the grammar makes of its text (the
   PostgreSQL grammar does not read `BEGIN ATOMIC`).
 - PostgreSQL: a blank line inside brackets or a `BEGIN ATOMIC` body is no
-  end when what was open is closed again. When the text ends with it still
-  open (a bracket never closed), the first blank line inside is looked at
-  again as a possible end and the reading goes on from there with nothing
-  open, so an unclosed bracket takes the statement below it with it at
-  most, not the rest of the text. As a script (F5) it runs on, as in psql.
+  end, whether what is open is closed further down or not (see "Step 2
+  after its second review").
 - A command of the client is no part of a statement: what stands above it
   ends there (`select 1`, blank line, `DELIMITER //`).
 - A line that may be a command or the next line of a statement (`SET ...`)
@@ -788,6 +785,75 @@ Not covered by a test: a second connection of the same provider (the
 connection is set to the same one, which runs the same code); the
 worksheet's close while its Save or transaction question is open; the
 time a close takes on a very long text.
+
+## Step 2 after its second review
+
+**No recovery at an open bracket.** The build before this one looked again
+at the first blank line inside a bracket or body that was still open at
+the end of the text, and read on from there with nothing open. That line
+could belong to another construct than the open one: with a routine whose
+body was closed and a half-typed `SELECT count(1` below it, the reading
+began again inside the routine and its `DELETE` stood alone. The recovery
+is gone. A blank line inside brackets or a body is never noted: the text
+above such a line holds an open bracket, so it is no complete statement
+and rule A would refuse the line anyway. What follows:
+
+- A bracket left open takes the text below it, to the end of the text or
+  to where it is closed, for Execute as for Run Script and psql. The
+  margin shows the one range. This is a stated limit, and the help says so.
+- `SELECT count(1`, blank line, `SELECT 2;`, blank line, `SELECT 3;` is one
+  range, as is the same without semicolons.
+- A blank line above the open bracket stays a possible end, and the rule
+  judges it: `SELECT 0;`, blank line, `SELECT count(1` are two; without
+  the semicolon and with text below that the rule cannot read as the
+  beginning of a statement, they stay joined.
+- The unit test types thirteen texts (a routine, a rule, each with and
+  without its end, with `SELECT 3;`, `SELECT count(1` and `SELECT
+  count(1);` below) character by character and asks at every length that
+  no statement of the body is a statement by itself.
+
+**Giving up.** The cutter looks at the flag before every token and returns
+at once; what it returns then is not published. The rule's preparation
+counted the code points of the text before each piece from the beginning,
+twice for each piece, before it first looked at the flag: one forward pass
+now. The cutter went through all noted lines at each blank line to see
+whether a unit began behind one: lines whose first words are all read are
+passed over. Parses from before an accepted end are dropped. MySQL: whether
+a routine's body is closed was read from the routine's first character at
+each of its blank lines; it is counted as the tokens come.
+
+Measured with the reviewer's program (1,000,000 characters, PostgreSQL,
+the flag raised from another thread):
+
+| Text | Given up at 10 ms, 400 ms, 3 s: returns after | Not given up |
+|---|---|---|
+| 100,000 `select 1;` | 10 ms | 114 ms |
+| 10,000 `select 1 /* ... */`, blank lines | 10, 401, 3,001 ms | 3.6 s |
+| 100,000 `select 1`, blank lines | 10, 400, 3,002 ms | 18.6 s |
+
+The time not given up is linear in the number of blank lines to judge:
+about 0.15 to 0.35 ms each, a dozen parses. A routine of 25,000 statements
+and blank lines (1 MB): MySQL 122 ms (4,000 took 23 s before), Oracle 59,
+PostgreSQL 57. In the editor (smoke step, a million characters, margin on
+and off): the statement of a small text that replaces the long one is
+there after 1 to 2 ms, the window closes in 5 to 9 ms; the build before
+took over 5 s and 35 s. Not done: keeping the decisions of an earlier
+revision for the unchanged part of a text, which would make the full time
+matter less while typing in a long worksheet.
+
+**Commands of the client without styles.** With the Native highlighter or
+none, the analyzer had no styles to read the first word of a command by,
+and Execute on `SET DEFINE OFF` answered that there was nothing to run.
+The first word is taken from the text there. The smoke step for `SET
+DEFINE` runs under the three highlighters.
+
+**Every range compared.** The comparison with the build before is of every
+range of every file now (position, lines, kind, the text's hash), not of
+the first difference: 2,023 Oracle, 209 MySQL and 245 PostgreSQL files, as
+a script, explicit ends and with blank lines. One file differs, psql's own
+test `psql.sql` with blank lines: it holds `(bogus` inside a `\if` branch
+that psql does not read, and the text below it is one range now, as it is
+with explicit ends.
 
 ## Order of work
 

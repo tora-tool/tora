@@ -127,7 +127,9 @@ namespace toScriptSplit
     {
         /** For deciding one blank line; when it runs out the line is no end */
         int milliseconds = 250;
-        /** Set from another thread to give up: the lines left are no ends */
+        /** Set from another thread to give up. The cutting returns soon
+         *  after, and what it returns then is not the statements of the
+         *  text: the caller that set it drops the answer. */
         const std::atomic<bool> *canceled = nullptr;
         /** The blank lines the time ran out on */
         struct Late

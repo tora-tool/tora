@@ -86,6 +86,13 @@ With **Only ; and / end a statement**, blank lines never end anything.
 The choice is under **Edit > Preferences > Editor Settings**, Syntax tab,
 **Where the statement at the cursor ends**.
 
+On PostgreSQL, as in psql, nothing ends a statement inside brackets or
+inside a routine body written `BEGIN ATOMIC ... END`: no semicolon and no
+blank line. A bracket that is opened and not closed therefore takes the
+text below it into the same statement, to the end of the text; the numbers
+in the margin show it. Close the bracket and the statements below are
+their own again.
+
 On Oracle a line `SET SQLBLANKLINES ON` in the text does the same for the
 statements from that line down, and `SET SQLBLANKLINES OFF` returns to
 your preference.

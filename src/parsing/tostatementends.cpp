@@ -251,21 +251,31 @@ namespace
     {
     public:
         Reading(const QString &script, const QList<toStatementEnds::Piece> &pieces, toScriptSplit::Dialect dialect, int modes,
-                const toStatementEnds::Limits &limits)
+                const toStatementEnds::Limits &limits, bool words)
             : Dialect(dialect), Modes(modes), Limits(limits)
         {
-            // In code points, as the lexers count: only the text the pieces span
+            // In code points, as the lexers count: only the text the pieces
+            // span. The pieces follow each other, so one pass counts them.
             const qsizetype base = pieces.first().start;
             const QStringView all = QStringView(script).mid(base, pieces.last().end - base);
             Text = all.toString().toStdU32String();
-            const auto codePoint = [&](qsizetype unit) { return size_t(all.left(unit - base).toUcs4().size()); };
+            qsizetype unit = 0;
+            size_t point = 0;
+            const auto codePoint = [&](qsizetype to)
+            {
+                to = qBound(unit, to - base, all.size());
+                for (; unit < to; ++point)
+                    unit += all.at(unit).isHighSurrogate() && unit + 1 < all.size() && all.at(unit + 1).isLowSurrogate() ? 2 : 1;
+                return point;
+            };
             for (const toStatementEnds::Piece &piece : pieces)
             {
                 Start.push_back(codePoint(piece.start));
                 End.push_back(codePoint(piece.end));
                 Unit.push_back(piece.unit);
             }
-            readWords();
+            if (words)
+                readWords();
         }
 
         toStatementEnds::Decision decide()
@@ -296,6 +306,8 @@ namespace
                 {
                     from = gap + 1;
                     rejected.clear();
+                    // nothing is parsed from before the end again
+                    Known.erase(Known.begin(), Known.lower_bound(std::make_tuple(Start[from], size_t(0), size_t(0), false)));
                 }
                 else
                     rejected.push_back(gap + 1);
@@ -575,11 +587,11 @@ toStatementEnds::Decision toStatementEnds::decide(const QString &script, const Q
     switch (dialect)
     {
         case toScriptSplit::MySql:
-            return Reading<MySqlGrammar>(script, pieces, dialect, textModes, limits).decide();
+            return Reading<MySqlGrammar>(script, pieces, dialect, textModes, limits, true).decide();
         case toScriptSplit::Postgres:
-            return Reading<PostgresGrammar>(script, pieces, dialect, textModes, limits).decide();
+            return Reading<PostgresGrammar>(script, pieces, dialect, textModes, limits, true).decide();
         default:
-            return Reading<OracleGrammar>(script, pieces, dialect, textModes, limits).decide();
+            return Reading<OracleGrammar>(script, pieces, dialect, textModes, limits, true).decide();
     }
 }
 
@@ -597,11 +609,11 @@ bool toStatementEnds::complete(const QString &sql, toScriptSplit::Dialect dialec
     switch (dialect)
     {
         case toScriptSplit::MySql:
-            return Reading<MySqlGrammar>(sql, all, dialect, textModes, limits).whole();
+            return Reading<MySqlGrammar>(sql, all, dialect, textModes, limits, false).whole();
         case toScriptSplit::Postgres:
-            return Reading<PostgresGrammar>(sql, all, dialect, textModes, limits).whole();
+            return Reading<PostgresGrammar>(sql, all, dialect, textModes, limits, false).whole();
         default:
-            return Reading<OracleGrammar>(sql, all, dialect, textModes, limits).whole();
+            return Reading<OracleGrammar>(sql, all, dialect, textModes, limits, false).whole();
     }
 }
 
@@ -615,10 +627,10 @@ bool toStatementEnds::readsOn(const QString &script, const QList<Piece> &pieces,
     switch (dialect)
     {
         case toScriptSplit::MySql:
-            return Reading<MySqlGrammar>(script, pieces, dialect, textModes, limits).readsOn(late);
+            return Reading<MySqlGrammar>(script, pieces, dialect, textModes, limits, false).readsOn(late);
         case toScriptSplit::Postgres:
-            return Reading<PostgresGrammar>(script, pieces, dialect, textModes, limits).readsOn(late);
+            return Reading<PostgresGrammar>(script, pieces, dialect, textModes, limits, false).readsOn(late);
         default:
-            return Reading<OracleGrammar>(script, pieces, dialect, textModes, limits).readsOn(late);
+            return Reading<OracleGrammar>(script, pieces, dialect, textModes, limits, false).readsOn(late);
     }
 }

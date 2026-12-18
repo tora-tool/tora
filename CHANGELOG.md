@@ -136,6 +136,19 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   replace`, a blank line, `procedure ...`), before `BEGIN ATOMIC` or
   inside the brackets of a PostgreSQL rule no longer leaves a statement
   of its body to be run alone by Execute.
+- PostgreSQL: a bracket left open takes the text below it into its
+  statement for Execute too, as it does for Run Script and in psql. No
+  blank line below it is taken for an end, so nothing of a routine's body
+  or a rule's actions can be run alone while something further down is
+  half typed.
+- A long text whose statements are being found no longer holds up the
+  editor: closing the window, or changing the text, gives the work up at
+  once (closing could take half a minute on a text of a megabyte with
+  blank lines throughout). A long MySQL or MariaDB routine with many blank
+  lines is read once, not again at each of them.
+- Oracle: `SET DEFINE`, `DEFINE` and the other commands of the client run
+  from Execute with Native highlighting or none; they were answered with
+  "only comments or blank lines".
 - With Native (Oracle) highlighting the statement at the cursor is the
   same as with the other highlighters. Of two statements on one line it
   took the first wherever the cursor stood.

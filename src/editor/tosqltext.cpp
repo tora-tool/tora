@@ -1220,6 +1220,9 @@ void toSqlTextWorker::process(QString text, toSyntaxAnalyzer *analyzer, int seri
                 ranges << from << to;
         }
     }
+    // given up on the way: what was cut is not the statements of the text
+    if (m_giveUp || serial != m_wanted)
+        return;
     {
         QMutexLocker lock(&m_lock);
         m_statements = statements;

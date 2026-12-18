@@ -8,6 +8,7 @@
 
 // The smoke test: the steps of run(), part 2. See tosmoketest.cpp.
 
+#include <QElapsedTimer>
 #include "main/tosmoketestparts.h"
 
 #include <chrono>
@@ -523,15 +524,29 @@ void toSmokeTest::runPart2()
                      QString("undefine [%1], asked again %2, row %3; define [%4], asked %5, row %6")
                      .arg(undefined).arg(afterUndefine.windows).arg(row, defined).arg(afterDefine.windows).arg(product));
 
-                // SET DEFINE OFF: "&" is text
-                answering(Answers(), true, [&] { execute("set define off"); });
-                const QString off = status();
-                asked = answering(Answers{{"T", "wrong"}}, true, [&] { execute("select 'AT&T' t from dual"); });
-                row = firstRow("AT&T");
-                answering(Answers(), true, [&] { execute("set define on"); });
-                step("Substitution variables: after SET DEFINE OFF nothing is asked and & is sent as written",
-                     off.contains("off") && asked.windows == 0 && row.contains("AT&T"),
-                     QString("status [%1], windows %2, row %3").arg(off).arg(asked.windows).arg(row));
+                // SET DEFINE OFF: "&" is text. The command is known by its
+                // words whichever highlighter colors the text, or none.
+                {
+                    const toSqlText::HighlighterTypeEnum colored = sheet->editor()->highlighter();
+                    QStringList wrong, seen;
+                    for (const toSqlText::HighlighterTypeEnum colors : { toSqlText::Oracle, toSqlText::QsciSql, toSqlText::None })
+                    {
+                        const QString name = colors == toSqlText::Oracle ? "Native" : colors == toSqlText::QsciSql ? "the SQL lexer" : "no colors";
+                        sheet->editor()->setHighlighter(colors);
+                        answering(Answers(), true, [&] { execute("set define off"); });
+                        const QString off = status();
+                        asked = answering(Answers{{"T", "wrong"}}, true, [&] { execute("select 'AT&T' t from dual"); });
+                        row = firstRow("AT&T");
+                        answering(Answers(), true, [&] { execute("set define on"); });
+                        const QString on = status();
+                        seen << QString("%1: [%2], windows %3, row %4, [%5]").arg(name, off).arg(asked.windows).arg(row, on);
+                        if (!off.contains("off") || asked.windows != 0 || !row.contains("AT&T") || on == off || !on.contains("on"))
+                            wrong << seen.last();
+                    }
+                    sheet->editor()->setHighlighter(colored);
+                    step("Substitution variables: after SET DEFINE OFF nothing is asked and & is sent as written, with Native highlighting, the SQL lexer and none",
+                         wrong.isEmpty(), (wrong.isEmpty() ? seen : wrong).join("; "));
+                }
 
                 // Cancel: the statement does not run
                 execute("select 'ran before' r from dual");
@@ -939,6 +954,62 @@ void toSmokeTest::runPart2()
         }
         if (alive)
         {
+            // A long text whose cutting is under way is given up when the text
+            // changes or the editor goes: neither waits for it. Timed with the
+            // numbers in the margin and without them.
+            const QString dual = m_oracle ? " from dual" : "";
+            QStringList wrong, times;
+            const QString texts[] = { QString("select 1%1\n\n").arg(dual), QString("select 1 /*%1*/%2\n\n").arg(QString(85, 'x'), dual) };
+            for (const bool margin : { true, false })
+                for (const QString &line : texts)
+                {
+                    const QString big = line.repeated(1000000 / line.size());
+                    sheet->editor()->setStatementLineNumbers(margin);
+                    QElapsedTimer timer;
+                    sheet->editor()->setText(big);
+                    // under way, not waited for
+                    for (timer.start(); timer.elapsed() < 500;)
+                        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+                    const bool known = sheet->editor()->statementsKnown();
+                    timer.restart();
+                    sheet->editor()->setText(QString("select 'small' s%1;\n").arg(dual));
+                    sheet->editor()->setCursorPosition(0, 3);
+                    const toSyntaxAnalyzer::statement small = sheet->editor()->currentStatementWaited();
+                    const qint64 replaced = timer.elapsed();
+
+                    QPointer<toWorksheet> fresh;
+                    for (toTool *tool : ToolsRegistrySing::Instance())
+                        if (!fresh && tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                            fresh = qobject_cast<toWorksheet*>(tool->createWindow());
+                    waitQuiet(15);
+                    qint64 closed = -1;
+                    if (fresh)
+                    {
+                        fresh->editor()->setStatementLineNumbers(margin);
+                        fresh->editor()->setText(big);
+                        for (timer.restart(); timer.elapsed() < 500;)
+                            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+                        fresh->editor()->setModified(false);
+                        timer.restart();
+                        toWorkSpaceSingle::Instance().closeToolWidget(fresh);
+                        for (int i = 0; i < 200 && fresh; ++i)
+                            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+                        closed = timer.elapsed();
+                    }
+                    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+                    QCoreApplication::processEvents();
+                    times << QString("%1 ms and %2 ms").arg(replaced).arg(closed);
+                    if (known || small.none || !small.sql.contains("small") || replaced > 1000 || closed < 0 || closed > 1000 || fresh)
+                        wrong << QString("%1 blank lines, margin %2: cut already after 500 ms: %3; the small text's statement [%4] after %5 ms; closed after %6 ms, gone: %7")
+                              .arg(big.count("\n\n")).arg(margin).arg(known).arg(small.sql).arg(replaced).arg(closed).arg(!fresh);
+                }
+            sheet->editor()->setStatementLineNumbers(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::StatementLineNumbersBool).toBool());
+            sheet->editor()->setModified(false);
+            step("SQL Editor: a text of a million characters whose statements are being found is given up at once when it is replaced by another, or its window closed",
+                 wrong.isEmpty(), wrong.isEmpty() ? QString("to the statement of the new text, and to the closed window: %1").arg(times.join("; ")) : wrong.join("; "));
+        }
+        if (alive)
+        {
             // The statement at the cursor is the same whichever highlighter colors the text
             toConfiguration &configuration = toConfigurationNewSingle::Instance();
             const QVariant before = configuration.option(ToConfiguration::Editor::BlankLineEndsStatementBool);
@@ -972,6 +1043,34 @@ void toSmokeTest::runPart2()
             sheet->editor()->setHighlighter(colored);
             configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, before);
             sheet->editor()->setModified(false);
+            if (m_pg)
+            {
+                // What is typed below a routine's body or a rule's actions, or
+                // not yet typed of them, leaves no statement of theirs alone
+                const QString routine = "CREATE PROCEDURE p() LANGUAGE SQL\nBEGIN ATOMIC\n\n SELECT 1;\n DELETE FROM tora_no_such_table WHERE id=7;\n";
+                const QString rule = "CREATE RULE r AS ON INSERT TO tora_no_such_table DO ALSO (\n\n SELECT 1;\n DELETE FROM tora_no_such_table WHERE id=7;\n";
+                QStringList alone;
+                for (const QString &text : { routine, routine + "END\n\n", routine + "END\n\nSELECT 3;", routine + "END\n\nSELECT count(1",
+                                             routine + "END\n\nSELECT count(1);", rule, rule + ")\n\nSELECT count(1", rule + "\n\nSELECT count(1" })
+                {
+                    sheet->editor()->setText(text);
+                    const int line = int(text.left(text.indexOf("DELETE")).count('\n'));
+                    sheet->editor()->setCursorPosition(line, 3);
+                    const toSyntaxAnalyzer::statement at = sheet->editor()->currentStatementWaited();
+                    if (at.none || !at.sql.startsWith("CREATE"))
+                        alone << QString("[%1] gives [%2]").arg(text.simplified(), at.sql.simplified());
+                    // and the step from the statement above goes past it
+                    sheet->editor()->setCursorPosition(0, 3);
+                    const toSyntaxAnalyzer::statement head = sheet->editor()->currentStatementWaited();
+                    int nextLine = -1, nextColumn = -1;
+                    if (!head.none && sheet->editor()->analyzer()->statementAfter(head, nextLine, nextColumn) && nextLine <= line)
+                        alone << QString("[%1]: the step from the first line goes to line %2").arg(text.simplified()).arg(nextLine + 1);
+                }
+                sheet->editor()->setText(QString());
+                sheet->editor()->setModified(false);
+                step("SQL Editor: no statement inside a routine's body or a rule's actions is the statement at the cursor, whatever is typed below or still missing",
+                     alone.isEmpty(), alone.isEmpty() ? QString("eight texts, the cursor on the DELETE inside, and the step from the first line") : alone.join("; "));
+            }
             step("SQL Editor: the statement at the cursor is the same with Native highlighting, the SQL lexer and none",
                  wrong.isEmpty(), wrong.isEmpty() ? QString("the second of two on a line, an empty line between two, a query under a comment; both choices for blank lines")
                  : wrong.join("; "));
