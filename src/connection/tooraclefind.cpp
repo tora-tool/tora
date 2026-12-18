@@ -54,8 +54,34 @@
 #endif
 
 #if defined(Q_OS_LINUX)
+#include <dlfcn.h>
+#include <link.h>
 #   define PROVIDER_LIB "libporacle.so"
 #   define TROTL_LIB    "libtrotl.so"
+
+// The client asks for libaio.so.1, which Debian 13 and Ubuntu 24.04 name
+// libaio.so.1t64. A link of the old name among the client's links serves it
+// (trotl's DT_RPATH holds for the client's own dependencies), so the user
+// needs no link in a system folder.
+static void linkLibaio(const QDir &links)
+{
+    if (void *aio = dlopen("libaio.so.1", RTLD_LAZY | RTLD_LOCAL))
+    {
+        dlclose(aio);
+        return;
+    }
+    void *renamed = dlopen("libaio.so.1t64", RTLD_LAZY | RTLD_LOCAL);
+    if (!renamed)
+        return;
+    struct link_map *map = nullptr;
+    if (dlinfo(renamed, RTLD_DI_LINKMAP, &map) == 0 && map && map->l_name && *map->l_name)
+    {
+        const QString found = QString::fromLocal8Bit(map->l_name);
+        TLOG(5, toNoDecorator, __HERE__) << "libaio.so.1 links to " << found << std::endl;
+        QFile::link(found, links.absoluteFilePath("libaio.so.1"));
+    }
+    dlclose(renamed);
+}
 #elif defined(Q_OS_WIN32)
 #   define PROVIDER_LIB "libporacle.dll"
 #   define TROTL_LIB    "trotl.dll"
@@ -475,6 +501,7 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
         QFile::remove(links.absoluteFilePath("libclntsh.so"));
         if (!QFile::link(libPath.absoluteFilePath(), links.absoluteFilePath("libclntsh.so")))
             TLOG(5, toNoDecorator, __HERE__) << "could not link " << libPath.absoluteFilePath() << std::endl;
+        linkLibaio(links);
     }
 
     retval = unlink(TROTL_LIB);
@@ -492,8 +519,12 @@ void toOracleInstantFinder::loadLib(ConnectionProvirerParams const &params)
     {
         // which client it was, for the user: the loader's message names only a file
         QDir::setCurrent(toraHome.absolutePath());
-        throw QCoreApplication::translate("toOracleInstantFinder", "The Oracle client %1 could not be loaded: %2")
-              .arg(libPath.absoluteFilePath(), why);
+        QString told = QCoreApplication::translate("toOracleInstantFinder", "The Oracle client %1 could not be loaded: %2")
+                       .arg(libPath.absoluteFilePath(), why);
+        if (why.contains("libaio"))
+            told += (told.endsWith('.') ? " " : ". ") + QCoreApplication::translate("toOracleInstantFinder",
+                                                      "The client needs libaio: install the package libaio1t64 on Debian and Ubuntu, libaio on Fedora.");
+        throw told;
     }
     if ( hmoduleTrotl)
         TLOG(5, toNoDecorator, __HERE__) << "  loaded" << std::endl;

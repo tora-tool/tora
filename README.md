@@ -249,19 +249,16 @@ Client](https://www.oracle.com/database/technologies/instant-client/linux-x86-64
 
 - Fedora: install Oracle's Instant Client rpm with `sudo dnf install`; TOra
   finds it under `/usr/lib/oracle`.
-- Ubuntu: Oracle ships no `.deb`. Unpack the zip, register its folder with
-  the dynamic loader, and give the client the `libaio.so.1` it asks for
-  (Ubuntu 24.04 names it `libaio.so.1t64`):
+- Ubuntu and Debian: Oracle ships no `.deb`. Unpack the zip into `oracle`
+  in your home folder (or into `/opt/oracle`); TOra finds it there:
 
   ```sh
-  sudo apt install unzip libaio1t64
-  sudo mkdir -p /opt/oracle && sudo unzip instantclient-basic*-linux.x64-*.zip -d /opt/oracle
-  echo /opt/oracle/instantclient_23_26 | sudo tee /etc/ld.so.conf.d/oracle-instantclient.conf
-  sudo ldconfig
-  sudo ln -s libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1
+  mkdir -p ~/oracle && unzip instantclient-basic*-linux.x64-*.zip -d ~/oracle
   ```
 
-  Use the name of the folder the zip made in place of `instantclient_23_26`.
+  The client needs libaio, which TOra's package brings along (`libaio1t64`).
+  The client asks for it as `libaio.so.1`, a name these systems no longer
+  have; TOra links that name for it in its own folder.
 
 ### Code signing policy
 

@@ -111,6 +111,18 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ## Not released yet
 
+- Linux: an Oracle Instant Client loads on Debian 13, sid and Ubuntu 24.04
+  without a link made by hand. The client asks for `libaio.so.1`, which
+  these systems now call `libaio.so.1t64`; TOra links the old name in its
+  own folder. Unpacked into `~/oracle` or `/opt/oracle`, the client is
+  found with nothing more to set up. Without libaio installed, TOra says
+  which package to install.
+- Debian and Ubuntu packages require Qt's SQLite driver, which the local
+  index uses. Before, apt could leave it out, and the local index could not
+  be opened.
+- Packages for Debian 13 and Debian sid (best effort: sid changes from day
+  to day).
+
 - The PL/SQL debugger is on from the start and no longer called
   experimental. Its engine is DBMS_DEBUG unless you choose JDWP in
   Preferences, PL/SQL Debugger (it was JDWP first, with DBMS_DEBUG where

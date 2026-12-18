@@ -16,18 +16,14 @@ ORACLE_HOME, then LD_LIBRARY_PATH, and loads it when it starts, e.g.
 
     ORACLE_HOME=/path/to/instantclient tora
 
-or, for Instant Client, LD_LIBRARY_PATH=/path/to/instantclient.
+or, for Instant Client, LD_LIBRARY_PATH=/path/to/instantclient. An Instant
+Client unpacked into ~/oracle or /opt/oracle is found without either.
 
-The Oracle client needs libaio.so.1. Since Debian 13 (trixie) the libaio1t64
-package names it libaio.so.1t64, so the Oracle client does not find it and
-TOra starts without the Oracle provider. Install libaio1t64 and add the
-old name:
-
-    sudo apt install libaio1t64
-    sudo ln -s libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1
-
-Without root, put the link in a directory of your own and add that
-directory to LD_LIBRARY_PATH.
+The Oracle client asks for libaio.so.1. Since Debian 13 (trixie) the
+libaio1t64 package names it libaio.so.1t64; TOra links the old name for the
+client in its own folder (~/.TOra3/poracle/instantclient), so no link in a
+system folder is needed. TOra recommends libaio1t64; without it the client
+cannot load, and TOra says which package to install.
 
 PostgreSQL and MySQL are reached through Qt's SQL drivers, the recommended
 packages libqt6sql6-psql and libqt6sql6-mysql.
