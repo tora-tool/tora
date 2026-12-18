@@ -1159,6 +1159,19 @@ void toSmokeTest::run()
                           && dialog.chosenOptions().isEmpty() && boxes.isEmpty();
                 mode->setCurrentText("require");
                 chosen = dialog.chosenOptions() == QStringList("sslmode=require");
+                // another provider, and back: the list goes, and comes again
+                for (int i = 0; i < dialog.Provider->count(); ++i)
+                    if (dialog.Provider->itemText(i) != PGSQL_PROVIDER)
+                    {
+                        dialog.Provider->setCurrentIndex(i);
+                        break;
+                    }
+                const bool gone = !dialog.OptionGroup->findChild<QComboBox*>("option_sslmode");
+                dialog.Provider->setCurrentIndex(dialog.Provider->findText(PGSQL_PROVIDER));
+                const bool back = dialog.OptionGroup->findChild<QComboBox*>("option_sslmode");
+                if (!gone || !back)
+                    chosen = false;
+                shown += QString("; after another provider: gone %1, back %2").arg(gone).arg(back);
             }
             if (!boxes.isEmpty())
                 shown += "; boxes " + boxes.join(",");

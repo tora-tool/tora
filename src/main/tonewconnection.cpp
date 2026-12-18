@@ -652,9 +652,10 @@ void toNewConnection::changeProvider(int current)
         }
 
         // Database connection options
-        QList<QWidget *> widgets = OptionGroup->findChildren<QWidget *>();
+        // (the group's own: a list's inner widgets go with it)
+        QList<QWidget *> widgets = OptionGroup->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly);
         for (QWidget *w : std::as_const(widgets))
-        delete w;
+            delete w;
 
         QList<QString> options = toConnectionProviderRegistrySing::Instance().get(provider).options();
         for (QString option : std::as_const(options))

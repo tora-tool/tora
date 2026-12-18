@@ -111,6 +111,9 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ## Not released yet
 
+- Connection dialog: choosing a saved PostgreSQL connection and then one of
+  another kind no longer closes TOra.
+
 - PostgreSQL: a query's result is read to its end in the background as soon
   as it runs, so the statement and its transaction end on the server while
   the grid still shows its first rows. Before, a result left part read held
